@@ -630,6 +630,15 @@ pub(super) struct GroupStepsTestCase {
     pub(super) expected_steps: Vec<&'static str>,
 }
 
+/// A plan slot taking a runtime from a location's plan runtimes, then taking one again after runtimes come back.
+pub(super) struct LendOrderTestCase {
+    pub(super) description: &'static str,
+    /// How many idle runtimes a group plan borrows while the slot holds its first.
+    pub(super) group_borrows: usize,
+    /// The slot of the runtime taken first and of the one taken again.
+    pub(super) expected_slots: (usize, usize),
+}
+
 /// A group's members planned across its own runtime and the idle ones of the location's.
 pub(super) struct SplitGroupPlanTestCase {
     pub(super) description: &'static str,

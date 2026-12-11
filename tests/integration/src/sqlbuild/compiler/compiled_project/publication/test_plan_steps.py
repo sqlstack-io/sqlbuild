@@ -1,16 +1,17 @@
 """A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
 
-import json
 from pathlib import Path
 
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    RuntimeGroupCompileTestCase,
     RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    runtime_plan_document,
     runtime_plan_member,
     runtime_plan_project,
     runtime_plan_replies,
@@ -39,6 +40,17 @@ _EMPTY_COPY: dict[str, object] = {
     "observations": [],
     "version": "v1",
 }
+
+
+_HELD_STEPS: list[dict[str, object]] = [
+    {"step": "Reading warehouse state"},
+    {"step": "Detecting changes"},
+    {"step": "Checking source freshness"},
+    {"step": "Building plan entries"},
+    {"step": "Preparing test fixtures"},
+    {"step": "Assembling the plan"},
+    {"step": "Writing the plan"},
+]
 
 
 @pytest.mark.parametrize(
@@ -183,8 +195,34 @@ def test_given_a_group_whose_server_stopped_waiting_when_the_location_runtime_pl
     assert (progress, reply) == (test_case.expected_progress, test_case.expected_reply), stderr
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupCompileTestCase(
+            description="one member",
+            jobs=["orders_job"],
+            expected_progress=[
+                {"member": 1, "of": 1, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+            ],
+        ),
+        RuntimeGroupCompileTestCase(
+            description="two members, the second reusing the first's synced state",
+            jobs=["orders_job", "refunds_job"],
+            expected_progress=[
+                {"member": 1, "of": 2, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+                {"member": 2, "of": 2, "job": "refunds_job"},
+                *_HELD_STEPS,
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_compiles_once_and_each_member_plans_as_it_would_alone(
-    tmp_path: Path,
+    test_case: RuntimeGroupCompileTestCase, tmp_path: Path
 ) -> None:
     project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
     build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
@@ -195,26 +233,17 @@ def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_com
         "group_plan": {
             **runtime_plan_shared(project),
             "members": [
-                {"job": job, **runtime_plan_member(project, build)}
-                for job in ["orders_job", "refunds_job"]
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
             ],
         }
     }
     _, planned_alone, alone_stderr = runtime_plan_replies(project, alone)
     progress, planned_group, group_stderr = runtime_plan_replies(project, group)
+    members: list[tuple[object, dict[str, object]]] = [
+        runtime_plan_document(member) for member in planned_group["members"]
+    ]
 
-    compile_steps: list[object] = [
-        line["step"]
-        for line in progress
-        if line.get("step") in {"Discovering the project", "Compiling the project"}
-    ]
-    documents: list[tuple[object, dict[str, object]]] = [
-        (
-            reply["exit_code"],
-            {key: value for key, value in json.loads(reply["output"]).items() if key != "timings"},
-        )
-        for reply in [planned_alone, *planned_group["members"]]
-    ]
-    assert (compile_steps, documents[1:]) == ([], [documents[0]] * 2), (
-        f"{alone_stderr}\n{group_stderr}"
-    )
+    assert (progress, members) == (
+        test_case.expected_progress,
+        [runtime_plan_document(planned_alone)] * len(test_case.jobs),
+    ), f"{alone_stderr}\n{group_stderr}"

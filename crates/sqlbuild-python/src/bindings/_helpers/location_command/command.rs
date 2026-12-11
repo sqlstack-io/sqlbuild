@@ -36,7 +36,7 @@ use crate::bindings::_helpers::location_command::snapshot::orchestration_snapsho
 use crate::bindings::_helpers::location_command::snapshot_connection::{
     add_connection, target_database_files,
 };
-use crate::bindings::_helpers::location_command::types::{HeldProject, PublishedLocation};
+use crate::bindings::_helpers::location_command::types::PublishedLocation;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
@@ -45,11 +45,9 @@ use crate::bindings::_helpers::query_command::project::project_adapter;
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
-use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
-use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
 use sqlbuild_python_front::discovered_sets::main::discover_for_publication::discover_for_publication;
 use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_discovery_source;
 use sqlbuild_python_front::discovered_sets::main::with_set_retries::with_set_retries;
@@ -164,7 +162,7 @@ fn compile_location<'py>(
         (DevPhase::Compile, DevStepState::Started),
     ];
     steps(py, &discovered, None)?;
-    let compiled = compile_snapshot(py, arguments, (input, &project), None)?;
+    let compiled = compile_snapshot(arguments, (input, &project), None)?;
     status(py, "Location snapshot compiled.")?;
     let finished = [(DevPhase::Compile, DevStepState::Finished)];
     steps(py, &finished, Some(compile_summary(&compiled.0.input)))?;
@@ -173,17 +171,20 @@ fn compile_location<'py>(
 
 /// Compile the discovered project into a snapshot, with a run's variables when it carries them.
 pub(super) fn compile_snapshot<'py>(
-    py: Python<'py>,
     arguments: &KeywordArguments<'py>,
     (input, project): (&SnapshotInput, &ProjectAdapter<'py>),
     vars: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<CompiledSnapshot<'py>> {
-    let compiled = location_phase(py, project, &arguments.value("selected_target")?, vars)?;
     let ProjectAdapter {
         project_dir,
         discovered,
-        ..
+        adapter,
     } = project;
+    let compiled = target_compiled_phase(
+        (discovered, adapter),
+        &arguments.value("selected_target")?,
+        vars,
+    )?;
     let project = field(&compiled, "project")?;
     let view = project.cast::<NativeProjectView>()?.borrow();
     let snapshot = orchestration_snapshot(
@@ -200,40 +201,6 @@ pub(super) fn compile_snapshot<'py>(
     )?;
     let blocked = blocked_nodes(&project)?;
     Ok((snapshot, blocked, compiled))
-}
-
-/// The discovered project compiled for `target`, with a run's variables when it carries them, as a location compiles it.
-fn location_phase<'py>(
-    py: Python<'py>,
-    project: &ProjectAdapter<'py>,
-    target: &Bound<'py, PyAny>,
-    vars: Option<&Bound<'py, PyAny>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let mut options: Vec<(&str, Bound<'py, PyAny>)> = vec![("selected_target", target.clone())];
-    if let Some(vars) = vars {
-        options.push(("cli_vars", vars.clone()));
-    }
-    let options = new_record_with(py, RecordId::CompilePipelineOptions, &options)?;
-    compiled_phase(
-        (&project.discovered, &project.adapter),
-        &options,
-        &py.None().into_bound(py),
-        None,
-    )
-}
-
-/// The project a location runtime that has published nothing plans a group's members from: discovered and compiled for `target` as a publication compiles it, without its rules, which ran when the generation was published.
-pub(super) fn planning_project<'py>(
-    (project_dir, target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-) -> PyResult<HeldProject<'py>> {
-    let py: Python<'py> = project_dir.py();
-    let project = project_adapter(
-        py,
-        Some(project_dir.clone()),
-        ProjectInputs::DiscoveredDeferringSecrets,
-    )?;
-    let compiled = location_phase(py, &project, target, None)?;
-    Ok((project.discovered, compiled))
 }
 
 pub(super) fn location_arguments<'py>(

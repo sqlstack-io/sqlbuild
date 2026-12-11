@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -20,7 +20,6 @@ use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
 use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
 use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
-use crate::bindings::_helpers::location_command::command::planning_project;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
@@ -32,6 +31,7 @@ use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_compile::compile_driver::main::setup::discovered_target_project::discovered_target_project;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
@@ -200,9 +200,11 @@ pub(super) fn runtime_group_plan<'py>(
         "stop_marker",
     ];
     let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
+    let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
+    let target: &str = request["target"].as_str().unwrap_or_default();
     let compiled: Option<HeldProject<'py>> = match held {
         Some(_) => None,
-        None => group_project(py, request)?,
+        None => discovered_target_project(py, (directory, target))?,
     };
     let held: Option<&HeldProject<'py>> = held.or(compiled.as_ref());
     within_group_plan(|| {
@@ -231,26 +233,6 @@ pub(super) fn runtime_group_plan<'py>(
         }
         Ok(json!({"members": replies}))
     })
-}
-
-/// The project a runtime holding none plans a group's members from, compiled once for the whole group instead of once per member and dropped when the group plan returns; when it fails to compile, each member compiles on its own and reports why.
-fn group_project<'py>(py: Python<'py>, request: &Value) -> PyResult<Option<HeldProject<'py>>> {
-    let project_dir = py
-        .import("pathlib")?
-        .getattr("Path")?
-        .call1((request["project_dir"].as_str().unwrap_or_default(),))?;
-    let target = PyString::new(py, request["target"].as_str().unwrap_or_default()).into_any();
-    match planning_project((&project_dir, &target)) {
-        Ok(project) => Ok(Some(project)),
-        Err(error) if error.is_instance_of::<PyException>(py) => {
-            write_stderr(
-                py,
-                &format!("Compiling the project for the group plan failed: {error}\n"),
-            )?;
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
 }
 
 /// Tell the server which planning step has started. A server that stopped reading misses the step, and the plan's reply then fails to write and reports why; any other failure is reported as unraisable, since a step cannot fail the plan.

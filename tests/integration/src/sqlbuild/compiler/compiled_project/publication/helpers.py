@@ -3223,6 +3223,13 @@ def runtime_plan_member(project: Path, command: list[str]) -> dict[str, object]:
     }
 
 
+def runtime_plan_document(reply: dict[str, Any]) -> tuple[object, dict[str, object]]:
+    """A runtime plan reply's exit code and plan document, without the document's timings."""
+    document: dict[str, object] = json.loads(reply["output"])
+    del document["timings"]
+    return reply["exit_code"], document
+
+
 def runtime_plan_replies(
     project: Path, request: dict[str, object]
 ) -> tuple[list[dict[str, object]], dict[str, Any], str]:

@@ -496,6 +496,33 @@ pub(super) fn delivered_page(
     (state, waits)
 }
 
+/// The slots a plan slot takes from a pool of `runtimes` plan runtimes: first, then again after it gives that one back ahead of `group_borrows` runtimes a group plan borrowed meanwhile.
+pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{
+        borrow_idle, hold_runtimes, lend_runtime,
+    };
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    hold_runtimes(
+        &pool,
+        (0..runtimes)
+            .map(|_| tokio::sync::mpsc::channel(1).0)
+            .collect(),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let first = runtime.block_on(lend_runtime(&pool));
+    let first_slot: usize = first.runtimes[0].slot;
+    let group = borrow_idle(&pool, group_borrows);
+    drop(first);
+    drop(group);
+    let again = runtime.block_on(lend_runtime(&pool));
+    (first_slot, again.runtimes[0].slot)
+}
+
 /// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
 pub(super) fn planned_across(
     idle: usize,
