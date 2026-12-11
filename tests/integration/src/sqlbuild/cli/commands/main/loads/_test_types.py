@@ -155,5 +155,6 @@ class ContextSchemaLoaderTestCase:
 
     description: str
     target_lines: str
+    adapter_default_schema: str | None
     expected_exit: int
     expected_fragment: str

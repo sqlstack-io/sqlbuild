@@ -23,6 +23,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
         ContextSchemaLoaderTestCase(
             description="a loader under a per-model schema needs a loader schema",
             target_lines='schema = "${CTX:model.schema}"\ndefault_schema = "ops"\n',
+            adapter_default_schema=None,
             expected_exit=1,
             expected_fragment=(
                 "error[S105]: Target 'dev' keeps each model's own schema, so it has no schema "
@@ -34,6 +35,14 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
             target_lines=(
                 'schema = "${CTX:model.schema}"\ndefault_schema = "ops"\nloader_schema = "raw"\n'
             ),
+            adapter_default_schema=None,
+            expected_exit=0,
+            expected_fragment="Project compile  OK",
+        ),
+        ContextSchemaLoaderTestCase(
+            description="an adapter's default schema keeps the loader's results",
+            target_lines='schema = "${CTX:model.schema}"\n',
+            adapter_default_schema="main",
             expected_exit=0,
             expected_fragment="Project compile  OK",
         ),
@@ -46,7 +55,9 @@ def test_given_per_model_schema_without_adapter_default_when_compiling_then_load
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(DuckDbAdapter, "default_schema", lambda self: None)
+    monkeypatch.setattr(
+        DuckDbAdapter, "default_schema", lambda self: test_case.adapter_default_schema
+    )
     project_dir: Path = write_loader_project(root=tmp_path, target_lines=test_case.target_lines)
 
     run: CliRun = run_sqb(project_dir=project_dir, args=("compile",), capsys=capsys)
