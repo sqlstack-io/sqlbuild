@@ -224,3 +224,38 @@ test('a link to one node of a run opens it in the drawer', async ({ page }) => {
 	await page.goto('/runs/run-4f2a?mock&node=dim_customers');
 	await expect(page.getByRole('complementary').filter({ hasText: 'dim_customers' }).first()).toBeVisible({ timeout: 20_000 });
 });
+
+// The run's nodes in the log, by the Node column: run-4f2a builds stg_customers, stg_orders, stg_payments,
+// stg_sessions, fact_orders, fct_order_lines, dim_customers, daily_revenue and customer_status.
+const logNodes = async (page: Page) => [...new Set((await page.locator('.log tbody tr td:nth-child(2)').allTextContents()).map((t) => t.trim()).filter((t) => t !== '—'))].sort();
+
+test('the selection suggests only the run’s folders, counted over its nodes', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await selector(page).click();
+	await selector(page).pressSequentially('path:');
+	// The project also has python/nodes and other model folders; this run built 4 staging and 5 marts models.
+	await expect(page.getByRole('listbox', { name: 'Selection suggestions' }).getByRole('option')).toHaveText([/path:sql\/models\s+9\b/, /path:sql\/models\/marts\s+5\b/, /path:sql\/models\/staging\s+4\b/]);
+});
+
+test('Enter on a bare word in the log filter searches for it; only the arrows or Tab pick a node', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await logFilter(page).click();
+	await logFilter(page).pressSequentially('stg_');
+	await expect(page.getByRole('listbox', { name: 'Filter options' })).toContainText('node:stg_customers');
+	await page.keyboard.press('Enter');
+	await expect(logFilter(page)).toHaveValue('stg_');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_customers', 'stg_orders', 'stg_payments', 'stg_sessions']);
+	await page.keyboard.type('c');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(logFilter(page)).toHaveValue('node:stg_customers ');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_customers']);
+});
+
+test('node: in the log filter matches part of a name, and a whole name only that node', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await logFilter(page).fill('node:orders ');
+	await expect.poll(() => logNodes(page)).toEqual(['fact_orders', 'stg_orders']);
+	await logFilter(page).fill('node:stg_orders ');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_orders']);
+});
