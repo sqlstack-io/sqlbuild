@@ -279,3 +279,16 @@ class PythonNodeLiveLogTestCase:
     expected_forwarded: tuple[tuple[str, str, str], ...]
     expected_forwarded_count: int
     expected_dropped: int
+
+
+@dataclass(frozen=True)
+class UnrecordedSkipTestCase:
+    description: str
+    expected_status: PythonNodeStatus
+    expected_reason: str
+
+
+@dataclass(frozen=True)
+class UnrecordedTimeLimitTestCase:
+    description: str
+    expected_code: str

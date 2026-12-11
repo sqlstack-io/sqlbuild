@@ -17,4 +17,6 @@ def first_feed(ctx):
         raise RuntimeError("first feed offline")
     if outcome == "skip":
         return ctx.skip(reason="nothing new", mode=SkipMode.SOFT)
+    if outcome == "unrecordable":
+        return ctx.result(payload={"n": {1}})
     return ctx.result(payload={"n": 1})
