@@ -3,6 +3,7 @@ pub mod confirm_statements_stopped;
 pub mod evaluate_selection;
 pub(crate) mod frozen_job_inputs;
 pub(crate) mod frozen_job_request;
+pub mod place_member_audits;
 pub(crate) mod queue_run;
 pub mod read_person_past_runs;
 pub mod read_selection_vocabulary;

@@ -20,7 +20,7 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::constants::{AUDIT_KEY_PREFIX, UNFINISHED_NODE_STATUSES};
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
     RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
@@ -141,7 +141,7 @@ pub(crate) async fn advance_group(
     Ok(transaction)
 }
 
-/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number.
+/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number; a failed audit it was to rerun alone has no node row, so it simply doesn't run.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
     group: &JobGroupContext,
@@ -166,6 +166,7 @@ async fn skip_blocked_members(
         let skips: Vec<RunChange> = request
             .selection
             .iter()
+            .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
             .map(|node_key| RunChange::NodeFinished {
                 node_key: node_key.clone(),
                 outcome: NodeOutcome::Skipped,

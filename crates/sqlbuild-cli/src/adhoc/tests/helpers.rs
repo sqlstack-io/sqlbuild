@@ -248,7 +248,10 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
         "01a1d3b9".to_owned(),
         PastRunResults {
             run_id: uuid::Uuid::nil(),
-            selected: keys(&["model:customers", "model:order_totals", "model:orders"]),
+            selected: keys(&["model:customers", "model:order_totals", "model:orders"])
+                .union(&keys(failed))
+                .cloned()
+                .collect(),
             failed: keys(failed),
             skipped: BTreeSet::new(),
             audit_jobs: ran_by

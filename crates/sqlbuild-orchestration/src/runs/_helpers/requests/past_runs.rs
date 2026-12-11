@@ -13,6 +13,7 @@ use crate::runs::constants::{
     MIN_RUN_ID_PREFIX, NODE_PENDING, NODE_RUNNING, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT,
     SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
 };
+use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
@@ -223,7 +224,7 @@ async fn run_results(
     Ok((transaction, results))
 }
 
-/// The member jobs of the group run `run_id` whose current runs failed each audit, by `audit:<name>`.
+/// The member jobs of the group run `run_id` whose current runs failed each singular audit, by `audit:<name>`; an attached audit fails its node, which a rerun selects.
 async fn member_audit_jobs(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -253,7 +254,11 @@ async fn member_audit_jobs(
         let Some(job) = jobs.get(&member) else {
             continue;
         };
-        for audit in recall.audits {
+        for audit in recall
+            .audits
+            .into_iter()
+            .filter(|audit| audit.node_key.is_none())
+        {
             audit_jobs
                 .entry(format!("{AUDIT_KEY_PREFIX}{}", audit.name))
                 .or_default()
@@ -362,7 +367,7 @@ pub(crate) fn blocked_nodes(
     blocked
 }
 
-/// The singular audits `selection` holds that a past run the selectors name failed, each with the members of `group` that ran it there, as that run recorded them; refused when it records none, rather than guess. Other audits run with their nodes, as a job's do.
+/// The singular audits `selection` holds that a past run the selectors name failed, each with the members of `group` that ran it there, as [`place_member_audits`] places them. Attached audits run with their nodes, as a job's do.
 pub(crate) async fn rerun_member_audits(
     transaction: ControlTransaction,
     (snapshot_id, group): (Uuid, &str),
@@ -384,38 +389,17 @@ pub(crate) async fn rerun_member_audits(
     }
     let (transaction, nodes) = read_snapshot_nodes(transaction, snapshot_id, &audits).await?;
     let (transaction, mut definitions) = frozen_definitions(transaction, [snapshot_id]).await?;
-    let members: BTreeSet<String> = definitions
+    let members: Vec<String> = definitions
         .take(snapshot_id)?
         .groups
         .get(group)
         .map(|group| group.jobs.keys().cloned().collect())
         .unwrap_or_default();
-    let mut mapped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let singular = nodes.iter().filter(|(_, node)| {
         node.definition
             .get("target")
             .is_none_or(serde_json::Value::is_null)
     });
-    for (audit, _) in singular {
-        for (written, run) in past.iter().filter(|(_, run)| run.failed.contains(audit)) {
-            let jobs: BTreeSet<String> = run
-                .audit_jobs
-                .get(audit)
-                .into_iter()
-                .flatten()
-                .filter(|job| members.contains(*job))
-                .cloned()
-                .collect();
-            if jobs.is_empty() {
-                return Ok((
-                    transaction,
-                    Err(format!(
-                        "run {written} records no member of {group} that ran {audit}, so a rerun of {group} can't run it; select {audit} on its own to rerun it"
-                    )),
-                ));
-            }
-            mapped.entry(audit.clone()).or_default().extend(jobs);
-        }
-    }
-    Ok((transaction, Ok(mapped)))
+    let placed = place_member_audits(singular.map(|(audit, _)| audit), (group, &members), past);
+    Ok((transaction, placed))
 }

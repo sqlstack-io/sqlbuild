@@ -87,9 +87,11 @@ pub(super) struct RunSelectorIdsTestCase {
 /// A rerun of the `reports` group run's failures, given what it failed and which members ran each audit.
 pub(crate) struct GroupAuditRerunTestCase {
     pub(crate) description: &'static str,
+    /// The rerun's command, which names the group and the past run `01a1d3b9`.
+    pub(crate) command: &'static [&'static str],
     pub(crate) failed: &'static [&'static str],
     pub(crate) ran_by: &'static [(&'static str, &'static [&'static str])],
-    /// The members' builds, or a fragment of the refusal.
+    /// The members' builds, or the refusal.
     pub(crate) expected_grouping: Result<JobGroupBuild, &'static str>,
 }
 

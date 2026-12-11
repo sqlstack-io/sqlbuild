@@ -510,12 +510,15 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
 #[test]
 fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singular_audit_reruns_in_the_members_that_ran_it()
  {
-    const RERUN: &str = "job_group:reports,failed:01a1d3b9+,run:01a1d3b9";
+    const RERUN: &[&str] = &["build", "job_group:reports,failed:01a1d3b9+,run:01a1d3b9"];
     const RERUN_NIGHTLY: &str = "job:nightly,failed:01a1d3b9+,run:01a1d3b9";
     const RERUN_WEEKLY: &str = "job:weekly,failed:01a1d3b9+,run:01a1d3b9";
+    const NO_RECORD: &str = "run 01a1d3b9 records no member of reports that ran audit:customers_have_orders, so a rerun of reports can't run it; rerun it on its own with 'Rerun the failed audit only', or leave it out with --exclude audit:customers_have_orders";
+    const NO_LONGER_MEMBER: &str = "audit:customers_have_orders ran in retired_job, which is no longer in reports, so a rerun of reports can't run it; rerun it on its own with 'Rerun the failed audit only', or leave it out with --exclude audit:customers_have_orders";
     let test_cases = [
         GroupAuditRerunTestCase {
             description: "an audit reading both members' models reruns only in the member that ran it, which builds nothing else",
+            command: RERUN,
             failed: &["audit:customers_have_orders"],
             ran_by: &[("audit:customers_have_orders", &["weekly"])],
             expected_grouping: Ok(split_group(
@@ -533,6 +536,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
         },
         GroupAuditRerunTestCase {
             description: "an audit both members ran reruns in each, beside a failed model",
+            command: RERUN,
             failed: &["model:orders", "audit:customers_have_orders"],
             ran_by: &[("audit:customers_have_orders", &["nightly", "weekly"])],
             expected_grouping: Ok(split_group(
@@ -561,6 +565,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
         },
         GroupAuditRerunTestCase {
             description: "an attached audit is left to the model it failed, which the rerun selects",
+            command: RERUN,
             failed: &["model:orders", "audit:not_null_orders_id"],
             ran_by: &[],
             expected_grouping: Ok(split_group(
@@ -569,32 +574,73 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
             )),
         },
         GroupAuditRerunTestCase {
-            description: "an audit the run records no member running is refused, not dropped",
+            description: "a filter that leaves out the failed audit reruns it in no member, as the launch reads the filter",
+            command: &["build", "job_group:reports,failed:01a1d3b9,model:orders"],
+            failed: &["model:orders", "audit:customers_have_orders"],
+            ran_by: &[("audit:customers_have_orders", &["weekly"])],
+            expected_grouping: Ok(split_group(
+                "reports",
+                &[
+                    (
+                        "nightly",
+                        &["build", "job:nightly,failed:01a1d3b9,model:orders"],
+                    ),
+                    (
+                        "weekly",
+                        &["build", "job:weekly,failed:01a1d3b9,model:orders"],
+                    ),
+                ],
+            )),
+        },
+        GroupAuditRerunTestCase {
+            description: "an audit the run records no member running is refused, with the ways out",
+            command: RERUN,
+            failed: &["model:orders", "audit:customers_have_orders"],
+            ran_by: &[],
+            expected_grouping: Err(NO_RECORD),
+        },
+        GroupAuditRerunTestCase {
+            description: "an audit that ran only in a job no longer in the group is refused, with the ways out",
+            command: RERUN,
             failed: &["audit:customers_have_orders"],
             ran_by: &[("audit:customers_have_orders", &["retired_job"])],
-            expected_grouping: Err(
-                "run 01a1d3b9 records no member of reports that ran audit:customers_have_orders",
-            ),
+            expected_grouping: Err(NO_LONGER_MEMBER),
+        },
+        GroupAuditRerunTestCase {
+            description: "excluding the audit the rerun can't place reruns the rest",
+            command: &[
+                "build",
+                "job_group:reports,failed:01a1d3b9+,run:01a1d3b9",
+                "--exclude",
+                "audit:customers_have_orders",
+            ],
+            failed: &["model:orders", "audit:customers_have_orders"],
+            ran_by: &[],
+            expected_grouping: Ok(split_group(
+                "reports",
+                &[(
+                    "nightly",
+                    &[
+                        "build",
+                        RERUN_NIGHTLY,
+                        "--exclude",
+                        "audit:customers_have_orders",
+                    ],
+                )],
+            )),
         },
     ];
     let publication = audited_reports_publication();
-    let command: Vec<String> = ["build", RERUN]
-        .iter()
-        .map(|token| (*token).to_owned())
-        .collect();
     for test_case in test_cases {
         let past = failed_reports_run(test_case.failed, test_case.ran_by);
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
         let actual = publication
             .grouped_build(&command, &past)
-            .map(|grouping| grouping.expect("the rerun names one group"))
-            .map_err(|refusal| {
-                test_case
-                    .expected_grouping
-                    .as_ref()
-                    .err()
-                    .filter(|fragment| refusal.contains(**fragment))
-                    .map_or(refusal.clone(), |fragment| (*fragment).to_owned())
-            });
+            .map(|grouping| grouping.expect("the rerun names one group"));
         assert_eq!(
             actual,
             test_case.expected_grouping.clone().map_err(str::to_owned),
