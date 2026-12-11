@@ -26,11 +26,14 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     };
     std::env::var_os("SQLBUILD_TEST_CONTROL_POSTGRES_URL")?;
     let name = test.split_once("::").map_or(test, |(_, path)| path);
-    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args([name, "--exact", "--nocapture", "--test-threads", "1"])
-        .env(OWN_PROCESS_CHILD, "1")
-        .output()
-        .expect("run the measurement alone");
+    // Held while the child runs: its work shares the machine like any other store test's.
+    let output = shared(|| {
+        std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([name, "--exact", "--nocapture", "--test-threads", "1"])
+            .env(OWN_PROCESS_CHILD, "1")
+            .output()
+    })
+    .expect("run the measurement alone");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
@@ -47,7 +50,30 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     Some(serde_json::from_str(line).expect("measurement"))
 }
 
+/// Held shared by every test's `run` and alone by `run_alone`, so a timed step shares the machine with no other store test.
+static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
 pub(crate) fn run<T>(future: impl std::future::Future<Output = T>) -> T {
+    shared(|| block_on(future))
+}
+
+/// `work` run while no `run_alone` step runs: for a test that drives a store without `run`, such as one with a runtime of its own or one waiting on a child process.
+pub(crate) fn shared<T>(work: impl FnOnce() -> T) -> T {
+    let _shared = ALONE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    work()
+}
+
+/// `future` run once every other test's `run` has finished and before any other starts: for a step timed against a fixed bound, which tests running beside it on a slow runner would slow down.
+pub(crate) fn run_alone<T>(future: impl std::future::Future<Output = T>) -> T {
+    let _alone = ALONE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    block_on(future)
+}
+
+fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

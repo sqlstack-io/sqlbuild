@@ -29,15 +29,20 @@ pub(crate) async fn record_long_hold(
     if !long {
         return Ok(transaction);
     }
-    let transaction = refresh_clock(transaction).await?;
-    let ended_at: DateTime<Utc> = transaction.now;
-    let (transaction, _) = query(
-        transaction,
-        RECORD_HOLD_SQL,
-        vec![Parameter::Time(ended_at)],
-    )
-    .await?;
-    Ok(transaction)
+    let recorded = async {
+        let transaction = refresh_clock(transaction).await?;
+        let ended_at: DateTime<Utc> = transaction.now;
+        let (transaction, _) = query(
+            transaction,
+            RECORD_HOLD_SQL,
+            vec![Parameter::Time(ended_at)],
+        )
+        .await?;
+        Ok(transaction)
+    };
+    #[cfg(test)]
+    let recorded = crate::store::_helpers::statement_count::uncounted(recorded);
+    recorded.await
 }
 
 /// A SQLite writer dropped uncommitted after a long `hold` undoes its work and records the hold on its own connection, before its turn on the gate ends.
