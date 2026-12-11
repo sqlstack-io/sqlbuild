@@ -337,6 +337,8 @@ def _persist_python_node_result(
                 result_store.write(
                     _result_record(result_store=result_store, result=unrecorded, run_id=run_id)
                 )
+            except ExecutionDurationLimitError:
+                raise
             except Exception as second:  # noqa: BLE001 - the node already fails for the first
                 _LOGGER.debug("recording why a node's result is missing also failed: %s", second)
             return unrecorded
