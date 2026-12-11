@@ -650,8 +650,8 @@ const BUDGETS: Record<string, Budget> = {
 	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage
 	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
 	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
-	// where sorting them cost 880,000.
-	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 330_500 },
+	// where sorting them cost 880,000. Widest 991: the filter help icon, +3, 11 Dec.
+	'Checks second visit': { forced: 5, widest: 991, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 330_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
