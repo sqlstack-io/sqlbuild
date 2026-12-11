@@ -28,3 +28,46 @@ for (const width of [760, 1000]) {
 		}
 	});
 }
+
+// In a window too short for the header, the graph and the log, the page scrolls rather than squeezing the graph to
+// nothing: the graph keeps room to pan, and a window made larger afterwards draws the same cards, none on another.
+// A group run's tree sits above its graph on a phone, so the graph keeps the screen's width.
+for (const { run, width, height } of [
+	{ run: 'run-9d21', width: 480, height: 300 },
+	{ run: 'run-9d21', width: 600, height: 360 },
+	{ run: 'run-pg40', width: 390, height: 700 }
+]) {
+	test(`the Graph of ${run} at ${width}×${height} can be panned, and keeps its cards apart once the window grows`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await page.goto(`/runs/${run}?mock`);
+		await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+		const pane = page.locator('.graph-canvas:not(.unfitted) .svelte-flow__pane').first();
+		await pane.scrollIntoViewIfNeeded();
+		const box = (await pane.boundingBox())!;
+		expect(box.height, 'graph height').toBeGreaterThanOrEqual(150);
+		expect(box.width, 'graph width').toBeGreaterThanOrEqual(width - 40);
+		// A wheel over the graph zooms it, so the page keeps a strip beside it to scroll by.
+		const column = (await page.locator('.graph-pane').locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]').boundingBox())!;
+		expect(column.height - (await page.locator('.graph-pane').boundingBox())!.height, 'page beside the graph').toBeGreaterThanOrEqual(30);
+
+		const view = page.locator('.svelte-flow__viewport').first();
+		const before = await view.getAttribute('style');
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 40, { steps: 6 });
+		await page.mouse.up();
+		await expect.poll(() => view.getAttribute('style')).not.toBe(before);
+
+		await page.setViewportSize({ width: 1600, height: 1000 });
+		await expect.poll(() => page.locator('.svelte-flow__node').count()).toBeGreaterThan(1);
+		const overlapping = await page.locator('.svelte-flow__node').evaluateAll((cards) => {
+			const boxes = cards.map((c) => [c.textContent?.trim().slice(0, 30), c.getBoundingClientRect()] as const);
+			const inside = (a: DOMRect, b: DOMRect) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+			// A folder or job box holds its cards; any other two boxes that cross are drawn on top of each other.
+			return boxes.flatMap(([name, a], i) =>
+				boxes.slice(i + 1).filter(([, b]) => !inside(a, b) && !inside(b, a) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([other]) => `${name} / ${other}`)
+			);
+		});
+		expect(overlapping).toEqual([]);
+	});
+}

@@ -77,6 +77,8 @@
 	});
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
+	/** The graph is on screen: it keeps room to pan, and a window too short for it and the log scrolls the page instead. */
+	const graphShown = $derived(viewShown && hasGraph && topView === 'graph');
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
 	const skipCause = $derived(skipCauses(nodes, view.edges, [...(view.run ? [view.run] : []), ...(detail?.children ?? [])]));
 	const nodeByKey = $derived(new Map(nodes.map((n) => [n.nodeKey, n])));
@@ -270,7 +272,8 @@
 
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
-<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+<!-- --above: the window's height above this column, the top bar and the demo's banner, plus room to scroll with the wheel. -->
+<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" style:--above={DEMO ? '152px' : '120px'}>
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
 	{#if detail}
@@ -287,11 +290,11 @@
 		<IgnoredAuditsPanel {view} />
 		{#if view.edgesRes.error}<p class="lineage-error" role="alert">Couldn't load this run's lineage: {view.edgesRes.error}</p>{/if}
 
-		<div class="flex min-h-0 flex-1">
+		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
 			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
 				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
 				<div class="pick">
@@ -311,8 +314,8 @@
 				</div>
 			{/if}
 			<!-- The split shares out the space below the toolbar, so a long selection never takes the view's share. -->
-			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col">
-				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
+			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col" class:grows={graphShown}>
+				<div class="flex min-h-0 flex-col" class:graph-pane={graphShown} style:flex={hasBottom ? topFrac : 1}>
 					<div class="flex min-h-0 flex-1">
 						<!-- min-w-0: the view takes the column's width, so the tree's search shrinks rather than pushing Reset view off a phone. -->
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -362,7 +365,7 @@
 					tabindex="0"
 				><span></span></div>
 
-				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
+				<div class="flex min-h-0 flex-col" class:log-pane={graphShown} style:flex={1 - topFrac}>
 					{#if tabsShown}<RunTabs {view} />{/if}
 				</div>
 				{/if}
@@ -469,6 +472,23 @@
 		flex-direction: column;
 		border-right: 1px solid var(--border-subtle);
 	}
+	/* Down to the graph, panes keep the room the graph and the log need rather than shrinking with the window.
+	   The panes' contents, such as a long log, don't add to that room: only their minimum heights do. */
+	.grows {
+		min-height: auto;
+	}
+	.grows > .tree-column {
+		contain: size;
+	}
+	/* Never the whole column, so a wheel over the graph, which zooms it, leaves room to scroll the page. */
+	.graph-pane {
+		min-height: min(240px, calc(100dvh - var(--above)));
+		contain: size;
+	}
+	.log-pane {
+		min-height: 160px;
+		contain: size;
+	}
 	.graph-with-tree {
 		display: flex;
 		min-height: 0;
@@ -488,6 +508,21 @@
 		min-width: 0;
 		flex: 1;
 		flex-direction: column;
+	}
+	@media (max-width: 767px) and (min-height: 640px) {
+		/* On a phone held upright the tree sits above the graph, so the graph keeps the screen's width. */
+		.graph-pane:has(.graph-with-tree) {
+			min-height: 420px;
+		}
+		.graph-with-tree {
+			flex-direction: column;
+		}
+		.tree-filter {
+			width: auto;
+			height: 180px;
+			border-right: none;
+			border-bottom: 1px solid var(--border-subtle);
+		}
 	}
 	.empty {
 		padding: 32px;
