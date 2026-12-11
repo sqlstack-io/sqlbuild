@@ -128,6 +128,10 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
         24,
         "4cc098e05c1903dba4c01b86839cb73cd46cfe1e84ce09fb846bae561000c6e4",
     ),
+    (
+        25,
+        "706fd6928954652a8412be4f09b60389d8b1685677ee675064146329f56f9e20",
+    ),
 ];
 const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     (
@@ -226,6 +230,10 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     (
         24,
         "b44d4bd66063cb53fc626e6f136a21ed8a41e40c64a81db6c5543a0eb5678e16",
+    ),
+    (
+        25,
+        "d854922eead33cdc2cc8971b489d85d0ed2e7f9118f4e0b7542a27250fb2c955",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.

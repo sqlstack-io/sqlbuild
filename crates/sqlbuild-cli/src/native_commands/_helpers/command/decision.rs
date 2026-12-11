@@ -46,7 +46,9 @@ use crate::native_commands::models::{
 };
 use crate::server_config::models::{ServerConfig, ServerSection};
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
-use sqlbuild_orchestration::health::models::{ServerHealth, SlowRequestLimit};
+use sqlbuild_orchestration::health::models::{
+    ServerHealth, ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
+};
 
 /// Whether `sqb review --json` failed to parse, which Python reports as a JSON document.
 pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -> bool {
@@ -407,6 +409,16 @@ pub(crate) fn control_api_settings(
                 .map_or_else(SlowRequestLimit::default, |millis| {
                     SlowRequestLimit(Duration::from_millis(u64::from(millis)))
                 }),
+            server_request_threshold: config
+                .server
+                .server_request_threshold_ms
+                .map_or_else(ServerRequestThreshold::default, |millis| {
+                    ServerRequestThreshold(Duration::from_millis(u64::from(millis)))
+                }),
+            server_requests: retention.server_request_days.map_or_else(
+                || Ok(ServerRequestRetention::default()),
+                ServerRequestRetention::days,
+            )?,
             attention_snooze: match &config.server.attention_snooze {
                 Some(text) => AttentionSnooze::parse(text).map_err(|error| match error {
                     ControlError::Invalid(message) => {

@@ -9,7 +9,9 @@ use crate::api::_helpers::resources::changes;
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
+use crate::health::constants::SERVER_REQUEST_QUEUE;
 use crate::health::main::probe_control_database::probe_control_database;
+use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
@@ -38,10 +40,12 @@ pub async fn serve_api(
     health.control_succeeded(chrono::Utc::now());
     let probing = (health.clone(), stopped.clone());
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
+    let (recorded, requests) = tokio::sync::mpsc::channel(SERVER_REQUEST_QUEUE);
+    let recording = record_server_requests(store.clone(), health.clone(), requests);
     let application = application_router(
         &store,
         (sender.clone(), stopped),
-        authentication_routes,
+        (authentication_routes, recorded),
         (node_states, (images, planner), facts),
     )
     .route(
@@ -61,6 +65,10 @@ pub async fn serve_api(
         (store.clone(), listener_changes, sender),
         (refresh_node_states, probing),
     );
+    roles.spawn(async move {
+        recording.await;
+        Ok(())
+    });
     ready();
     tokio::select! {
         result = async { server.await } => { result?; Ok(()) },

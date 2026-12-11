@@ -78,6 +78,29 @@ pub struct RowEnvelope {
     pub producer_version: String,
 }
 
+/// One API request a server recorded: what it asked and answered, and where its time went. Times are Recall timestamp text; `decoded_mib` is the compressed size of the snapshot nodes it decoded, and `snapshot_id` and `target` name the first whole snapshot it read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerRequestFacts {
+    pub request_id: String,
+    pub requested_at: String,
+    pub server_id: String,
+    pub method: String,
+    pub route: String,
+    pub path: String,
+    /// `None` when the client went away before the answer.
+    pub status: Option<u16>,
+    pub duration_ms: f64,
+    pub response_bytes: Option<u64>,
+    pub person_id: Option<String>,
+    pub decode_wait_ms: f64,
+    pub decoded_nodes: u64,
+    pub decoded_mib: f64,
+    pub store_statements: u64,
+    pub store_ms: f64,
+    pub snapshot_id: Option<String>,
+    pub target: Option<String>,
+}
+
 /// A process output stream.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, utoipa::ToSchema,

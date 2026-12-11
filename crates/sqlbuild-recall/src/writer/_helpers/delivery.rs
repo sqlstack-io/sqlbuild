@@ -208,7 +208,11 @@ fn heartbeat(config: &SessionConfig, now: SystemTime, first: bool) -> RecallRow 
 /// The stream whose records are stored in `table`; `None` for the store's own bookkeeping.
 pub(crate) fn record_stream(table: Table) -> Option<DeliveryStream> {
     match table {
-        Table::Heartbeats | Table::Delivery | Table::Meta | Table::Conflicts => None,
+        Table::Heartbeats
+        | Table::Delivery
+        | Table::Meta
+        | Table::Conflicts
+        | Table::ServerRequests => None,
         other => Some(stream_of(other)),
     }
 }

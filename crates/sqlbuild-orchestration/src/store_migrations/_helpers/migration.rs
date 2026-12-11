@@ -155,6 +155,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0024_reconcile_hashes.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "recall_server_requests",
+        sqlite: include_str!("../sql/0025_recall_server_requests.sqlite.sql"),
+        postgres: include_str!("../sql/0025_recall_server_requests.postgres.sql"),
+        step: Some(recreate_recall_views),
+    },
 ];
 
 /// The schema version a store created by this build has.

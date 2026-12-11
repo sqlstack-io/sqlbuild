@@ -116,6 +116,7 @@ pub enum Table {
     Delivery,
     Meta,
     Conflicts,
+    ServerRequests,
 }
 
 /// What DDL is rendered with: database (ClickHouse), retention, cluster and producing release.
