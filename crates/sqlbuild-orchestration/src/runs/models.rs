@@ -1066,6 +1066,8 @@ pub enum RunReasonCode {
     LaunchRejected,
     /// The launcher couldn't start the worker.
     LaunchFailed,
+    /// The launcher's container API didn't answer on any launch attempt, so the worker never started.
+    LauncherUnavailable,
     /// The snapshot the run pinned can't be read.
     SnapshotUnreadable,
     /// The run's own stored record can't be read.
@@ -1105,6 +1107,12 @@ pub enum RunChange {
     /// A failed launch response is not physical evidence that the worker has stopped.
     LaunchFailed {
         code: String,
+    },
+    /// The launcher's container API didn't answer, so the run keeps its claim and launches again: `attempt` of `max_attempts` comes next.
+    LaunchRetrying {
+        attempt: u32,
+        max_attempts: u32,
+        reason: String,
     },
     Started,
     NodeStarted {
@@ -1295,6 +1303,7 @@ impl RunChange {
         match self {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
+            Self::LaunchRetrying { .. } => "run_launch_retrying",
             Self::Started => "run_started",
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",
@@ -1706,8 +1715,6 @@ pub enum PersonRunRequest<'a> {
     Job(&'a dyn CommandPlanner, &'a JobRunRequest),
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
     Cancel(&'a CancelRunRequest),
-    /// A build command planned on the location for `(location_id, target)`; it never becomes a run.
-    Plan(&'a dyn CommandPlanner, (Uuid, &'a str, &'a PlanRequest)),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -1959,6 +1966,15 @@ pub struct PlanRequest {
     /// A job's run to plan, frozen as launching the job freezes it, so the plan previews what the launch starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<PlanJob>,
+}
+
+/// The plan a request is answered by: a new one, or the requester's unfinished plan of the same command, which it follows instead.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PlanAccepted {
+    /// Whether the request queued a new plan; false when it follows the plan it names, or repeats an earlier request.
+    pub applied: bool,
+    /// The plan to read the result of.
+    pub request_id: Uuid,
 }
 
 /// The job run a plan previews: the job and what a launch of it narrows it to.

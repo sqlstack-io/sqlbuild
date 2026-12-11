@@ -462,6 +462,24 @@ describe('planResultOf', () => {
 	});
 });
 
+describe('planResultOf for a replaced plan', () => {
+	it.each([
+		{
+			description: 'names the command of the newer plan',
+			replaced_by: { command: ['build', '--select', 'stg_payments'], job: null },
+			expected: { command: ['build', '--select', 'stg_payments'], job: null }
+		},
+		{
+			description: 'names the job run of the newer plan, with what it narrows it to',
+			replaced_by: { command: [], job: { job_key: 'nightly_copy', select: ['orders'] } },
+			expected: { command: [], job: { jobKey: 'nightly_copy', select: ['orders'], exclude: [] } }
+		}
+	])('$description', ({ replaced_by, expected }) => {
+		const result = planResultOf({ kind: 'plan', document: { error: { code: 'plan_replaced', message: 'Replaced by a newer plan', replaced_by } } } as never);
+		expect(result).toEqual({ plan: null, error: 'Replaced by a newer plan', replacedBy: expected });
+	});
+});
+
 describe('planResultOf for a job group', () => {
 	const summary = (models: number) => ({ models: [], sections: [{ section: 'first_run', total: models, notes: [] }], migration_steps: 0, selected_count: models, timings: { total_seconds: 1 } });
 

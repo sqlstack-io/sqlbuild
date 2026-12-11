@@ -24,7 +24,7 @@ impl ClaimedWorker {
         let Some(child) = self.child.as_mut() else {
             return Ok(());
         };
-        if self.exit.is_some() {
+        if self.exit.is_some() || self.relaunch.is_some() {
             return Ok(());
         }
         let mut killed = false;
@@ -66,12 +66,16 @@ impl ClaimedWorker {
         let state = observe_run(store, self.claim.request.run_id).await?;
         if !terminal(state.status) {
             let lease = lease.ok_or(ControlError::Fenced)?;
-            let reason: String = if self.child.is_none() {
+            let waiting = self.relaunch.is_some();
+            let reason: String = if waiting {
+                "the server stopped while the run waited for the container API to launch its worker"
+                    .into()
+            } else if self.child.is_none() {
                 "worker launch preparation failed before a child started".into()
             } else {
                 unreported_exit(self.exit)
             };
-            let lost = (self.child.is_some() && state.cancel_requested_at.is_none())
+            let lost = (self.child.is_some() && !waiting && state.cancel_requested_at.is_none())
                 .then_some((&state, self.exit));
             publish_end(
                 (store, lease, &self.claim),
@@ -87,6 +91,8 @@ impl ClaimedWorker {
                         reason,
                         reason_code: Some(if state.cancel_requested_at.is_some() {
                             RunReasonCode::Cancelled
+                        } else if waiting {
+                            RunReasonCode::LauncherUnavailable
                         } else if self.child.is_none() {
                             RunReasonCode::LaunchFailed
                         } else {

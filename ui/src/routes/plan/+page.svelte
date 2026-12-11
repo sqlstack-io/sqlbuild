@@ -20,7 +20,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -106,9 +106,12 @@
 			: []
 	);
 
-	// The command stays in the address, so a plan can be shared or reopened.
+	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
+	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
+	// Run drops the one waiting, and a launch that fails brings it back.
 	$effect(() => {
 		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
@@ -159,7 +162,7 @@
 		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
 	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
-	let workError = $state<{ key: string; message: string } | null>(null);
+	let workError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
 	let workPlanning = $state(false);
 	/** The location's step while the job's plan waits, and how long ago it was asked for. */
 	let workProgress = $state<PlanProgress | null>(null);
@@ -185,7 +188,7 @@
 				});
 				if (mine !== workSeq) return;
 				if (result.work) work = { key, plan: result.work };
-				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan` };
+				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
 			} catch (e) {
 				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
@@ -196,6 +199,11 @@
 		return () => clearTimeout(timer);
 	});
 	const workShown = $derived(work?.key === workKey ? work.plan : null);
+	/** The Plan page's command for a newer plan: its command, or the build of the job it plans. */
+	function newerCommand(newer: { command: string[]; job: PlanJob | null }): string {
+		const tokens = newer.job ? jobBuildTokens(newer.job.jobKey, { verb: 'build', select: newer.job.select, exclude: newer.job.exclude, flags: {} }) : newer.command;
+		return ['sqb', ...tokens].join(' ');
+	}
 	function replanWork() {
 		workFresh = true;
 		work = null;
@@ -232,7 +240,7 @@
 	let planning = $state(false);
 	/** The location's step while the plan waits, and how long ago it was asked for. */
 	let planProgress = $state<PlanProgress | null>(null);
-	let planError = $state<{ key: string; message: string } | null>(null);
+	let planError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
 	/** Set by "Plan again": the next plan skips the plan the location kept for the same command. */
 	let planFresh = false;
 	const wantsPlan = $derived(fresh && check?.verb === 'build' && !check.error);
@@ -261,7 +269,7 @@
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
-				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.' };
+				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
 			} catch (e) {
 				planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
@@ -480,10 +488,12 @@
 				? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
 				: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure)
 	);
+	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
+	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
 	const problem = $derived(
 		jobWork
-			? (jobProblem ?? workProblem ?? (workError?.key === workKey ? workError.message : null))
-			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null))
+			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy ? workError.message : null))
+			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy ? planError.message : null))
 	);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -503,9 +513,11 @@
 			: jobWork && mayRun
 				? typing
 					? 'Finish the option you are typing'
-					: !workShown && !workMissing && !problem
-						? 'Waiting for the plan'
-						: undefined
+					: replacedBy
+						? 'Replaced by a newer plan'
+						: !workShown && !workMissing && !problem
+							? 'Waiting for the plan'
+							: undefined
 				: !mayRun
 				? app.refusal(
 						launchAction === 'job.run'
@@ -633,6 +645,10 @@
 					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].join(' '))}`)}>sqb {command.join(' ')}</a></li>
 				{/each}
 			</ul>
+		</div>
+	{:else if replacedBy}
+		<div class="replaced-bar" data-testid="plan-replaced">
+			<p>Replaced by a newer plan. <a href={to(`/plan?cmd=${encodeURIComponent(replacedBy)}`)} data-sveltekit-reload>Open the newer plan</a></p>
 		</div>
 	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
@@ -987,6 +1003,20 @@
 	.problem-bar p {
 		margin: 0;
 		white-space: pre-wrap;
+	}
+	.replaced-bar {
+		padding: 7px 24px;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+	.replaced-bar p {
+		margin: 0;
+	}
+	.replaced-bar a {
+		color: var(--foreground);
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.overlay {
 		position: absolute;

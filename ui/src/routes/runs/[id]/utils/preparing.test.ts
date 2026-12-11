@@ -32,7 +32,8 @@ describe('preparing span', () => {
 			end: Date.parse('2026-11-23T10:00:17Z'),
 			live: false,
 			steps: ['Compiled project · 12 models · 4.1 s'],
-			timed: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), label: 'Compiled project · 12 models · 4.1 s' }]
+			timed: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), label: 'Compiled project · 12 models · 4.1 s' }],
+			parts: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), name: 'compile', done: 'compiled', label: 'Compiled project · 12 models · 4.1 s' }]
 		});
 		// Once a node started, the span is fixed: a tick doesn't read the clock for it.
 		expect(now).not.toHaveBeenCalled();
@@ -50,9 +51,16 @@ describe('preparing span', () => {
 			],
 			'run',
 			[]
-		)!.timed;
+		)!;
+		// Every step has a row of its own, in the order reported: a moment at its event, one skewed before the launch at the launch.
+		expect(steps.parts.map((s) => [s.name, s.done, s.start, s.end])).toEqual([
+			['discover', 'discovered', Date.parse('2026-11-23T10:00:00Z'), Date.parse('2026-11-23T10:00:02Z')],
+			['start', 'started', Date.parse('2026-11-23T10:00:03Z'), Date.parse('2026-11-23T10:00:03Z')],
+			['plan', 'planned', Date.parse('2026-11-23T10:00:07Z'), Date.parse('2026-11-23T10:00:08Z')],
+			['match snapshot', 'matched snapshot', Date.parse('2026-11-23T10:00:00Z'), Date.parse('2026-11-23T10:00:00Z')]
+		]);
 		// A step reported without a duration is a moment, not a segment; one longer than the time since launch starts at the launch; one ending before it is dropped.
-		expect(steps.map((s) => [s.start, s.end])).toEqual([
+		expect(steps.timed.map((s) => [s.start, s.end])).toEqual([
 			[Date.parse('2026-11-23T10:00:00Z'), Date.parse('2026-11-23T10:00:02Z')],
 			[Date.parse('2026-11-23T10:00:07Z'), Date.parse('2026-11-23T10:00:08Z')]
 		]);
