@@ -966,6 +966,85 @@ test("a narrowing that matches no node leaves the graph empty, not the whole gro
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
 });
 
+/** One run line in the log for each job run of the group, named by its job. */
+function queuedLines(fake: FakeControl, run: FakeGroupRun) {
+	const at = new Date(Date.now() - 30_000).toISOString();
+	run.members.forEach((m, i) => {
+		fake.runEvents[m.id] = [{ storage_id: 1, event_id: `q-${i}`, invocation_id: `scheduler/${m.id}`, occurred_at: at, event_type: 'run_queued', severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null }];
+	});
+}
+
+test('a search naming a folder narrows the graph and the log to the nodes the tree shows under it', async ({ page }) => {
+	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: no node's name holds the folder's.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const members = page.locator('.svelte-flow__node-member');
+	await expect(members).toHaveCount(2, { timeout: 20_000 });
+
+	await page.getByPlaceholder('Find a job, folder or node').fill('part_0');
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /shared\/part_0/ }).first()).toBeVisible();
+	await expect(page.getByTestId('graph-nothing')).toHaveCount(0);
+	await expect(members).toHaveCount(2);
+	await expect(page.getByText(/^Filtered to/)).toContainText('the 60 nodes in the tree');
+});
+
+test("a job figure narrows the graph and the log to its jobs, as it narrows the tree", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const [bad] = run.members;
+	for (const k of Object.keys(bad.nodes)) bad.nodes[k] = 'success';
+	bad.nodes['model:load_orders_7'] = 'failed';
+	bad.failed = true;
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const members = page.locator('.svelte-flow__node-member');
+	const rows = page.locator('.log tbody tr');
+	await expect(members).toHaveCount(2, { timeout: 20_000 });
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ })).toHaveCount(0);
+	// One job left opens in place, as one job ticked does.
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes).toContainText('load_orders');
+	await expect(members).toHaveCount(0);
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+
+	// Show all puts the whole log back while the figure still narrows the tree and the graph.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+	await expect(boxes).toHaveCount(1);
+});
+
+test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const busy = run.members[1];
+	Object.keys(busy.nodes).slice(0, 3).forEach((k) => (busy.nodes[k] = 'running'));
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const summary = page.getByTestId('run-summary');
+	await summary.getByRole('link', { name: '3 running' }).click({ timeout: 20_000 });
+	await page.getByRole('tab', { name: /^Statements/ }).click();
+	const chip = page.getByText(/^Filtered to/);
+	await expect(chip).toContainText('the 3 nodes in the tree');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(chip).toHaveCount(0);
+
+	// A running node finishes: the same figure now matches 2 nodes, and the tabs stay whole.
+	fake.advance(busy);
+	await expect(summary.getByRole('link', { name: '3 running' })).toHaveCount(0);
+	await expect(chip).toHaveCount(0);
+	// A new search is a new narrowing, which the tabs follow again.
+	await page.getByPlaceholder('Find a job, folder or node').fill('stage_orders_1');
+	await expect(chip).toContainText('stage_orders_1');
+});
+
 test("jobs ticked beside a group run's graph are drawn as those jobs, closed, and one opens a level at a time; Reset view closes them", async ({ page }) => {
 	// Jobs above Lineage's 150-node cut, so an opened job shows its folders, not its cards.
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart'], 160);
