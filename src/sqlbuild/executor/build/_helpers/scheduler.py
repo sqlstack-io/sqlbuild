@@ -457,8 +457,7 @@ def settle_python_steps(
 def completion_wait_seconds(
     *, in_flight: Set[CompiledObjectKey], polling_claims: bool
 ) -> float | None:
-    """How long to wait for a node to finish: until the next claim poll and, while a Python step
-    runs, which no deadline can interrupt, until the build's deadline; `None` waits for one."""
+    """Wait until the next claim poll and, while a Python step runs, the build deadline."""
 
     waits: list[float] = [CLAIM_POLL_SECONDS] if polling_claims else []
     deadline: ExecutionDeadline | None = current_build_deadline()

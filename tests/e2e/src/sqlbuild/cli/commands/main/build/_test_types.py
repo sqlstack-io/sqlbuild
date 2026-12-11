@@ -35,6 +35,7 @@ class ExecutionLimitBuildE2ETestCase:
 class StuckAssetDeadlineE2ETestCase:
     description: str
     concurrency: int
+    expected_error_code: str
 
 
 @dataclass(frozen=True)

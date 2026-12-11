@@ -369,8 +369,6 @@ class BuildScheduler:
         self._seed_ready_queue()
 
         try:
-            # Nothing interrupts a Python step on the scheduler's own thread, so a build that runs
-            # one schedules on a pool, where its time limit and a cancel can stop waiting for it.
             if self._max_concurrency == 1 and self._python_nodes is None:
                 self._run_serial()
             else:

@@ -150,8 +150,12 @@ max_models = 2
 @pytest.mark.parametrize(
     "test_case",
     [
-        StuckAssetDeadlineE2ETestCase(description="one node at a time", concurrency=1),
-        StuckAssetDeadlineE2ETestCase(description="two nodes at once", concurrency=2),
+        StuckAssetDeadlineE2ETestCase(
+            description="one node at a time", concurrency=1, expected_error_code="C414"
+        ),
+        StuckAssetDeadlineE2ETestCase(
+            description="two nodes at once", concurrency=2, expected_error_code="C414"
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -191,7 +195,7 @@ max_duration = "{_BUILD_LIMIT}"
     output: str = result.stdout + result.stderr
 
     # The asset sleeps far past the limit, so only the limit can end the build this soon.
-    assert (result.returncode, "C414" in output) == (1, True), output
+    assert (result.returncode, test_case.expected_error_code in output) == (1, True), output
     assert elapsed < _FAILS_WITHIN_SECONDS, (elapsed, output)
     assert "Stopped waiting for export_orders" in output, output
     assert table_exists(db_path=project_dir / "warehouse.duckdb", table_name="orders"), output
