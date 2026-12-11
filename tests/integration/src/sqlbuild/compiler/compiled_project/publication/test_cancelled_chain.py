@@ -86,7 +86,7 @@ class MarkerProvider(Provider):
             expected_torn_down=False,
         ),
         CancelledChainTestCase(
-            description="a serial step is interrupted",
+            description="a serial step that ignores the cancel is left after 5 seconds, as a parallel one is",
             max_parallel=1,
             expected_first_run=["pick", "pack"],
             expected_second_run=["pack", "ship"],
@@ -95,7 +95,7 @@ class MarkerProvider(Provider):
                 "asset:fulfil[pack]": "cancelled",
                 "asset:fulfil[ship]": "cancelled",
             },
-            expected_torn_down=True,
+            expected_torn_down=False,
         ),
     ],
     ids=lambda case: case.description,
