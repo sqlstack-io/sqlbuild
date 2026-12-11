@@ -999,6 +999,8 @@ pub(crate) struct LoadProject {
     pub(crate) member_nodes: usize,
     pub(crate) jobs: usize,
     pub(crate) job_nodes: usize,
+    /// How many jobs of a group can run at once: each job runs after the one this many before it.
+    pub(crate) lanes: usize,
 }
 
 pub(crate) struct HistorySyncUnderLoadTestCase {
@@ -1019,4 +1021,66 @@ pub(crate) struct HistorySyncUnderLoad {
     pub(crate) group_started_in: std::time::Duration,
     pub(crate) slowest_page: std::time::Duration,
     pub(crate) failed_pages: Vec<String>,
+}
+
+/// The scheduler's launcher in a load scenario: it admits the location's groups and hands each claim to a simulated worker, at most `workers` at a time.
+pub(crate) struct LoadLauncher {
+    pub(crate) api_url: String,
+    pub(crate) location: uuid::Uuid,
+    pub(crate) context: crate::credentials::models::AuditContext,
+    pub(crate) workers: usize,
+    pub(crate) baseline: std::sync::Arc<crate::snapshots::models::SnapshotInput>,
+    pub(crate) active: Vec<tokio::task::JoinHandle<()>>,
+    /// Set once the member that fails on its first attempt has failed.
+    pub(crate) failed_once: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// What went wrong for the workers, and each store failure or lost lease the scheduler retried.
+    pub(crate) problems: std::sync::Arc<std::sync::Mutex<LoadProblems>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct LoadProblems {
+    pub(crate) workers: Vec<String>,
+    pub(crate) scheduler: Vec<String>,
+}
+
+pub(crate) struct GroupRunsUnderLoadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) project: LoadProject,
+    pub(crate) workers: usize,
+    pub(crate) fingerprints: (usize, usize),
+    pub(crate) latency: std::time::Duration,
+    pub(crate) expected_answer_under: std::time::Duration,
+    pub(crate) expected_finalised_under: std::time::Duration,
+    pub(crate) expected_outcome: GroupRunsOutcome,
+}
+
+/// How a load scenario's runs ended: each group's status and its member nodes that succeeded, the runs still active, the most runs ever unresponsive at once, refused probe answers, failed history pages, and the problems workers and the scheduler met.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupRunsOutcome {
+    pub(crate) member_group: (String, usize),
+    pub(crate) job_group: String,
+    pub(crate) active_runs: usize,
+    pub(crate) most_unresponsive: usize,
+    pub(crate) refused_answers: Vec<String>,
+    pub(crate) failed_pages: Vec<String>,
+    pub(crate) problems: (Vec<String>, Vec<String>),
+}
+
+/// A load scenario's timings: the slowest `/api/health` and run list answers, and the longest a group took to end after its last member did.
+#[derive(Debug)]
+pub(crate) struct GroupRunsUnderLoad {
+    pub(crate) slowest_answers: (std::time::Duration, std::time::Duration),
+    pub(crate) finalised_in: std::time::Duration,
+    pub(crate) outcome: GroupRunsOutcome,
+}
+
+/// A load scenario's location: its store directly and through the latency proxy, the API on the proxied store, its people, the project it published with that publication's ID and generation, and its reader session and token.
+pub(crate) struct LoadLocation {
+    pub(crate) fixture: crate::store::tests::store_test_types::TestStore,
+    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) api: TestApi,
+    pub(crate) roles: crate::credentials::tests::test_types::RoleFixture,
+    pub(crate) baseline: std::sync::Arc<crate::snapshots::models::SnapshotInput>,
+    pub(crate) published: (uuid::Uuid, i64),
+    pub(crate) reader: (uuid::Uuid, String),
 }
