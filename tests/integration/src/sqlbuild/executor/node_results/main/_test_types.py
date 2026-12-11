@@ -21,9 +21,10 @@ class EarlierNodeResultLocationIntegrationTestCase:
 
 @dataclass(frozen=True)
 class NewestNodeResultIntegrationTestCase:
-    """A stale result in the store's own schema, a later one elsewhere, and the run read back."""
+    """An older result in the store's own schema, a later one elsewhere, and the run read back."""
 
     description: str
     own_schema: str
     other_schema: str
+    read_also: tuple[tuple[str | None, str | None], ...]
     expected_run_id: str

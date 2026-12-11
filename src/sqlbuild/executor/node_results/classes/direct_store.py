@@ -29,11 +29,13 @@ class DirectNodeResultStore(NodeResultStore):
         database: str | None,
         schema: str | None,
         previous_locations: tuple[tuple[str | None, str | None], ...] = (),
+        fallback_locations: tuple[tuple[str | None, str | None], ...] = (),
         write_lock: AbstractContextManager[Any] | None = None,
     ) -> None:
         self.adapter: BaseAdapter = adapter
         self.connection: Any = connection
         self.previous_locations: tuple[tuple[str | None, str | None], ...] = previous_locations
+        self.fallback_locations: tuple[tuple[str | None, str | None], ...] = fallback_locations
         self.write_lock: AbstractContextManager[Any] = (
             nullcontext() if write_lock is None else write_lock
         )
@@ -63,23 +65,30 @@ class DirectNodeResultStore(NodeResultStore):
         self._cache_record(record=record)
 
     def _read_persisted(self, *, query: NodeResultQuery) -> tuple[NodeResultEnvelope, ...]:
-        """Read this store's location and every other one, newest rows first up to the limit."""
+        """Newest rows of this store and `previous_locations`, else the first fallback with rows."""
 
         results: list[NodeResultEnvelope] = list(
             self._read_at(database=self.database, schema=self.schema, query=query)
         )
         location: tuple[str | None, str | None]
         for location in self.previous_locations:
-            database, schema = location
-            results.extend(
-                self._read_at(
-                    database=database,
-                    schema=schema,
-                    query=replace(query, target_database=database, target_schema=schema),
-                )
-            )
+            results.extend(self._read_moved(location=location, query=query))
         results.sort(key=lambda envelope: envelope.ts, reverse=True)
+        for location in self.fallback_locations:
+            if results:
+                break
+            results = list(self._read_moved(location=location, query=query))
         return tuple(results[: query.limit])
+
+    def _read_moved(
+        self, *, location: tuple[str | None, str | None], query: NodeResultQuery
+    ) -> tuple[NodeResultEnvelope, ...]:
+        database, schema = location
+        return self._read_at(
+            database=database,
+            schema=schema,
+            query=replace(query, target_database=database, target_schema=schema),
+        )
 
     def _read_at(
         self, *, database: str | None, schema: str | None, query: NodeResultQuery

@@ -169,7 +169,15 @@ def test_given_result_in_earlier_location_when_reading_then_store_reads_it_too(
             description="a loader's newer result in its loader schema beats a stale one",
             own_schema="analytics",
             other_schema="raw",
+            read_also=((None, "raw"),),
             expected_run_id="run_fresh",
+        ),
+        NewestNodeResultIntegrationTestCase(
+            description="a newer result in the adapter default, such as another target's, is not read",
+            own_schema="analytics",
+            other_schema="main",
+            read_also=(),
+            expected_run_id="run_stale",
         ),
     ],
     ids=lambda case: case.description,
@@ -193,7 +201,7 @@ def test_given_newer_result_in_another_location_when_reading_then_the_newest_win
             connection=connection,
             database=None,
             schema=test_case.own_schema,
-            read_also=((None, test_case.other_schema),),
+            read_also=test_case.read_also,
         )
         found: object = reader.result_of(
             node_type="asset", node_name="produce_result", default=None
