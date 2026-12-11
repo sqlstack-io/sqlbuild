@@ -210,6 +210,8 @@
 	}
 	let seen = $state(0);
 	const fresh = $derived(Math.max(0, logCount - seen));
+	/** Room under the log's last row, in px: following the newest line can show the row the pinned header cut whole and keep that line in view. */
+	const LOG_END = 40;
 	// Where the log was scrolled, put back once its rows are in.
 	let restored = !('logScroll' in mem);
 	$effect(() => {
@@ -221,16 +223,44 @@
 	function onscroll() {
 		if (!scroller) return;
 		if (restored) mem.logScroll = scroller.scrollTop;
-		atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 24;
+		atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - LOG_END - 24;
 		if (atBottom) seen = logCount;
 	}
+	// A call already waiting for its frame follows the lines that arrive meanwhile, such as in a hidden browser tab.
+	let following = false;
 	async function toBottom() {
+		if (following) return;
+		following = true;
 		await tick();
-		if (!scroller) return;
+		if (!scroller) return void (following = false);
 		scroller.scrollTop = scroller.scrollHeight;
+		// A long log draws only the rows in view, and redraws them on the frame after a scroll: the rows at the
+		// bottom are measured once they are drawn.
+		await new Promise(requestAnimationFrame);
+		await tick();
+		following = false;
+		if (!scroller) return;
+		// The tabs share the scroller: another tab opened meanwhile keeps its own place.
+		if (view.tab === 'log') scroller.scrollTop = scroller.scrollHeight;
+		// The header stays pinned over the rows, so the newest line's scroll lands wherever it lands: a row it cuts
+		// is moved down to show whole, into the room under the last row. A row taller than that room stays cut, and
+		// the newest line stays flush.
+		const head = view.tab === 'log' ? scroller.querySelector('.log thead th')?.getBoundingClientRect() : undefined;
+		if (head && head.top >= scroller.getBoundingClientRect().top - 1) {
+			const cut = [...scroller.querySelectorAll('.log tbody tr:not(.spacer):not(.load-row)')].map((r) => r.getBoundingClientRect()).find((r) => r.height && r.top < head.bottom - 0.5 && r.bottom > head.bottom + 0.5);
+			if (cut && head.bottom - cut.top <= LOG_END) scroller.scrollTop -= head.bottom - cut.top;
+		}
 		atBottom = true;
 		seen = logCount;
 	}
+	// The header pins under the log's toolbar, whose height settles after the first lines: following, the log lines up again.
+	$effect(() => {
+		const head = view.tab === 'log' ? scroller?.querySelector('.log-head') : null;
+		if (!head) return;
+		const ro = new ResizeObserver(() => atBottom && void toBottom());
+		ro.observe(head);
+		return () => ro.disconnect();
+	});
 	// A filter turned on keeps the log's place; turned off again, the log goes back to where it was.
 	const filterOn = $derived(!!view.logQuery.trim());
 	let placeBefore: number | null = null;
@@ -296,6 +326,7 @@
 		{/if}
 	{:else}
 		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} />
+		<div class="log-end" style:height="{LOG_END}px" aria-hidden="true"></div>
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

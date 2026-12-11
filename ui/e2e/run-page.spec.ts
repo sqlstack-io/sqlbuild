@@ -71,3 +71,44 @@ for (const { run, width, height } of [
 		expect(overlapping).toEqual([]);
 	});
 }
+
+// A live run's log follows its newest line under a pinned header: whatever height the panel has, the header
+// stays in view, no row is cut under it, and the newest line shows whole.
+for (const { run, width, height } of [
+	{ run: 'run-pvskip', width: 1100, height: 800 },
+	{ run: 'run-pvskip', width: 1500, height: 1000 },
+	{ run: 'run-9d21', width: 1280, height: 860 }
+]) {
+	test(`the log of live ${run} at ${width}×${height} follows its newest line with no row under its header`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await page.goto(`/runs/${run}?mock`);
+		await expect(page.getByRole('tab', { name: /^Log\s*\d/ })).toBeVisible({ timeout: 20_000 });
+		const layout = () =>
+			page.evaluate(() => {
+				// The header's cells are what stick; the thead's own box stays where it was laid out.
+				const head = document.querySelector('.log thead th')!.getBoundingClientRect();
+				const rows = [...document.querySelectorAll('.log tbody tr:not(.spacer):not(.load-row)')].map((r) => r.getBoundingClientRect()).filter((r) => r.height);
+				const scroller = document.querySelector('.log')!.closest('.sb-scroll')!;
+				const viewBottom = Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom);
+				return {
+					headTop: head.top,
+					toolbarBottom: scroller.querySelector('.log-head')!.getBoundingClientRect().bottom,
+					overflows: scroller.scrollHeight > scroller.clientHeight,
+					followed: scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 40 - 1,
+					cut: rows.filter((r) => r.top < head.bottom - 0.5 && r.bottom > head.bottom + 0.5).length,
+					lastBottom: rows[rows.length - 1].bottom,
+					viewBottom
+				};
+			});
+		// Once its first lines are in and it has followed them.
+		await expect(page.locator('.log tbody tr:not(.spacer):not(.load-row)').first()).toBeVisible();
+		await page.waitForTimeout(1500);
+		const at = await layout();
+		// The log is longer than its panel and followed its newest line, with the header pinned under the toolbar.
+		expect(at.overflows).toBe(true);
+		expect(at.followed).toBe(true);
+		expect(Math.abs(at.headTop - at.toolbarBottom)).toBeLessThanOrEqual(1);
+		expect(at.cut).toBe(0);
+		expect(at.lastBottom).toBeLessThanOrEqual(at.viewBottom + 0.5);
+	});
+}
