@@ -7,10 +7,9 @@ use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 use crate::schema::constants::MINIMUM_SQLITE_VERSION;
-use crate::store::_helpers::sqlite::{checked, store_error};
+use crate::store::_helpers::sqlite::{checked, store_error, switch_to_wal};
 use crate::store::constants::{BUSY_TIMEOUT_MS, JOURNAL_SIZE_LIMIT_BYTES};
 use crate::store::errors::{StoreError, StoreErrorKind};
-use crate::store::main::switch_to_wal::switch_to_wal;
 use crate::store::models::{OpenMode, SqliteStore};
 
 fn check_version() -> Result<(), StoreError> {
