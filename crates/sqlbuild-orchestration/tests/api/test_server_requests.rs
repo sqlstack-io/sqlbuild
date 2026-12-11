@@ -5,7 +5,7 @@ use std::time::Duration;
 use reqwest::StatusCode;
 
 use crate::api::tests::server_requests_helpers::{REFUSE_ROWS, server_request_rows, snapshot_read};
-use crate::api::tests::test_types::{RecordedRequest, ServerRequestTestCase};
+use crate::api::tests::test_types::ServerRequestTestCase;
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 

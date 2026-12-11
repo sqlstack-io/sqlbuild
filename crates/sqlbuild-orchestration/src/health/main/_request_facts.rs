@@ -41,7 +41,7 @@ pub(crate) fn request_facts(timed: &TimedRequest, took: Duration) -> ServerReque
         route,
         path: path.clone(),
         status: timed.answered.map(|(status, _)| status),
-        duration_ms: took.as_secs_f64() * 1000.0,
+        duration_ms: took.as_nanos() as f64 / 1_000_000.0,
         response_bytes: timed.answered.and_then(|(_, bytes)| bytes),
         person_id,
         decode_wait_ms: millis(timings.decode_wait_micros.load(Ordering::Relaxed)),
