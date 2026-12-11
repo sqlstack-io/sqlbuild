@@ -39,6 +39,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
+	import ProtoOps from './proto-ops.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
@@ -194,6 +195,18 @@
 	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
 	/** Whether only the selection narrows, so the log tabs can say the nodes are selected. */
 	const selectionOnly = $derived(!stateFilter && !treeState.search.trim() && !view.jobFilter);
+	/** Prototype: this run's own selectors offered under the Find box. */
+	const protoSelectors = $derived.by(() => {
+		const id = view.run?.id;
+		if (!id) return [];
+		const n = (st: string[]) => view.currentNodes.filter((x) => st.includes(x.status)).length;
+		return [
+			{ text: `failed:${id}`, label: `${n(['failed'])} failed` },
+			{ text: `skipped:${id}`, label: `${n(['skipped', 'not_run', 'cancelled'])} skipped or not run` },
+			{ text: `run:${id}`, label: `all ${view.currentNodes.length}` }
+		].filter((r) => !r.label.startsWith('0 '));
+	});
+	const protoSelect = (text: string) => (view.selection.select = `${view.selection.select} ${text}`.trim());
 	/** What the reader narrowed by, not the nodes it matches, so a live update never counts as a new narrowing. */
 	const narrowedBy = $derived(`${stateFilter}|${treeState.search.trim().toLowerCase()}|${view.selection.select}|${view.selection.exclude}|${view.jobFilter}`);
 	/**
@@ -274,6 +287,7 @@
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
+<ProtoOps tree={shownTree} nodes={view.currentNodes} edges={view.edges} selected={view.selected} onselect={(keys, on) => view.tick(keys.map(nodeLabel), !on)} onclear={() => view.clearSelection()} onlog={(keys) => ((view.logQuery = keys.map((k) => `node:${nodeLabel(k)}`).join(' ')), (view.tab = 'log'))}>
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
@@ -293,7 +307,7 @@
 
 		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
@@ -329,14 +343,14 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
+								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else}
 								<GraphBoundary><RunLineage {view} /></GraphBoundary>
 							{/if}
@@ -382,6 +396,7 @@
 		<div class="empty" title="Only the newest 1,000 runs per location are kept here">Run not found.</div>
 	{/if}
 </PageBody>
+</ProtoOps>
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />

@@ -30,7 +30,7 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, NEXT_FOLD, ROW_STATES, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
@@ -52,6 +52,8 @@
 		selectedKeys,
 		stateFilter,
 		onstate,
+		runSelectors = [],
+		onselector,
 		ontick,
 		onopennode,
 		onopenjob,
@@ -109,11 +111,40 @@
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
 		note?: (n: RunNode) => string;
+		/** Prototype: this run's own selectors (`failed:<id>`…) offered under the Find box, added to the selection when picked. */
+		runSelectors?: { text: string; label: string }[];
+		onselector?: (text: string) => void;
 	} = $props();
 
 	const ROW = 27;
 	/** A group run's tree starts at its jobs; a single job's run at its folders. */
 	const hasJobs = $derived(tree.some((r) => r.kind === 'job'));
+
+	// ---- prototype: suggestions under the Find box ----
+	let suggesting = $state(false);
+	let suggestAt = $state({ x: 0, y: 0 });
+	function openSuggest(e: FocusEvent) {
+		const r = (e.currentTarget as HTMLElement).closest('label')!.getBoundingClientRect();
+		suggestAt = { x: r.left, y: r.bottom + 4 };
+		suggesting = true;
+	}
+	const stateCounts = $derived.by(() => {
+		const out = new Map<RowState, number>();
+		for (const r of tree) for (const s of ROW_STATES) if (r.counts[s]) out.set(s, (out.get(s) ?? 0) + r.counts[s]);
+		return [...out].filter(([s]) => live || s !== 'waiting');
+	});
+	const branchNames = $derived.by(() => {
+		const q = ui.search.trim().toLowerCase();
+		const out: { label: string; kind: string; total: number }[] = [];
+		const walk = (r: TreeRow) => {
+			if (r.kind === 'node') return;
+			if (!q || r.label.toLowerCase().includes(q)) out.push({ label: r.label, kind: r.kind, total: r.counts.total });
+			r.children.forEach(walk);
+		};
+		tree.forEach(walk);
+		return out.slice(0, 6);
+	});
+	const STATE_WORD: Record<RowState, string> = { running: 'running', failed: 'failed', not_run: 'not run', skipped: 'skipped', waiting: 'waiting', built: 'built' };
 	const OVERSCAN = 8;
 
 	/** The scheduler's write-claim waits by node row ID: the run holding the claim (null for a run elsewhere) and its job. */
@@ -352,7 +383,29 @@
 	<div class="bar">
 		<label class="search">
 			<SearchIcon size={13} aria-hidden="true" />
-			<input placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} bind:value={ui.search} aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} />
+			<input placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} bind:value={ui.search} aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} onfocus={openSuggest} onblur={() => setTimeout(() => (suggesting = false), 150)} onkeydown={(e) => e.key === 'Escape' && (suggesting = false)} />
+			{#if suggesting}
+				<div class="suggest" style="left: {suggestAt.x}px; top: {suggestAt.y}px; max-height: calc(100vh - {suggestAt.y}px - 12px)" role="listbox" aria-label="Suggestions" data-testid="find-suggestions">
+					{#if branchNames.length}
+						<div class="sg-head">{hasJobs ? 'Jobs and folders' : 'Folders'}</div>
+						{#each branchNames as b (b.kind + b.label)}
+							<button role="option" aria-selected="false" onmousedown={(e) => (e.preventDefault(), (ui.search = b.label))}><span>{b.label}</span><small>{b.kind} · {b.total}</small></button>
+						{/each}
+					{/if}
+					{#if stateCounts.length}
+						<div class="sg-head">Only nodes that are</div>
+						{#each stateCounts as [st, n] (st)}
+							<button role="option" aria-selected={stateFilter === st} onmousedown={(e) => (e.preventDefault(), onstate(stateFilter === st ? null : st))}><span class="dot s-{st}"></span><span>{STATE_WORD[st]}</span><small>{n}</small></button>
+						{/each}
+					{/if}
+					{#if runSelectors.length && onselector}
+						<div class="sg-head">Select from this run</div>
+						{#each runSelectors as r (r.text)}
+							<button role="option" aria-selected="false" onmousedown={(e) => (e.preventDefault(), onselector(r.text))}><code>{r.text.replace(/:[0-9a-z-]+$/i, ':this run')}</code><small>{r.label}</small></button>
+						{/each}
+					{/if}
+				</div>
+			{/if}
 		</label>
 		{#if stateFilter}
 			<span class="chip" data-testid="tree-state-filter">Only {stateFilter}
@@ -627,6 +680,62 @@
 		border: 1px solid var(--border);
 		border-radius: 2px;
 		color: var(--sb-text-faint);
+	}
+	.search {
+		position: relative;
+	}
+	.suggest {
+		position: fixed;
+		z-index: 45;
+		width: min(300px, calc(100vw - 16px));
+		overflow: auto;
+		padding: 4px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--popover);
+		color: var(--popover-foreground);
+		box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+		font-size: 12.5px;
+	}
+	.sg-head {
+		padding: 6px 8px 2px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+	}
+	.suggest button {
+		display: flex;
+		width: 100%;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 8px;
+		border-radius: 5px;
+		text-align: left;
+	}
+	.suggest button:hover {
+		background: var(--accent);
+	}
+	.suggest button[aria-selected='true'] {
+		background: var(--accent);
+		font-weight: 600;
+	}
+	.suggest small {
+		margin-left: auto;
+		color: var(--muted-foreground);
+	}
+	.suggest .dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 999px;
+		background: var(--muted-foreground);
+	}
+	.suggest .dot.s-failed {
+		background: var(--sb-error);
+	}
+	.suggest .dot.s-running {
+		background: var(--primary);
+	}
+	.suggest .dot.s-built {
+		background: var(--sb-ok, #22c55e);
 	}
 	.search input {
 		min-width: 0;
