@@ -4,15 +4,15 @@ use pyo3::PyResult;
 use pyo3::exceptions::PyRuntimeError;
 use std::time::Instant;
 
-use crate::planner_phases::_helpers::timing::timings::stop_requested;
-use crate::planner_phases::main::timing::started_step::started_step;
+use crate::planner_phases::_helpers::timing::timings::{announce, stop_requested};
 
-/// `started_step`, or the error that ends the plan when it was asked to stop before `step`.
+/// Announce `step` to this thread's step listener, if one is held, and return when it started; or the error that ends the plan when it was asked to stop before `step`.
 pub fn checked_step(step: &str) -> PyResult<Instant> {
     if stop_requested() {
         return Err(PyRuntimeError::new_err(
             "The plan stopped: its server stopped waiting for it",
         ));
     }
-    Ok(started_step(step))
+    announce(step);
+    Ok(Instant::now())
 }

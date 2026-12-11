@@ -183,7 +183,7 @@ fn build_plan<'py>(
     within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
-/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan, unless the group was asked to stop.
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
 pub(super) fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -202,6 +202,9 @@ pub(super) fn runtime_group_plan<'py>(
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
+            if plan_stop_requested() {
+                break;
+            }
             let progress = json!({
                 "member": index + 1,
                 "of": members.len(),
@@ -214,7 +217,6 @@ pub(super) fn runtime_group_plan<'py>(
             }
             replies.push(match runtime_plan(py, held, &planned) {
                 Ok(reply) => reply,
-                Err(error) if plan_stop_requested() => return Err(error),
                 Err(error) => {
                     write_stderr(py, &format!("Location plan failed: {error}\n"))?;
                     json!({})

@@ -1,18 +1,20 @@
-"""A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies."""
+"""A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
 
-import json
-import subprocess
-import sys
 from pathlib import Path
-from uuid import uuid4
 
-import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
+    RuntimePlanStopTestCase,
 )
-from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    runtime_plan_member,
+    runtime_plan_project,
+    runtime_plan_replies,
+    runtime_plan_shared,
+)
 
 _PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
@@ -88,50 +90,93 @@ _EMPTY_COPY: dict[str, object] = {
 def test_given_a_plan_request_when_the_location_runtime_plans_it_then_each_step_is_named_in_order_before_the_plan(
     test_case: RuntimePlanStepsTestCase, tmp_path: Path
 ) -> None:
-    project: Path = tmp_path / "project"
-    write_files(project_dir=project, files=_PROJECT_FILES)
-    with duckdb.connect(project / "warehouse.duckdb") as warehouse:
-        _ = warehouse.execute("CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount")
-    copy: Path = tmp_path / "copy.json"
-    _ = copy.write_text(json.dumps(_EMPTY_COPY))
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
     request: dict[str, object] = {
         "plan": {
-            "argv": ["--project-dir", str(project), *test_case.command],
-            "select": [],
+            **runtime_plan_shared(project),
+            **runtime_plan_member(project, test_case.command),
             "previews": test_case.previews,
-            "copy": str(copy),
-            "version": "v1",
-            "consumption": False,
-            "jobs": {},
-            "given": [],
-            "upstream": [],
-            "project_dir": str(project),
-            "target": "development",
         }
     }
-    runtime: subprocess.CompletedProcess[str] = subprocess.run(
-        [
-            str(Path(sys.executable).with_name("sqb")),
-            "--project-dir",
-            str(project),
-            "location",
-            "runtime",
-            "--server",
-            "http://127.0.0.1:1",
-            "--location-id",
-            str(uuid4()),
-            "--target",
-            "development",
-        ],
-        input=json.dumps(request) + "\n",
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    lines: list[str] = runtime.stdout.splitlines()
-    steps: list[str] = [json.loads(line)["plan_progress"]["step"] for line in lines[:-1]]
-    reply: dict[str, object] = json.loads(lines[-1])
+    progress, reply, stderr = runtime_plan_replies(project, request)
 
-    assert steps == test_case.expected_steps, runtime.stderr
-    assert reply["exit_code"] == 0, runtime.stderr
+    assert [line["step"] for line in progress] == test_case.expected_steps, stderr
+    assert reply["exit_code"] == 0, stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimePlanStopTestCase(
+            description="a build",
+            command=["plan", "--target", "development", "--json", "--no-color"],
+            previews="build",
+            expected_steps=[],
+            expected_message="The plan stopped: its server stopped waiting for it",
+        ),
+        RuntimePlanStopTestCase(
+            description="a clone",
+            command=["clone", "--to", "development", "--from", "production", "--no-color"],
+            previews="clone",
+            expected_steps=[],
+            expected_message="The plan stopped: its server stopped waiting for it",
+        ),
+        RuntimePlanStopTestCase(
+            description="a janitor",
+            command=["janitor", "--target", "development", "--json", "--no-color"],
+            previews="janitor",
+            expected_steps=[],
+            expected_message="The plan stopped: its server stopped waiting for it",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_plan_whose_server_stopped_waiting_when_the_location_runtime_plans_it_then_it_runs_no_step_and_replies_stopped(
+    test_case: RuntimePlanStopTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    request: dict[str, object] = {
+        "plan": {
+            **runtime_plan_shared(project),
+            **runtime_plan_member(project, test_case.command),
+            "previews": test_case.previews,
+            "stop_marker": str(tmp_path / "stopped"),
+        }
+    }
+    progress, reply, stderr = runtime_plan_replies(project, request)
+
+    assert (progress, reply["failed"]["message"]) == (
+        test_case.expected_steps,
+        test_case.expected_message,
+    ), stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupStopTestCase(
+            description="two members, each a build",
+            jobs=["orders_job", "refunds_job"],
+            expected_progress=[],
+            expected_reply={"members": []},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_whose_server_stopped_waiting_when_the_location_runtime_plans_it_then_it_starts_no_member(
+    test_case: RuntimeGroupStopTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    request: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "stop_marker": str(tmp_path / "stopped"),
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+            ],
+        }
+    }
+    progress, reply, stderr = runtime_plan_replies(project, request)
+
+    assert (progress, reply) == (test_case.expected_progress, test_case.expected_reply), stderr
