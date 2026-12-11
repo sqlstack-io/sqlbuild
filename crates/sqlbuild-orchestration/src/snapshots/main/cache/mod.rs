@@ -1,1 +1,1 @@
-pub(crate) mod snapshot_cache_summaries;
+pub mod snapshot_cache_summaries;

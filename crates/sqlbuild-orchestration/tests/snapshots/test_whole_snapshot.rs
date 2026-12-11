@@ -232,13 +232,13 @@ fn given_three_targets_and_a_development_snapshot_when_read_in_turn_then_each_st
             ),
         },
         SnapshotCacheTestCase {
-            description: "a cache with no room keeps only the newest snapshot",
+            description: "a cache with no room still keeps the two most recently read snapshots",
             backend: Backend::Sqlite,
             capacity: Some(1),
             expected_reads: (
                 [false, false, false],
                 Some((
-                    "snapshot_cache hits=0 misses=6 evictions=5 held_snapshots=1",
+                    "snapshot_cache hits=0 misses=6 evictions=4 held_snapshots=2",
                     true,
                 )),
             ),

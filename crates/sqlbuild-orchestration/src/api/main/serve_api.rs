@@ -13,7 +13,6 @@ use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
-use crate::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::subscribe_changes::subscribe_changes;
@@ -37,7 +36,7 @@ pub async fn serve_api(
     let health = facts.health.clone();
     health.attach_store(&store);
     health.control_succeeded(chrono::Utc::now());
-    let probing = (health.clone(), stopped.clone(), facts.snapshot_cache);
+    let probing = (health.clone(), stopped.clone());
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
     let application = application_router(
         &store,
@@ -69,24 +68,19 @@ pub async fn serve_api(
     }
 }
 
-/// The change relay, the node-states refresh, the database probe and the snapshot cache summary, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
+/// The change relay, the node-states refresh and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
 fn background_roles(
     (store, listener_changes, sender): (
         ControlStore,
         Option<sqlx_postgres::PgListener>,
         tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
     ),
-    (refresh_node_states, (health, stopped, snapshot_cache)): (
+    (refresh_node_states, (health, stopped)): (
         impl Future<Output = ()> + Send + 'static,
-        (
-            ServerHealth,
-            tokio::sync::watch::Receiver<bool>,
-            crate::snapshots::models::SnapshotCacheLimit,
-        ),
+        (ServerHealth, tokio::sync::watch::Receiver<bool>),
     ),
 ) -> tokio::task::JoinSet<Result<(), ControlError>> {
     let probe = probe_control_database(store.clone(), health, stopped);
-    let summaries = snapshot_cache_summaries(snapshot_cache);
     let mut roles = tokio::task::JoinSet::new();
     roles.spawn(changes::relay(store, listener_changes, sender));
     roles.spawn(async move {
@@ -95,10 +89,6 @@ fn background_roles(
     });
     roles.spawn(async move {
         probe.await;
-        Ok(())
-    });
-    roles.spawn(async move {
-        summaries.await;
         Ok(())
     });
     roles

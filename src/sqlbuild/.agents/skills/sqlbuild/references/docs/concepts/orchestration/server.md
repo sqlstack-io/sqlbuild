@@ -295,9 +295,10 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
-least recently read snapshot is dropped, and its next reader decodes it again. Raise it when the
-server serves many targets or development sessions and `decoded_nodes` appears on most slow
-requests. Every 5 minutes in which pages read snapshots, the server logs one summary line:
+least recently read snapshot is dropped, and its next reader decodes it again; the two most
+recently read snapshots are always kept, however large. Raise it when the server serves many
+targets or development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes
+in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary line:
 
 ```text
 snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0

@@ -13,6 +13,8 @@ pub(crate) const SNAPSHOT_DECODE_BUDGET_MIB: u32 = 512;
 pub(crate) const DECODED_BODY_EXPANSION: u64 = 24;
 /// Estimated decoded bytes of snapshots kept for every reader to share, the least recently used dropped first.
 pub(crate) const DEFAULT_SNAPSHOT_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+/// Decoded snapshots the cache keeps however large they are, so two targets read in turn never decode each other away.
+pub(crate) const SNAPSHOT_CACHE_KEPT: usize = 2;
 /// How often the server logs what the decoded-snapshot cache did, when it did anything.
 pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 

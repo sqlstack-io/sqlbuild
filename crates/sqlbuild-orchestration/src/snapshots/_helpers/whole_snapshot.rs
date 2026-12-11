@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::health::main::note_request::note_request;
 use crate::snapshots::_helpers::reading::read_nodes;
 use crate::snapshots::constants::{
-    DECODED_BODY_EXPANSION, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_PAGE,
+    DECODED_BODY_EXPANSION, SNAPSHOT_CACHE_KEPT, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_PAGE,
 };
 use crate::snapshots::models::{DecodedSnapshot, SnapshotNode, SnapshotNodeCache};
 use crate::snapshots::types::SnapshotNodes;
@@ -87,7 +87,7 @@ pub(crate) async fn cached_nodes(
     Ok(nodes)
 }
 
-/// Record the snapshot's decoded size, forget cells no reader waits on that never decoded, and drop the least recently used decoded snapshots, never this one, until the rest fit the capacity.
+/// Record the snapshot's decoded size, at least one byte so an empty snapshot counts as decoded, forget cells no reader waits on that never decoded, and drop the least recently used decoded snapshots, never this one, until the rest fit the capacity or only `SNAPSHOT_CACHE_KEPT` are left.
 fn hold(cache: &SnapshotNodeCache, snapshot_id: Uuid, bytes: u64) {
     let mut state = cache.slots.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = state
@@ -95,13 +95,15 @@ fn hold(cache: &SnapshotNodeCache, snapshot_id: Uuid, bytes: u64) {
         .iter_mut()
         .find(|slot| slot.snapshot_id == snapshot_id)
     {
-        slot.bytes = bytes;
+        slot.bytes = bytes.max(1);
     }
     state
         .slots
         .retain(|slot| slot.cell.initialized() || Arc::strong_count(&slot.cell) > 1);
     let capacity = cache.capacity.load(Ordering::Relaxed);
-    while state.slots.iter().map(|slot| slot.bytes).sum::<u64>() > capacity {
+    while state.slots.iter().map(|slot| slot.bytes).sum::<u64>() > capacity
+        && state.slots.iter().filter(|slot| slot.bytes > 0).count() > SNAPSHOT_CACHE_KEPT
+    {
         let Some(oldest) = state
             .slots
             .iter()
