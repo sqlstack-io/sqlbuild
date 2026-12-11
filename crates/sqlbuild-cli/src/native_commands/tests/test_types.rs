@@ -562,12 +562,22 @@ pub(super) struct UnreachedReadsTestCase {
 
 pub(super) struct ServerRecoveryTestCase {
     pub(super) description: &'static str,
-    /// What the server answers in turn before it answers 200.
-    pub(super) statuses: &'static [u16],
+    /// What the server answers in turn before it answers 200: a status, and the control database cause case its error body names.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
     pub(super) attempts: usize,
-    /// Whether the sync was failing after each attempt.
-    pub(super) expected_failing: Vec<bool>,
-    pub(super) expected_line: &'static str,
+    /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
+    pub(super) expected_attempts: Vec<(u64, bool)>,
+    /// Whether the page was delivered, and the recovery line the sync then printed.
+    pub(super) expected_outcome: (bool, Option<&'static str>),
+}
+
+pub(super) struct RetriedReplanTestCase {
+    pub(super) description: &'static str,
+    /// What the server answers in turn before it answers 200 with nothing applied: a status, and the control database cause case its error body names. A failed delivery that is not busy takes two answers, the page's and its health report's.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
+    pub(super) attempts: usize,
+    /// Whether the page was delivered, and whether the completed sync plans again.
+    pub(super) expected_outcome: (bool, bool),
 }
 
 pub(super) struct SinkCheckTestCase {

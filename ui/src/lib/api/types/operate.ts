@@ -1400,6 +1400,8 @@ export type Trigger = {
 	jobKey: string | null;
 	/** Human-readable cadence or condition. */
 	cadence: string;
+	/** What a sensor's condition selects; `cadence` only counts them above three. Empty for schedules and conditions without a selection. */
+	selection: string[];
 	cron: string | null;
 	timezone: string | null;
 	/** State declared in code. */

@@ -39,6 +39,17 @@ describe('trigger mapping', () => {
 		expect([triggerKindOf(checks), cadenceOf(checks)]).toEqual(['check_sensor', 'when a check on check:stock_valid is failed']);
 	});
 
+	it('counts what a wide condition selects instead of naming each, and keeps every name for the page and search', () => {
+		const keys = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+		const as = (when: object) => ({ ...onInventory.definition_json, when }) as W['SensorDefinition'];
+		const wide = as({ kind: 'check_event', selection: keys(120, 'audit:not_null_'), kinds: ['failed', 'warn'] });
+		expect(cadenceOf(wide)).toBe('when one of 120 checks is failed or warn');
+		expect(toTrigger({ ...onInventory, definition_json: wide }, [], null).selection).toHaveLength(120);
+		expect(cadenceOf(as({ kind: 'node_event', selection: keys(4, 'model:m'), kinds: ['failed'] }))).toBe('when one of 4 nodes failed');
+		expect(cadenceOf(as({ kind: 'source_new_data', selection: keys(3, 'source:s') }))).toBe('when source:s0, source:s1, source:s2 has new data');
+		expect(toTrigger(daily, [], null).selection).toEqual([]);
+	});
+
 	it('keeps the code default apart from the effective state and links the newest run it started', () => {
 		const runs = [run('r-new', 'orders', 't-daily'), run('r-manual', 'orders', null), run('r-old', 'orders', 't-daily')];
 		const t = toTrigger({ ...daily, status: 'running' }, runs, null);

@@ -88,7 +88,7 @@
 					class:on={t.state === 'running'}
 					disabled={!app.can('trigger.toggle') || waiting}
 					aria-busy={changePending(id) || (waiting && !res.error)}
-					onclick={() => changePending(id) || setState(t!.state === 'running' ? 'paused' : 'running')}
+					onclick={() => setState(t!.state === 'running' ? 'paused' : 'running')}
 					aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 				></button>
 			</span>
@@ -146,6 +146,7 @@
 
 			<aside class="rail sb-scroll">
 				<h3>Definition</h3>
+				{#if t.description}<p class="desc">{t.description}</p>{/if}
 				<dl>
 					<div><dt>Kind</dt><dd title={triggerKindHelp[t.kind]}>{triggerKindLabel[t.kind]}</dd></div>
 					<div><dt>Runs</dt><dd>{#if t.jobKey}<a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>{:else}<span title="Runs its own code; starts no job">Own code</span>{/if}</dd></div>
@@ -306,6 +307,9 @@
 	}
 	p {
 		padding: 2px 0;
+	}
+	.desc {
+		margin-bottom: 6px;
 	}
 	.dot {
 		display: inline-block;

@@ -292,6 +292,7 @@ const BUILD_INVOCATION: RecordSpec = RecordSpec {
         FieldSpec::required("adapter_name"),
         FieldSpec::required("adapter"),
         FieldSpec::required("connection_config"),
+        FieldSpec::new("loader_connection_config", FieldDefault::None),
         FieldSpec::required("use_color"),
         FieldSpec::required("progress_stream"),
         FieldSpec::required("connection_progress"),

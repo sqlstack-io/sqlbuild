@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand, type CommandParts } from '$lib/run/command';
+import { narrowedGroupRefusal, parseCommand, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -814,7 +814,8 @@ export class MockOperate {
 		const user = this.#ctx.user();
 		const id = this.#newId();
 		if (job.kind === 'job_group') {
-			if (options.select?.length || options.exclude?.length) throw new ApiError('invalid control-plane data: a job group cannot be narrowed; narrow one of its jobs', 400);
+			const refusal = narrowedGroupRefusal(options.select ?? [], options.exclude ?? []);
+			if (refusal) throw new ApiError(`invalid control-plane data: ${refusal.reason}`, 400);
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
 			job.members.forEach((m, i) => {
 				const member = jobDef(m)!;
@@ -1642,6 +1643,7 @@ export class MockOperate {
 			description: def.description,
 			jobKey: def.jobKey,
 			cadence: def.cadence,
+			selection: [],
 			cron: def.kind === 'cron_schedule' ? (this.#fx.crons[def.name] ?? null) : null,
 			timezone: isSchedule ? 'UTC' : null,
 			defaultState: def.defaultState,

@@ -12,6 +12,8 @@ pub(crate) mod helpers;
 pub(crate) mod lease_helpers;
 #[path = "logical_state/helpers.rs"]
 pub(crate) mod logical_state;
+#[path = "pool_size/test_contracts.rs"]
+mod pool_size;
 #[path = "replicas/helpers.rs"]
 pub(crate) mod replica_helpers;
 #[path = "schema/test_contracts.rs"]
@@ -32,3 +34,5 @@ mod test_run_statements;
 mod test_types;
 #[path = "recall/test_views.rs"]
 mod test_views;
+#[path = "writer_queue/test_contracts.rs"]
+mod writer_queue;

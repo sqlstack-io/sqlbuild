@@ -4,6 +4,7 @@ use crate::compile_driver::_helpers::setup::expanded_loader_namespace::expanded_
 use crate::compile_driver::_helpers::setup::managed_write_schema::managed_write_schema;
 use crate::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::collections::{HashMap, HashSet};
 
 use pyo3::exceptions::PyException;
@@ -189,7 +190,7 @@ pub(crate) fn named_target_schema_strategy(
         discovered,
         Some(target_name),
         Some(cli_vars.clone()).filter(|value| !value.is_none()),
-        false,
+        ConnectionRole::Writer,
     )?;
     let help: Option<String> = match optional_text(&mapping_get(&connection, "schema")?)? {
         Some(value) => {
@@ -320,8 +321,13 @@ fn target_namespaces(
     let (_, effective_vars, _): (Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>) =
         runtime.extract()?;
     let connection: Bound<'_, PyAny> = if resolved_connection.is_none() {
-        build_effective_connection_config(&discovered.clone(), Some(name), None, false)
-            .and_then(|value| value.into_bound_py_any(py))?
+        build_effective_connection_config(
+            &discovered.clone(),
+            Some(name),
+            None,
+            ConnectionRole::Writer,
+        )
+        .and_then(|value| value.into_bound_py_any(py))?
     } else {
         resolved_connection.clone()
     };

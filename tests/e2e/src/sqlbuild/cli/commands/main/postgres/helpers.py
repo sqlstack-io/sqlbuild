@@ -1048,6 +1048,146 @@ def prepare_postgres_preserve_project(
     )
 
 
+_SQLLOAD_LOADER: str = """from sqlbuild.loaders import loader
+
+
+@loader(write_strategy="append", state="logged")
+def raw_events(ctx):
+    '''Events SQLLoad writes.'''
+    return [{"event_id": 1, "event_kind": "click"}, {"event_id": 2, "event_kind": "view"}]
+"""
+
+_SELF_MANAGED_LOADER: str = """from sqlbuild.loaders import loader
+
+
+@loader()
+def raw_notes(ctx):
+    '''Notes the loader writes itself.'''
+    ctx.execute_sql(f"DROP TABLE IF EXISTS {ctx.destination}")
+    ctx.execute_sql(f"CREATE TABLE {ctx.destination} AS SELECT 1 AS note_id")
+"""
+
+
+def build_loader_roles_project_files(
+    *,
+    schemas: tuple[str, str],
+    config: dict[str, object],
+    roles: tuple[str, str],
+    loader_connection: str,
+    landing: Path,
+) -> dict[str, str]:
+    """A Postgres project building into `schemas[0]` as `roles[1]` and loading into `schemas[1]`:
+    a SQLLoad loader, a self-managed loader, a files load from `landing` and a model reading
+    the loaders."""
+
+    loader, transformer = roles
+
+    def connection(user: str) -> str:
+        return (
+            f'host = "{config["host"]}"\nport = {config["port"]}\n'
+            f'dbname = "{config["dbname"]}"\nuser = "{user}"\npassword = "secret"\n'
+        )
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n'
+            'extra_paths = ["landing"]\n\n'
+            f"[connections.transformer]\n{connection(transformer)}\n"
+            f"[connections.loader]\n{connection(loader)}\n"
+            f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.as_posix()}"\n\n'
+            f'[targets.dev]\nconnection = "transformer"\n{loader_connection}'
+            f'schema = "{schemas[0]}"\nloader_schema = "{schemas[1]}"\n\n'
+            '[defaults]\nmaterialized = "table"\n'
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_events\n    description: Events.\n    managed: true\n"
+            "    columns:\n      - name: event_id\n        type: BIGINT\n"
+            "  - name: raw_notes\n    description: Notes.\n    managed: true\n"
+        ),
+        "sql/sources/shop.yml": (
+            "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+            "  path: orders/\n  format: csv\n  table_name: shop__orders\n"
+            "  write_strategy: replace\n"
+            "sources:\n  - name: shop__orders\n    description: Orders.\n"
+            "    columns:\n      - name: id\n        type: BIGINT\n"
+        ),
+        "landing/orders/orders.csv": "id\n1\n",
+        "python/nodes/loaders/__init__.py": (
+            "from .raw_events.loader import raw_events\nfrom .raw_notes.loader import raw_notes\n"
+        ),
+        "python/nodes/loaders/raw_events/loader.py": _SQLLOAD_LOADER,
+        "python/nodes/loaders/raw_notes/loader.py": _SELF_MANAGED_LOADER,
+        "sql/models/event_notes.sql": (
+            "MODEL (description 'Events with notes.', materialized table);\n\n"
+            'SELECT e.event_id, n.note_id FROM __source("raw_events") e '
+            'CROSS JOIN __source("raw_notes") n\n'
+        ),
+    }
+
+
+def postgres_table_owners(
+    *, schemas: tuple[str, ...], config: dict[str, object], pattern: str = "%"
+) -> dict[str, str]:
+    """The owner of each table in `schemas` whose name is `LIKE pattern`."""
+
+    listed: str = ", ".join(repr(schema) for schema in schemas)
+    return {
+        str(name): str(owner)
+        for name, owner in fetch_postgres_rows(
+            config=config,
+            sql=(
+                "SELECT tablename, tableowner FROM pg_tables WHERE schemaname IN "
+                f"({listed}) AND tablename LIKE '{pattern}'"
+            ),
+        )
+    }
+
+
+def create_loader_roles_warehouse(
+    *,
+    schemas: tuple[str, str],
+    config: dict[str, object],
+    roles: tuple[str, str],
+    setup: tuple[str, str],
+) -> None:
+    """Roles `roles` (loader, transformer) that may create schemas, the transformer's build schema
+    `schemas[0]`, then `setup`'s SQL run as the loader with `{raw}` naming `schemas[1]` and as the
+    admin with `{loader}` and `{dbname}`; the transformer can read what the loader creates."""
+
+    loader, transformer = roles
+    loader_setup, admin_setup = setup
+    execute_postgres_sql(
+        config=config,
+        sql=(
+            f"CREATE ROLE {loader} LOGIN PASSWORD 'secret'; "
+            f"CREATE ROLE {transformer} LOGIN PASSWORD 'secret'; "
+            f"GRANT CREATE ON DATABASE {config['dbname']} TO {loader}, {transformer}; "
+            f"CREATE SCHEMA {schemas[0]} AUTHORIZATION {transformer}; "
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT USAGE ON SCHEMAS TO {transformer}; "
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT SELECT ON TABLES TO {transformer}; "
+            f"SET ROLE {loader}; {loader_setup.format(raw=schemas[1])} RESET ROLE; "
+            f"{admin_setup.format(loader=loader, dbname=config['dbname'])}"
+        ),
+    )
+
+
+def drop_loader_roles_warehouse(
+    *, schemas: tuple[str, str], config: dict[str, object], roles: tuple[str, str]
+) -> None:
+    """Drop `schemas` and the roles `create_loader_roles_warehouse` made."""
+
+    loader, transformer = roles
+    execute_postgres_sql(
+        config=config,
+        sql=(
+            f"DROP SCHEMA IF EXISTS {schemas[0]}, {schemas[1]} CASCADE; "
+            f"DROP OWNED BY {loader}; DROP OWNED BY {transformer}; "
+            f"DROP ROLE IF EXISTS {loader}; DROP ROLE IF EXISTS {transformer}"
+        ),
+    )
+
+
 def commented_postgres_view_sql(columns: str) -> str:
     """A view of one `id` column whose header declares `columns`."""
 

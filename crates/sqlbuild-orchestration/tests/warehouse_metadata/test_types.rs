@@ -22,3 +22,13 @@ pub(crate) struct PreviewStateTestCase {
     pub(crate) stored: fn() -> Value,
     pub(crate) expected_answers: fn() -> StateAnswers,
 }
+
+/// A fingerprint page delivered once, or retried in full after its first chunks were committed.
+pub(crate) struct RedeliveredPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The page's rows, and how many of them were committed before the retry.
+    pub(crate) delivery: (usize, Option<usize>),
+    /// The mirrored source ids, whether the last delivery applied anything, and whether the rows match a clean delivery's.
+    pub(crate) expected_outcome: (Vec<String>, bool, bool),
+}

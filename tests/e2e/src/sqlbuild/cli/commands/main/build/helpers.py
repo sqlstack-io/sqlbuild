@@ -22,12 +22,17 @@ import duckdb
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DECLARED_ORDER_SOURCE_COLUMNS,
+    FAN_OUT_EXPORTS,
+    FAN_OUT_SLEEP_SECONDS,
+    SOURCE_LOAD_SLOW_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
     ChangedFailedBuildOutcome,
     ChangedInFlightOutcome,
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
+    PythonFanOutBuild,
+    SourceLoadStartBuild,
     WarehouseRoundTripE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -2809,6 +2814,265 @@ def declared_keys_project(tmp_path: Path, customer_rows: str, order_rows: str) -
             ).strip()
             + "\n",
         },
+    )
+
+
+_FAN_OUT_TIMELINE: str = (
+    "import threading\nimport time\nfrom pathlib import Path\n\n"
+    "_lock = threading.Lock()\n\n\n"
+    "def mark(name: str, event: str) -> None:\n"
+    "    with _lock, (Path(__file__).parents[2] / 'timeline.txt').open('a') as timeline:\n"
+    "        timeline.write(f'{name} {event} {time.monotonic()}\\n')\n"
+)
+
+
+def _fan_out_export(name: str, *, reads_model: bool) -> str:
+    """An export that marks its start and end, sleeps, logs once and runs one statement."""
+
+    return (
+        "import time\n"
+        "from python.nodes.timeline import mark\n"
+        + {
+            True: "from sqlbuild.refs import model\n",
+            False: "from python.nodes.orders.asset import load_orders\n",
+        }[reads_model]
+        + "from sqlbuild.assets import asset\n\n\n"
+        + {
+            True: '@asset(depends_on=model("orders"))\n',
+            False: "@asset(depends_on=[load_orders])\n",
+        }[reads_model]
+        + f"def {name}(ctx):\n"
+        f'    """Export orders as {name}."""\n'
+        f'    mark("{name}", "start")\n'
+        f"    time.sleep({FAN_OUT_SLEEP_SECONDS})\n"
+        f'    ctx.log.info("exporting {name}")\n'
+        f"    ctx.query(\"SELECT '{name}' AS exporter\")\n"
+        f'    mark("{name}", "end")\n'
+    )
+
+
+def _fan_out_files(*, reads_model: bool) -> dict[str, str]:
+    """A root, a SQL model or a Python asset, feeding the exports, and a follow-up of the first."""
+
+    root: dict[str, str] = {
+        True: {
+            "sql/models/orders.sql": (
+                "MODEL (description 'The orders every export reads.', materialized table);\n"
+                "SELECT 1 AS order_id\n"
+            )
+        },
+        False: {
+            "python/nodes/orders/asset.py": (
+                "from python.nodes.timeline import mark\n"
+                "from sqlbuild.assets import asset\n\n\n"
+                "@asset()\n"
+                "def load_orders(ctx):\n"
+                '    """Load the orders every export reads."""\n'
+                '    mark("orders", "start")\n'
+                '    mark("orders", "end")\n'
+            )
+        },
+    }[reads_model]
+    return {
+        "sqlbuild_project.toml": (
+            'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+            '[targets.dev]\nschema = "main"\n'
+        ),
+        "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+        **root,
+        **{
+            f"python/nodes/exports/{name}/asset.py": _fan_out_export(name, reads_model=reads_model)
+            for name in FAN_OUT_EXPORTS
+        },
+        "python/nodes/exports/notify/asset.py": (
+            "from python.nodes.exports.export_1.asset import export_1\n"
+            "from python.nodes.timeline import mark\n"
+            "from sqlbuild.assets import asset\n\n\n"
+            "@asset(depends_on=[export_1])\n"
+            "def notify_export_1(ctx):\n"
+            '    """Tell the shop the first export finished."""\n'
+            '    mark("notify_export_1", "start")\n'
+            '    mark("notify_export_1", "end")\n'
+        ),
+    }
+
+
+def _fan_out_intervals(timeline: str) -> dict[str, tuple[float, float]]:
+    """Each node's start and end, from the lines its function wrote."""
+
+    marks: dict[tuple[str, str], float] = {}
+    for line in timeline.splitlines():
+        name, event, at = line.split()
+        marks[(name, event)] = float(at)
+    names: set[str] = {name for name, _ in marks}
+    return {name: (marks[(name, "start")], marks[(name, "end")]) for name in names}
+
+
+def _most_at_once(intervals: dict[str, tuple[float, float]]) -> int:
+    """The most nodes running at one moment; one that ends as another starts does not overlap."""
+
+    events: list[tuple[float, int]] = sorted(
+        [(start, 1) for start, _ in intervals.values()]
+        + [(end, -1) for _, end in intervals.values()]
+    )
+    running: int = 0
+    most: int = 0
+    for _, change in events:
+        running += change
+        most = max(most, running)
+    return most
+
+
+def _recalled_exporters(project_dir: Path) -> list[tuple[str, str]]:
+    """Each recalled export statement's node, with the export its SQL names."""
+
+    with sqlite3.connect(project_dir / "logs" / "recall.sqlite3") as store:
+        rows: list[tuple[str, bytes]] = store.execute(
+            "SELECT s.resource_id, a.content FROM statements AS s "
+            "JOIN artifacts AS a ON a.statement_id = s.statement_id "
+            "WHERE a.content LIKE '%AS exporter'"
+        ).fetchall()
+    exporters: list[tuple[str, str]] = []
+    for resource_id, content in rows:
+        named: re.Match[str] | None = re.search(r"'(\w+)' AS exporter", bytes(content).decode())
+        assert named is not None, content
+        exporters.append((resource_id, f"asset:{named.group(1)}"))
+    return sorted(exporters)
+
+
+def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> PythonFanOutBuild:
+    """Build a root feeding the sleeping exports at `concurrency` and measure how they ran."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="shop", repo_files=_fan_out_files(reads_model=reads_model)
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", str(concurrency)),
+        project_dir=project_dir,
+    )
+    output: str = result.stdout + result.stderr
+    intervals: dict[str, tuple[float, float]] = _fan_out_intervals(
+        (project_dir / "timeline.txt").read_text()
+    )
+    exports: list[tuple[float, float]] = [intervals[name] for name in FAN_OUT_EXPORTS]
+    upstream_of: dict[str, str] = {
+        "notify_export_1": "export_1",
+        **{True: {}, False: dict.fromkeys(FAN_OUT_EXPORTS, "orders")}[reads_model],
+    }
+    return PythonFanOutBuild(
+        returncode=result.returncode,
+        output=output,
+        most_at_once=_most_at_once(intervals),
+        fan_out_seconds=max(end for _, end in exports) - min(start for start, _ in exports),
+        upstream_gaps={
+            name: intervals[name][0] - intervals[upstream][1]
+            for name, upstream in upstream_of.items()
+        },
+        logged_exporters=sorted(re.findall(r"asset\s+(\S+)\s+log\s+exporting (\S+)", output)),
+        recalled_exporters=_recalled_exporters(project_dir),
+    )
+
+
+def _source_load_export(index: int, *, seconds: float, reads_model: bool) -> str:
+    """An export that marks its start and end around a sleep of `seconds`."""
+
+    return (
+        "import time\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.refs import model\n\n\n"
+        + {True: '@asset(depends_on=model("base_orders"))\n', False: "@asset()\n"}[reads_model]
+        + f"def export_{index}(ctx):\n"
+        f'    """Upload order file {index}."""\n'
+        f'    mark("export_{index}", "start")\n'
+        f"    time.sleep({seconds})\n"
+        f'    mark("export_{index}", "end")\n'
+    )
+
+
+def _source_load_loader(index: int) -> str:
+    """A loader of source `orders_<index>`, after export `index`, that marks its start."""
+
+    return (
+        "import time\n"
+        f"from python.nodes.exports.export_{index}.asset import export_{index}\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        f'@loader(write_strategy="replace", depends_on=[export_{index}])\n'
+        f"def orders_{index}(ctx):\n"
+        f'    """Orders from file {index}."""\n'
+        f'    mark("orders_{index}", "start")\n'
+        f"    time.sleep({SOURCE_LOAD_SLOW_SECONDS / 4})\n"
+        f'    mark("orders_{index}", "end")\n'
+        f'    return [{{"order_id": {index}}}]\n'
+    )
+
+
+def run_source_load_start(
+    *, tmp_path: Path, reads_model: bool, concurrency: int
+) -> SourceLoadStartBuild:
+    """Build three exports, the second slow, each feeding a source, and time the loads."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+                '[targets.dev]\nschema = "main"\n\n'
+                f"[settings]\nallow_warehouse_round_trips = {str(reads_model).lower()}\n"
+            ),
+            "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+            "python/nodes/exports/export_1/asset.py": _source_load_export(
+                1, seconds=0, reads_model=reads_model
+            ),
+            "python/nodes/exports/export_2/asset.py": _source_load_export(
+                2, seconds=SOURCE_LOAD_SLOW_SECONDS, reads_model=reads_model
+            ),
+            # A short third export and its load: with loaders on a budget of their own, the
+            # first load would run beside both other exports.
+            "python/nodes/exports/export_3/asset.py": _source_load_export(
+                3, seconds=SOURCE_LOAD_SLOW_SECONDS / 4, reads_model=reads_model
+            ),
+            "python/nodes/loaders/orders_3/loader.py": _source_load_loader(3),
+            "python/nodes/loaders/orders_1/loader.py": _source_load_loader(1),
+            "python/nodes/loaders/orders_2/loader.py": _source_load_loader(2),
+            "sql/sources/orders.yml": (
+                "sources:\n"
+                "  - name: orders_1\n    description: Orders from file 1.\n    managed: true\n"
+                "  - name: orders_2\n    description: Orders from file 2.\n    managed: true\n"
+                "  - name: orders_3\n    description: Orders from file 3.\n    managed: true\n"
+            ),
+            "sql/models/base_orders.sql": (
+                "MODEL (description 'Orders the exports read.', materialized table);\n"
+                "SELECT 1 AS order_id\n"
+            ),
+            "sql/models/all_orders.sql": (
+                "MODEL (description 'Orders from every file.', materialized table);\n"
+                'SELECT order_id FROM __source("orders_1")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_2")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_3")\n'
+            ),
+        },
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", str(concurrency)), project_dir=project_dir
+    )
+    timeline: str = (project_dir / "timeline.txt").read_text()
+    marks: dict[tuple[str, str], float] = {}
+    for line in timeline.splitlines():
+        name, event, at = line.split()
+        marks[(name, event)] = float(at)
+    return SourceLoadStartBuild(
+        returncode=result.returncode,
+        output=result.stdout + result.stderr,
+        marks=marks,
+        first_load_waited_for_its_export=marks[("orders_1", "start")] >= marks[("export_1", "end")],
+        first_load_before_slow_export_ended=marks[("orders_1", "start")]
+        < marks[("export_2", "end")],
+        second_load_waited_for_its_export=marks[("orders_2", "start")]
+        >= marks[("export_2", "end")],
+        most_at_once=_most_at_once(_fan_out_intervals(timeline)),
     )
 
 

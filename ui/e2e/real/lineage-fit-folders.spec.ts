@@ -10,8 +10,8 @@ test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const MAX_DRAWN = 600;
-/** The cards Expand all draws on the tangled project: what fits in the cap. */
-const EXPANDED = 593;
+/** The cards Expand all draws on the tangled project: what fits in the cap, with the boxes of its two loops of folders. */
+const EXPANDED = 595;
 const sql = (from: string) => `MODEL (\n  description "Orders by region",\n  columns (\n    order_id (type BIGINT),\n  ),\n);\n\nSELECT order_id FROM __ref("${from}")\n`;
 const cards = (page: Page) => page.locator('.svelte-flow__node');
 const tooMany = (page: Page) => page.getByRole('status').filter({ hasText: 'Too many nodes to draw at once' });
@@ -85,7 +85,8 @@ test.describe('a deep project whose folders all wait on each other', () => {
 			if (r.request().resourceType() === 'script' && !r.url().includes('layout.worker')) scripts.push(r.text());
 		});
 		await page.goto(`${server.uiUrl}/lineage`);
-		// The first draw: tangled top-level folders stay closed, waits both ways drawn as one edge each.
+		// The first draw: the six top-level folders read each other, too many for one card, so they draw open in
+		// one box, each a closed card.
 		const first = await drawnWithinCap(page);
 		for (const top of TOPS) await expect(page.locator(`.svelte-flow__node[data-id="group:${top}"]`)).toHaveCount(1);
 		await page.screenshot({ path: test.info().outputPath('first-draw.png') });
@@ -187,7 +188,8 @@ test.describe('a project with more top-level folders than the cap', () => {
 		await drawnWithinCap(page);
 		const more = page.locator('.svelte-flow__node[data-id="more:folders"]');
 		await expect(more).toHaveText(/^\s*[\d,]+ more · Pick folders\s*$/);
-		await expect(cards(page)).toHaveCount(MAX_DRAWN);
+		// The cap, less one: the base project's python and sources/shop folders read each other and share one card.
+		await expect(cards(page)).toHaveCount(MAX_DRAWN - 1);
 		await page.screenshot({ path: test.info().outputPath('more-card.png') });
 		// The card leads to the folder list.
 		await more.click();

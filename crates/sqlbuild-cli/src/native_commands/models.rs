@@ -23,7 +23,9 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::argv::models::Namespace;
-use crate::native_commands::constants::METADATA_FAILURE_LIMIT;
+use crate::native_commands::constants::{
+    METADATA_BUSY_FIRST_WAIT, METADATA_BUSY_LONGEST_WAIT, METADATA_FAILURE_LIMIT,
+};
 
 /// Privileged local operations require direct ownership of the control database.
 pub(crate) enum ControlAdmin {
@@ -466,7 +468,7 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) progress: SyncProgress,
     /// The adapter's history reads start or wake billed compute, as the publication's connection check reports.
     pub(crate) reads_wake_compute: bool,
-    /// The server applied a delivered page of the current synchronization, so the synced copy changed.
+    /// The server applied a delivered page of the current synchronization, or a delivery failed after it may have committed part of a page, so the synced copy may have changed.
     pub(crate) applied: bool,
     /// The generation was published after the last plan of what changed, which waits for this sync.
     pub(crate) replan: bool,
@@ -695,6 +697,18 @@ impl LocationMetadataSync {
         }
         self.streak.unreached_reads = 0;
         self.streak.smaller_pages = 0;
+        self.streak.busy_deliveries = 0;
+    }
+
+    /// How long to wait before sending the same page again after the server answered that its control database is busy: 5 seconds, doubling to a minute, until busy answers reach the failure limit and the delivery fails as any other.
+    pub(crate) fn wait_out_busy(&mut self) -> Option<std::time::Duration> {
+        (self.streak.busy_deliveries < METADATA_FAILURE_LIMIT).then(|| {
+            let wait = METADATA_BUSY_FIRST_WAIT
+                .saturating_mul(1 << self.streak.busy_deliveries)
+                .min(METADATA_BUSY_LONGEST_WAIT);
+            self.streak.busy_deliveries += 1;
+            wait
+        })
     }
 
     /// Once a sync completes after a failing streak, the line saying how long it failed and what it caught up.
@@ -1000,6 +1014,8 @@ pub(crate) struct SyncStreak {
     pub(crate) unreached_reads: u32,
     /// Reads in a row retried on a smaller page; the sync is slow, not failing, until they reach the failure limit.
     pub(crate) smaller_pages: u32,
+    /// Deliveries in a row the server answered with a busy control database; the sync waits, not failing, until they reach the failure limit.
+    pub(crate) busy_deliveries: u32,
     /// The first failure of the streak, by server time; `None` while the sync works.
     pub(crate) failing_since: Option<DateTime<Utc>>,
     /// After a streak: when it began and the pages delivered since it ended, for the recovery line.

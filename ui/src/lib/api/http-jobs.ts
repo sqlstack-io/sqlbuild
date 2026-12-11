@@ -37,12 +37,20 @@ export function cadenceOf(declaration: Wire['TriggerDeclaration']): string {
 	const w = declaration.when;
 	if (!w) return `every ${declaration.minimum_interval_seconds}s`;
 	if (w.kind === 'run_event') return `when ${w.job_key} ${w.kinds.join(' or ')}`;
-	if (w.kind === 'node_event') return `when ${w.selection.join(', ')} ${w.kinds.join(' or ')}`;
-	if (w.kind === 'check_event') return `when a check on ${w.selection.join(', ')} is ${w.kinds.join(' or ')}`;
-	if (w.kind === 'source_new_data') return `when ${w.selection.join(', ')} has new data`;
-	if (w.kind === 'source_stale') return `when ${w.selection.join(', ')} is stale for ${w.after_seconds}s`;
+	if (w.kind === 'node_event') return `when ${named(w.selection, 'node')} ${w.kinds.join(' or ')}`;
+	if (w.kind === 'check_event')
+		return w.selection.length > NAMED_MAX ? `when one of ${plural(w.selection.length, 'check')} is ${w.kinds.join(' or ')}` : `when a check on ${w.selection.join(', ')} is ${w.kinds.join(' or ')}`;
+	if (w.kind === 'source_new_data') return `when ${named(w.selection, 'source')} has new data`;
+	if (w.kind === 'source_stale') return `when ${named(w.selection, 'source')} is stale for ${w.after_seconds}s`;
 	return `on platform events: ${w.kinds.join(', ')}`;
 }
+
+/** Above this many, a condition counts what it selects instead of naming each; the sensor's page lists them. */
+export const NAMED_MAX = 3;
+const named = (selection: string[], noun: string) => (selection.length > NAMED_MAX ? `one of ${plural(selection.length, noun)}` : selection.join(', '));
+
+/** What a sensor's condition selects, as published: node keys, or for checks the checks themselves. */
+export const selectionOf = (declaration: Wire['TriggerDeclaration']): string[] => (!isSchedule(declaration) && declaration.when && 'selection' in declaration.when ? declaration.when.selection : []);
 
 export function toTick(wire: Wire['TickRecord']): Tick {
 	return {
@@ -73,6 +81,7 @@ export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Ti
 		description: d.description,
 		jobKey: wire.job_key ?? null,
 		cadence: cadenceOf(d),
+		selection: selectionOf(d),
 		cron: schedule?.kind === 'cron' ? schedule.expression : null,
 		timezone: schedule?.kind === 'cron' ? schedule.timezone : null,
 		defaultState: d.default_status ?? 'running',

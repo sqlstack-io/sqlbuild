@@ -6,6 +6,7 @@ import { deepGroup } from "./mock/deep-group";
 import { costProject } from "./mock/cost-project";
 import { hugeProject } from "./mock/huge-project";
 import { tangledProject } from "./mock/tangled-project";
+import { loopsProject } from "./mock/loops-project";
 import { awkward } from "./mock/awkward";
 import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
@@ -164,6 +165,9 @@ export function createClient(
     ? hugeProject(costed, Number(search.get("huge")) || undefined)
     : search.has("tangled")
       ? tangledProject(costed)
+      : // `?loops`: folders that read each other like a large real project's; `?loops=worst`: one loop takes most of them.
+        search.has("loops")
+        ? loopsProject(costed, { worst: search.get("loops") === "worst" })
       : search.has("large") || summary
         ? largeProject(costed, { summary })
         : costed;

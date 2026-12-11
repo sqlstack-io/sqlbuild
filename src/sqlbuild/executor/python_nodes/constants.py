@@ -18,6 +18,7 @@ ABANDONED_STEPS_NOTICE: str = (
     "Stopped waiting for {steps} after {seconds:g} seconds; providers are left without teardown.\n"
 )
 MIN_PARALLEL_ITEMS: int = 2
+PLAIN_NODES_LIMIT_KEY: str = ""
 MEMORY_DATABASE: str = ":memory:"
 CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS: dict[str, str] = {
     "duckdb": "database",

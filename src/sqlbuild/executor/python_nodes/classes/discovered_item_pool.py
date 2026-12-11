@@ -1,9 +1,10 @@
-"""Runs ready discovered items on threads, capped per set; only the calling thread records them."""
+"""Runs ready Python nodes on threads within their limits; only the calling thread records them."""
 
 from __future__ import annotations
 
 import sys
 from collections import Counter
+from collections.abc import Callable, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from dataclasses import replace
@@ -15,7 +16,6 @@ from sqlbuild._native import BuildVerdicts, CommandTerminated, termination_reque
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
-from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
@@ -40,16 +40,18 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
 
 
 class DiscoveredItemPool:
-    """One connection and result store per running item, each result recorded as it finishes."""
+    """One connection and result store per running node, each within its limit in `limits`."""
 
     def __init__(
         self,
         *,
+        limits: Mapping[str, tuple[str, int]],
         runtime: PythonNodeRuntime,
         run_state: PythonNodeRunState,
         verdicts: BuildVerdicts,
         callbacks: DiscoveredItemCallbacks,
     ) -> None:
+        self._limits: Mapping[str, tuple[str, int]] = limits
         self._runtime: PythonNodeRuntime = runtime
         self._verdicts: BuildVerdicts = verdicts
         self._run_state: PythonNodeRunState = run_state
@@ -60,11 +62,12 @@ class DiscoveredItemPool:
         self._running: dict[Future[PythonNodeExecutionResult], RunningItem] = {}
         self._cancelled: bool = False
 
-    def run(self, *, thread_limit: int) -> None:
-        """Run until no item is ready or running; only a cancel leaves a thread unjoined."""
+    def run(self) -> None:
+        """Run until no node is ready or running; only a cancel leaves a thread unjoined."""
 
         threads: ThreadPoolExecutor = ThreadPoolExecutor(
-            max_workers=thread_limit, thread_name_prefix=ABANDONABLE_THREAD_PREFIX
+            max_workers=sum(dict(self._limits.values()).values()),
+            thread_name_prefix=ABANDONABLE_THREAD_PREFIX,
         )
         try:
             try:
@@ -95,9 +98,7 @@ class DiscoveredItemPool:
             raise_if_stopped()
             if node.name in started:
                 continue
-            limited: tuple[str, int] | None = parallel_set(
-                discovered=node.discovered, runtime=self._runtime
-            )
+            limited: tuple[str, int] | None = self._limits.get(node.name)
             if limited is None or running_by_set[limited[0]] >= limited[1]:
                 continue
             upstream: tuple[PythonNodeExecutionResult, ...] = self._callbacks.upstream_results(
@@ -113,6 +114,7 @@ class DiscoveredItemPool:
                 copy_context().run,
                 self._run_into,
                 future=future,
+                run=self._callbacks.run or run_ready_python_node,
                 node=node,
                 upstream_results=upstream,
                 verdicts=self._verdicts,
@@ -127,6 +129,7 @@ class DiscoveredItemPool:
     def _run_into(
         *,
         future: Future[PythonNodeExecutionResult],
+        run: Callable[..., PythonNodeExecutionResult],
         **arguments: Any,
     ) -> None:
         """Run one item into `future`, tracked before it was submitted, unless it was cancelled."""
@@ -134,7 +137,7 @@ class DiscoveredItemPool:
         if not future.set_running_or_notify_cancel():
             return
         try:
-            future.set_result(run_ready_python_node(**arguments))
+            future.set_result(run(**arguments))
         except BaseException as error:
             future.set_exception(error)
 

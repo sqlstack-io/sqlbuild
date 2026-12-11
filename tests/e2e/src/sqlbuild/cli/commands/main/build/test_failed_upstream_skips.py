@@ -349,6 +349,7 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
         AssetJoinE2ETestCase(
             description="a failed upstream skips the asset, naming the failure",
             env=(("FIRST_FEED", "fail"),),
+            concurrency="1",
             build_fails=True,
             expected_calls=("first_feed", "second_feed"),
             expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
@@ -357,14 +358,25 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
         AssetJoinE2ETestCase(
             description="two failed upstreams blame the first failure recorded",
             env=(("FIRST_FEED", "fail"), ("SECOND_FEED", "fail")),
+            concurrency="1",
             build_fails=True,
             expected_calls=("first_feed", "second_feed"),
             expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
             expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
         ),
         AssetJoinE2ETestCase(
+            description="side by side, the feed recorded failing first is blamed, not the first listed",
+            env=(("FIRST_FEED", "fail_late"), ("SECOND_FEED", "fail")),
+            concurrency="4",
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream second_feed failed",
+            expected_row=("combined_feed", "skipped", "upstream second_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
             description="a soft skip beside a success still runs the asset",
             env=(("FIRST_FEED", "skip"),),
+            concurrency="1",
             build_fails=False,
             expected_calls=("combined_feed", "first_feed", "second_feed"),
             expected_output=r"combined_feed\s+OK",
@@ -373,6 +385,7 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
         AssetJoinE2ETestCase(
             description="two soft skips soft-skip the asset",
             env=(("FIRST_FEED", "skip"), ("SECOND_FEED", "skip")),
+            concurrency="1",
             build_fails=False,
             expected_calls=("first_feed", "second_feed"),
             expected_output=r"combined_feed\s+SKIP\s+upstream first_feed was not run",
@@ -387,7 +400,14 @@ def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_dec
     build: FailedUpstreamBuild = run_failed_upstream_build(
         tmp_path=tmp_path,
         files=asset_case_files("join"),
-        command=("--no-color", "build", "--select", "+asset:combined_feed"),
+        command=(
+            "--no-color",
+            "build",
+            "--concurrency",
+            test_case.concurrency,
+            "--select",
+            "+asset:combined_feed",
+        ),
         env=test_case.env,
     )
 
