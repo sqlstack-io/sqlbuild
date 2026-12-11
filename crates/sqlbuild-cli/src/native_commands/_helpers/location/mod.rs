@@ -22,6 +22,7 @@ pub(crate) mod plan_compiler;
 pub(crate) mod plan_document;
 pub(crate) mod plan_request;
 pub(crate) mod plan_reuse;
+pub(crate) mod plan_runtimes;
 pub(crate) mod plan_slots;
 pub(crate) mod provider_secrets;
 pub(crate) mod recall_delivery;

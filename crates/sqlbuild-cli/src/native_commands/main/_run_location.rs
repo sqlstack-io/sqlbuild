@@ -28,6 +28,7 @@ use crate::native_commands::_helpers::location::execution::{
     dev_controls, location_clock, location_heartbeats, next_turn,
 };
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
+use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
 use crate::native_commands::_helpers::location::plan_slots::{run_plan_slot, share_plan_inputs};
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
@@ -69,6 +70,7 @@ pub(super) async fn run_location(
         runtimes.push(runtime);
         planned.push(requested);
     }
+    hold_runtimes(&PLAN_RUNTIMES, runtimes);
     let claims = PlanSlotClaims::default();
     let slot_poll = LocationWorkPoll {
         scope: LocationWorkScope::Plans,
@@ -78,8 +80,8 @@ pub(super) async fn run_location(
     let serving = async {
         tokio::select! {
             result = watch_location(&options, script, (bearer, &client, &poll), ((requests, &inputs), controls, &republisher)) => result,
-            result = try_join_all(runtimes.into_iter().map(|runtime| run_plan_slot(
-                (&options, script, runtime),
+            result = try_join_all((0..options.plan_slots).map(|_| run_plan_slot(
+                (&options, script, &PLAN_RUNTIMES),
                 (&client, &slot_poll, &claims),
                 slot_inputs.clone(),
             ))) => result.map(drop),

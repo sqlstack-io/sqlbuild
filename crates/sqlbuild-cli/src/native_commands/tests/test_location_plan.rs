@@ -22,10 +22,12 @@ use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
+use crate::native_commands::tests::helpers::planned_across;
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
+use crate::native_commands::tests::test_types::SplitGroupPlanTestCase;
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
@@ -543,5 +545,69 @@ fn given_a_group_plans_runtime_lines_when_reporting_progress_then_each_step_name
             })
             .collect();
         assert_eq!(steps, test_case.expected_steps, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them_in_group_order_and_the_runtimes_go_back()
+ {
+    const FIVE: &[&str] = &[
+        "orders_job",
+        "customers_job",
+        "products_job",
+        "inventory_job",
+        "refunds_job",
+    ];
+    let test_cases = [
+        SplitGroupPlanTestCase {
+            description: "five members and two idle runtimes plan in three at once",
+            idle: 2,
+            jobs: FIVE,
+            expected_planning_at_once: 3,
+            expected_steps: &[
+                "Planning member 1 of 5",
+                "Planning member 2 of 5",
+                "Planning member 3 of 5",
+                "Planning member 4 of 5",
+                "Planning member 5 of 5",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "with no runtime idle, the group's own plans every member",
+            idle: 0,
+            jobs: &["orders_job", "customers_job", "products_job"],
+            expected_planning_at_once: 1,
+            expected_steps: &[
+                "Planning member 1 of 3",
+                "Planning member 2 of 3",
+                "Planning member 3 of 3",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "more idle runtimes than members borrows one per other member",
+            idle: 3,
+            jobs: &["orders_job", "customers_job"],
+            expected_planning_at_once: 2,
+            expected_steps: &["Planning member 1 of 2", "Planning member 2 of 2"],
+        },
+    ];
+    for test_case in test_cases {
+        let ((jobs, steps), (at_once, left)) = planned_across(test_case.idle, test_case.jobs);
+        let members: Vec<&str> = steps
+            .iter()
+            .filter_map(|step| step.split_once(':').map(|(member, _)| member))
+            .collect();
+        assert_eq!(
+            ((jobs, members), (at_once, left)),
+            (
+                (
+                    test_case.jobs.iter().map(|job| (*job).to_owned()).collect(),
+                    test_case.expected_steps.to_vec()
+                ),
+                (test_case.expected_planning_at_once, test_case.idle)
+            ),
+            "{}: each member's plan comes back in its place, members are numbered across the group as they start, no more runtimes plan than are idle, and each borrowed one goes back",
+            test_case.description
+        );
     }
 }

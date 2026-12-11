@@ -629,3 +629,14 @@ pub(super) struct GroupStepsTestCase {
     pub(super) reported: Vec<serde_json::Value>,
     pub(super) expected_steps: Vec<&'static str>,
 }
+
+/// A group's members planned across its own runtime and the idle ones of the location's.
+pub(super) struct SplitGroupPlanTestCase {
+    pub(super) description: &'static str,
+    /// The location's other plan runtimes, idle when the group plan starts.
+    pub(super) idle: usize,
+    pub(super) jobs: &'static [&'static str],
+    pub(super) expected_planning_at_once: usize,
+    /// Each step the plan reports, up to the member's job.
+    pub(super) expected_steps: &'static [&'static str],
+}

@@ -1,4 +1,4 @@
-//! Plan slots share the inputs a published generation compiled and take turns claiming the plans no other slot holds.
+//! Plan slots share the inputs a published generation compiled and take turns claiming the plans no other slot holds, each planning in a runtime it takes from the location's plan runtimes.
 
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
@@ -7,31 +7,36 @@ use sqlbuild_orchestration::platform::models::{
     LocationWorkClaim, LocationWorkClient, LocationWorkPoll,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
+use crate::native_commands::_helpers::location::plan_runtimes::lend_runtime;
 use crate::native_commands::_helpers::location::work::claimed;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
-    LocationRuntimeRequest, LocationServe, LocationWatch, PlanSlotClaims, PlanSlotInputs,
+    LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
 };
 use crate::native_commands::types::PlanInputsSender;
 
-/// Claim and plan one queued plan at a time while a generation is published and its inputs are current.
+/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing.
 pub(crate) async fn run_plan_slot(
-    (options, script, runtime): (&LocationServe, &Path, mpsc::Sender<LocationRuntimeRequest>),
+    (options, script, runtimes): (&LocationServe, &Path, &PlanRuntimes),
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
     loop {
         let current: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
-        let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim)> = match current {
-            Some(current) => claim_plan(client, poll, claims)
-                .await?
-                .map(|claim| (current, claim)),
-            None => None,
-        };
-        let Some((current, claim)) = claim else {
+        let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim, LentRuntimes<'_>)> =
+            match current {
+                Some(current) => {
+                    let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
+                    claim_plan(client, poll, claims)
+                        .await?
+                        .map(|claim| (current, claim, lent))
+                }
+                None => None,
+            };
+        let Some((current, claim, lent)) = claim else {
             tokio::select! {
                 changed = inputs.changed() => changed.map_err(|_| ControlError::Invalid("location watcher stopped".into()))?,
                 () = tokio::time::sleep(LOCATION_WORK_IDLE_POLL) => {},
@@ -40,7 +45,7 @@ pub(crate) async fn run_plan_slot(
         };
         let request_id = claim.request.request_id;
         let turn = run_location_work(
-            (options, script, (&runtime, false)),
+            (options, script, (&lent.runtimes[0], false)),
             (
                 client,
                 poll.session_id,
@@ -54,6 +59,7 @@ pub(crate) async fn run_plan_slot(
             std::future::pending(),
         )
         .await;
+        drop(lent);
         claims
             .held
             .lock()

@@ -358,6 +358,35 @@ pub(crate) struct PlanSlotClaims {
     pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
 }
 
+/// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans.
+#[derive(Debug)]
+pub(crate) struct PlanRuntimes {
+    pub(crate) idle: std::sync::Mutex<Vec<tokio::sync::mpsc::Sender<LocationRuntimeRequest>>>,
+    pub(crate) returned: tokio::sync::Notify,
+}
+
+/// Runtimes taken from a location's [`PlanRuntimes`], which go back to it when this ends.
+#[derive(Debug)]
+pub(crate) struct LentRuntimes<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+    pub(crate) runtimes: Vec<tokio::sync::mpsc::Sender<LocationRuntimeRequest>>,
+}
+
+impl Drop for LentRuntimes<'_> {
+    fn drop(&mut self) {
+        if self.runtimes.is_empty() {
+            return;
+        }
+        let lent = std::mem::take(&mut self.runtimes);
+        self.pool
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(lent);
+        self.pool.returned.notify_waiters();
+    }
+}
+
 /// What one compile published, for the watcher and any republish it owes.
 #[derive(Debug)]
 pub(crate) struct LoadedGeneration {

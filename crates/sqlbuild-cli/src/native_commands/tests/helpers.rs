@@ -495,3 +495,97 @@ pub(super) fn delivered_page(
     }
     (state, waits)
 }
+
+/// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
+pub(super) fn planned_across(
+    idle: usize,
+    jobs: &[&str],
+) -> ((Vec<String>, Vec<String>), (usize, usize)) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let counts = (
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        );
+        let mut runtimes = Vec::new();
+        for _ in 0..=idle {
+            let (runtime, received) = tokio::sync::mpsc::channel(1);
+            tokio::spawn(fake_group_runtime(received, counts.clone()));
+            runtimes.push(runtime);
+        }
+        let own = runtimes.remove(0);
+        let pool = crate::native_commands::models::PlanRuntimes {
+            idle: std::sync::Mutex::new(runtimes),
+            returned: tokio::sync::Notify::new(),
+        };
+        let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+        let members: Vec<serde_json::Value> = jobs
+            .iter()
+            .map(|job| serde_json::json!({"job": job}))
+            .collect();
+        let planned = crate::native_commands::_helpers::location::group_plan::plan_members(
+            (&pool, &own),
+            (&serde_json::json!({}), &members),
+            |step: &str| steps.borrow_mut().push(step.to_owned()),
+            std::future::pending(),
+        )
+        .await
+        .expect("plan")
+        .expect("not stopped");
+        let planned_jobs: Vec<String> = planned
+            .iter()
+            .map(|(document, _)| {
+                document["error"]["message"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let left: usize = pool.idle.lock().expect("pool").len();
+        (
+            (planned_jobs, steps.into_inner()),
+            (counts.1.load(std::sync::atomic::Ordering::SeqCst), left),
+        )
+    })
+}
+
+/// A runtime that answers one group plan after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`.
+async fn fake_group_runtime(
+    mut received: tokio::sync::mpsc::Receiver<
+        crate::native_commands::models::LocationRuntimeRequest,
+    >,
+    (planning, peak): (
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ),
+) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
+        received.recv().await
+    else {
+        return;
+    };
+    peak.fetch_max(planning.fetch_add(1, SeqCst) + 1, SeqCst);
+    let members: Vec<serde_json::Value> = request.request
+        [sqlbuild_orchestration::platform::constants::GROUP_PLAN_REQUEST]["members"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for (index, member) in members.iter().enumerate() {
+        let _ = request.progress.send(
+            serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
+        );
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    planning.fetch_sub(1, SeqCst);
+    let replies: Vec<serde_json::Value> = members
+        .iter()
+        .map(|member| serde_json::json!({"failed": {"code": "planned", "message": member["job"]}}))
+        .collect();
+    let _ = request
+        .reply
+        .send(Ok(serde_json::json!({"members": replies})));
+}
