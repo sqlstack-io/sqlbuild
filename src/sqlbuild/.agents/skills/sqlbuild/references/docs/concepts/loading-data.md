@@ -124,7 +124,8 @@ def raw_orders(ctx):
 ```
 
 See [Loaders](python-nodes/loaders.md) for write strategies, saved state and
-`ctx.http()`, which pages an HTTP API through SQLLoad without any Python paging code.
+`ctx.http()`, which pages an HTTP API through SQLLoad without any Python paging code. A loader is one of
+the [Python nodes](python-nodes/overview.md), which run in the same build as your SQL.
 
 ## A loader that writes its own table
 
