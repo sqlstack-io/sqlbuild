@@ -14,6 +14,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
+	import PageBody from '$lib/components/page-body.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
 	import RootCauses from './root-causes.svelte';
@@ -35,7 +36,7 @@
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
 	import { unstartedAttempts } from './utils/group-retry-rows';
-	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, nodeNote, runTree, stateOfNode } from './utils/run-tree';
+	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -78,6 +79,8 @@
 	});
 	/** The graph is always offered: the run's nodes on their lineage, by folder. */
 	const hasGraph = $derived(nodes.length > 0);
+	/** The graph is on screen: it keeps room to pan, and a window too short for it and the log scrolls the page instead. */
+	const graphShown = $derived(viewShown && hasGraph && topView === 'graph');
 	const names = $derived([...new Map(nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
 	const skipCause = $derived(skipCauses(nodes, view.edges, [...(view.run ? [view.run] : []), ...(detail?.children ?? [])]));
 	const nodeByKey = $derived(new Map(nodes.map((n) => [n.nodeKey, n])));
@@ -124,23 +127,6 @@
 	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
 	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
 	const stateFilter = $derived(view.treeFilter);
-	/**
-	 * What the graph draws on a group run: nothing narrowed is the whole group; a state, a search or a
-	 * selection narrows it to those nodes (null: nothing narrows). A string, so opening a branch or ticking the same nodes again
-	 * never draws the graph again.
-	 */
-	const narrowKey = $derived.by(() => {
-		const search = treeState.search.trim().toLowerCase();
-		const keys = view.selection.keys;
-		if (!stateFilter && !search && !keys) return null;
-		return nodes
-			.filter((n) => (!keys || keys.has(n.nodeKey)) && (!search || n.nodeKey.toLowerCase().includes(search)) && (!stateFilter || stateOfNode(n) === stateFilter))
-			.map((n) => n.nodeKey)
-			.sort()
-			.join(',');
-	});
-	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
-	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
 	/** Shows or hides a job's detail; `view.openJob` toggles, so only call it when the state changes. */
 	const openJob = (id: string, show: boolean) => {
 		const row = tree.find((r) => r.runId === id);
@@ -203,6 +189,23 @@
 		if (job && view.busy === null) void view.retryMembers([job], 'unfinished_nodes');
 	}
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
+	/**
+	 * What the tree shows, which the graph and the log tabs show too: nothing narrowed is the whole run; a state, a
+	 * search, a selection or a job figure narrows it to those nodes (null: nothing narrows). A string, so opening a
+	 * branch or ticking the same nodes again never draws the graph again.
+	 */
+	const narrowKey = $derived.by(() => {
+		const search = treeState.search.trim().toLowerCase();
+		const selected = view.selection.keys;
+		if (!stateFilter && !search && !selected && !view.jobFilter) return null;
+		return narrowedKeys(shownTree, { state: stateFilter, search, selected }).sort().join(',');
+	});
+	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
+	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
+	/** Whether only the selection narrows, so the log tabs can say the nodes are selected. */
+	const selectionOnly = $derived(!stateFilter && !treeState.search.trim() && !view.jobFilter);
+	/** What the reader narrowed by, not the nodes it matches, so a live update never counts as a new narrowing. */
+	const narrowedBy = $derived(`${stateFilter}|${treeState.search.trim().toLowerCase()}|${view.selection.select}|${view.selection.exclude}|${view.jobFilter}`);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
 	 * job still running doesn't move it under the reader every second; closing the job shows the whole run again.
@@ -280,7 +283,8 @@
 
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
-<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+<!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
+<PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
 	{#if detail}
@@ -297,11 +301,11 @@
 		<IgnoredAuditsPanel {view} />
 		{#if view.edgesRes.error}<p class="lineage-error" role="alert">Couldn't load this run's lineage: {view.edgesRes.error}</p>{/if}
 
-		<div class="flex min-h-0 flex-1">
+		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
 			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
 				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
 				<div class="pick">
@@ -321,8 +325,8 @@
 				</div>
 			{/if}
 			<!-- The split shares out the space below the toolbar, so a long selection never takes the view's share. -->
-			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col">
-				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
+			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col" class:grows={graphShown}>
+				<div class="flex min-h-0 flex-col" class:graph-pane={graphShown} style:flex={hasBottom ? topFrac : 1} style:--above={DEMO ? '152px' : '120px'}>
 					<div class="flex min-h-0 flex-1">
 						<!-- min-w-0: the view takes the column's width, so the tree's search shrinks rather than pushing Reset view off a phone. -->
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -372,8 +376,8 @@
 					tabindex="0"
 				><span></span></div>
 
-				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-					{#if tabsShown}<RunTabs {view} />{/if}
+				<div class="flex min-h-0 flex-col" class:log-pane={graphShown} style:flex={1 - topFrac}>
+					{#if tabsShown}<RunTabs {view} {narrowed} {narrowedBy} {selectionOnly} />{/if}
 				</div>
 				{/if}
 			</div>
@@ -387,7 +391,7 @@
 	{:else}
 		<div class="empty" title="Only the newest 1,000 runs per location are kept here">Run not found.</div>
 	{/if}
-</div>
+</PageBody>
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} onretry={() => retryJob(jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
@@ -479,6 +483,24 @@
 		flex-direction: column;
 		border-right: 1px solid var(--border-subtle);
 	}
+	/* Down to the graph, panes keep the room the graph and the log need rather than shrinking with the window.
+	   The panes' contents, such as a long log, don't add to that room: only their minimum heights do. */
+	.grows {
+		min-height: auto;
+	}
+	.grows > .tree-column {
+		contain: size;
+	}
+	/* Never the whole column, so a wheel over the graph, which zooms it, leaves room to scroll the page:
+	   --above is the window's height above the column, the top bar and the demo's banner, plus that room. */
+	.graph-pane {
+		min-height: min(240px, calc(100dvh - var(--above)));
+		contain: size;
+	}
+	.log-pane {
+		min-height: 160px;
+		contain: size;
+	}
 	.graph-with-tree {
 		display: flex;
 		min-height: 0;
@@ -498,6 +520,21 @@
 		min-width: 0;
 		flex: 1;
 		flex-direction: column;
+	}
+	@media (max-width: 767px) and (min-height: 640px) {
+		/* On a phone held upright the tree sits above the graph, so the graph keeps the screen's width. */
+		.graph-pane:has(.graph-with-tree) {
+			min-height: 420px;
+		}
+		.graph-with-tree {
+			flex-direction: column;
+		}
+		.tree-filter {
+			width: auto;
+			height: 180px;
+			border-right: none;
+			border-bottom: 1px solid var(--border-subtle);
+		}
 	}
 	.empty {
 		padding: 32px;

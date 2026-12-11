@@ -73,6 +73,8 @@ pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
 pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 /// The plan error code of work whose location stopped reporting.
 pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
+/// The plan error code of a plan its requester replaced by planning another command on the target.
+pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
 /// Stalled requests failed per write.
 pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 

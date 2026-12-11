@@ -1411,6 +1411,10 @@ paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_po
 reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/events/sources.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/ingestion.rs"]
+reason = "was_delivered reads whether a sensor already handled a source event and fill_record_hash updates a mirrored row's record hash; only the one-statement query call is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 
@@ -1879,8 +1883,8 @@ select = [
 
 [[targets.rust.threshold_overrides]]
 paths = ["crates/sqlbuild-python/Cargo.toml"]
-thresholds = { max_crate_code_lines = 52518 }
-reason = "The Python bindings crate is above the code-line limit; this caps it near its current size until it is split into crates by area. The location and plan bindings of the large-project server work and #1560 grew it to 51,122; moving them out would need new cross-crate imports or a policy exception. The dbt event stream moved to sqlbuild-python-output, and the location sync's dynamic-model resume came in (50,945). sqb dev's stop handling and error fields and the env-file merge took it to 51,210. The project layout's exported path constants and its event_sinks and extra_paths keys took it to 51,305, and the older-table read of the two cost price columns to 51,311. The build refusal of models that can't be planned added 8 lines, and local test placement (local, warehouse and unplaced batches, run-on rows, census and JSON) took it to 51,911. Test and scenario output (the row reporter wiring, failure entries, the refusal report and the scenario run on the shared renderers) took it to 52,395 after its pure renderers, header and step logic moved to sqlbuild-core. Naming each invocation's and each worker run's command and target on warehouse statements took it to 52,401. Seeding a group's upstream member outcomes into the worker's build verdicts took it to 52,412, and handing the user's own query_tag text from the flag through the plan to the build took it to 52,421. Carrying build_functions through build and plan requests, the planner selection and the run context took it to 52,463. Resolving a target's loader_connection, carrying it to the build's loads and keeping its sources' schemas out of the run records took it to 52,504, and passing the adapter dialect to the seed command's plan for warehouse comments and listing warehouse_comments as a runtime setting of the definition snapshot to 52,506, and letting Python nodes declare the targets they run on to 52,518. The cap stays near its current size; lower it as code moves out."
+thresholds = { max_crate_code_lines = 52520 }
+reason = "The Python bindings crate is above the code-line limit; this caps it near its current size until it is split into crates by area. The location and plan bindings of the large-project server work and #1560 grew it to 51,122; moving them out would need new cross-crate imports or a policy exception. The dbt event stream moved to sqlbuild-python-output, and the location sync's dynamic-model resume came in (50,945). sqb dev's stop handling and error fields and the env-file merge took it to 51,210. The project layout's exported path constants and its event_sinks and extra_paths keys took it to 51,305, and the older-table read of the two cost price columns to 51,311. The build refusal of models that can't be planned added 8 lines, and local test placement (local, warehouse and unplaced batches, run-on rows, census and JSON) took it to 51,911. Test and scenario output (the row reporter wiring, failure entries, the refusal report and the scenario run on the shared renderers) took it to 52,395 after its pure renderers, header and step logic moved to sqlbuild-core. Naming each invocation's and each worker run's command and target on warehouse statements took it to 52,401. Seeding a group's upstream member outcomes into the worker's build verdicts took it to 52,412, and handing the user's own query_tag text from the flag through the plan to the build took it to 52,421. Carrying build_functions through build and plan requests, the planner selection and the run context took it to 52,463. Resolving a target's loader_connection, carrying it to the build's loads and keeping its sources' schemas out of the run records took it to 52,504, and passing the adapter dialect to the seed command's plan for warehouse comments and listing warehouse_comments as a runtime setting of the definition snapshot to 52,506, and letting Python nodes declare the targets they run on to 52,518, and exporting the microbatch pending-generation prefix the executor and the server's coverage read share to 52,520. The cap stays near its current size; lower it as code moves out."
 
 [[targets.rust.threshold_overrides]]
 paths = ["crates/sqlbuild-python/src/bindings/_helpers"]
@@ -2228,6 +2232,18 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_long_writer_hold.rs"
+symbols = ["log_long_writer_hold"]
+reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/snapshots/main/cache/snapshot_cache_summaries.rs"
+symbols = ["snapshot_cache_summaries"]
+reason = "The server log is where operators see whether the decoded-snapshot cache is big enough: its hits, misses, evictions, held size and decode-budget wait over the last few minutes, logged only when pages read snapshots. It has no caller to return them to, and it logs counts only, never a snapshot, path or SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

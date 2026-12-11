@@ -248,6 +248,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
 | `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
 | `N010` | The model directly calls a function the build excludes or doesn't create under `build_functions = false`, and the function doesn't exist in the warehouse. Build the function first, or run the job that builds functions. |
+| `N012` | A Python node ran, but SQLBuild couldn't record its result, so the node fails and the nodes downstream of it skip. The message names the warehouse error. Build the node again once the warehouse accepts writes. |
 
 One code is a build warning rather than a node failure. It appears under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:

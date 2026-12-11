@@ -19,6 +19,8 @@ export type Write = { target: TargetName; path: string; body: Record<string, unk
 export type TargetState = {
 	/** Models whose definition changed since their last build: "N nodes out of date". */
 	changed: string[];
+	/** The server's build status of a model, where a test sets one, such as `behind`; none otherwise. */
+	statuses?: Record<string, 'changed' | 'behind'>;
 	/** The warehouse sync: done or still going. */
 	sync: 'settled' | 'running';
 	/** Whether the scheduler has a leader; without one, every viewer sees it stopped. */
@@ -38,8 +40,8 @@ export type TargetState = {
 	jobs: FakeJob[];
 };
 
-/** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. */
-export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number; waitsFor?: string[] };
+/** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. With `models`, the job builds that many models of its own, named after it. */
+export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number; waitsFor?: string[]; models?: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
 export type FakeMemberRun = {
@@ -218,7 +220,7 @@ export class FakeControl {
 	/** A job as the server lists it: every model, or a group run member's own, and the concurrency limit its runs get. */
 	#job(job: FakeJob) {
 		const member = this.groupRun?.members.find((m) => m.jobKey === job.key);
-		const selection = member ? Object.keys(member.nodes) : MODELS.map((m) => `model:${m}`);
+		const selection = member ? Object.keys(member.nodes) : job.models ? Array.from({ length: job.models }, (_, i) => `model:${job.key}_${i}`) : MODELS.map((m) => `model:${m}`);
 		return { job_key: job.key, kind: job.kind, description: `Builds ${job.key}.`, selection, pools: [], concurrency: job.concurrency, resolved_concurrency: { limit: job.limit }, overlap: 'queue', snapshot_id: SNAPSHOT, work: { command: 'build', clone_from: null } };
 	}
 
@@ -297,7 +299,9 @@ export class FakeControl {
 		}
 		if (rest === 'node-states') {
 			// A new version whenever the states differ, as the server numbers them, so the page takes them.
-			const states = Object.fromEntries(MODELS.map((m) => [`model:${m}`, this.#node(target, m)]));
+			// The models a test set a status on too, with it: the listing carries none.
+			const statuses = target.statuses ?? {};
+			const states = Object.fromEntries([...new Set([...MODELS, ...Object.keys(statuses)])].map((m) => [`model:${m}`, { ...this.#node(target, m), ...(statuses[m] ? { status: statuses[m], status_at: this.#node(target, m).last_build.observed_at } : {}) }]));
 			const seen = JSON.stringify(states);
 			if (seen !== this.#states[name].seen) this.#states[name] = { seen, version: this.#states[name].version + 1 };
 			return json(route, { snapshot_id: SNAPSHOT, version: this.#states[name].version, states });
@@ -548,7 +552,8 @@ export class FakeControl {
 	/** The catalog: the base models, and a large group run's own models in two directories its jobs share, as a nightly split by tag has. */
 	#catalog(target: TargetState) {
 		const listed = (m: string, path: string, dependencies: string[] = []) => ({ ...this.#node(target, m), node_key: `model:${m}`, kind: 'model', name: m, path, materialization: 'table', description: null, tags: [], dependencies, relation: { database: null, schema: 'dev', name: m }, column_count: 3, snapshot_id: SNAPSHOT });
-		const own = (this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes).map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m)));
+		const keys = new Set([...(this.groupRun?.members ?? []).flatMap((r) => Object.keys(r.nodes)), ...target.jobs.flatMap((j) => (j.models ? this.#job(j).selection : []))]);
+		const own = [...keys].map((k) => k.slice('model:'.length)).filter((m) => !MODELS.includes(m));
 		const shape = this.ownModels ?? { path: (i: number) => `sql/models/shared/part_${i % 2}`, reads: () => [] };
 		const ownModel = (m: string) => {
 			const [job, i] = [m.slice(0, m.lastIndexOf('_')), Number(m.slice(m.lastIndexOf('_') + 1))];

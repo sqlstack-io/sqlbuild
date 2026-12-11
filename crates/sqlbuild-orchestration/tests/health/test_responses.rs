@@ -168,7 +168,7 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
             let failing_since = health
                 .control_failing_since()
                 .map(|since| serde_json::json!(since));
-            let recorded_requests = health_details(&health).components[0]
+            let recorded_requests = health_details(&health, None).components[0]
                 .request_ids
                 .iter()
                 .map(ToString::to_string)

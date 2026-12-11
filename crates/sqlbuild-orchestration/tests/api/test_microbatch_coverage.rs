@@ -4,7 +4,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 
 use crate::api::tests::helpers::stop_api;
-use crate::api::tests::test_types::WarehouseMetadataTestCase;
+use crate::api::tests::test_types::{MicrobatchRebuildCoverageTestCase, WarehouseMetadataTestCase};
 use crate::api::tests::warehouse_history_helpers::{
     batch, coverage_batch, fixture, get, login, records, seed_target, start_password_api,
 };
@@ -161,6 +161,86 @@ fn given_microbatch_history_when_people_read_coverage_then_holes_and_stale_versi
                 .await
                 .0,
                 StatusCode::FORBIDDEN
+            );
+            stop_api(api).await;
+            close_test_store(fixture_store).await;
+        });
+    }
+}
+
+/// Coverage reads a pending generation as unpromoted, as the executor does: a failed rebuild or a lost publish leaves the previous history, with its gap, current.
+#[test]
+fn given_a_rebuild_that_failed_or_lost_its_publish_when_people_read_coverage_then_the_previous_history_is_current()
+ {
+    let expected_outcome = [
+        ("failed_refresh", "run-previous", true),
+        ("promoted_refresh", "run-rebuild", false),
+        ("lost_publish_refresh", "run-previous", true),
+        ("failed_replay", "run-previous", true),
+        ("promoted_replay", "replay:orders-v2:*", false),
+        ("lost_publish_replay", "run-previous", true),
+    ];
+    let test_cases = [
+        MicrobatchRebuildCoverageTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_outcome,
+        },
+        MicrobatchRebuildCoverageTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_outcome,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture_store) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture_store.store;
+            let (location, session_id) = seed_target(store).await;
+            let history = records(
+                "microbatch_history.json",
+                &fixture("microbatch_rebuild_generation.json")["microbatches"],
+            );
+            ingest_microbatches(
+                store,
+                (location, "development"),
+                &batch(session_id, "microbatches", history),
+            )
+            .await
+            .expect("real microbatch ingestion");
+            let (api, client) = start_password_api(store).await;
+            let viewer = login(&client, &api.url, "orders-viewer").await;
+            let gap = json!([coverage_batch("1", "2", "gap", Value::Null)]);
+            let mut read = Vec::new();
+            for (model, _, _) in test_case.expected_outcome {
+                let (_, coverage) = get(
+                    &client,
+                    (&api.url, &viewer),
+                    &format!(
+                        "/api/control/locations/{location}/targets/development/microbatches/{model}"
+                    ),
+                )
+                .await;
+                read.push((
+                    model,
+                    coverage["physical_generation_id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    coverage["known_gaps"] == gap,
+                ));
+            }
+            assert_eq!(
+                read,
+                test_case.expected_outcome.map(|(model, generation, gap)| (
+                    model,
+                    generation.to_owned(),
+                    gap
+                )),
+                "{}",
+                test_case.description
             );
             stop_api(api).await;
             close_test_store(fixture_store).await;

@@ -51,15 +51,25 @@ const bindable = (port: number) =>
 		probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
 	});
 
-/** A port nothing holds, probed from a random point in the range so parallel runs rarely meet. */
+/**
+ * Each Playwright worker takes ports from a slice of the range of its own, and hands them out in turn, so a
+ * port it handed out is not handed out again, here or by another worker, while the server it was for starts up,
+ * restarts on it or stands by. Probing alone can't promise that: a port is free until its server binds it.
+ * That holds within one Playwright run; two runs at once on one machine share slices.
+ */
+const SLICE = 500;
+const worker = Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+if (worker >= (PORTS.to - PORTS.from) / SLICE) throw new Error(`the real-server specs have ports for ${(PORTS.to - PORTS.from) / SLICE} workers; run them with fewer`);
+const slice = PORTS.from + worker * SLICE;
+let next = Math.floor(Math.random() * SLICE);
+
+/** A port nothing holds, from this worker's slice: the next one after the last it handed out. */
 export const freePort = async (): Promise<number> => {
-	const span = PORTS.to - PORTS.from;
-	const start = Math.floor(Math.random() * span);
-	for (let step = 0; step < span; step++) {
-		const port = PORTS.from + ((start + step) % span);
+	for (let step = 0; step < SLICE; step++) {
+		const port = slice + (next++ % SLICE);
 		if (await bindable(port)) return port;
 	}
-	throw new Error(`no free port from ${PORTS.from} to ${PORTS.to}`);
+	throw new Error(`no free port from ${slice} to ${slice + SLICE - 1}`);
 };
 
 /**
@@ -366,6 +376,16 @@ export class RealServer {
 	/** Starts `sqb location serve` again with the same token. */
 	resumeLocation(): void {
 		this.startLocation();
+	}
+
+	/** Pauses `sqb location serve` where it is, so it takes no work and reports nothing; unlike a restart, `thawLocation` carries on without publishing again. */
+	freezeLocation(): void {
+		this.locationChild!.kill('SIGSTOP');
+	}
+
+	/** Lets a frozen `sqb location serve` carry on. */
+	thawLocation(): void {
+		this.locationChild!.kill('SIGCONT');
 	}
 
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
