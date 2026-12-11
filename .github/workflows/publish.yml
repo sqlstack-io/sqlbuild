@@ -140,6 +140,8 @@ jobs:
       - release-tag
       - distributions
     runs-on: ubuntu-24.04
+    # The size limits below may be set as this environment's variables.
+    environment: pypi
     permissions:
       contents: read
     outputs:
@@ -227,6 +229,10 @@ jobs:
           PYPI_SIZE_LIMIT_GIB_SQLBUILD: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD || '25' }}
           PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI: ${{ vars.PYPI_SIZE_LIMIT_GIB_SQLBUILD_CLI || '10' }}
         run: source/scripts/check_pypi_project_room.sh dist/*/*
+      # Each upload leg's action checks only its own file, so every file's metadata is checked here
+      # first, with the twine release the action uses.
+      - name: Check every distribution's metadata
+        run: pipx run twine==7.0.0 check dist/*/*
 
   # One job per file, so a failed signature or upload costs only that file: the files other jobs
   # put on PyPI stay there, and "Re-run failed jobs" re-runs only the files still missing. The
