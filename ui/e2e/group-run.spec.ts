@@ -481,6 +481,37 @@ test("a running node's log line keeps its time so far current", async ({ page })
 	await expect(line).toHaveText(`▸ building table · ${shown + 5}.0s so far`);
 });
 
+// A tooltip whose text changes while it shows flashes as the browser redraws it, so a running bar's tooltip leaves out
+// its ticking time, which its words beside the bar show.
+test("a running bar's tooltip stays put while hovered as the clock ticks, and its words keep the time", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	const node = Object.keys(member.nodes)[0];
+	member.nodes[node] = 'running';
+	const opened = Date.parse('2026-01-05T12:00:00Z');
+	member.nodesAt = opened;
+	member.nodesStartedAgoMs = 10_000;
+	await page.clock.install({ time: opened });
+	await page.clock.pauseAt(opened);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.locator('nav').first()).toBeVisible({ timeout: 20_000 });
+	const tree = page.getByTestId('run-tree');
+	await expect.poll(async () => (await page.clock.runFor(1000), tree.getByRole('button', { name: 'Open load_orders' }).count()), { timeout: 20_000 }).toBe(1);
+	await tree.getByRole('button', { name: 'Open load_orders' }).click();
+	const nodeNote = tree.locator(`[data-row$="${node}"] .note`);
+	const jobNote = tree.getByRole('treeitem', { name: /^Close load_orders/ }).locator('.track .note');
+	await expect.poll(async () => (await page.clock.runFor(1000), nodeNote.count()), { timeout: 20_000 }).toBe(1);
+	for (const note of [nodeNote, jobNote]) {
+		await note.hover();
+		const [title, words] = [await note.getAttribute('title'), await note.textContent()];
+		expect(title, 'the tooltip says when the row started, and no ticking time').toMatch(/^(?:[^\n]+\n)?started \d+:\d\d$/);
+		await page.clock.runFor(3_000);
+		await expect(note, 'the words beside the bar still tick').not.toHaveText(words!);
+		await expect(note).toHaveAttribute('title', title!);
+	}
+});
+
 test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
 	// Every node started when the run did, two minutes ago, and is still going: each bar runs from the left edge to now.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);

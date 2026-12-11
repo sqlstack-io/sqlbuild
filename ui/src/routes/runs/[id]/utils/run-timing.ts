@@ -118,9 +118,9 @@ export function clock(ms: number): string {
 }
 
 /** A job's or folder's tooltip: its work, when it ran from its first start to its last end, and the span. */
-export function timingLines(t: GroupTiming, origin: number, running: boolean): string[] {
+export function timingLines(t: GroupTiming, origin: number): string[] {
 	if (t.start === null) return [];
-	const lines = [`${formatSpan(t.work / 1000)} of work${running ? ' so far' : ''}`, `ran ${clock(t.start - origin)} → ${running ? 'now' : clock(t.end! - origin)} (spread over ${formatSpan(t.span / 1000)})`];
+	const lines = [`${formatSpan(t.work / 1000)} of work`, `ran ${clock(t.start - origin)} → ${clock(t.end! - origin)} (spread over ${formatSpan(t.span / 1000)})`];
 	// Nodes that ran side by side did more work than the time they took.
 	if (t.work > t.span + 1) lines.push('more work than time taken: nodes ran side by side');
 	return lines;
