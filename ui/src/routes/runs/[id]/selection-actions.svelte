@@ -18,6 +18,6 @@
 		<RotateCcwIcon />Rerun {#if count}<span class="tabular-nums opacity-75">· {groupedCount(count)}</span>{/if}<ChevronDownIcon />
 	</Button>
 {/if}
-{#if view.planLink && count}
+{#if view.planLink}
 	<a class="flex-none px-1.5 text-[12.5px] text-[var(--sb-text-faint)] hover:text-foreground hover:underline" href={to(view.planLink)} data-testid="plan-these">Open in Plan…</a>
 {/if}

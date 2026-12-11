@@ -101,3 +101,22 @@ test('picked jobs rerun as a new run of the group, with what depends on them or 
 	expect(await rerun('selected_only')).toEqual(['chain_b_job']);
 	expect(await server.status(first), 'the run it reran keeps its outcome').toBe('success');
 });
+
+// A single job's run, ended: a node reruns as a new run of the same job, linked as its rerun, as it is for a group.
+test('a node of a job run reruns as a new run of that job, linked as a rerun', async ({ page }) => {
+	test.setTimeout(300_000);
+	const first = server.startGroupRun('chain_a_job');
+	await server.until('the job run to end', async () => ended(await server.status(first)));
+	expect(await server.status(first), server.tail()).toBe('success');
+
+	await page.goto(`${server.uiUrl}/runs/${first}`);
+	const node = page.getByTestId('run-tree').getByRole('treeitem', { name: /chain_start/ }).first();
+	await expect(node).toBeVisible({ timeout: 60_000 });
+	await node.click({ button: 'right' });
+	await page.getByTestId('node-menu').getByTestId('node-menu-selected_only').click();
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun' }).click();
+	await expect(page).not.toHaveURL(new RegExp(first), { timeout: 30_000 });
+	const id = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the rerun to end', async () => ended(await server.status(id)));
+	expect((await server.runs()).find((r) => r.run_id === id), server.tail()).toMatchObject({ job_key: 'chain_a_job', status: 'success', rerun_of_run_id: first });
+});

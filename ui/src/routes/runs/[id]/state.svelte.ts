@@ -245,7 +245,7 @@ export function createRunDetailState(runId: string) {
 	// or removes its name. The timeline, the graph and (by default) the log follow what it selects.
 	const selection = createSelection({ initial: { select: remembered('select', ''), exclude: remembered('exclude', '') } });
 	/** The run's nodes the selection selects, by key. */
-	const selected = $derived(selection.keys ? nodes.filter((n) => selection.keys!.has(n.nodeKey)).map((n) => n.nodeKey) : []);
+	const selected = $derived(selection.keys ? [...new Set(nodes.filter((n) => selection.keys!.has(n.nodeKey)).map((n) => n.nodeKey))] : []);
 	let tab = $state<BottomTab>(remembered('tab', 'log'));
 	/** The run's nodes the selection leaves out by name (`--exclude`), struck through on the timeline and graph. */
 	const excluded = $derived.by(() => {
@@ -477,15 +477,15 @@ export function createRunDetailState(runId: string) {
 	}
 
 	/**
-	 * Reruns the selection as a new run of this run's job or group, kept within this run so it is linked as its rerun:
-	 * the selection alone, or with what depends on it. Opens the new run; a refusal is thrown for the dialog to show.
+	 * Reruns the selection, or the nodes `picked` names, kept within this run, alone or with what depends on it, and
+	 * opens the new run; a refusal is thrown for the dialog to show. A group launches again, linked as this run's rerun;
+	 * any other run starts a build within it, which the server keeps a run of this run's job, linked the same way.
 	 */
-	/** Reruns the selection, or the nodes `picked` names, as a new run linked as this run's rerun, and opens it. */
 	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string } = selection) {
 		const scope = app.scope;
 		if (!scope || !run) return;
 		const { select, exclude } = selectionRerun(picked, run.id, downstream);
-		const started = run.jobKey
+		const started = run.kind === 'job_group' && run.jobKey
 			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
 			: await app.client.launchAdhocRun(scope, { command: ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : [])], priority: 0 });
 		await goto(to(`/runs/${started.id}`));

@@ -172,8 +172,15 @@
 		// The range adds its nodes, and the closed jobs and folders whose nodes it doesn't list; an open one's nodes are in the range already.
 		for (const l of lines.slice(Math.min(at, to), Math.max(at, to) + 1)) {
 			if (l.kind !== 'row' || (l.open && l.row.kind !== 'node') || tickOf.get(l.row.id) === 'all') continue;
-			ontick!(l.row, false);
+			// A half-ticked one already holds its words, which a tick would take out: its unticked nodes go in instead.
+			if (tickOf.get(l.row.id) === 'some') unticked(l.row).forEach((n) => ontick!(n, false));
+			else ontick!(l.row, false);
 		}
+	}
+	/** The nodes under `row` not yet ticked. */
+	function unticked(row: TreeRow): TreeRow[] {
+		if (row.kind === 'node') return tickOf.get(row.id) === 'all' ? [] : [row];
+		return row.children.flatMap(unticked);
 	}
 	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
@@ -528,7 +535,8 @@
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}
 									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
-									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={() => {
+									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={(e) => {
+											if (ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, r);
 											if (r.kind === 'node') return onopennode(r.node!.nodeKey);
 											const showing = focus === r.id;
 											if (!showing && !line.open) toggleOpen(r.id, false);

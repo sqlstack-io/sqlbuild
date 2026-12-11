@@ -268,7 +268,7 @@
 	function onEscape(e: KeyboardEvent) {
 		// A drawer open beside the page takes Escape for itself.
 		if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('aside.drawer') || !view.selection.select.trim()) return;
-		if ((e.target as Element | null)?.closest('input, textarea, [contenteditable], [role=dialog], [role=menu]')) return;
+		if ((e.target as Element | null)?.closest('input:not([type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]')) return;
 		view.clearSelection();
 	}
 	function onKey(e: KeyboardEvent) {
@@ -390,7 +390,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} onrerun={(el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
