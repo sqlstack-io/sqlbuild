@@ -1514,6 +1514,13 @@ class DefaultConcurrencyE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MemoryDatabaseConcurrencyE2ETestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_header: str
+
+
+@dataclass(frozen=True)
 class TargetConcurrencyE2ETestCase:
     description: str
     target_concurrency: str

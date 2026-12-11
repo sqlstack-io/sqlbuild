@@ -49,6 +49,8 @@ concurrency = 2
 
 `--concurrency` on the command line wins over all of them; see
 [Target concurrency](project-configuration.md#target-concurrency) for the full order.
+A build on a SQLite `:memory:` database runs one node at a time whatever the setting, because each
+connection opens its own empty database.
 A job's `concurrency` limits how many of that job's nodes build at once in a build that names the
 job; see [Settings when a build names a job](orchestration/jobs.md#settings-when-a-build-names-a-job).
 The job's page shows the value its runs use on the target and where it came from.

@@ -100,7 +100,7 @@ Loaders to load (1)
 Sources to load (1)
 └── raw_events           table
 
-Execution  sqb load  (concurrency: 1)
+Execution  sqb load  (concurrency: 4)
 
   1/3  loader    fetch_events         OK     0.04s  rows=2
   2/3  source    raw_events           OK     0.04s  rows=2

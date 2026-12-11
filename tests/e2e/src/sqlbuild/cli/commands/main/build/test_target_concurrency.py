@@ -10,10 +10,12 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DefaultConcurrencyE2ETestCase,
+    MemoryDatabaseConcurrencyE2ETestCase,
     TargetConcurrencyE2ETestCase,
     TargetMicrobatchWarningE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    sqlite_memory_fan_out_project_files,
     target_concurrency_microbatch_files,
     target_concurrency_project_files,
 )
@@ -255,3 +257,45 @@ def test_given_a_project_without_concurrency_when_building_then_four_run_at_once
     assert waffle_row_counts(adapter=test_case.adapter, project_dir=default_dir) == (
         waffle_row_counts(adapter=test_case.adapter, project_dir=serial_dir)
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MemoryDatabaseConcurrencyE2ETestCase(
+            description="the default",
+            command=("--no-color", "build"),
+            expected_header="(concurrency: 1)",
+        ),
+        MemoryDatabaseConcurrencyE2ETestCase(
+            description="--concurrency 3",
+            command=("--no-color", "build", "--concurrency", "3"),
+            expected_header="(concurrency: 1)",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_sqlite_memory_database_when_building_then_one_connection_builds_every_model(
+    tmp_path: Path, test_case: MemoryDatabaseConcurrencyE2ETestCase
+) -> None:
+    # Each SQLite `:memory:` connection is its own empty database, so a second worker would not
+    # see the `orders` table the first one built.
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="memory_fan_out",
+        repo_files=sqlite_memory_fan_out_project_files(),
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project_dir
+    )
+
+    assert (
+        result.returncode,
+        test_case.expected_header in result.stdout,
+        "PASS=5" in result.stdout,
+    ) == (
+        0,
+        True,
+        True,
+    ), result.stdout + result.stderr

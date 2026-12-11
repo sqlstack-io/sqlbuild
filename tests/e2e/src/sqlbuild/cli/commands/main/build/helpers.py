@@ -1445,6 +1445,32 @@ def target_concurrency_project_files(
     }
 
 
+def sqlite_memory_fan_out_project_files() -> dict[str, str]:
+    """A SQLite `:memory:` project without concurrency whose four models all read `orders`."""
+
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name = "memory_fan_out"\n'
+            'adapter = "sqlite"\n'
+            'default_target = "dev"\n\n'
+            "[connection]\n"
+            'path = ":memory:"\n\n'
+            "[targets.dev]\n"
+            'schema = "main"\n'
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS order_id\n"
+        ),
+    }
+    name: str
+    for name in ("customers", "products", "inventory", "shipments"):
+        files[f"sql/models/{name}.sql"] = (
+            f"MODEL (description '{name.title()}.', materialized table);\n\n"
+            'SELECT order_id FROM __ref("orders")\n'
+        )
+    return files
+
+
 def target_concurrency_microbatch_files() -> dict[str, str]:
     """A project whose `ci` target raises concurrency above `[settings]` for a microbatch model."""
 

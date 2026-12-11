@@ -28,7 +28,7 @@ Clone copies up to `--concurrency` relations at once, each on its own destinatio
 Managed sources go first, and a view or function waits until the relations it reads are done.
 Without `--concurrency`, clone uses the clone job's `concurrency`, the target's `concurrency`, then
 `[settings] concurrency` when a config file sets it, and otherwise 8 (unlike `build`, whose default
-is 1). Set any of them to 1 to clone one relation at a time.
+is 4). Set any of them to 1 to clone one relation at a time.
 
 A table cloned from an origin last built at older code than the destination's carries that older
 shape, so a view over it may not work. Clone compares each origin table's recorded definition with

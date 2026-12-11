@@ -18,6 +18,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::or_none::or_none;
 use sqlbuild_python_base::build_command::main::text::text;
+use sqlbuild_python_base::command_runtime::main::private_memory_database::private_memory_database;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -67,8 +68,11 @@ impl<'py> BuildContext<'py> {
         native_field(&self.invocation, name)
     }
 
-    /// `--concurrency`, else the selected target's `concurrency`, else `[settings]`.
+    /// `--concurrency`, else the target's, else `[settings]`; one on a private in-memory database.
     pub(crate) fn concurrency(&self) -> PyResult<EffectiveConcurrency> {
+        if private_memory_database(&self.get("adapter")?, &self.get("connection_config")?)? {
+            return Ok(EffectiveConcurrency { limit: 1 });
+        }
         resolve_concurrency(
             &self.request.getattr("concurrency")?,
             &self.get("discovered_inputs")?,

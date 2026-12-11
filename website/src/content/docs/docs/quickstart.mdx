@@ -75,7 +75,7 @@ sqb build
 SQLBuild materializes all models in DAG order. SQL unit tests run before their target models. Error-severity audits run against a staging table before promotion - if any fail, the production table is untouched:
 
 ```ansi
-Execution  [2msqb build  (concurrency: 1)[0m
+Execution  [2msqb build  (concurrency: 4)[0m
 
    1/17  [2msource[0m    raw__customers                                        [32mOK[0m     [2m0.05s[0m  rows=5
    2/17  [2msource[0m    raw__orders                                           [32mOK[0m     [2m0.03s[0m  rows=10
