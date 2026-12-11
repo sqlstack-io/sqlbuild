@@ -8,11 +8,12 @@ from typing import Any, ClassVar
 import pytest
 
 from sqlbuild._native import DiscoveredHookFunction, PythonHookEntry, SqlHookEntry
-from sqlbuild.adapter.contract.types import TablePromotionMode
+from sqlbuild.adapter.contract.types import PromotionStrategy, TablePromotionMode
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.run.types import ExecutionPhase
 from tests.integration.src.sqlbuild.executor.run._test_types import (
+    PromotedCommentsTestCase,
     RebuiltRowCountTestCase,
     TableFailureTestCase,
     TableSuccessTestCase,
@@ -23,6 +24,7 @@ from tests.integration.src.sqlbuild.executor.run.helpers import (
     create_python_hook_data,
     fail_table_hook,
     insert_table_hook_log,
+    replace_in_place,
     run_failure_test,
     run_success_test,
     unreadable_rows,
@@ -670,3 +672,62 @@ def test_given_a_rebuilt_duckdb_table_when_counting_rows_then_the_create_reports
     )
 
     assert result.table_rows == test_case.expected_table_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PromotedCommentsTestCase(
+            description="an edited description replaces the kept table's comments",
+            table_comment="New orders.",
+            column_comments=(("id", "New id."),),
+            expected_comments={"orders": "New orders.", "orders.id": "New id."},
+        ),
+        PromotedCommentsTestCase(
+            description="a removed description clears the kept table's comments",
+            table_comment=None,
+            column_comments=(),
+            expected_comments={},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_promotion_keeping_the_table_when_comments_change_then_the_destination_gets_them(
+    test_case: PromotedCommentsTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        adapter, "default_promotion_strategy", lambda: PromotionStrategy.ATOMIC_REPLACE
+    )
+    monkeypatch.setattr(adapter, "replace_table_from_relation", replace_in_place)
+
+    _ = run_success_test(
+        test_case=TableSuccessTestCase(
+            description=test_case.description,
+            setup_sql=(
+                "CREATE TABLE staging.orders AS SELECT 1 AS id",
+                "COMMENT ON TABLE staging.orders IS 'Old orders.'",
+                "COMMENT ON COLUMN staging.orders.id IS 'Old id.'",
+            ),
+            model_sql="SELECT 2 AS id",
+            target_schema="staging",
+            target_name="orders",
+            promotion_mode=TablePromotionMode.STAGED,
+            expected_row_count=1,
+            table_comment=test_case.table_comment,
+            column_comments=test_case.column_comments,
+            comments_changed=True,
+        ),
+        adapter=adapter,
+        connection=connection,
+    )
+    rows: list[tuple[str, str]] = connection.execute(
+        "SELECT table_name, comment FROM duckdb_tables()"
+        " WHERE schema_name = 'staging' AND comment IS NOT NULL"
+        " UNION ALL SELECT table_name || '.' || column_name, comment FROM duckdb_columns()"
+        " WHERE schema_name = 'staging' AND comment IS NOT NULL"
+    ).fetchall()
+
+    assert dict(rows) == test_case.expected_comments

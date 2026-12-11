@@ -43,7 +43,10 @@ from sqlbuild.executor.run._helpers.execution.staging import (
 )
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
 from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table_targets
-from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
+from sqlbuild.executor.run._helpers.materializations.comments import (
+    write_model_comments,
+    write_promoted_model_comments,
+)
 from sqlbuild.executor.run._helpers.materializations.custom import (
     execute_custom_entry as execute_custom_entry,
 )
@@ -340,6 +343,9 @@ def _staged_lifecycle(
                 statement_recorder=statement_recorder,
                 bound_views=context.bound_views,
             )
+        write_promoted_model_comments(
+            context=context, name=targets.target_table, statement_recorder=statement_recorder
+        )
     except Exception as exc:
         return build_failed_result(
             entry=entry,
