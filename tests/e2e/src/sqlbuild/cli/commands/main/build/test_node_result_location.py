@@ -11,6 +11,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     AdapterDefaultResultsFallbackE2ETestCase,
+    LoaderSchemaJanitorE2ETestCase,
     PlanAfterBuildsE2ETestCase,
     PlanAfterTargetChangeE2ETestCase,
     PreservedTargetNodeResultsE2ETestCase,
@@ -49,6 +50,7 @@ _CHECK: str = (
     "    announced = ctx.result_of(node_function=announce_orders).payload['announced']\n"
     "    return ctx.pass_(message='announced') if announced else ctx.fail(message='silent')\n"
 )
+_TASK_UNCHANGED: str = "announce_orders      asset (unchanged)"
 _COPYING_LOADER: str = (
     "from python.nodes.loaders.orders.loader import raw_orders\nfrom sqlbuild.loaders import loader\n\n\n"
     "@loader(write_strategy='replace')\n"
@@ -63,20 +65,23 @@ _COPYING_LOADER: str = (
     "test_case",
     [
         PreservedTargetNodeResultsE2ETestCase(
-            description="a preserved schema keeps node results in the loader schema",
-            target_lines='schema = "preserve"\nloader_schema = "raw"\n',
+            description="a preserved schema splits loader results from asset and check results",
+            target_lines='schema = "preserve"\nloader_schema = "raw"\ndefault_schema = "ops"\n',
             source_location="    schema: raw\n",
-            expected_results_schema="raw",
+            expected_results_schema="ops",
+            expected_loader_results_schema="raw",
             expected_runs_per_node=2,
         ),
         PreservedTargetNodeResultsE2ETestCase(
-            description="a preserved schema keeps node results in a loader schema set by a var",
+            description="a preserved schema keeps results in schemas set by vars",
             target_lines=(
-                'schema = "preserve"\nloader_schema = "${results_schema}"\n\n'
-                '[vars]\nresults_schema = "raw"\n'
+                'schema = "preserve"\nloader_schema = "${loader_schema}"\n'
+                'default_schema = "${results_schema}"\n\n'
+                '[vars]\nloader_schema = "raw"\nresults_schema = "ops"\n'
             ),
             source_location="    schema: raw\n",
-            expected_results_schema="raw",
+            expected_results_schema="ops",
+            expected_loader_results_schema="raw",
             expected_runs_per_node=2,
         ),
         PreservedTargetNodeResultsE2ETestCase(
@@ -84,6 +89,7 @@ _COPYING_LOADER: str = (
             target_lines='database = "preserve"\nschema = "analytics"\nloader_schema = "raw"\n',
             source_location="    database: dev\n    schema: raw\n",
             expected_results_schema="analytics",
+            expected_loader_results_schema="raw",
             expected_runs_per_node=2,
         ),
         PreservedTargetNodeResultsE2ETestCase(
@@ -91,6 +97,7 @@ _COPYING_LOADER: str = (
             target_lines='schema = "${results_schema}"\n\n[vars]\nresults_schema = "mart"\n',
             source_location="    schema: raw\n",
             expected_results_schema="ops",
+            expected_loader_results_schema="ops",
             expected_runs_per_node=2,
             cli_args=("--vars", json.dumps({"results_schema": "ops"})),
         ),
@@ -141,22 +148,45 @@ def test_given_target_location_when_building_and_loading_then_node_results_stay_
     assert query_duckdb(
         db_path=db_path,
         sql=(
-            "SELECT table_schema FROM information_schema.tables "
-            "WHERE table_name = '_sqlbuild_node_results'"
+            "SELECT DISTINCT table_schema FROM information_schema.tables "
+            "WHERE table_name = '_sqlbuild_node_results' ORDER BY ALL"
         ),
-    ) == [(test_case.expected_results_schema,)]
+    ) == sorted({(test_case.expected_results_schema,), (test_case.expected_loader_results_schema,)})
     assert query_duckdb(
         db_path=db_path,
         sql=(
-            "SELECT node_type, node_name, count(DISTINCT run_id) "
-            f"FROM {test_case.expected_results_schema}._sqlbuild_node_results "
-            "GROUP BY ALL ORDER BY ALL"
+            "SELECT schema, node_type, node_name, count(DISTINCT run_id) FROM ("
+            f"SELECT '{test_case.expected_results_schema}' AS schema, * "
+            f"FROM {test_case.expected_results_schema}._sqlbuild_node_results UNION "
+            f"SELECT '{test_case.expected_loader_results_schema}' AS schema, * "
+            f"FROM {test_case.expected_loader_results_schema}._sqlbuild_node_results"
+            ") GROUP BY ALL ORDER BY node_type, node_name"
         ),
     ) == [
-        ("asset", "announce_orders", test_case.expected_runs_per_node),
-        ("check", "check_orders_announced", test_case.expected_runs_per_node),
-        ("loader", "raw_order_copies", test_case.expected_runs_per_node + 1),
-        ("loader", "raw_orders", test_case.expected_runs_per_node),
+        (
+            test_case.expected_results_schema,
+            "asset",
+            "announce_orders",
+            test_case.expected_runs_per_node,
+        ),
+        (
+            test_case.expected_results_schema,
+            "check",
+            "check_orders_announced",
+            test_case.expected_runs_per_node,
+        ),
+        (
+            test_case.expected_loader_results_schema,
+            "loader",
+            "raw_order_copies",
+            test_case.expected_runs_per_node + 1,
+        ),
+        (
+            test_case.expected_loader_results_schema,
+            "loader",
+            "raw_orders",
+            test_case.expected_runs_per_node,
+        ),
     ]
     assert query_duckdb(db_path=db_path, sql="SELECT order_id FROM raw.raw_order_copies") == [(1,)]
 
@@ -165,7 +195,7 @@ def test_given_target_location_when_building_and_loading_then_node_results_stay_
     "test_case",
     [
         PreservedTargetRefusalE2ETestCase(
-            description="a task under a preserved schema needs a loader schema",
+            description="a task under a preserved schema needs a default schema",
             python_files={
                 "python/nodes/tasks/announce/asset.py": _TASK.replace(
                     'depends_on=source("raw_orders")', ""
@@ -174,29 +204,29 @@ def test_given_target_location_when_building_and_loading_then_node_results_stay_
             expected_error="error[S105]: Target 'dev' keeps each model's own schema",
         ),
         PreservedTargetRefusalE2ETestCase(
-            description="a loader schema whose var resolves to empty is no loader schema",
+            description="a loader schema no longer holds a task's results",
             python_files={
                 "python/nodes/tasks/announce/asset.py": _TASK.replace(
                     'depends_on=source("raw_orders")', ""
                 )
             },
             expected_error="error[S105]: Target 'dev' keeps each model's own schema",
-            target_lines='loader_schema = "${results_schema}"\n\n[vars]\nresults_schema = ""\n',
+            target_lines='loader_schema = "raw"\n',
         ),
         PreservedTargetRefusalE2ETestCase(
-            description="a loader schema that resolves only inside a model is no loader schema",
+            description="a default schema whose var resolves to empty is no default schema",
             python_files={
                 "python/nodes/tasks/announce/asset.py": _TASK.replace(
                     'depends_on=source("raw_orders")', ""
                 )
             },
             expected_error="error[S105]: Target 'dev' keeps each model's own schema",
-            target_lines='loader_schema = "raw_${CTX:model.name}"\n',
+            target_lines='default_schema = "${results_schema}"\n\n[vars]\nresults_schema = ""\n',
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_preserved_schema_without_loader_schema_when_compiling_then_python_nodes_are_refused(
+def test_given_preserved_schema_without_default_schema_when_compiling_then_assets_are_refused(
     test_case: PreservedTargetRefusalE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
@@ -226,20 +256,20 @@ def test_given_preserved_schema_without_loader_schema_when_compiling_then_python
     "test_case",
     [
         PlanAfterBuildsE2ETestCase(
-            description="a preserved schema reads the task's fingerprint from the loader schema",
-            target_lines='schema = "preserve"\nloader_schema = "raw"\n',
-            expected_plan_line="announce_orders      asset (unchanged)",
+            description="a preserved schema reads the task's fingerprint from the default schema",
+            target_lines='schema = "preserve"\nloader_schema = "raw"\ndefault_schema = "ops"\n',
+            expected_plan_line=_TASK_UNCHANGED,
         ),
         PlanAfterBuildsE2ETestCase(
-            description="a plan of the task alone reads its fingerprint from the loader schema",
-            target_lines='schema = "preserve"\nloader_schema = "raw"\n',
-            expected_plan_line="announce_orders      asset (unchanged)",
+            description="a plan of the task alone reads its fingerprint from the default schema",
+            target_lines='schema = "preserve"\nloader_schema = "raw"\ndefault_schema = "ops"\n',
+            expected_plan_line=_TASK_UNCHANGED,
             plan_args=("--select", "announce_orders"),
         ),
         PlanAfterBuildsE2ETestCase(
             description="a named schema reads the task's fingerprint from the target schema",
             target_lines='schema = "analytics"\n',
-            expected_plan_line="announce_orders      asset (unchanged)",
+            expected_plan_line=_TASK_UNCHANGED,
         ),
     ],
     ids=lambda case: case.description,
@@ -276,13 +306,13 @@ def test_given_two_builds_when_planning_then_python_nodes_are_not_new(
         PlanAfterTargetChangeE2ETestCase(
             description="older task results in a later-sorting model schema do not hide current ones",
             earlier_target_lines='schema = "staging"\n',
-            target_lines='schema = "preserve"\nloader_schema = "raw"\n',
-            expected_plan_line="announce_orders      asset (unchanged)",
+            target_lines='schema = "preserve"\nloader_schema = "raw"\ndefault_schema = "raw"\n',
+            expected_plan_line=_TASK_UNCHANGED,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_older_named_schema_results_when_planning_preserved_target_then_loader_schema_wins(
+def test_given_older_named_schema_results_when_planning_preserved_target_then_default_schema_wins(
     test_case: PlanAfterTargetChangeE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = node_result_project(
@@ -324,6 +354,60 @@ def test_given_older_named_schema_results_when_planning_preserved_target_then_lo
 
     assert plan.returncode == 0, plan.stdout + plan.stderr
     assert test_case.expected_plan_line in plan.stdout, plan.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LoaderSchemaJanitorE2ETestCase(
+            description="the janitor leaves the loader schema alone by default",
+            janitor_lines="",
+            expected_loader_fingerprints=2,
+            expected_output="set [janitor] prune_loader_schema = true",
+        ),
+        LoaderSchemaJanitorE2ETestCase(
+            description="prune_loader_schema prunes loaders' fingerprint history there",
+            janitor_lines="prune_loader_schema = true\n",
+            expected_loader_fingerprints=1,
+            expected_output="only loaders' fingerprint history is pruned",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_schema_when_running_the_janitor_then_it_prunes_there_only_when_asked(
+    test_case: LoaderSchemaJanitorE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = node_result_project(
+        tmp_path=tmp_path,
+        target_lines=(
+            'schema = "preserve"\nloader_schema = "raw"\ndefault_schema = "ops"\n\n'
+            "[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
+            + test_case.janitor_lines
+        ),
+        files={
+            "sql/sources/raw.yml": node_result_source_yml("    schema: raw\n"),
+            "python/nodes/loaders/orders/loader.py": _LOADER,
+            "python/nodes/tasks/announce/asset.py": _TASK,
+        },
+    )
+    db_path: Path = project_dir / "dev.duckdb"
+    builds: list[subprocess.CompletedProcess[str]] = [
+        run_sqb(command=("--no-color", "build"), project_dir=project_dir) for _ in range(2)
+    ]
+
+    janitor: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--auto-approve"), project_dir=project_dir
+    )
+
+    assert [build.returncode for build in builds] == [0, 0], [
+        build.stdout + build.stderr for build in builds
+    ]
+    assert janitor.returncode == 0, janitor.stdout + janitor.stderr
+    assert test_case.expected_output in janitor.stdout, janitor.stdout
+    assert query_duckdb(
+        db_path=db_path,
+        sql="SELECT count(*) FROM raw._sqlbuild_fingerprints WHERE node_name = 'raw_orders'",
+    ) == [(test_case.expected_loader_fingerprints,)]
 
 
 @pytest.mark.parametrize(

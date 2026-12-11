@@ -19,11 +19,13 @@ def build_direct_node_result_store(
     schema: str | None,
     target_config: TargetSettings | None = None,
     write_lock: AbstractContextManager[Any] | None = None,
+    read_also: tuple[tuple[str | None, str | None], ...] = (),
 ) -> DirectNodeResultStore:
-    """Build a direct-mode node result store that, for one release, also reads older locations."""
+    """A direct-mode result store that also reads `read_also`, such as loaders', then old places."""
 
     earlier: list[tuple[str | None, str | None]] = [
-        (adapter.default_database(), adapter.default_schema())
+        *read_also,
+        (adapter.default_database(), adapter.default_schema()),
     ]
     if target_config is not None and target_config.schema_preserved:
         earlier.append((database, PRESERVED_SCHEMA_NAME))
@@ -34,6 +36,6 @@ def build_direct_node_result_store(
         schema=schema,
         write_lock=write_lock,
         previous_locations=tuple(
-            location for location in earlier if location != (database, schema)
+            dict.fromkeys(location for location in earlier if location != (database, schema))
         ),
     )

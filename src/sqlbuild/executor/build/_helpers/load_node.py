@@ -19,14 +19,13 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
+from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
-from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
-from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -61,7 +60,7 @@ def execute_build_load_node(
             loader_connection_config=runtime.loader_connection_config,
         ),
         base_connection=connection,
-        database=runtime.default_database,
+        database=runtime.resolved_loader_location[0],
         on_rows=rows_reporter(
             on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
         ),
@@ -92,20 +91,23 @@ def record_build_load_result(
     *,
     result: LoadExecutionResult,
     adapter: BaseAdapter,
+    connection_config: dict[str, object],
     connection: Any,
     runtime: BuildRuntimeParams,
 ) -> LoadExecutionResult:
-    """Record the load's node result row, whether the load finished or failed, and return it."""
+    """Record the load's node result row in `loader_schema`, whether the load finished or failed."""
 
-    result_store: DirectNodeResultStore = build_direct_node_result_store(
-        adapter=adapter,
-        connection=connection,
-        database=runtime.default_database,
-        schema=runtime.default_schema,
-        target_config=runtime.target_config,
-    )
-    with CostContext.resource_scope(
-        resource_type="load", resource_name=result.source_name, phase="finalize"
+    with (
+        CostContext.resource_scope(
+            resource_type="load", resource_name=result.source_name, phase="finalize"
+        ),
+        loader_bookkeeping(
+            adapter=adapter,
+            connections=(connection_config, connection, runtime.loader_connection_config),
+            location=runtime.resolved_loader_location,
+            default_location=(runtime.default_database, runtime.default_schema),
+            target_config=runtime.target_config,
+        ) as (_, result_store),
     ):
         persist_load_result(result_store=result_store, result=result, run_id=runtime.run_id)
     return result

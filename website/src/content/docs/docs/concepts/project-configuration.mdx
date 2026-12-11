@@ -451,6 +451,7 @@ keep_in_use = false
 | `direct_state_history_versions` | `20` | History rows retained per identity in SQLBuild state tables |
 | `in_use_window` | `"7d"` | Lookback window for recent query reads ([Relations in use](/docs/cli/janitor#relations-in-use)) |
 | `keep_in_use` | `false` | Skip archiving relations read within `in_use_window` (fails `C503` if usage cannot be read) |
+| `prune_loader_schema` | `false` | Prune loaders' fingerprint history in the target's own `loader_schema`, through `loader_connection` when set ([Loader schema](/docs/cli/janitor#loader-schema)) |
 
 ## Migrations
 

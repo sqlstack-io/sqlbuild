@@ -12,7 +12,7 @@ use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::{PyBool, PyString};
+use pyo3::types::PyBool;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::assembly::target_checks::constants::{
     PRESERVE_TARGET_VALUE, PRESERVED_NODE_RESULTS_CODE,
@@ -155,6 +155,44 @@ impl TargetSettingsValues {
             None,
             adapter,
         )
+    }
+
+    /// Where SQLBuild's own tables, when placed, and loaders' results are, for readers such as history sync.
+    pub fn state_places(
+        &self,
+        adapter: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(Option<String>, String)>> {
+        let mut places = vec![self.loader_locations(adapter)?];
+        if let Ok(own) = self.own_table_locations_or_refusal(adapter, "own tables")? {
+            places.insert(0, own);
+        }
+        let mut named: Vec<(Option<String>, String)> = Vec::new();
+        for (database, schema) in places {
+            if let Some(schema) = schema.extract::<Option<String>>()? {
+                named.push((database.extract()?, schema));
+            }
+        }
+        Ok(named)
+    }
+
+    /// The target's `loader_schema` when it is a schema of its own: neither its `schema` nor `own_schema`.
+    pub fn separate_loader_place(
+        &self,
+        adapter: &Bound<'_, PyAny>,
+        own_schema: Option<&str>,
+    ) -> PyResult<Option<(Option<String>, String)>> {
+        if self.loader_schema.is_none() {
+            return Ok(None);
+        }
+        let (database, schema) = self.loader_locations(adapter)?;
+        let Some(schema) = schema.extract::<Option<String>>()? else {
+            return Ok(None);
+        };
+        let shared: bool = [own_schema, self.schema.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|other| other.eq_ignore_ascii_case(&schema));
+        Ok((!shared).then_some((database.extract()?, schema)))
     }
 
     /// Where SQLBuild keeps its own `tables` for the target: as `node_locations` picks; raises S105 when it names none.

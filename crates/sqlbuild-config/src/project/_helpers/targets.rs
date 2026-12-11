@@ -397,16 +397,16 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
             ));
         }
     }
-    if let Some(ConfigValue::String(default_schema)) = get(mapping, DEFAULT_SCHEMA_KEY) {
-        if default_schema.trim() == PRESERVE_VALUE || default_schema.contains(CONTEXT_PLACEHOLDER) {
-            return Err(ConfigFailure::at(
-                target.file,
-                format!(
-                    "{label}.{DEFAULT_SCHEMA_KEY} must name one schema; it can't be \"preserve\" \
-                     or read ${{CTX:...}}"
-                ),
-            ));
-        }
+    if let Some(ConfigValue::String(default_schema)) = get(mapping, DEFAULT_SCHEMA_KEY)
+        && (default_schema.trim() == PRESERVE_VALUE || default_schema.contains(CONTEXT_PLACEHOLDER))
+    {
+        return Err(ConfigFailure::at(
+            target.file,
+            format!(
+                "{label}.{DEFAULT_SCHEMA_KEY} must name one schema; it can't be \"preserve\" \
+                 or read ${{CTX:...}}"
+            ),
+        ));
     }
     if let Some(recall) = get(mapping, RECALL_SECTION) {
         recall_section(recall, &format!("{label}.{RECALL_SECTION}"))

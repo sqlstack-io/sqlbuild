@@ -403,6 +403,7 @@ const R_JANITOR_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("exclude_patterns", FieldDefault::EmptyTuple),
         FieldSpec::new("in_use_window", FieldDefault::Text("7d")),
         FieldSpec::new("keep_in_use", FieldDefault::False),
+        FieldSpec::new("prune_loader_schema", FieldDefault::False),
     ],
 };
 const R_MIGRATIONS_CONFIG: RecordSpec = RecordSpec {

@@ -151,7 +151,8 @@ Each `[targets.<name>]` table defines a build environment:
 | Field | Description |
 | --- | --- |
 | `schema` | Build schema for models, snapshots, seeds and functions (required on named targets; supports `"preserve"` or `${CTX:...}`, where `model.name`, `model.schema`, `model.database` and `model.alias` are each node's own) |
-| `loader_schema` | Write schema for managed source loaders (defaults to `schema`). Also holds [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and [Python node results](python-nodes/overview.md#result-persistence) when `schema = "preserve"` |
+| `loader_schema` | Write schema for managed source loaders (defaults to `schema`), and for loaders' own results and fingerprints |
+| `default_schema` | Schema for [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and for asset and check [results](python-nodes/overview.md#result-persistence) when `schema` is `"preserve"` or `${CTX:...}`; required then if the project has assets or checks |
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |
 | `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
@@ -184,10 +185,13 @@ schema template (`"${CTX:model.schema}"`), they resolve to:
 
 | Target configuration | Schema used |
 | --- | --- |
-| `schema = "preserve"` with `loader_schema` | `loader_schema` |
+| `default_schema` set | `default_schema` |
 | Adapter with a default schema (`duckdb` `main`, `postgres` `public`, etc.) | Adapter default schema |
-| Adapter without a default schema (`snowflake`, `bigquery`, `databricks`) with `loader_schema` | `loader_schema` |
-| Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `loader_schema` on the target |
+| Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `default_schema` on the target |
+
+SQLBuild never keeps these tables in `loader_schema`, so the role behind `loader_connection` can own
+that schema alone. Assets and checks keep their results in the same place; a `preserve` target with
+any asset or check and no `default_schema` fails `S105` at compile.
 
 When `database` is unset or `preserve`, SQLBuild's own tables use the session's current database
 (connection `project`/`catalog`/`database`, or the warehouse default).
@@ -477,6 +481,7 @@ keep_in_use = false
 | `direct_state_history_versions` | `20` | History rows retained per identity in SQLBuild state tables |
 | `in_use_window` | `"7d"` | Lookback window for recent query reads ([Relations in use](../cli/janitor.md#relations-in-use)) |
 | `keep_in_use` | `false` | Skip archiving relations read within `in_use_window` (fails `C503` if usage cannot be read) |
+| `prune_loader_schema` | `false` | Prune loaders' fingerprint history in the target's own `loader_schema`, through `loader_connection` when set ([Loader schema](../cli/janitor.md#loader-schema)) |
 
 ## Migrations
 
