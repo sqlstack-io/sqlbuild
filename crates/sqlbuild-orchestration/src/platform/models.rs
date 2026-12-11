@@ -660,6 +660,10 @@ pub struct LocationWorkPoll {
 pub enum LocationWorkScope {
     /// Every kind of work, while the location serves a publication of its current files.
     All,
+    /// Every kind of work but plans, which the location's plan slots take.
+    Work,
+    /// Only plans, taken by one of the location's plan slots.
+    Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
 }
@@ -670,6 +674,8 @@ impl LocationWorkScope {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
+            Self::Work => "work",
+            Self::Plans => "plans",
             Self::RepublishOnly => "republish_only",
         }
     }

@@ -8,11 +8,12 @@ use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
     ask, claim_when, drive_location, late_reports_fenced, person, plan_failure, plan_request,
-    register_instance, run_rows, writer_hold_end,
+    queue_plans, register_instance, run_rows, writer_hold_end,
 };
 use crate::api::tests::test_types::{
-    GroupPlanTestCase, PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase,
-    PlanTimingsReadTestCase, StalledPlanTestCase, StalledWatchdogTestCase, WriterHoldStallTestCase,
+    GroupPlanTestCase, PlanDiffTestCase, PlanLoadFailureTestCase, PlanQueuePositionTestCase,
+    PlanTestCase, PlanTimingsReadTestCase, StalledPlanTestCase, StalledWatchdogTestCase,
+    WriterHoldStallTestCase,
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -21,6 +22,7 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
+use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
@@ -271,12 +273,13 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     description = test_case.description
                 );
             }
+            queue_plans(store, owner, location, PLAN_QUEUE_LIMIT - 4).await;
             assert!(
                 matches!(
                     ask(store, (&context, admin), location, &plan_request(&["build", "products", "--vars", r#"{"day": "7"}"#])).await,
                     Err(ControlError::Invalid(message)) if message.contains("already waiting")
                 ),
-                "{description}: an admin may plan with variables, up to four plans per target",
+                "{description}: an admin may plan with variables, up to the queue limit per target",
                 description = test_case.description
             );
             let direct = LocationWorkRequest {
@@ -1886,6 +1889,100 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
                 "{description}: a group plan's diff names the member",
                 description = test_case.description
             );
+        });
+    }
+}
+
+#[test]
+fn given_more_plans_than_a_location_runs_when_each_requester_reads_theirs_then_it_waits_in_the_queue_behind_the_plans_asked_before_it()
+ {
+    const UNCLAIMED: Option<&str> = Some("Waiting for the location to take it");
+    let test_cases = [
+        PlanQueuePositionTestCase {
+            description: "SQLite, five people plan one target",
+            backend: Backend::Sqlite,
+            queued: 5,
+            expected_waiting: &[
+                UNCLAIMED,
+                Some("Waiting for 1 plan ahead of yours"),
+                Some("Waiting for 2 plans ahead of yours"),
+                Some("Waiting for 3 plans ahead of yours"),
+                Some("Waiting for 4 plans ahead of yours"),
+            ],
+            expected_after_claim: &[
+                None,
+                UNCLAIMED,
+                Some("Waiting for 1 plan ahead of yours"),
+                Some("Waiting for 2 plans ahead of yours"),
+                Some("Waiting for 3 plans ahead of yours"),
+            ],
+        },
+        PlanQueuePositionTestCase {
+            description: "PostgreSQL, two people plan one target",
+            backend: Backend::Postgres,
+            queued: 2,
+            expected_waiting: &[UNCLAIMED, Some("Waiting for 1 plan ahead of yours")],
+            expected_after_claim: &[None, UNCLAIMED],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let poll = register_instance(store, location).await;
+            let queued = queue_plans(store, (&context, admin), location, test_case.queued).await;
+            let steps = || async {
+                let mut steps = Vec::new();
+                for (person, request_id) in &queued {
+                    let read = read_person_plan_summary(
+                        store,
+                        (&context, *person),
+                        (location, "development", *request_id),
+                    )
+                    .await
+                    .expect("read")
+                    .expect("plan");
+                    steps.push(read.progress.and_then(|progress| progress.step));
+                }
+                steps
+            };
+            let waiting = steps().await;
+            claim_location_work(store, location, &poll)
+                .await
+                .expect("claim")
+                .expect("the oldest plan");
+            let after_claim = steps().await;
+            let expected = |steps: &[Option<&str>]| -> Vec<Option<String>> {
+                steps.iter().map(|step| step.map(str::to_owned)).collect()
+            };
+            assert_eq!(
+                (waiting, after_claim),
+                (
+                    expected(test_case.expected_waiting),
+                    expected(test_case.expected_after_claim)
+                ),
+                "{}: each waiting plan names the plans asked before it that no location has taken, and moves up once the oldest is taken",
+                test_case.description
+            );
+            close_test_store(fixture).await;
         });
     }
 }

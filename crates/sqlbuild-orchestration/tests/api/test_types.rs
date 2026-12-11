@@ -900,6 +900,18 @@ pub(crate) struct PlanReplaceTestCase {
     pub(crate) expected_late_reports_fenced: Option<bool>,
 }
 
+/// People queue plans on one target; each reads their own before and after a location takes the oldest.
+pub(crate) struct PlanQueuePositionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// The step each requester reads while every plan waits, oldest first.
+    pub(crate) expected_waiting: &'static [Option<&'static str>],
+    /// The step each requester reads once a location took the oldest plan, oldest first.
+    pub(crate) expected_after_claim: &'static [Option<&'static str>],
+}
+
 /// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
 pub(crate) struct StalledPlanTestCase {
     pub(crate) description: &'static str,
@@ -1005,7 +1017,7 @@ pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
 pub(crate) struct PlanCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether a fifth person's plan is refused while four plans wait on the target.
+    /// Whether one more person's plan is refused while the target's queue is full.
     pub(crate) expected_queue_full: bool,
     /// The requester's plan after a colleague leaves and cancels it.
     pub(crate) expected_untouched: ExpectedPlanState,

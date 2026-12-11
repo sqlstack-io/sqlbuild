@@ -1,4 +1,4 @@
-//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, and a plan or republish never moves to another instance.
+//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, a poll takes only the work its scope names, and a plan or republish never moves to another instance.
 
 use uuid::Uuid;
 
@@ -31,8 +31,9 @@ pub async fn claim_location_work(
          AND w.expires_at>$3 AND w.completed_at IS NULL \
          AND (w.claimed_until IS NULL OR w.claimed_until<=$3 OR w.session_id=$4) \
          AND (w.claim_id IS NULL OR w.session_id=$4 OR w.request_json->'work'->>'kind' NOT IN ('plan','republish')) \
-         AND (($5<>'republish_only' AND w.request_json->'work'->>'kind' IN ('check_connection','sync_warehouse','plan')) \
-         OR w.request_json->'work'->>'kind'='republish' OR ($5<>'republish_only' AND EXISTS ( \
+         AND (($5 IN ('all','work') AND w.request_json->'work'->>'kind' IN ('check_connection','sync_warehouse')) \
+         OR ($5 IN ('all','plans') AND w.request_json->'work'->>'kind'='plan') \
+         OR ($5<>'plans' AND w.request_json->'work'->>'kind'='republish') OR ($5 IN ('all','work') AND EXISTS ( \
          SELECT 1 FROM sqb_sensor_evaluation_events e JOIN sqb_triggers t ON t.trigger_id=e.trigger_id \
          JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id JOIN sqb_scheduler_lease l ON l.name='scheduler' \
          WHERE e.evaluation_id=w.request_id AND e.phase='requested' AND s.status='running' \

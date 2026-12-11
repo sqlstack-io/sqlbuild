@@ -52,8 +52,8 @@ pub(crate) const WORK_LEASE_SECONDS: i64 = 60;
 /// A plan nobody claims or finishes by then is reported as expired.
 pub(crate) const PLAN_EXPIRY_SECONDS: i64 = 600;
 
-/// Unfinished plans one target accepts across everyone; each person may have one.
-pub(crate) const PLAN_QUEUE_LIMIT: i64 = 4;
+/// Unfinished plans one target accepts across everyone, well above the plans a location runs at once, so a busy target queues a plan instead of refusing it; each person may have one.
+pub(crate) const PLAN_QUEUE_LIMIT: i64 = 20;
 
 /// The most health observations a read keeps, newest first.
 pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
