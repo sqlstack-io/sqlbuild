@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.344.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.344.0...v0.344.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* keep watching the container of a launch that gives up without stopping it ([#2224](https://github.com/sqlstack-io/sqlbuild/issues/2224)) ([bb5ba5c](https://github.com/sqlstack-io/sqlbuild/commit/bb5ba5c39835f4cccf82c0340b7e32f82d088fcb))
+* **ui:** narrow a run's graph and log to what its tree shows ([#2223](https://github.com/sqlstack-io/sqlbuild/issues/2223)) ([f59eebf](https://github.com/sqlstack-io/sqlbuild/commit/f59eebf46beb5e6215215bb2283014aeafd0d0c8))
+
 ## [0.344.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.343.0...v0.344.0) (2026-12-11)
 
 
