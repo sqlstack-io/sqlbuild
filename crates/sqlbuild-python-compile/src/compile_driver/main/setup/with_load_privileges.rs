@@ -7,8 +7,12 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 
-/// `pipeline` with each load the target's load identity can't write refused, checked on its own connection.
+use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
+use crate::compile_driver::models::TargetSettingsValues;
+
+/// `pipeline` with each load the target's load identity can't write refused, checked on its own connection in the target's database.
 pub fn with_load_privileges<'py>(
+    discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
     (adapter, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     loader_connection_config: &Bound<'py, PyAny>,
@@ -20,6 +24,11 @@ pub fn with_load_privileges<'py>(
     {
         return Ok(pipeline.clone());
     }
+    let target: TargetSettingsValues = project_target_settings(
+        discovered,
+        &native_field(pipeline, "project")?,
+        (connection_config, adapter),
+    )?;
     let checked: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::RefuseUnwritableLoads)?,
         &[
@@ -27,6 +36,10 @@ pub fn with_load_privileges<'py>(
             ("adapter", adapter.clone()),
             ("connection_config", connection_config.clone()),
             ("loader_connection_config", loader_connection_config.clone()),
+            (
+                "database",
+                pyo3::IntoPyObjectExt::into_bound_py_any(target.database, py)?,
+            ),
         ],
     )?;
     replaced(pipeline, &[("plan_output", checked)])

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import (
     LoadDestination,
     LoadPrivilegeVerdict,
@@ -93,7 +94,6 @@ def load_catalog_queries(
 
     listed: str = ", ".join(["%s"] * len(schemas))
     return (
-        ("SELECT CURRENT_SECONDARY_ROLES()", ()),
         (f"SELECT ROLE_NAME FROM {information_schema}.ENABLED_ROLES", ()),
         (
             f"SELECT SCHEMA_NAME, SCHEMA_OWNER FROM {information_schema}.SCHEMATA "
@@ -124,10 +124,12 @@ def load_catalog_queries(
     )
 
 
-def load_catalog(*, rows: tuple[list[tuple[object, ...]], ...]) -> SnowflakeLoadCatalog:
+def load_catalog(
+    *, rows: tuple[list[tuple[object, ...]], ...], secondary_roles: bool
+) -> SnowflakeLoadCatalog:
     """The catalog the rows of `load_catalog_queries` describe."""
 
-    secondary, roles, schemas, tables, table_grants, schema_grants, load_ids = rows
+    roles, schemas, tables, table_grants, schema_grants, load_ids = rows
     grants: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
     for schema, table, grantee, granted_to, privilege in table_grants:
         grants.setdefault((str(schema), str(table)), []).append(
@@ -139,7 +141,7 @@ def load_catalog(*, rows: tuple[list[tuple[object, ...]], ...]) -> SnowflakeLoad
         )
     return SnowflakeLoadCatalog(
         roles=frozenset(str(row[0]) for row in roles),
-        secondary_roles=_has_secondary_roles(value=secondary[0][0] if secondary else None),
+        secondary_roles=secondary_roles,
         schemas={str(name): str(owner) for name, owner in schemas},
         tables={(str(schema), str(name)): str(owner) for schema, name, owner in tables},
         grants={key: tuple(listed) for key, listed in grants.items()},
@@ -194,7 +196,17 @@ def _held(*, catalog: SnowflakeLoadCatalog, key: tuple[str, str]) -> tuple[set[s
     return held, via_database_role
 
 
-def _has_secondary_roles(*, value: object) -> bool:
+def catalog_name(name: str) -> str:
+    """`name` as the catalog stores it: a quoted name exactly, an unquoted one in upper case."""
+
+    if is_quoted_identifier(name):
+        return name[1:-1]
+    return name.upper()
+
+
+def has_secondary_roles(*, value: object) -> bool:
+    """Whether `CURRENT_SECONDARY_ROLES()` returned `value` naming a role `ENABLED_ROLES` misses."""
+
     if value is None:
         return False
     try:

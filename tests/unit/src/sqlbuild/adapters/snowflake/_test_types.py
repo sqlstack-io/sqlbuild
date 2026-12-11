@@ -601,3 +601,18 @@ class SnowflakeLoadCatalogTestCase:
     description: str
     rows: tuple[list[tuple[object, ...]], ...]
     expected_catalog: SnowflakeLoadCatalog
+    secondary_roles: bool = False
+
+
+@dataclass(frozen=True)
+class SnowflakeCatalogNameTestCase:
+    description: str
+    name: str
+    expected_key: str
+
+
+@dataclass(frozen=True)
+class SnowflakeSecondaryRolesTestCase:
+    description: str
+    value: object
+    expected_secondary: bool

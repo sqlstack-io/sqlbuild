@@ -337,10 +337,11 @@ load through the build's own database connection.
 
 `sqb plan` and `sqb build` check, before any node runs, that the load identity (`loader_connection`,
 or `connection` without it) can write what each planned SQLLoad load and loader needs: create a new
-table in its schema, and on an existing table `INSERT`, plus `DELETE` for `delete_insert` and
-`merge`, `UPDATE` for `merge`, and ownership for `replace`. A load the identity definitely can't
-write fails with `N011` before it starts, naming the role, the table and the missing privilege; its
-downstream is blocked and other nodes run. `sqb plan` lists the refusal under the load.
+table in its schema, and on an existing table `INSERT`, plus `DELETE` for `delete_insert`,
+`UPDATE` for `merge`, and for `replace` ownership on Snowflake or `DELETE` on PostgreSQL, which
+keeps the table and rewrites its rows. A load the identity definitely can't write fails with `N011`
+before it starts, naming the role, the table and the missing privilege; its downstream is blocked
+and other nodes run. `sqb plan` lists the refusal with its warnings, in text and `--json`.
 
 | Warehouse | What decides |
 | --- | --- |
@@ -348,7 +349,7 @@ downstream is blocked and other nodes run. `sqb plan` lists the refusal under th
 | Snowflake | The database's information schema, read once. A table without the `_SQLLOAD_LOAD_ID` column also needs ownership, since SQLLoad adds it. |
 | BigQuery, ClickHouse, DuckDB, MotherDuck | Not checked; the warehouse's own error names what is missing. |
 
-When the catalog can't decide, the load goes ahead. On Snowflake that is the case with secondary
+When the catalog can't decide or can't be read, the load goes ahead. On Snowflake that is the case with secondary
 roles in use, a schema the role can't see, or a grant to a database role that could cover what is
 missing.
 

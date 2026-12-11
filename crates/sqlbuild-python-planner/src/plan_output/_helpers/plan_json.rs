@@ -811,3 +811,30 @@ pub(crate) fn audits_not_run_json<'py>(
     }
     Ok(items.into_any())
 }
+
+/// The plan's warnings, then the refusal of each load its identity can't write.
+pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let findings: Bound<'py, PyList> = PyList::empty(plan.py());
+    for warning in native_field(plan, "warnings")?.try_iter()? {
+        findings.append(warning?)?;
+    }
+    for entries in ["source_load_entries", "load_entries"] {
+        for entry in items(&native_field(plan, entries)?)? {
+            let refusal: Bound<'py, PyAny> = native_field(&entry, "privilege_refusal")?;
+            if !refusal.is_none() {
+                findings.append(refusal)?;
+            }
+        }
+    }
+    Ok(findings.into_any())
+}
+
+/// Whether any plan finding has error severity, such as a model that can't be planned.
+pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
+    for warning in plan_findings(plan)?.try_iter()? {
+        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}

@@ -158,6 +158,7 @@ fn require_plan_secrets(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>)
 /// Plan and run the build, sharing one relation metadata cache from planning to the run's end.
 fn run_captured_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) -> PyResult<i32> {
     let pipeline: Bound<'_, PyAny> = with_load_privileges(
+        &context.get("discovered_inputs")?,
         &compile_build_plan(context)?,
         (&context.get("adapter")?, &context.get("connection_config")?),
         &context.get("loader_connection_config")?,

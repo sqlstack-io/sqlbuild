@@ -616,7 +616,7 @@ fn plan<'py>(
             &native_field(request, "cli_vars")?,
         )?
         .unwrap_or_else(|| py.None().into_bound(py));
-        pipeline = with_load_privileges(&pipeline, warehouse, &loader)?;
+        pipeline = with_load_privileges(&invocation.discovered, &pipeline, warehouse, &loader)?;
     }
     let changed: Option<ChangedDecision> = changed_preview(request, &invocation, &pipeline)?;
     let output: Option<String> = timed(WRITING, || {

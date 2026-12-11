@@ -148,6 +148,8 @@ from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
 from sqlbuild.adapters.snowflake._helpers.grants import (
+    catalog_name,
+    has_secondary_roles,
     load_catalog,
     load_catalog_queries,
     load_privilege_verdict,
@@ -196,6 +198,7 @@ from sqlbuild.adapters.snowflake.constants import (
     RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
+    SECONDARY_ROLES_QUERY,
     SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
     SHOW_OBJECTS_TABLE_KIND,
@@ -2378,35 +2381,57 @@ class SnowflakeAdapter(
     ) -> tuple[LoadPrivilegeVerdict, ...]:
         """What the session's roles definitely lack to load each destination, per database."""
 
+        unchecked: dict[LoadDestination, LoadPrivilegeVerdict] = {
+            item: LoadPrivilegeVerdict(destination=item, checked=False) for item in destinations
+        }
+        secondary: list[tuple[Any, ...]] = self._fetch_inspection_rows(
+            connection=connection, query=SECONDARY_ROLES_QUERY, params=()
+        )
+        if not destinations or has_secondary_roles(value=secondary[0][0] if secondary else None):
+            return tuple(unchecked.values())
         databases: dict[str | None, list[LoadDestination]] = {}
         for destination in destinations:
             databases.setdefault(destination.database, []).append(destination)
-        verdicts: dict[LoadDestination, LoadPrivilegeVerdict] = {}
+        verdicts: dict[LoadDestination, LoadPrivilegeVerdict] = dict(unchecked)
         for database, group in databases.items():
-            information_schema: str = (
-                "information_schema"
-                if database is None
-                else f"{self.render_identifier(database)}.information_schema"
+            verdicts.update(
+                self._load_privilege_verdicts(
+                    connection=connection, database=database, group=tuple(group)
+                )
             )
-            schemas: tuple[str, ...] = tuple(
-                dict.fromkeys(self.metadata_name_key(item.schema) for item in group)
-            )
+        return tuple(verdicts[destination] for destination in destinations)
+
+    def _load_privilege_verdicts(
+        self, *, connection: Any, database: str | None, group: tuple[LoadDestination, ...]
+    ) -> dict[LoadDestination, LoadPrivilegeVerdict]:
+        information_schema: str = (
+            "information_schema"
+            if database is None
+            else f"{self.render_identifier(database)}.information_schema"
+        )
+        schemas: tuple[str, ...] = tuple(dict.fromkeys(catalog_name(item.schema) for item in group))
+        try:
             catalog: SnowflakeLoadCatalog = load_catalog(
                 rows=tuple(
                     self._fetch_inspection_rows(connection=connection, query=sql, params=params)
                     for sql, params in load_catalog_queries(
                         information_schema=information_schema, schemas=schemas
                     )
-                )
+                ),
+                secondary_roles=False,
             )
-            for destination in group:
-                verdicts[destination] = load_privilege_verdict(
-                    destination=destination,
-                    schema=self.metadata_name_key(destination.schema),
-                    table=self.metadata_name_key(destination.table),
-                    catalog=catalog,
-                )
-        return tuple(verdicts[destination] for destination in destinations)
+        except Exception as error:  # noqa: BLE001 - an unreadable database leaves its loads unchecked.
+            _LOGGER.info("load privileges in %s not checked: %s", database, error)
+            return {}
+        return {
+            item: load_privilege_verdict(
+                destination=item,
+                schema=catalog_name(item.schema),
+                table=catalog_name(item.table),
+                catalog=catalog,
+            )
+            for item in group
+        }
 
     def read_relation_changes(
         self, *, connection: _SnowflakeConnection, database: str | None, schemas: tuple[str, ...]

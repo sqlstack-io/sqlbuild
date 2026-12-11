@@ -11,7 +11,7 @@ WRITE_NEEDS: dict[SourceWriteStrategy | None, frozenset[LoadPrivilege]] = {
         {LoadPrivilege.SELECT, LoadPrivilege.INSERT, LoadPrivilege.DELETE}
     ),
     SourceWriteStrategy.MERGE: frozenset(
-        {LoadPrivilege.SELECT, LoadPrivilege.INSERT, LoadPrivilege.UPDATE, LoadPrivilege.DELETE}
+        {LoadPrivilege.SELECT, LoadPrivilege.INSERT, LoadPrivilege.UPDATE}
     ),
     SourceWriteStrategy.TABLE: frozenset({LoadPrivilege.OWNERSHIP}),
 }

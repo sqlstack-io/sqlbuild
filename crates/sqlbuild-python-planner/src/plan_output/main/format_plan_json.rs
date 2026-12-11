@@ -14,6 +14,7 @@ use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
+use crate::plan_output::_helpers::plan_json::{plan_findings, plan_has_errors};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
@@ -115,10 +116,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
                 PyList::new(py, connection_function_names(&plan)?)?.into_any(),
             ),
             ("providers", providers_json(&plan, &python_entries)?),
-            (
-                "warnings",
-                mapped(&native_field(&plan, "warnings")?, warning_json)?,
-            ),
+            ("warnings", mapped(&plan_findings(&plan)?, warning_json)?),
             ("has_errors", any(py, plan_has_errors(&plan)?)?),
             ("retention", retention_json(&plan)?),
             ("table_type_conversions", table_type_json(&plan)?),
@@ -220,14 +218,4 @@ fn mark_renames(result: &Bound<'_, PyDict>) -> PyResult<()> {
         }
     }
     Ok(())
-}
-
-/// Whether any plan finding has error severity, such as a model that can't be planned.
-fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

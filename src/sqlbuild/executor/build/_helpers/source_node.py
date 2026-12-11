@@ -21,6 +21,7 @@ from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.main._execute import execute_source_load
 from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
+from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.scheduling.classes.session_warehouses import with_session_warehouse
@@ -57,6 +58,15 @@ def execute_build_source_node(
         callbacks.on_progress(f"source: {source_entry.name}")
     if callbacks.on_node_start is not None:
         callbacks.on_node_start(name=source_entry.name, resource_kind=resource_kind)
+    if source_load_entry is not None and source_load_entry.privilege_refusal is not None:
+        return refused_load(
+            result=LoadExecutionResult,
+            refusal=source_load_entry.privilege_refusal,
+            source_name=source_entry.name,
+            loader_name=loader_name,
+            target=source_entry.table or source_entry.name,
+            resource_kind=resource_kind,
+        )
     start: float = time.monotonic()
     result_store: DirectNodeResultStore = build_direct_node_result_store(
         adapter=adapter,

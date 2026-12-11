@@ -7,13 +7,17 @@ import pytest
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict
 from sqlbuild.adapter.contract.types import LoadPrivilege
 from sqlbuild.adapters.snowflake._helpers.grants import (
+    catalog_name,
+    has_secondary_roles,
     load_catalog,
     load_privilege_verdict,
 )
 from sqlbuild.adapters.snowflake.models import SnowflakeLoadCatalog
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
+    SnowflakeCatalogNameTestCase,
     SnowflakeLoadCatalogTestCase,
     SnowflakeLoadPrivilegeTestCase,
+    SnowflakeSecondaryRolesTestCase,
 )
 
 _APPEND: frozenset[LoadPrivilege] = frozenset({LoadPrivilege.SELECT, LoadPrivilege.INSERT})
@@ -142,7 +146,6 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
         SnowflakeLoadCatalogTestCase(
             description="rows become roles, owners, grants by table and schema, and load id tables",
             rows=(
-                [('{"roles":"","value":""}',)],
                 [("TRANSFORMER",), ("PUBLIC",)],
                 [("RAW", "LOADER")],
                 [("RAW", "EVENTS", "LOADER")],
@@ -164,7 +167,8 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
         ),
         SnowflakeLoadCatalogTestCase(
             description="secondary roles in use are noted",
-            rows=([('{"roles":"LOADER","value":"ALL"}',)], *_EMPTY_ROWS),
+            rows=_EMPTY_ROWS,
+            secondary_roles=True,
             expected_catalog=SnowflakeLoadCatalog(
                 roles=frozenset(),
                 secondary_roles=True,
@@ -180,4 +184,56 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
 def test_given_catalog_rows_when_reading_them_then_the_catalog_keeps_what_judging_needs(
     test_case: SnowflakeLoadCatalogTestCase,
 ) -> None:
-    assert load_catalog(rows=test_case.rows) == test_case.expected_catalog
+    assert (
+        load_catalog(rows=test_case.rows, secondary_roles=test_case.secondary_roles)
+        == test_case.expected_catalog
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeCatalogNameTestCase(
+            description="an unquoted name is stored in upper case",
+            name="raw_events",
+            expected_key="RAW_EVENTS",
+        ),
+        SnowflakeCatalogNameTestCase(
+            description="a quoted name keeps its case",
+            name='"Raw Events"',
+            expected_key="Raw Events",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_destination_name_when_keying_it_then_it_matches_the_catalog(
+    test_case: SnowflakeCatalogNameTestCase,
+) -> None:
+    assert catalog_name(test_case.name) == test_case.expected_key
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeSecondaryRolesTestCase(
+            description="no secondary roles",
+            value='{"roles":"","value":""}',
+            expected_secondary=False,
+        ),
+        SnowflakeSecondaryRolesTestCase(
+            description="ALL secondary roles",
+            value='{"roles":"LOADER","value":"ALL"}',
+            expected_secondary=True,
+        ),
+        SnowflakeSecondaryRolesTestCase(
+            description="an answer that isn't JSON is taken as secondary roles, leaving loads unchecked",
+            value="ALL",
+            expected_secondary=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_current_secondary_roles_when_reading_it_then_any_role_leaves_loads_unchecked(
+    test_case: SnowflakeSecondaryRolesTestCase,
+) -> None:
+    assert has_secondary_roles(value=test_case.value) is test_case.expected_secondary
