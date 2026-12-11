@@ -123,7 +123,9 @@ def test_given_a_store_table_refusing_writes_when_delivering_then_the_invocation
         assert run["status"] == test_case.expected_status, worker.log.read_text()
         listed: set[str] = recall_delivery_invocations(worker)
         refused: list[dict[str, Any]] = wait_for_recall_delivery(
-            worker, 0, lambda report: report["missing"] > 0 and "code: 469" in str(report["error"])
+            worker,
+            0,
+            lambda report: report["missing"] > 0 and "code: 469" in str(report.get("error")),
         )
         held: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
             config=clickhouse_e2e_config,

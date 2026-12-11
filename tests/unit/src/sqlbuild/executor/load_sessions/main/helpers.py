@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from sqlbuild._native import run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
 
@@ -67,3 +72,73 @@ def committed_totals(
         on_rows=on_rows,
     )
     return totals, threads
+
+
+class RecordingSnowflake:
+    """A Snowflake adapter that records each statement and sees one existing stage,
+    `LAKE_STAGE` on `s3://lake-bucket/`; every other query has no rows."""
+
+    adapter_name: str = "snowflake"
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.lock: threading.Lock = threading.Lock()
+
+    def connect(self, config: dict[str, object]) -> Any:
+        return _Autocommit()
+
+    def execute(self, *, connection: Any, sql: str) -> None:
+        with self.lock:
+            self.sent.append(sql)
+
+    def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
+        self.execute(connection=connection, sql=sql)
+        return {True: _LAKE_STAGE_ROWS, False: QueryResult()}["RESULT_SCAN" in sql]
+
+    def close(self, connection: Any) -> None:
+        pass
+
+
+_LAKE_STAGE_ROWS: QueryResult = QueryResult(rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),))
+
+
+class _Autocommit:
+    def autocommit(self, on: bool) -> None:
+        pass
+
+
+@contextmanager
+def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
+    """An S3 endpoint listing and serving `files` (key to text) in `bucket`: its URL."""
+
+    listed: str = "".join(
+        f"<Contents><Key>{name}</Key><LastModified>2026-01-03T00:00:00.000Z"
+        f'</LastModified><ETag>"{index}"</ETag><Size>{len(text)}</Size></Contents>'
+        for index, (name, text) in enumerate(sorted(files.items()))
+    )
+    replies: dict[str, str] = {f"/{bucket}/{name}": text for name, text in files.items()}
+    replies[f"/{bucket}"] = (
+        f"<ListBucketResult><Name>{bucket}</Name><IsTruncated>false</IsTruncated>"
+        f"{listed}</ListBucketResult>"
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            body: bytes = replies[unquote(urlparse(self.path).path)].encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Last-Modified", "Sat, 03 Jan 2026 00:00:00 GMT")
+            self.end_headers()
+            self.wfile.write(body)
+
+    server: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread: threading.Thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()

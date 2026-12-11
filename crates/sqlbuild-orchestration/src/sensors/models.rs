@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::platform::models::PlatformEventKind;
-use crate::runs::models::{NodeOutcome, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunNarrowing, RunOutcome};
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -24,6 +24,9 @@ pub enum SensorCondition {
         kinds: BTreeSet<RunEventKind>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         executed_successfully: Option<BTreeSet<String>>,
+        /// Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scopes: Option<BTreeSet<RunScope>>,
     },
     NodeEvent {
         selection: BTreeSet<String>,
@@ -119,6 +122,57 @@ impl RunEventKind {
                 | (Self::Blocked, RunOutcome::Blocked)
         )
     }
+}
+
+/// What part of its job or group a run ran: all of it, what an earlier run of it left unfinished, or a filter a person picked.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RunScope {
+    #[default]
+    Full,
+    RerunOfFailures,
+    Filtered,
+}
+
+impl RunScope {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::RerunOfFailures => "rerun_of_failures",
+            Self::Filtered => "filtered",
+        }
+    }
+}
+
+/// What a `run_event` condition watches, as its scans read it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RunWatch<'a> {
+    pub(crate) job_key: &'a str,
+    pub(crate) kinds: &'a BTreeSet<RunEventKind>,
+    pub(crate) executed_successfully: Option<&'a BTreeSet<String>>,
+    pub(crate) scopes: Option<&'a BTreeSet<RunScope>>,
+}
+
+/// The part of a stored run request that says what part of its group it ran.
+#[derive(Debug, Deserialize)]
+pub(crate) struct ScopedRequest {
+    #[serde(default)]
+    pub(crate) narrowing: Option<RunNarrowing>,
+    #[serde(default)]
+    pub(crate) rerun_of_run_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,6 +289,8 @@ pub enum SensorEvent {
         /// Skipped nodes whose cause another member job built.
         #[serde(default)]
         upstream_skipped_node_count: i64,
+        #[serde(default)]
+        scope: RunScope,
     },
     Node {
         id: String,

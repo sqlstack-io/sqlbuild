@@ -29,6 +29,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _typed_collection_items,
     _typed_scalar_payload,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -73,6 +74,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -135,6 +137,7 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
+from sqlbuild.adapters.bigquery._helpers.relation_comments import bigquery_comment_statements
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
@@ -176,6 +179,7 @@ _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.bigquery")
 
 
 class BigQueryAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -199,6 +203,7 @@ class BigQueryAdapter(
     statement_cancellation_is_asynchronous: ClassVar[bool] = True
     warehouse_enforces_build_deadline: ClassVar[bool] = True
     adapter_name: ClassVar[str] = BuiltinAdapter.BIGQUERY.value
+    comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "bigquery"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         backslash_escape_quotes=frozenset({"'", '"', "`"}),
@@ -1235,6 +1240,18 @@ class BigQueryAdapter(
 
     def render_identifier(self, name: str) -> str:
         return "`" + name.translate(IDENTIFIER_ESCAPES) + "`"
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """BigQuery's statements giving `destination` these comments."""
+
+        return bigquery_comment_statements(
+            destination=destination,
+            comments=comments,
+            literal=self._quote_sql_string,
+            identifier=self.render_exact_identifier,
+        )
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
@@ -2339,8 +2356,35 @@ class BigQueryAdapter(
                     location=connection.location,
                 )
             )
+            self._carry_table_description(
+                connection=connection,
+                origin=origin_table,
+                destination=destination_table,
+                statement_recorder=statement_recorder,
+            )
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination, origin))
+
+    def _carry_table_description(
+        self,
+        *,
+        connection: _BigQueryConnection,
+        origin: str,
+        destination: str,
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Give the destination the staged table's description, which a copy job leaves behind."""
+
+        description: str | None = connection.client.get_table(origin).description
+        copied: Any = connection.client.get_table(destination)
+        if description is None or copied.description == description:
+            return
+        copied.description = description
+        statement_recorder.record(
+            f"ALTER TABLE {self._quote_identifier_path(destination)} SET OPTIONS "
+            f"(description = {self._quote_sql_string(description)})"
+        )
+        connection.client.update_table(copied, ["description"])
 
     def _layout_differs(
         self, *, connection: _BigQueryConnection, origin: str, destination: str

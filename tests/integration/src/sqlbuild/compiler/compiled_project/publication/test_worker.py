@@ -205,6 +205,12 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
     ),
 }
 
+# The command failure names the error, not only where to find it.
+_LEDGER_CLOSE_FAILED: str = (
+    "The command failed: ProviderTeardownError: Provider 'ledger' (Ledger) failed during "
+    "teardown: the ledger connection did not close"
+)
+
 
 # When each skip-decision case runs, and the SQL that sets the warehouse up for it.
 _TABLES_EXIST: tuple[str, tuple[str, ...]] = (
@@ -695,7 +701,7 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             ],
             expected_run_keys=[
                 "run:{marts}:after_blocked_job",
-                "run:staging_job:model:broken_orders:marts_job:1",
+                "run:staging_job:model:broken_orders:marts_job:1:full",
                 "platform:marts_job:staging_job:model:broken_orders:1",
             ],
         )
@@ -1328,6 +1334,7 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
             files_after_publication={},
             expected_marts=("failed", {"skipped": 1, "success": 2}),
             expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+            expected_marts_reason=_LEDGER_CLOSE_FAILED,
         ),
         HeldBackMemberTestCase(
             "PostgreSQL, a provider fails to close after its own nodes succeeded",
@@ -1336,6 +1343,7 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
             files_after_publication={},
             expected_marts=("failed", {"skipped": 1, "success": 2}),
             expected_alerts=["annual_orders_job_group", "marts_job", "staging_job"],
+            expected_marts_reason=_LEDGER_CLOSE_FAILED,
         ),
     ],
     ids=lambda case: case.description,
@@ -1354,6 +1362,7 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
             group.marts["status"],
             group.marts["node_counts_json"],
         ) == test_case.expected_marts, group.worker.log.read_text()
+        assert test_case.expected_marts_reason in str(group.marts["status_reason"]), group.marts
         open_gate(group.gate)
         ended: dict[str, Any] = wait_for_run(
             group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id

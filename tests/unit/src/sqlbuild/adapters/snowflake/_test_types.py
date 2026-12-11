@@ -5,6 +5,7 @@ from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import (
     FunctionInfo,
+    RelationComments,
     RelationUsageReport,
     SchemaDiffResult,
 )
@@ -583,3 +584,21 @@ class SnowflakeUntaggedStatementTestCase:
     rejections: int
     # How many statements a run reporting untagged statements hears of.
     expected_reports: int
+
+
+@dataclass(frozen=True)
+class SnowflakeRenderRelationCommentsTestCase:
+    description: str
+    comments: RelationComments
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeExpiredLoginTestCase:
+    description: str
+    extra_config: dict[str, object]
+    earlier_statements: tuple[str, ...]
+    statement: str
+    expiries: tuple[str, ...]
+    expected_logins: int
+    expected_last_login_sql: tuple[str, ...]

@@ -3813,6 +3813,7 @@ def on_marts_root_sensor(ctx):
     root = ctx.event.root_failures[0]
     key = [root.job_key, root.node_key, ",".join(root.blocked_jobs)]
     key.append(str(ctx.event.upstream_skipped_node_count))
+    key.append(ctx.event.scope.value)
     return RunRequest(job="after_root_job", run_key="run:" + ":".join(key))
 """
 

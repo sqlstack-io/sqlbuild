@@ -833,6 +833,25 @@ class MicrobatchCommentsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MicrobatchRebuildGenerationE2ETestCase:
+    """A full refresh or full replay that fails, is promoted, or is promoted without its history."""
+
+    description: str
+    # `--full-refresh`, or nothing when a changed definition replays in full.
+    attempt_flags: tuple[str, ...]
+    attempt_value_expression: str
+    # Run on the warehouse before the attempt, and after it with `{previous}` naming the previous
+    # history's generation.
+    before_attempt_sql: str
+    after_attempt_sql: str
+    following_value_expression: str
+    # Whether the attempt succeeded, whether the next build wrote to the previous history or to a
+    # pending one, whether it recomputed the window the previous history lacks, and whether the
+    # live table holds that window's row afterwards.
+    expected_outcome: tuple[bool, bool, bool, bool, bool]
+
+
+@dataclass(frozen=True)
 class StatelessSerialMicrobatchE2ETestCase:
     """Expected stateless serial behavior for one project capability setting."""
 
@@ -2003,6 +2022,32 @@ class PythonFanOutBuild(NamedTuple):
     upstream_gaps: dict[str, float]
     logged_exporters: list[tuple[str, str]]
     recalled_exporters: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class SourceLoadStartTestCase:
+    """Three exports each feeding a managed source's loader, the second export slow."""
+
+    description: str
+    exports_read_a_model: bool
+    concurrency: int
+    expected_first_load_before_slow_export_ended: bool
+    expected_most_at_once: int
+
+
+SOURCE_LOAD_SLOW_SECONDS: float = 2.0
+
+
+class SourceLoadStartBuild(NamedTuple):
+    """When each load started against its exports: its exit, output and timeline marks."""
+
+    returncode: int
+    output: str
+    marks: dict[tuple[str, str], float]
+    first_load_waited_for_its_export: bool
+    first_load_before_slow_export_ended: bool
+    second_load_waited_for_its_export: bool
+    most_at_once: int
 
 
 @dataclass(frozen=True)

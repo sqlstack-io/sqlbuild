@@ -39,6 +39,7 @@ def run_load(
                 connection_config=connection_config,
                 base_connection=base_connection,
                 database=database,
+                in_place=True,
             ),
             plan=(
                 selected_tables(entry=entry, source_map=source_map),

@@ -14,7 +14,7 @@ class HealthState {
 	report = $state<ServerHealth | null>(null);
 	/** The server itself didn't answer: why, and since when. */
 	unreachable = $state<Outage | null>(null);
-	/** Administrators' details; null when the person may not read them or the server can't check. */
+	/** Administrators' details, read with each report since a writer can hold the control database's lock while health is live; null when the person may not read them or the server can't check. */
 	details = $state<HealthComponentDetails[] | null>(null);
 
 	readonly status = $derived(shellHealth(this.report, this.unreachable));
@@ -67,7 +67,7 @@ class HealthState {
 			this.#reading = false;
 		}
 		if (blocked && this.outage === null) for (const listener of this.#recovered) listener();
-		if (this.#admin && this.status !== 'live') void this.#loadDetails();
+		if (this.#admin) void this.#loadDetails();
 		const wait = this.status === 'live' ? HEALTHY_POLL_MS : this.retrySeconds * 1000;
 		this.#timer = setTimeout(() => void this.refresh(), wait);
 	}

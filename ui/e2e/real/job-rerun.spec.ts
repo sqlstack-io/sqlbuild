@@ -2,10 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
 
-// A job run that fails, rerun from its page three ways: the whole run, what didn't succeed, and the failed node
-// alone. Each rerun is a run of the same job, not an ad-hoc run: its title is the job's name on one line, it is
-// in the job's runs, it applied the job's settings, and it links the run it reruns. Every wait watches the
-// server's state.
+// A job run that fails, rerun from its page two ways: the whole run and what didn't succeed. Each rerun is a run
+// of the same job, not an ad-hoc run: its title is the job's name on one line, it is in the job's runs, it applied
+// the job's settings, and it links the run it reruns. Every wait watches the server's state.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -58,11 +57,6 @@ for (const { name, row, nodes } of [
 		name: "what didn't succeed",
 		row: /^Rerun what didn't succeed/,
 		nodes: '2 nodes'
-	},
-	{
-		name: 'the failed node alone',
-		row: /^Rerun the failed node/,
-		nodes: '1 node'
 	}
 ]) {
 	test(`rerunning ${name} from the run's page is a run of its job, with its settings`, async ({ page }) => {

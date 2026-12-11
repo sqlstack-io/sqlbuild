@@ -42,7 +42,9 @@ FULL_WRITE_HISTORY_OPERATIONS: frozenset[str] = frozenset(
     {"CREATE TABLE AS SELECT", "REPLACE TABLE AS SELECT", "CREATE OR REPLACE TABLE AS SELECT"}
 )
 CLONE_HISTORY_OPERATION: str = "CLONE"
-ROW_PRESERVING_HISTORY_OPERATIONS: frozenset[str] = frozenset({"SET TBLPROPERTIES"})
+ROW_PRESERVING_HISTORY_OPERATIONS: frozenset[str] = frozenset(
+    {"SET TBLPROPERTIES", "CHANGE COLUMN", "CHANGE COLUMNS"}
+)
 REBUILT_TABLE_HISTORY_LIMIT: int = 4
 HISTORY_OPERATION_COLUMN: str = "operation"
 HISTORY_METRICS_COLUMN: str = "operationMetrics"
@@ -68,3 +70,4 @@ CLUSTER_HISTORY_MESSAGE: str = (
     "query history lists only SQL warehouse statements, and this connection's http_path is not "
     "a SQL warehouse; connect through a SQL warehouse"
 )
+DESCRIBE_COMMENT_LABEL: str = "comment"

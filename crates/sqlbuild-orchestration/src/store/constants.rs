@@ -34,6 +34,11 @@ pub(crate) const QUERY_CANCELED_CODE: &str = "57014";
 /// Cut-off sessions kept for the health probe to report; older ones are dropped once logged.
 pub(crate) const PENDING_CUT_OFFS: usize = 16;
 
+/// How long a SQLite control-store connection waits for another to let go of the database, and for a new file to become a WAL database.
+pub(crate) const SQLITE_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+/// The pause between attempts to make a new SQLite file a WAL database while another connection is doing the same.
+pub(crate) const WAL_SWITCH_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+
 /// A SQLite WAL past this size is reset right after the commit that grew it.
 pub(crate) const LARGE_WAL_BYTES: u64 = 64 * 1024 * 1024;
 

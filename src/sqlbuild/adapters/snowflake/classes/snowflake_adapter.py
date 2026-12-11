@@ -32,6 +32,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _render_ansi_typed_scalar,
     _render_typed_value_list,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -74,6 +75,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -179,8 +181,10 @@ from sqlbuild.adapters.snowflake.constants import (
     CREDIT_PRICE_CACHE_DIR,
     CURRENT_DATABASE_ATTRIBUTE,
     DEFAULT_RATE_SOURCE,
+    EXPIRED_LOGIN_ERRNO,
     EXTERNAL_BROWSER_AUTHENTICATOR,
     FIXED_POINT_RESULT_TYPE,
+    INTERACTIVE_AUTHENTICATORS,
     MAX_STATEMENT_TIMEOUT_SECONDS,
     MFA_AUTHENTICATOR,
     OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR,
@@ -237,6 +241,7 @@ _RELATION_CHANGE_COLUMNS: str = (
 
 
 class SnowflakeAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -261,7 +266,15 @@ class SnowflakeAdapter(
     max_identifier_length: ClassVar[int] = 255
     supports_session_warehouse: ClassVar[bool] = True
     connection_routing_keys: ClassVar[frozenset[str]] = frozenset(
-        {"source", "profile", "target", "project_dir", "profiles_dir", "configured_warehouse"}
+        {
+            "source",
+            "profile",
+            "target",
+            "project_dir",
+            "profiles_dir",
+            "configured_warehouse",
+            "load_method",
+        }
     )
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
@@ -1751,6 +1764,31 @@ class SnowflakeAdapter(
             return name
         return '"' + name.upper().replace('"', '""') + '"'
 
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """The relation's comment, then each logical column's in one `ALTER`; clears unset them."""
+
+        kind: str = "VIEW" if comments.is_view else "TABLE"
+        statements: list[str] = []
+        if comments.table is not None:
+            statements.append(
+                f"COMMENT ON {kind} {destination} IS {self._quote_sql_string(comments.table)}"
+            )
+        elif comments.clears:
+            statements.append(f"ALTER {kind} {destination} UNSET COMMENT")
+        changes: list[str] = [
+            f"{self.render_identifier(column)} "
+            + ("UNSET COMMENT" if text is None else f"COMMENT {self._quote_sql_string(text)}")
+            for column, text in comments.columns
+            if text is not None or comments.clears
+        ]
+        if changes:
+            statements.append(
+                f"ALTER {kind} {destination} ALTER COLUMN " + ", COLUMN ".join(changes)
+            )
+        return tuple(statements)
+
     def render_exact_identifier(self, name: str) -> str:
         """Render one explicitly quoted Snowflake identifier with its exact case."""
 
@@ -2134,6 +2172,7 @@ class SnowflakeAdapter(
                 ),
                 None,
             ),
+            reopen_config=None if authenticator in INTERACTIVE_AUTHENTICATORS else dict(config),
         )
         self._initialize_session(
             connection=connection,
@@ -2142,6 +2181,7 @@ class SnowflakeAdapter(
             database=database,
             schema=schema,
         )
+        connection.session_changed = False
         return connection
 
     def _execute(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
@@ -2163,8 +2203,58 @@ class SnowflakeAdapter(
         return self._execute_statement(connection=connection, sql=fallback_sql)
 
     def _execute_statement(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
+        """Run `sql`, again on a reopened login when the login expired before Snowflake took it."""
+
         log_sql(logger=_LOGGER, sql=sql)
+        try:
+            return connection.execute(sql)
+        except Exception as error:
+            if not _expired_before_reaching(connection=connection, sql=sql, error=error):
+                raise
+        self._reopen(connection)
+        StatementLifecycle.discard_failed_attempt()
         return connection.execute(sql)
+
+    def _reopen(self, connection: _SnowflakeConnection) -> None:
+        """Log in again with `connection`'s settings and return its session to where it was."""
+
+        expired: Any = connection.raw_connection
+        context: tuple[Any, ...] = (
+            expired.role,
+            expired.warehouse,
+            expired.database,
+            expired.schema,
+        )
+        connection.reopened(self.connect(dict(connection.reopen_config or {})).raw_connection)
+        statement: str
+        for statement in self._context_statements(connection=connection, context=context):
+            log_sql(logger=_LOGGER, sql=statement)
+            _ = connection.execute(statement)
+        _LOGGER.warning(
+            "The Snowflake login expired during the run; SQLBuild logged in again with the same "
+            "settings and ran the statement once more."
+        )
+
+    def _context_statements(
+        self, *, connection: _SnowflakeConnection, context: tuple[Any, ...]
+    ) -> list[str]:
+        """The `USE` statements that move the reopened session to the expired one's `context`."""
+
+        role, warehouse, database, schema = context
+        session: Any = connection.raw_connection
+        statements: list[str] = []
+        if role and role != session.role:
+            statements.append(f"USE ROLE {self.render_exact_identifier(role)}")
+        if warehouse and warehouse != session.warehouse:
+            statements.append(f"USE WAREHOUSE {self.render_exact_identifier(warehouse)}")
+        if database and schema and (database, schema) != (session.database, session.schema):
+            statements.append(
+                f"USE SCHEMA {self.render_exact_identifier(database)}."
+                f"{self.render_exact_identifier(schema)}"
+            )
+        elif database and not schema and database != session.database:
+            statements.append(f"USE DATABASE {self.render_exact_identifier(database)}")
+        return statements
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""
@@ -4679,3 +4769,11 @@ class SnowflakeAdapter(
             return cursor.fetchone() is not None
         finally:
             cursor.close()
+
+
+def _expired_before_reaching(
+    *, connection: _SnowflakeConnection, sql: str, error: BaseException
+) -> bool:
+    """Whether `error` is an expired login that may run `sql` again on a new login."""
+
+    return getattr(error, "errno", None) == EXPIRED_LOGIN_ERRNO and connection.reopenable(sql)

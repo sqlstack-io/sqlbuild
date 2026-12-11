@@ -417,7 +417,8 @@ CREATE TABLE sqb_warehouse_freshness (
     received_at {time} NOT NULL,
     state_database TEXT,
     state_schema TEXT,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_warehouse_freshness_scope ON sqb_warehouse_freshness (location_id, target, observed_at, event_id);
 CREATE TABLE sqb_warehouse_fingerprints (
@@ -436,7 +437,8 @@ CREATE TABLE sqb_warehouse_fingerprints (
     target_database TEXT,
     target_schema TEXT,
     target_name TEXT,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_warehouse_fingerprints_scope ON sqb_warehouse_fingerprints (location_id, target, observed_at, event_id);
 CREATE TABLE sqb_development_locations (
@@ -541,7 +543,8 @@ CREATE TABLE sqb_warehouse_audit_results (
     received_at {time} NOT NULL,
     scan_id {uuid},
     binding_key TEXT,
-    ignored BOOLEAN NOT NULL DEFAULT FALSE
+    ignored BOOLEAN NOT NULL DEFAULT FALSE,
+    record_hash TEXT
 );
 CREATE INDEX sqb_audit_results_namespace ON sqb_warehouse_audit_results (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_audit_results_binding ON sqb_warehouse_audit_results (location_id,target,binding_key,observed_at,event_id);
@@ -555,7 +558,8 @@ CREATE TABLE sqb_warehouse_janitor_events (
     event_type TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_janitor_events_namespace ON sqb_warehouse_janitor_events (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE TABLE sqb_warehouse_migrations (
@@ -570,7 +574,8 @@ CREATE TABLE sqb_warehouse_migrations (
     decision TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_migrations_namespace ON sqb_warehouse_migrations (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_migrations_destination ON sqb_warehouse_migrations (location_id,target,destination_model,observed_at,event_id);
@@ -586,7 +591,8 @@ CREATE TABLE sqb_warehouse_old_name_views (
     event_type TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_old_name_views_namespace ON sqb_warehouse_old_name_views (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_old_name_views_migration ON sqb_warehouse_old_name_views (location_id,target,migration_event_id,observed_at,event_id);
@@ -605,7 +611,8 @@ CREATE TABLE sqb_warehouse_microbatches (
     execution_run_id TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_microbatches_namespace ON sqb_warehouse_microbatches (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_microbatches_model ON sqb_warehouse_microbatches (location_id,target,model_name);
@@ -618,7 +625,8 @@ CREATE TABLE sqb_warehouse_column_migrations (
     state_schema TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_column_migrations_namespace ON sqb_warehouse_column_migrations (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE TABLE sqb_warehouse_node_results (
@@ -630,7 +638,8 @@ CREATE TABLE sqb_warehouse_node_results (
     state_schema TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_node_results_namespace ON sqb_warehouse_node_results (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE TABLE sqb_warehouse_consumption (
@@ -642,7 +651,8 @@ CREATE TABLE sqb_warehouse_consumption (
     state_schema TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_consumption_namespace ON sqb_warehouse_consumption (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE TABLE sqb_warehouse_observations (
@@ -656,7 +666,8 @@ CREATE TABLE sqb_warehouse_observations (
     node TEXT NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_observations_namespace ON sqb_warehouse_observations (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_observations_latest ON sqb_warehouse_observations (location_id,target,kind,node,observed_at,event_id);
@@ -675,7 +686,8 @@ CREATE TABLE sqb_warehouse_resource_costs (
     run_started_at {time} NOT NULL,
     record_json {json} NOT NULL,
     received_at {time} NOT NULL,
-    scan_id {uuid}
+    scan_id {uuid},
+    record_hash TEXT
 );
 CREATE INDEX sqb_resource_costs_namespace ON sqb_warehouse_resource_costs (location_id,target,state_database,state_schema,observed_at,event_id);
 CREATE INDEX sqb_resource_costs_run ON sqb_warehouse_resource_costs (location_id,target,run_id,attempt);
@@ -697,6 +709,19 @@ CREATE TABLE sqb_security_audit_deliveries (
     event_id TEXT NOT NULL,
     delivered_at {time} NOT NULL,
     PRIMARY KEY (sink_id, storage_id)
+);
+CREATE TABLE sqb_warehouse_scan_tokens (
+    location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
+    target TEXT NOT NULL,
+    state_database TEXT NOT NULL,
+    state_schema TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    token TEXT NOT NULL,
+    reconciled BOOLEAN NOT NULL,
+    delivered BOOLEAN NOT NULL,
+    mirrored BIGINT,
+    recorded_at {time} NOT NULL,
+    PRIMARY KEY (location_id, target, state_database, state_schema, kind)
 );
 CREATE TABLE sqb_warehouse_catalog (
     event_id {uuid} PRIMARY KEY,
@@ -751,3 +776,15 @@ CREATE TABLE sqb_effective_roles (
     resolved_grants_json TEXT NOT NULL,
     PRIMARY KEY (location_id, target, role_key)
 );
+CREATE INDEX sqb_warehouse_fingerprints_hash ON sqb_warehouse_fingerprints(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_freshness_hash ON sqb_warehouse_freshness(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_audit_results_hash ON sqb_warehouse_audit_results(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_janitor_events_hash ON sqb_warehouse_janitor_events(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_migrations_hash ON sqb_warehouse_migrations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_old_name_views_hash ON sqb_warehouse_old_name_views(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_microbatches_hash ON sqb_warehouse_microbatches(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_column_migrations_hash ON sqb_warehouse_column_migrations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_node_results_hash ON sqb_warehouse_node_results(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_consumption_hash ON sqb_warehouse_consumption(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_observations_hash ON sqb_warehouse_observations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_resource_costs_hash ON sqb_warehouse_resource_costs(location_id, target, record_hash);

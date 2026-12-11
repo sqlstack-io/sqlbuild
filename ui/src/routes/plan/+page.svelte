@@ -18,6 +18,7 @@
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
@@ -29,7 +30,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
@@ -75,7 +76,6 @@
 	const verb = $derived(parts.verb);
 	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
-	const groupRefusal = $derived(jobRun?.jobGroup ? narrowedGroupRefusal(jobRun.narrowing.select, jobRun.narrowing.exclude) : null);
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(cmd), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
 	/** In the demo, the commands its recording planned; any other command has no plan to show. */
@@ -106,9 +106,12 @@
 			: []
 	);
 
-	// The command stays in the address, so a plan can be shared or reopened.
+	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
+	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
+	// Run drops the one waiting, and a launch that fails brings it back.
 	$effect(() => {
 		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
@@ -504,6 +507,15 @@
 	// ---- run ----
 	let launching = $state(false);
 	let launchError = $state<string | null>(null);
+	/** A group run asked for: its members wait in the plan's card until the run page takes over, or the request fails. */
+	let starting = $state<{ members: GroupPlanMember[]; failed: boolean } | null>(null);
+	/** Members the starting card names before "+N more". */
+	const STARTING_NAMED = 8;
+	// A refused start belongs to the command it was for: editing the command or opening another plan clears it.
+	$effect(() => {
+		void requestKey;
+		starting = null;
+	});
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
 	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
@@ -526,10 +538,9 @@
 	/** Why Run waits on a group's members that couldn't be planned, naming them. */
 	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
 	const canLaunch = $derived(
-		!groupRefusal &&
-			(jobWork
-				? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
-				: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure)
+		jobWork
+			? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
+			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure
 	);
 	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
 	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
@@ -548,14 +559,12 @@
 	const shownProgress = $derived(jobWork ? workProgress : planProgress);
 	/** While the location still plans, Run can start the run anyway: it plans for itself when it starts, as a scheduled run does. */
 	const runsUnplanned = $derived(
-		!groupRefusal && waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
+		waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
 	);
 	/** Run was pressed before the plan arrived; the question stays until it is answered, and follows the plan when it arrives. */
 	let confirmingRun = $state(false);
 	const blockedReason = $derived(
-		groupRefusal && mayRun
-			? groupRefusal.reason[0].toUpperCase() + groupRefusal.reason.slice(1)
-			: jobWork && mayRun
+		jobWork && mayRun
 				? typing
 					? 'Finish the option you are typing'
 					: replacedBy
@@ -605,6 +614,8 @@
 		if (!scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		launchError = null;
+		// Starting a large group takes a moment: its members show as waiting right away, in the order they run.
+		starting = planCurrent && shown?.verb === 'build' && members?.length ? { members: planStages(members).flatMap((stage) => stage.members), failed: false } : null;
 		try {
 			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
 			const run = jobRun && narrowing
@@ -613,6 +624,7 @@
 			await goto(to(`/runs/${run.id}`));
 		} catch (e) {
 			launchError = e instanceof Error ? e.message : String(e);
+			if (starting) starting = { ...starting, failed: true };
 		} finally {
 			launching = false;
 		}
@@ -860,7 +872,27 @@
 			{/if}
 		</PageBody>
 
-		{#if waiting}
+		{#if starting}
+			{@const named = starting.members.slice(0, STARTING_NAMED)}
+			<div class="overlay" role="status" data-testid="group-starting">
+				<div class="spinner-card starting">
+					{#if starting.failed}<CircleAlertIcon size={16} class="failed-icon" />{:else}<RotateCwIcon size={16} class="animate-spin" />{/if}
+					<div>
+						{#if starting.failed}
+							<div>Couldn't start the group run</div>
+							<p class="starting-error" role="alert" data-testid="group-starting-error">{launchError}</p>
+							<Button variant="outline" size="sm" onclick={() => (starting = null)}>Back to the plan</Button>
+						{:else}
+							<div>Starting group run…</div>
+							<ul class="starting-members" aria-label="Jobs waiting to start">
+								{#each named as m (m.job)}<li><span class="mono">{m.job}</span><span>waiting</span></li>{/each}
+							</ul>
+							{#if starting.members.length > named.length}<div class="progress-step">+{(starting.members.length - named.length).toLocaleString()} more</div>{/if}
+						{/if}
+					</div>
+				</div>
+			</div>
+		{:else if waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
 				<div class="spinner-card">
 					<RotateCwIcon size={16} class="animate-spin" />
@@ -882,7 +914,7 @@
 
 	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
-			{#if launchError}<span class="problem">{launchError}</span>
+			{#if launchError && !starting}<span class="problem">{launchError}</span>
 			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
 				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
@@ -896,12 +928,8 @@
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
-		{#if groupRefusal?.job}
-			{@const alone = `sqb build --select job:${groupRefusal.job}`}
-			<Button variant="outline" size="sm" data-testid="plan-job-alone" title={alone} onclick={() => (cmd = alone)}>Plan {groupRefusal.job} on its own</Button>
-		{/if}
 		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
-		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed && !groupRefusal ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 	{#if confirmingRun}
 		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->
@@ -1081,6 +1109,7 @@
 		inset: 0;
 		z-index: 5;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
 	}
@@ -1099,6 +1128,50 @@
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
+	}
+	/* The starting card lists the group's members under its title, so its icon sits by the title. */
+	.spinner-card.starting {
+		align-items: flex-start;
+		width: min(420px, calc(100% - 48px));
+	}
+	.spinner-card.starting > div {
+		flex: 1;
+		min-width: 0;
+	}
+	.spinner-card.starting > :global(svg) {
+		margin-top: 2px;
+		flex: none;
+	}
+	.spinner-card :global(.failed-icon) {
+		color: var(--destructive);
+	}
+	.starting-members {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.starting-members li {
+		display: flex;
+		gap: 12px;
+		justify-content: space-between;
+		padding: 1px 0;
+		font-size: 12px;
+	}
+	.starting-members .mono {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.starting-members li > span:last-child {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+	.starting-error {
+		margin: 4px 0 10px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	.summary {
 		display: flex;

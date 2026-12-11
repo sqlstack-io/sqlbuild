@@ -59,8 +59,8 @@ Python assets that don't depend on each other run at once, up to `concurrency`, 
 warehouse connection. Discovered items follow their set's `max_parallel` instead; see
 [Running items in parallel](python-nodes/discovered-nodes.md#running-items-in-parallel).
 
-- Python assets that read no models run before the SQL build. Loaders running then take turns
-  with them rather than running at the same time.
+- Python assets that read no models run before the SQL build, beside the loaders that run then.
+  Each node starts as soon as its own upstream nodes finish, within the same `concurrency`.
 - Python assets that read models start as their models finish, beside the SQL nodes still
   building, so a run can have up to `concurrency` of them plus its running SQL nodes at once. The
   next SQL node starts once those Python assets finish.

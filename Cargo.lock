@@ -1997,7 +1997,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3194,7 +3194,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4654,7 +4654,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "log",
  "multimap",
  "petgraph",
@@ -4675,7 +4675,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -4930,7 +4930,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5582,7 +5582,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5640,7 +5640,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6214,7 +6214,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6566,7 +6566,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.341.0"
+version = "0.345.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6752,7 +6752,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.341.0"
+version = "0.345.0"
 dependencies = [
  "chrono",
  "fensu-policy",
@@ -7128,9 +7128,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.92.1"
+version = "0.96.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3eb07a5ca150f394339ee80e0b30d91361a5dfd29b42e285e14eb5ddc8baad3"
+checksum = "600952f64d096e64bf7f59d2a25a13c1ec44f9cfef9dfcf00ade37ede8d44c41"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7159,7 +7159,6 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "humantime",
- "jsonwebtoken",
  "libc",
  "nix 0.31.3",
  "object_store",
@@ -7179,6 +7178,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shake",
+ "sqlload-auth",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7189,8 +7189,6 @@ dependencies = [
  "toml_edit",
  "tonic",
  "tonic-prost",
- "tower-layer",
- "tower-service",
  "tracing",
  "unicode-properties",
  "uuid",
@@ -7201,10 +7199,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlload-python-host"
-version = "0.92.1"
+name = "sqlload-auth"
+version = "0.96.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "509f728a7f2002b0c9e2e0d77c9e0a214b3f362b00da129a59313cd59a3bf854"
+checksum = "fe89865e756cf72af57cd2f4be72a6f676a354edfb49621ce1dbd62af70e32ad"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.3.4",
+ "hex",
+ "hmac 0.12.1",
+ "jsonwebtoken",
+ "reqwest 0.13.5",
+ "rsa 0.9.10",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "sqlload-python-host"
+version = "0.96.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c034fdb8c6bd96fedb8bca1b53957ea1106bb1f3d9a990926dd61fdb264fa400"
 dependencies = [
  "arrow-array",
  "arrow-data",
@@ -7368,7 +7392,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7496,7 +7520,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7951,7 +7975,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8347,7 +8371,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8962,7 +8986,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "zeroize",
  "zopfli",
 ]

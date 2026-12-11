@@ -197,6 +197,7 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
             "job_key": "edge_snapshot_job_group",
             "kinds": ["completed"],
             "executed_successfully": ["model:orders"],
+            "scopes": ["full", "rerun_of_failures", "filtered"],
         }
         assert by_name["edge_job_outcomes_sensor"]["status"] == "paused"
         assert by_name["edge_group_outcomes_sensor"]["status"] == "paused"

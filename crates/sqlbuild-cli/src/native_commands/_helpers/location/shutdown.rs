@@ -3,6 +3,8 @@
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
+use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
+use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::argv::models::Stream;
@@ -47,6 +49,20 @@ impl ShutdownSignals {
 /// The first SIGINT, SIGTERM or SIGHUP.
 pub(crate) async fn shutdown_signal() -> Result<(), ControlError> {
     ShutdownSignals::listen()?.next(true).await
+}
+
+/// The roles of a control process and the switch that stops them, with the decoded-snapshot cache that its API and scheduler share sized to `snapshot_cache` and summarized in the log until the switch turns.
+pub(crate) fn control_roles(
+    snapshot_cache: SnapshotCacheLimit,
+) -> (JoinSet<Result<(), ControlError>>, watch::Sender<bool>) {
+    let (stop, shutdown) = watch::channel(false);
+    let summaries = snapshot_cache_summaries(snapshot_cache, shutdown);
+    let mut tasks = JoinSet::new();
+    tasks.spawn(async move {
+        summaries.await;
+        Ok(())
+    });
+    (tasks, stop)
 }
 
 /// Stop sibling roles on a signal or role failure, then drain their shutdown results; a second SIGINT or SIGTERM meanwhile kills the workers' process groups at once instead of waiting for them.

@@ -2,3 +2,5 @@
 
 MISSING_LOAD_TABLE_CODE: str = "S304"
 PLAN_ERRORS_HEADING: str = "Errors ("
+
+LOAD_METHOD_KEY: str = "load_method"
