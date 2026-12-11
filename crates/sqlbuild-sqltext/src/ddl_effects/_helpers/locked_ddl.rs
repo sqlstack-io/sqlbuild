@@ -11,7 +11,7 @@ fn dollar_literal(text: &str, start: usize) -> Option<(&str, usize)> {
     if text.as_bytes().get(start) != Some(&b'$') {
         return None;
     }
-    let tag_end: usize = dollar_tag_end(text.as_bytes(), start)?;
+    let tag_end: usize = dollar_tag_end(text.as_bytes(), start, true)?;
     let tag: &str = &text[start..tag_end];
     let close: usize = text[tag_end..].find(tag)? + tag_end;
     Some((&text[tag_end..close], close + tag.len()))

@@ -136,6 +136,13 @@ fn given_executed_statement_when_classifying_then_reports_possible_metadata_chan
             expected_ends_transaction: false,
         },
         StatementEffectTestCase {
+            description: "identifiers holding a numbered tag do not hide a statement between them",
+            sql: "CREATE TABLE t (a$b1$ int); DROP TABLE other; CREATE TABLE t2 (c$b1$ int)",
+            expected_relation_names: &[],
+            expected_invalidates_all: true,
+            expected_ends_transaction: false,
+        },
+        StatementEffectTestCase {
             description: "create schema if missing",
             sql: "CREATE SCHEMA IF NOT EXISTS analytics.marts",
             expected_relation_names: &[],

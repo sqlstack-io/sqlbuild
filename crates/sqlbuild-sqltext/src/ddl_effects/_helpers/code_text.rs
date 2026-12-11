@@ -66,13 +66,15 @@ fn quoted_end(text: &str, begin: usize, quote: u8) -> Option<usize> {
     }
 }
 
-/// The end of a `$tag$` opener at `begin` (digits may follow a tag's first character), or `None`.
-pub(crate) fn dollar_tag_end(bytes: &[u8], begin: usize) -> Option<usize> {
+/// The end of a `$tag$` opener at `begin`, with `digits` after a tag's first character, or `None`.
+pub(crate) fn dollar_tag_end(bytes: &[u8], begin: usize, digits: bool) -> Option<usize> {
     let length: usize = bytes[begin + 1..]
         .iter()
         .enumerate()
         .take_while(|(index, byte)| {
-            byte.is_ascii_alphabetic() || **byte == b'_' || (*index > 0 && byte.is_ascii_digit())
+            byte.is_ascii_alphabetic()
+                || **byte == b'_'
+                || (digits && *index > 0 && byte.is_ascii_digit())
         })
         .count();
     let close: usize = begin + 1 + length;
@@ -86,7 +88,7 @@ fn read_lexeme(text: &str, begin: usize, mode: LexicalMode) -> Option<(&str, usi
         b'-' => Some((" ", find(text, "\n", begin).unwrap_or(text.len()))),
         b'/' => find(text, "*/", begin + 2).map(|end| (" ", end + 2)),
         b'\'' => literal_end(text, begin, mode.backslash_escapes).map(|end| ("''", end + 1)),
-        b'$' => match dollar_tag_end(bytes, begin) {
+        b'$' => match dollar_tag_end(bytes, begin, false) {
             None => Some(("$", begin + 1)),
             Some(tag_end) => {
                 let tag: &str = &text[begin..tag_end];
