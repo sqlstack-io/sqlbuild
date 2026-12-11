@@ -1517,7 +1517,7 @@ pub(crate) struct Started {
     pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
 }
 
-/// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
+/// Two publications of the same models, with short and with long SQL, on one backend.
 pub(crate) struct PublicationBytesTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1529,6 +1529,7 @@ pub(crate) struct PublicationBytesTestCase {
     pub(crate) expected_whole_and_split: (bool, bool, bool),
 }
 
+/// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
 pub(crate) struct CostBudgetTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

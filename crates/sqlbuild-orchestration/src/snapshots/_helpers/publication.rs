@@ -218,12 +218,13 @@ fn json_rows(
 /// `rows` in order, split so each part's JSON is at most `PUBLICATION_STATEMENT_BYTES`; a row larger than that goes alone.
 fn byte_chunks(rows: Vec<Value>) -> Vec<Vec<Value>> {
     let mut chunks: Vec<Vec<Value>> = Vec::new();
-    let mut bytes = 0;
+    // The array's brackets, then each row and the comma or bracket after it.
+    let mut bytes = 1;
     for row in rows {
         let size = row.to_string().len() + 1;
         if chunks.is_empty() || bytes + size > PUBLICATION_STATEMENT_BYTES {
             chunks.push(Vec::new());
-            bytes = 0;
+            bytes = 1;
         }
         bytes += size;
         if let Some(chunk) = chunks.last_mut() {

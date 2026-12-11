@@ -312,7 +312,7 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     costs
 }
 
-/// The statements publishing `nodes` models issues when each model's raw and compiled SQL are `sql_bytes` of text that doesn't compress, and whether the published snapshot reads every model back unchanged.
+/// The statements publishing `nodes` models issues when each model's raw and compiled SQL are `sql_bytes` of text no other model shares, and whether the published snapshot reads every model back unchanged.
 pub(crate) async fn publication_statements(
     backend: Backend,
     (nodes, sql_bytes): (usize, usize),
@@ -326,7 +326,7 @@ pub(crate) async fn publication_statements(
     let model = input.nodes["customers"].clone();
     for index in 0..nodes {
         let mut node = model.clone();
-        let payload = incompressible_text(index, sql_bytes);
+        let payload = distinct_text(index, sql_bytes);
         node.raw_sql = Some(format!("select '{payload}' as payload"));
         node.compiled_sql = Some(format!("select '{payload}' as payload -- compiled"));
         input.nodes.insert(format!("bulky_{index:02}"), node);
@@ -345,8 +345,8 @@ pub(crate) async fn publication_statements(
     (cost.statements, whole)
 }
 
-/// `bytes` of hexadecimal text that gzip can barely shrink, different for each `seed`.
-fn incompressible_text(seed: usize, bytes: usize) -> String {
+/// `bytes` of hexadecimal text without repeats, different for each `seed`, so gzip shrinks it by half at most.
+fn distinct_text(seed: usize, bytes: usize) -> String {
     let mut text = String::with_capacity(bytes + 64);
     let mut link = sha256_hex(seed.to_string().as_bytes());
     while text.len() < bytes {
