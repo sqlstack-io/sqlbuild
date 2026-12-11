@@ -547,11 +547,8 @@ fn cache_settings(request: &FormatRequest<'_, '_>) -> PyResult<String> {
         settings.push(native_field(config, name)?.extract::<i64>()?.to_string());
     }
     settings.push(native_field(config, "dialect")?.extract()?);
-    settings.push(
-        native_field(config, "require_descriptions")?
-            .is_truthy()?
-            .to_string(),
-    );
+    let required: bool = native_field(config, "require_descriptions")?.is_truthy()?;
+    settings.push(required.to_string());
     settings.push(request.fixtures_only.to_string());
     Ok(settings.join("\0"))
 }

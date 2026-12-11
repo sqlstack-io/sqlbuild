@@ -2434,15 +2434,13 @@ class ModelKeyAuditNamesE2ETestCase:
 
 @dataclass(frozen=True)
 class UndescribedModelE2ETestCase:
-    """A project's settings, the build's expected exit code, a text in its output and the comments
-    its relations carry."""
+    """A project's settings and extra files, and a text in the output of the build that refuses
+    it."""
 
     description: str
     settings: str
-    expected_returncode: int
+    extra_files: dict[str, str]
     expected_output: str
-    expected_comments: dict[str, object]
-    function_sql: str = ""
 
 
 @dataclass(frozen=True)

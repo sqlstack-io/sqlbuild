@@ -143,8 +143,7 @@ impl<'py> Diagnostics<'_, 'py> {
             .call((), Some(&fields))
     }
 
-    /// P010 when `kind` `name` has no description and descriptions are required; for Python, P027
-    /// when it wraps past the limit.
+    /// P010 for a missing description when one is required; P027 for a Python one past the limit.
     fn described(
         &self,
         resource: (&str, &str, Option<&str>),

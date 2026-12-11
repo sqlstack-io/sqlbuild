@@ -44,6 +44,7 @@ pub(crate) fn lint_config<'py>(
     dialect: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
     let settings: &FormatSettings = &config.settings;
+    let required: Bound<'py, PyBool> = PyBool::new(py, settings.require_descriptions).to_owned();
     new_record_with(
         py,
         RecordId::LintConfig,
@@ -56,12 +57,7 @@ pub(crate) fn lint_config<'py>(
                 "max_description_lines",
                 settings.max_description_lines.into_pyobject(py)?.into_any(),
             ),
-            (
-                "require_descriptions",
-                PyBool::new(py, settings.require_descriptions)
-                    .to_owned()
-                    .into_any(),
-            ),
+            ("require_descriptions", required.into_any()),
             ("dialect", PyString::new(py, dialect).into_any()),
             (
                 "max_literal_length",
