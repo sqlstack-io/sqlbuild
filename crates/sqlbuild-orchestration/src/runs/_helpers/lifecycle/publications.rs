@@ -30,7 +30,7 @@ use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 const PYTHON_NODE_KINDS: [&str; 3] = ["asset", "loader", "check"];
 /// SQL unit tests, which `test:` selects; each lists the models it tests.
 const SQL_TEST_KIND: &str = "sql_test";
-/// Audits, which `audit:` and the run selectors select; each lists the nodes it reads.
+/// Audits, which only `audit:` and the run selectors select, never a node's upstream or downstream.
 const AUDIT_KIND: &str = "audit";
 /// Every kind planning reads a definition of; macros and scenarios are neither selected nor written, and audits are selected but write nothing.
 const PLANNED_KINDS: [&str; 10] = [
@@ -255,9 +255,9 @@ fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResou
         nodes
             .iter()
             .filter(|(_, node)| node.kind == AUDIT_KIND)
-            .map(|(key, node)| PlannerResource {
+            .map(|(key, _)| PlannerResource {
                 key: key.clone(),
-                deps: texts(node.definition.get("deps")),
+                deps: Vec::new(),
                 tags: Vec::new(),
                 folder: None,
                 loader: None,
