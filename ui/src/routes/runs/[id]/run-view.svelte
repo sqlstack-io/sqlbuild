@@ -35,7 +35,7 @@
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
-	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, nodeNote, runTree, stateOfNode } from './utils/run-tree';
+	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
 	import RunHeader from './run-header.svelte';
@@ -129,23 +129,6 @@
 	let treeState = $state<TreeUi>((mem.tree as TreeUi) ?? treeUi());
 	/** A header figure's state: the tree, timeline and graph show only nodes in it. */
 	const stateFilter = $derived(view.treeFilter);
-	/**
-	 * What the graph draws on a group run: nothing narrowed is the whole group; a state, a search or a
-	 * selection narrows it to those nodes (null: nothing narrows). A string, so opening a branch or ticking the same nodes again
-	 * never draws the graph again.
-	 */
-	const narrowKey = $derived.by(() => {
-		const search = treeState.search.trim().toLowerCase();
-		const keys = view.selection.keys;
-		if (!stateFilter && !search && !keys) return null;
-		return nodes
-			.filter((n) => (!keys || keys.has(n.nodeKey)) && (!search || n.nodeKey.toLowerCase().includes(search)) && (!stateFilter || stateOfNode(n) === stateFilter))
-			.map((n) => n.nodeKey)
-			.sort()
-			.join(',');
-	});
-	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
-	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
 	/** Shows or hides a job's detail; `view.openJob` toggles, so only call it when the state changes. */
 	const openJob = (id: string, show: boolean) => {
 		const row = tree.find((r) => r.runId === id);
@@ -199,6 +182,23 @@
 		return out;
 	});
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
+	/**
+	 * What the tree shows, which the graph and the log tabs show too: nothing narrowed is the whole run; a state, a
+	 * search, a selection or a job figure narrows it to those nodes (null: nothing narrows). A string, so opening a
+	 * branch or ticking the same nodes again never draws the graph again.
+	 */
+	const narrowKey = $derived.by(() => {
+		const search = treeState.search.trim().toLowerCase();
+		const selected = view.selection.keys;
+		if (!stateFilter && !search && !selected && !view.jobFilter) return null;
+		return narrowedKeys(shownTree, { state: stateFilter, search, selected }).sort().join(',');
+	});
+	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
+	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
+	/** Whether only the selection narrows, so the log tabs can say the nodes are selected. */
+	const selectionOnly = $derived(!stateFilter && !treeState.search.trim() && !view.jobFilter);
+	/** What the reader narrowed by, not the nodes it matches, so a live update never counts as a new narrowing. */
+	const narrowedBy = $derived(`${stateFilter}|${treeState.search.trim().toLowerCase()}|${view.selection.select}|${view.selection.exclude}|${view.jobFilter}`);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
 	 * job still running doesn't move it under the reader every second; closing the job shows the whole run again.
@@ -370,7 +370,7 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" class:log-pane={graphShown} style:flex={1 - topFrac}>
-					{#if tabsShown}<RunTabs {view} />{/if}
+					{#if tabsShown}<RunTabs {view} {narrowed} {narrowedBy} {selectionOnly} />{/if}
 				</div>
 				{/if}
 			</div>
