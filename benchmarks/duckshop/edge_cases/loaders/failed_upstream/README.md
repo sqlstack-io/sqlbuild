@@ -31,7 +31,7 @@ run side by side and `first_feed` fails late.
 One soft skip beside a success still runs it; two soft skips soft-skip it with `upstream first_feed
 was not run`.
 `FIRST_FEED=unrecordable` succeeds with a payload that can't be stored as JSON, so its result
-can't be recorded: `first_feed` fails with `N011`, `combined_feed` skips naming it, and `second_feed`
+can't be recorded: `first_feed` fails with `N012`, `combined_feed` skips naming it, and `second_feed`
 still runs.
 
 `read_side/` has the asset `order_snapshot` read the model `orders`, the asset `order_summary` read
