@@ -283,14 +283,14 @@ async fn fresh(backend: Backend) -> crate::store::tests::store_test_types::TestS
     fixture
 }
 
-/// Each step's cost on a fresh `backend` store per scenario, for a wide member of `width` nodes.
+/// Each step's cost on a fresh `backend` store per scenario, for a wide member of `width` nodes. Each scenario's future is boxed: an unoptimised build holds the whole chain of steps inline, which overflows a test thread's stack.
 pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'static str, StepCost> {
     let mut costs: BTreeMap<&'static str, StepCost> = BTreeMap::new();
     let fixture = fresh(backend).await;
-    cancelling(&fixture.store, width, &mut costs).await;
+    Box::pin(cancelling(&fixture.store, width, &mut costs)).await;
     close_test_store(fixture).await;
     let fixture = fresh(backend).await;
-    retrying(&fixture.store, width, &mut costs).await;
+    Box::pin(retrying(&fixture.store, width, &mut costs)).await;
     close_test_store(fixture).await;
     costs
 }
