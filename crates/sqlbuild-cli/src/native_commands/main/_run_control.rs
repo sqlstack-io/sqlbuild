@@ -4,7 +4,6 @@ use sqlbuild_orchestration::health::models::ServerHealth;
 use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_heartbeat;
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::SchedulerState;
-use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 use tokio::sync::watch;
@@ -20,7 +19,9 @@ use crate::native_commands::_helpers::location::api_start::start_api;
 use crate::native_commands::_helpers::location::execution::{
     open_control_store, open_control_workers,
 };
-use crate::native_commands::_helpers::location::shutdown::supervise_control_roles;
+use crate::native_commands::_helpers::location::shutdown::{
+    control_roles, supervise_control_roles,
+};
 use crate::server_config::main::read_server_config::read_server_config;
 use crate::workers::models::Workers;
 
@@ -52,13 +53,8 @@ pub(crate) async fn run_control(
     )
     .await?;
     facts.pool_caps = workers.pool_caps();
-    let (stop, shutdown) = watch::channel(false);
-    let mut tasks = JoinSet::new();
-    let summaries = snapshot_cache_summaries(facts.snapshot_cache, shutdown.clone());
-    tasks.spawn(async move {
-        summaries.await;
-        Ok(())
-    });
+    let (mut tasks, stop) = control_roles(facts.snapshot_cache);
+    let shutdown = stop.subscribe();
     match standby {
         Some(standby) => {
             tasks = start_api(
