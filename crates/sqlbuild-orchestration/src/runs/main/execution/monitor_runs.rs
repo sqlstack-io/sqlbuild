@@ -13,14 +13,22 @@ use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Serialized writers make heartbeat inspection and the resulting fact one atomic observation.
 pub async fn monitor_runs(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<usize, ControlError> {
-    let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let mut transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "checking running runs for heartbeats",
+            run_id: None,
+        },
+    )
+    .await?;
     let cutoff = transaction.now - TimeDelta::seconds(HEARTBEAT_TIMEOUT_SECONDS);
     let rows;
     (transaction, rows) = query(
@@ -50,6 +58,17 @@ pub async fn monitor_runs(
         transaction =
             publish_change(transaction, (&request, &state), lease.origin.as_deref()).await?;
     }
-    commit(check_lease(transaction, lease).await?).await?;
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "checking running runs for heartbeats",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
     Ok(observed)
 }

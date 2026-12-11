@@ -8,29 +8,51 @@ use crate::health::constants::WAITING_FOR_DATABASE;
 use crate::health::main::control_cause::control_cause;
 use crate::health::main::control_outage::control_outage;
 use crate::health::models::{ControlTarget, ServerHealth};
-use crate::scheduler::constants::{LAUNCHER_BACKOFF_DOUBLINGS, LAUNCHER_RETRY_CEILING};
+use crate::scheduler::constants::{
+    LAUNCHER_BACKOFF_DOUBLINGS, LAUNCHER_RETRY_CEILING, REPEATED_FENCES,
+};
+use crate::scheduler::models::SchedulerRetries;
 use crate::scheduler::types::RunLauncher;
 use crate::store::errors::ControlError;
 
-/// Record `polled` in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, a wait that doubles; after the control database being unavailable, which includes a refused login, or a lost lease, a second away. A failure retrying can't fix ends the scheduler.
+/// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, a wait that doubles; after the control database being unavailable, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. A failure retrying can't fix ends the scheduler.
 pub(crate) fn next_cycle(
     health: Option<&ServerHealth>,
-    polled: Result<Instant, ControlError>,
-    (launcher, launcher_failures): (&mut impl RunLauncher, &mut u32),
+    polled: Result<(Instant, bool), ControlError>,
+    (launcher, retries): (&mut impl RunLauncher, &mut SchedulerRetries),
 ) -> Result<Instant, ControlError> {
-    report_cycle(health, polled.as_ref().map(|_| ()));
     let retry = Instant::now() + Duration::from_secs(1);
+    let rejoining = std::mem::take(&mut retries.rejoining);
+    let after_fence = rejoining && matches!(polled, Ok((_, false)));
+    if !matches!(polled, Err(ControlError::Fenced(_))) && !after_fence {
+        retries.fences = 0;
+        report_cycle(health, polled.as_ref().map(|_| ()));
+    }
     match polled {
-        Ok(due) => {
-            *launcher_failures = 0;
+        Ok((due, _)) => {
+            retries.launcher_failures = 0;
             Ok(due.min(retry))
         }
         Err(error @ ControlError::Launcher(_)) => {
-            *launcher_failures = launcher_failures.saturating_add(1);
+            retries.launcher_failures = retries.launcher_failures.saturating_add(1);
             launcher.retrying(&error);
-            Ok(Instant::now() + launcher_backoff(*launcher_failures))
+            Ok(Instant::now() + retry_backoff(retries.launcher_failures))
         }
-        Err(error) if control_outage(&error) || matches!(error, ControlError::Fenced) => {
+        Err(error @ ControlError::Fenced(step)) => {
+            let same_step =
+                retries.fenced_step.map(|fenced| fenced.name) == step.map(|step| step.name);
+            if !same_step {
+                retries.fences = 0;
+            }
+            retries.fenced_step = step;
+            retries.fences = retries.fences.saturating_add(1);
+            retries.rejoining = true;
+            let wait = retry_backoff(retries.fences.saturating_sub(1));
+            report_fences(health, retries, wait);
+            launcher.retrying(&error);
+            Ok(Instant::now() + wait)
+        }
+        Err(error) if control_outage(&error) => {
             launcher.retrying(&error);
             Ok(retry)
         }
@@ -38,14 +60,37 @@ pub(crate) fn next_cycle(
     }
 }
 
-/// A cycle's result in the server's health: the lease moving to another server, or a launcher request failing, is no scheduler failure.
+/// A lost lease is no scheduler failure, unless the same step keeps losing it: then the Scheduler row fails, naming the step and when the scheduler tries again.
+fn report_fences(health: Option<&ServerHealth>, retries: &SchedulerRetries, wait: Duration) {
+    let Some(health) = health else {
+        return;
+    };
+    let now = chrono::Utc::now();
+    if retries.fences < REPEATED_FENCES {
+        health.scheduler_succeeded(now);
+        return;
+    }
+    let step = retries
+        .fenced_step
+        .map_or_else(String::new, |step| format!(" while {step}"));
+    health.scheduler_failed(
+        &format!(
+            "lost its lease {} times in a row{step}; it tries again in {} s",
+            retries.fences,
+            wait.as_secs()
+        ),
+        (now, None),
+    );
+}
+
+/// A cycle's result in the server's health, other than a lost lease: a launcher request failing is no scheduler failure.
 fn report_cycle(health: Option<&ServerHealth>, result: Result<(), &ControlError>) {
     let Some(health) = health else {
         return;
     };
     let now = chrono::Utc::now();
     match result {
-        Ok(()) | Err(ControlError::Fenced | ControlError::Launcher(_)) => {
+        Ok(()) | Err(ControlError::Launcher(_)) => {
             health.scheduler_succeeded(now);
         }
         Err(error) => {
@@ -75,8 +120,8 @@ pub(crate) fn report_launcher(health: Option<&ServerHealth>, error: Option<&Cont
     }
 }
 
-/// The wait before retrying the `failures`th launcher failure in a row: doubling from one second, at most `LAUNCHER_RETRY_CEILING`.
-fn launcher_backoff(failures: u32) -> Duration {
+/// The wait before retrying the `failures`th failure in a row: doubling from one second, at most `LAUNCHER_RETRY_CEILING`.
+fn retry_backoff(failures: u32) -> Duration {
     Duration::from_secs(1u64 << failures.saturating_sub(1).min(LAUNCHER_BACKOFF_DOUBLINGS))
         .min(LAUNCHER_RETRY_CEILING)
 }

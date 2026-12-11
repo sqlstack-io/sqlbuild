@@ -12,7 +12,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
 
 /// Use authenticated authority, terminal unclaimed cancellation and `origin` (else the lease's) for failure links, in one transaction.
 pub(crate) async fn change_run_in(
@@ -22,7 +22,15 @@ pub(crate) async fn change_run_in(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     validate_authority(authority, request)?;
     if let RunAuthority::Scheduler(lease) = authority {
-        transaction = check_lease(transaction, lease).await?;
+        transaction = check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "changing run",
+                run_id: Some(request.run_id),
+            },
+        )
+        .await?;
     }
     let body = json!({"change": request});
     let (transaction, previous) = query(
@@ -106,7 +114,15 @@ pub(crate) async fn change_run_in(
         .await?;
     }
     if let RunAuthority::Scheduler(lease) = authority {
-        transaction = check_lease(transaction, lease).await?;
+        transaction = check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "changing run",
+                run_id: Some(request.run_id),
+            },
+        )
+        .await?;
     }
     Ok((transaction, true))
 }

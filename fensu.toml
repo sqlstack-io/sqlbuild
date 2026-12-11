@@ -2210,6 +2210,12 @@ symbols = ["logged_unreadable_records", "unreadable_run_id"]
 reason = "A queued run whose stored record the scheduler can't read is failed, or skipped when even its run ID can't be read, inside the scheduler's claim loop, which has no caller to return it to; the server log is where an operator finds which row to repair. Each is logged once."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/scheduler/main/check_lease.rs"
+symbols = ["check_lease"]
+reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["unreadable_run_id"]

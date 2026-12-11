@@ -283,7 +283,11 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, and the route or background work holding the writer lock for over 5 s |
 
 `/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
-after 90s silent), and event webhooks. If the control database is unreachable at start-up, the
+after 90s silent), and event webhooks. The scheduler fails when it loses its lease three times in a
+row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
+only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
+`scheduler_step_near_lease_end` with the step, run ID and time left. If the control database is
+unreachable at start-up, the
 server still answers `/livez`, `/api/health`, and the UI Status page, returning `503` for API calls
 until the database reconnects. PostgreSQL server sessions enforce a 5-minute statement timeout and
 2-minute idle-in-transaction timeout (30 minutes for migrations and publications).

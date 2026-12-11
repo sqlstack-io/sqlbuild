@@ -13,7 +13,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, Parameter, TransactionMode};
+use crate::store::models::{Change, ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Run the leader's tick cleanup at most once per interval; a capped pass runs again next cycle.
 pub(crate) async fn prune_ticks_when_due(
@@ -44,8 +44,15 @@ pub(crate) async fn prune_ticks(
 ) -> Result<usize, ControlError> {
     let mut deleted = 0;
     for _ in 0..TICK_RETENTION_BATCHES_PER_PASS {
-        let mut transaction =
-            check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+        let mut transaction = check_lease(
+            begin(store, TransactionMode::Write).await?,
+            lease,
+            LeaseStep {
+                name: "deleting old ticks",
+                run_id: None,
+            },
+        )
+        .await?;
         let cutoff = transaction.now - TimeDelta::days(TICK_RETENTION_DAYS);
         let rows;
         (transaction, rows) = query(
@@ -66,7 +73,18 @@ pub(crate) async fn prune_ticks(
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
             transaction.changes.insert(Change::Trigger(trigger_id));
         }
-        commit(check_lease(transaction, lease).await?).await?;
+        commit(
+            check_lease(
+                transaction,
+                lease,
+                LeaseStep {
+                    name: "deleting old ticks",
+                    run_id: None,
+                },
+            )
+            .await?,
+        )
+        .await?;
         deleted += rows.len();
         if rows.len() < TICK_RETENTION_BATCH {
             break;

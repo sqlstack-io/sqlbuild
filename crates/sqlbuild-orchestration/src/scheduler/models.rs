@@ -201,3 +201,15 @@ impl DueKind {
         }
     }
 }
+
+/// Failures the scheduler has retried in a row: worker launcher requests, and fences of one step.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SchedulerRetries {
+    pub(crate) launcher_failures: u32,
+    /// The step the latest cycles were fenced in, when a lease check named it.
+    pub(crate) fenced_step: Option<crate::store::models::LeaseStep>,
+    /// How many cycles in a row ended fenced in `fenced_step`.
+    pub(crate) fences: u32,
+    /// The last cycle ended fenced, so the next one, which finds the lease gone, still belongs to the same run of fences.
+    pub(crate) rejoining: bool,
+}

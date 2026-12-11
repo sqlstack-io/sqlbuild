@@ -212,7 +212,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
     fn retrying(&mut self, error: &ControlError) {
         let subject = match error {
             ControlError::Launcher(_) => "Worker launcher unavailable",
-            ControlError::Fenced => "Scheduler fenced",
+            ControlError::Fenced(_) => "Scheduler fenced",
             _ => "Control store unavailable",
         };
         if !matches!(error, ControlError::Launcher(_)) {
