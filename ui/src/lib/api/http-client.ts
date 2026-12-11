@@ -140,6 +140,13 @@ export async function feedAllowed(baseUrl: string, scope: Scope, onUnauthorized:
  */
 const LOCATION_SIGNALS_MS = 5_000;
 
+/**
+ * The server sends an event at least every 15 s, a keepalive while nothing else happens. A stream silent for two of
+ * those has died without closing, as one held open by a proxy after the server behind it restarted does: the feed
+ * opens a new one, which starts with `all`, so every page reads again what it missed.
+ */
+const SILENT_STREAM_MS = 35_000;
+
 /** The change feed of the followed location: one `EventSource`, recreated when the scope changes. */
 export class HttpChangeFeed implements ChangeSubscription {
 	#handlers = new Set<(signal: ChangedSignal) => void>();
@@ -149,6 +156,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 	#state: ConnectionState = 'connecting';
 	#source: EventSource | null = null;
 	#retry: ReturnType<typeof setTimeout> | null = null;
+	#silence: ReturnType<typeof setTimeout> | null = null;
 	#failures = 0;
 
 	/** `stillAllowed` checks access before a retry, so a lost session or refused feed stops retrying. */
@@ -180,16 +188,32 @@ export class HttpChangeFeed implements ChangeSubscription {
 		this.#coalesced.clear();
 		if (this.#retry) clearTimeout(this.#retry);
 		this.#retry = null;
+		if (this.#silence) clearTimeout(this.#silence);
+		this.#silence = null;
 		if (!scope) return this.#setState('offline');
 		const source = new EventSource(feedUrl(this.baseUrl, scope));
 		this.#source = source;
 		this.#setState('connecting');
+		/** Hears from the stream: it is alive, so its silence starts again. */
+		const heard = () => {
+			if (this.#silence) clearTimeout(this.#silence);
+			this.#silence = setTimeout(() => {
+				if (this.#source !== source) return;
+				this.#setState('reconnecting');
+				this.#connect(scope);
+			}, SILENT_STREAM_MS);
+		};
 		source.onopen = () => {
 			this.#failures = 0;
 			this.#setState('live');
+			heard();
 		};
+		source.addEventListener('keepalive', heard);
 		// The browser retries a dropped stream by itself, but gives up on any failed response.
 		source.onerror = () => {
+			// The browser's own retry, or the access-checked one below, opens the next stream; the silence waits for it.
+			if (this.#silence) clearTimeout(this.#silence);
+			this.#silence = null;
 			if (source.readyState !== EventSource.CLOSED) return this.#setState('reconnecting');
 			this.#failures += 1;
 			this.#setState(this.#failures > 3 ? 'offline' : 'reconnecting');
@@ -201,6 +225,7 @@ export class HttpChangeFeed implements ChangeSubscription {
 			}, delay);
 		};
 		source.addEventListener('changed', (event) => {
+			heard();
 			const notice = JSON.parse((event as MessageEvent<string>).data) as Wire['ChangeNotice'];
 			const channel = channelOf(notice.topic, scope);
 			if (channel.startsWith('warehouse_sync:') || channel.startsWith('location_health:')) return this.#coalesce(channel);
