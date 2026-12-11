@@ -28,7 +28,10 @@ function staticPages(directory, prefix = '') {
 	});
 }
 
-/** Item pages, from the lists the recording answers: every job, run and trigger the demo links to. */
+/**
+ * Item pages, from the lists the recording answers: every job, run and trigger the demo links to. A list comes as
+ * an array or, as the runs list does, as an object holding it under the page's name.
+ */
 const ITEM_LISTS = [
 	[/\/targets\/[^/]+\/jobs$/, 'jobs', (item) => item.job_key],
 	[/\/targets\/[^/]+\/runs\?/, 'runs', (item) => item.run_id],
@@ -40,6 +43,8 @@ const RECORDED_CHECK = /\/targets\/[^/]+\/checks\/([^/?]+)$/;
 
 const recording = JSON.parse(gunzipSync(readFileSync(recordingPath)).toString('utf8'));
 const items = new Set();
+/** Lists this script couldn't read item pages from; a new API shape would otherwise drop them without a word. */
+const unread = [];
 for (const { url, text } of recording.responses) {
 	const node = url.match(RECORDED_NODE);
 	if (node) items.add(`catalog/${decodeURIComponent(node[1])}`);
@@ -48,8 +53,16 @@ for (const { url, text } of recording.responses) {
 	for (const [pattern, page, key] of ITEM_LISTS) {
 		if (!pattern.test(url)) continue;
 		const list = JSON.parse(text);
-		for (const item of Array.isArray(list) ? list : []) if (key(item)) items.add(`${page}/${key(item)}`);
+		const rows = Array.isArray(list) ? list : list?.[page];
+		const keys = Array.isArray(rows) ? rows.map(key).filter(Boolean) : [];
+		// An empty list is fine; a list this can't read, or whose rows have no key, is not.
+		if (!Array.isArray(rows) || (rows.length && !keys.length)) unread.push(url);
+		for (const k of keys) items.add(`${page}/${k}`);
 	}
+}
+if (unread.length) {
+	console.error(`No item pages could be read from these recorded lists, so their pages would 404 when opened directly:\n${unread.join('\n')}\nTeach ITEM_LISTS in scripts/demo-pages.mjs the list's shape.`);
+	process.exit(1);
 }
 
 const routes = join(dirname(fileURLToPath(import.meta.url)), '../src/routes');
