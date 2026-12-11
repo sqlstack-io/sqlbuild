@@ -9,7 +9,7 @@ use crate::sensors::_helpers::events::sources::{
 };
 use crate::sensors::constants::{BACKLOG_PAGES, RECENT_EVENT_PAGES};
 use crate::sensors::models::{
-    Direction, EventScope, NextEvent, Scanned, SensorCondition, SensorCursor, SensorEvent,
+    Direction, EventScope, NextEvent, RunWatch, Scanned, SensorCondition, SensorCursor, SensorEvent,
 };
 use crate::store::errors::ControlError;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -140,12 +140,18 @@ async fn scan(
             job_key,
             kinds,
             executed_successfully,
+            scopes,
         } => {
             scan_run_events(
                 transaction,
                 scope,
                 page,
-                (job_key, kinds, executed_successfully.as_ref()),
+                RunWatch {
+                    job_key,
+                    kinds,
+                    executed_successfully: executed_successfully.as_ref(),
+                    scopes: scopes.as_ref(),
+                },
             )
             .await
         }

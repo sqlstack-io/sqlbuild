@@ -1,0 +1,169 @@
+//! A job group of four jobs, A then B then C, and D on its own, with one node outside the group, run as a group's run filtered by node.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::credentials::models::AuditContext;
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunRequest};
+use crate::runs::tests::claim_helpers::finish;
+use crate::runs::tests::helpers::{json_column, rows, snapshot};
+use crate::runs::tests::test_types::ExactKeyPlanner;
+use crate::scheduler::models::SchedulerLease;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::errors::ControlError;
+use crate::store::models::{ControlStore, Parameter};
+
+/// The group's job key.
+pub(crate) const FILTER_GROUP: &str = "filter_job_group";
+
+/// Rounds of claiming and advancing that run every member of the group to its end.
+const GROUP_ROUNDS: usize = 5;
+/// The group's jobs: the most members one round can claim.
+const GROUP_JOBS: usize = 4;
+
+/// Publish the group, with `triggers` as the snapshot's triggers: job_a builds orders and order_items, job_b inventory, job_c customers and customer_notes, job_d products and product_prices; job_b waits for job_a, job_c for job_b, and job_c is skipped when a job it waits for fails. `refunds` reads orders and only report_job, outside the group, builds it.
+pub(crate) async fn publish_filter_group(store: &ControlStore, location: Uuid, triggers: Value) {
+    let mut input = snapshot(location);
+    let model = input.nodes["orders"].clone();
+    for (key, deps) in [
+        ("orders", json!([])),
+        ("order_items", json!(["orders"])),
+        ("inventory", json!(["orders"])),
+        ("customers", json!(["inventory"])),
+        ("customer_notes", json!(["customers"])),
+        ("products", json!([])),
+        ("product_prices", json!(["products"])),
+        ("refunds", json!(["orders"])),
+    ] {
+        let mut node = model.clone();
+        node.definition["deps"] = deps;
+        input.nodes.insert(key.into(), node);
+    }
+    input.documents.insert(
+        "jobs".into(),
+        json!({
+            "job_a": {"description": "Orders", "selection": ["order_items", "orders"]},
+            "job_b": {"description": "Inventory", "selection": ["inventory"]},
+            "job_c": {"description": "Customers", "selection": ["customer_notes", "customers"]},
+            "job_d": {"description": "Products", "selection": ["product_prices", "products"]},
+            "report_job": {"description": "Refunds, which test sensors start", "selection": ["refunds"]}
+        }),
+    );
+    input.documents.insert(
+        "groups".into(),
+        json!({FILTER_GROUP: {
+            "description": "Orders, then inventory, then customers; products on their own",
+            "selection": ["customer_notes", "customers", "inventory", "order_items", "orders", "product_prices", "products"],
+            "jobs": {"job_a": [], "job_b": ["job_a"], "job_c": ["job_b"], "job_d": []},
+            "dependency_failure": {"job_c": "skip"}
+        }}),
+    );
+    input.documents.insert("triggers".into(), triggers);
+    publish_snapshot(store, &input).await.expect("publish");
+}
+
+/// Request run `run_id` of the group, filtered by `select` and `exclude` as the Plan page launches it.
+pub(crate) async fn request_filtered_group(
+    store: &ControlStore,
+    (location, run_id): (Uuid, Uuid),
+    (select, exclude): (&[&str], &[&str]),
+) -> Result<bool, ControlError> {
+    let context = AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let owned = |tokens: &[&str]| tokens.iter().map(|token| (*token).to_owned()).collect();
+    request_job_run(
+        store,
+        (&context, Some(&ExactKeyPlanner)),
+        &JobRunRequest {
+            run_id,
+            location_id: location,
+            target: "development".into(),
+            job_key: FILTER_GROUP.into(),
+            reason: "Run part of the group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: owned(select),
+            exclude: owned(exclude),
+        },
+    )
+    .await
+}
+
+/// The stored request of run `run_id`.
+pub(crate) async fn stored_request(store: &ControlStore, run_id: Uuid) -> RunRequest {
+    let stored = rows(
+        store,
+        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await;
+    serde_json::from_value(json_column(&stored[0]["request_json"])).expect("stored request")
+}
+
+/// Each member run of group run `parent`, by job, with the nodes it selects.
+pub(crate) async fn member_selections(
+    store: &ControlStore,
+    parent: Uuid,
+) -> BTreeMap<String, BTreeSet<String>> {
+    rows(
+        store,
+        "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1",
+        vec![Parameter::Id(parent)],
+    )
+    .await
+    .iter()
+    .map(|row| {
+        let request: RunRequest =
+            serde_json::from_value(json_column(&row["request_json"])).expect("member request");
+        (request.job_key.unwrap_or_default(), request.selection)
+    })
+    .collect()
+}
+
+/// Run the location's queued group to its end: each round claims every member ready, ends each as `outcomes` says (success when unnamed) and advances the group. The jobs claimed in each round that claimed any, in order.
+pub(crate) async fn run_group_rounds(
+    store: &ControlStore,
+    (lease, location): (&SchedulerLease, Uuid),
+    outcomes: &BTreeMap<&str, (NodeOutcome, RunOutcome)>,
+) -> Vec<Vec<String>> {
+    let limits = BTreeMap::new();
+    let scope = (location, "development");
+    let mut rounds: Vec<Vec<String>> = Vec::new();
+    for _ in 0..GROUP_ROUNDS {
+        advance_groups(store, lease, (&limits, scope))
+            .await
+            .expect("advance group");
+        let mut claims = Vec::new();
+        for _ in 0..GROUP_JOBS {
+            claims.extend(
+                claim_next_run(store, lease, &limits, Some(scope))
+                    .await
+                    .expect("claim"),
+            );
+        }
+        let mut claimed: Vec<String> = Vec::new();
+        for claim in claims {
+            let job = claim.request.job_key.clone().unwrap_or_default();
+            let outcome = outcomes
+                .get(job.as_str())
+                .copied()
+                .unwrap_or((NodeOutcome::Success, RunOutcome::Success));
+            finish(store, &claim, outcome).await;
+            claimed.push(job);
+        }
+        claimed.sort();
+        rounds.push(claimed);
+    }
+    rounds.retain(|round| !round.is_empty());
+    rounds
+}

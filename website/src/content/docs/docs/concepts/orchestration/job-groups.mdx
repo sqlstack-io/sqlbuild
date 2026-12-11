@@ -47,17 +47,41 @@ with `S027`; name the function in one member only, or build the members one at a
 On the server, an ad-hoc build whose selection resolves to a job group is refused with `S028`,
 however the group is named: `job_group:<group>`, the bare group name, or a `job_group:` pattern. Run the group
 instead: its **Run**, or `POST /api/control/runs` with the group as `job_key`, builds each member as
-its own build. A group run always runs the whole group, so a run request that narrows it with
-`select` or `exclude` is refused. To run one member on its own, run its job with
-`sqb build --select job:<job>`. On the Plan page, a command that narrows a group keeps **Run**
-disabled and shows the refusal; when it narrows the group to one job, such as
-`job_group:<group>,job:<job>`, the page offers that job's own command.
+its own build.
+
+### Running part of a group
+
+A group run with `select` or `exclude` (on the Plan page, a command such as
+`sqb build --select job_group:<group>,tag:finance`) is one run of the group that builds only the
+nodes the filter keeps:
+
+- Each member builds only its own nodes the filter keeps, with its own settings, as a filtered
+  [job](/docs/concepts/orchestration/jobs) run does. Nodes the filter leaves out don't run; the
+  nodes that run read what is already in the warehouse.
+- A member the filter keeps no node of isn't in the run. It is neither skipped nor blocked, and it
+  doesn't change the group's outcome.
+- Members wait for each other as in a full run of the group, including through members left out:
+  in `A → B → C`, a filter that keeps nodes of `A` and `C` only still starts `C` after `A`.
+- `+` and other graph operators expand first, then stop at the group's nodes.
+- `on_failure` applies between the members in the run. Retrying a member, or rerunning the run,
+  keeps the filter.
+- A filter that keeps none of the group's nodes is refused.
+
+Only manual and API runs take a filter; schedules and sensors always run the whole group. The Plan
+page plans a filtered group member by member and runs exactly that plan.
+
+Once a group run has ended, its page's **Rerun failed** menu offers:
+
+| Choice | Runs |
+|--------|------|
+| Rerun what didn't succeed | A new run of the group filtered by `failed:<run>+,run:<run>`: each member's failed, cancelled and skipped nodes and what depends on them, in member order. It is listed as a rerun of the ended run, which keeps its outcome. |
+| Rerun the whole run | A full run of the group. |
 
 What the ad-hoc dry run reports depends on the selection:
 
 | Selection | Dry run |
 |-----------|---------|
-| One group, optionally narrowed, such as `job_group:<group>` or `orders,job_group:<group>` | Plans each member as the group run builds it, with `launchable: false` and the `S028` refusal as the launching permission's `reason`. If a member can't be planned, the dry run reports that member's error instead. |
+| One group, optionally filtered, such as `job_group:<group>` or `orders,job_group:<group>` | Plans each member as the group run builds it, with `launchable: false` and the `S028` refusal as the launching permission's `reason`; launch it as a run of the group. If a member can't be planned, the dry run reports that member's error instead. |
 | Several groups, a group beside other selectors such as `job_group:<group> customers`, or a group expanded with `+` | Fails with `S028`. |
 
 The Web UI's Plan page plans one group member by member, so it never fails with `S027`.

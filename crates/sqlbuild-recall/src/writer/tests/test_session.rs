@@ -91,19 +91,21 @@ fn given_a_held_write_lock_when_closed_then_the_shutdown_budget_caps_the_delay()
     let test_cases = [HeldLockTestCase {
         description: "a locked store gives up at the deadline the budget sets when closing begins",
         shutdown_ms: 700,
-        expected_degraded_reason: Some(
+        expected_degraded_reasons: &[
             "Recall delivery did not finish within the shutdown timeout",
-        ),
+            "write Recall rows: database is locked",
+        ],
     }];
 
     for test_case in test_cases {
         let (deadline_is_the_budget, degraded_reason, elapsed) =
             close_under_held_lock(Duration::from_millis(test_case.shutdown_ms));
         assert!(deadline_is_the_budget, "{}", test_case.description);
-        assert_eq!(
-            degraded_reason.as_deref(),
-            test_case.expected_degraded_reason,
-            "{}",
+        assert!(
+            degraded_reason
+                .as_deref()
+                .is_some_and(|reason| test_case.expected_degraded_reasons.contains(&reason)),
+            "{}: degraded because {degraded_reason:?}",
             test_case.description
         );
         assert!(

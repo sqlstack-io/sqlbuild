@@ -35,6 +35,7 @@ from sqlbuild.orchestration_declarations.types import (
     NodeEventKind,
     PlatformEventKind,
     RunEventKind,
+    RunScope,
 )
 
 __all__ = (
@@ -49,6 +50,7 @@ __all__ = (
     "RunEvent",
     "RunEventKind",
     "RunRequest",
+    "RunScope",
     "SensorContext",
     "SkipReason",
     "SourceNewDataEvent",
