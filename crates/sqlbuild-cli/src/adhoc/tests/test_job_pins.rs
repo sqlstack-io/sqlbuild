@@ -511,6 +511,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
 fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singular_audit_reruns_in_the_members_that_ran_it()
  {
     const RERUN: &[&str] = &["build", "job_group:reports,failed:01a1d3b9+,run:01a1d3b9"];
+    const FAILED_SINCE: &[&str] = &["build", "job_group:reports,failed:01a1d3b9+"];
     const RERUN_NIGHTLY: &str = "job:nightly,failed:01a1d3b9+,run:01a1d3b9";
     const RERUN_WEEKLY: &str = "job:weekly,failed:01a1d3b9+,run:01a1d3b9";
     const NO_RECORD: &str = "run 01a1d3b9 records no member of reports that ran audit:customers_have_orders, so a rerun of reports can't run it; rerun it on its own with 'Rerun the failed audit only', or leave it out with --exclude audit:customers_have_orders";
@@ -594,7 +595,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
         },
         GroupAuditRerunTestCase {
             description: "an audit the run records no member running is refused, with the ways out",
-            command: RERUN,
+            command: FAILED_SINCE,
             failed: &["model:orders", "audit:customers_have_orders"],
             ran_by: &[],
             expected_grouping: Err(NO_RECORD),
@@ -610,7 +611,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
             description: "excluding the audit the rerun can't place reruns the rest",
             command: &[
                 "build",
-                "job_group:reports,failed:01a1d3b9+,run:01a1d3b9",
+                "job_group:reports,failed:01a1d3b9+",
                 "--exclude",
                 "audit:customers_have_orders",
             ],
@@ -622,7 +623,7 @@ fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singul
                     "nightly",
                     &[
                         "build",
-                        RERUN_NIGHTLY,
+                        "job:nightly,failed:01a1d3b9+",
                         "--exclude",
                         "audit:customers_have_orders",
                     ],

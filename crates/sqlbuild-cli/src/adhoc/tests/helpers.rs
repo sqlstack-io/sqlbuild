@@ -237,7 +237,7 @@ pub(super) fn audited_reports_publication()
     )
 }
 
-/// The `reports` group run `01a1d3b9`, which selected every node and failed `failed`, each audit in it run by the member jobs `ran_by` names.
+/// The `reports` group run `01a1d3b9`, which selected every model and failed `failed`, each audit in it run by the member jobs `ran_by` names, which the run selects as the server records it.
 pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) -> PastRuns {
     let keys = |keys: &[&str]| {
         keys.iter()
@@ -249,8 +249,8 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
         PastRunResults {
             run_id: uuid::Uuid::nil(),
             selected: keys(&["model:customers", "model:order_totals", "model:orders"])
-                .union(&keys(failed))
-                .cloned()
+                .into_iter()
+                .chain(ran_by.iter().map(|(audit, _)| (*audit).to_owned()))
                 .collect(),
             failed: keys(failed),
             skipped: BTreeSet::new(),
