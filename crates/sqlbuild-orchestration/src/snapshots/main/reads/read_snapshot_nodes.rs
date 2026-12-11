@@ -28,5 +28,7 @@ pub(crate) async fn read_snapshot_nodes(
     )
     .await?;
     let nodes = tokio::task::spawn_blocking(move || read_nodes(rows)).await??;
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::count_decoded(nodes.len());
     Ok((transaction, nodes))
 }

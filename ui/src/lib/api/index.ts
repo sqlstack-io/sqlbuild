@@ -179,7 +179,7 @@ export function createClient(
   // `?lost`: a lost run still blocks nodes another run failed for, until someone confirms it stopped (lost-run.ts).
   const blocked = search.has("lost") ? lostRun(quiet) : quiet;
   // `?deepgroup`: a job group of twelve stages with long job names, planned member by member (deep-group.ts).
-  const deep = search.has("deepgroup") ? deepGroup(blocked) : blocked;
+  const deep = search.has("deepgroup") ? deepGroup(blocked, { clean: search.get("deepgroup") === "clean" }) : blocked;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
   return countedReads(scenario ? syncScenario(deep, scenario) : deep);
