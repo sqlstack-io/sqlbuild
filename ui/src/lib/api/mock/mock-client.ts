@@ -441,6 +441,18 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.rerunRun(scope, sourceRunId, fromFailure);
 	}
 
+	/** Prototype only: see the operate store's `protoRerun`. */
+	async protoRerun(scope: Scope, sourceRunId: string, nodes: string[]): Promise<string> {
+		this.#location(scope);
+		return this.#operate.protoRerun(scope, sourceRunId, nodes);
+	}
+
+	/** Prototype only: see the operate store's `protoRetryInRun`. */
+	async protoRetryInRun(scope: Scope, groupRunId: string, jobKey: string, nodes: string[]): Promise<string> {
+		this.#location(scope);
+		return this.#operate.protoRetryInRun(scope, groupRunId, jobKey, nodes);
+	}
+
 	async acknowledgeRun(scope: Scope, runId: string, acknowledged: boolean): Promise<void> {
 		this.#location(scope);
 		this.#operate.acknowledgeRun(runId, acknowledged, 'you');

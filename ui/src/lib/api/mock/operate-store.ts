@@ -724,6 +724,28 @@ export class MockOperate {
 		return this.#ctx.reply(rec.run.id);
 	}
 
+	/**
+	 * Prototype only: the job's next attempt inside its running group run, over just `nodes` of its latest attempt,
+	 * which must have ended. The group's later jobs then wait on it as on the first attempt.
+	 */
+	protoRetryInRun(scope: Scope, groupRunId: string, jobKey: string, nodes: string[]): Promise<string> {
+		this.#need('run.rerun');
+		const group = this.#require(groupRunId);
+		if (!isActive(group.run.status)) throw new ApiError('group run has ended; start a new run instead', 400);
+		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
+		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this job group run`, 400);
+		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
+		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
+		const want = new Set(nodes);
+		const picked = latest.script.nodes.filter((n) => want.has(n));
+		if (!picked.length) throw new ApiError(`none of the nodes are in ${jobKey}`, 400);
+		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes: picked, priority: latest.run.priority });
+		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
+		group.run.childRunCount += 1;
+		this.#ctx.changes.emit('runs');
+		return this.#ctx.reply(rec.run.id);
+	}
+
 	/** As the server: the ended run's request again, every node or from the failure only those that didn't succeed. */
 	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string> {
 		this.#need('run.rerun');
@@ -735,6 +757,35 @@ export class MockOperate {
 		rec.run.work = source.run.work;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(rec.run.id);
+	}
+
+	/**
+	 * Prototype only: a new run of the source run's job over `nodes`, linked as its rerun, which keeps its own result.
+	 * For a group, a new run of the group with only the members holding any of the nodes, in the group's order, each
+	 * over its share of them.
+	 */
+	protoRerun(scope: Scope, sourceRunId: string, nodes: string[]): Promise<string> {
+		this.#need('run.rerun');
+		const source = this.#require(sourceRunId);
+		const key = source.run.jobKey;
+		const job = key ? jobDef(key) : undefined;
+		if (!key || !job) throw new ApiError('only a run of a job or a job group can be rerun from its page', 400);
+		const want = new Set(nodes);
+		const user = this.#ctx.user();
+		const id = this.#newId();
+		if (job.kind === 'job_group') {
+			const parent = this.#create(scope, { id, origin: 'rerun', jobKey: key, rerunOf: source.run.id, by: user, select: [...want].sort(), exclude: [], flags: {}, nodes: [], priority: job.priority });
+			const members = job.members.filter((m) => jobNodes(m).some((n) => want.has(n)));
+			members.forEach((m, i) => {
+				const member = jobDef(m)!;
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'rerun', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: {}, nodes: jobNodes(m).filter((n) => want.has(n)), priority: job.priority });
+			});
+			parent.run.childRunCount = members.length;
+		} else {
+			this.#create(scope, { id, origin: 'rerun', jobKey: key, rerunOf: source.run.id, by: user, select: source.script.select, exclude: source.script.exclude, flags: source.script.flags, nodes: source.script.nodes.filter((n) => want.has(n)), priority: 0 });
+		}
+		this.#ctx.changes.emit('runs');
+		return this.#ctx.reply(id);
 	}
 
 	cancelRun(scope: Scope, runId: string): Promise<Run> {

@@ -1120,12 +1120,13 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		}
 	}
 
-	// Prototype only: a group run under way whose jobs hold nodes, for the run page's job actions.
+	// Prototype only: a group run still going, for the run page's rerun and job actions. core_build has ended with
+	// daily_revenue failed, activity_microbatch is running, and reporting_exports waits its turn.
 	{
 		const group = record({ id: 'run-proto', origin: 'manual', job: 'nightly_all', by: DEMO_USER, queuedAgo: 6.2, startedAgo: 6, running: true });
 		const by = { origin: 'manual' as const, by: DEMO_USER, parent: 'run-proto' };
 		record({ ...by, id: 'run-proto-loa', job: 'load_sources', queuedAgo: 6, startedAgo: 5.9, durationMin: 1.5 });
-		record({ ...by, id: 'run-proto-cor', job: 'core_build', queuedAgo: 4.3, startedAgo: 4.2, durationMin: 9, running: true, fail: ['daily_revenue'], errors: { daily_revenue: 'Division by zero in revenue_per_order' } });
+		record({ ...by, id: 'run-proto-cor', job: 'core_build', queuedAgo: 4.3, startedAgo: 4.2, durationMin: 3, fail: ['daily_revenue'], errors: { daily_revenue: 'Division by zero in revenue_per_order' } });
 		record({ ...by, id: 'run-proto-act', job: 'activity_microbatch', queuedAgo: 4.3, startedAgo: 4.1, durationMin: 12, running: true });
 		record({ ...by, id: 'run-proto-rep', job: 'reporting_exports', queuedAgo: 4.3 });
 		void group;

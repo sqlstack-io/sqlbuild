@@ -17,19 +17,23 @@ const edges = [
 
 describe('rerunChoices', () => {
 	it('counts the succeeded nodes downstream that the default reruns, and leaves out nodes outside the run', () => {
-		const [def, just] = rerunChoices(['a', 'd'], nodes, edges);
+		const [def, down, just] = rerunChoices(['a', 'd'], nodes, edges);
 		expect(def).toMatchObject({ key: 'unfinished_downstream', nodes: ['a', 'b', 'c'], unfinished: 2, succeeded: 1 });
+		// These + downstream takes the succeeded d along too, beside the default's nodes.
+		expect(down).toMatchObject({ key: 'these_downstream', nodes: ['a', 'b', 'c', 'd'], unfinished: 2, succeeded: 2 });
 		expect(just).toMatchObject({ key: 'just_these', nodes: ['a', 'd'], unfinished: 1, succeeded: 1 });
 	});
 
-	it('offers only "just these" when every picked node succeeded', () => {
-		expect(rerunChoices(['b', 'd'], nodes, edges).map((c) => c.key)).toEqual(['just_these']);
+	it('reruns what succeeded and its downstream when asked, though nothing in it failed', () => {
+		const choices = rerunChoices(['b', 'd'], nodes, edges);
+		expect(choices.map((c) => c.key)).toEqual(['these_downstream', 'just_these']);
+		expect(choices[0]).toMatchObject({ nodes: ['b', 'c', 'd'], unfinished: 1, succeeded: 2 });
 	});
 });
 
 describe('rerunChoices under way', () => {
 	it('starts the default only from nodes that ended without succeeding, not running or waiting ones', () => {
 		const live = [{ nodeKey: 'a', status: 'running' }, { nodeKey: 'b', status: 'pending' }] as Pick<RunNode, 'nodeKey' | 'status'>[];
-		expect(rerunChoices(['a', 'b'], live, edges).map((c) => c.key)).toEqual(['just_these']);
+		expect(rerunChoices(['a', 'b'], live, edges).map((c) => c.key)).toEqual(['these_downstream', 'just_these']);
 	});
 });

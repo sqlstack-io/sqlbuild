@@ -284,10 +284,10 @@
 
 <AppTopbar title="Runs" subject={`Run ${shortRunId(runId)} · ${view.run ? (view.run.jobKey ?? 'ad hoc') : ''}`.replace(/ · $/, '')} />
 
-<!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
+<!-- The drawer sits beside the page and pushes it aside, so the toolbar stays in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
-<ProtoOps tree={shownTree} nodes={view.currentNodes} edges={view.edges} selected={view.selected} onselect={(keys, on) => view.tick(keys.map(nodeLabel), !on)} onclear={() => view.clearSelection()} onlog={(keys) => ((view.logQuery = keys.map((k) => `node:${nodeLabel(k)}`).join(' ')), (view.tab = 'log'))}>
+<ProtoOps run={view.run} group={isGroup} plan={view.planLink && planCount ? view.planLink : null} onrefresh={() => view.detailRes.refresh()} tree={shownTree} nodes={view.currentNodes} edges={view.edges} selected={view.selected} onselect={(keys, on) => view.tick(keys.map(nodeLabel), !on)} onclear={() => view.clearSelection()} onlog={(keys) => ((view.logQuery = keys.map((k) => `node:${nodeLabel(k)}`).join(' ')), (view.tab = 'log'))}>
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
@@ -311,19 +311,12 @@
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
-				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
+				<!-- One toolbar row above the chart: the view and the selection. -->
 				<div class="pick">
 					<SelectionBar selection={view.selection} {names} total={view.currentNodes.length} build={false} copy={false}>
 						{#snippet leading()}
 							{#if isGroup}<Button variant={treeColumn ? 'accent' : 'ghost'} size="icon-sm" aria-pressed={treeColumn} aria-label="Tree beside the view and the log" title={treeColumn ? 'Put the tree back above the log' : 'Show the tree as a column beside the view and the log'} data-testid="tree-column-toggle" onclick={toggleTreeColumn}><PanelLeftIcon /></Button>{/if}
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
-						{/snippet}
-						{#snippet trailing()}
-							{#if view.planLink && planCount}
-								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'job_group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
-							{:else}
-								<span class="plan off" title="Select nodes first">Plan these →</span>
-							{/if}
 						{/snippet}
 					</SelectionBar>
 				</div>
@@ -343,7 +336,8 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<!-- Prototype: tick boxes keep the tree whole while Ctrl/⌘ and Shift clicks pick from it. -->
+								<RunTree tree={shownTree} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
 									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} runSelectors={protoSelectors} onselector={protoSelect} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
@@ -442,22 +436,6 @@
 	.pick :global(.sb-row > .sel-field) {
 		min-width: 260px;
 		flex: 1;
-	}
-	.plan {
-		flex: none;
-	}
-	.plan {
-		padding: 3px 10px;
-		border-radius: 2px;
-		background: var(--primary);
-		color: var(--primary-foreground);
-		font-size: 12.5px;
-		font-weight: 500;
-	}
-	.plan.off {
-		background: var(--muted);
-		color: var(--sb-text-faint);
-		cursor: default;
 	}
 	.splitter {
 		position: relative;
