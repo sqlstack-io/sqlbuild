@@ -15,6 +15,7 @@ const STEPS: &[&str] = &[
     "advance a group with a queued member retry",
     "cancel a queued member",
     "cancel the group",
+    "request a group run",
 ];
 
 #[test]
