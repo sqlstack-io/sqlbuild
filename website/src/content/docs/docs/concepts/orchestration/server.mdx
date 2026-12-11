@@ -38,7 +38,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -280,6 +280,21 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for decoding whole snapshots; waiting for another read's decode of the same snapshot isn't counted |
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
+
+Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
+already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
+least recently read snapshot is dropped, and its next reader decodes it again. Raise it when the
+server serves many targets or development sessions and `decoded_nodes` appears on most slow
+requests. Every 5 minutes in which pages read snapshots, the server logs one summary line:
+
+```text
+snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
+```
+
+`hits` counts reads served from decoded snapshots and `misses` counts decodes, including the
+background decode of each new publication. `evictions` counts snapshots dropped for room,
+`held_mib` is the estimated size of the snapshots held, and `decode_wait_ms` is the time reads
+waited for the decode memory budget.
 
 ### Receive platform events
 

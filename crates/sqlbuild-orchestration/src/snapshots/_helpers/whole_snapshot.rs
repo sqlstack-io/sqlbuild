@@ -1,7 +1,7 @@
 //! Whole-snapshot reads: decoded once per snapshot, in pages read by short transactions, within a shared memory budget.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use std::sync::atomic::Ordering;
 
@@ -11,11 +11,9 @@ use uuid::Uuid;
 use crate::health::main::note_request::note_request;
 use crate::snapshots::_helpers::reading::read_nodes;
 use crate::snapshots::constants::{
-    DECODED_BODY_EXPANSION, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_CACHE_ENTRIES,
-    SNAPSHOT_NODE_PAGE,
+    DECODED_BODY_EXPANSION, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_PAGE,
 };
-use crate::snapshots::main::reads::snapshot_cell::snapshot_cell;
-use crate::snapshots::models::{SnapshotNode, SnapshotNodeCache};
+use crate::snapshots::models::{DecodedSnapshot, SnapshotNode, SnapshotNodeCache};
 use crate::snapshots::types::SnapshotNodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -28,17 +26,128 @@ pub(crate) static WARMING: tokio::sync::Semaphore = tokio::sync::Semaphore::cons
 
 const MIB: u64 = 1024 * 1024;
 
-/// The snapshot's cell, marked most recently used; adding one drops the least recently used beyond the limit.
+const HITS: usize = 0;
+const MISSES: usize = 1;
+const EVICTIONS: usize = 2;
+const WAIT_MICROS: usize = 3;
+
+/// The snapshot's cell, marked most recently used.
 pub(crate) fn slot(cache: &SnapshotNodeCache, snapshot_id: Uuid) -> Arc<OnceCell<SnapshotNodes>> {
-    snapshot_cell(&cache.slots, ((), snapshot_id), SNAPSHOT_NODE_CACHE_ENTRIES)
+    let mut state = cache.slots.lock().unwrap_or_else(PoisonError::into_inner);
+    state.clock += 1;
+    let now = state.clock;
+    if let Some(slot) = state
+        .slots
+        .iter_mut()
+        .find(|slot| slot.snapshot_id == snapshot_id)
+    {
+        slot.used = now;
+        return Arc::clone(&slot.cell);
+    }
+    let cell = Arc::new(OnceCell::new());
+    state.slots.push(DecodedSnapshot {
+        snapshot_id,
+        used: now,
+        bytes: 0,
+        cell: Arc::clone(&cell),
+    });
+    cell
 }
 
-/// Every node of the snapshot, decoded within `cache`'s budget: it waits until its estimate fits. Each page starts after the previous page's last row in the store's own key order, which under a locale collation differs from the decoded keys' byte order.
+/// Every node of the snapshot from `cache`; the first reader decodes it within the budget while the others wait, then the least recently used snapshots are dropped until the rest fit the cache's capacity.
+pub(crate) async fn cached_nodes(
+    cache: &SnapshotNodeCache,
+    store: &ControlStore,
+    snapshot_id: Uuid,
+) -> Result<SnapshotNodes, ControlError> {
+    let cell = slot(cache, snapshot_id);
+    let mut decoded: Option<u64> = None;
+    let decoding = &mut decoded;
+    let nodes = cell
+        .get_or_try_init(|| async move {
+            let read = read_budgeted(cache, store, snapshot_id);
+            #[cfg(test)]
+            let read = crate::store::_helpers::statement_count::STATEMENTS
+                .scope(std::cell::Cell::new(0), read);
+            let (nodes, bytes) = read.await?;
+            *decoding = Some(bytes);
+            Ok::<_, ControlError>(Arc::new(nodes))
+        })
+        .await?;
+    let nodes = Arc::clone(nodes);
+    match decoded {
+        Some(bytes) => {
+            cache.counts[MISSES].fetch_add(1, Ordering::Relaxed);
+            hold(cache, snapshot_id, bytes);
+        }
+        None => {
+            cache.counts[HITS].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    Ok(nodes)
+}
+
+/// Record the snapshot's decoded size, forget cells no reader waits on that never decoded, and drop the least recently used decoded snapshots, never this one, until the rest fit the capacity.
+fn hold(cache: &SnapshotNodeCache, snapshot_id: Uuid, bytes: u64) {
+    let mut state = cache.slots.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(slot) = state
+        .slots
+        .iter_mut()
+        .find(|slot| slot.snapshot_id == snapshot_id)
+    {
+        slot.bytes = bytes;
+    }
+    state
+        .slots
+        .retain(|slot| slot.cell.initialized() || Arc::strong_count(&slot.cell) > 1);
+    let capacity = cache.capacity.load(Ordering::Relaxed);
+    while state.slots.iter().map(|slot| slot.bytes).sum::<u64>() > capacity {
+        let Some(oldest) = state
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.snapshot_id != snapshot_id && slot.bytes > 0)
+            .min_by_key(|(_, slot)| slot.used)
+            .map(|(index, _)| index)
+        else {
+            break;
+        };
+        state.slots.remove(oldest);
+        cache.counts[EVICTIONS].fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// One `key=value` line of what `cache` did since the last summary, which it resets, or `None` when nothing read or dropped a snapshot.
+pub(crate) fn cache_summary(cache: &SnapshotNodeCache) -> Option<String> {
+    let [hits, misses, evictions, wait] = [HITS, MISSES, EVICTIONS, WAIT_MICROS]
+        .map(|count| cache.counts[count].swap(0, Ordering::Relaxed));
+    if hits + misses + evictions == 0 {
+        return None;
+    }
+    let (snapshots, held) = {
+        let state = cache.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        let decoded = state.slots.iter().filter(|slot| slot.bytes > 0);
+        (
+            decoded.clone().count(),
+            decoded.map(|slot| slot.bytes).sum::<u64>(),
+        )
+    };
+    let mib = |bytes: u64| bytes as f64 / MIB as f64;
+    Some(format!(
+        "snapshot_cache hits={hits} misses={misses} evictions={evictions} held_snapshots={snapshots} \
+         held_mib={:.1} capacity_mib={:.1} decode_wait_ms={}",
+        mib(held),
+        mib(cache.capacity.load(Ordering::Relaxed)),
+        wait / 1000,
+    ))
+}
+
+/// Every node of the snapshot and its estimated decoded bytes, decoded within `cache`'s budget: it waits until its estimate fits. Each page starts after the previous page's last row in the store's own key order, which under a locale collation differs from the decoded keys' byte order.
 pub(crate) async fn read_budgeted(
     cache: &SnapshotNodeCache,
     store: &ControlStore,
     snapshot_id: Uuid,
-) -> Result<BTreeMap<String, SnapshotNode>, ControlError> {
+) -> Result<(BTreeMap<String, SnapshotNode>, u64), ControlError> {
     #[cfg(test)]
     crate::store::_helpers::copy_count::count_copy(
         crate::store::_helpers::copy_count::DECODED_SNAPSHOT,
@@ -56,8 +165,9 @@ pub(crate) async fn read_budgeted(
         .acquire_many(permits)
         .await
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let micros = u64::try_from(waited.elapsed().as_micros()).unwrap_or(u64::MAX);
+    cache.counts[WAIT_MICROS].fetch_add(micros, Ordering::Relaxed);
     note_request(|timings| {
-        let micros = u64::try_from(waited.elapsed().as_micros()).unwrap_or(u64::MAX);
         timings
             .decode_wait_micros
             .fetch_add(micros, Ordering::Relaxed);
@@ -85,7 +195,7 @@ pub(crate) async fn read_budgeted(
             "snapshot {snapshot_id} changed while it was read"
         )));
     }
-    Ok(nodes)
+    Ok((nodes, compressed.saturating_mul(DECODED_BODY_EXPANSION)))
 }
 
 /// How many nodes the snapshot has and their definitions' compressed bytes.

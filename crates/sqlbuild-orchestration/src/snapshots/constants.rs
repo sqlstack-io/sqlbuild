@@ -11,8 +11,10 @@ pub(crate) const SNAPSHOT_NODE_PAGE: usize = 250;
 pub(crate) const SNAPSHOT_DECODE_BUDGET_MIB: u32 = 512;
 /// A definition's decoded size, estimated as this many times its compressed size.
 pub(crate) const DECODED_BODY_EXPANSION: u64 = 24;
-/// Decoded snapshots kept for every reader to share, the least recently used dropped first.
-pub(crate) const SNAPSHOT_NODE_CACHE_ENTRIES: usize = 2;
+/// Estimated decoded bytes of snapshots kept for every reader to share, the least recently used dropped first.
+pub(crate) const DEFAULT_SNAPSHOT_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+/// How often the server logs what the decoded-snapshot cache did, when it did anything.
+pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 
 /// `{node_key: {column: {"expression_range": [start, end]}}}`; readers skip unknown column keys.
 pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
