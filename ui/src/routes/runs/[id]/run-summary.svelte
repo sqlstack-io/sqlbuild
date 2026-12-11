@@ -34,6 +34,8 @@
 		ready: 'Show only the jobs no upstream job holds back, next to start',
 		'waiting on upstream': 'Show only the jobs waiting for the jobs they read from to finish'
 	};
+	/** Jobs holding a worker now, told on the running figure's hover; the location's worker limit isn't reported. */
+	const workers = $derived(live ? latestAttempts(members).filter((r) => r.status === 'running' || r.status === 'launched' || r.status === 'unresponsive').length : null);
 	const allJobFigs = $derived.by((): Fig[] => {
 		const counts = new Map<string, number>();
 		for (const o of outcomes.values()) counts.set(o, (counts.get(o) ?? 0) + 1);
@@ -48,7 +50,7 @@
 				note: o.text === 'ready' && readyRetries ? `${readyRetries} retry` : undefined,
 				on,
 				toggle: () => (view.jobFilter = on ? null : o.text),
-				title: on ? 'Show every job in the tree' : (JOB_TITLES[o.text] ?? `Show only the ${o.text} jobs in the tree`)
+				title: `${on ? 'Show every job in the tree' : (JOB_TITLES[o.text] ?? `Show only the ${o.text} jobs in the tree`)}${o.text === 'running' && workers !== null ? `\nWorkers in use now: ${workers}` : ''}`
 			};
 		});
 	});
