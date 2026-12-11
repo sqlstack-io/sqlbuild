@@ -4502,6 +4502,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description The plan a request is answered by: a new one, or the requester's unfinished plan of the same command, which it follows instead. */
+        PlanAccepted: {
+            /** @description Whether the request queued a new plan; false when it follows the plan it names, or repeats an earlier request. */
+            applied: boolean;
+            /**
+             * Format: uuid
+             * @description The plan to read the result of.
+             */
+            request_id: string;
+        };
         /** @description A planned model's diff text, stored beside its plan document. */
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
@@ -9677,12 +9687,13 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The plan to read: a new one, or the person's unfinished plan of the same command */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MutationResponse"];
+                    "application/json": components["schemas"]["PlanAccepted"];
                 };
             };
             400: {
