@@ -34,6 +34,8 @@ pub(crate) async fn record_long_hold(
     if !long {
         return Ok(transaction);
     }
+    #[cfg(test)]
+    let counted = crate::store::_helpers::statement_count::statements_so_far();
     let transaction = refresh_clock(transaction).await?;
     let ended_at: DateTime<Utc> = transaction.now;
     let (transaction, _) = query(
@@ -42,6 +44,8 @@ pub(crate) async fn record_long_hold(
         vec![Parameter::Time(ended_at)],
     )
     .await?;
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::restore_statements(counted);
     Ok(transaction)
 }
 
@@ -154,8 +158,11 @@ pub(crate) async fn postgres_session(
     }))
 }
 
-/// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned; a read or a migration has none.
+/// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned, and its gate turn's lock stamped; a read or a migration has no hold.
 pub(crate) fn holding(mut transaction: ControlTransaction, taken: Instant) -> ControlTransaction {
+    if let Some(turn) = transaction.connection.as_ref().and_then(Connection::turn) {
+        turn.holder.locked.get_or_init(|| taken);
+    }
     let hold = WriterHold {
         now: transaction.now,
         taken,

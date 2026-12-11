@@ -2750,6 +2750,8 @@ export interface components {
             /** Format: uuid */
             location_id?: string | null;
             request_ids: string[];
+            /** @description The control database's writer held longer than a location's progress ping interval in this server, such as `/api/locations/{location_id}/targets/{target}/metadata has held the writer lock for 12 s`. */
+            writer_hold?: string | null;
         };
         /** @description One component as anyone may see it: its state, since when, and a short reason. */
         ComponentHealth: {
