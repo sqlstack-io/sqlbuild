@@ -72,6 +72,8 @@ from sqlbuild.adapter.contract.models import (
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     QueryResult,
     RelationGrant,
@@ -146,6 +148,9 @@ from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
 from sqlbuild.adapters.snowflake._helpers.grants import (
+    load_catalog,
+    load_catalog_queries,
+    load_privilege_verdict,
     render_snowflake_view_grants,
     render_snowflake_view_revokes,
     show_grants_object_kind,
@@ -200,7 +205,7 @@ from sqlbuild.adapters.snowflake.constants import (
     TRUE_METADATA_VALUE,
     VIEW_RELATION_TYPE_TOKEN,
 )
-from sqlbuild.adapters.snowflake.models import CreditPrice
+from sqlbuild.adapters.snowflake.models import CreditPrice, SnowflakeLoadCatalog
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.cost.models import RunCostSummary
 from sqlbuild.cost.types import CostCapability, CostStatus
@@ -2367,6 +2372,41 @@ class SnowflakeAdapter(
             last_altered_at=relation_age_timestamp_utc(row[5]),
             retention_days=None if row[6] is None else int(row[6]),
         )
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """What the session's roles definitely lack to load each destination, per database."""
+
+        databases: dict[str | None, list[LoadDestination]] = {}
+        for destination in destinations:
+            databases.setdefault(destination.database, []).append(destination)
+        verdicts: dict[LoadDestination, LoadPrivilegeVerdict] = {}
+        for database, group in databases.items():
+            information_schema: str = (
+                "information_schema"
+                if database is None
+                else f"{self.render_identifier(database)}.information_schema"
+            )
+            schemas: tuple[str, ...] = tuple(
+                dict.fromkeys(self.metadata_name_key(item.schema) for item in group)
+            )
+            catalog: SnowflakeLoadCatalog = load_catalog(
+                rows=tuple(
+                    self._fetch_inspection_rows(connection=connection, query=sql, params=params)
+                    for sql, params in load_catalog_queries(
+                        information_schema=information_schema, schemas=schemas
+                    )
+                )
+            )
+            for destination in group:
+                verdicts[destination] = load_privilege_verdict(
+                    destination=destination,
+                    schema=self.metadata_name_key(destination.schema),
+                    table=self.metadata_name_key(destination.table),
+                    catalog=catalog,
+                )
+        return tuple(verdicts[destination] for destination in destinations)
 
     def read_relation_changes(
         self, *, connection: _SnowflakeConnection, database: str | None, schemas: tuple[str, ...]

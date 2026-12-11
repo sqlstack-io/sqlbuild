@@ -11,9 +11,11 @@ from sqlbuild.adapter.contract.models import (
 from sqlbuild.adapter.contract.types import (
     DynamicListing,
     DynamicOperation,
+    LoadPrivilege,
     TableFreshnessStatus,
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.snowflake.models import SnowflakeLoadCatalog
 from sqlbuild.cost.types import CostStatus
 from tests.unit.src.sqlbuild.adapters.snowflake.inspection.helpers import FakeRelation
 
@@ -583,3 +585,19 @@ class SnowflakeUntaggedStatementTestCase:
     rejections: int
     # How many statements a run reporting untagged statements hears of.
     expected_reports: int
+
+
+@dataclass(frozen=True)
+class SnowflakeLoadPrivilegeTestCase:
+    description: str
+    needs: frozenset[LoadPrivilege]
+    catalog: SnowflakeLoadCatalog
+    expected_missing: tuple[tuple[LoadPrivilege, str], ...]
+    expected_checked: bool = True
+
+
+@dataclass(frozen=True)
+class SnowflakeLoadCatalogTestCase:
+    description: str
+    rows: tuple[list[tuple[object, ...]], ...]
+    expected_catalog: SnowflakeLoadCatalog
