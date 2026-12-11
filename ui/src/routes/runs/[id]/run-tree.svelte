@@ -152,9 +152,28 @@
 		ui.closed = closed;
 	}
 	/** A click on a line, outside its own buttons and tick box, does the line's action. */
-	function onrow(e: MouseEvent, act: () => void) {
+	function onrow(e: MouseEvent, act: () => void, row?: TreeRow) {
 		if ((e.target as Element).closest('button, input, a')) return;
+		if (row && ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, row);
 		act();
+	}
+
+	// ---- picking rows with the keyboard's modifiers: Ctrl/⌘-click adds or takes out a row, Shift-click the rows from the last one picked ----
+	let anchor: string | null = null;
+	function pick(e: MouseEvent, row: TreeRow) {
+		e.preventDefault();
+		const at = anchor === null ? -1 : lines.findIndex((l) => l.kind === 'row' && l.row.id === anchor);
+		const to = lines.findIndex((l) => l.kind === 'row' && l.row.id === row.id);
+		if (!e.shiftKey || at < 0 || to < 0) {
+			ontick!(row, tickOf.get(row.id) === 'all');
+			anchor = row.id;
+			return;
+		}
+		// The range adds its nodes, and the closed jobs and folders whose nodes it doesn't list; an open one's nodes are in the range already.
+		for (const l of lines.slice(Math.min(at, to), Math.max(at, to) + 1)) {
+			if (l.kind !== 'row' || (l.open && l.row.kind !== 'node') || tickOf.get(l.row.id) === 'all') continue;
+			ontick!(l.row, false);
+		}
 	}
 	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
@@ -492,13 +511,13 @@
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
 						     detail; the caret and the name are the keyboard's way. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-						<div class="line {r.kind} s-{r.worst}" class:warn={r.node?.status === 'warn'} class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
+						<div class="line {r.kind} s-{r.worst}" class:warn={r.node?.status === 'warn'} class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onmousedown={(e) => e.shiftKey && ontick && e.preventDefault()} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)), r)}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
 									<button class="caret" aria-label={line.open ? `Close ${r.label}` : `Open ${r.label}`} onclick={() => toggleOpen(r.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								{:else}<span class="caret"></span>{/if}
-								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out' : 'Add to the selection, or take it out'} onchange={() => ontick!(r, tick === 'all')} />{/if}
+								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out' : 'Add to the selection, or take it out'} onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} />{/if}
 								<span class="sb-mark" data-state={r.worst}></span>
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>

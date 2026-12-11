@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RunNode } from '$lib/api';
 import type { RunFailure } from './run-failures';
-import { cloneRerunRows, presetText, rerunRows, succeededDownstream } from './rerun-rows';
+import { cloneRerunRows, presetText, rerunRows } from './rerun-rows';
+import { downstreamInRun } from './selection-rerun';
 
 const check: RunFailure = { id: 'e1', kind: 'check', name: 'orders_match_payments', audit: 'orders_match_payments', where: 'after the build', code: '42S02', message: '', cause: null, statementId: 's', nodeKey: null, checkId: 'chk', logQuery: '' };
 const node: RunFailure = { ...check, id: 'r/fct_orders', kind: 'node', name: 'fct_orders', where: null, nodeKey: 'fct_orders', checkId: null };
@@ -67,7 +68,7 @@ describe('the Rerun menu', () => {
 			{ from: 'model:report', to: 'model:outside_run' }
 		];
 		const inRun = new Set(['model:stg', 'model:fct', 'model:view', 'asset:export', 'model:report', 'model:sibling']);
-		const downstream = succeededDownstream(['model:fct', 'model:view'], edges, inRun);
+		const downstream = downstreamInRun(['model:fct', 'model:view'], edges, inRun);
 		expect(downstream).toEqual(['asset:export', 'model:report']);
 		const unfinished = [{ nodeKey: 'model:fct', status: 'failed' as const }, { nodeKey: 'model:view', status: 'skipped' as const }];
 		const rows = rerunRows({ failures: [{ ...node, nodeKey: 'model:fct' }], unfinished, total: 6, downstream });

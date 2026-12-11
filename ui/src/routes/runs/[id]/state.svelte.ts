@@ -8,6 +8,7 @@ import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
+import { selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
@@ -474,6 +475,20 @@ export function createRunDetailState(runId: string) {
 		}
 	}
 
+	/**
+	 * Reruns the selection as a new run of this run's job or group, kept within this run so it is linked as its rerun:
+	 * the selection alone, or with what depends on it. Opens the new run; a refusal is thrown for the dialog to show.
+	 */
+	async function rerunSelection(downstream: boolean) {
+		const scope = app.scope;
+		if (!scope || !run) return;
+		const { select, exclude } = selectionRerun(selection, run.id, downstream);
+		const started = run.jobKey
+			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
+			: await app.client.launchAdhocRun(scope, { command: ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : [])], priority: 0 });
+		await goto(to(`/runs/${started.id}`));
+	}
+
 	/** Runs this ended run's request again and opens the new run; a refusal says why here. */
 	async function rerun(fromFailure: boolean) {
 		const scope = app.scope;
@@ -720,6 +735,7 @@ export function createRunDetailState(runId: string) {
 		selectNode,
 		tick,
 		clearSelection,
+		rerunSelection,
 		focusNode,
 		get busy() {
 			return busy;

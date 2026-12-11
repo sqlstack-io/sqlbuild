@@ -39,6 +39,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
+	import SelectionActions from './selection-actions.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
@@ -87,7 +88,6 @@
 		const n = nodeByKey.get(key);
 		return n ? skipCause(n) : null;
 	};
-	const planCount = $derived(view.selection.evaluation?.count ?? 0);
 	const hasBottom = $derived(bottomTabs(app.client, (c) => app.can(c)).length > 0);
 
 	/** The worker's preparation before its first node; a group run's members each have their own, so it has none. */
@@ -262,6 +262,13 @@
 		const r = splitEl.getBoundingClientRect();
 		topFrac = Math.min(0.85, Math.max(0.15, (e.clientY - r.top) / r.height));
 	}
+	/** Escape clears the selection, once a drawer, menu or field that takes Escape has had it. */
+	function onEscape(e: KeyboardEvent) {
+		// A drawer open beside the page takes Escape for itself.
+		if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('aside.drawer') || !view.selection.select.trim()) return;
+		if ((e.target as Element | null)?.closest('input, textarea, [contenteditable], [role=dialog], [role=menu]')) return;
+		view.clearSelection();
+	}
 	function onKey(e: KeyboardEvent) {
 		if (e.key === 'ArrowUp') topFrac = Math.max(0.15, topFrac - 0.05);
 		if (e.key === 'ArrowDown') topFrac = Math.min(0.85, topFrac + 0.05);
@@ -269,9 +276,11 @@
 	}
 </script>
 
+<svelte:window onkeydown={onEscape} />
+
 <AppTopbar title="Runs" subject={`Run ${shortRunId(runId)} · ${view.run ? (view.run.jobKey ?? 'ad hoc') : ''}`.replace(/ · $/, '')} />
 
-<!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
+<!-- The drawer sits beside the page and pushes it aside, so the toolbar and its actions stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
@@ -297,7 +306,7 @@
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
-				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
+				<!-- One toolbar row above the chart: the view, the selection, and what to do with it. -->
 				<div class="pick">
 					<SelectionBar selection={view.selection} {names} total={view.currentNodes.length} build={false} copy={false}>
 						{#snippet leading()}
@@ -305,11 +314,7 @@
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
 						{/snippet}
 						{#snippet trailing()}
-							{#if view.planLink && planCount}
-								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'job_group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
-							{:else}
-								<span class="plan off" title="Select nodes first">Plan these →</span>
-							{/if}
+							<SelectionActions {view} />
 						{/snippet}
 					</SelectionBar>
 				</div>
@@ -329,7 +334,7 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
 									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
@@ -427,22 +432,6 @@
 	.pick :global(.sb-row > .sel-field) {
 		min-width: 260px;
 		flex: 1;
-	}
-	.plan {
-		flex: none;
-	}
-	.plan {
-		padding: 3px 10px;
-		border-radius: 2px;
-		background: var(--primary);
-		color: var(--primary-foreground);
-		font-size: 12.5px;
-		font-weight: 500;
-	}
-	.plan.off {
-		background: var(--muted);
-		color: var(--sb-text-faint);
-		cursor: default;
 	}
 	.splitter {
 		position: relative;

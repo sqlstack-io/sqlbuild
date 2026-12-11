@@ -1257,21 +1257,22 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	const tree = page.getByTestId('run-tree');
 	const plan = page.getByTestId('plan-these');
+	const these = page.getByTestId('rerun-selection');
 	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
 	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
 
 	await tree.getByLabel('Select load_orders', { exact: true }).check();
-	await expect(plan).toContainText('Plan these 60');
+	await expect(these).toContainText('Just these · 60');
 	await expect(tree.getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
 	// The folder's own 30, not the other job's 30 that `path:` would add.
 	await folder.uncheck();
-	await expect(plan).toContainText('Plan these 30');
+	await expect(these).toContainText('Just these · 30');
 	// One node comes back by removing its except chip; the tree then shows the folder half ticked.
 	await page.getByRole('button', { name: 'Remove load_orders_0', exact: true }).click();
-	await expect(plan).toContainText('Plan these 31');
+	await expect(these).toContainText('Just these · 31');
 	await expect(folder).toHaveJSProperty('indeterminate', true);
 	await folder.check();
-	await expect(plan).toContainText('Plan these 60');
+	await expect(these).toContainText('Just these · 60');
 	await expect(folder).toBeChecked();
 	expect(await plan.getAttribute('href')).not.toContain('path');
 });
