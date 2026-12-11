@@ -321,6 +321,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
     fn grouped_build(
         &self,
         command: &[String],
+        _past: &crate::runs::types::PastRuns,
     ) -> Result<Option<crate::runs::types::JobGroupBuild>, String> {
         let named = match command {
             [verb, token] if verb == "build" => token.strip_prefix("job_group:"),
@@ -1619,4 +1620,18 @@ pub(crate) struct GroupFailuresRerunTestCase {
         crate::runs::models::RunStatus,
         crate::runs::models::RunStatus,
     ),
+}
+
+/// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
+pub(crate) struct GroupRerunLinkTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The source run's own filter.
+    pub(crate) source_select: &'static [&'static str],
+    /// Whether the source run runs to its end before the new run is requested.
+    pub(crate) source_ended: bool,
+    /// The selectors besides `run:<source>` the new run adds.
+    pub(crate) also_select: &'static [&'static str],
+    /// The new run's origin and the run it reruns, `true` for the source.
+    pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
 }

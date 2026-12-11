@@ -61,7 +61,9 @@ test("Rerun what didn't succeed on an ended group runs only the failed job and t
 	await page.goto(`${server.uiUrl}/runs/${failed}`);
 	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
 	await page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build --select job_group:${GROUP},failed:${failed}+,run:${failed}`, { timeout: 30_000 });
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed}`, { timeout: 30_000 });
+	await expect(page.getByTestId('group-plan').or(page.getByTestId('adhoc-error'))).toBeVisible({ timeout: 90_000 });
+	expect(await page.getByTestId('adhoc-error').allTextContents(), 'the filter plans without an error').toEqual([]);
 	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 90_000 });
 	const stages = await page
 		.getByTestId('plan-stage')

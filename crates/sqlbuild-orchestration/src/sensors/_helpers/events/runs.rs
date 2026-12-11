@@ -288,7 +288,8 @@ async fn group_scopes(
         let request: ScopedRequest = serde_json::from_value(row["request_json"].clone())
             .map_err(|error| ControlError::Invalid(format!("stored run request: {error}")))?;
         let run_scope = match (request.narrowing, request.rerun_of_run_id) {
-            (None, _) => RunScope::Full,
+            (None, Some(_)) => RunScope::RerunOfFailures,
+            (None, None) => RunScope::Full,
             (Some(narrowing), Some(_)) if reruns_failures(&narrowing) => RunScope::RerunOfFailures,
             (Some(_), _) => RunScope::Filtered,
         };

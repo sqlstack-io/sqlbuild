@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures_util::future::OptionFuture;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -14,6 +15,7 @@ use crate::runs::tests::group_filter_helpers::{
 };
 use crate::runs::tests::test_types::{
     GroupFailuresRerunTestCase, GroupFilterOrderTestCase, GroupFilterTestCase,
+    GroupRerunLinkTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
@@ -326,6 +328,108 @@ fn given_a_group_run_that_failed_at_a_middle_job_when_its_failures_rerun_then_on
                     Some(test_case.expected_statuses.1)
                 ),
                 "{}: the rerun succeeds and the run it reran keeps its outcome",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_filter_naming_a_past_group_run_when_the_group_runs_then_it_is_linked_as_a_rerun_only_of_an_ended_run_holding_all_its_nodes()
+ {
+    let test_cases = [
+        GroupRerunLinkTestCase {
+            description: "SQLite: an ended run, filtered to its own nodes, is rerun",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &[],
+            expected_link: (RunOrigin::Rerun, true),
+        },
+        GroupRerunLinkTestCase {
+            description: "SQLite: a run still under way is not rerun, so the new run waits for it",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: false,
+            also_select: &[],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "SQLite: a filter reaching beyond the ended run's nodes is no rerun of it",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &["products"],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "PostgreSQL: a run still under way is not rerun, so the new run waits for it",
+            backend: Backend::Postgres,
+            source_select: &["orders", "customers"],
+            source_ended: false,
+            also_select: &[],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "PostgreSQL: a filter reaching beyond the ended run's nodes is no rerun of it",
+            backend: Backend::Postgres,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &["products"],
+            expected_link: (RunOrigin::Manual, false),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_filter_group(store, location, json!({})).await;
+            let source = Uuid::now_v7();
+            request_filtered_group(store, (location, source), (test_case.source_select, &[]))
+                .await
+                .expect("request the source run");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let no_failures = BTreeMap::new();
+            let rounds: Vec<Vec<String>> = OptionFuture::from(
+                test_case
+                    .source_ended
+                    .then(|| run_group_rounds(store, (&lease, location), &no_failures)),
+            )
+            .await
+            .unwrap_or_default();
+            assert_eq!(
+                rounds.is_empty(),
+                !test_case.source_ended,
+                "{}: the source run ran only when it should end",
+                test_case.description
+            );
+            let named = format!("run:{source}");
+            let select: Vec<&str> = [named.as_str()]
+                .into_iter()
+                .chain(test_case.also_select.iter().copied())
+                .collect();
+            let rerun = Uuid::now_v7();
+            request_filtered_group(store, (location, rerun), (&select, &[]))
+                .await
+                .expect("request the new run");
+            let frozen = stored_request(store, rerun).await;
+            assert_eq!(
+                (frozen.origin, frozen.rerun_of_run_id),
+                (
+                    test_case.expected_link.0,
+                    test_case.expected_link.1.then_some(source)
+                ),
+                "{}",
                 test_case.description
             );
             close_test_store(fixture).await;

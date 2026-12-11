@@ -51,7 +51,7 @@ pub(crate) async fn frozen_adhoc_request(
     };
     let command = request.command.clone();
     let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.grouped_build(&command)
+        prepared.grouped_build(&command, &PastRuns::new())
     })
     .await?;
     if let Ok(Some(grouped)) = grouped {

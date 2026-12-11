@@ -3,7 +3,7 @@
 use serde_json::from_value;
 use uuid::Uuid;
 
-use crate::runs::models::{RunKind, RunOrigin, RunRequest};
+use crate::runs::models::{RunKind, RunOrigin, RunRequest, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -49,7 +49,7 @@ pub(crate) async fn keep_source_job(
     ))
 }
 
-/// `frozen`, a run of a group whose filter names one past run, `source_run_id`, linked to that run as its rerun and to the first run of its chain when it was a run of the same group; unchanged otherwise, a run of a job included.
+/// `frozen`, a run of a group whose filter names one past run, `source_run_id`, linked to that run as its rerun and to the first run of its chain when it was an ended run of the same group whose nodes hold all of `frozen`'s; unchanged otherwise, a run of a job included, so it waits for the group's other runs as any run does.
 pub(crate) async fn link_group_rerun(
     transaction: ControlTransaction,
     source_run_id: Option<Uuid>,
@@ -60,7 +60,7 @@ pub(crate) async fn link_group_rerun(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        "SELECT request_json, status FROM sqb_runs WHERE run_id=$1",
         vec![Parameter::Id(source_run_id)],
     )
     .await?;
@@ -69,7 +69,13 @@ pub(crate) async fn link_group_rerun(
     };
     let source: RunRequest = from_value(row["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    if source.kind != RunKind::JobGroup || source.job_key != frozen.job_key {
+    let status: RunStatus = from_value(row["status"].clone())
+        .map_err(|error| ControlError::Invalid(format!("stored run status: {error}")))?;
+    if source.kind != RunKind::JobGroup
+        || source.job_key != frozen.job_key
+        || !status.is_terminal()
+        || !frozen.selection.is_subset(&source.selection)
+    {
         return Ok((transaction, frozen));
     }
     Ok((
