@@ -409,19 +409,13 @@ class ClickHouseAdapter(
     ) -> tuple[str, ...]:
         """The relation's comment, then every column's in one `ALTER`; clears write ''."""
 
-        statements: list[str] = []
-        if comments.table is not None or comments.clears:
-            statements.append(
-                f"ALTER TABLE {destination} MODIFY COMMENT {quote_string(comments.table or '')}"
-            )
-        changes: list[str] = [
-            f"COMMENT COLUMN {self.render_identifier(column)} {quote_string(text or '')}"
-            for column, text in comments.columns
-            if text is not None or comments.clears
-        ]
-        if changes:
-            statements.append(f"ALTER TABLE {destination} " + ", ".join(changes))
-        return tuple(statements)
+        return comments.altered_statements(
+            alter=f"ALTER TABLE {destination}",
+            relation_clause=lambda text: f"MODIFY COMMENT {quote_string(text or '')}",
+            column_clause=lambda column, text: (
+                f"COMMENT COLUMN {self.render_identifier(column)} {quote_string(text or '')}"
+            ),
+        )
 
     def star_exclude_keyword(self) -> str:
         return "EXCEPT"
