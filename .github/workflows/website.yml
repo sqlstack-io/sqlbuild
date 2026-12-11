@@ -8,12 +8,14 @@ on:
       - "ui/**"
       - ".github/workflows/website.yml"
       - ".github/actions/setup-playwright/**"
+      - ".github/actions/build-website/**"
   pull_request:
     paths:
       - "website/**"
       - "ui/**"
       - ".github/workflows/website.yml"
       - ".github/actions/setup-playwright/**"
+      - ".github/actions/build-website/**"
   workflow_dispatch:
 
 permissions:
@@ -36,43 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            website/package-lock.json
-            ui/package-lock.json
-
-      - name: Check docs style
-        run: python3 scripts/check_docs_style.py src/content/docs/docs
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      # The click-through demo at /demo: the web UI replaying a recording of DuckShop on sqb dev.
-      - name: Build the UI demo
-        working-directory: ui
-        run: |
-          npm ci
-          SQB_UI_BASE=/demo VITE_SQB_DEMO=1 npm run build
-          node scripts/demo-pages.mjs build demo/recording.json.gz ../website/dist/demo
-
-      - name: Check links
-        run: python3 scripts/check_links.py dist
-
-      - uses: ./.github/actions/setup-playwright
-        with:
-          working-directory: website
-
-      - name: Check branding and responsive navigation
-        run: npm test
-
-      - name: Test keeping recent assets
-        run: node --test scripts/keep_recent_assets.test.mjs
+      - uses: ./.github/actions/build-website
 
       # Pages serves only the latest deploy, while browsers may keep a page for ten minutes and a
       # tab stays open for longer. Publishing the hashed assets of the last week's deploys too lets

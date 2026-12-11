@@ -90,8 +90,12 @@ impl PreparedPublication for IndexedPublication {
         self.vocabulary.get_or_init(|| vocabulary(self)).clone()
     }
 
-    fn grouped_build(&self, command: &[String]) -> Result<Option<JobGroupBuild>, String> {
-        grouped_build(self, command)
+    fn grouped_build(
+        &self,
+        command: &[String],
+        past: &PastRuns,
+    ) -> Result<Option<JobGroupBuild>, String> {
+        with_past_runs(past, || grouped_build(self, command))
     }
 }
 

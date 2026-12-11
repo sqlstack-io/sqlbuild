@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,9 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     main,
     write_memory_shop_project,
 )
+
+# How much of each statement's SQL a failure shows.
+_SQL_SHOWN: int = 200
 
 
 @pytest.mark.parametrize(
@@ -47,11 +52,11 @@ def test_given_a_cli_invocation_when_it_runs_statements_then_each_names_command_
     write_memory_shop_project(
         project_dir=tmp_path, connection_toml=f'database = "{tmp_path / "shop.duckdb"}"\n'
     )
-    seen: list[dict[str, str | int]] = []
+    sent: list[tuple[dict[str, str | int], str, str]] = []
     execute: Any = ObservedConnection.execute
 
     def recording_execute(self: ObservedConnection, sql: str, *args: Any, **kwargs: Any) -> Any:
-        seen.append(statement_tags())
+        sent.append((statement_tags(), sql[:_SQL_SHOWN], threading.current_thread().name))
         return execute(self, sql, *args, **kwargs)
 
     monkeypatch.setattr(ObservedConnection, "execute", recording_execute)
@@ -59,8 +64,17 @@ def test_given_a_cli_invocation_when_it_runs_statements_then_each_names_command_
     exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.argv])
 
     assert exit_code == 0, "".join(capsys.readouterr())
+    seen: list[dict[str, str | int]] = [tags for tags, _, _ in sent]
+    untagged: list[str] = [
+        f"{thread}: {statement!r} had {tags}"
+        for tags, statement, thread in itertools.filterfalse(
+            lambda entry: entry[0].items() >= test_case.expected_invocation_tags.items(), sent
+        )
+    ]
     assert seen
-    assert all(tags.items() >= test_case.expected_invocation_tags.items() for tags in seen)
+    assert untagged == [], (
+        f"statements without {test_case.expected_invocation_tags}:\n" + "\n".join(untagged)
+    )
     assert len({tags.get("invocation_id") for tags in seen} - {None}) == 1
     assert all(tags.get("invocation_id") for tags in seen)
     assert all("run_id" in tags or "resource_name" not in tags for tags in seen)

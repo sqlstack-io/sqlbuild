@@ -9,6 +9,7 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::platform::models::PlanMember;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, group_refusal};
+use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::_helpers::requests::prepared_calls::off_worker;
 use crate::runs::constants::PLAN_REASON;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
@@ -28,9 +29,17 @@ pub(in crate::runs) async fn frozen_command(
     (snapshot_id, publication): (Uuid, &CachedPublication),
     (request, run_id): (&AdhocCheckRequest, Uuid),
 ) -> Result<(ControlTransaction, Result<FrozenCommand, String>), ControlError> {
+    let ids = publication.prepared.run_selector_ids(&request.command);
+    let past;
+    (transaction, past) =
+        read_past_runs(transaction, (request.location_id, &request.target), &ids).await?;
+    let past = match past {
+        Ok(past) => past,
+        Err(refusal) => return Ok((transaction, Err(refusal))),
+    };
     let command = request.command.clone();
     let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.grouped_build(&command)
+        prepared.grouped_build(&command, &past)
     })
     .await?;
     let (group, commands) = match grouped {
