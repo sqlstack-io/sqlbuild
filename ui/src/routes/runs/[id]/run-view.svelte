@@ -120,8 +120,13 @@
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, catalogByKey) : jobTree(runId, view.currentNodes, catalogByKey));
 	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
 	const tagsOf = (key: string): readonly string[] => catalogByKey.get(key)?.tags ?? [];
+	/** One of the run's selectors picked from Find joins the selection; one it holds already stays. */
+	const addSelector = (text: string) => {
+		const select = view.selection.select.trim();
+		if (!select.split(/\s+/).includes(text)) view.selection.select = select ? `${select} ${text}` : text;
+	};
 	// What the run holds, counted over its nodes, for the Find box, the selection and the log filter to suggest.
-	const terms = $derived(runTerms(tree, tagsOf, runId, view.active));
+	const terms = $derived(runTerms(view.currentNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
 	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
 	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
 	const excludedKeys = $derived(new Set(view.excluded));
@@ -301,7 +306,7 @@
 
 		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : (text) => view.tick([text], false)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
@@ -337,14 +342,14 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : (text) => view.tick([text], false)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : (text) => view.tick([text], false)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : (text) => view.tick([text], false)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
+								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else}
 								<GraphBoundary><RunLineage {view} /></GraphBoundary>
 							{/if}

@@ -12,7 +12,6 @@ import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
 import { formatClock } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
-import { stateNamed } from './run-terms';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -21,6 +20,19 @@ import { stateNamed } from './run-terms';
  */
 export const ROW_STATES = ['running', 'failed', 'not_run', 'skipped', 'waiting', 'built'] as const;
 export type RowState = (typeof ROW_STATES)[number];
+
+/** What each state is called where a person types it. */
+export const STATE_WORD: Record<RowState, string> = { running: 'running', failed: 'failed', not_run: 'not run', skipped: 'skipped', waiting: 'waiting', built: 'built' };
+
+let named_: { text: string; state: RowState | null } = { text: '', state: null };
+/** The state a typed word names, such as `built` or `not run`; null for any other text. The last answer is kept, since a search asks it for every row. */
+export function stateNamed(text: string): RowState | null {
+	if (text !== named_.text) {
+		const word = text.trim().toLowerCase().replace(/[-_]/g, ' ');
+		named_ = { text, state: (Object.keys(STATE_WORD) as RowState[]).find((s) => STATE_WORD[s] === word) ?? null };
+	}
+	return named_.state;
+}
 
 export function stateOfNode(n: RunNode): RowState {
 	switch (n.status) {
