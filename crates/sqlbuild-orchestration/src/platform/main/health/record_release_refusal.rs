@@ -4,8 +4,8 @@ use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
+use crate::platform::_helpers::health::location_refusal::audit_location_refusal;
 use crate::platform::constants::{
     RELEASE_REFUSAL_INTERVAL_SECONDS, RELEASE_REFUSAL_REPEAT_SECONDS, RELEASE_REFUSED,
 };
@@ -41,21 +41,14 @@ pub(crate) async fn record_release_refusal(
     if !recorded.is_empty() {
         return commit(transaction).await;
     }
-    let context = AuditContext {
-        actor: format!("location:{location_id}"),
-        granting_role: "location-token".into(),
-        ..context.clone()
-    };
-    let transaction = append_audit(
+    audit_location_refusal(
         transaction,
-        &context,
-        (Uuid::now_v7(), RELEASE_REFUSED),
+        (location_id, (context.request_id, context.ip_address)),
         (
+            RELEASE_REFUSED,
             json!({"location_id": location_id}),
-            json!(null),
             json!({"allowed": false, "client_version": client, "reason": reason}),
         ),
     )
-    .await?;
-    commit(transaction).await
+    .await
 }

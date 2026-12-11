@@ -17,8 +17,8 @@ use chrono::{Duration, Utc};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{check_in, start_api, stop_api};
-use crate::api::tests::test_types::LocationWorkTestCase;
+use crate::api::tests::helpers::{age_refusals, check_in, refusals, refused, start_api, stop_api};
+use crate::api::tests::test_types::{LocationWorkTestCase, WorkRefusalTestCase};
 use crate::api::tests::work_helpers::execute;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
@@ -349,6 +349,111 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                     )
                     .await
                     .expect("sync started")
+            );
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_process_the_server_doesnt_know_when_its_work_requests_are_refused_then_the_target_is_a_problem_only_while_refusals_last_past_the_grace()
+ {
+    let test_cases = [
+        WorkRefusalTestCase {
+            description: "SQLite work refusals",
+            backend: Backend::Sqlite,
+            expected_within_grace: (1, false),
+            expected_past_grace: (2, true),
+            expected_after_check_in: (Some(true), 2, false),
+        },
+        WorkRefusalTestCase {
+            description: "PostgreSQL work refusals",
+            backend: Backend::Postgres,
+            expected_within_grace: (1, false),
+            expected_past_grace: (2, true),
+            expected_after_check_in: (Some(true), 2, false),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migration");
+            let location_id = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let audit = AuditContext {
+                actor: "test-admin".into(),
+                granting_role: "admin".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let token = issue_token(
+                store,
+                &audit,
+                CredentialScope::Location { location_id },
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("token");
+            let api = start_api(store).await;
+            let worker =
+                connect_location_work((&api.url, &token.bearer), location_id).expect("work client");
+            let poll = LocationWorkPoll {
+                session_id: Uuid::now_v7(),
+                target: "development".into(),
+                scope: LocationWorkScope::All,
+            };
+            for _ in 0..3 {
+                assert!(
+                    worker.poll(&poll).await.is_err(),
+                    "{}: an unknown process is refused",
+                    test_case.description
+                );
+            }
+            assert_eq!(
+                (refusals(store).await, refused(store, location_id).await),
+                test_case.expected_within_grace,
+                "{}: retries within the repeat window are recorded once, and a new refusal is no problem yet",
+                test_case.description
+            );
+            age_refusals(store).await;
+            assert!(
+                !refused(store, location_id).await,
+                "{}: refusals that stopped are no problem; the location stopped asking",
+                test_case.description
+            );
+            assert!(worker.poll(&poll).await.is_err());
+            assert_eq!(
+                (refusals(store).await, refused(store, location_id).await),
+                test_case.expected_past_grace,
+                "{}: refusals that started over a minute ago and still go on are a problem",
+                test_case.description
+            );
+            report_location_health(
+                store,
+                location_id,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id: poll.session_id,
+                    target: poll.target.clone(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("check-in");
+            assert_eq!(
+                (
+                    worker.poll(&poll).await.ok().map(|claim| claim.is_none()),
+                    refusals(store).await,
+                    refused(store, location_id).await
+                ),
+                test_case.expected_after_check_in,
+                "{}: the check-in clears the problem and the process is no longer refused",
+                test_case.description
             );
             stop_api(api).await;
             close_test_store(fixture).await;

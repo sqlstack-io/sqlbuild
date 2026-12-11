@@ -8,6 +8,7 @@ use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::errors::ApiError;
 use crate::api::models::{JsonBody, MutationResponse};
 use crate::credentials::models::TokenIdentity;
+use crate::platform::main::health::record_work_refusal::record_work_refusal;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::location_work::location_work;
@@ -16,6 +17,7 @@ use crate::platform::models::{
     LocationWorkClaim, LocationWorkPoll, LocationWorkProgress, LocationWorkRecord,
     LocationWorkResult,
 };
+use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/poll",
@@ -30,7 +32,11 @@ pub(crate) async fn poll(
     JsonBody(poll): JsonBody<LocationWorkPoll>,
 ) -> Result<Json<Option<LocationWorkClaim>>, ApiError> {
     require_location(&identity, location_id)?;
-    Ok(Json(claim_location_work(&store, location_id, &poll).await?))
+    let claim = claim_location_work(&store, location_id, &poll).await;
+    if let Err(ControlError::UnregisteredInstance(_)) = &claim {
+        drop(record_work_refusal(&store, (location_id, &poll.target)).await);
+    }
+    Ok(Json(claim?))
 }
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/{request_id}",
