@@ -30,7 +30,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
@@ -68,8 +68,17 @@
 	const typed = $derived(parseCommand(cmd));
 	/** For a job run, an option still being typed is left out until it is finished. */
 	const settled = $derived(settledJobCommand(typed));
-	/** The job the command runs, and what it selects within it; null for an ad-hoc command. */
-	const jobRun = $derived(commandJob(settled.parts));
+	/** The job the command names, whose kind decides whether a clone naming it is its run. */
+	const namedJob = $derived(commandJob(settled.parts));
+	const jobDetail = createResource((client, scope) => (namedJob ? client.getJob(scope, namedJob.job) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
+	/**
+	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
+	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc.
+	 */
+	const jobRun = $derived(
+		namedJob && settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings })) ? null : namedJob
+	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
 	const typing = $derived(!!jobRun && settled.typing);
@@ -86,11 +95,20 @@
 	const fullRefresh = $derived(parts.flags['--full-refresh'] === true);
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
-	const jobDetail = createResource((client, scope) => (job ? client.getJob(scope, job) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	/** A clone or janitor job's work, which its own plan previews instead of a build's; null for a build job, a group and an ad-hoc command. */
 	const jobWork = $derived(job && jobDetail.data?.key === job && jobDetail.data.work.command !== 'build' ? (jobDetail.data.work.command as 'clone' | 'janitor') : null);
+	/** The command a run of the job executes, once its kind is known: what the command line shows, so copying it does what Run does. */
+	const jobCommand = $derived(
+		jobRun && !jobRun.jobGroup && jobDetail.data?.key === jobRun.job
+			? `sqb ${jobCommandTokens(jobRun.job, jobRun.narrowing, { command: jobDetail.data.work.command, settings: jobDetail.data.settings }).join(' ')}`
+			: null
+	);
+	$effect(() => {
+		// Only the build spelling is rewritten: once it reads as a clone, what the reader types stays as typed.
+		if (jobCommand && jobWork === 'clone' && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+	});
 	/** A job command waits for its job's kind before it is checked as a build. */
-	const kindPending = $derived(!!job && jobDetail.data?.key !== job && !jobDetail.error);
+	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);
 	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */
 	const memberJobs = createResource(async (client, scope) => {
 		if (!jobDetail.data?.groupMembers) return null;

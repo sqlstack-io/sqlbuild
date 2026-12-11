@@ -802,7 +802,8 @@ export class MockOperate {
 		const job = jobDef(key);
 		if (!job) throw new ApiError(`Unknown job ${key}`, 404);
 		if (job.targets && !job.targets.includes(this.#ctx.target(scope))) throw new ApiError(`${key} is limited to targets ${job.targets.join(', ')}`, 422);
-		const flags: Record<string, string | true> = Object.fromEntries(Object.entries(job.settings).map(([k, v]) => [k, v === true ? true : String(v)]));
+		// A clone job's settings are its run's clone flags, which its run's work carries instead.
+		const flags: Record<string, string | true> = job.work ? {} : Object.fromEntries(Object.entries(job.settings).map(([k, v]) => [k, v === true ? true : String(v)]));
 		if (options.fullRefresh) flags['--full-refresh'] = true;
 		if (options.window) {
 			const suffix = options.window.type === 'integer' ? '-int' : '-ts';
@@ -832,6 +833,7 @@ export class MockOperate {
 		if (narrowed && !nodes.length) throw new ApiError("invalid control-plane data: the selectors leave none of the job's nodes", 400);
 		const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
 		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: job.priority });
+		if (job.work) rec.run.work = job.work;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}

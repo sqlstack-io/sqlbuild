@@ -5,7 +5,7 @@
 
 import { canSelectByPath } from '$lib/project-layout';
 import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
-import { flagSpec, VERBS, type FlagSpec } from './command-table';
+import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
@@ -103,9 +103,10 @@ export function tokenAt(text: string, caret: number): TokenContext {
  * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
  * from the command alone.
  */
-export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags'] } = {}): string {
+export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
 	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
-	const command = narrowing.job ? `sqb ${jobBuildTokens(narrowing.job, parts, narrowing.jobGroup).join(' ')}` : buildCommand(parts);
+	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
+	const command = job ? `sqb ${job.join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
@@ -222,6 +223,23 @@ export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = fals
 	return out;
 }
 
+/** A job's command and the settings its run executes with, as the job's detail reads them. */
+export type JobCommandWork = { command: string; settings: Record<string, unknown> | null };
+
+/**
+ * The command a run of `job` executes, as the CLI spells it: a build job's `sqb build` from `jobBuildTokens`, and
+ * a clone job's `sqb clone` with the flags its run settings set, named by the command table, over the job's
+ * selection narrowed by `parts`. `work` is the job's command and run settings; null until they are known.
+ */
+export function jobCommandTokens(job: string, parts: CommandParts, work: JobCommandWork | null): string[] {
+	if (work?.command !== 'clone') return jobBuildTokens(job, parts);
+	const flags = verbSpec('clone').flags.flatMap((f) => {
+		const value = work.settings?.[f.dest];
+		return value === undefined || value === null || value === false ? [] : value === true ? [f.flag] : [f.flag, String(value)];
+	});
+	return ['clone', ...flags, ...jobBuildTokens(job, { ...parts, flags: {} }).slice(1)];
+}
+
 /**
  * The job or job group a command runs, read from the command alone: a build whose every selector is
  * `job:<name>` or `job_group:<name>`, or that within it after a comma, for one of them, with only the
@@ -229,6 +247,7 @@ export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = fals
  * Any other command is an ad-hoc build.
  */
 export function commandJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
+	if (parts.verb === 'clone') return cloneJob(parts);
 	if (parts.verb !== 'build' || !parts.select.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
 	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
@@ -237,6 +256,23 @@ export function commandJob(parts: CommandParts): { job: string; jobGroup: boolea
 	const select = parts.select.includes(whole) ? [] : parts.select.map((s) => s.slice(whole.length + 1));
 	return { job, jobGroup: kind === 'job_group', narrowing: { ...parts, select } };
 }
+
+/** Whether a clone command's flags are exactly those a run of the clone job with `work` executes with, so the command is that run. */
+export function isJobClone(parts: CommandParts, work: JobCommandWork): boolean {
+	if (parts.verb !== 'clone' || work.command !== 'clone') return false;
+	const own = parseCommand(`sqb ${jobCommandTokens('_', { verb: 'build', select: [], exclude: [], flags: {} }, work).join(' ')}`).flags;
+	const sorted = (flags: CommandParts['flags']) => JSON.stringify(Object.entries(flags).sort(([a], [b]) => a.localeCompare(b)));
+	return sorted(parts.flags) === sorted(own);
+}
+
+/** A clone over `job:<name>` alone, whose flags are ones a clone job's settings set: a run of that job, which copies with the job's own flags. */
+function cloneJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
+	if (Object.keys(parts.flags).some((f) => CLONE_ADHOC_ONLY.includes(f) || !flagSpec('clone', f))) return null;
+	const run = commandJob({ ...parts, verb: 'build', flags: {} });
+	return run && !run.jobGroup ? { ...run, narrowing: { ...run.narrowing, flags: {} } } : null;
+}
+/** Clone flags a job's run settings never set, so a clone giving them is an ad-hoc clone. */
+const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 
 /** Why the server refuses a run of a job group that narrows it, in the server's words, and the one job it picks whole (`job_group:G,job:J`), which `sqb build --select job:J` runs on its own. */
 export function narrowedGroupRefusal(select: string[], exclude: string[]): { reason: string; job: string | null } | null {
