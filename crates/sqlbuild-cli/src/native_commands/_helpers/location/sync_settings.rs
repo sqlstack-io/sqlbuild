@@ -53,11 +53,10 @@ pub(crate) fn plan_slots_setting(
 
 /// A plan slot count of 1 to `MAX_PLAN_SLOTS`.
 fn plan_slot_count(text: &str) -> Result<u64, &'static str> {
-    text.trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|slots| (1..=MAX_PLAN_SLOTS.unsigned_abs()).contains(slots))
-        .ok_or("must be a whole number from 1 to 32")
+    match text.trim().parse::<u64>() {
+        Ok(slots) if (1..=MAX_PLAN_SLOTS.unsigned_abs()).contains(&slots) => Ok(slots),
+        _ => Err("must be a whole number from 1 to 32"),
+    }
 }
 
 /// An environment variable's text, `None` when unset; a value that isn't text is an error.

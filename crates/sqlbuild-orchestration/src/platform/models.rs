@@ -652,6 +652,9 @@ pub struct LocationWorkPoll {
     pub target: String,
     /// Which work this poll takes.
     pub scope: LocationWorkScope,
+    /// Plans this session's other plan slots are working on, which this poll leaves to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<Uuid>,
 }
 
 /// Which work a location takes in one poll.
@@ -666,19 +669,6 @@ pub enum LocationWorkScope {
     Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
-}
-
-impl LocationWorkScope {
-    /// The scope's name as the claim query compares it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Work => "work",
-            Self::Plans => "plans",
-            Self::RepublishOnly => "republish_only",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

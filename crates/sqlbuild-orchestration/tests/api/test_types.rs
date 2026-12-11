@@ -1031,3 +1031,13 @@ pub(crate) struct PlanCancelTestCase {
     pub(crate) expected_planned_anew: bool,
     pub(crate) expected_colleague_plan: ExpectedPlanState,
 }
+
+/// One location's plan slots claim queued plans in turn, each naming the plans the others hold.
+pub(crate) struct HeldPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// Which queued plans, oldest first, each slot claims in turn while naming every plan claimed before it as held; `None` once none is left.
+    pub(crate) expected_claims: &'static [Option<usize>],
+}

@@ -1,8 +1,9 @@
-//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, a poll takes only the work its scope names, and a plan or republish never moves to another instance.
+//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, a poll takes only the work its scope names and never a plan it names as held, and a plan or republish never moves to another instance.
 
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::work_lease::claim_lease;
+use crate::platform::_helpers::location::work_poll::poll_parameters;
 use crate::platform::main::installation::require_instance::require_instance;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
@@ -26,9 +27,10 @@ pub async fn claim_location_work(
     let (transaction, _) =
         fail_stalled_work(transaction, Some((location_id, &poll.target))).await?;
     let now = transaction.now;
+    let (held, parameters) = poll_parameters(location_id, poll, now)?;
     let (transaction, rows) = query(transaction,
-        "SELECT w.request_id FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
-         AND w.expires_at>$3 AND w.completed_at IS NULL \
+        &format!("SELECT w.request_id FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
+         AND w.expires_at>$3 AND w.completed_at IS NULL{held} \
          AND (w.claimed_until IS NULL OR w.claimed_until<=$3 OR w.session_id=$4) \
          AND (w.claim_id IS NULL OR w.session_id=$4 OR w.request_json->'work'->>'kind' NOT IN ('plan','republish')) \
          AND (($5 IN ('all','work') AND w.request_json->'work'->>'kind' IN ('check_connection','sync_warehouse')) \
@@ -41,9 +43,8 @@ pub async fn claim_location_work(
          AND l.epoch=CAST(e.fact_json->'request'->>'epoch' AS BIGINT) \
          AND NOT EXISTS (SELECT 1 FROM sqb_sensor_evaluation_events f \
          WHERE f.evaluation_id=e.evaluation_id AND f.phase<>'requested')))) \
-         ORDER BY CASE WHEN w.request_json->'work'->>'kind'='plan' THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1",
-        vec![Parameter::Id(location_id), Parameter::Text(poll.target.clone()), Parameter::Time(now), Parameter::Id(poll.session_id),
-            Parameter::Text(poll.scope.as_str().to_owned())]).await?;
+         ORDER BY CASE WHEN w.request_json->'work'->>'kind'='plan' THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1"),
+        parameters).await?;
     let Some(row) = rows.first() else {
         commit(transaction).await?;
         return Ok(None);

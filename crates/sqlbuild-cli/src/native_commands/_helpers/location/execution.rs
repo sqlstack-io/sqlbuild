@@ -378,6 +378,17 @@ fn development_location_role(
     ))
 }
 
+/// The Python files among `stamps`, which a runtime restarts on when they change.
+pub(crate) fn python_sources(
+    stamps: &[sqlbuild_cache::project_snapshot::models::PathStamp],
+) -> Vec<sqlbuild_cache::project_snapshot::models::PathStamp> {
+    stamps
+        .iter()
+        .filter(|stamp| stamp.relative_path.ends_with(".py"))
+        .cloned()
+        .collect()
+}
+
 /// Request one publication without transferring interpreter ownership to a cancellable future.
 pub(crate) async fn compile_generation(
     (requests, dev_events): (&mpsc::Sender<LocationRuntimeRequest>, bool),
@@ -389,11 +400,7 @@ pub(crate) async fn compile_generation(
     requests
         .send(LocationRuntimeRequest::Publish(LocationCompileRequest {
             generation,
-            python_sources: sources
-                .iter()
-                .filter(|stamp| stamp.relative_path.ends_with(".py"))
-                .cloned()
-                .collect(),
+            python_sources: python_sources(sources),
             reply,
         }))
         .await

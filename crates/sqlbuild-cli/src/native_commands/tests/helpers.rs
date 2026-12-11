@@ -149,6 +149,7 @@ pub(super) fn republished_location(
         session_id: Uuid::nil(),
         target: options.target.clone(),
         scope: LocationWorkScope::All,
+        held: Vec::new(),
     };
     let (_, metadata, _) = tokio::runtime::Builder::new_current_thread()
         .enable_all()

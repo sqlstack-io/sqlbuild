@@ -11,12 +11,6 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Unfinished plans of the same location and target that no location has taken, asked before the plan being read.
-const PLANS_AHEAD: &str = "SELECT COUNT(*) AS ahead FROM sqb_location_work w \
-     WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
-     AND w.claim_id IS NULL AND w.request_json->'work'->>'kind'='plan' \
-     AND (w.requested_at<$4 OR (w.requested_at=$4 AND w.request_id<$5))";
-
 pub(in crate::platform) async fn read_target_work(
     transaction: ControlTransaction,
     (location_id, target, request_id): (Uuid, &str, Uuid),
@@ -35,7 +29,10 @@ pub(in crate::platform) async fn read_target_work(
     let (transaction, ahead) = if queued {
         let (transaction, rows) = query(
             transaction,
-            PLANS_AHEAD,
+            "SELECT COUNT(*) AS ahead FROM sqb_location_work w \
+         WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
+         AND w.claim_id IS NULL AND w.request_json->'work'->>'kind'='plan' \
+         AND (w.requested_at<$4 OR (w.requested_at=$4 AND w.request_id<$5))",
             vec![
                 Parameter::Id(location_id),
                 Parameter::Text(target.to_owned()),

@@ -79,6 +79,7 @@ sqb control sync \
 | `[control] location` | `SQLBUILD_CONTROL_LOCATION` | None | Location name notified by signed-in `sqb build` |
 | `[control] sync_at_least_every` | `SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY` | `"30m"` | Max time between automatic syncs (`"0"` or `"off"` disables; min `"1m"`). Ignored on Databricks, ClickHouse, and MotherDuck |
 | `[control] sync_retry_after` | `SQLBUILD_CONTROL_SYNC_RETRY_AFTER` | `"30s"` | Wait before retrying a failed warehouse read; repeated failures wait up to twice as long (min `"1s"`) |
+| `[control] plan_slots` | `SQLBUILD_CONTROL_PLAN_SLOTS` | `4` | Plans the location runs at once, each in its own Python runtime (1 to 32) |
 | — | `SQLBUILD_CONTROL_CA_CERT` | None | Extra trusted PEM CA certificate |
 
 ### Warehouse cost of an always-on location

@@ -759,17 +759,18 @@ pub(crate) fn load_control(
             .map_err(|help| ConfigFailure::at(file, format!("control.sync_retry_after {help}")))?,
         ),
     };
+    let slots_failure = || {
+        ConfigFailure::at(
+            file,
+            format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
+        )
+    };
     let plan_slots = match get(mapping, "plan_slots") {
         None => None,
         Some(ConfigValue::Integer(slots)) if (1..=MAX_PLAN_SLOTS).contains(slots) => {
-            u32::try_from(*slots).ok()
+            Some(u32::try_from(*slots).map_err(|_| slots_failure())?)
         }
-        Some(_) => {
-            return Err(ConfigFailure::at(
-                file,
-                format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
-            ));
-        }
+        Some(_) => return Err(slots_failure()),
     };
     Ok(ControlConfig {
         server,

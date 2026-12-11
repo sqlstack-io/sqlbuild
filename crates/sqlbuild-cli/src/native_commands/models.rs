@@ -341,6 +341,23 @@ pub(crate) struct LocationWatch {
     pub(crate) lookups: GenerationLookups,
 }
 
+/// The published generation and the inputs it compiled, which plan slots plan against while those inputs stay current.
+#[derive(Debug)]
+pub(crate) struct PlanSlotInputs {
+    pub(crate) generation: i64,
+    pub(crate) rules: SnapshotRules,
+    pub(crate) local_files: Vec<PathBuf>,
+    pub(crate) output_folders: Vec<PathBuf>,
+    pub(crate) observed: Vec<PathStamp>,
+}
+
+/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold.
+#[derive(Debug, Default)]
+pub(crate) struct PlanSlotClaims {
+    pub(crate) polling: tokio::sync::Mutex<()>,
+    pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
+}
+
 /// What one compile published, for the watcher and any republish it owes.
 #[derive(Debug)]
 pub(crate) struct LoadedGeneration {
