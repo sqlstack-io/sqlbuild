@@ -1222,7 +1222,7 @@ def clickhouse_relation_comments(
 
 
 def described_microbatch_project_files(
-    *, schema_name: str, config: dict[str, object]
+    *, schema_name: str, config: dict[str, object], id_settings: str = 'description "Order id."'
 ) -> dict[str, str]:
     """A concurrent watermark microbatch `orders` model, described, over `raw_events`."""
 
@@ -1254,7 +1254,7 @@ def described_microbatch_project_files(
             "  batch_size 1h,\n"
             "  batch_concurrency 2,\n"
             "  replay_on_change forward,\n"
-            '  columns (id (description "Order id.")),\n'
+            f"  columns (id ({id_settings})),\n"
             ");\n\n"
             'SELECT id, event_time, payload AS value FROM __source("raw_events")\n'
         ),

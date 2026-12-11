@@ -446,3 +446,12 @@ class ClickHouseMarkerUpgradeE2ETestCase:
     description: str
     expected_partition_counts: tuple[tuple[object, ...], ...]
     expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ClickHouseRebuildGapE2ETestCase:
+    description: str
+    # Whether the full refresh succeeded, whether the next build wrote to the previous history,
+    # whether it recomputed the window the previous history lacks, and whether the live table
+    # holds that window's row afterwards.
+    expected_outcome: tuple[bool, bool, bool, bool]
