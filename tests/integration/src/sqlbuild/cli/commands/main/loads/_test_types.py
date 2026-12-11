@@ -147,3 +147,13 @@ class RaisedAfterCommitTestCase:
     description: str
     landed: tuple[tuple[str, str], ...]
     expected_rows_loaded: int | None
+
+
+@dataclass(frozen=True)
+class ContextSchemaLoaderTestCase:
+    """A per-model target schema on an adapter without a default schema, and how compile ends."""
+
+    description: str
+    target_lines: str
+    expected_exit: int
+    expected_fragment: str

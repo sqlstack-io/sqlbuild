@@ -215,6 +215,7 @@ fn targeted_project<'py>(
             &native_field(project, "effective_vars")?,
         ),
         &intermediate_loaders,
+        adapter,
     )?;
     managed_write_schemas(adapter, project)?;
     let adapter_schema: Bound<'py, PyAny> = adapter.call_method0("default_schema")?;

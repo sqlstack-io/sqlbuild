@@ -147,3 +147,27 @@ def loader_file(name: str, rows: list[dict[str, Any]]) -> tuple[str, str]:
         "    '''Rows another tool used to load, spelled as the source spells them.'''\n"
         f"    return {rows!r}\n",
     )
+
+
+def write_loader_project(*, root: Path, target_lines: str) -> Path:
+    """A DuckDB project with one model and one Python loader, its `dev` target `target_lines`."""
+
+    project_dir: Path = root / "project"
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name = "shop_project"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            f'[connection]\ndatabase = "{DATABASE_FILE}"\n\n'
+            '[defaults]\nschema = "mart"\n\n[targets.dev]\n' + target_lines
+        ),
+        "sql/models/orders.sql": "MODEL (description 'Orders.');\n\nSELECT 1 AS order_id\n",
+        "python/nodes/loaders/orders/loader.py": (
+            "from sqlbuild.loaders import loader\n\n\n@loader(write_strategy='replace')\n"
+            "def raw_orders(ctx: object) -> list[dict[str, object]]:\n"
+            '    """Raw orders."""\n    _ = ctx\n    return [{"order_id": 1}]\n'
+        ),
+    }
+    for relative_path, text in files.items():
+        path: Path = project_dir / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return project_dir
