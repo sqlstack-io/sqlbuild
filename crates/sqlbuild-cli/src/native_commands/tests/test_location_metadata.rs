@@ -908,6 +908,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             safety_sync_seconds: 0,
             sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
             dev_events: false,
+            plan_slots: 1,
         };
         let mut state = metadata_sync((one_location(), 1), (3600, 0));
         state.index = WarehouseHistoryKind::ALL

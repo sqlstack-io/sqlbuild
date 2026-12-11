@@ -46,7 +46,7 @@ fn held_copy_path(options: &LocationServe) -> PathBuf {
     ))
 }
 
-/// Atomically replace the held copy file.
+/// Atomically replace the held copy file, through a file of its own so plans held at once never write the same one.
 pub(crate) fn hold_copy(
     held_copies: &Mutex<Option<HeldCopy>>,
     options: &LocationServe,
@@ -54,7 +54,11 @@ pub(crate) fn hold_copy(
     (copy, consumption): (PreviewCopy, bool),
 ) -> Result<HeldCopy, ControlError> {
     let path: PathBuf = held_copy_path(options);
-    let written: PathBuf = path.with_extension(format!("{}.tmp", std::process::id()));
+    let written: PathBuf = path.with_extension(format!(
+        "{}.{}.tmp",
+        std::process::id(),
+        uuid::Uuid::now_v7()
+    ));
     let version: String = copy.version.clone();
     std::fs::write(
         &written,

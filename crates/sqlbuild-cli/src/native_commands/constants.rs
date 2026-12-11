@@ -230,6 +230,10 @@ pub(crate) const METADATA_SAFETY_SYNC_SECONDS: u64 = 1800;
 pub(crate) const SAFETY_SYNC_ENV: &str = "SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY";
 /// Overrides `[control] sync_retry_after`, the wait after a failed warehouse read.
 pub(crate) const SYNC_RETRY_ENV: &str = "SQLBUILD_CONTROL_SYNC_RETRY_AFTER";
+/// Overrides `[control] plan_slots`, how many plans a location runs at once.
+pub(crate) const PLAN_SLOTS_ENV: &str = "SQLBUILD_CONTROL_PLAN_SLOTS";
+/// Plans a location runs at once unless `[control] plan_slots` says otherwise.
+pub(crate) const DEFAULT_PLAN_SLOTS: u32 = 4;
 
 pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 

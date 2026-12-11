@@ -1,11 +1,14 @@
-//! How `sqb location serve` resolves its warehouse sync settings from a flag, the environment and `[control]`.
+//! How `sqb location serve` resolves its warehouse sync settings and plan slots from a flag, the environment and `[control]`.
 
+use sqlbuild_config::project::constants::MAX_PLAN_SLOTS;
 use sqlbuild_config::project::main::sync_interval_seconds::sync_interval_seconds;
 use sqlbuild_config::project::main::sync_retry_seconds::sync_retry_seconds;
 use sqlbuild_config::project::models::ControlConfig;
 use sqlbuild_orchestration::store::errors::ControlError;
 
-use crate::native_commands::constants::{SAFETY_SYNC_ENV, SYNC_RETRY_ENV};
+use crate::native_commands::constants::{
+    DEFAULT_PLAN_SLOTS, PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SYNC_RETRY_ENV,
+};
 
 /// The safety sync interval from the flag, then the environment, then the project; `None` when unset.
 pub(crate) fn safety_sync_setting(
@@ -33,6 +36,28 @@ pub(crate) fn sync_retry_setting(
     control_setting((SYNC_RETRY_ENV, environment), sync_retry_seconds, || {
         Ok(project()?.sync_retry_after_seconds)
     })
+}
+
+/// How many plans the location runs at once, from the environment, then the project, then the default.
+pub(crate) fn plan_slots_setting(
+    environment: Option<&str>,
+    project: impl FnOnce() -> Result<ControlConfig, String>,
+) -> Result<u32, String> {
+    let slots = control_setting((PLAN_SLOTS_ENV, environment), plan_slot_count, || {
+        Ok(project()?.plan_slots.map(u64::from))
+    })?;
+    Ok(slots.map_or(DEFAULT_PLAN_SLOTS, |slots| {
+        u32::try_from(slots).unwrap_or(DEFAULT_PLAN_SLOTS)
+    }))
+}
+
+/// A plan slot count of 1 to `MAX_PLAN_SLOTS`.
+fn plan_slot_count(text: &str) -> Result<u64, &'static str> {
+    text.trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|slots| (1..=MAX_PLAN_SLOTS.unsigned_abs()).contains(slots))
+        .ok_or("must be a whole number from 1 to 32")
 }
 
 /// An environment variable's text, `None` when unset; a value that isn't text is an error.

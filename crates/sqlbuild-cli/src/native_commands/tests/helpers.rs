@@ -100,6 +100,7 @@ pub(super) fn location_options(directory: &Path) -> LocationServe {
         safety_sync_seconds: 1800,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     }
 }
 

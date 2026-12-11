@@ -52,13 +52,14 @@ use crate::native_commands::_helpers::location::sync_report::{
     metadata_health, rows_text, scan_line,
 };
 use crate::native_commands::_helpers::location::sync_settings::{
-    environment_text, safety_sync_setting, sync_retry_setting,
+    environment_text, plan_slots_setting, safety_sync_setting, sync_retry_setting,
 };
 use crate::native_commands::constants::{
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS, UNKNOWN_COMMAND,
+    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS,
+    UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -996,6 +997,8 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
     .map_err(ControlError::Invalid)?;
     let sync_retry = sync_retry_setting(environment_text(SYNC_RETRY_ENV)?.as_deref(), project)
         .map_err(ControlError::Invalid)?;
+    let plan_slots = plan_slots_setting(environment_text(PLAN_SLOTS_ENV)?.as_deref(), project)
+        .map_err(ControlError::Invalid)?;
     Ok(LocationServe {
         safety_sync_seconds: safety_sync.unwrap_or(METADATA_SAFETY_SYNC_SECONDS),
         sync_retry_seconds: sync_retry.unwrap_or(METADATA_POLL_SECONDS),
@@ -1007,6 +1010,7 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
         metadata_reconcile_seconds,
         recall_delivery_seconds,
         dev_events: dev_events_enabled(),
+        plan_slots,
     })
 }
 

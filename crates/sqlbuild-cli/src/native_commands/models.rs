@@ -306,6 +306,8 @@ pub(crate) struct LocationServe {
     pub(crate) sync_retry_seconds: u64,
     /// `sqb dev` reads events on stdout and sends control lines on stdin.
     pub(crate) dev_events: bool,
+    /// How many plans the location runs at once, each in its own interpreter.
+    pub(crate) plan_slots: u32,
 }
 
 /// What `sqb dev` last asked its location: the foreground warehouse verdict and how many recompiles.
