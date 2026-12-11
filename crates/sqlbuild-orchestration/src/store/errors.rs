@@ -36,6 +36,9 @@ pub enum ControlError {
     /// The location isn't checking in, so work asked of it would wait for nothing; the message says since when.
     #[error("{0}")]
     NotCheckingIn(String),
+    /// The location process asking for work or sending warehouse facts hasn't checked in for this target since the server last knew it, such as right after either restarted; its next check-in registers it.
+    #[error("{0}")]
+    UnregisteredInstance(String),
     #[error("snapshot generation is not newer than the current generation")]
     StaleGeneration,
     #[error("scheduler lease expired or was fenced by another holder")]

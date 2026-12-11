@@ -2417,7 +2417,7 @@ export interface components {
          * @description Why the server refused a request with a 4xx status other than 401, 403 or 404, whose status already says why and whose body stays minimal.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */

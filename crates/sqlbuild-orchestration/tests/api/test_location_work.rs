@@ -1,4 +1,5 @@
 use crate::api::errors::ClientError;
+use crate::api::models::ApiErrorCode;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -151,10 +152,14 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
             assert!(
                 matches!(
                     worker.poll(&poll).await,
-                    Err(ClientError::Refused { status: StatusCode::BAD_REQUEST, reason, .. })
-                        if reason == "a registered instance of this location and target is required"
+                    Err(ClientError::Refused {
+                        status: StatusCode::BAD_REQUEST,
+                        code: Some(ApiErrorCode::UnregisteredInstance),
+                        reason,
+                        ..
+                    }) if reason == "this location process hasn't checked in for this target yet; it can ask again after its next check-in"
                 ),
-                "a poll before registering is refused with the server's reason"
+                "a poll before registering is refused with the server's reason and code"
             );
             for session_id in [poll.session_id, Uuid::nil()] {
                 report_location_health(
