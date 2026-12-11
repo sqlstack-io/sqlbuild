@@ -11,7 +11,6 @@ use crate::planner_identity::main::execution_origins_with::execution_origins_wit
 use crate::planner_scope::main::keys::keys;
 use crate::planner_scope::main::project_graph::project_graph;
 use crate::planner_scope::models::ScopeData;
-use crate::planner_selection::main::in_frozen_selection::in_frozen_selection;
 use crate::planner_selection::main::py_strings::py_strings;
 use crate::planner_selection::main::resolve_planner_keys::resolve_planner_keys;
 use crate::planner_selection::models::Carrier;
@@ -21,7 +20,7 @@ use crate::resource_views::main::source_reads::source_entry::source_entry;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString, PyStringMethods, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::{AUDIT_KIND, JOB_KIND, RUN_SELECTOR_KINDS};
+use sqlbuild_analysis::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
 use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_analysis::planner_scope::main::{
@@ -170,14 +169,12 @@ pub(crate) fn build_planner_scope<'py>(
     .object(py)
 }
 
-/// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors, and in a frozen selection `job:` too, since a frozen job's own selectors can name audits; the rest select only nodes.
+/// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors; the rest select only nodes.
 fn audit_selectors<'py>(texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let frozen: bool = in_frozen_selection();
     let picks = |part: &str| {
         let part = part.trim_start_matches('+');
-        part.split_once(':').is_some_and(|(kind, _)| {
-            kind == AUDIT_KIND || RUN_SELECTOR_KINDS.contains(&kind) || (frozen && kind == JOB_KIND)
-        })
+        part.split_once(':')
+            .is_some_and(|(kind, _)| kind == AUDIT_KIND || RUN_SELECTOR_KINDS.contains(&kind))
     };
     let mut kept: Vec<Bound<'py, PyString>> = Vec::new();
     for text in py_strings(texts)? {

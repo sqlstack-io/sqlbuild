@@ -1,6 +1,5 @@
 pub mod expand_project_upstream_keys;
 pub mod graph_with_audits_and_runs;
-pub mod in_frozen_selection;
 pub mod match_project_selector;
 pub mod parse_project_selector;
 pub mod py_strings;
