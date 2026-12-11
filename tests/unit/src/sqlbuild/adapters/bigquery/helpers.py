@@ -259,18 +259,26 @@ class FakeBigQueryJobClient(FakeBigQueryClient):
     With `layouts_differ`, each table is clustered by its own name, so a copy drops its destination.
     """
 
-    def __init__(self, *, layouts_differ: bool = False) -> None:
+    def __init__(
+        self, *, layouts_differ: bool = False, descriptions: dict[str, str] | None = None
+    ) -> None:
         super().__init__()
         self.layouts_differ: bool = layouts_differ
+        self.descriptions: dict[str, str] = descriptions or {}
         self.job_configs: list[Any] = []
         self.deleted: list[str] = []
+        self.updated: list[tuple[str | None, list[str]]] = []
 
     def get_table(self, name: str) -> SimpleNamespace:
         return SimpleNamespace(
             time_partitioning=None,
             range_partitioning=None,
             clustering_fields={False: None, True: [name]}[self.layouts_differ],
+            description=self.descriptions.get(name),
         )
+
+    def update_table(self, table: SimpleNamespace, fields: list[str]) -> None:
+        self.updated.append((table.description, fields))
 
     def delete_table(self, name: str, **kwargs: Any) -> None:
         del kwargs

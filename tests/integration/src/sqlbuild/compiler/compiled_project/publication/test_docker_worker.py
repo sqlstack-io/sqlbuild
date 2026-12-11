@@ -404,12 +404,13 @@ def test_given_an_executing_container_when_scheduler_restarts_then_the_same_work
     "test_case",
     [
         WorkerExecutionTestCase(
-            "worker completes before the lost launch response can be durably observed",
+            "a lost start answer while the container API can't inspect the worker's container",
             "SELECT 37 AS amount",
             "SELECT amount FROM orders",
             "success",
             [(37,)],
             launcher="docker",
+            launcher_settings={"launch_retry": {"initial_delay_seconds": 60, "jitter": False}},
             store_setup=(
                 "CREATE TRIGGER reject_launch_observation BEFORE INSERT ON recall_events "
                 "WHEN NEW.event_type='platform_launch_failed' "
@@ -419,57 +420,53 @@ def test_given_an_executing_container_when_scheduler_restarts_then_the_same_work
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_lost_docker_start_response_when_the_worker_finishes_then_late_observation_retries_do_not_revive_it(
+def test_given_a_lost_docker_start_response_when_the_worker_finishes_then_the_scheduler_keeps_its_result_and_watches_the_container_until_it_can_see_it_stopped(
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     inspection: Event = Event()
+    inspected: list[str] = []
 
     @contextmanager
     def deployment(directory: Path, executable: str) -> Iterator[WorkerDeployment]:
         with docker_deployment(directory, executable) as actual:
             assert actual.docker is not None
-            with lost_start_response(directory, actual.docker.socket, inspection) as proxy:
+            with lost_start_response(
+                directory, actual.docker.socket, inspection, inspected
+            ) as proxy:
                 yield actual._replace(configuration=actual.configuration | {"socket": str(proxy)})
 
     monkeypatch.setattr(helpers, "docker_deployment", deployment)
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
-        wait_for_log(worker.process, worker.log, "Retrying worker shutdown publication")
         run: dict[str, Any] = worker_result(worker, test_case)
         assert run["status"] == test_case.expected_status, worker.log.read_text()
+        wait_for_log(
+            worker.process, worker.log, "Worker launcher unavailable; the scheduler retries"
+        )
         with sqlite3.connect(worker.control_store) as control:
-            before: list[tuple[Any, ...]] = control.execute("SELECT * FROM sqb_runs").fetchall()
-            assert control.execute(
-                "SELECT COUNT(*) FROM recall_events WHERE event_type IN ('run_launch_failed','platform_launch_failed')"
-            ).fetchone() == (0,)
-            _ = control.execute("DROP TRIGGER reject_launch_observation")
-            deadline: float = time.monotonic() + 10
-            while control.execute(
-                "SELECT COUNT(*) FROM recall_events WHERE event_type='platform_launch_failed'"
-            ).fetchone() != (1,):
-                assert worker.process.poll() is None, worker.log.read_text()
-                assert time.monotonic() < deadline, worker.log.read_text()
-                time.sleep(0.02)
-            # Terminal state alone cannot bypass the still-unavailable physical observation.
+            ended: list[tuple[Any, ...]] = control.execute("SELECT * FROM sqb_runs").fetchall()
+            launch_events: str = (
+                "SELECT event_type FROM recall_events WHERE event_type IN "
+                "('run_launch_retrying','run_launch_failed','platform_launch_failed') "
+                "ORDER BY storage_id"
+            )
+            assert control.execute(launch_events).fetchall() == [("run_launch_retrying",)]
             time.sleep(1.2)
             assert worker.process.poll() is None, worker.log.read_text()
-            assert control.execute("SELECT * FROM sqb_runs").fetchall() == before
-            assert control.execute(
-                "SELECT event_type FROM recall_events WHERE event_type IN "
-                "('run_terminated','run_launch_failed','platform_launch_failed') ORDER BY storage_id"
-            ).fetchall() == [
-                ("run_terminated",),
-                ("run_launch_failed",),
-                ("platform_launch_failed",),
-            ]
-            assert control.execute("SELECT COUNT(*) FROM sqb_write_claims").fetchone() == (0,)
-            assert control.execute(
-                "SELECT COUNT(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
-            ).fetchone() == (0,)
+            assert control.execute("SELECT * FROM sqb_runs").fetchall() == ended
             inspection.set()
-            assert worker.process.wait(timeout=5) != 0, "Original response failure remains visible"
-            assert worker.docker is not None
-            state: dict[str, object] = worker_container(
-                worker.docker, worker.api.location_id, run["run_id"]
-            )
-            assert state["Running"] is False
-            assert state["ExitCode"] == 0
+            deadline: float = time.monotonic() + 30
+            while not inspected:
+                assert worker.process.poll() is None, worker.log.read_text()
+                assert time.monotonic() < deadline, worker.log.read_text()
+                time.sleep(0.05)
+            time.sleep(1.2)
+            assert worker.process.poll() is None, worker.log.read_text()
+            assert control.execute("SELECT * FROM sqb_runs").fetchall() == ended
+            assert control.execute(launch_events).fetchall() == [("run_launch_retrying",)]
+            assert control.execute("SELECT COUNT(*) FROM sqb_write_claims").fetchone() == (0,)
+        assert worker.docker is not None
+        state: dict[str, object] = worker_container(
+            worker.docker, worker.api.location_id, run["run_id"]
+        )
+        assert state["Running"] is False
+        assert state["ExitCode"] == 0

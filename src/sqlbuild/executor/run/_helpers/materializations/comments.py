@@ -51,12 +51,16 @@ def write_model_comments(
 def _relation_columns(
     *, context: ModelMaterializationContext, name: str
 ) -> tuple[tuple[str, ...], bool]:
-    """The model's output columns when compile knows them and nothing clears, else the live ones."""
+    """Compile's output columns if known, unless clearing or the adapter reads stored names."""
 
     entry: ModelPlanEntry = context.entry
     if not entry.column_comments and not entry.comments_changed:
         return (), False
-    if entry.expected_output_columns is not None and not entry.comments_changed:
+    if (
+        entry.expected_output_columns is not None
+        and not entry.comments_changed
+        and not context.adapter.comment_columns_read_from_catalog
+    ):
         return entry.expected_output_columns, False
     return tuple(
         column.name

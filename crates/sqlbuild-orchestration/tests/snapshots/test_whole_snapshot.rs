@@ -1,13 +1,15 @@
-//! Snapshot bodies are read as hexadecimal text, whole snapshots are decoded once and shared, a publication is decoded before its first read, and decoding waits for the memory budget.
+//! Snapshot bodies are read as hexadecimal text, whole snapshots are decoded once and shared while they fit the cache, a publication is decoded before its first read, and decoding waits for the memory budget.
 
 use serde_json::json;
 
+use crate::snapshots::constants::DEFAULT_SNAPSHOT_CACHE_BYTES;
 use crate::snapshots::tests::helpers::{
-    budgeted_read, needed_functions_on_snapshot, warmed_reads, whole_snapshot_reads,
+    budgeted_read, cached_snapshot_reads, needed_functions_on_snapshot, warmed_reads,
+    whole_snapshot_reads,
 };
 use crate::snapshots::tests::test_types::{
-    DecodeBudgetTestCase, NeededFunctionsTestCase, StoredBodyTestCase, WarmedSnapshotTestCase,
-    WholeSnapshotReadTestCase, WholeSnapshotReads,
+    DecodeBudgetTestCase, NeededFunctionsTestCase, SnapshotCacheTestCase, StoredBodyTestCase,
+    WarmedSnapshotTestCase, WholeSnapshotReadTestCase, WholeSnapshotReads,
 };
 use crate::store::main::compress::compress;
 use crate::store::main::decompress::decompress;
@@ -198,5 +200,66 @@ fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_functio
                 test_case.description
             );
         }
+    }
+}
+
+#[test]
+fn given_three_targets_and_a_development_snapshot_when_read_in_turn_then_each_stays_decoded_while_the_cache_has_room()
+ {
+    let test_cases = [
+        SnapshotCacheTestCase {
+            description: "SQLite, the server's shared cache",
+            backend: Backend::Sqlite,
+            capacity: None,
+            expected_reads: ([true, true, true], None),
+        },
+        SnapshotCacheTestCase {
+            description: "PostgreSQL, the server's shared cache",
+            backend: Backend::Postgres,
+            capacity: None,
+            expected_reads: ([true, true, true], None),
+        },
+        SnapshotCacheTestCase {
+            description: "a cache of the default size counts three decodes and three hits",
+            backend: Backend::Sqlite,
+            capacity: Some(DEFAULT_SNAPSHOT_CACHE_BYTES),
+            expected_reads: (
+                [true, true, true],
+                Some((
+                    "snapshot_cache hits=3 misses=3 evictions=0 held_snapshots=3",
+                    true,
+                )),
+            ),
+        },
+        SnapshotCacheTestCase {
+            description: "a cache with no room still keeps the two most recently read snapshots",
+            backend: Backend::Sqlite,
+            capacity: Some(1),
+            expected_reads: (
+                [false, false, false],
+                Some((
+                    "snapshot_cache hits=0 misses=6 evictions=4 held_snapshots=2",
+                    true,
+                )),
+            ),
+        },
+    ];
+    for test_case in test_cases {
+        let Some((decoded, summary)) =
+            run(cached_snapshot_reads(test_case.backend, test_case.capacity))
+        else {
+            continue;
+        };
+        assert_eq!(
+            (
+                decoded,
+                summary
+                    .as_ref()
+                    .map(|(line, empty)| (line.as_str(), *empty))
+            ),
+            test_case.expected_reads,
+            "{}",
+            test_case.description
+        );
     }
 }
