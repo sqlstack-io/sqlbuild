@@ -10,16 +10,21 @@ use crate::runs::tests::helpers::{request, request_run};
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
-use crate::snapshots::models::SnapshotRetention;
+use crate::snapshots::models::{SnapshotNode, SnapshotRetention};
 use crate::snapshots::tests::helpers::{retained_snapshot_state, retention_counts};
-use crate::snapshots::tests::test_types::{SnapshotFilesKeptTestCase, SnapshotRetentionTestCase};
+use crate::snapshots::tests::test_types::{
+    SnapshotFilesKeptTestCase, SnapshotRetentionTestCase, UnchangedNodeRetentionTestCase,
+};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::main::write::write;
 use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
+use crate::warehouse_metadata::models::StateHistoryRetention;
 
 #[test]
 fn given_twelve_snapshots_when_collected_then_ten_newest_and_run_referenced_snapshots_survive() {
@@ -224,6 +229,89 @@ fn given_old_snapshots_when_reading_kept_file_copies_then_current_and_used_ones_
             assert_eq!(
                 generations, test_case.expected_generations,
                 "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_node_unchanged_since_an_older_snapshot_when_that_snapshot_is_collected_then_the_current_one_still_reads_it_whole()
+ {
+    let test_cases = [
+        UnchangedNodeRetentionTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+        },
+        UnchangedNodeRetentionTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../benchmarks/duckshop/edge_cases/orchestration/unchanged_node_republish.json",
+            );
+            let case: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(path).expect("edge case"))
+                    .expect("edge case JSON");
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let unchanged_key = case["unchanged_node"].as_str().expect("node");
+            let unchanged_sql = case["customers_sql"].as_str().expect("sql");
+            let unchanged = SnapshotNode {
+                kind: "model".into(),
+                definition: json!({"materialization": "view"}),
+                raw_sql: Some(unchanged_sql.into()),
+                compiled_sql: Some(unchanged_sql.into()),
+                python_source: None,
+            };
+            let generation_input = |generation: i64| {
+                let mut input = snapshot(location);
+                input.generation = generation;
+                let node = input.nodes.get_mut("orders").expect("orders node");
+                node.raw_sql = Some(format!("select {generation} as order_id"));
+                node.compiled_sql = node.raw_sql.clone();
+                input.nodes.insert(unchanged_key.into(), unchanged.clone());
+                input
+            };
+            for generation in 1..=2 {
+                publish_snapshot(store, &generation_input(generation))
+                    .await
+                    .expect("publish");
+            }
+            let keep = SnapshotRetention::count(
+                u16::try_from(case["keep"].as_u64().expect("keep")).expect("u16"),
+            )
+            .expect("retention");
+            prune_snapshots(store, keep).await.expect("collect");
+            prune_state_history(store, StateHistoryRetention::versions(1).expect("one"))
+                .await
+                .expect("prune state history");
+            let current = current_snapshot(store, location, "development")
+                .await
+                .expect("read")
+                .expect("current snapshot");
+            assert_eq!(
+                (
+                    json!(retained_snapshot_state(store, location).await),
+                    current.nodes.get(unchanged_key),
+                    json!(retention_counts(store).await.1),
+                ),
+                (
+                    case["expected_generations"].clone(),
+                    Some(&unchanged),
+                    case["expected_unreferenced_texts"].clone(),
+                ),
+                "{}: the collected snapshot's shared definition and SQL stay with the snapshot still using them",
                 test_case.description
             );
             close_test_store(fixture).await;

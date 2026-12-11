@@ -106,3 +106,9 @@ pub(super) struct SnapshotCacheTestCase {
     /// Whether `prod`, `staging` and the development snapshot were still decoded at their second read, and the own cache's summary up to its held bytes with whether a second summary was empty.
     pub(super) expected_reads: ([bool; 3], Option<(&'static str, bool)>),
 }
+
+#[derive(Debug)]
+pub(super) struct UnchangedNodeRetentionTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+}

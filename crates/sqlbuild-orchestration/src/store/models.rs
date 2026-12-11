@@ -285,6 +285,15 @@ impl ControlTransaction {
         }
     }
 
+    /// `expression`, hexadecimal text such as a JSON field, as the bytes it spells, to store as a body.
+    pub(crate) fn unhex_value(&self, expression: &str) -> String {
+        if self.is_postgres() {
+            format!("decode({expression}, 'hex')")
+        } else {
+            format!("unhex({expression})")
+        }
+    }
+
     /// `column`, text to order by its bytes as SQLite does, never by the database's collation, which under a locale such as en_US ignores case and punctuation.
     pub(crate) fn byte_order(&self, column: &str) -> String {
         if self.is_postgres() {
