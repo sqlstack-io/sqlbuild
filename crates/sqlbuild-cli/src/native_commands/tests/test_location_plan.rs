@@ -14,6 +14,9 @@ use crate::native_commands::_helpers::location::plan_request::{
     plan_arguments, plans_changes, run_plan,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
+use crate::native_commands::_helpers::location::plan_runtimes::{
+    borrow_idle, hold_runtimes, lend_runtime,
+};
 use crate::native_commands::_helpers::location::work::next_work_check;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::constants::PLAN_NOT_PRODUCED;
@@ -21,6 +24,7 @@ use crate::native_commands::constants::{REUSED_PLAN_BYTES, REUSED_PLANS};
 use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
+use crate::native_commands::models::PlanRuntimes;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
 use crate::native_commands::tests::helpers::planned_across;
 use crate::native_commands::tests::helpers::{
@@ -610,4 +614,34 @@ fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them
             test_case.description
         );
     }
+}
+
+#[test]
+fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_compilers_runtime_while_idle_even_after_runtimes_come_back_out_of_order()
+ {
+    let pool = PlanRuntimes {
+        idle: Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let (compiler, _compiler_requests) = tokio::sync::mpsc::channel(1);
+    let (second, _second_requests) = tokio::sync::mpsc::channel(1);
+    let (third, _third_requests) = tokio::sync::mpsc::channel(1);
+    hold_runtimes(&pool, vec![compiler.clone(), second, third]);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let first = runtime.block_on(lend_runtime(&pool));
+    let took_compiler_first: bool = first.runtimes[0].requests.same_channel(&compiler);
+    let group = borrow_idle(&pool, 2);
+    drop(first);
+    drop(group);
+    let again = runtime.block_on(lend_runtime(&pool));
+    assert_eq!(
+        (
+            took_compiler_first,
+            again.runtimes[0].requests.same_channel(&compiler)
+        ),
+        (true, true),
+        "a plan slot takes the compiler's runtime, which holds the published project, whenever it is idle, before a runtime that compiles the project for each plan"
+    );
 }

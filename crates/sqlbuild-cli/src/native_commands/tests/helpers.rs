@@ -518,9 +518,10 @@ pub(super) fn planned_across(
         }
         let own = runtimes.remove(0);
         let pool = crate::native_commands::models::PlanRuntimes {
-            idle: std::sync::Mutex::new(runtimes),
+            idle: std::sync::Mutex::default(),
             returned: tokio::sync::Notify::new(),
         };
+        crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(&pool, runtimes);
         let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
         let members: Vec<serde_json::Value> = jobs
             .iter()

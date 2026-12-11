@@ -4,7 +4,9 @@ use std::sync::{Mutex, PoisonError};
 
 use tokio::sync::{Notify, mpsc};
 
-use crate::native_commands::models::{LentRuntimes, LocationRuntimeRequest, PlanRuntimes};
+use crate::native_commands::models::{
+    LentRuntimes, LocationRuntimeRequest, PlanRuntime, PlanRuntimes,
+};
 
 /// The serving location's plan runtimes; one location serves one target.
 pub(crate) static PLAN_RUNTIMES: PlanRuntimes = PlanRuntimes {
@@ -12,15 +14,20 @@ pub(crate) static PLAN_RUNTIMES: PlanRuntimes = PlanRuntimes {
     returned: Notify::const_new(),
 };
 
-/// Make `runtimes` all of `pool`'s runtimes, every one idle.
+/// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first, the compiler's runtime, is lent first.
 pub(crate) fn hold_runtimes(
     pool: &PlanRuntimes,
     runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>>,
 ) {
-    *pool.idle.lock().unwrap_or_else(PoisonError::into_inner) = runtimes;
+    *pool.idle.lock().unwrap_or_else(PoisonError::into_inner) = runtimes
+        .into_iter()
+        .enumerate()
+        .map(|(slot, requests)| PlanRuntime { slot, requests })
+        .rev()
+        .collect();
 }
 
-/// One runtime of `pool`, once one is idle.
+/// The lowest-slot runtime of `pool`, once one is idle.
 pub(crate) async fn lend_runtime(pool: &PlanRuntimes) -> LentRuntimes<'_> {
     loop {
         let returned = pool.returned.notified();
@@ -34,7 +41,7 @@ pub(crate) async fn lend_runtime(pool: &PlanRuntimes) -> LentRuntimes<'_> {
     }
 }
 
-/// Up to `most` of `pool`'s idle runtimes, without waiting for any.
+/// Up to `most` of `pool`'s idle runtimes, lowest slots first, without waiting for any.
 pub(crate) fn borrow_idle(pool: &PlanRuntimes, most: usize) -> LentRuntimes<'_> {
     let mut idle = pool.idle.lock().unwrap_or_else(PoisonError::into_inner);
     let kept: usize = idle.len().saturating_sub(most);

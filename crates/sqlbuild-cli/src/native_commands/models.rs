@@ -358,18 +358,25 @@ pub(crate) struct PlanSlotClaims {
     pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
 }
 
-/// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans.
+/// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans. Kept highest slot first, so the lowest idle slot is taken first.
 #[derive(Debug)]
 pub(crate) struct PlanRuntimes {
-    pub(crate) idle: std::sync::Mutex<Vec<tokio::sync::mpsc::Sender<LocationRuntimeRequest>>>,
+    pub(crate) idle: std::sync::Mutex<Vec<PlanRuntime>>,
     pub(crate) returned: tokio::sync::Notify,
+}
+
+/// One of a location's plan runtimes: its slot, where slot 0 is the compiler's runtime, which holds the published project, and the channel it plans from.
+#[derive(Debug)]
+pub(crate) struct PlanRuntime {
+    pub(crate) slot: usize,
+    pub(crate) requests: tokio::sync::mpsc::Sender<LocationRuntimeRequest>,
 }
 
 /// Runtimes taken from a location's [`PlanRuntimes`], which go back to it when this ends.
 #[derive(Debug)]
 pub(crate) struct LentRuntimes<'a> {
     pub(crate) pool: &'a PlanRuntimes,
-    pub(crate) runtimes: Vec<tokio::sync::mpsc::Sender<LocationRuntimeRequest>>,
+    pub(crate) runtimes: Vec<PlanRuntime>,
 }
 
 impl Drop for LentRuntimes<'_> {
@@ -378,11 +385,14 @@ impl Drop for LentRuntimes<'_> {
             return;
         }
         let lent = std::mem::take(&mut self.runtimes);
-        self.pool
+        let mut idle = self
+            .pool
             .idle
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(lent);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        idle.extend(lent);
+        idle.sort_unstable_by_key(|runtime| std::cmp::Reverse(runtime.slot));
+        drop(idle);
         self.pool.returned.notify_waiters();
     }
 }

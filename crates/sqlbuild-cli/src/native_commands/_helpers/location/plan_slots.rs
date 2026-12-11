@@ -45,7 +45,7 @@ pub(crate) async fn run_plan_slot(
         };
         let request_id = claim.request.request_id;
         let turn = run_location_work(
-            (options, script, (&lent.runtimes[0], false)),
+            (options, script, (&lent.runtimes[0].requests, false)),
             (
                 client,
                 poll.session_id,

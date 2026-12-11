@@ -20,6 +20,7 @@ use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
 use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
 use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
+use crate::bindings::_helpers::location_command::command::planning_project;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
@@ -199,6 +200,11 @@ pub(super) fn runtime_group_plan<'py>(
         "stop_marker",
     ];
     let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
+    let compiled: Option<HeldProject<'py>> = match held {
+        Some(_) => None,
+        None => group_project(py, request)?,
+    };
+    let held: Option<&HeldProject<'py>> = held.or(compiled.as_ref());
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
@@ -225,6 +231,26 @@ pub(super) fn runtime_group_plan<'py>(
         }
         Ok(json!({"members": replies}))
     })
+}
+
+/// The project a runtime holding none plans a group's members from, compiled once for the whole group instead of once per member and dropped when the group plan returns; when it fails to compile, each member compiles on its own and reports why.
+fn group_project<'py>(py: Python<'py>, request: &Value) -> PyResult<Option<HeldProject<'py>>> {
+    let project_dir = py
+        .import("pathlib")?
+        .getattr("Path")?
+        .call1((request["project_dir"].as_str().unwrap_or_default(),))?;
+    let target = PyString::new(py, request["target"].as_str().unwrap_or_default()).into_any();
+    match planning_project((&project_dir, &target)) {
+        Ok(project) => Ok(Some(project)),
+        Err(error) if error.is_instance_of::<PyException>(py) => {
+            write_stderr(
+                py,
+                &format!("Compiling the project for the group plan failed: {error}\n"),
+            )?;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Tell the server which planning step has started. A server that stopped reading misses the step, and the plan's reply then fails to write and reports why; any other failure is reported as unraisable, since a step cannot fail the plan.

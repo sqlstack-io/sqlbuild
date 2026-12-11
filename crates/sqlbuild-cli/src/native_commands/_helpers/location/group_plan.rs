@@ -120,7 +120,7 @@ pub(crate) async fn plan_members(
 ) -> Result<Option<Vec<LocationPlan>>, ControlError> {
     let lent = borrow_idle(pool, members.len().saturating_sub(1));
     let mut runtimes: Vec<&mpsc::Sender<LocationRuntimeRequest>> = vec![runtime];
-    runtimes.extend(lent.runtimes.iter());
+    runtimes.extend(lent.runtimes.iter().map(|lent| &lent.requests));
     let shares: usize = runtimes.len();
     let started: Cell<usize> = Cell::new(0);
     let mut calls = Vec::with_capacity(shares);
