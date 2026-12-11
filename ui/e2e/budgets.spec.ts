@@ -677,8 +677,9 @@ const BUDGETS: Record<string, Budget> = {
 	// 10,000 nodes is 10,000 calls a function it calls.
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured restyles 530, relayouts 2,210,
-	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 575,934.
-	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7177, head: 135, drawn: 44, reads: 1, calls: 581_700 },
+	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 575,934. Restyles 536 and widest 1,063:
+	// the filter help icon, +6 and +5, 11 Dec.
+	'10K open the folder view': { restyles: 536, relayouts: 2212, forced: 7, widest: 1063, animations: 3, animated: 3, mutations: 276, nodes: 7177, head: 135, drawn: 44, reads: 1, calls: 581_700 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
 	// gives the new rows' cells their classes; each folder's nodes were sorted when the tree was built.
 	// Measured restyles 141, relayouts 1,542, forced 0, widest 362, animations 5, mutations 583, calls 52,379.
@@ -696,7 +697,8 @@ const BUDGETS: Record<string, Budget> = {
 	// listing, and the Overview's answer is kept as it came rather than made reactive node by node. The
 	// timeline's scale takes its width from one resize observer callback (about 320 calls, the same at any size).
 	// Measured restyles 88, relayouts 1,498, forced 1, widest 358, animations 5, mutations 103, calls 105,268.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 106_300 },
+	// Mutations 114: the filter help icon, +11, 11 Dec.
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 114, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 106_300 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
 	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.
