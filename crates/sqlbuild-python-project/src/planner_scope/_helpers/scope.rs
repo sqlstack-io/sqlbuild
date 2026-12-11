@@ -11,7 +11,7 @@ use crate::planner_identity::main::execution_origins_with::execution_origins_wit
 use crate::planner_scope::main::keys::keys;
 use crate::planner_scope::main::project_graph::project_graph;
 use crate::planner_scope::models::ScopeData;
-use crate::planner_selection::_helpers::past_runs::in_frozen_selection;
+use crate::planner_selection::main::in_frozen_selection::in_frozen_selection;
 use crate::planner_selection::main::py_strings::py_strings;
 use crate::planner_selection::main::resolve_planner_keys::resolve_planner_keys;
 use crate::planner_selection::models::Carrier;

@@ -329,7 +329,7 @@ pub(super) fn execute_worker<'py>(
             .map_err(|_| PyRuntimeError::new_err("worker completion lock is unavailable"))? =
             Some(Arc::clone(&worker));
     }
-    let result = (|| {
+    let result = with_frozen_selection(|| {
         if let Some(message) = environment_var_os(ENV_FILE_ERROR_VARIABLE) {
             let reason: String =
                 format!("Couldn't run: {}; nothing ran", message.to_string_lossy());
@@ -377,24 +377,22 @@ pub(super) fn execute_worker<'py>(
             ("untagged_listener", worker.untagged_listener(py)?),
         ];
         let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
-        with_frozen_selection(|| {
-            with_group_upstream(worker.seeded_keys(), || {
-                within(&command_tags, |_| {
-                    within(&scope, |_| match frozen_job {
-                        (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
-                            run_cancellable(py, &worker, (&request, &discovered))
-                        }),
-                        (None, Some(pinned), _) => within_pinned_build(&pinned, || {
-                            run_cancellable(py, &worker, (&request, &discovered))
-                        }),
-                        (None, None, given) => with_given_settings(given, || {
-                            run_cancellable(py, &worker, (&request, &discovered))
-                        }),
-                    })
+        with_group_upstream(worker.seeded_keys(), || {
+            within(&command_tags, |_| {
+                within(&scope, |_| match frozen_job {
+                    (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
+                    (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
+                    (None, None, given) => with_given_settings(given, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
                 })
             })
         })
-    })();
+    });
     let code = result.as_ref().copied().unwrap_or(1);
     let outcome = if recall.is_some() {
         worker.outcome(py, code)?
