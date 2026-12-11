@@ -344,11 +344,15 @@ fn clone_refusals(
             };
             let name: &str = &job.run.name.value;
             let mut flags: Vec<String> = vec![format!("--from {}", from.value)];
-            flags.extend(target.map(|target| format!("--to {target}")));
+            if let Some(target) = target {
+                flags.push(format!("--to {target}"));
+            }
             if *hard_copy {
                 flags.push("--hard-copy".to_owned());
             }
-            flags.extend(concurrency.map(|limit| format!("--concurrency {limit}")));
+            if let Some(limit) = concurrency {
+                flags.push(format!("--concurrency {limit}"));
+            }
             Some((
                 name.to_owned(),
                 format!(
