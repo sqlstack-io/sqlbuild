@@ -25,6 +25,7 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
     ConsumptionRead, NodeResultsRead, WarehouseHistoryPage, WarehouseHistoryRead,
     WarehouseHistoryRecord, WarehouseStateLocation,
 };
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use sqlbuild_state::consumption::constants::{CONSUMPTION_COLUMN_TYPES, RECORDED_AT_COLUMN};
 use sqlbuild_state::events::constants::{
     COLUMN_MIGRATION_COLUMNS, MIGRATION_COLUMNS, NODE_RESULT_COLUMNS, OLD_NAME_VIEW_COLUMNS,
@@ -121,7 +122,7 @@ pub(crate) fn open_history_session<'py>(
         &discovered,
         (&project_dir, &arguments.value("selected_target")?),
         (&py.None().into_bound(py), true),
-        true,
+        ConnectionRole::Catalog,
     )?;
     report_sync_warehouse(py, &connection_config)?;
     let local_path_key: Option<String> = local_database_path_key(&adapter)?;

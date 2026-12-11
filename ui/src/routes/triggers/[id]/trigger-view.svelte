@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { setInUiExplanation } from '../utils';
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
-	import { TriggerChanges, needsResumeChoice, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -20,7 +21,9 @@
 	let { id }: { id: string } = $props();
 
 	const res = createResource((client, scope) => client.getTrigger(scope, id), ['triggers', 'ticks', 'runs']);
-	const t = $derived(res.data ?? null);
+	// As chosen here, before the server's answer or a fresh read shows it.
+	const t = $derived(res.data ? { ...res.data, state: shownState(res.data) } : null);
+	readsReplaceChoices(res, () => (res.data ? [res.data] : []));
 	const isSchedule = $derived(t?.type === 'schedule');
 
 	let reason = $state('');
@@ -31,8 +34,9 @@
 	const asks = $derived(needsResumeChoice(paused));
 	const cleared = () => (reason = '');
 
-	function change(action: string, send: ChangeSender, turnsOn: boolean) {
-		const pending = { action, send, done: cleared };
+	function change(action: string, send: ChangeSender, state: TriggerState) {
+		const turnsOn = state === 'running';
+		const pending = { action, send, shows: { ids: [id], state }, done: cleared };
 		if (turnsOn && asks && t && paused) changes.ask(pending, [{ id, name: t.name, backlog: paused.backlog }]);
 		else void changes.make(pending);
 	}
@@ -40,12 +44,12 @@
 		const scope = app.scope;
 		if (!scope) return;
 		const why = reason.trim() || null;
-		change('Turn on', (resume) => app.client.setTriggerStates(scope, [id], state, why, resume), state === 'running');
+		change('Turn on', (resume) => app.client.setTriggerStates(scope, [id], state, why, resume), state);
 	}
 	function resetDefault() {
 		const scope = app.scope;
-		if (!scope) return;
-		change('Reset to code', (resume) => app.client.resetTriggerToDefault(scope, id, resume?.[id]), t?.defaultState === 'running');
+		if (!scope || !t) return;
+		change('Reset to code', (resume) => app.client.resetTriggerToDefault(scope, id, resume?.[id]), t.defaultState);
 	}
 </script>
 
@@ -74,7 +78,7 @@
 		{/if}
 	</div>
 	{#if res.error}<div class="msg err">Couldn't load this: {res.error}</div>{:else if res.data === null}<div class="msg">No schedule or sensor <code>{id}</code> in {app.location?.name}.</div>{/if}
-	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
+	<Toast message={changes.error && `Nothing changed: ${changes.error}`} onclose={() => (changes.error = null)} />
 	{#if changes.choosing}
 		<ResumeDialog
 			open
@@ -114,6 +118,7 @@
 
 			<aside class="rail sb-scroll">
 				<h3>Definition</h3>
+				{#if t.description}<p class="desc">{t.description}</p>{/if}
 				<dl>
 					<div><dt>Kind</dt><dd title={triggerKindHelp[t.kind]}>{triggerKindLabel[t.kind]}</dd></div>
 					<div><dt>Runs</dt><dd>{#if t.jobKey}<a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>{:else}<span title="Runs its own code; starts no job">Own code</span>{/if}</dd></div>
@@ -269,6 +274,9 @@
 	}
 	p {
 		padding: 2px 0;
+	}
+	.desc {
+		margin-bottom: 6px;
 	}
 	.dot {
 		display: inline-block;

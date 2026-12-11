@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use sqlbuild_orchestration::snapshots::constants::CONNECTION_DOCUMENT;
 use sqlbuild_orchestration::snapshots::main::reads::connection_details::connection_details;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::path::Path;
 
 use crate::bindings::_helpers::command_runtime::connection::{
@@ -37,7 +38,7 @@ fn resolved_connection<'py>(
             &project.discovered,
             (&project.project_dir, selected_target),
             (&none, false),
-            false,
+            ConnectionRole::Writer,
         )
     })?;
     Ok(config.cast_into::<PyDict>()?)

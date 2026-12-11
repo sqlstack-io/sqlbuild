@@ -61,7 +61,7 @@ class LoaderContext(Context):
         return self._sqlbuild.connection
 
     @property
-    def loader_connection(self) -> Connection:
+    def source_connection(self) -> Connection:
         """The source connection the loader names (empty without one); call it for another."""
 
         return self._connection

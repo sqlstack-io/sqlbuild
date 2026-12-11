@@ -20,6 +20,7 @@ def load_sessions(
     base_connection: Any,
     database: str | None,
     in_place: bool,
+    table: str | None = None,
 ) -> dict[str, dict[str, object]]:
     """`session` as `run_sqlload_project` takes it; files read in place only when `in_place`."""
 
@@ -33,6 +34,7 @@ def load_sessions(
             adapter=adapter,
             connection_config=connection_config,
             base_connection=base_connection,
+            table=table,
         )
 
     return {

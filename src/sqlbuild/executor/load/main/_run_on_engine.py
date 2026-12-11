@@ -53,6 +53,7 @@ def run_on_engine(
                         else runtime.default_database
                     ),
                     in_place=False,
+                    table=sqlbuild.destination,
                 ),
                 on_rows=rows_reporter(
                     on_rows_written=runtime.on_rows_written, label=f"source:{source_entry.name}"

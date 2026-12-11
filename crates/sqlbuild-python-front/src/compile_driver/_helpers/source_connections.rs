@@ -82,7 +82,7 @@ pub(crate) fn connection_roles(config: &ProjectConfiguration<'_, '_>) -> PyResul
     Ok(roles)
 }
 
-/// Every connection a target, its catalog or Recall names in either file: SQLBuild connections, whatever their `kind`.
+/// Every connection a target, its catalog, its loads or Recall names in either file: SQLBuild connections, whatever their `kind`.
 fn sqlbuild_connection_names(config: &ProjectConfiguration<'_, '_>) -> PyResult<Vec<String>> {
     let mut names: Vec<String> = Vec::new();
     for document in [config.project_config, config.local_config] {
@@ -91,7 +91,7 @@ fn sqlbuild_connection_names(config: &ProjectConfiguration<'_, '_>) -> PyResult<
             .cast::<PyDict>()?
             .values()
         {
-            for field in ["connection_name", "catalog_connection"] {
+            for field in ["connection_name", "catalog_connection", "loader_connection"] {
                 let name: Bound<'_, PyAny> = native_field(&target, field)?;
                 if !name.is_none() {
                     names.push(name.extract()?);

@@ -272,3 +272,5 @@ they write to (or, for a run that writes no relation, the schema of
 [SQLBuild's own tables](../concepts/project-configuration.md#sqlbuilds-own-tables-without-a-target-schema)), recording command, target,
 selection, user, SQLBuild version, Git commit, and `--vars` names (never values; disable hostname
 with `[settings] record_run_host = false`). Recording failures warn without failing the build.
+A target with a `loader_connection` records no runs in its sources' schemas, which the loader role
+owns.

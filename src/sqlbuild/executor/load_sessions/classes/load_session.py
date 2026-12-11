@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import Context, copy_context
 from pathlib import Path
 from typing import Any
@@ -13,27 +15,57 @@ from sqlbuild.executor.load_sessions.constants import (
     CLICKHOUSE_ADAPTER,
     POSTGRES_ADAPTER,
 )
-from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
+from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError, LoadSessionError
+from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class LoadSession:
     """Runs SQLLoad's statements on its own connection and answers its queries as text."""
 
-    def __init__(self, *, adapter: BaseAdapter, connection: Any) -> None:
+    def __init__(
+        self,
+        *,
+        adapter: BaseAdapter,
+        connection: Any,
+        connection_config: dict[str, object] | None = None,
+        table: str | None = None,
+    ) -> None:
         self._adapter: BaseAdapter = adapter
         self._connection: Any = connection
+        self._connection_config: dict[str, object] = connection_config or {}
+        self._table: str | None = table
         self._context: Context = copy_context()
+
+    @contextmanager
+    def _refusals(self, *, statement: str) -> Iterator[None]:
+        """Restate a privilege refusal of `statement` for the load that sent it."""
+        try:
+            yield
+        except Exception as error:
+            refused: LoadPrivilegeError | None = privilege_failure(
+                error=error,
+                connection_config=self._connection_config,
+                table=self._table,
+                sql=statement,
+            )
+            if refused is None:
+                raise
+            raise refused from error
 
     def execute(self, *, statement: str) -> None:
         """Run one statement as written; SQLLoad sends its own BEGIN, COMMIT and ROLLBACK."""
-        self._context.copy().run(self._adapter.execute, connection=self._connection, sql=statement)
+        with self._refusals(statement=statement):
+            self._context.copy().run(
+                self._adapter.execute, connection=self._connection, sql=statement
+            )
 
     def query_text(self, *, query: str) -> list[list[str | None]]:
         """Each row of `query`, every value as text and `None` for NULL."""
-        result: QueryResult = self._context.copy().run(
-            self._adapter.query, connection=self._connection, sql=query, limit=None
-        )
+        with self._refusals(statement=query):
+            result: QueryResult = self._context.copy().run(
+                self._adapter.query, connection=self._connection, sql=query, limit=None
+            )
         rows: list[list[str | None]] = []
         row: tuple[object, ...]
         for row in result.rows:
@@ -47,11 +79,16 @@ class LoadSession:
                 f"a {self._adapter.adapter_name} session cannot run COPY FROM STDIN"
             )
         raw: Any = _raw(connection=self._connection)
-        with raw.cursor() as cursor, cursor.copy(statement) as copy:
-            copy.write(data)
+        with self._refusals(statement=statement), raw.cursor() as cursor:
+            with cursor.copy(statement) as copy:
+                copy.write(data)
 
     def load_parquet(self, *, table: tuple[str | None, str, str], file: str) -> None:
         """Append the Parquet file at `file` to `table`, `(database, schema, name)`."""
+        with self._refusals(statement=f"load {file} into {'.'.join(filter(None, table))}"):
+            self._load_parquet(table=table, file=file)
+
+    def _load_parquet(self, *, table: tuple[str | None, str, str], file: str) -> None:
         if self._adapter.adapter_name == BIGQUERY_ADAPTER:
             self._context.copy().run(
                 _load_bigquery, connection=self._connection, table=table, file=Path(file)
