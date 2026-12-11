@@ -285,14 +285,16 @@ for (const width of WIDTHS) {
 			});
 		}
 
-		// The Triggers list fits each column to its values, so none is cut: "Calendar schedule", "Late: was due 12m ago",
-		// "Succeeded 15h ago" and the rest show whole.
-		test('/triggers shows every value in full', async ({ page }) => {
-			await page.goto('/triggers?mock');
-			await settle(page);
-			const cut = await page.locator('.sb-table tbody td').evaluateAll((cells) => cells.filter((td) => td.scrollWidth > td.clientWidth + 1).map((td) => td.textContent!.replace(/\s+/g, ' ').trim()));
-			expect(cut, 'cut cells').toEqual([]);
-		});
+		// These lists fit each column to its values, or wrap them, so no cell is cut: "Calendar schedule",
+		// "Skip if running · Retry 2 × 10 min", a node's three stale badges, "blocked: can’t connect" and the rest show whole.
+		for (const path of ['/triggers', '/catalog', '/jobs', '/status', '/connections']) {
+			test(`${path} shows every value in full`, async ({ page }) => {
+				await page.goto(`${path}?mock`);
+				await settle(page);
+				const cut = await page.locator('.sb-table tbody td').evaluateAll((cells) => cells.filter((td) => td.scrollWidth > td.clientWidth + 1).map((td) => td.textContent!.replace(/\s+/g, ' ').trim()));
+				expect(cut, 'cut cells').toEqual([]);
+			});
+		}
 
 		// Cards drawn in full, so their status lines show: a job's node cards, and a group's folder and
 		// job cards. Zoomed in until cards aren't compact, as a narrow window may open them compact.

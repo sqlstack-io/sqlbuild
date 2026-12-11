@@ -120,10 +120,10 @@
 	const ROW_H = 52;
 	const tableColumns = $derived<TableColumn[]>([
 		{ id: 'name', label: 'Name', minWidth: 240 },
-		{ id: 'kind', label: 'Kind', width: '170px' },
-		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }, { id: 'stale', label: 'Stale', width: '170px' }] : []),
+		{ id: 'kind', label: 'Kind', width: '190px' },
+		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }, { id: 'stale', label: 'Stale', width: '230px', truncate: false }] : []),
 		...(showChecks ? [{ id: 'checks', label: 'Checks', width: '90px', align: 'right' as const }] : []),
-		{ id: 'built', label: 'Last built', width: '130px' }
+		{ id: 'built', label: 'Last built', width: '140px' }
 	]);
 
 	const filteredRunnable = $derived(filtered.filter((n) => n.kind !== 'source').map((n) => n.key));
@@ -218,8 +218,5 @@
 		display: block;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	:global(.catalog .stale-badges) {
-		flex-wrap: nowrap;
 	}
 </style>

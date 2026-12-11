@@ -63,11 +63,12 @@
 	const showSelection = $derived(all.some((j) => j.select !== null || j.members !== null));
 	const jobColumns = $derived<TableColumn[]>([
 		{ id: 'job', label: 'Job', minWidth: 200, truncate: false },
-		...(showSelection ? [{ id: 'selection', label: 'Selection', width: '24%', truncate: false }] : []),
+		...(showSelection ? [{ id: 'selection', label: 'Selection', width: '22%', truncate: false }] : []),
 		{ id: 'nodes', label: 'Nodes', width: '80px', align: 'right' as const },
-		...(showPolicy ? [{ id: 'policy', label: 'Policy', width: '150px', title: 'Whether scheduled requests skip while a run is active, and whether failed runs retry' }] : []),
-		{ id: 'starts', label: 'Started by', width: '150px', truncate: false },
-		...(showOwner ? [{ id: 'owner', label: 'Owner', width: '150px' }] : []),
+		...(showPolicy ? [{ id: 'policy', label: 'Policy', width: '150px', truncate: false, title: 'Whether scheduled requests skip while a run is active, and whether failed runs retry' }] : []),
+		// Shares spare room with Job, so a schedule's name shows whole once the window has room for it.
+		{ id: 'starts', label: 'Started by', minWidth: 160, truncate: false },
+		...(showOwner ? [{ id: 'owner', label: 'Owner', width: '140px' }] : []),
 		{ id: 'last', label: 'Last run', width: '180px' }
 	]);
 	const failingCount = $derived(all.filter((j) => j.lastRun && isProblemRun(j.lastRun.status)).length);
@@ -156,7 +157,7 @@
 						</td>
 					{/if}
 					<td class="num muted nowrap">{j.nodeCount}</td>
-					{#if showPolicy}<td class="muted nowrap" title={[j.overlap ? `overlap = ${j.overlap}: ${overlapHelp[j.overlap]}` : '', j.onFailure ? `[retry] attempts = ${j.onFailure.retries + 1}, delay_seconds = ${j.onFailure.retryDelaySeconds}` : '', j.priority ? 'Higher priority runs go first when they wait for the same slot' : ''].filter(Boolean).join('\n') || undefined}>{jobPolicyText(j) || '—'}</td>{/if}
+					{#if showPolicy}<td class="muted" title={[j.overlap ? `overlap = ${j.overlap}: ${overlapHelp[j.overlap]}` : '', j.onFailure ? `[retry] attempts = ${j.onFailure.retries + 1}, delay_seconds = ${j.onFailure.retryDelaySeconds}` : '', j.priority ? 'Higher priority runs go first when they wait for the same slot' : ''].filter(Boolean).join('\n') || undefined}>{jobPolicyText(j) || '—'}</td>{/if}
 					<td>
 						{#if jobTriggers.length === 0}
 							<span class="muted nowrap" title="No schedule or sensor starts it; start it from its page">Manual</span>
