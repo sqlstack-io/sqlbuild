@@ -1280,8 +1280,7 @@ def rewind_orders_to_marker_release(*, config: dict[str, object], schema_name: s
     rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
         config=config,
         sql=(
-            "SELECT run_id, node_name, metadata_json_b64 "
-            f"FROM {schema_name}._sqlbuild_fingerprints"
+            f"SELECT run_id, node_name, metadata_json_b64 FROM {schema_name}._sqlbuild_fingerprints"
         ),
     )
     rewritten: list[str] = []
