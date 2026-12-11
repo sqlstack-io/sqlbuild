@@ -1041,3 +1041,11 @@ pub(crate) struct HeldPlanTestCase {
     /// Which queued plans, oldest first, each slot claims in turn while naming every plan claimed before it as held; `None` once none is left.
     pub(crate) expected_claims: &'static [Option<usize>],
 }
+
+/// A location's work loop and one of its plan slots poll in turn while a plan, then a connection check, wait on the target.
+pub(crate) struct ScopedPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What each poll claims, by kind, in the order the test polls: the loop with only the plan queued, the slot, the slot again holding its plan once the check is queued, then the loop.
+    pub(crate) expected_claims: &'static [Option<&'static str>],
+}

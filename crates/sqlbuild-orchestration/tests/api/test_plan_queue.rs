@@ -1,16 +1,23 @@
-//! People queue plans on one target and wait their turn, and one location's plan slots share the queue without taking a plan another holds.
+//! People queue plans on one target and wait their turn, one location's plan slots share the queue without taking a plan another holds, and its work loop leaves plans to them.
+
+use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{queue_plans, register_instance};
-use crate::api::tests::test_types::{HeldPlanTestCase, PlanQueuePositionTestCase};
+use crate::api::tests::test_types::{
+    HeldPlanTestCase, PlanQueuePositionTestCase, ScopedPollTestCase,
+};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::constants::HELD_PLAN_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
-use crate::platform::models::{LocationWorkPoll, LocationWorkScope};
+use crate::platform::main::work::request_location_work::request_location_work;
+use crate::platform::models::{
+    LocationWork, LocationWorkPoll, LocationWorkRequest, LocationWorkScope,
+};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
@@ -189,6 +196,90 @@ fn given_plans_one_location_holds_when_its_next_slot_polls_then_it_claims_the_ol
                 (claims, refused),
                 (test_case.expected_claims.to_vec(), true),
                 "{}: a slot never takes back a plan another slot of its session holds, and a poll naming more plans than a location runs is refused",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_plan_and_a_connection_check_waiting_when_the_work_loop_and_a_plan_slot_poll_then_each_takes_only_its_own_kind()
+ {
+    const LOOP_SLOT_SLOT_LOOP: &[Option<&str>] = &[None, Some("plan"), None, Some("check")];
+    let test_cases = [
+        ScopedPollTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_claims: LOOP_SLOT_SLOT_LOOP,
+        },
+        ScopedPollTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_claims: LOOP_SLOT_SLOT_LOOP,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let poll = register_instance(store, location).await;
+            let work_loop = LocationWorkPoll {
+                scope: LocationWorkScope::Work,
+                ..poll.clone()
+            };
+            let (_, plan) = queue_plans(store, (&context, admin), location, 1).await[0];
+            let check = LocationWorkRequest {
+                request_id: Uuid::now_v7(),
+                location_id: location,
+                target: poll.target.clone(),
+                reason: "Check orders connectivity".into(),
+                work: LocationWork::CheckConnection {},
+            };
+            let kinds = BTreeMap::from([(plan, "plan"), (check.request_id, "check")]);
+            let claim = async |slot: &LocationWorkPoll| {
+                claim_location_work(store, location, slot)
+                    .await
+                    .expect("claim")
+                    .map(|claim| kinds[&claim.request.request_id])
+            };
+            let mut claims: Vec<Option<&str>> = vec![claim(&work_loop).await];
+            let slot = LocationWorkPoll {
+                scope: LocationWorkScope::Plans,
+                ..poll.clone()
+            };
+            claims.push(claim(&slot).await);
+            request_location_work(store, (&context, None), &check)
+                .await
+                .expect("queue the check");
+            let holding = LocationWorkPoll {
+                held: vec![plan],
+                ..slot.clone()
+            };
+            claims.push(claim(&holding).await);
+            claims.push(claim(&work_loop).await);
+            assert_eq!(
+                claims,
+                test_case.expected_claims.to_vec(),
+                "{}: the work loop never takes a plan, a plan slot takes a plan though plans go last, and never other work",
                 test_case.description
             );
             close_test_store(fixture).await;
