@@ -272,6 +272,11 @@ def test_given_a_project_without_concurrency_when_building_then_four_run_at_once
             command=("--no-color", "build", "--concurrency", "3"),
             expected_header="(concurrency: 1)",
         ),
+        MemoryDatabaseConcurrencyE2ETestCase(
+            description="a named job with concurrency 3",
+            command=("--no-color", "build", "--select", "job:fan_job"),
+            expected_header="(concurrency: 1)",
+        ),
     ],
     ids=lambda case: case.description,
 )

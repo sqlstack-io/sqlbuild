@@ -203,7 +203,8 @@ pub(crate) fn write_run_context(
     context: &BuildContext<'_>,
     pipeline: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let concurrency: EffectiveConcurrency = build_concurrency(context.concurrency()?, pipeline)?;
+    let concurrency: EffectiveConcurrency =
+        build_concurrency(context.concurrency()?, pipeline, context.private_memory()?)?;
     let facts: RunContextFacts = run_context_facts(context, pipeline, &concurrency)?;
     emit(
         &context.stream,
@@ -268,7 +269,8 @@ pub(crate) fn prepare_build_execution<'py>(
     })
     .and_then(|value| pyo3::Bound::new(py, value))
     .map(pyo3::Bound::into_any)?;
-    let concurrency = connection_limit(context.concurrency()?, pipeline)?;
+    let concurrency =
+        connection_limit(context.concurrency()?, pipeline, context.private_memory()?)?;
     if context.verbose {
         write_run_context(context, pipeline)?;
     } else {

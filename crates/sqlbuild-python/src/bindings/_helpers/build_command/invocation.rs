@@ -68,9 +68,14 @@ impl<'py> BuildContext<'py> {
         native_field(&self.invocation, name)
     }
 
+    /// Whether each connection opens its own empty in-memory database, so no job raises the limit.
+    pub(crate) fn private_memory(&self) -> PyResult<bool> {
+        private_memory_database(&self.get("adapter")?, &self.get("connection_config")?)
+    }
+
     /// `--concurrency`, else the target's, else `[settings]`; one on a private in-memory database.
     pub(crate) fn concurrency(&self) -> PyResult<EffectiveConcurrency> {
-        if private_memory_database(&self.get("adapter")?, &self.get("connection_config")?)? {
+        if self.private_memory()? {
             return Ok(EffectiveConcurrency { limit: 1 });
         }
         resolve_concurrency(

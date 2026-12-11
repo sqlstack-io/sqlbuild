@@ -1446,7 +1446,8 @@ def target_concurrency_project_files(
 
 
 def sqlite_memory_fan_out_project_files() -> dict[str, str]:
-    """A SQLite `:memory:` project without concurrency whose four models all read `orders`."""
+    """A SQLite `:memory:` project without concurrency whose four models all read `orders`, and a
+    job over all five that sets `concurrency = 3`."""
 
     files: dict[str, str] = {
         "sqlbuild_project.toml": (
@@ -1460,6 +1461,10 @@ def sqlite_memory_fan_out_project_files() -> dict[str, str]:
         ),
         "sql/models/orders.sql": (
             "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS order_id\n"
+        ),
+        "orchestration/jobs/fan_job.toml": (
+            'name = "fan_job"\ndescription = "Every model."\nselect = "orders+"\n\n'
+            "[settings]\nconcurrency = 3\n"
         ),
     }
     name: str
