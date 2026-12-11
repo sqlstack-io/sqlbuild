@@ -26,15 +26,15 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--select-file` | Read selectors from a file |
 | `--exclude` | Exclude audits attached to specific models |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](/docs/concepts/selectors#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](/docs/cli/login) session, instead of the local Recall history |
-| `--concurrency` | Maximum number of audits to run concurrently (default: `1`) |
+| `--concurrency` | Maximum number of audits to run concurrently (default: `4`) |
 | `--json` | Print structured audit results |
 | `--json-output` | Write structured audit results to a file |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 ## Concurrency
 
-Standalone audits run serially by default. Use `--concurrency` to opt into parallel warehouse
-queries:
+Standalone audits run up to four at once by default. Use `--concurrency` to run more or fewer
+warehouse queries at once, or `1` to run them one at a time:
 
 ```bash
 sqb audit --concurrency 8
@@ -42,7 +42,7 @@ sqb audit --concurrency 8
 
 SQLBuild resolves the limit in this order: an explicit `--concurrency` value, the
 `SQLBUILD_CONCURRENCY` environment variable, the effective project `settings.concurrency`, then
-the product default of `1`. Values must be at least `1`.
+the product default of `4`. Values must be at least `1`.
 
 The physical worker count is bounded by the number of selected audits. Each active worker opens
 and exclusively uses one warehouse connection, so higher concurrency can increase warehouse load

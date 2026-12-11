@@ -1505,6 +1505,15 @@ class ViewToFullRefreshTestCase:
 
 
 @dataclass(frozen=True)
+class DefaultConcurrencyE2ETestCase:
+    description: str
+    adapter: str
+    prepare: Callable[[Path], Path]
+    # The execution header of a build at the default, then of one at `--concurrency 1`.
+    expected_headers: tuple[str, str]
+
+
+@dataclass(frozen=True)
 class TargetConcurrencyE2ETestCase:
     description: str
     target_concurrency: str

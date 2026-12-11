@@ -210,7 +210,7 @@ Worker limit precedence for `build`, `test`, `audit`, `seed`, `load`, and `scena
    ([Jobs](orchestration/jobs.md#settings-when-a-build-names-a-job))
 3. `[targets.<name>] concurrency`
 4. `[settings] concurrency` in `sqlbuild_local.toml`
-5. `[settings] concurrency` in `sqlbuild_project.toml` (default `1`)
+5. `[settings] concurrency` in `sqlbuild_project.toml` (default `4`)
 
 `sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named
 jobs, but defaults to `8` when no layer sets a value ([clone](../cli/clone.md)).
@@ -380,7 +380,7 @@ Global feature toggles under `[settings]`:
 | `require_sql_analysis` | `false` | Project file only; allows `sql_analysis false` only on unparseable SQL and forbids disabling in `sqlbuild_local.toml` ([SQL analysis](models/configuration.md#sql-analysis)) |
 | `query_change_tracking` | `true` | Rebuild models when compiled SQL changes (ignoring whitespace/comments/keyword case) |
 | `check_declared_columns` | `true` | Verify declared columns and `nullable false` even without `contract` ([Contracts](models/contracts.md)) |
-| `concurrency` | `1` | Default worker connections ([Target concurrency](#target-concurrency)) |
+| `concurrency` | `4` | Default worker connections ([Target concurrency](#target-concurrency)) |
 | `microbatch_concurrency` | `false` | Permit `batch_concurrency > 1` on microbatch models |
 | `auto_load_sources` | `true` | Automatically run managed loaders during `sqb build` |
 | `table_promotion_mode` | `"staged"` | `"staged"` (build staging, audit, then swap) or `"immediate"` |

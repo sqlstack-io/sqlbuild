@@ -529,7 +529,7 @@ SCENARIO_LOCAL_DUCKDB_CASE_FIXTURES: tuple[ScenarioLocalRetainE2ETestCase, ...] 
             ),
             expected_exit_code=0,
             expected_stdout_fragments=(
-                "Execution  sqb scenario test  (target: order_totals_pass, concurrency: 1)",
+                "Execution  sqb scenario test  (target: order_totals_pass, concurrency: 4)",
                 "Scenarios ready  1 selected",
                 "order_totals_pass",
                 "PASS     warehouse",
@@ -1439,7 +1439,7 @@ def test_given_local_scenario_command_when_sql_validation_disabled_then_fails_cl
             expected_exit_code=0,
             expected_stdout_fragments=(
                 "Scenarios ready  3 selected",
-                "Connecting to duckdb...",
+                "Connecting to duckdb (3 connections)...",
                 "daily_revenue_minimal",
                 "expected  daily_revenue",
                 "assertion no_negative_revenue",

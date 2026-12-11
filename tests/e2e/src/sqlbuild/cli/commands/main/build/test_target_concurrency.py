@@ -9,6 +9,7 @@ import duckdb
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DefaultConcurrencyE2ETestCase,
     TargetConcurrencyE2ETestCase,
     TargetMicrobatchWarningE2ETestCase,
 )
@@ -16,8 +17,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     target_concurrency_microbatch_files,
     target_concurrency_project_files,
 )
+from tests.e2e.src.sqlbuild.cli.commands.main.sqlite.helpers import (
+    prepare_sqlite_waffle_shop,
+    waffle_row_counts,
+)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
+    prepare_waffle_shop,
     run_sqb,
     table_exists,
 )
@@ -205,4 +211,47 @@ def test_given_target_concurrency_when_planning_microbatches_then_warning_uses_i
     assert (
         output.count("Concurrent microbatch execution is enabled")
         == test_case.expected_warning_count
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DefaultConcurrencyE2ETestCase(
+            description="DuckDB waffle shop",
+            adapter="duckdb",
+            prepare=prepare_waffle_shop,
+            expected_headers=("(concurrency: 4)", "(concurrency: 1)"),
+        ),
+        DefaultConcurrencyE2ETestCase(
+            description="SQLite waffle shop",
+            adapter="sqlite",
+            prepare=lambda directory: prepare_sqlite_waffle_shop(tmp_path=directory),
+            expected_headers=("(concurrency: 4)", "(concurrency: 1)"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_project_without_concurrency_when_building_then_four_run_at_once_with_the_rows_one_at_a_time_builds(
+    tmp_path: Path, test_case: DefaultConcurrencyE2ETestCase
+) -> None:
+    default_dir: Path = test_case.prepare(tmp_path / "default")
+    serial_dir: Path = test_case.prepare(tmp_path / "serial")
+
+    default: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=default_dir
+    )
+    serial: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", "1"), project_dir=serial_dir
+    )
+
+    default_header, serial_header = test_case.expected_headers
+    assert (default.returncode, default_header in default.stdout) == (0, True), (
+        default.stdout + default.stderr
+    )
+    assert (serial.returncode, serial_header in serial.stdout) == (0, True), (
+        serial.stdout + serial.stderr
+    )
+    assert waffle_row_counts(adapter=test_case.adapter, project_dir=default_dir) == (
+        waffle_row_counts(adapter=test_case.adapter, project_dir=serial_dir)
     )

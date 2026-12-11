@@ -1,5 +1,7 @@
 //! Layouts of the project configuration and contract value records hosted natively.
 
+use sqlbuild_config::project::constants::DEFAULT_CONCURRENCY;
+
 use crate::records::models::{FieldDefault, FieldSpec, RecordSpec};
 use crate::records::types::RecordId;
 
@@ -227,7 +229,7 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("require_sql_analysis", FieldDefault::False),
         FieldSpec::new("query_change_tracking", FieldDefault::True),
         FieldSpec::new("check_declared_columns", FieldDefault::True),
-        FieldSpec::new("concurrency", FieldDefault::Int(1)),
+        FieldSpec::new("concurrency", FieldDefault::Int(DEFAULT_CONCURRENCY)),
         FieldSpec::new("auto_load_sources", FieldDefault::True),
         FieldSpec::new("microbatch_concurrency", FieldDefault::False),
         FieldSpec::new(

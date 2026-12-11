@@ -23,7 +23,7 @@ sqb --project-dir <path> load [flags]
 | `--select`, `-s` | [Selectors](/docs/concepts/selectors), as for `sqb build`; only the loads, loaders and sources they select run |
 | `--exclude` | Selectors to leave out |
 | `--reload` | Reload managed sources from scratch: each table is rebuilt from what its loader returns, with `ctx.is_reload` `True` and `ctx.cursor_value` `None` |
-| `--concurrency` | Number of worker connections (default: from settings or 1) |
+| `--concurrency` | Number of worker connections (default: from settings or 4) |
 | `--start-cursor` | Where loaders' cursor windows start, included, as `ctx.cursor_value`: a date, an ISO timestamp or an integer, in the [cursor column's type](/docs/concepts/python-nodes/loaders#loading-a-chosen-window). Every selected loader needs a `cursor_column`; otherwise the run fails before loading, naming the loader |
 | `--end-cursor` | Where they end, not included, as `ctx.cursor_end`; given the same way as `--start-cursor` |
 | `--start-cursor-ts`, `--end-cursor-ts` | The window's bounds as ISO timestamps |
