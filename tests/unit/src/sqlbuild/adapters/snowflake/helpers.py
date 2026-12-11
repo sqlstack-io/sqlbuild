@@ -311,6 +311,127 @@ def install_fake_snowflake_connector(
     return captured_kwargs, raw_connection
 
 
+EXPIRES_BEFORE_REACHING: str = "before"
+EXPIRES_AFTER_REACHING: str = "after"
+_SESSION_EXPIRED_RESPONSE: dict[str, object] = {"success": False, "code": "390112"}
+
+
+class FakeSnowflakeRest:
+    """Connector REST double whose `fetch` returns the next scripted Snowflake response."""
+
+    def __init__(self) -> None:
+        self.responses: list[dict[str, object]] = []
+
+    def fetch(self, *args: object, **kwargs: object) -> dict[str, object]:
+        del args, kwargs
+        return self.responses.pop(0)
+
+
+class FakeSnowflakeLogin:
+    """Raw connection double that talks through `rest.fetch` and whose login can expire."""
+
+    def __init__(self, *, service: FakeSnowflakeLoginService, kwargs: dict[str, object]) -> None:
+        self.service: FakeSnowflakeLoginService = service
+        self.rest: FakeSnowflakeRest = FakeSnowflakeRest()
+        self.role: object | None = kwargs.get("role")
+        self.warehouse: object | None = kwargs.get("warehouse")
+        self.database: object | None = kwargs.get("database")
+        self.schema: object | None = kwargs.get("schema")
+        self.executed_sql: list[str] = []
+        self.closed: bool = False
+
+    def cursor(self) -> Any:
+        return self
+
+    def execute(self, sql: str, **kwargs: object) -> Any:
+        del kwargs
+        self.executed_sql.append(sql)
+        expiry: str | None = self.service.expiry_for(sql)
+        accepted: dict[str, object] = {"success": True, "data": {"queryId": "01-accepted"}}
+        responses: list[dict[str, object]] = {
+            None: [accepted],
+            EXPIRES_BEFORE_REACHING: [_SESSION_EXPIRED_RESPONSE],
+            EXPIRES_AFTER_REACHING: [accepted, _SESSION_EXPIRED_RESPONSE],
+        }[expiry]
+        response: dict[str, object]
+        for response in responses:
+            self.rest.responses.append(response)
+            _ = self.rest.fetch("post", "/queries/v1/query-request")
+        _REJECTION_OUTCOMES[expiry is not None](
+            ProgrammingError(msg="Authentication token has expired.", errno=390114)
+        )
+        return self
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeSnowflakeLoginService:
+    """Fake connector whose logins expire on scripted statements, recording each login."""
+
+    def __init__(self, *, expiring_statement: str, expiries: tuple[str, ...]) -> None:
+        self.expiries: dict[str, list[str]] = {expiring_statement: list(expiries)}
+        self.logins: list[FakeSnowflakeLogin] = []
+        self.connect_kwargs: list[dict[str, object]] = []
+
+    def connect(self, **kwargs: object) -> FakeSnowflakeLogin:
+        self.connect_kwargs.append(dict(kwargs))
+        login: FakeSnowflakeLogin = FakeSnowflakeLogin(service=self, kwargs=kwargs)
+        self.logins.append(login)
+        return login
+
+    def expiry_for(self, sql: str) -> str | None:
+        scheduled: list[str] = self.expiries.get(sql, [])
+        expiry: str | None = next(iter(scheduled), None)
+        del scheduled[:1]
+        return expiry
+
+
+def install_expiring_snowflake_connector(
+    monkeypatch: Any, *, expiring_statement: str, expiries: tuple[str, ...]
+) -> FakeSnowflakeLoginService:
+    """Install a fake snowflake.connector whose logins expire on `expiring_statement`."""
+
+    service: FakeSnowflakeLoginService = FakeSnowflakeLoginService(
+        expiring_statement=expiring_statement, expiries=expiries
+    )
+    snowflake_module: ModuleType = ModuleType("snowflake")
+    connector_module: ModuleType = ModuleType("snowflake.connector")
+    connector_module.__dict__["connect"] = service.connect
+    snowflake_module.__dict__["connector"] = connector_module
+    monkeypatch.setitem(sys.modules, "snowflake", snowflake_module)
+    monkeypatch.setitem(sys.modules, "snowflake.connector", connector_module)
+    return service
+
+
+def connect_expiring_login(
+    monkeypatch: Any,
+    *,
+    expiring_statement: str,
+    expiries: tuple[str, ...],
+    extra_config: dict[str, object],
+) -> tuple[FakeSnowflakeLoginService, SnowflakeAdapter, Any]:
+    """A connection whose session moved to another role and schema, its login set to expire."""
+
+    service: FakeSnowflakeLoginService = install_expiring_snowflake_connector(
+        monkeypatch, expiring_statement=expiring_statement, expiries=expiries
+    )
+    adapter: SnowflakeAdapter = SnowflakeAdapter()
+    connection: Any = adapter.connect(
+        {
+            "account": "acct",
+            "user": "builder",
+            "role": "TRANSFORMER",
+            "warehouse": "BUILD_WH",
+            "database": "ANALYTICS",
+            **extra_config,
+        }
+    )
+    service.logins[0].role = "REPORTER"
+    service.logins[0].schema = "STAGING"
+    return service, adapter, connection
+
+
 def _raise_rejection(error: Exception) -> None:
     raise error
 

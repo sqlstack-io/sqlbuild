@@ -583,3 +583,12 @@ class SnowflakeUntaggedStatementTestCase:
     rejections: int
     # How many statements a run reporting untagged statements hears of.
     expected_reports: int
+
+
+@dataclass(frozen=True)
+class SnowflakeExpiredLoginTestCase:
+    description: str
+    extra_config: dict[str, object]
+    expiries: tuple[str, ...]
+    expected_logins: int
+    expected_last_login_sql: tuple[str, ...]

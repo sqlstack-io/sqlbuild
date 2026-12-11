@@ -19,13 +19,13 @@ from sqlbuild.compiler.python_nodes.types import (
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.constants import (
+    BUILD_RESULT_UNRECORDED_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_UPSTREAM_NEVER_BUILT_CODE,
     BUILD_WORKER_FAILED_CODE,
 )
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.node_results.models import NodeResultRecord
-from sqlbuild.executor.node_results.types import NodeResultStatus
 from sqlbuild.executor.python_nodes._helpers.discovered_items import (
     discovered_context,
     item_args,
@@ -37,7 +37,7 @@ from sqlbuild.executor.python_nodes._helpers.results import (
     build_python_node_failure_result,
     normalize_python_node_return,
 )
-from sqlbuild.executor.python_nodes.constants import NODE_LOG_LINES_KEPT
+from sqlbuild.executor.python_nodes.constants import NODE_LOG_LINES_KEPT, RESULT_UNRECORDED_REASON
 from sqlbuild.executor.python_nodes.models import (
     AssetContext,
     PythonNodeExecutionResult,
@@ -46,7 +46,6 @@ from sqlbuild.executor.python_nodes.models import (
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, OwnedResultCallback
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
-from sqlbuild.executor.scheduling.main._failure_record import failure_record
 from sqlbuild.provider.main.runtime import (
     ProviderContainer,
     _empty_provider_container,
@@ -66,6 +65,8 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
+
+_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
 
 def execute_ready_python_node(
@@ -208,7 +209,9 @@ def _execute_ready_node_in_cost_scope(
             skip_mode=SkipMode.HARD,
             skip_reason=off_target,
         )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, None
     skip: tuple[str, str, str] | None = verdicts.skip_node(node.name)
     if skip is not None:
@@ -221,7 +224,9 @@ def _execute_ready_node_in_cost_scope(
             skip_reason=reason,
             skipped_because_of=root,
         )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, "dependency" if result.skip_mode == SkipMode.HARD else "fan_in"
     runtime, warehouse_failure = node_runtime(runtime=runtime, name=node.name)
     if warehouse_failure is not None:
@@ -232,7 +237,9 @@ def _execute_ready_node_in_cost_scope(
             node_name=node.name,
             kind=node_kind,
         )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, None
     never_discovered: str | None = placeholder_failure(node)
     if never_discovered is not None:
@@ -243,7 +250,9 @@ def _execute_ready_node_in_cost_scope(
             node_name=node.name,
             kind=node_kind,
         )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, None
     warnings: list[str] = []
     context: AssetContext = _build_context(
@@ -267,7 +276,9 @@ def _execute_ready_node_in_cost_scope(
             node_name=node.name,
             kind=node_kind,
         )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, None
     if runtime.on_start is not None:
         runtime.on_start(node.name)
@@ -287,57 +298,64 @@ def _execute_ready_node_in_cost_scope(
             error=error,
         )
         result = replace(result, warning_messages=tuple(warnings))
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        result = _persist_python_node_result(
+            result_store=result_store, result=result, run_id=run_id
+        )
         return result, None
     result = replace(result, warning_messages=tuple(warnings))
-    _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+    result = _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
     return result, "explicit" if result.status == PythonNodeStatus.SKIPPED else None
 
 
 def _persist_python_node_result(
     *, result_store: Any | None, result: PythonNodeExecutionResult, run_id: str
-) -> None:
+) -> PythonNodeExecutionResult:
+    """`result` once recorded; a node whose result can't be recorded fails, naming why."""
+
     if result_store is None:
-        return
+        return result
     with bookkeeping_statements():
-        record: NodeResultRecord = NodeResultRecord(
-            node_type=result.kind.value,
-            node_name=result.node_name,
-            target_database=result_store.database,
-            target_schema=result_store.schema,
-            target_name=None,
-            run_id=run_id,
-            status=result.status.value,
-            payload=result.payload,
-            metadata=result.metadata,
-            error_message=result.error_message or result.skip_reason,
-            materialized=result.materialized,
-        )
         try:
-            result_store.write(record)
-        except Exception as error:
-            if result.status != PythonNodeStatus.SUCCESS:
-                raise
             result_store.write(
-                NodeResultRecord(
-                    node_type=result.kind.value,
-                    node_name=result.node_name,
-                    target_database=result_store.database,
-                    target_schema=result_store.schema,
-                    target_name=None,
-                    run_id=run_id,
-                    status=NodeResultStatus.FAILED.value,
-                    payload=None,
-                    metadata={},
-                    error_message=failure_record(
-                        node=f"{result.kind.value}:{result.node_name}",
-                        reason="could not record the node's result",
-                        error=error,
-                    ).reason,
-                    materialized=result.materialized,
-                )
+                _result_record(result_store=result_store, result=result, run_id=run_id)
             )
-            raise
+        except Exception as error:
+            if result.status == PythonNodeStatus.FAILED:
+                _LOGGER.warning("could not record why %s failed: %s", result.node_name, error)
+                return result
+            unrecorded: PythonNodeExecutionResult = failed_result(
+                result,
+                reason=RESULT_UNRECORDED_REASON,
+                error=error,
+                code=BUILD_RESULT_UNRECORDED_CODE,
+                payload=None,
+            )
+            try:
+                result_store.write(
+                    _result_record(result_store=result_store, result=unrecorded, run_id=run_id)
+                )
+            except Exception as second:  # noqa: BLE001 - the node already fails for the first
+                _LOGGER.debug("recording why a node's result is missing also failed: %s", second)
+            return unrecorded
+    return result
+
+
+def _result_record(
+    *, result_store: Any, result: PythonNodeExecutionResult, run_id: str
+) -> NodeResultRecord:
+    return NodeResultRecord(
+        node_type=result.kind.value,
+        node_name=result.node_name,
+        target_database=result_store.database,
+        target_schema=result_store.schema,
+        target_name=None,
+        run_id=run_id,
+        status=result.status.value,
+        payload=result.payload,
+        metadata=result.metadata,
+        error_message=result.error_message or result.skip_reason,
+        materialized=result.materialized,
+    )
 
 
 def _call_node_with_retry(

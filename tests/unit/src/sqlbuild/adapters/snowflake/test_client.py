@@ -9,6 +9,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
+from snowflake.connector.errors import ProgrammingError
 
 from sqlbuild._native import FunctionArgument, FunctionReturnColumn, InferredNullability
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -33,6 +34,7 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_ta
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
+    SnowflakeExpiredLoginTestCase,
     SnowflakeExpressionInferenceProfileTestCase,
     SnowflakeInformationSchemaFilterTestCase,
     SnowflakeInvalidSecondaryRolesTestCase,
@@ -65,6 +67,8 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeUntaggedStatementTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.snowflake.helpers import (
+    EXPIRES_AFTER_REACHING,
+    EXPIRES_BEFORE_REACHING,
     FakeSnowflakeDescribeConnection,
     FakeSnowflakeDescribeCursor,
     FakeSnowflakeMetadataConnection,
@@ -77,11 +81,26 @@ from tests.unit.src.sqlbuild.adapters.snowflake.helpers import (
     build_bulk_sequence_connection,
     build_qualified_column_relations,
     build_show_columns_rows,
+    connect_expiring_login,
     describe_equivalent_numeric_relation,
     expected_qualified_columns,
     install_fake_snowflake_connector,
     pandas_order_totals_statement,
     run_python_table_function,
+)
+
+_RECORD_RESULT_SQL: str = "INSERT INTO _sqlbuild_node_results VALUES (1)"
+_REOPENED_LOGIN_SQL: tuple[str, ...] = (
+    "USE WAREHOUSE BUILD_WH",
+    "USE DATABASE ANALYTICS",
+    'USE ROLE "REPORTER"',
+    'USE SCHEMA "ANALYTICS"."STAGING"',
+    _RECORD_RESULT_SQL,
+)
+_FIRST_LOGIN_SQL: tuple[str, ...] = (
+    "USE WAREHOUSE BUILD_WH",
+    "USE DATABASE ANALYTICS",
+    _RECORD_RESULT_SQL,
 )
 
 
@@ -379,6 +398,84 @@ def test_given_platform_detection_setting_when_connecting_then_user_choice_wins(
     SnowflakeAdapter().connect({"account": "acct"})
 
     assert environment["SNOWFLAKE_DISABLE_PLATFORM_DETECTION"] == test_case.expected_value
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeExpiredLoginTestCase(
+            description="a key-pair login that expired before the statement reached Snowflake "
+            "logs in again, restores the session's place and runs the statement once more",
+            extra_config={},
+            expiries=(EXPIRES_BEFORE_REACHING,),
+            expected_logins=2,
+            expected_last_login_sql=_REOPENED_LOGIN_SQL,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unattended_login_expired_before_the_statement_when_executing_then_reopens_and_runs_it(
+    test_case: SnowflakeExpiredLoginTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, adapter, connection = connect_expiring_login(
+        monkeypatch,
+        expiring_statement=_RECORD_RESULT_SQL,
+        expiries=test_case.expiries,
+        extra_config=test_case.extra_config,
+    )
+
+    adapter.execute(connection=connection, sql=_RECORD_RESULT_SQL)
+
+    assert len(service.logins) == test_case.expected_logins
+    assert tuple(service.logins[-1].executed_sql) == test_case.expected_last_login_sql
+    assert service.logins[0].closed
+    assert service.connect_kwargs[-1] == service.connect_kwargs[0]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeExpiredLoginTestCase(
+            description="a login that expires again after logging in again fails the statement",
+            extra_config={},
+            expiries=(EXPIRES_BEFORE_REACHING, EXPIRES_BEFORE_REACHING),
+            expected_logins=2,
+            expected_last_login_sql=_REOPENED_LOGIN_SQL,
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a browser login needs a person to sign in again, so it is not reopened",
+            extra_config={"authenticator": "externalbrowser"},
+            expiries=(EXPIRES_BEFORE_REACHING,),
+            expected_logins=1,
+            expected_last_login_sql=_FIRST_LOGIN_SQL,
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a statement Snowflake already took may have run, so it is not run again",
+            extra_config={},
+            expiries=(EXPIRES_AFTER_REACHING,),
+            expected_logins=1,
+            expected_last_login_sql=_FIRST_LOGIN_SQL,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_expired_login_that_cannot_be_reopened_safely_when_executing_then_fails(
+    test_case: SnowflakeExpiredLoginTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, adapter, connection = connect_expiring_login(
+        monkeypatch,
+        expiring_statement=_RECORD_RESULT_SQL,
+        expiries=test_case.expiries,
+        extra_config=test_case.extra_config,
+    )
+
+    with pytest.raises(ProgrammingError, match="expired"):
+        adapter.execute(connection=connection, sql=_RECORD_RESULT_SQL)
+
+    assert len(service.logins) == test_case.expected_logins
+    assert tuple(service.logins[-1].executed_sql) == test_case.expected_last_login_sql
 
 
 @pytest.mark.parametrize(

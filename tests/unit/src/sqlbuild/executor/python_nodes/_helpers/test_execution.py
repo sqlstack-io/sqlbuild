@@ -10,6 +10,7 @@ from sqlbuild._native import CostContext, DiscoveredAssetFunction
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
 from sqlbuild.cost.models import CostResourceContext
+from sqlbuild.executor.build.constants import BUILD_RESULT_UNRECORDED_CODE
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.execution import (
@@ -149,12 +150,8 @@ def test_given_successful_callable_when_result_persistence_fails_then_resource_o
         function=lambda: "ok",
     )
 
-    with (
-        invocation_scope("inv-persist-failure"),
-        dispatcher_scope(dispatcher),
-        pytest.raises(RuntimeError, match="persistence failed"),
-    ):
-        _ = execute_ready_python_node(
+    with invocation_scope("inv-persist-failure"), dispatcher_scope(dispatcher):
+        result: PythonNodeExecutionResult = execute_ready_python_node(
             node=node,
             upstream_results=(),
             verdicts=no_verdicts(),
@@ -171,6 +168,11 @@ def test_given_successful_callable_when_result_persistence_fails_then_resource_o
             ),
         )
 
+    assert result.status == PythonNodeStatus.FAILED
+    assert result.failure is not None and result.failure.code == BUILD_RESULT_UNRECORDED_CODE
+    assert "result could not be recorded" in str(result.error_message)
+    assert "persistence failed" in str(result.error_message)
+    assert result.payload is None
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
     assert "resource_attempt_completed" not in tuple(event.event_type for event in events)
 
