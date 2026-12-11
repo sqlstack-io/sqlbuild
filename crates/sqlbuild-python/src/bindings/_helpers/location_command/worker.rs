@@ -60,6 +60,7 @@ use sqlbuild_python_project::job_settings::main::frozen_run_flags::frozen_run_fl
 use sqlbuild_python_project::job_settings::main::frozen_selectors::frozen_selectors;
 use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_job;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
+use sqlbuild_python_project::planner_selection::main::with_frozen_selection::with_frozen_selection;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
@@ -376,7 +377,7 @@ pub(super) fn execute_worker<'py>(
             ("untagged_listener", worker.untagged_listener(py)?),
         ];
         let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
-        with_group_upstream(worker.seeded_keys(), || {
+        with_frozen_selection(|| with_group_upstream(worker.seeded_keys(), || {
             within(&command_tags, |_| {
                 within(&scope, |_| match frozen_job {
                     (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
@@ -390,7 +391,7 @@ pub(super) fn execute_worker<'py>(
                     }),
                 })
             })
-        })
+        }))
     })();
     let code = result.as_ref().copied().unwrap_or(1);
     let outcome = if recall.is_some() {

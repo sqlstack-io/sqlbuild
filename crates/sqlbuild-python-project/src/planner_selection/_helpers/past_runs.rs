@@ -1,7 +1,7 @@
 //! The project's audits and the past runs a command's selectors name, attached to its graph for planning.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
@@ -24,6 +24,8 @@ thread_local! {
     static PAST_RUN_SOURCE: RefCell<Option<PastRunSource>> = const { RefCell::new(None) };
     /// The past runs the running command has read, so each is read once however many times its selectors resolve.
     static READ_RUNS: RefCell<PastRunKeysById> = const { RefCell::new(PastRunKeysById::new()) };
+    /// Whether the running command executes or plans a frozen selection, whose audits a pinned job's own selectors can name.
+    static FROZEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Run `run` with `source` as where its run selectors read past runs, restoring the enclosing one after.
@@ -33,6 +35,14 @@ pub(crate) fn with_past_run_source<T>(source: Option<PastRunSource>, run: impl F
     let result: T = run();
     PAST_RUN_SOURCE.with(|current| *current.borrow_mut() = previous);
     READ_RUNS.with(|current| *current.borrow_mut() = read);
+    result
+}
+
+/// Run `run` as a frozen selection: its audits are attached whatever its typed selectors name, since a pinned job's selectors can name them.
+pub(crate) fn with_frozen<T>(run: impl FnOnce() -> T) -> T {
+    let previous = FROZEN.with(|current| current.replace(true));
+    let result: T = run();
+    FROZEN.with(|current| current.set(previous));
     result
 }
 
@@ -65,7 +75,7 @@ pub(crate) fn with_audits_and_runs<'g>(
     let Some(source) = PAST_RUN_SOURCE.with(|source| source.borrow().clone()) else {
         return Ok(Ok(Cow::Borrowed(graph)));
     };
-    if !names_audits_or_runs(selectors) {
+    if !FROZEN.with(Cell::get) && !names_audits_or_runs(selectors) {
         return Ok(Ok(Cow::Borrowed(graph)));
     }
     let mut names: BTreeSet<String> = BTreeSet::new();

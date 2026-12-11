@@ -1,5 +1,6 @@
 //! Public records of project snapshot.
 
+use crate::compiled_project::constants::AUDIT_KEY_PREFIX;
 use crate::compiled_project::constants::FAILED_STATUS;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
@@ -905,14 +906,23 @@ impl WorkerBuild {
         })
     }
 
-    /// The run's nodes: its plan's once reported, else its frozen selection.
+    /// The run's nodes: its plan's once reported, else its frozen selection's but its audits, whose check facts record them.
     fn run_nodes(&self) -> PyResult<BTreeSet<String>> {
         Ok(self
             .planned
             .lock()
             .map_err(|_| poisoned())?
             .clone()
-            .unwrap_or_else(|| self.execution.claim.request.selection.clone()))
+            .unwrap_or_else(|| {
+                self.execution
+                    .claim
+                    .request
+                    .selection
+                    .iter()
+                    .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
+                    .cloned()
+                    .collect()
+            }))
     }
 
     /// A clone or janitor item started on one of the clone's or janitor's connections; a late cancel stops the command, not the report.

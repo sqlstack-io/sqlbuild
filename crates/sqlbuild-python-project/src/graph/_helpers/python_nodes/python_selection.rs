@@ -182,7 +182,7 @@ pub(crate) fn resolve_python_node_selection<'py>(
 }
 
 impl<'g> PythonAwareSelection<'g> {
-    /// The graph of `lineage` with the jobs `selectors` need attached over `python_graph`.
+    /// The graph of `lineage` with the audits and past runs `selectors` name, then the jobs they need over `python_graph`, attached.
     pub fn new(
         (project_graph, lineage): (&Bound<'_, CompiledProjectGraph>, &'g NativeProjectGraph),
         python_graph: &Bound<'_, PyAny>,
@@ -197,13 +197,18 @@ impl<'g> PythonAwareSelection<'g> {
         let loads: Vec<(String, Vec<String>)> = project_load_deps(project_graph.get().project(py))?;
         let nodes: PythonSelectionGraph = selection_graph(python_graph)?;
         let node_names: Vec<&str> = nodes.nodes.iter().map(|node| node.name.as_str()).collect();
-        let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, native, selectors, &node_names)? {
+        let audited: Cow<'g, ProjectGraph> =
+            match graph_with_audits_and_runs(project_graph.get().project(py), native, selectors)? {
+                Ok(audited) => audited,
+                Err(error) => return Err(planner_error(py, error)),
+            };
+        let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, &audited, selectors, &node_names)? {
             Some(catalog) => {
                 let resolved = group_job_resolutions(lineage, &nodes);
                 let before: usize = resolved.borrow().len();
                 let attached: ProjectGraph = attach_python_jobs_once(
                     SqlSelectionGraph {
-                        graph: native,
+                        graph: &audited,
                         sources: &sources,
                         loads: &loads,
                         allow_warehouse_round_trips,
@@ -216,14 +221,8 @@ impl<'g> PythonAwareSelection<'g> {
                 count_stage(py, JOB_SELECTION_RESOLUTIONS, resolutions as u64)?;
                 Cow::Owned(attached)
             }
-            None => Cow::Borrowed(native),
+            None => audited,
         };
-        let graph: Cow<'g, ProjectGraph> =
-            match graph_with_audits_and_runs(project_graph.get().project(py), &graph, selectors)? {
-                Ok(Cow::Owned(attached)) => Cow::Owned(attached),
-                Ok(Cow::Borrowed(_)) => graph,
-                Err(error) => return Err(planner_error(py, error)),
-            };
         Ok(Self {
             graph,
             sources,
