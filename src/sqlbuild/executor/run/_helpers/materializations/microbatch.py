@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import partial
 from typing import Any
@@ -3388,6 +3388,7 @@ def _publish_full_refresh_history(
     try:
         with context.adapter.transaction(context.connection):
             events: tuple[MicrobatchEvent, ...] = history.store.read_scope_history(history.scope)
+            published_at: datetime = datetime.now(tz=UTC)
             history.store.write_many(
                 tuple(
                     replace(
@@ -3400,8 +3401,9 @@ def _publish_full_refresh_history(
                             completion_reason=f"published:{event.event_id}",
                         ),
                         scope=live_scope,
+                        created_at=published_at + timedelta(microseconds=position),
                     )
-                    for event in events
+                    for position, event in enumerate(events)
                 )
             )
     except Exception as exc:

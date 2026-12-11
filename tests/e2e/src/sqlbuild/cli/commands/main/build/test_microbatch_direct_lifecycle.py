@@ -594,6 +594,18 @@ def test_given_a_history_gap_when_a_rebuild_fails_or_is_promoted_then_the_next_b
     hole_row: bool = query_duckdb(
         db_path=db_path, sql="SELECT COUNT(*) > 0 FROM main.orders WHERE id = 2"
     )[0][0]
+    published_when_promoted: bool = query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT COUNT(*) = 0 FROM main._sqlbuild_microbatches AS live "
+            "JOIN main._sqlbuild_microbatches AS pending "
+            "ON pending.execution_run_id = live.execution_run_id "
+            "WHERE pending.physical_generation_id LIKE 'rebuild:%' "
+            "AND live.physical_generation_id NOT LIKE 'rebuild:%' "
+            "AND live.created_at <= pending.created_at"
+        ),
+    )[0][0]
+    assert published_when_promoted, "a published row is dated before its run's pending history"
     assert (
         attempt.returncode == 0,
         written == previous,
