@@ -278,13 +278,14 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
         ),
         SnowflakeConnectConfigTestCase(
-            description="strips SQLBuild routing keys before connector call",
+            description="strips SQLBuild routing keys and SQLLoad's load_method before connector call",
             config={
                 "source": "explicit",
                 "profile": "analytics",
                 "target": "dev",
                 "project_dir": "dbt_project",
                 "profiles_dir": "profiles",
+                "load_method": {"type": "external_stage", "url": "s3://lake/", "name": "DB.RAW.S"},
                 "account": "acct",
                 "authenticator": "programmatic_access_token",
                 "token": "secret-token",

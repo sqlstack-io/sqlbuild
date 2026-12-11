@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::api::tests::warehouse_history_helpers::seed_target;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
@@ -12,8 +13,17 @@ use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
-use crate::warehouse_metadata::models::MetadataBatch;
+use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janitor_events;
+use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
+use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
+use crate::warehouse_metadata::models::{
+    MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseJanitorRecord,
+    WarehouseRecordHashRead, WarehouseRecordRemoval, WarehouseStateLocation,
+};
+use crate::warehouse_metadata::tests::test_types::{IngestPage, ReconcileOutcome};
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -161,4 +171,265 @@ async fn mirrored(store: &ControlStore, location: Uuid) -> Vec<(String, String)>
             )
         })
         .collect()
+}
+
+/// The hash a location gives `record` as its typed `T`, the struct it reads and sends.
+pub(crate) fn typed_hash<T: serde::de::DeserializeOwned + serde::Serialize>(
+    record: &Value,
+) -> String {
+    record_hash(&serde_json::from_value::<T>(record.clone()).expect("typed record")).expect("hash")
+}
+
+/// The fixture record of a history kind.
+pub(crate) fn history_record(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration")
+        .join(name);
+    serde_json::from_str::<Value>(&std::fs::read_to_string(path).expect("fixture"))
+        .expect("fixture JSON")["record"]
+        .clone()
+}
+
+/// The record hashes the server holds in `record`'s namespace after its location delivered it once as `kind`.
+pub(crate) async fn held_hashes(
+    backend: Backend,
+    (kind, record, ingest): (&str, Value, IngestPage),
+) -> Option<Vec<String>> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace: WarehouseStateLocation = serde_json::from_value(
+        json!({"database": record["state_database"], "schema": record["state_schema"]}),
+    )
+    .expect("namespace");
+    ingest(store, scope, &plain_batch(session_id, kind, vec![record]))
+        .await
+        .expect("ingest");
+    let held = hashes(store, scope, (session_id, kind, namespace), None).await;
+    close_test_store(fixture).await;
+    Some(held)
+}
+
+/// Four janitor events a to d delivered, b and d then stored as before record hashes; b sent again, a read after the first held hash, and c removed, which also removes d.
+pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<ReconcileOutcome> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace = WarehouseStateLocation {
+        database: None,
+        schema: "main".into(),
+    };
+    let reading = (session_id, "janitor_events", namespace.clone());
+    let [a, b, c, d] = ["a", "b", "c", "d"].map(janitor_event);
+    ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(
+            session_id,
+            "janitor_events",
+            vec![a, b.clone(), c.clone(), d],
+        ),
+    )
+    .await
+    .expect("deliver");
+    restamp_hashes(store, location, (&["event-b", "event-d"], None)).await;
+    let before = hashes(store, scope, reading.clone(), None).await;
+    let refilled = ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(session_id, "janitor_events", vec![b]),
+    )
+    .await
+    .expect("send again")
+    .applied;
+    let after_refill = hashes(store, scope, reading.clone(), None).await;
+    let after_first = hashes(store, scope, reading.clone(), after_refill.first().cloned()).await;
+    let removed = remove_records(
+        store,
+        scope,
+        &WarehouseRecordRemoval {
+            session_id,
+            generation: 1,
+            location: namespace,
+            kind: WarehouseHistoryKind::JanitorEvents,
+            hashes: vec![typed_hash::<WarehouseJanitorRecord>(&c)],
+            scan_id: Uuid::now_v7(),
+        },
+    )
+    .await
+    .expect("remove")
+    .applied;
+    let left = hashes(store, scope, reading, None).await;
+    let rows = mirrored_rows(store, "sqb_warehouse_janitor_events").await;
+    close_test_store(fixture).await;
+    Some((
+        before,
+        refilled,
+        after_refill,
+        after_first,
+        removed,
+        left,
+        rows,
+    ))
+}
+
+/// Janitor events a and b delivered, then b holding a hash another release computed; b sent again in a reconciling scan, and that stale hash named for removal by the same scan: the hashes held and the rows left.
+pub(crate) async fn skewed_janitor_events(backend: Backend) -> Option<(Vec<String>, u64)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace = WarehouseStateLocation {
+        database: None,
+        schema: "main".into(),
+    };
+    let [a, b] = ["a", "b"].map(janitor_event);
+    ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(session_id, "janitor_events", vec![a, b.clone()]),
+    )
+    .await
+    .expect("deliver");
+    let stale: String = "f".repeat(32);
+    restamp_hashes(store, location, (&["event-b"], Some(&stale))).await;
+    let scan_id = Uuid::now_v7();
+    let mut resent = plain_batch(session_id, "janitor_events", vec![b]);
+    resent.scan = Some(MetadataScan {
+        scan_id,
+        location: namespace.clone(),
+        complete: false,
+        skipped_relations: Vec::new(),
+    });
+    ingest_janitor_events(store, scope, &resent)
+        .await
+        .expect("send again");
+    remove_records(
+        store,
+        scope,
+        &WarehouseRecordRemoval {
+            session_id,
+            generation: 1,
+            location: namespace.clone(),
+            kind: WarehouseHistoryKind::JanitorEvents,
+            hashes: vec![stale],
+            scan_id,
+        },
+    )
+    .await
+    .expect("remove");
+    let held = hashes(
+        store,
+        scope,
+        (session_id, "janitor_events", namespace),
+        None,
+    )
+    .await;
+    let rows = mirrored_rows(store, "sqb_warehouse_janitor_events").await;
+    close_test_store(fixture).await;
+    Some((held, rows))
+}
+
+/// A source freshness observation as its location reads it.
+pub(crate) fn freshness_record() -> Value {
+    json!({
+        "event_id": "warehouse-observation-1",
+        "state_database": null, "state_schema": "main", "source_name": "raw_orders",
+        "target_database": null, "target_schema": "main", "target_name": "orders",
+        "run_id": "external-command-1", "strategy": "max_column", "value_kind": "integer",
+        "data_version": "18446744073709551617", "data_version_hash": "same-data-version",
+        "observed_at": "2026-01-01T10:00:00Z",
+    })
+}
+
+/// The janitor event fixture as event `name`.
+pub(crate) fn janitor_event(name: &str) -> Value {
+    let mut record = history_record("janitor_event_history.json");
+    record["event_id"] = json!(format!("event-{name}"));
+    record
+}
+
+/// A page of `records` of `kind` from the reader session, without a scan.
+fn plain_batch(session_id: Uuid, kind: &str, records: Vec<Value>) -> MetadataBatch {
+    serde_json::from_value(
+        json!({"kind": kind, "session_id": session_id, "generation": 1, "records": records}),
+    )
+    .expect("batch")
+}
+
+/// One page of the hashes `kind`'s mirror holds in `namespace`, after `after`.
+async fn hashes(
+    store: &ControlStore,
+    scope: (Uuid, &str),
+    (session_id, kind, namespace): (Uuid, &str, WarehouseStateLocation),
+    after: Option<String>,
+) -> Vec<String> {
+    read_record_hashes(
+        store,
+        scope,
+        &WarehouseRecordHashRead {
+            session_id,
+            generation: 1,
+            location: namespace,
+            kind: serde_json::from_value(json!(kind)).expect("kind"),
+            after,
+        },
+    )
+    .await
+    .expect("read hashes")
+    .hashes
+}
+
+/// Store the named janitor events of the `main` schema with `hash`: none, as rows from before record hashes, or one another release computed.
+async fn restamp_hashes(
+    store: &ControlStore,
+    location: Uuid,
+    (names, hash): (&[&str], Option<&str>),
+) {
+    let ids: Vec<Parameter> = names
+        .iter()
+        .map(|name| {
+            Parameter::Id(
+                scoped_event_id(
+                    (location, "development"),
+                    (
+                        None,
+                        "main",
+                        WarehouseHistoryKind::JanitorEvents
+                            .source_table()
+                            .expect("state table"),
+                    ),
+                    name,
+                )
+                .expect("event id"),
+            )
+        })
+        .collect();
+    let sql = format!(
+        "UPDATE sqb_warehouse_janitor_events SET record_hash=$1 WHERE event_id IN ({})",
+        Parameter::placeholders(2..=ids.len() + 1)
+    );
+    let parameters: Vec<Parameter> =
+        std::iter::once(Parameter::OptionalText(hash.map(str::to_owned)))
+            .chain(ids)
+            .collect();
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(transaction, &sql, parameters).await.expect("restamp");
+    commit(transaction).await.expect("commit");
+}
+
+/// The rows `table` holds.
+async fn mirrored_rows(store: &ControlStore, table: &str) -> u64 {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        &format!("SELECT COUNT(*) AS records FROM {table}"),
+        Vec::new(),
+    )
+    .await
+    .expect("count");
+    commit(transaction).await.expect("commit");
+    rows[0]["records"].as_u64().expect("count")
 }

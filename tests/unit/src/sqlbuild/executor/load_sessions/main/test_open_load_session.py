@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from sqlbuild._native import resolve_adapter, run_sqlload_project
+from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
@@ -18,13 +19,16 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
+    InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
     UnsupportedAdapterTestCase,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    RecordingSnowflake,
     committed_totals,
     load_errors,
+    stub_bucket,
 )
 
 _PROJECT_HEAD: str = """
@@ -46,6 +50,35 @@ path = "{name}/"
 format = "csv"
 write_strategy = "append"
 """
+_LAKE_PROJECT: str = """
+default_target = "dev"
+
+[connections.lake]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "{endpoint}"
+
+[targets.dev]
+connection = "warehouse"
+loader_schema = "RAW"
+
+[sources.orders]
+kind = "files"
+connection = "lake"
+path = "src/"
+format = "csv"
+write_strategy = "append"
+"""
+_EXISTING_STAGE: dict[str, str] = {
+    "type": "external_stage",
+    "url": "s3://lake-bucket/",
+    "name": "DB.RAW.LAKE_STAGE",
+    "region": "us-east-1",
+    "endpoint": "ENDPOINT",
+}
+_PUT: str = "PUT 'file://"
+_FROM_STAGE: str = "FROM @DB.RAW.LAKE_STAGE/src/"
 _PROJECT: str = """
 default_target = "dev"
 
@@ -211,6 +244,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                 connection_config={},
                 base_connection=connection,
                 database=None,
+                in_place=True,
             ),
             plan=([], [], False),
         )
@@ -218,3 +252,102 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
     assert '"error":null' in report.replace(" ", ""), report
     assert {thread for thread, _ in seen} - {threading.get_ident()}
     assert all(tags == test_case.expected_tags for _, tags in seen)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InPlaceLoadTestCase(
+            description="an existing stage over the files: the plan shows the in-place route and "
+            "Snowflake COPYs them from the stage, with nothing put",
+            connection_config={"load_method": _EXISTING_STAGE},
+            in_place=True,
+            expected_plan=(
+                "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
+                "(nothing through the loader)",
+            ),
+            expected_sent=(_FROM_STAGE,),
+            expected_unsent=(_PUT,),
+            expected_error="",
+        ),
+        InPlaceLoadTestCase(
+            description="no load_method: SQLLoad reads the files and puts them on the user stage",
+            connection_config={},
+            in_place=True,
+            expected_plan=("2 new of 2 files",),
+            expected_sent=(_PUT,),
+            expected_unsent=(_FROM_STAGE,),
+            expected_error="",
+        ),
+        InPlaceLoadTestCase(
+            description="a stage SQLLoad would create: refused, as a build's session only uses "
+            "an existing one",
+            connection_config={
+                "load_method": {
+                    "type": "external_stage",
+                    "url": "s3://lake-bucket/",
+                    "storage_integration": "LAKE_INT",
+                }
+            },
+            in_place=True,
+            expected_plan=(),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT),
+            expected_error="only external_stage with the name of an existing stage",
+        ),
+        InPlaceLoadTestCase(
+            description="a loader's session leaves the load_method out: no stage is checked, and "
+            "SQLLoad puts the rows on the user stage",
+            connection_config={"load_method": _EXISTING_STAGE},
+            in_place=False,
+            expected_plan=("2 new of 2 files",),
+            expected_sent=(_PUT,),
+            expected_unsent=(_FROM_STAGE, "SHOW STAGES"),
+            expected_error="",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then_they_take_its_route(
+    test_case: InPlaceLoadTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    adapter: RecordingSnowflake = RecordingSnowflake()
+    with stub_bucket(
+        "lake-bucket", {"src/1.csv": "id,amount\n1,10\n2,20\n", "src/2.csv": "id,amount\n3,30\n"}
+    ) as endpoint:
+        sessions: dict[str, dict[str, object]] = load_sessions(
+            session="warehouse",
+            adapter=cast(BaseAdapter, adapter),
+            connection_config=json.loads(
+                json.dumps(test_case.connection_config).replace("ENDPOINT", endpoint)
+            ),
+            base_connection=None,
+            database="DB",
+            in_place=test_case.in_place,
+        )
+        project: str = _LAKE_PROJECT.format(endpoint=endpoint)
+        lines: list[str] = []
+        report: dict[str, Any] = {"tables": []}
+        error: str = ""
+        try:
+            lines = json.loads(
+                plan_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+            )["lines"]
+            report = json.loads(
+                run_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+            )
+        except RuntimeError as failure:
+            error = str(failure)
+
+    plan: str = "\n".join(lines)
+    sent: str = "\n".join(adapter.sent)
+    assert all(text in plan for text in test_case.expected_plan), plan
+    assert all(text in sent for text in test_case.expected_sent), sent
+    assert not any(text in sent for text in test_case.expected_unsent), sent
+    assert [table["error"] for table in report["tables"]] == [None] * len(report["tables"]), report
+    assert (test_case.expected_error in error, bool(error)) == (
+        True,
+        bool(test_case.expected_error),
+    ), error

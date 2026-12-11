@@ -1411,6 +1411,10 @@ paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_po
 reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/events/sources.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/ingestion.rs"]
+reason = "was_delivered reads whether a sensor already handled a source event and fill_record_hash updates a mirrored row's record hash; only the one-statement query call is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 

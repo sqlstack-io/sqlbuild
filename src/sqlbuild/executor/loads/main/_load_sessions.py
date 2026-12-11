@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from contextvars import Context, copy_context
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
+from sqlbuild.executor.loads.constants import LOAD_METHOD_KEY
 
 
 def load_sessions(
@@ -17,9 +19,10 @@ def load_sessions(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
+    in_place: bool,
     table: str | None = None,
 ) -> dict[str, dict[str, object]]:
-    """`session` as `run_sqlload_project` takes it: each table SQLLoad loads opens its own."""
+    """`session` as `run_sqlload_project` takes it; files read in place only when `in_place`."""
 
     context: Context = copy_context()
 
@@ -40,5 +43,13 @@ def load_sessions(
             "database": database,
             "opener": opener,
             "description": f"the project's {adapter.adapter_name} warehouse",
+            "load_method": _load_method(connection_config) if in_place else None,
         }
     }
+
+
+def _load_method(connection_config: dict[str, object]) -> str | None:
+    """The connection's SQLLoad `load_method` as JSON, or `None` when it has none."""
+
+    load_method: object = connection_config.get(LOAD_METHOD_KEY)
+    return None if load_method is None else json.dumps(load_method)

@@ -1849,6 +1849,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/targets/{target}/metadata/record-hashes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record_hashes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations/{location_id}/targets/{target}/metadata/record-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record_removal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations/{location_id}/targets/{target}/metadata/scan-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scan_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/locations/{location_id}/targets/{target}/metadata/scan-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["scan_tokens"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{location_id}/targets/{target}/metadata/statistics-due": {
         parameters: {
             query?: never;
@@ -7069,6 +7133,36 @@ export interface components {
             /** Format: int64 */
             seconds: number;
         };
+        /** @description A registered reader asks which record hashes the mirror of one state table holds, in hash order after `after`, so a reconcile uploads only records the server lacks. */
+        WarehouseRecordHashRead: {
+            after?: string | null;
+            /** Format: int64 */
+            generation: number;
+            kind: components["schemas"]["WarehouseHistoryKind"];
+            location: components["schemas"]["WarehouseStateLocation"];
+            /** Format: uuid */
+            session_id: string;
+        };
+        /** @description One page of the record hashes a state table's mirror holds; `next` continues the read while more remain. */
+        WarehouseRecordHashes: {
+            hashes: string[];
+            next?: string | null;
+        };
+        /** @description After a complete read of one state table, the hashes it no longer holds: the server removes those rows and any row of the table that still has no hash, which the read would have uploaded had it still been there. */
+        WarehouseRecordRemoval: {
+            /** Format: int64 */
+            generation: number;
+            hashes: string[];
+            kind: components["schemas"]["WarehouseHistoryKind"];
+            location: components["schemas"]["WarehouseStateLocation"];
+            /**
+             * Format: uuid
+             * @description The reconciling read's scan: a row its pages delivered stays, whatever hash it holds.
+             */
+            scan_id: string;
+            /** Format: uuid */
+            session_id: string;
+        };
         /** @description One estimated query cost observation of a run, resource and warehouse; refreshes append. */
         WarehouseResourceCostRecord: {
             /** Format: int64 */
@@ -7109,6 +7203,46 @@ export interface components {
             warehouse_name: string;
             warehouse_size: string;
             warehouse_type?: string | null;
+        };
+        /** @description One state table's change token after its last complete read, and what that read left in the mirror. */
+        WarehouseScanToken: {
+            kind: components["schemas"]["WarehouseHistoryKind"];
+            location: components["schemas"]["WarehouseStateLocation"];
+            recorded: components["schemas"]["WarehouseScanTokenState"];
+        };
+        /** @description A registered reader asks for the change tokens its target's state tables had after their last complete reads, so a restarted location still skips tables that haven't changed. */
+        WarehouseScanTokenRead: {
+            /** Format: int64 */
+            generation: number;
+            /** Format: uuid */
+            session_id: string;
+        };
+        /** @description After a complete read of one state table, its change token; `None` when the read gave none, which forgets the table's token. */
+        WarehouseScanTokenSave: {
+            /** Format: int64 */
+            generation: number;
+            kind: components["schemas"]["WarehouseHistoryKind"];
+            location: components["schemas"]["WarehouseStateLocation"];
+            recorded?: null | components["schemas"]["WarehouseScanTokenState"];
+            /** Format: uuid */
+            session_id: string;
+        };
+        /** @description What a location records of a state table after a complete read. */
+        WarehouseScanTokenState: {
+            /** @description The read delivered rows or read on top of mirrored rows, so an empty mirror lost rows. */
+            delivered: boolean;
+            /**
+             * Format: int64
+             * @description The kind's mirrored row count the server reported after the read.
+             */
+            mirrored?: number | null;
+            /** @description The read reconciled, so the mirror then held exactly the table's rows. */
+            reconciled: boolean;
+            token: string;
+        };
+        /** @description The change tokens of a target's state tables. */
+        WarehouseScanTokens: {
+            tokens: components["schemas"]["WarehouseScanToken"][];
         };
         /** @description Physical namespace of SQLBuild's source-freshness state table, never a source query. */
         WarehouseStateLocation: {
@@ -12537,6 +12671,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewCopy"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reader generation fenced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    record_hashes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseRecordHashRead"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseRecordHashes"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reader generation fenced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    record_removal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseRecordRemoval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseSyncResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reader generation fenced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scan_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseScanTokenSave"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseSyncResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Location not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Reader generation fenced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    scan_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseScanTokenRead"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseScanTokens"];
                 };
             };
             400: {

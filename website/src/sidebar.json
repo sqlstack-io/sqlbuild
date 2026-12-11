@@ -31,6 +31,7 @@
 			},
 			"docs/concepts/models/materializations",
 			"docs/concepts/sources",
+			"docs/concepts/loading-data",
 			"docs/concepts/seeds",
 			"docs/concepts/incremental",
 			"docs/concepts/snapshots",
