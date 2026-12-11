@@ -35,7 +35,7 @@
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import { groupTiming, timingLines } from './utils/run-timing';
+	import { clock, groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount } from '$lib/format/plural';
 	import { splitMiddle } from '$lib/list/choice';
 	import { browser } from '$app/environment';
@@ -300,8 +300,11 @@
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-			const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
-			words = { label, title: timing ? [label, ...timingLines(timing, origin, r.end === null)].join('\n') : label };
+			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts)]).filter(Boolean).join(' · ');
+			const label = [lead, time].filter(Boolean).join(' · ');
+			// A tooltip whose text changes while it shows flashes, so an unfinished row's leaves out the ticking time its words show.
+			const title = r.end === null ? [lead, `started ${clock((timing?.start ?? r.start!) - origin)}`].filter(Boolean).join('\n') : timing ? [label, ...timingLines(timing, origin)].join('\n') : label;
+			words = { label, title };
 			if (r.end !== null) finishedWords.set(r, words);
 		}
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.

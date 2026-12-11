@@ -109,7 +109,7 @@ def test_given_an_unwritable_target_store_when_a_server_run_finishes_then_its_ba
         assert run["status"] == test_case.expected_status, worker.log.read_text()
         listed: set[str] = recall_delivery_invocations(worker)
         blocked: list[dict[str, Any]] = wait_for_recall_delivery(
-            worker, 0, lambda report: report["missing"] == len(listed) and bool(report["error"])
+            worker, 0, lambda report: report["missing"] == len(listed) and bool(report.get("error"))
         )
         assert blocked[-1]["delivered"] == 0, blocked
         # Every failing pass still says which runs wait, so the server knows what pruning would lose.
@@ -235,7 +235,7 @@ def test_given_a_copy_stopped_before_its_invocations_row_when_a_later_pass_compl
         listed: set[str] = recall_delivery_invocations(worker)
         store: Path = worker.project.parent / "recall.sqlite3"
         stopped: list[dict[str, Any]] = wait_for_recall_delivery(
-            worker, 0, lambda report: "stopped before" in str(report["error"])
+            worker, 0, lambda report: "stopped before" in str(report.get("error"))
         )
         partial: dict[str, int] = recall_table_rows(store, listed)
         assert partial["recall_invocations"] == 0, partial

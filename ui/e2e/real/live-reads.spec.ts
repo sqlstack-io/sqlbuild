@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { RealServer } from './server';
 
 // What an open page reads while a real group run is under way, counted per endpoint and never timed. The run is held
@@ -55,6 +55,25 @@ const runReads = (reads: Record<string, number>) => Object.keys(reads).filter((k
 /** Holds the change feed shut for the rest of the test, so a first load counts only the page's own reads. */
 async function holdFeed(page: Page): Promise<void> {
 	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
+}
+
+/**
+ * Holds the checks answer until the node listing has answered. Answered first, the checks read is over when the nav
+ * counts read the checks after the listing, so they are read again, and the node detail starts before the listing is
+ * held and reads the node states itself: two first loads could differ by that order alone.
+ */
+async function listingAnswersFirst(page: Page): Promise<void> {
+	let answered = () => {};
+	const listing = new Promise<void>((resolve) => (answered = resolve));
+	const listingDone = (request: Request) => {
+		if (/\/targets\/[^/]+\/nodes$/.test(new URL(request.url()).pathname)) answered();
+	};
+	page.on('requestfinished', listingDone);
+	page.on('requestfailed', listingDone);
+	await page.route(/\/targets\/[^/]+\/checks$/, async (route) => {
+		await listing;
+		await route.continue();
+	});
 }
 
 /** Waits until the page has made no read for 1.5 s, so a first load is over before a stretch is measured. */
@@ -177,6 +196,7 @@ test('a model opened by its bare name reads what a visit by its key reads', asyn
 	const visit = async (path: string) => {
 		const page = await context.newPage();
 		await holdFeed(page);
+		await listingAnswersFirst(page);
 		const reads = apiReads(page);
 		await page.goto(`${server.uiUrl}${path}`);
 		await expect(page).toHaveURL(/\/catalog\/model:stg_orders/, { timeout: 60_000 });

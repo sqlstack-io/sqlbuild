@@ -1523,3 +1523,62 @@ pub(crate) struct CostBudgetTestCase {
     pub(crate) expected_steps: &'static [&'static str],
     pub(crate) expected_hold_within: std::time::Duration,
 }
+
+/// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
+pub(crate) struct GroupFinishCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The seed member's node outcome and run outcome.
+    pub(crate) seed: (NodeOutcome, RunOutcome),
+    pub(crate) wide_runs: usize,
+    pub(crate) expected_group: RunStatus,
+    /// The status every node of the wide member ends with.
+    pub(crate) expected_wide_status: &'static str,
+    /// The longest the scheduler may take to end the widest group.
+    pub(crate) expected_within: std::time::Duration,
+}
+
+/// What an ended group run stores of its nodes.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupFinishSummary {
+    pub(crate) status: RunStatus,
+    /// Each group node's status, by node.
+    pub(crate) statuses: Vec<(String, String)>,
+    pub(crate) counts: BTreeMap<String, i64>,
+    /// Whether each group node holds its member node's outcome, rows, error code and skip cause.
+    pub(crate) copies_members: bool,
+    /// The group nodes without a stored finish or an end time.
+    pub(crate) unfinished: usize,
+    /// The error text and phase the group's `wide_0001` node reads from its stored finish.
+    pub(crate) failure: (Option<String>, Option<String>),
+    /// Whether each group node's stored finish is the event of its own node, and its last change that event.
+    pub(crate) own_events: bool,
+    /// Whether the group run's events are numbered 0, 1, 2 and on in the order they were stored.
+    pub(crate) sequences_in_order: bool,
+}
+
+/// How a wide group ended: its status, the statements and time the scheduler took to end it, and its wide member's counts and how many of its nodes were skipped with their cause, end time and stored finish.
+pub(crate) struct WideGroupEnd {
+    pub(crate) status: RunStatus,
+    pub(crate) statements: usize,
+    pub(crate) elapsed: std::time::Duration,
+    pub(crate) wide_counts: BTreeMap<String, i64>,
+    pub(crate) recorded_skips: usize,
+}
+
+/// A group whose node the scheduler is asked to finish after it already ended, and the refusal that leaves the group as it was.
+pub(crate) struct FinishedGroupNodeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_refusal: &'static str,
+    pub(crate) expected_group: RunStatus,
+    pub(crate) expected_statuses: Vec<(String, String)>,
+}
+
+/// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+pub(crate) struct GroupFinishRowsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+}

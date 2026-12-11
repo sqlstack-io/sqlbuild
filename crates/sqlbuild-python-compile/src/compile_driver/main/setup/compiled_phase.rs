@@ -17,6 +17,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 /// `compile_project_phase` with resolved arguments.
 pub fn compiled_phase<'py>(
@@ -37,7 +38,7 @@ pub fn compiled_phase<'py>(
             discovered,
             Some(native_field(&options, "selected_target")?),
             Some(native_field(&options, "cli_vars")?),
-            false,
+            ConnectionRole::Writer,
         )?
     } else {
         configured

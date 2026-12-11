@@ -2514,7 +2514,7 @@ def build_effective_connection_config(
     discovered_inputs: DiscoveredProjectInputs,
     selected_target: str | None = None,
     cli_vars: dict[str, object] | None = None,
-    catalog: bool = False,
+    role: Literal["writer", "catalog", "loader"] = "writer",
 ) -> dict[str, object]: ...
 def normalize_dbt_profile_connection(
     *, resolved: ResolvedDbtProfileOutput
@@ -12183,6 +12183,7 @@ class TargetConfig(NativeRecord):
     test_run_on: str | None
     scenario_run_on: str | None
     catalog_connection: str | None
+    loader_connection: str | None
     ignore_audit_failures: bool | None
     run_tests: bool | None
     build_functions: bool | None
@@ -12219,6 +12220,7 @@ class TargetConfig(NativeRecord):
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,
         catalog_connection: str | None = ...,
+        loader_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
         run_tests: bool | None = ...,
         build_functions: bool | None = ...,
@@ -12258,6 +12260,7 @@ class LocalTargetConfig(NativeRecord):
     test_run_on: str | None
     scenario_run_on: str | None
     catalog_connection: str | None
+    loader_connection: str | None
     ignore_audit_failures: bool | None
     run_tests: bool | None
     build_functions: bool | None
@@ -12295,6 +12298,7 @@ class LocalTargetConfig(NativeRecord):
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,
         catalog_connection: str | None = ...,
+        loader_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
         run_tests: bool | None = ...,
         build_functions: bool | None = ...,
