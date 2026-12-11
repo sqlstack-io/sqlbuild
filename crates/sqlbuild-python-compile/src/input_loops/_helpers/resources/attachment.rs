@@ -587,6 +587,13 @@ pub(crate) fn diagnostic_settings<'py>(
     settings.set_item("description_limit", description_limit(discovered)?)?;
     settings.set_item("comment_adapter", comment_adapter(discovered)?)?;
     settings.set_item(
+        "require_descriptions",
+        native_field(
+            &native_field(&native_field(discovered, "project_config")?, "settings")?,
+            "require_descriptions",
+        )?,
+    )?;
+    settings.set_item(
         "python_resources",
         call_with(
             &host_entry(py, UserCodeHost::PythonResourceRows)?,

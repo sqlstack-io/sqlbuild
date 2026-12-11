@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     KeptCommentsE2ETestCase,
+    UndescribedModelE2ETestCase,
     WarehouseCommentsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -16,7 +17,44 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     commented_incremental_sql,
     comments_project,
     duckdb_relation_comments,
+    undescribed_model_project,
 )
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UndescribedModelE2ETestCase(
+            description="descriptions required by default fail the undescribed model with P010",
+            settings="",
+            expected_returncode=1,
+            expected_output="model 'bare' has no description",
+            expected_comments={},
+        ),
+        UndescribedModelE2ETestCase(
+            description="descriptions not required build it with no comment",
+            settings="\n[settings]\nrequire_descriptions = false\n",
+            expected_returncode=0,
+            expected_output="",
+            expected_comments={"named": "Named."},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_undescribed_model_when_building_then_the_setting_decides(
+    test_case: UndescribedModelE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = undescribed_model_project(tmp_path, test_case.settings)
+
+    result = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_returncode, output
+    assert test_case.expected_output in output
+    if test_case.expected_returncode == 0:
+        assert duckdb_relation_comments(project_dir) == test_case.expected_comments
 
 
 @pytest.mark.parametrize(

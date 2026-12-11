@@ -2433,6 +2433,18 @@ class ModelKeyAuditNamesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UndescribedModelE2ETestCase:
+    """A project's settings, the build's expected exit code, a text in its output and the comments
+    its relations carry."""
+
+    description: str
+    settings: str
+    expected_returncode: int
+    expected_output: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
 class WarehouseCommentsE2ETestCase:
     """A project's settings and the comments its relations carry after one build."""
 

@@ -69,6 +69,7 @@ fn given_model_header_when_formatting_then_matches_python_rewrite() {
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let Ok((formatted, _faults)) =
             format_headers(&chars(test_case.text), config, &CompactParser);
@@ -109,6 +110,7 @@ fn given_sql_macro_headers_when_formatting_then_each_is_laid_out_canonically_and
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let Ok((formatted, _)) = format_headers(&chars(test_case.text), config, &CompactParser);
         let Ok((again, _)) = format_headers(&formatted, config, &CompactParser);
@@ -255,6 +257,7 @@ fn given_descriptions_when_formatting_then_layout_is_canonical_idempotent_and_te
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let text: Vec<char> = chars(test_case.text);
         let Ok((formatted, _)) = format_headers(&text, config, &NativeParser);
@@ -375,10 +378,22 @@ fn given_description_near_the_line_limit_when_linting_then_block_layout_counts_a
 
     for test_case in test_cases {
         assert_eq!(
-            lint_codes(&test_case.text, (40, 3)).contains(&"description-length"),
+            lint_codes(&test_case.text, (40, 3, true)).contains(&"description-length"),
             test_case.expected_too_long,
             "{}",
             test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_undescribed_model_header_when_linting_then_only_required_descriptions_fault() {
+    let text: &str = "MODEL (materialized table);\n\nSELECT 1 AS id\n";
+    for (require_descriptions, expected) in [(true, true), (false, false)] {
+        assert_eq!(
+            lint_codes(text, (100, 10, require_descriptions)).contains(&"description-present"),
+            expected,
+            "require_descriptions = {require_descriptions}"
         );
     }
 }

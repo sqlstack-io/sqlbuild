@@ -50,6 +50,12 @@ pub fn resolve_format_settings(project_dir: &Path) -> Result<FormatSettings, Str
             "max_ranking_order_by",
             DEFAULT_MAX_RANKING_ORDER_BY,
         ),
+        require_descriptions: project
+            .as_ref()
+            .and_then(|table| table.get("settings"))
+            .and_then(|settings| settings.get("require_descriptions"))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(true),
         has_project_config: project.is_some(),
     })
 }

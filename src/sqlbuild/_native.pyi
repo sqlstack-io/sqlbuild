@@ -12338,6 +12338,7 @@ class SettingsConfig(NativeRecord):
     test_run_on: str
     scenario_run_on: str
     warehouse_comments: bool
+    require_descriptions: bool
     def __init__(
         self,
         sql_analysis: bool = ...,
@@ -12366,6 +12367,7 @@ class SettingsConfig(NativeRecord):
         test_run_on: str = ...,
         scenario_run_on: str = ...,
         warehouse_comments: bool = ...,
+        require_descriptions: bool = ...,
     ) -> None: ...
     @property
     def sql_validation(self) -> bool: ...

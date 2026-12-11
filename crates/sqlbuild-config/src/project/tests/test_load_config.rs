@@ -244,6 +244,29 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             ),
         },
         ProjectFailureTestCase {
+            description: "a local file cannot stop requiring descriptions",
+            project: PROJECT,
+            local: "[settings]\nrequire_descriptions = false\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "cannot set [settings] require_descriptions; it is a shared project policy that \
+                 only sqlbuild_project.toml can set",
+                Some(
+                    "remove require_descriptions from sqlbuild_local.toml\n  = help: to change the \
+                     policy for everyone, set this in sqlbuild_project.toml:\n            [settings]\n\
+                     \x20           require_descriptions = false",
+                ),
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a non-boolean require_descriptions is rejected",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nrequire_descriptions = 'no'\n",
+            local: "",
+            expected_failure: Some(ConfigFailure::plain(
+                "Expected 'require_descriptions' to be a boolean when provided",
+            )),
+        },
+        ProjectFailureTestCase {
             description: "a non-boolean warehouse_comments is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nwarehouse_comments = 'no'\n",
             local: "",
