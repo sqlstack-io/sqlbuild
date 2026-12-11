@@ -162,7 +162,7 @@ async fn recorded(
         .collect()
 }
 
-/// Queue `queued` requests for a server's Recall writer on a migrated SQLite store, then either let the writer store them until the queue is closed (`drained`) or drop it before it runs, as stopping the server does. Returns the requests the server counted as dropped and the `server_requests` rows stored.
+/// Queue `queued` requests for a server's Recall writer on a migrated SQLite store, then either close the queue and let the writer store them (`drained`) or abort the writer while it waits for them with its senders still open, as stopping the server does. Returns the requests the server counted as dropped and the `server_requests` rows stored.
 pub(crate) async fn requests_at_writer_stop((queued, drained): (usize, bool)) -> (u64, i64) {
     let fixture = open_test_store(Backend::Sqlite)
         .await
@@ -171,6 +171,8 @@ pub(crate) async fn requests_at_writer_stop((queued, drained): (usize, bool)) ->
     migrate_store(store).await.expect("migrate");
     let health = ServerHealth::new(crate::releases::constants::TEST_RELEASE, false);
     let (queue, writer) = record_server_requests(store.clone(), health.clone());
+    let writer = tokio::spawn(writer);
+    tokio::task::yield_now().await;
     for _ in 0..queued {
         queue
             .try_send(ServerRequestFacts {
@@ -194,8 +196,11 @@ pub(crate) async fn requests_at_writer_stop((queued, drained): (usize, bool)) ->
             })
             .expect("queue has room");
     }
-    drop(queue);
-    futures_util::future::OptionFuture::from(drained.then_some(writer)).await;
+    let stopped = (!drained).then(|| writer.abort_handle());
+    stopped.iter().for_each(tokio::task::AbortHandle::abort);
+    let open = (!drained).then_some(queue);
+    drop(writer.await);
+    drop(open);
     let transaction = begin(store, TransactionMode::Read).await.expect("read");
     let (transaction, rows) = query(
         transaction,

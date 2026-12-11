@@ -644,6 +644,7 @@ pub(crate) struct RecordedRequests {
 
 impl Drop for RecordedRequests {
     fn drop(&mut self) {
+        self.queue.close();
         let queued = self.queue.len() as u64;
         if queued == 0 {
             return;
