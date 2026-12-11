@@ -203,7 +203,7 @@
 		];
 	});
 	/** A bare word's suggestions from the run, written in the filter's words: a state is the `outcome:` it ends in. */
-	const OUTCOME_OF: Record<string, string> = { failed: 'failed', built: 'built', skipped: 'skipped', 'not run': 'not-run', running: 'building', waiting: 'waiting' };
+	const OUTCOME_OF: Record<string, string> = { failed: 'failed', built: 'built', skipped: 'skipped', 'not run': 'not-run,cancelled', running: 'building', waiting: 'waiting' };
 	const KEY_OF: Partial<Record<TermKind, string>> = { job: 'job', node: 'node', tag: 'tag', state: 'outcome' };
 	function bare(word: string): MenuGroup[] {
 		const outcomes = new Set(valuesOf((f) => f.outcomes));
@@ -212,7 +212,7 @@
 			name: g.name,
 			items: g.items.flatMap((t) => {
 				const value = t.kind === 'state' ? OUTCOME_OF[t.value] : t.value;
-				return t.kind === 'state' && !outcomes.has(value) ? [] : [{ text: `${KEY_OF[t.kind]}:${value}`, count: t.count }];
+				return t.kind === 'state' && !value.split(',').some((o) => outcomes.has(o)) ? [] : [{ text: `${KEY_OF[t.kind]}:${value}`, count: t.count }];
 			})
 		})).filter((g) => g.items.length);
 	}

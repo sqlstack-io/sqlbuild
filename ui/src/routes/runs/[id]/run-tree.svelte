@@ -31,8 +31,8 @@
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
-	import { stateNamed, suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
-	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
+	import { stateNamed, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
@@ -251,7 +251,9 @@
 	}
 	const pickFindItem = (item: MenuItem) => pickFind(findTerms[menuItems(findMenu).indexOf(item)]);
 	function onfindkey(e: KeyboardEvent) {
+		// Esc closes the suggestions only, not a drawer open beside the tree.
 		if (e.key === 'Escape') {
+			if (finding && findTerms.length) e.preventDefault();
 			finding = false;
 			return;
 		}

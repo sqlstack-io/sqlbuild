@@ -17,7 +17,8 @@
 	const starts = $derived(groups.reduce<number[]>((at, g, i) => [...at, i ? at[i - 1] + groups[i - 1].items.length : 0], []));
 </script>
 
-<ul class="menu" role="listbox" aria-label={label} {style} data-testid={testid}>
+<!-- Pressing in the menu, its scrollbar too, keeps the caret in the box. -->
+<ul class="menu" role="listbox" aria-label={label} {style} data-testid={testid} onmousedown={(e) => e.preventDefault()}>
 	{#each groups as g, gi (gi)}
 		{#if g.name}<li class="group" role="presentation">{g.name}</li>{/if}
 		{#each g.items as item, i (item.text)}

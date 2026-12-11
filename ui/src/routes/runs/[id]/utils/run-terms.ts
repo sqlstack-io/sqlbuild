@@ -2,7 +2,10 @@
 // suggest from: its jobs, folders, nodes, tags and states, and its own `failed:`, `skipped:` and `run:`
 // selectors, each counted over the run's nodes. Each box writes a pick in its own syntax. Pure.
 
-import type { RowState, TreeRow } from './run-tree';
+import type { CatalogNode, RunNode } from '$lib/api';
+import { folderOf } from '$lib/lineage/catalog-graph';
+import { nodeLabel } from '$lib/operate/labels';
+import { FOLDERLESS_BELOW, STATE_WORD, stateOfNode, type RowState, type TreeRow } from './run-tree';
 
 export type TermKind = 'job' | 'folder' | 'node' | 'tag' | 'state' | 'run';
 
@@ -21,44 +24,43 @@ export const TERM_GROUPS: { kind: TermKind; name: string }[] = [
 	{ kind: 'run', name: 'This run' }
 ];
 
-/** What each state is called where a person types it. */
-export const STATE_WORD: Record<RowState, string> = { running: 'running', failed: 'failed', not_run: 'not run', skipped: 'skipped', waiting: 'waiting', built: 'built' };
-
-/** The state a typed word names, such as `built` or `not run`; null for any other text. */
-export function stateNamed(text: string): RowState | null {
-	const word = text.trim().toLowerCase().replace(/[-_]/g, ' ');
-	return (Object.keys(STATE_WORD) as RowState[]).find((s) => STATE_WORD[s] === word) ?? null;
-}
-
 const STATE_ORDER: RowState[] = ['failed', 'running', 'not_run', 'skipped', 'waiting', 'built'];
 
 /**
- * The run's terms, each counted over its nodes: jobs and folders by the nodes under them (a folder's name in
- * several jobs once), nodes, tags from `tagsOf`, the states its nodes are in (waiting only while it is live),
- * and `failed:`, `skipped:` and `run:` of `runId` while they select anything, as the server reads them: failed
- * takes what failed, was cancelled or was never reached.
+ * The run's terms, each counted over its nodes, read from the nodes and the catalog so no job's rows are built
+ * for them: its jobs (`jobs`, a group run's top rows), the folders the tree shows (only a job of at least
+ * `FOLDERLESS_BELOW` nodes has them, a folder's name in several jobs once), its nodes, their tags, the states
+ * they are in (waiting only while it is live), and `failed:`, `skipped:` and `run:` of `runId` while they select
+ * anything, as the server reads them: failed takes what failed, was cancelled or was never reached.
  */
-export function runTerms(tree: readonly TreeRow[], tagsOf: (nodeKey: string) => readonly string[], runId: string, live: boolean): RunTerm[] {
-	const jobs = new Map<string, number>();
+export function runTerms(nodes: readonly RunNode[], jobs: readonly TreeRow[], catalogOf: (nodeKey: string) => CatalogNode | undefined, runId: string, live: boolean): RunTerm[] {
 	const folders = new Map<string, number>();
-	const nodes = new Map<string, number>();
+	const names = new Map<string, number>();
 	const tags = new Map<string, number>();
 	const states = new Map<RowState, number>();
+	const add = <K>(counts: Map<K, number>, key: K) => counts.set(key, (counts.get(key) ?? 0) + 1);
+	const byJob = new Map<string, RunNode[]>();
 	const seen = new Set<string>();
-	const add = <K>(counts: Map<K, number>, key: K, n = 1) => counts.set(key, (counts.get(key) ?? 0) + n);
-	const walk = (r: TreeRow) => {
-		if (r.kind === 'job') add(jobs, r.label, r.counts.total);
-		else if (r.kind === 'folder') add(folders, r.label, r.counts.total);
-		else if (r.node && !seen.has(r.node.nodeKey)) {
-			seen.add(r.node.nodeKey);
-			add(nodes, r.label);
-			add(states, r.worst);
-			for (const tag of new Set(tagsOf(r.node.nodeKey))) add(tags, tag);
+	for (const n of nodes) {
+		const job = n.jobKey ?? n.runId;
+		const own = byJob.get(job);
+		if (own) own.push(n);
+		else byJob.set(job, [n]);
+		if (seen.has(n.nodeKey)) continue;
+		seen.add(n.nodeKey);
+		add(names, nodeLabel(n.nodeKey));
+		add(states, stateOfNode(n));
+		for (const tag of new Set(catalogOf(n.nodeKey)?.tags ?? [])) add(tags, tag);
+	}
+	for (const own of byJob.values()) {
+		if (own.length < FOLDERLESS_BELOW) continue;
+		for (const n of own) {
+			const c = catalogOf(n.nodeKey);
+			for (const name of new Set(c ? folderOf(c).split('/').filter(Boolean) : [])) add(folders, name);
 		}
-		r.children.forEach(walk);
-	};
-	tree.forEach(walk);
+	}
 	const listed = (kind: TermKind, counts: Map<string, number>) => [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([value, count]): RunTerm => (kind === 'node' ? { kind, value } : { kind, value, count }));
+	const jobTerms = jobs.filter((r) => r.kind === 'job').map((r): RunTerm => ({ kind: 'job', value: r.label, count: r.counts.total }));
 	const stateTerms = STATE_ORDER.filter((s) => states.get(s) && (live || s !== 'waiting')).map((s): RunTerm => ({ kind: 'state', value: STATE_WORD[s], count: states.get(s)! }));
 	const failed = (states.get('failed') ?? 0) + (states.get('not_run') ?? 0);
 	const skipped = states.get('skipped') ?? 0;
@@ -67,7 +69,7 @@ export function runTerms(tree: readonly TreeRow[], tagsOf: (nodeKey: string) => 
 		...(skipped ? [{ kind: 'run' as const, value: `skipped:${runId}`, count: skipped, hint: 'what it skipped' }] : []),
 		...(seen.size ? [{ kind: 'run' as const, value: `run:${runId}`, count: seen.size, hint: 'every node it selected' }] : [])
 	];
-	return [...listed('job', jobs), ...listed('folder', folders), ...listed('node', nodes), ...listed('tag', tags), ...stateTerms, ...selectors];
+	return [...jobTerms.sort((a, b) => a.value.localeCompare(b.value)), ...listed('folder', folders), ...listed('node', names), ...listed('tag', tags), ...stateTerms, ...selectors];
 }
 
 /**
