@@ -282,6 +282,7 @@
 	}
 	.last-run {
 		display: block;
+		width: fit-content;
 	}
 	.warn-icon {
 		color: var(--sb-warning);

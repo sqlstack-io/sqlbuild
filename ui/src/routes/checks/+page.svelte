@@ -87,14 +87,14 @@
 		// Attached to takes a share and the check's name the rest; the short columns wrap to a second line rather
 		// than cutting, so together the columns fit a 1,440 px window without scrolling sideways.
 		{ id: 'check', label: 'Check', minWidth: 260 },
-		{ id: 'outcome', label: 'Outcome', width: '110px', truncate: false },
+		{ id: 'outcome', label: 'Outcome', width: '145px', truncate: false },
 		{ id: 'node', label: 'Attached to', width: '17%' },
-		{ id: 'severity', label: 'Severity', width: '90px' },
+		{ id: 'severity', label: 'Severity', width: '80px' },
 		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
 		{ id: 'mode', label: 'Result type', width: '110px', truncate: false },
 		{ id: 'result', label: 'Result', width: '80px', align: 'right' },
 		...(hasRecent ? [{ id: 'recent', label: 'Recent', width: '100px' }] : []),
-		{ id: 'checked', label: 'Last checked', width: '120px' }
+		{ id: 'checked', label: 'Last checked', width: '110px' }
 	]);
 </script>
 

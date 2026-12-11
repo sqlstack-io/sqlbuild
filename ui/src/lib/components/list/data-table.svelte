@@ -245,13 +245,15 @@
 		el.addEventListener('mouseover', fullText);
 		return () => el.removeEventListener('mouseover', fullText);
 	}
-	// A list wider than its panel fades at the edge it hides columns past, as a scrollbar may not show until scrolled.
+	// A list wider than its panel fades at the edge it hides columns past, as an overlay scrollbar may not show until
+	// scrolled. A scrollbar that takes room shows the hidden columns itself, and a fade would dim it, so it has none.
 	function edges(el: HTMLElement) {
 		let frame = 0;
 		const mark = () => {
 			frame = 0;
-			el.classList.toggle('more-left', el.scrollLeft > 1);
-			el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+			const overlay = el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight;
+			el.classList.toggle('more-left', overlay && el.scrollLeft > 1);
+			el.classList.toggle('more-right', overlay && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
 		};
 		const soon = () => (frame ||= requestAnimationFrame(mark));
 		const ro = new ResizeObserver(soon);

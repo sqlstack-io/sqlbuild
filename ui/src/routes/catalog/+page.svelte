@@ -219,4 +219,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* Two lines of stale badges stay inside the list's fixed row height. */
+	:global(.catalog .stale-badges) {
+		row-gap: 2px;
+	}
 </style>
