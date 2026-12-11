@@ -315,3 +315,31 @@ pub(crate) fn quarantine_after(race: QuarantineRace) -> (bool, usize, bool) {
         live_store,
     )
 }
+
+/// Open each of `rounds` new store files for writing from `openers` threads at once, as two processes that record into one project do when neither has created its store yet; the errors of the opens that failed.
+pub(crate) fn concurrent_first_opens((openers, rounds): (usize, usize)) -> Vec<String> {
+    let mut failed = Vec::new();
+    for _ in 0..rounds {
+        let directory = TempDir::new().expect("store directory");
+        let path = directory.path().join("logs").join("recall.sqlite3");
+        let start = std::sync::Barrier::new(openers);
+        std::thread::scope(|scope| {
+            let opens: Vec<_> = (0..openers)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        open_sqlite_store(&path, OpenMode::ReadWrite).map(drop)
+                    })
+                })
+                .collect();
+            failed.extend(
+                opens
+                    .into_iter()
+                    .map(|open| open.join().expect("opener thread"))
+                    .filter_map(Result::err)
+                    .map(|error| error.to_string()),
+            );
+        });
+    }
+    failed
+}

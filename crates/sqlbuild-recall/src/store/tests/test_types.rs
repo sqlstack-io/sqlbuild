@@ -2,6 +2,15 @@ use crate::records::models::{RecallRow, RecallValue};
 use crate::store::errors::StoreErrorKind;
 use crate::store::models::{MaintenanceOutcome, StoreObservation};
 
+pub(crate) struct FirstOpenTestCase {
+    pub(crate) description: &'static str,
+    /// Writers opening the same new store file at once.
+    pub(crate) openers: usize,
+    /// New store files, each opened by every opener.
+    pub(crate) rounds: usize,
+    pub(crate) expected_failures: Vec<String>,
+}
+
 pub(crate) struct ProjectionTestCase {
     pub(crate) description: &'static str,
     pub(crate) batches: Vec<Vec<RecallRow>>,

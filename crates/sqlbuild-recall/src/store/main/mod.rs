@@ -18,3 +18,4 @@ pub mod relational_row;
 pub mod resolve_invocation;
 pub mod resolve_run;
 pub mod store_location_problem;
+pub mod switch_to_wal;

@@ -12,15 +12,16 @@ use crate::store::main::read_output_transcript::read_output_transcript;
 use crate::store::main::resolve_invocation::resolve_invocation;
 use crate::store::models::OpenMode;
 use crate::store::tests::helpers::{
-    NOW, chunk, envelope, error_kind, new_store, newer_schema_store, rows, shifted, write,
+    NOW, chunk, concurrent_first_opens, envelope, error_kind, new_store, newer_schema_store, rows,
+    shifted, write,
 };
 #[cfg(unix)]
 use crate::store::tests::helpers::{
     already_replaced, lock_held, nobody_else, open_under_locked_directory, quarantine_after,
 };
 use crate::store::tests::test_types::{
-    ChosenInvocationTestCase, NewerSchemaTestCase, QueryTestCase, ResolveInvocationTestCase,
-    TranscriptTestCase, TruncationNoteTestCase, UpgradedViewTestCase,
+    ChosenInvocationTestCase, FirstOpenTestCase, NewerSchemaTestCase, QueryTestCase,
+    ResolveInvocationTestCase, TranscriptTestCase, TruncationNoteTestCase, UpgradedViewTestCase,
 };
 #[cfg(unix)]
 use crate::store::tests::test_types::{LockedDirectoryTestCase, QuarantineTestCase};
@@ -396,4 +397,30 @@ fn given_a_store_at_schema_7_when_ensured_then_the_invocations_view_reads_the_gr
         vec![vec![RecallValue::Integer(RECALL_SCHEMA_VERSION)]],
         "the upgrade records this build's schema version"
     );
+}
+
+#[test]
+fn given_a_new_store_file_when_several_writers_open_it_at_once_then_each_opens_it() {
+    let test_cases = [
+        FirstOpenTestCase {
+            description: "two writers, as two commands recording into one new project",
+            openers: 2,
+            rounds: 300,
+            expected_failures: Vec::new(),
+        },
+        FirstOpenTestCase {
+            description: "four writers",
+            openers: 4,
+            rounds: 150,
+            expected_failures: Vec::new(),
+        },
+    ];
+    for test_case in test_cases {
+        let failures = concurrent_first_opens((test_case.openers, test_case.rounds));
+        assert_eq!(
+            failures, test_case.expected_failures,
+            "{}",
+            test_case.description
+        );
+    }
 }
