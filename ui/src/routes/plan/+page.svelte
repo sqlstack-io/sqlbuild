@@ -106,9 +106,12 @@
 			: []
 	);
 
-	// The command stays in the address, so a plan can be shared or reopened.
+	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
+	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
+	// Run drops the one waiting, and a launch that fails brings it back.
 	$effect(() => {
 		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
