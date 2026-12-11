@@ -192,6 +192,14 @@ pub(crate) struct WarehouseMetadataTestCase {
     pub(crate) expected_observations: usize,
 }
 
+/// Coverage of models whose full refresh or full replay failed, was promoted, or was promoted without its history publish.
+pub(crate) struct MicrobatchRebuildCoverageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Per model, the generation coverage reads and the gaps it reports.
+    pub(crate) expected_outcome: [(&'static str, &'static str, bool); 6],
+}
+
 pub(crate) struct CheckListRerunTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

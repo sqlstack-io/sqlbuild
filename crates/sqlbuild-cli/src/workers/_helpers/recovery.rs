@@ -69,6 +69,8 @@ impl Workers {
                         recovered: true,
                         forced: false,
                         group: None,
+                        relaunch: None,
+                        relaunched_at: None,
                     });
                     if rejected {
                         self.active[index]

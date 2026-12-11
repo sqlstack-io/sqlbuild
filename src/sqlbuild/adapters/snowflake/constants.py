@@ -9,6 +9,19 @@ VIEW_RELATION_TYPE_TOKEN: str = "view"
 EXTERNAL_BROWSER_AUTHENTICATOR: str = "externalbrowser"
 MFA_AUTHENTICATOR: str = "username_password_mfa"
 OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR: str = "oauth_authorization_code"
+INTERACTIVE_AUTHENTICATORS: frozenset[str] = frozenset(
+    {EXTERNAL_BROWSER_AUTHENTICATOR, MFA_AUTHENTICATOR, OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR}
+)
+EXPIRED_LOGIN_ERRNO: int = 390114
+TRANSACTION_START_WORDS: frozenset[str] = frozenset({"BEGIN", "START"})
+TRANSACTION_END_WORDS: frozenset[str] = frozenset({"COMMIT", "ROLLBACK"})
+SESSION_STATE_WORDS: frozenset[str] = frozenset({"SET", "UNSET"})
+SESSION_STATE_PREFIXES: frozenset[tuple[str, str]] = frozenset(
+    {("ALTER", "SESSION"), ("USE", "SECONDARY")}
+)
+CREATE_WORD: str = "CREATE"
+TEMPORARY_OBJECT_WORDS: frozenset[str] = frozenset({"TEMP", "TEMPORARY", "VOLATILE"})
+QUERY_REQUEST_PATH: str = "/queries/v1/query-request"
 SECONDARY_ROLES_ALL: str = "ALL"
 SECONDARY_ROLES_NONE: str = "NONE"
 NUMBER_TYPE_NAME: str = "NUMBER"

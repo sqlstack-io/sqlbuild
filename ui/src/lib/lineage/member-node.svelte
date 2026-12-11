@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
@@ -16,8 +16,17 @@
 	const d = $derived(data as MemberCardData);
 	// Before the first run the dot says whether the member needs building, in Lineage's purple.
 	const tone = $derived(d.lastRun ? runStatusTone[d.lastRun.status] : d.needs.changed ? 'var(--sb-stale)' : d.needs.behind ? 'var(--sb-behind)' : 'var(--sb-text-faint)');
-	const needsTitle = $derived(
-		[d.needs.changed && `${d.needs.changed} changed since their last build`, d.needs.behind && `${d.needs.behind} behind an upstream rebuild`].filter(Boolean).join(', ')
+	const toBuild = $derived(d.needs.changed + d.needs.behind);
+	// Every fact in words, for the row's hover and its accessible name: the row leaves out "waits for" where it has no room.
+	const factsLabel = $derived(
+		[
+			d.nodeCount !== null && plural(d.nodeCount, 'node'),
+			d.waitsFor && `waits for ${plural(d.waitsFor, 'job')}`,
+			toBuild &&
+				`${groupedCount(toBuild)} to build: ${[d.needs.changed && `${groupedCount(d.needs.changed)} changed since their last build`, d.needs.behind && `${groupedCount(d.needs.behind)} behind an upstream rebuild`].filter(Boolean).join(', ')}`
+		]
+			.filter(Boolean)
+			.join(' · ')
 	);
 	// Zoomed out, the card's colour: a failed or running run first, then needing a build, then the last run.
 	const faceTone = $derived(
@@ -34,15 +43,13 @@
 		<span class="name">{d.jobKey}</span>
 		<a class="open nodrag" href={to(`/jobs/${d.jobKey}`)} title="Open the page of {d.jobKey}">Open job ↗</a>
 	</div>
-	<div class="facts">
+	<div class="facts" role="group" aria-label={factsLabel || undefined} title={factsLabel || undefined}>
 		{#if d.expandable}<ChevronRightIcon size={12} class="glyph" />{/if}
 		{#if d.nodeCount !== null}<span>{plural(d.nodeCount, 'node')}</span>{/if}
-		{#if d.waitsFor}<span class="waits">waits for {d.waitsFor}</span>{/if}
-		{#if d.needs.changed || d.needs.behind}
-			<span class="needs" title="Needs building: {needsTitle}">
-				{#if d.needs.changed}<span class="changed">{d.needs.changed} changed</span>{/if}
-				{#if d.needs.behind}<span class="behind">{d.needs.changed ? '+' : ''}{d.needs.behind} behind</span>{/if}
-			</span>
+		{#if d.waitsFor}<span class="waits">·&nbsp; waits for {d.waitsFor}</span>{/if}
+		{#if toBuild}
+			<!-- One count, so the row fits the card's fixed width at any size; the split is on hover. -->
+			<span class="needs"><span class:changed={d.needs.changed} class:behind={!d.needs.changed}>{groupedCount(toBuild)} to build</span></span>
 		{/if}
 	</div>
 	<div class="status" style:--tone={tone}>
@@ -125,8 +132,6 @@
 		color: var(--muted-foreground);
 	}
 	.needs {
-		display: inline-flex;
-		gap: 5px;
 		margin-left: auto;
 		font-weight: 500;
 	}
@@ -137,9 +142,19 @@
 		color: var(--sb-behind);
 		font-weight: 400;
 	}
+	/* Shown whole or not at all: where the row can't hold it, its words wrap onto a second line the row
+	   hides, after a first item of no width. The lines drawn into the card still show what it waits for. Its words
+	   are the box's own text, with no element of their own: every card's element adds to each zoom's restyle. */
+	.waits {
+		display: flex;
+		min-width: 0;
+		height: 1lh;
+		flex-wrap: wrap;
+		overflow: hidden;
+	}
 	.waits::before {
-		content: '·';
-		margin-right: 6px;
+		height: 1lh;
+		content: '';
 	}
 	.status {
 		display: flex;

@@ -53,7 +53,7 @@ test('a paused sensor with events waiting asks to catch up or skip, offers skip 
 		await page.goto(`${server.uiUrl}/triggers`);
 		await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
 		await expect(page.locator('.head .sb-status')).toHaveText('paused', { timeout: 30_000 });
-		await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+		await page.getByRole('button', { name: `Turn on ${name}`, exact: true }).click();
 		const dialog = page.getByTestId('resume-dialog');
 		await expect(dialog).toContainText('2 events arrived while it was paused in its code.');
 		return dialog;

@@ -1,4 +1,4 @@
-//! Mirror reads share database scoping and the keyset cursor; previews read each node's newest facts.
+//! Mirror reads share database scoping and the keyset cursor; previews read each node's newest facts; a reconcile works on one state table's hashed rows in one physical namespace.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,10 +17,12 @@ use crate::store::main::decompress::decompress;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
-use crate::warehouse_metadata::constants::PREVIEW_REQUIRED_TABLES;
+use crate::warehouse_metadata::constants::{PREVIEW_REQUIRED_TABLES, RECORD_HASH_CHARS};
 use crate::warehouse_metadata::models::{
     CleanSync, PreviewLatestRun, WarehouseCatalogColumn, WarehouseCatalogRecord,
-    WarehouseConsumptionRecord, WarehouseFingerprintRecord, WarehouseObservationRecord,
+    WarehouseConsumptionRecord, WarehouseFingerprintRecord, WarehouseHistoryKind,
+    WarehouseObservationRecord, WarehouseScanToken, WarehouseScanTokenState,
+    WarehouseStateLocation,
 };
 use sqlbuild_state::warehouse_state::models::{StateColumn, StateLocation, StateRelation};
 
@@ -331,4 +333,83 @@ fn clean_sync_entry(sync: CleanSync) -> ((Option<String>, String, String), DateT
         (sync.state_database, sync.state_schema, sync.state_table),
         sync.synced_at,
     )
+}
+
+/// The first 128 bits, in hex, of the SHA-256 of `record`'s JSON as its typed struct writes it, a `WarehouseHistoryRecord` writing its variant's: the same fields in the same order on both sides, whatever order the reader or the wire gave them.
+pub(crate) fn record_hash(record: &impl serde::Serialize) -> Result<String, ControlError> {
+    let bytes: Vec<u8> =
+        serde_json::to_vec(record).map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let mut hash: String = sha256_hex(&bytes);
+    hash.truncate(RECORD_HASH_CHARS);
+    Ok(hash)
+}
+
+/// The mirror table a reconcile of `kind` works on; catalog and statistics observations change with every read, so they have no record hashes.
+pub(crate) fn reconciled_table(kind: WarehouseHistoryKind) -> Result<&'static str, ControlError> {
+    if matches!(
+        kind,
+        WarehouseHistoryKind::Catalog | WarehouseHistoryKind::Statistics
+    ) {
+        return Err(ControlError::Invalid(format!(
+            "{} observations have no record hashes",
+            kind.as_str()
+        )));
+    }
+    Ok(kind.mirror_table())
+}
+
+/// The condition and its first parameters that select the location target's rows in `location`.
+pub(crate) fn namespace(
+    (location_id, target): (Uuid, &str),
+    location: &WarehouseStateLocation,
+) -> (String, Vec<Parameter>) {
+    let mut parameters = vec![
+        Parameter::Id(location_id),
+        Parameter::Text(target.into()),
+        Parameter::Text(location.schema.clone()),
+    ];
+    let database = match &location.database {
+        Some(database) => {
+            parameters.push(Parameter::Text(database.clone()));
+            "state_database=$4"
+        }
+        None => "state_database IS NULL",
+    };
+    (
+        format!("location_id=$1 AND target=$2 AND state_schema=$3 AND {database}"),
+        parameters,
+    )
+}
+
+/// One stored token row, or `None` for a kind this server doesn't know.
+pub(crate) fn scan_token(row: &Row) -> Option<WarehouseScanToken> {
+    let kind = row["kind"].as_str().and_then(known_kind)?;
+    Some(WarehouseScanToken {
+        location: WarehouseStateLocation {
+            database: row["state_database"]
+                .as_str()
+                .filter(|database| !database.is_empty())
+                .map(str::to_owned),
+            schema: row["state_schema"].as_str()?.to_owned(),
+        },
+        kind,
+        recorded: WarehouseScanTokenState {
+            token: row["token"].as_str()?.to_owned(),
+            reconciled: flag(&row["reconciled"]),
+            delivered: flag(&row["delivered"]),
+            mirrored: row["mirrored"].as_u64(),
+        },
+    })
+}
+
+/// The history kind named `name`.
+fn known_kind(name: &str) -> Option<WarehouseHistoryKind> {
+    WarehouseHistoryKind::ALL
+        .into_iter()
+        .find(|kind| kind.as_str() == name)
+}
+
+/// A stored flag, a boolean on PostgreSQL and an integer on SQLite.
+fn flag(value: &serde_json::Value) -> bool {
+    value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1))
 }

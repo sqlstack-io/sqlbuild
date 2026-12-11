@@ -321,6 +321,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
     fn grouped_build(
         &self,
         command: &[String],
+        _past: &crate::runs::types::PastRuns,
     ) -> Result<Option<crate::runs::types::JobGroupBuild>, String> {
         let named = match command {
             [verb, token] if verb == "build" => token.strip_prefix("job_group:"),
@@ -1499,4 +1500,139 @@ pub(crate) struct GrantedTakeoverTestCase {
     pub(crate) expected_while_held: &'static [&'static str],
     /// The takeover the heartbeat granting `orders` names: its warehouse user and untagged statements.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}
+
+/// One step's store statements, the node definitions it decoded outside the shared whole-snapshot decode, and the longest any of its writers held the writer lock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StepCost {
+    pub(crate) statements: usize,
+    pub(crate) decoded: usize,
+    pub(crate) hold: std::time::Duration,
+}
+
+/// A group run under way: the store's location, the group run, the scheduler's lease and the person who acts on it.
+pub(crate) struct Started {
+    pub(crate) location: Uuid,
+    pub(crate) group: Uuid,
+    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
+}
+
+/// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
+pub(crate) struct CostBudgetTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_steps: &'static [&'static str],
+    pub(crate) expected_hold_within: std::time::Duration,
+}
+
+/// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
+pub(crate) struct GroupFinishCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The seed member's node outcome and run outcome.
+    pub(crate) seed: (NodeOutcome, RunOutcome),
+    pub(crate) wide_runs: usize,
+    pub(crate) expected_group: RunStatus,
+    /// The status every node of the wide member ends with.
+    pub(crate) expected_wide_status: &'static str,
+    /// The longest the scheduler may take to end the widest group.
+    pub(crate) expected_within: std::time::Duration,
+}
+
+/// What an ended group run stores of its nodes.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupFinishSummary {
+    pub(crate) status: RunStatus,
+    /// Each group node's status, by node.
+    pub(crate) statuses: Vec<(String, String)>,
+    pub(crate) counts: BTreeMap<String, i64>,
+    /// Whether each group node holds its member node's outcome, rows, error code and skip cause.
+    pub(crate) copies_members: bool,
+    /// The group nodes without a stored finish or an end time.
+    pub(crate) unfinished: usize,
+    /// The error text and phase the group's `wide_0001` node reads from its stored finish.
+    pub(crate) failure: (Option<String>, Option<String>),
+    /// Whether each group node's stored finish is the event of its own node, and its last change that event.
+    pub(crate) own_events: bool,
+    /// Whether the group run's events are numbered 0, 1, 2 and on in the order they were stored.
+    pub(crate) sequences_in_order: bool,
+}
+
+/// How a wide group ended: its status, the statements and time the scheduler took to end it, and its wide member's counts and how many of its nodes were skipped with their cause, end time and stored finish.
+pub(crate) struct WideGroupEnd {
+    pub(crate) status: RunStatus,
+    pub(crate) statements: usize,
+    pub(crate) elapsed: std::time::Duration,
+    pub(crate) wide_counts: BTreeMap<String, i64>,
+    pub(crate) recorded_skips: usize,
+}
+
+/// A group whose node the scheduler is asked to finish after it already ended, and the refusal that leaves the group as it was.
+pub(crate) struct FinishedGroupNodeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_refusal: &'static str,
+    pub(crate) expected_group: RunStatus,
+    pub(crate) expected_statuses: Vec<(String, String)>,
+}
+
+/// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+pub(crate) struct GroupFinishRowsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+}
+
+/// One filter of the four-job group and what its run holds.
+pub(crate) struct GroupFilterTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) select: &'static [&'static str],
+    pub(crate) exclude: &'static [&'static str],
+    /// Each member run, by job, with the nodes it runs; `None` when the request is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// The refusal's message; `None` when the request is accepted.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
+/// A filtered run of the four-job group on one store, and the jobs each round of it claims.
+pub(crate) struct GroupFilterOrderTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) select: &'static [&'static str],
+    /// The jobs each round claims together, in order.
+    pub(crate) expected_rounds: &'static [&'static [&'static str]],
+    pub(crate) expected_status: crate::runs::models::RunStatus,
+}
+
+/// The four-job group failing at job_b on one store, then its failures rerun as a filter of the group.
+pub(crate) struct GroupFailuresRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The jobs each round of the full run claims, job_b failing.
+    pub(crate) expected_failed_rounds: &'static [&'static [&'static str]],
+    /// Each member of the rerun, with the nodes it runs.
+    pub(crate) expected_members: &'static [(&'static str, &'static [&'static str])],
+    /// The jobs each round of the rerun claims.
+    pub(crate) expected_rerun_rounds: &'static [&'static [&'static str]],
+    /// The failed run's status and the rerun's.
+    pub(crate) expected_statuses: (
+        crate::runs::models::RunStatus,
+        crate::runs::models::RunStatus,
+    ),
+}
+
+/// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
+pub(crate) struct GroupRerunLinkTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The source run's own filter.
+    pub(crate) source_select: &'static [&'static str],
+    /// Whether the source run runs to its end before the new run is requested.
+    pub(crate) source_ended: bool,
+    /// The selectors besides `run:<source>` the new run adds.
+    pub(crate) also_select: &'static [&'static str],
+    /// The new run's origin and the run it reruns, `true` for the source.
+    pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
 }

@@ -500,3 +500,21 @@ def snowflake_order_ids(schema_name: str) -> tuple[int, ...]:
         schema_name=schema_name, sql=f"SELECT order_id FROM {schema_name}.orders ORDER BY 1"
     )
     return tuple(int(str(row[0])) for row in rows)
+
+
+def snowflake_relation_comments(schema_name: str) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, lowercased, with comment."""
+
+    database_name: str = str(build_snowflake_connection_config(schema=schema_name)["database"])
+    where: str = (
+        f"UPPER(table_schema) = '{schema_name.upper()}' AND NULLIF(comment, '') IS NOT NULL"
+    )
+    rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+        schema_name=schema_name,
+        sql=(
+            f"SELECT LOWER(table_name), comment FROM {database_name}.information_schema.tables"
+            f" WHERE {where} UNION ALL SELECT LOWER(table_name || '.' || column_name), comment"
+            f" FROM {database_name}.information_schema.columns WHERE {where}"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}

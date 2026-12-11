@@ -8,6 +8,9 @@ use sqlbuild_orchestration::platform::models::{
     LocationWorkClient, LocationWorkPoll, WarehouseSyncFailure,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    WarehouseHistoryPage, WarehouseSyncResponse,
+};
 use tokio::time::Instant;
 
 use crate::argv::models::Stream;
@@ -15,12 +18,16 @@ use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{
     acknowledge_metadata_page, close_metadata_reader, finish_metadata_page, location_warning,
 };
+use crate::native_commands::_helpers::location::history_reconcile::{
+    halt_for_older_server, hash_reconciled, load_held_hashes, older_server, remove_unseen,
+    save_scan_token,
+};
 use crate::native_commands::_helpers::location::sync_report::{
-    metadata_health, read_failure_line, report_metadata_health,
+    freeze_reporting_left_out, metadata_health, read_failure_line, report_metadata_health,
 };
 use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS};
-use crate::native_commands::models::{LocationMetadataSync, ReadFailure};
+use crate::native_commands::models::{LocationMetadataSync, ReadFailure, ScanToken};
 
 /// A failed server call keeps progress and the exact pending page for a retry; a rejected sign-in stops the location.
 pub(crate) fn retry_metadata(
@@ -163,9 +170,19 @@ pub(crate) async fn deliver_metadata_page(
     let Some(pending) = &state.pending else {
         return Ok(Some(state));
     };
-    let response = tokio::select! {
-        result = &mut stopped => { result?; return Ok(None); },
-        response = client.sync_metadata(target, &pending.batch) => response,
+    let last_page: bool = pending.batch.last_page;
+    let nothing_to_send: bool =
+        state.held_hashes.is_some() && pending.batch.records.is_empty() && !last_page;
+    let response = if nothing_to_send {
+        Ok(WarehouseSyncResponse {
+            applied: false,
+            mirrored_records: None,
+        })
+    } else {
+        tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            response = client.sync_metadata(target, &pending.batch) => response,
+        }
     };
     let response = match response {
         Ok(response) => response,
@@ -193,6 +210,25 @@ pub(crate) async fn deliver_metadata_page(
     };
     state.applied |= response.applied;
     state.progress.scan_mirrored = response.mirrored_records;
+    if last_page {
+        let removed = tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            removed = remove_unseen(&state, (client, poll), target) => removed,
+        };
+        match removed {
+            Ok(removed) => state.applied |= removed,
+            Err(error) if older_server(&error) => {
+                return Ok(Some(halt_for_older_server(state, &error)));
+            }
+            Err(error) => {
+                tokio::select! {
+                    result = &mut stopped => { result?; return Ok(None); },
+                    () = metadata_health(&state, (client, poll), (started, Some(WarehouseSyncFailure::Delivery))) => {},
+                }
+                return retry_metadata(state, error);
+            }
+        }
+    }
     tokio::select! {
         result = &mut stopped => { result?; return Ok(None); },
         () = metadata_health(&state, (client, poll), (started, None)) => {},
@@ -200,5 +236,41 @@ pub(crate) async fn deliver_metadata_page(
     if state.pending.is_some() {
         state.note_delivered();
     }
-    finish_metadata_page(acknowledge_metadata_page(state), stopped).await
+    let index: usize = state.index;
+    let recorded: Option<ScanToken> = state.change_tokens.get(&index).cloned();
+    let state = acknowledge_metadata_page(state);
+    if last_page && state.change_tokens.get(&index) != recorded.as_ref() {
+        tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            saved = save_scan_token(&state, (client, poll), (target, index)) => saved?,
+        }
+    }
+    finish_metadata_page(state, stopped).await
+}
+
+/// Freeze a page read from the warehouse for delivery, after loading the record hashes the server holds for its table before the first page of a reconciling read that compares them, unless the location stops first (`Ok(Err(None))`). `Ok(Err(outcome))` is what the sync returns now: halted for a server older than the location, or set to retry.
+pub(crate) async fn freeze_reconciled_page(
+    mut state: LocationMetadataSync,
+    page: WarehouseHistoryPage,
+    (target, client, poll): (&str, &LocationWorkClient, &LocationWorkPoll),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Result<LocationMetadataSync, Option<LocationMetadataSync>>, ControlError> {
+    if hash_reconciled(&state) && state.held_hashes.is_none() && state.source_after.is_none() {
+        tokio::pin!(stopped);
+        let loaded = tokio::select! {
+            result = &mut stopped => { result?; return Ok(Err(None)); },
+            loaded = load_held_hashes(&state, (client, poll), target) => loaded,
+        };
+        match loaded {
+            Ok(held) => {
+                state.held_hashes = Some(held);
+                state.seen_hashes.clear();
+            }
+            Err(error) if older_server(&error) => {
+                return Ok(Err(Some(halt_for_older_server(state, &error))));
+            }
+            Err(error) => return retry_metadata(state, error).map(Err),
+        }
+    }
+    freeze_reporting_left_out(state, page, poll).map(Ok)
 }

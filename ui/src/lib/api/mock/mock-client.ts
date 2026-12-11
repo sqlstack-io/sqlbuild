@@ -536,6 +536,8 @@ export class MockApiClient implements ApiClient {
 
 	async launchJob(scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> {
 		this.#location(scope);
+		// The browser suite sets `window.__sqbHoldLaunch` to a promise to hold the launch until it settles, or fail it with its error.
+		await (globalThis as { __sqbHoldLaunch?: Promise<void> }).__sqbHoldLaunch;
 		return this.#operate.launchJob(scope, key, options);
 	}
 

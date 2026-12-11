@@ -279,7 +279,8 @@ test("a retry next to start shows under Next, marked and placed, a job held by a
 	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
 	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued \\d\\d:\\d\\d · `));
 	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
-	await expect(page.getByTestId('worker-strip')).toHaveText('Workers: 1 running');
+	// The running figure's hover says how many workers the run's jobs hold.
+	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nWorkers in use now: 1$/);
 
 	const summary = page.getByTestId('run-summary');
 	await expect(summary).toContainText('2 ready (1 retry)');
@@ -480,6 +481,37 @@ test("a running node's log line keeps its time so far current", async ({ page })
 	await expect(line).toHaveText(`▸ building table · ${shown + 5}.0s so far`);
 });
 
+// A tooltip whose text changes while it shows flashes as the browser redraws it, so a running bar's tooltip leaves out
+// its ticking time, which its words beside the bar show.
+test("a running bar's tooltip stays put while hovered as the clock ticks, and its words keep the time", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	const node = Object.keys(member.nodes)[0];
+	member.nodes[node] = 'running';
+	const opened = Date.parse('2026-01-05T12:00:00Z');
+	member.nodesAt = opened;
+	member.nodesStartedAgoMs = 10_000;
+	await page.clock.install({ time: opened });
+	await page.clock.pauseAt(opened);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.locator('nav').first()).toBeVisible({ timeout: 20_000 });
+	const tree = page.getByTestId('run-tree');
+	await expect.poll(async () => (await page.clock.runFor(1000), tree.getByRole('button', { name: 'Open load_orders' }).count()), { timeout: 20_000 }).toBe(1);
+	await tree.getByRole('button', { name: 'Open load_orders' }).click();
+	const nodeNote = tree.locator(`[data-row$="${node}"] .note`);
+	const jobNote = tree.getByRole('treeitem', { name: /^Close load_orders/ }).locator('.track .note');
+	await expect.poll(async () => (await page.clock.runFor(1000), nodeNote.count()), { timeout: 20_000 }).toBe(1);
+	for (const note of [nodeNote, jobNote]) {
+		await note.hover();
+		const [title, words] = [await note.getAttribute('title'), await note.textContent()];
+		expect(title, 'the tooltip says when the row started, and no ticking time').toMatch(/^(?:[^\n]+\n)?started \d+:\d\d$/);
+		await page.clock.runFor(3_000);
+		await expect(note, 'the words beside the bar still tick').not.toHaveText(words!);
+		await expect(note).toHaveAttribute('title', title!);
+	}
+});
+
 test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
 	// Every node started when the run did, two minutes ago, and is still going: each bar runs from the left edge to now.
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
@@ -522,6 +554,80 @@ test("a group run's log says why a node failed, and names its job in a labelled 
 	await page.getByTestId('run-tree').getByRole('button', { name: 'stage_orders', exact: true }).click();
 	await expect(page.getByTestId('job-error')).toContainText('payments failed');
 	await expect(page.getByTestId('job-error')).toContainText('ConnectionError: partner API answered 503');
+});
+
+// Node and job names often share a long start and differ only at the end. The log's Node and Job columns open as
+// wide as their longest names, up to a cap; past it a name is cut in the middle so its end stays in view. A width
+// the reader drags to is kept in this browser, and the header stays under the log's pinned toolbar as it scrolls.
+test("the log's Node and Job columns fit their names, cut long ones in the middle, resize by their edge, and keep their header in view", async ({ page }) => {
+	const job = 'partner_feeds_legacy';
+	const long = 'model:stg_partner_orders_with_customer_daily_attributes_to_compressed';
+	const { fake, run } = server(['load_orders', job], 20);
+	run.members[1].nodes[long] = 'pending';
+	for (const m of run.members) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`/runs/${run.id}`);
+	const nodeCol = page.locator('.log col').nth(1);
+	const width = async (col: Locator) => Math.round((await col.boundingBox())!.width);
+
+	// The long node name is past the cap: its column stops there, and the name keeps its end, with the whole key on hover.
+	const label = long.slice('model:'.length);
+	const link = page.getByRole('link', { name: label, exact: true }).first();
+	const name = link.locator('.mid');
+	await expect(link.locator('xpath=ancestor::td')).toHaveAttribute('title', `Show only ${long} in the log`, { timeout: 20_000 });
+	await expect.poll(() => width(nodeCol)).toBe(420);
+	await expect(name.locator('.tail')).toHaveText('attributes_to_compressed');
+	expect(await name.locator('.tail').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	expect(await name.locator('.head').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	// Selected and copied, the cut name is still the one line it is.
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await name.evaluate((el) => getSelection()!.selectAllChildren(el));
+	await page.keyboard.press('Control+C');
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(label);
+	// The job's name is short of its cap: the column fits it whole.
+	const jobCell = page.locator('.log tbody tr').filter({ has: link }).first().locator('.jobcell');
+	await expect(jobCell).toHaveText(job);
+	expect(await jobCell.locator('.mid .head').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	expect(await width(page.locator('.log col').nth(2))).toBeLessThan(280);
+
+	// Dragging the edge widens the column past the cap, and the browser keeps the width; a double-click fits it again.
+	const drag = async (by: number) => {
+		const edge = (await page.getByTestId('col-resize-node').boundingBox())!;
+		await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(edge.x + edge.width / 2 + by, edge.y + edge.height / 2, { steps: 4 });
+		await page.mouse.up();
+	};
+	await drag(40);
+	await expect.poll(() => width(nodeCol)).toBe(460);
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.log.node'))).toBe('460');
+	// It stops where the message column keeps its least, so the list never scrolls sideways and its header can pin.
+	await drag(400);
+	await expect.poll(() => width(nodeCol)).toBeLessThan(860);
+	expect(await page.locator('.log-area .sb-table-scroll').evaluate((el) => el.querySelector('table')!.offsetWidth <= el.clientWidth)).toBe(true);
+	expect(await width(page.locator('.log col').nth(4))).toBeGreaterThanOrEqual(300);
+	await page.getByTestId('col-resize-node').dblclick();
+	await expect.poll(() => width(nodeCol)).toBe(420);
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.log.node'))).toBeNull();
+	await saved(page, { 'sqlbuild.log.node': '300' });
+	await page.reload();
+	await expect.poll(() => width(nodeCol), { timeout: 20_000 }).toBe(300);
+	// Both columns dragged wider than the panel has room for: the one resized gives way last, so a step widens it.
+	await saved(page, { 'sqlbuild.log.node': '700', 'sqlbuild.log.job': '250' });
+	await page.reload();
+	await expect(page.locator('.log tbody tr').nth(5)).toBeAttached({ timeout: 20_000 });
+	await expect.poll(() => width(nodeCol)).toBeLessThan(700);
+	const before = await width(nodeCol);
+	await page.getByTestId('col-resize-node').press('ArrowRight');
+	await expect.poll(() => width(nodeCol)).toBe(before + 16);
+
+	// Scrolled, the header row stays right under the toolbar.
+	await expect(page.locator('.log tbody tr').nth(30)).toBeAttached();
+	await page.locator('.log-area .page-body').evaluate((el) => (el.scrollTop = 400));
+	await expect.poll(() => page.locator('.log-area .page-body').evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+	const toolbar = (await page.locator('.log-head').boundingBox())!;
+	expect(Math.round((await page.locator('.log thead th').first().boundingBox())!.y)).toBe(Math.round(toolbar.y + toolbar.height));
 });
 
 // The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
@@ -933,6 +1039,85 @@ test("a narrowing that matches no node leaves the graph empty, not the whole gro
 	// Clearing the search draws the whole group again.
 	await page.getByPlaceholder('Find a job, folder or node').fill('');
 	await expect(page.locator('.svelte-flow__node').filter({ hasText: 'load_orders' }).first()).toBeVisible();
+});
+
+/** One run line in the log for each job run of the group, named by its job. */
+function queuedLines(fake: FakeControl, run: FakeGroupRun) {
+	const at = new Date(Date.now() - 30_000).toISOString();
+	run.members.forEach((m, i) => {
+		fake.runEvents[m.id] = [{ storage_id: 1, event_id: `q-${i}`, invocation_id: `scheduler/${m.id}`, occurred_at: at, event_type: 'run_queued', severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null }];
+	});
+}
+
+test('a search naming a folder narrows the graph and the log to the nodes the tree shows under it', async ({ page }) => {
+	// Two jobs of 60 models each, both in sql/models/shared/part_0 and part_1: no node's name holds the folder's.
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const members = page.locator('.svelte-flow__node-member');
+	await expect(members).toHaveCount(2, { timeout: 20_000 });
+
+	await page.getByPlaceholder('Find a job, folder or node').fill('part_0');
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /shared\/part_0/ }).first()).toBeVisible();
+	await expect(page.getByTestId('graph-nothing')).toHaveCount(0);
+	await expect(members).toHaveCount(2);
+	await expect(page.getByText(/^Filtered to/)).toContainText('the 60 nodes in the tree');
+});
+
+test("a job figure narrows the graph and the log to its jobs, as it narrows the tree", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const [bad] = run.members;
+	for (const k of Object.keys(bad.nodes)) bad.nodes[k] = 'success';
+	bad.nodes['model:load_orders_7'] = 'failed';
+	bad.failed = true;
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const members = page.locator('.svelte-flow__node-member');
+	const rows = page.locator('.log tbody tr');
+	await expect(members).toHaveCount(2, { timeout: 20_000 });
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ })).toHaveCount(0);
+	// One job left opens in place, as one job ticked does.
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes).toContainText('load_orders');
+	await expect(members).toHaveCount(0);
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+
+	// Show all puts the whole log back while the figure still narrows the tree and the graph.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+	await expect(boxes).toHaveCount(1);
+});
+
+test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
+	const busy = run.members[1];
+	Object.keys(busy.nodes).slice(0, 3).forEach((k) => (busy.nodes[k] = 'running'));
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const summary = page.getByTestId('run-summary');
+	await summary.getByRole('link', { name: '3 running' }).click({ timeout: 20_000 });
+	await page.getByRole('tab', { name: /^Statements/ }).click();
+	const chip = page.getByText(/^Filtered to/);
+	await expect(chip).toContainText('the 3 nodes in the tree');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect(chip).toHaveCount(0);
+
+	// A running node finishes: the same figure now matches 2 nodes, and the tabs stay whole.
+	fake.advance(busy);
+	await expect(summary.getByRole('link', { name: '3 running' })).toHaveCount(0);
+	await expect(chip).toHaveCount(0);
+	// A new search is a new narrowing, which the tabs follow again.
+	await page.getByPlaceholder('Find a job, folder or node').fill('stage_orders_1');
+	await expect(chip).toContainText('stage_orders_1');
 });
 
 test("jobs ticked beside a group run's graph are drawn as those jobs, closed, and one opens a level at a time; Reset view closes them", async ({ page }) => {

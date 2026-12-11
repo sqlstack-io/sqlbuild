@@ -51,8 +51,12 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
     /// Every value each selector type takes here, with its node count; `snapshot_id` is left for the caller.
     fn vocabulary(&self) -> SelectionVocabulary;
 
-    /// When `command` is a build whose selection resolves to a job group: how it builds the groups; `None` for any other command, or why the command is refused.
-    fn grouped_build(&self, _command: &[String]) -> Result<Option<JobGroupBuild>, String> {
+    /// When `command` is a build whose selection resolves to a job group: how it builds the groups, leaving out members that select no node given the `past` runs; `None` for any other command, or why the command is refused.
+    fn grouped_build(
+        &self,
+        _command: &[String],
+        _past: &PastRuns,
+    ) -> Result<Option<JobGroupBuild>, String> {
         Ok(None)
     }
 }

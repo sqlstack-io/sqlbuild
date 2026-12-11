@@ -191,3 +191,11 @@ class SnowflakePreservedOwnTablesE2ETestCase:
     right_query_template: str
     expected_diff_exit_code: int
     expected_cleanup_fragment: str
+
+
+@dataclass(frozen=True)
+class SnowflakeWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

@@ -90,6 +90,50 @@ pub(super) struct DockerLauncher {
     /// Lowers a project's pool limits for this location and target; never raises them.
     #[serde(default)]
     pub(super) pool_caps: BTreeMap<String, NonZeroU32>,
+    #[serde(default)]
+    pub(super) launch_retry: LaunchRetry,
+}
+
+/// How a run launches again while the container API doesn't answer, with `RetryPolicy`'s fields: `max_attempts` counts the first launch, and a launch that would start after `max_elapsed_seconds` from the first failure fails the run instead.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(super) struct LaunchRetry {
+    pub(super) max_attempts: u32,
+    pub(super) initial_delay_seconds: f64,
+    pub(super) backoff_multiplier: f64,
+    pub(super) max_delay_seconds: f64,
+    pub(super) max_elapsed_seconds: f64,
+    pub(super) jitter: bool,
+}
+
+impl Default for LaunchRetry {
+    fn default() -> Self {
+        Self {
+            max_attempts: 5,
+            initial_delay_seconds: 5.0,
+            backoff_multiplier: 2.0,
+            max_delay_seconds: 60.0,
+            max_elapsed_seconds: 180.0,
+            jitter: true,
+        }
+    }
+}
+
+/// Why a Docker worker didn't start: the container API didn't answer and may on a later attempt, or anything else.
+#[derive(Debug)]
+pub(super) enum LaunchFailure {
+    Unavailable(String),
+    Failed(sqlbuild_orchestration::store::errors::ControlError),
+}
+
+/// A claimed run whose launch waits for the container API: the failed attempts so far, when the first failed, when the next starts, the run's credential and the last API error.
+#[derive(Debug)]
+pub(super) struct Relaunch {
+    pub(super) failed_attempts: u32,
+    pub(super) first_failed: Instant,
+    pub(super) next_at: Instant,
+    pub(super) bearer: String,
+    pub(super) reason: String,
 }
 
 /// Worker container limits for every run of a launcher; a job's `resources` override them up to `max_memory`.
@@ -131,6 +175,10 @@ pub(super) struct ClaimedWorker {
     pub(super) forced: bool,
     /// The process group a local worker this scheduler started leads, registered with the stop switch until its exit is seen, so a forced stop kills it on every Unix and never a reused group.
     pub(super) group: Option<u32>,
+    /// The launch waits for the container API; no container started yet.
+    pub(super) relaunch: Option<Relaunch>,
+    /// When a launch that had waited for the container API started the worker, from which the worker has two minutes to start the run.
+    pub(super) relaunched_at: Option<Instant>,
 }
 
 /// Physical ownership survives leadership loss; only the current fence changes durable lifecycle.

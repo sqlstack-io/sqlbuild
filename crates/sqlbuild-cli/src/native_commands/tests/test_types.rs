@@ -649,3 +649,37 @@ pub(super) struct SplitGroupPlanTestCase {
     /// Each step the plan reports, up to the member's job.
     pub(super) expected_steps: &'static [&'static str],
 }
+
+/// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.
+pub(super) struct HashReconcileTestCase {
+    pub(super) description: &'static str,
+    pub(super) rows: usize,
+    /// Rows at the start of the table the warehouse replaced with new events since the server mirrored it.
+    pub(super) replaced: usize,
+    /// The records sent, the history pages posted, the hashes named for removal, whether every page and removal named one scan the pages left incomplete, and the change token kept on the server.
+    pub(super) expected_outcome: (usize, usize, usize, bool, Option<String>),
+}
+
+/// A location starting against a server that keeps `tokens`, or that knows no reconcile request at all.
+pub(super) struct ScanTokenTestCase {
+    pub(super) description: &'static str,
+    /// The control server: a current one, or one older than the location.
+    pub(super) server: FakeServer,
+    /// The change tokens the server keeps for the location's state tables.
+    pub(super) tokens: serde_json::Value,
+    /// The reader's answer to the location's first read.
+    pub(super) page: serde_json::Value,
+    /// The change token the location's first read skips on, whether the sync stopped, and the history pages posted.
+    pub(super) expected_outcome: (Option<String>, bool, usize),
+}
+
+/// A fake control server over what it holds and was sent.
+pub(super) type FakeServer = fn(std::sync::Arc<std::sync::Mutex<FakeControl>>) -> axum::Router;
+
+/// What a fake control server holds and was sent.
+#[derive(Default)]
+pub(super) struct FakeControl {
+    pub(super) held: Vec<String>,
+    pub(super) tokens: serde_json::Value,
+    pub(super) requests: Vec<(String, serde_json::Value)>,
+}

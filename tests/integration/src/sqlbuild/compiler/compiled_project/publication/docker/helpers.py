@@ -200,17 +200,18 @@ def docker_fault_proxy(
 
 
 @contextmanager
-def lost_start_response(directory: Path, upstream: Path, inspection: Event) -> Iterator[Path]:
-    """Fail the real start result and hold physical inspection until explicitly restored."""
+def lost_start_response(
+    directory: Path, upstream: Path, inspection: Event, inspected: list[str]
+) -> Iterator[Path]:
+    """Fail the real start result and fail inspection of the worker container until `inspection` is
+    set; `inspected` collects each inspection of it answered after that."""
 
     def answer(command: str, path: str, status: int, payload: bytes) -> tuple[int, bytes]:
         started: bool = command == "POST" and path.endswith("/start")
-        unavailable: bool = (
-            command == "GET"
-            and path.startswith("/containers/sqlbuild-")
-            and not inspection.is_set()
-        )
+        worker: bool = command == "GET" and path.startswith("/containers/sqlbuild-")
+        unavailable: bool = worker and not inspection.is_set()
         assert not started or status == 204, "The actual Docker start must succeed before faulting"
+        inspected.extend([path] * (worker and inspection.is_set()))
         return {
             (False, False): (status, payload),
             (True, False): (503, b'{"message":"synthetic lost start response"}'),

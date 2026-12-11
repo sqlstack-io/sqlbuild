@@ -702,4 +702,4 @@ export type ServerHealth = {
 };
 
 /** What administrators see beside the health report. */
-export type HealthComponentDetails = { component: HealthComponentKind; locationId: string | null; host: string | null; errorChain: string[]; requestIds: string[] };
+export type HealthComponentDetails = { component: HealthComponentKind; locationId: string | null; host: string | null; errorChain: string[]; requestIds: string[]; writerHold: string | null };

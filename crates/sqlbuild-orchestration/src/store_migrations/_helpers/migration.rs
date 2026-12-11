@@ -150,9 +150,15 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         step: Some(recreate_recall_views),
     },
     StoreMigration {
+        name: "reconcile_hashes",
+        sqlite: include_str!("../sql/0024_reconcile_hashes.sqlite.sql"),
+        postgres: include_str!("../sql/0024_reconcile_hashes.postgres.sql"),
+        step: None,
+    },
+    StoreMigration {
         name: "plan_polls",
-        sqlite: include_str!("../sql/0024_plan_polls.sqlite.sql"),
-        postgres: include_str!("../sql/0024_plan_polls.postgres.sql"),
+        sqlite: include_str!("../sql/0025_plan_polls.sqlite.sql"),
+        postgres: include_str!("../sql/0025_plan_polls.postgres.sql"),
         step: None,
     },
 ];

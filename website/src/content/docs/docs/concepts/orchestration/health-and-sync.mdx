@@ -90,6 +90,8 @@ A location is ready to serve lineage, jobs, and code as soon as it compiles and 
 previews, history, and costs show **Syncing warehouse history** until the first sync finishes.
 
 - A running sync with no progress for 10 minutes is flagged **Sync stalled**.
+- A restarted location still skips state tables that haven't changed since its last sync, and a full
+  re-read of a state table sends the server only the rows it doesn't already hold.
 - Transient connection errors retry automatically without stopping the sync; 5 consecutive query or
   permission failures pause syncing until the next run, publish, or **Resume** click on Overview.
   The first retry waits `sync_retry_after` and later ones twice that, so with the default a paused

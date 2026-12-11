@@ -1,6 +1,6 @@
-"""Observe group completion, including cancellation and presumed failure."""
+"""Observe group completion: cancellation, presumed failure and runs of part of the group."""
 
-from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor
+from sqlbuild.orchestration import RunEventKind, RunRequest, RunScope, run_event, sensor
 
 
 @sensor(
@@ -9,6 +9,7 @@ from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor
         job="edge_snapshot_job_group",
         kinds=[RunEventKind.COMPLETED],
         executed_successfully=("tag:edge_case",),
+        scopes=[RunScope.FULL, RunScope.RERUN_OF_FAILURES, RunScope.FILTERED],
     ),
     default_status="paused",
 )

@@ -3,6 +3,7 @@
 use crate::planner_phases::constants::OTHER;
 use crate::planner_phases::models::PlanTimings;
 use std::cell::{Cell, RefCell};
+use std::time::Instant;
 
 thread_local! {
     pub(crate) static STEPS: RefCell<Option<Vec<(&'static str, f64)>>> = const { RefCell::new(None) };
@@ -25,6 +26,15 @@ pub(crate) fn announce(step: &str) {
     if let Some(listener) = LISTENER.get() {
         listener(step);
     }
+}
+
+/// Announce `step` to this thread's step listener, if one is held, and return when it started; `None`, announcing nothing, when the plan was asked to stop before `step`.
+pub(crate) fn started_step(step: &str) -> Option<Instant> {
+    if stop_requested() {
+        return None;
+    }
+    announce(step);
+    Some(Instant::now())
 }
 
 /// `recorded` steps within `total_seconds`, with `Other` added as what they leave uncovered.

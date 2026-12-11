@@ -199,6 +199,7 @@ def test_given_opt_in_concurrent_microbatch_when_building_twice_then_records_all
         sql=(
             "SELECT record_type, fingerprint_status, COUNT(*) "
             "FROM main._sqlbuild_microbatches "
+            "WHERE physical_generation_id NOT LIKE 'rebuild:%' "
             "GROUP BY record_type, fingerprint_status "
             "ORDER BY record_type, fingerprint_status"
         ),
@@ -677,11 +678,12 @@ def test_given_full_replay_fails_when_retried_then_original_requirement_is_reuse
         db_path=db_path,
         sql=(
             "SELECT COUNT(DISTINCT replay_requirement_id), "
-            "MIN(physical_generation_id LIKE 'replay:%') "
+            "COUNT(DISTINCT physical_generation_id), "
+            "MAX(physical_generation_id LIKE 'replay:%') "
             "FROM main._sqlbuild_microbatches "
             "WHERE record_type = 'replay_requirement'"
         ),
-    ) == [(1, True)]
+    ) == [(1, 2, True)]
 
 
 @pytest.mark.parametrize(

@@ -66,6 +66,7 @@ pub(crate) async fn project_run_state(
     let now = transaction.now;
     match &request.change {
         RunChange::LaunchFailed { .. }
+        | RunChange::LaunchRetrying { .. }
         | RunChange::ForceCancelRequested { .. }
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
@@ -253,7 +254,7 @@ pub(crate) async fn project_run_state(
 }
 
 /// How many of the run's nodes are in each status.
-async fn count_nodes(
+pub(in crate::runs) async fn count_nodes(
     transaction: ControlTransaction,
     run_id: uuid::Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {

@@ -1066,6 +1066,8 @@ pub enum RunReasonCode {
     LaunchRejected,
     /// The launcher couldn't start the worker.
     LaunchFailed,
+    /// The launcher's container API didn't answer on any launch attempt, so the worker never started.
+    LauncherUnavailable,
     /// The snapshot the run pinned can't be read.
     SnapshotUnreadable,
     /// The run's own stored record can't be read.
@@ -1105,6 +1107,12 @@ pub enum RunChange {
     /// A failed launch response is not physical evidence that the worker has stopped.
     LaunchFailed {
         code: String,
+    },
+    /// The launcher's container API didn't answer, so the run keeps its claim and launches again: `attempt` of `max_attempts` comes next.
+    LaunchRetrying {
+        attempt: u32,
+        max_attempts: u32,
+        reason: String,
     },
     Started,
     NodeStarted {
@@ -1295,6 +1303,7 @@ impl RunChange {
         match self {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
+            Self::LaunchRetrying { .. } => "run_launch_retrying",
             Self::Started => "run_started",
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",

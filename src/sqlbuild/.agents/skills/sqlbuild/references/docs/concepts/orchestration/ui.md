@@ -52,6 +52,9 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   first. **Cancel** on the **Plan** page, or `POST .../plans/{request_id}/cancel`, cancels it at once. A
   waiting plan is then never planned, and a plan the location is running stops at its next step. A
   cancelled plan ends with the `plan_cancelled` error and frees its place in the queue.
+  Browsers read a hidden tab only about once a minute, so closing one tab while another tab on the
+  same plan is hidden can cancel the plan after 30 seconds, and the hidden tab then shows it as
+  cancelled.
 - A location runs up to `[control] plan_slots` plans at once, 4 by default, so a slow plan doesn't
   hold up a quick one. Connection checks and syncs never wait behind plans. A plan waiting for a
   free slot shows how many plans are ahead of it.
