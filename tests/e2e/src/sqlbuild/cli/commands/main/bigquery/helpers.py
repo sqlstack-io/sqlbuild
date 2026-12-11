@@ -600,3 +600,20 @@ def bigquery_table_keys(
         )
     finally:
         adapter.close(connection)
+
+
+def bigquery_relation_comments(dataset_name: str) -> dict[str, object]:
+    """Each described relation and `relation.column` in `dataset_name`, with its description."""
+
+    project_id: str = str(build_bigquery_connection_config(schema=dataset_name)["project"])
+    dataset: str = f"`{project_id}.{dataset_name}`"
+    rows: tuple[tuple[object, ...], ...] = fetch_bigquery_rows(
+        dataset_name=dataset_name,
+        sql=(
+            "SELECT table_name, JSON_VALUE(option_value) FROM"
+            f" {dataset}.INFORMATION_SCHEMA.TABLE_OPTIONS WHERE option_name = 'description'"
+            " UNION ALL SELECT table_name || '.' || LOWER(column_name), description FROM"
+            f" {dataset}.INFORMATION_SCHEMA.COLUMN_FIELD_PATHS WHERE description IS NOT NULL"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}
