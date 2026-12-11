@@ -259,3 +259,40 @@ test('node: in the log filter matches part of a name, and a whole name only that
 	await logFilter(page).fill('node:stg_orders ');
 	await expect.poll(() => logNodes(page)).toEqual(['stg_orders']);
 });
+
+// run-4f2a: dim_customers failed and customer_status was skipped, the other 7 built; fact_orders and
+// daily_revenue carry the finance tag.
+const find = (page: Page) => page.getByRole('textbox', { name: /^Find a/ });
+
+test('Find suggests the run’s states and selectors, and finds nodes by a tag or a state', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await find(page).click();
+	const menu = page.getByRole('listbox', { name: 'Find suggestions' });
+	await expect(menu.getByRole('option')).toHaveText([/^failed\s*1$/, /^skipped\s*1$/, /^built\s*7$/, /^failed:4f2a.*1$/, /^skipped:4f2a.*1$/, /^run:4f2a.*9$/]);
+	await find(page).pressSequentially('fin');
+	await expect(menu.getByRole('option')).toHaveText([/^finance\s*2$/]);
+	await find(page).fill('finance');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+	await find(page).fill('built');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders', 'fct_order_lines', 'stg_customers', 'stg_orders', 'stg_payments', 'stg_sessions']);
+	// One of the run's own selectors joins the selection.
+	await find(page).fill('');
+	await menu.getByRole('option', { name: /^failed:4f2a/ }).click();
+	await expect(page.locator('.selection-bar .sel-chip')).toHaveText([/failed:run-4f2a/]);
+});
+
+test('the selection offers the run’s failed:, skipped: and run: with its counts', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await selector(page).click();
+	await selector(page).pressSequentially('fail');
+	await expect(page.getByRole('listbox', { name: 'Selection suggestions' }).getByRole('option')).toHaveText([/failed:run-4f2a.*\b1\b/]);
+});
+
+test('the log filter offers the run’s states and tags for a word, and tag: filters by a node’s tag', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await logFilter(page).click();
+	await logFilter(page).pressSequentially('fai');
+	await expect(page.getByRole('listbox', { name: 'Filter options' }).getByRole('option')).toHaveText([/^outcome:failed\s*1$/]);
+	await logFilter(page).fill('tag:finance ');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+});

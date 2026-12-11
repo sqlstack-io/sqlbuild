@@ -30,6 +30,8 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
+	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
+	import { stateNamed, suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import type { PreparingSpan } from './utils/preparing';
@@ -66,7 +68,10 @@
 		picked = false,
 		preparing: prep = null,
 		excluded = new Set(),
-		note
+		note,
+		terms = [],
+		tagsOf,
+		onselector
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -110,6 +115,12 @@
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
 		note?: (n: RunNode) => string;
+		/** The run's jobs, folders, nodes, tags, states and own selectors with their counts, which the Find box suggests. */
+		terms?: readonly RunTerm[];
+		/** A node's tags: Find also finds a node by one. */
+		tagsOf?: (nodeKey: string) => readonly string[];
+		/** Adds one of the run's selectors, such as `failed:<id>`, to the selection; without it Find doesn't offer them. */
+		onselector?: (text: string) => void;
 	} = $props();
 
 	const ROW = 27;
@@ -199,7 +210,7 @@
 		const at = new Map(held.map((id, i) => [id, i]));
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
-	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys, queued, picked }));
+	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked }));
 	// A new state or search opens everything it matches again, rows closed under the last one too.
 	// svelte-ignore state_referenced_locally
 	let narrowing = `${stateFilter}|${ui.search.trim()}`;
@@ -209,6 +220,59 @@
 		narrowing = now;
 		if (ui.closed.size) untrack(() => (ui.closed = new Set()));
 	});
+
+	// ---- Find's suggestions: the run's terms holding what is typed; with nothing typed, its states and own selectors ----
+	let finding = $state(false);
+	let findAt = $state({ x: 0, y: 0 });
+	/** The option the arrows moved to; -1 until they move, so Enter keeps what is typed as the search. */
+	let findMoved = $state(-1);
+	const findKinds = $derived<TermKind[]>([...(hasJobs ? (['job'] as const) : []), 'folder', 'node', 'tag', 'state', ...(onselector ? (['run'] as const) : [])]);
+	const findGroups = $derived(finding ? suggestTerms(terms, ui.search, findKinds, { whenEmpty: ['state', 'run'] }) : []);
+	/** What each group shows: a run selector by its run's short ID; picking writes the term itself. */
+	const findMenu = $derived<MenuGroup[]>(findGroups.map((g) => ({ name: g.name, items: g.items.map((t) => ({ text: t.kind === 'run' ? t.value.replace(/:.*/, `:${shortRunId(t.value.slice(t.value.indexOf(':') + 1))}`) : t.value, hint: t.hint, count: t.count })) })));
+	const findTerms = $derived(findGroups.flatMap((g) => g.items));
+	const findActive = $derived(findMoved >= 0 && findMoved < findTerms.length ? findMoved : -1);
+	function openFind(e: FocusEvent) {
+		const r = (e.currentTarget as HTMLElement).closest('label')!.getBoundingClientRect();
+		findAt = { x: r.left, y: r.bottom + 4 };
+		finding = true;
+	}
+	/** A name or tag becomes the search; a state narrows to it, and one of the run's selectors joins the selection. */
+	function pickFind(t: RunTerm) {
+		findMoved = -1;
+		if (t.kind === 'state') {
+			ui.search = '';
+			onstate(stateNamed(t.value));
+		} else if (t.kind === 'run') {
+			ui.search = '';
+			onselector?.(t.value);
+		} else ui.search = t.value;
+		finding = false;
+	}
+	const pickFindItem = (item: MenuItem) => pickFind(findTerms[menuItems(findMenu).indexOf(item)]);
+	function onfindkey(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			finding = false;
+			return;
+		}
+		if (!findTerms.length) {
+			if (e.key === 'ArrowDown') finding = true;
+			return;
+		}
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			finding = true;
+			const n = findTerms.length;
+			findMoved = findActive < 0 && e.key === 'ArrowUp' ? n - 1 : (findActive + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+		} else if (e.key === 'Tab' && ui.search.trim()) {
+			e.preventDefault();
+			pickFind(findTerms[Math.max(findActive, 0)]);
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			if (findActive >= 0) pickFind(findTerms[findActive]);
+			else finding = false;
+		}
+	}
 
 	// ---- tick boxes: from the selection's keys, counted once per selection ----
 	const tickOf = $derived.by(() => {
@@ -358,8 +422,22 @@
 	<div class="bar">
 		<label class="search">
 			<SearchIcon size={13} aria-hidden="true" />
-			<input placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} bind:value={ui.search} aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} />
+			<input
+				placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'}
+				bind:value={ui.search}
+				aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'}
+				autocomplete="off"
+				spellcheck="false"
+				onfocus={openFind}
+				oninput={() => ((finding = true), (findMoved = -1))}
+				onblur={() => setTimeout(() => (finding = false), 120)}
+				onkeydown={onfindkey}
+			/>
 		</label>
+		{#if finding && findTerms.length}
+			<!-- Fixed, so the tree's own scrolling box never clips it. -->
+			<SuggestMenu groups={findMenu} active={findActive} onpick={pickFindItem} label="Find suggestions" testid="find-suggestions" style="position: fixed; left: {findAt.x}px; top: {findAt.y}px; min-width: 260px; max-height: min(320px, calc(100vh - {findAt.y}px - 12px))" />
+		{/if}
 		{#if stateFilter}
 			<span class="chip" data-testid="tree-state-filter">Only {stateFilter}
 				<!-- raw-button: clears the header figure's filter -->
