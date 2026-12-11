@@ -37,6 +37,7 @@
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
 	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
+	import { vocabularyOver } from '$lib/selection/suggest';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
 	import { createRunDetailState } from './state.svelte';
@@ -116,6 +117,8 @@
 	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
 	// A single job's run is the same tree without the job level: its folders, then nodes.
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, catalogByKey) : jobTree(runId, view.currentNodes, catalogByKey));
+	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
+	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
 	const excludedKeys = $derived(new Set(view.excluded));
 	const noteOf = (n: RunNode) => nodeNote(n, causeOf(n.nodeKey), view.active);
 	/** Each attempt's job. */
@@ -299,7 +302,7 @@
 			{#if nodes.length}
 				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
 				<div class="pick">
-					<SelectionBar selection={view.selection} {names} total={view.currentNodes.length} build={false} copy={false}>
+					<SelectionBar selection={view.selection} {names} vocabulary={runVocabulary} total={view.currentNodes.length} build={false} copy={false}>
 						{#snippet leading()}
 							{#if isGroup}<Button variant={treeColumn ? 'accent' : 'ghost'} size="icon-sm" aria-pressed={treeColumn} aria-label="Tree beside the view and the log" title={treeColumn ? 'Put the tree back above the log' : 'Show the tree as a column beside the view and the log'} data-testid="tree-column-toggle" onclick={toggleTreeColumn}><PanelLeftIcon /></Button>{/if}
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />

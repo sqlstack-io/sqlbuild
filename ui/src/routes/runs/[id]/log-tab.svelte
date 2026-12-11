@@ -46,6 +46,7 @@
 		onshownfailures,
 		attemptOf = () => null,
 		earlier = () => [],
+		nodeNames = new Set(),
 		query = $bindable('')
 	}: {
 		/**
@@ -81,6 +82,8 @@
 		attemptOf?: (runId: string) => Attempt | null;
 		/** A failed node's earlier attempts in its job, oldest first. */
 		earlier?: (node: RunNode) => RunNode[];
+		/** The run's node names, lower case: `node:` with one of them is that node alone, logged yet or not. */
+		nodeNames?: ReadonlySet<string>;
 	} = $props();
 
 	// The levels, each its own button: one level at a time, pressed again for every level. Errors and
@@ -157,7 +160,8 @@
 	);
 	const holds = (e: LogEntry, t: Term) => {
 		if (!t.value) return true;
-		if (t.key === 'node') return !!e.nodeKey && nodeLabel(e.nodeKey).toLowerCase() === t.value;
+		// A whole node name, as a node's link writes it, is that node; part of a name is every node holding it, as Find reads it.
+		if (t.key === 'node') return !!e.nodeKey && (nodeNames.has(t.value) ? nodeLabel(e.nodeKey).toLowerCase() === t.value : nodeLabel(e.nodeKey).toLowerCase().includes(t.value));
 		if (t.key === 'kind') return t.value.split(',').includes(kindOf(e));
 		// `outcome:failed,cancelled` is any of them.
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
