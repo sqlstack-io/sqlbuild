@@ -76,6 +76,8 @@ test("the top bar's Execute fits a phone, even while live updates are down", asy
 	let opened = 0;
 	await page.route(/\/targets\/[^/]+\/changes$/, (route) => (opened++ ? route.abort('connectionreset') : route.fulfill({ status: 200, contentType: 'text/event-stream', body: ': hi\n\n' })));
 	for (const path of ['/lineage', '/catalog']) {
+		// Off the last page first, so its feed's retries can't take this page's one open.
+		await page.goto('about:blank');
 		opened = 0;
 		await page.goto(path);
 		await expect(page.getByTestId('reconnect').or(page.getByTestId('reload'))).toBeVisible({ timeout: 20_000 });
