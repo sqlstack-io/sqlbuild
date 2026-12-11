@@ -9,8 +9,8 @@ use crate::warehouse_metadata::_helpers::ingestion::{
     begin_ingestion, commit_ingestion, fill_record_hash, next_ingestion_chunk, outside_scan,
     scoped_event_id, validate_fields,
 };
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::constants::INGESTION_CHUNK_RECORDS;
-use crate::warehouse_metadata::main::reconcile::record_hash::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, StateEventImport, WarehouseSyncResponse};
 
 /// Mirror a state-history page; a source id keeps its earliest row (its latest for kinds whose `mirror_keeps_latest` holds), then its smallest record text in byte order. SQLite and PostgreSQL format that text differently, so on an exact tie each store is deterministic but they may keep different rows; a store migration rebuilds the mirror.

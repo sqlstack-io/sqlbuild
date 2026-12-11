@@ -8,7 +8,9 @@ use sqlbuild_orchestration::platform::models::{
     LocationWorkClient, LocationWorkPoll, WarehouseSyncFailure,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::warehouse_metadata::models::WarehouseSyncResponse;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    WarehouseHistoryPage, WarehouseSyncResponse,
+};
 use tokio::time::Instant;
 
 use crate::argv::models::Stream;
@@ -17,10 +19,11 @@ use crate::native_commands::_helpers::location::execution::{
     acknowledge_metadata_page, close_metadata_reader, finish_metadata_page, location_warning,
 };
 use crate::native_commands::_helpers::location::history_reconcile::{
-    halt_for_older_server, older_server, remove_unseen, save_scan_token,
+    halt_for_older_server, hash_reconciled, load_held_hashes, older_server, remove_unseen,
+    save_scan_token,
 };
 use crate::native_commands::_helpers::location::sync_report::{
-    metadata_health, read_failure_line, report_metadata_health,
+    freeze_reporting_left_out, metadata_health, read_failure_line, report_metadata_health,
 };
 use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS};
@@ -242,4 +245,31 @@ pub(crate) async fn deliver_metadata_page(
         }
     }
     finish_metadata_page(state, stopped).await
+}
+
+/// Freeze a page read from the warehouse for delivery, after loading the record hashes the server holds for its table before the first page of a reconciling read that compares them, unless the location stops first (`Ok(Err(None))`). `Ok(Err(outcome))` is what the sync returns now: halted for a server older than the location, or set to retry.
+pub(crate) async fn freeze_reconciled_page(
+    mut state: LocationMetadataSync,
+    page: WarehouseHistoryPage,
+    (target, client, poll): (&str, &LocationWorkClient, &LocationWorkPoll),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Result<LocationMetadataSync, Option<LocationMetadataSync>>, ControlError> {
+    if hash_reconciled(&state) && state.held_hashes.is_none() && state.source_after.is_none() {
+        tokio::pin!(stopped);
+        let loaded = tokio::select! {
+            result = &mut stopped => { result?; return Ok(Err(None)); },
+            loaded = load_held_hashes(&state, (client, poll), target) => loaded,
+        };
+        match loaded {
+            Ok(held) => {
+                state.held_hashes = Some(held);
+                state.seen_hashes.clear();
+            }
+            Err(error) if older_server(&error) => {
+                return Ok(Err(Some(halt_for_older_server(state, &error))));
+            }
+            Err(error) => return retry_metadata(state, error).map(Err),
+        }
+    }
+    freeze_reporting_left_out(state, page, poll).map(Ok)
 }

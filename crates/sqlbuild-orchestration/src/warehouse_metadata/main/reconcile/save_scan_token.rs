@@ -34,14 +34,16 @@ pub async fn save_scan_token(
                  AND state_database=$3 AND state_schema=$4 AND kind=$5"
             .to_owned(),
         Some(recorded) => {
+            let mirrored: Option<i64> = recorded
+                .mirrored
+                .map(i64::try_from)
+                .transpose()
+                .map_err(|error| ControlError::Invalid(format!("mirrored count: {error}")))?;
             parameters.extend([
                 Parameter::Text(recorded.token.clone()),
                 Parameter::Boolean(recorded.reconciled),
                 Parameter::Boolean(recorded.delivered),
-                recorded
-                    .mirrored
-                    .and_then(|count| i64::try_from(count).ok())
-                    .map_or(Parameter::Null(ColumnType::Integer), Parameter::Integer),
+                mirrored.map_or(Parameter::Null(ColumnType::Integer), Parameter::Integer),
                 Parameter::Time(transaction.now),
             ]);
             "INSERT INTO sqb_warehouse_scan_tokens (location_id, target, state_database, state_schema, kind, \

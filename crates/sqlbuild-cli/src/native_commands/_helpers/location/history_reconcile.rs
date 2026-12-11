@@ -38,14 +38,14 @@ pub(crate) fn older_server(error: &ClientError) -> bool {
     matches!(status.as_u16(), 404 | 405)
 }
 
-/// Load the change tokens the server keeps for this location's state tables, once after the location starts; a server that can't answer leaves the map empty, so every table is read in full. `Err` is a server older than the location, or a rejected sign-in.
+/// Load the change tokens the server keeps for this location's state tables, once after the location starts, and say whether the sync carries on; a server that can't answer leaves the map empty, so every table is read in full, and a server older than the location halts the sync. `Err` is a rejected sign-in.
 pub(crate) async fn load_scan_tokens(
-    state: &mut LocationMetadataSync,
+    mut state: LocationMetadataSync,
     (client, poll): (&LocationWorkClient, &LocationWorkPoll),
     target: &str,
-) -> Result<(), ClientError> {
+) -> (LocationMetadataSync, Result<bool, ClientError>) {
     if state.tokens_loaded {
-        return Ok(());
+        return (state, Ok(true));
     }
     let request = WarehouseScanTokenRead {
         session_id: poll.session_id,
@@ -53,9 +53,10 @@ pub(crate) async fn load_scan_tokens(
     };
     let tokens = match client.scan_tokens(target, &request).await {
         Ok(tokens) => tokens.tokens,
-        Err(error) if older_server(&error) || refuse_rejected_sign_in(&error).is_err() => {
-            return Err(error);
+        Err(error) if older_server(&error) => {
+            return (halt_for_older_server(state, &error), Ok(false));
         }
+        Err(error) if refuse_rejected_sign_in(&error).is_err() => return (state, Err(error)),
         Err(error) => {
             drop(write_output(&[(
                 Stream::Stderr,
@@ -64,7 +65,7 @@ pub(crate) async fn load_scan_tokens(
                 ),
             )]));
             state.tokens_loaded = true;
-            return Ok(());
+            return (state, Ok(true));
         }
     };
     let kinds = WarehouseHistoryKind::ALL.len();
@@ -89,15 +90,15 @@ pub(crate) async fn load_scan_tokens(
         }
     }
     state.tokens_loaded = true;
-    Ok(())
+    (state, Ok(true))
 }
 
-/// Read every record hash the mirror of the current scan's table holds, before its first page is sent.
+/// Every record hash the mirror of the current scan's table holds, read before its first page is sent.
 pub(crate) async fn load_held_hashes(
-    state: &mut LocationMetadataSync,
+    state: &LocationMetadataSync,
     (client, poll): (&LocationWorkClient, &LocationWorkPoll),
     target: &str,
-) -> Result<(), ClientError> {
+) -> Result<HashSet<String>, ClientError> {
     let mut held: HashSet<String> = HashSet::new();
     let mut after: Option<String> = None;
     loop {
@@ -119,9 +120,7 @@ pub(crate) async fn load_held_hashes(
             None => break,
         }
     }
-    state.held_hashes = Some(held);
-    state.seen_hashes.clear();
-    Ok(())
+    Ok(held)
 }
 
 /// After the last page of a reconciling read, remove the mirrored records the table no longer holds, and every mirrored row still without a hash, in requests of at most `RECORD_REMOVAL_CHUNK` hashes.

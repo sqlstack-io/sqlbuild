@@ -6,7 +6,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
-use crate::warehouse_metadata::_helpers::record_hashes::{namespace, reconciled_table};
+use crate::warehouse_metadata::_helpers::mirror_pages::{namespace, reconciled_table};
 use crate::warehouse_metadata::constants::RECORD_HASH_PAGE;
 use crate::warehouse_metadata::models::{WarehouseRecordHashRead, WarehouseRecordHashes};
 

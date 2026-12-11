@@ -33,14 +33,27 @@ pub(crate) struct RedeliveredPageTestCase {
     pub(crate) expected_outcome: (Vec<String>, bool, bool),
 }
 
-/// One record of a history kind as its location delivers it, and the hash its location gives the typed record.
+/// Mirrors one page of a history kind, as that kind's ingestion does.
+pub(crate) type IngestPage = for<'a> fn(
+    &'a crate::store::models::ControlStore,
+    (uuid::Uuid, &'a str),
+    &'a crate::warehouse_metadata::models::MetadataBatch,
+) -> futures_util::future::BoxFuture<
+    'a,
+    Result<
+        crate::warehouse_metadata::models::WarehouseSyncResponse,
+        crate::store::errors::ControlError,
+    >,
+>;
+
+/// One record of a history kind as its location delivers it, the kind's ingestion, and the hash its location gives the typed record.
 pub(crate) struct RecordHashTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
     pub(crate) kind: &'static str,
     pub(crate) record: fn() -> Value,
+    pub(crate) ingest: IngestPage,
     /// The location's hash of the record as its typed struct.
-    pub(crate) typed_hash: fn(&Value) -> String,
+    pub(crate) expected_hash: fn(&Value) -> String,
 }
 
 /// What a reconcile of four janitor events sees, two of them stored before record hashes: the hashes held before and after the location sends one of those again, whether that delivery applied anything, the hashes after the first held one, whether removing one record applied, and the hashes and row count left.

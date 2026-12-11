@@ -13,16 +13,11 @@ use crate::native_commands::_helpers::location::execution::{
     begin_after_run, finish_metadata_page, load_watermark, next_scan, statistics_page,
 };
 use crate::native_commands::_helpers::location::history_read::read_metadata_page;
-use crate::native_commands::_helpers::location::history_reconcile::{
-    halt_for_older_server, hash_reconciled, load_held_hashes, load_scan_tokens, older_server,
-};
 use crate::native_commands::_helpers::location::sync_outcomes::{
-    deliver_metadata_page, failed_read, retry_metadata,
+    deliver_metadata_page, failed_read, freeze_reconciled_page, retry_metadata,
 };
 use crate::native_commands::_helpers::location::sync_report::report_reader_sinks;
-use crate::native_commands::_helpers::location::sync_report::{
-    freeze_reporting_left_out, metadata_health, resumed_line,
-};
+use crate::native_commands::_helpers::location::sync_report::{metadata_health, resumed_line};
 use crate::native_commands::constants::METADATA_PAGE_SECONDS;
 use crate::native_commands::models::{LocationMetadataSync, LocationServe, LocationWatch};
 
@@ -56,19 +51,6 @@ pub(crate) async fn sync_location_metadata(
             Ok(true) if halted => resumed_line(),
             Ok(true) => {}
             Ok(false) => return Ok(Some(state)),
-            Err(error) => return retry_metadata(state, error),
-        }
-    }
-    if !state.tokens_loaded {
-        let loaded = tokio::select! {
-            result = &mut stopped => { result?; return Ok(None); },
-            loaded = load_scan_tokens(&mut state, (client, poll), &options.target) => loaded,
-        };
-        match loaded {
-            Ok(()) => {}
-            Err(error) if older_server(&error) => {
-                return Ok(Some(halt_for_older_server(state, &error)));
-            }
             Err(error) => return retry_metadata(state, error),
         }
     }
@@ -127,20 +109,17 @@ pub(crate) async fn sync_location_metadata(
             }
             return finish_metadata_page(next_scan(state), stopped.as_mut()).await;
         }
-        if hash_reconciled(&state) && state.held_hashes.is_none() && state.source_after.is_none() {
-            let loaded = tokio::select! {
-                result = &mut stopped => { result?; return Ok(None); },
-                loaded = load_held_hashes(&mut state, (client, poll), &options.target) => loaded,
-            };
-            match loaded {
-                Ok(()) => {}
-                Err(error) if older_server(&error) => {
-                    return Ok(Some(halt_for_older_server(state, &error)));
-                }
-                Err(error) => return retry_metadata(state, error),
-            }
-        }
-        state = freeze_reporting_left_out(state, page, poll)?;
+        state = match freeze_reconciled_page(
+            state,
+            page,
+            (&options.target, client, poll),
+            stopped.as_mut(),
+        )
+        .await?
+        {
+            Ok(state) => state,
+            Err(outcome) => return Ok(outcome),
+        };
     }
     deliver_metadata_page(state, &options.target, (client, poll), (started, stopped)).await
 }

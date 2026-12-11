@@ -14,16 +14,16 @@ use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
-use crate::warehouse_metadata::main::ingest::ingest_history::ingest_history;
+use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janitor_events;
 use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
-use crate::warehouse_metadata::main::reconcile::record_hash::record_hash;
 use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseJanitorRecord, WarehouseRecordHashRead,
     WarehouseRecordRemoval, WarehouseStateLocation,
 };
-use crate::warehouse_metadata::tests::test_types::ReconcileOutcome;
+use crate::warehouse_metadata::tests::test_types::{IngestPage, ReconcileOutcome};
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -193,7 +193,7 @@ pub(crate) fn history_record(name: &str) -> Value {
 /// The record hashes the server holds in `record`'s namespace after its location delivered it once as `kind`.
 pub(crate) async fn held_hashes(
     backend: Backend,
-    (kind, record): (&str, Value),
+    (kind, record, ingest): (&str, Value, IngestPage),
 ) -> Option<Vec<String>> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;
@@ -203,7 +203,7 @@ pub(crate) async fn held_hashes(
         json!({"database": record["state_database"], "schema": record["state_schema"]}),
     )
     .expect("namespace");
-    ingest_history(store, scope, &plain_batch(session_id, kind, vec![record]))
+    ingest(store, scope, &plain_batch(session_id, kind, vec![record]))
         .await
         .expect("ingest");
     let held = hashes(store, scope, (session_id, kind, namespace), None).await;
@@ -223,7 +223,7 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
     };
     let reading = (session_id, "janitor_events", namespace.clone());
     let [a, b, c, d] = ["a", "b", "c", "d"].map(janitor_event);
-    ingest_history(
+    ingest_janitor_events(
         store,
         scope,
         &plain_batch(
@@ -236,7 +236,7 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
     .expect("deliver");
     forget_hashes(store, location, &["event-b", "event-d"]).await;
     let before = hashes(store, scope, reading.clone(), None).await;
-    let refilled = ingest_history(
+    let refilled = ingest_janitor_events(
         store,
         scope,
         &plain_batch(session_id, "janitor_events", vec![b]),
@@ -272,6 +272,18 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
         left,
         rows,
     ))
+}
+
+/// A source freshness observation as its location reads it.
+pub(crate) fn freshness_record() -> Value {
+    json!({
+        "event_id": "warehouse-observation-1",
+        "state_database": null, "state_schema": "main", "source_name": "raw_orders",
+        "target_database": null, "target_schema": "main", "target_name": "orders",
+        "run_id": "external-command-1", "strategy": "max_column", "value_kind": "integer",
+        "data_version": "18446744073709551617", "data_version_hash": "same-data-version",
+        "observed_at": "2026-01-01T10:00:00Z",
+    })
 }
 
 /// The janitor event fixture as event `name`.

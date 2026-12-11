@@ -14,8 +14,8 @@ use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion, fill_record_hash, next_ingestion_chunk,
     scoped_event_id,
 };
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::constants::INGESTION_CHUNK_RECORDS;
-use crate::warehouse_metadata::main::reconcile::record_hash::record_hash;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseFreshnessRecord, WarehouseSyncResponse,
 };

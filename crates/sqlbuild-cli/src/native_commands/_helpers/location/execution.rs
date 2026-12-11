@@ -46,6 +46,7 @@ use crate::native_commands::_helpers::location::development_written::development
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
 use crate::native_commands::_helpers::location::env_reload::effective_environment;
 use crate::native_commands::_helpers::location::env_reload::env_file_summary;
+use crate::native_commands::_helpers::location::history_reconcile::load_scan_tokens;
 use crate::native_commands::_helpers::location::provider_secrets::report_provider_secrets;
 use crate::native_commands::_helpers::location::republish::settle_republish;
 use crate::native_commands::_helpers::location::sync_report::{
@@ -767,8 +768,9 @@ pub(crate) async fn begin_after_run(
     if ran {
         state.state_history_versions = Some(due.state_history_versions);
         state.begin_sync(due.now);
+        return load_scan_tokens(state, (client, poll), target).await;
     }
-    (state, Ok(ran))
+    (state, Ok(false))
 }
 
 pub(crate) fn acknowledge_metadata_page(mut state: LocationMetadataSync) -> LocationMetadataSync {

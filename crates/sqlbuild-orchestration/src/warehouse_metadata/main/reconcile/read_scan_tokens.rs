@@ -6,9 +6,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
+use crate::warehouse_metadata::_helpers::mirror_pages::scan_token;
 use crate::warehouse_metadata::models::{
-    WarehouseHistoryKind, WarehouseScanToken, WarehouseScanTokenRead, WarehouseScanTokenState,
-    WarehouseScanTokens, WarehouseStateLocation,
+    WarehouseScanToken, WarehouseScanTokenRead, WarehouseScanTokens,
 };
 
 /// The change tokens recorded for the location target's state tables; a row of a kind this server doesn't know is left out, so its table is read again.
@@ -33,31 +33,6 @@ pub async fn read_scan_tokens(
     )
     .await?;
     commit(transaction).await?;
-    let flag =
-        |value: &serde_json::Value| value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1));
-    let tokens = rows
-        .iter()
-        .filter_map(|row| {
-            let kind = WarehouseHistoryKind::ALL
-                .into_iter()
-                .find(|kind| Some(kind.as_str()) == row["kind"].as_str())?;
-            Some(WarehouseScanToken {
-                location: WarehouseStateLocation {
-                    database: row["state_database"]
-                        .as_str()
-                        .filter(|database| !database.is_empty())
-                        .map(str::to_owned),
-                    schema: row["state_schema"].as_str()?.to_owned(),
-                },
-                kind,
-                recorded: WarehouseScanTokenState {
-                    token: row["token"].as_str()?.to_owned(),
-                    reconciled: flag(&row["reconciled"]),
-                    delivered: flag(&row["delivered"]),
-                    mirrored: row["mirrored"].as_u64(),
-                },
-            })
-        })
-        .collect();
+    let tokens: Vec<WarehouseScanToken> = rows.iter().filter_map(scan_token).collect();
     Ok(WarehouseScanTokens { tokens })
 }

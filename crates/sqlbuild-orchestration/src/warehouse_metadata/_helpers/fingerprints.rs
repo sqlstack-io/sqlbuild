@@ -11,7 +11,7 @@ use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
     fill_record_hash, outside_scan, scoped_event_id, validate_fields,
 };
-use crate::warehouse_metadata::main::reconcile::record_hash::record_hash;
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseFingerprintRecord};
 
 pub(crate) fn validate_batch(
