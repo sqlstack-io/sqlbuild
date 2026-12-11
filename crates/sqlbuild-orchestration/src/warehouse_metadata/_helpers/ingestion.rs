@@ -187,7 +187,7 @@ pub(crate) async fn commit_ingestion(
     })
 }
 
-/// Give a mirrored row from before record hashes the hash of the record its location just sent for the same source row, so the next reconcile finds it held; a row that has a hash keeps it, and its record is not rewritten.
+/// Give a mirrored row the hash of the record its location just sent for the same source row when it has none or another one, as a row from before record hashes or hashed by another release has, so the next reconcile finds it held; its record is not rewritten.
 pub(crate) async fn fill_record_hash(
     transaction: ControlTransaction,
     table: &str,
@@ -195,7 +195,10 @@ pub(crate) async fn fill_record_hash(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = query(
         transaction,
-        &format!("UPDATE {table} SET record_hash=$2 WHERE event_id=$1 AND record_hash IS NULL"),
+        &format!(
+            "UPDATE {table} SET record_hash=$2 WHERE event_id=$1 \
+             AND (record_hash IS NULL OR record_hash<>$2)"
+        ),
         vec![Parameter::Id(event_id), Parameter::Text(hash.into())],
     )
     .await?;

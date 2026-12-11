@@ -74,3 +74,11 @@ pub(crate) struct ReconcileTestCase {
     /// From the hashes of the events a, b and c, in that order, what the reconcile sees.
     pub(crate) expected_outcome: fn(&[String; 3]) -> ReconcileOutcome,
 }
+
+/// A reconcile on one backend of a row whose stored hash another release computed, and what it leaves given the delivered records' hashes.
+pub(crate) struct SkewedHashTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// From the hashes of the events a and b, the hashes held and the rows left.
+    pub(crate) expected_outcome: fn(&[String; 2]) -> (Vec<String>, u64),
+}

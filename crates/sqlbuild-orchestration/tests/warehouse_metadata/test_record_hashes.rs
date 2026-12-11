@@ -25,10 +25,10 @@ use crate::warehouse_metadata::models::{
 };
 use crate::warehouse_metadata::tests::helpers::{
     freshness_record, held_hashes, history_record, janitor_event, reconciled_janitor_events,
-    typed_hash,
+    skewed_janitor_events, typed_hash,
 };
 use crate::warehouse_metadata::tests::test_types::{
-    ReconcileOutcome, ReconcileTestCase, RecordHashTestCase,
+    ReconcileOutcome, ReconcileTestCase, RecordHashTestCase, SkewedHashTestCase,
 };
 
 #[test]
@@ -182,6 +182,41 @@ fn given_mirrored_rows_with_and_without_hashes_when_a_location_reconciles_then_o
         ["a", "b", "c"].map(|name| typed_hash::<WarehouseJanitorRecord>(&janitor_event(name)));
     for test_case in test_cases {
         let Some(outcome) = run(reconciled_janitor_events(test_case.backend)) else {
+            continue;
+        };
+        assert_eq!(
+            outcome,
+            (test_case.expected_outcome)(&delivered),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_row_hashed_by_another_release_when_a_reconcile_resends_it_and_names_its_stored_hash_then_the_row_stays_with_the_locations_hash()
+ {
+    let expected_outcome: fn(&[String; 2]) -> (Vec<String>, u64) = |[a, b]| {
+        let mut held = vec![a.clone(), b.clone()];
+        held.sort();
+        (held, 2)
+    };
+    let test_cases = [
+        SkewedHashTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_outcome,
+        },
+        SkewedHashTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_outcome,
+        },
+    ];
+    let delivered =
+        ["a", "b"].map(|name| typed_hash::<WarehouseJanitorRecord>(&janitor_event(name)));
+    for test_case in test_cases {
+        let Some(outcome) = run(skewed_janitor_events(test_case.backend)) else {
             continue;
         };
         assert_eq!(

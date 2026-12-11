@@ -20,8 +20,8 @@ use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janit
 use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
 use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
 use crate::warehouse_metadata::models::{
-    MetadataBatch, WarehouseHistoryKind, WarehouseJanitorRecord, WarehouseRecordHashRead,
-    WarehouseRecordRemoval, WarehouseStateLocation,
+    MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseJanitorRecord,
+    WarehouseRecordHashRead, WarehouseRecordRemoval, WarehouseStateLocation,
 };
 use crate::warehouse_metadata::tests::test_types::{IngestPage, ReconcileOutcome};
 
@@ -234,7 +234,7 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
     )
     .await
     .expect("deliver");
-    forget_hashes(store, location, &["event-b", "event-d"]).await;
+    restamp_hashes(store, location, (&["event-b", "event-d"], None)).await;
     let before = hashes(store, scope, reading.clone(), None).await;
     let refilled = ingest_janitor_events(
         store,
@@ -255,6 +255,7 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
             location: namespace,
             kind: WarehouseHistoryKind::JanitorEvents,
             hashes: vec![typed_hash::<WarehouseJanitorRecord>(&c)],
+            scan_id: Uuid::now_v7(),
         },
     )
     .await
@@ -272,6 +273,63 @@ pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<Reconc
         left,
         rows,
     ))
+}
+
+/// Janitor events a and b delivered, then b holding a hash another release computed; b sent again in a reconciling scan, and that stale hash named for removal by the same scan: the hashes held and the rows left.
+pub(crate) async fn skewed_janitor_events(backend: Backend) -> Option<(Vec<String>, u64)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace = WarehouseStateLocation {
+        database: None,
+        schema: "main".into(),
+    };
+    let [a, b] = ["a", "b"].map(janitor_event);
+    ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(session_id, "janitor_events", vec![a, b.clone()]),
+    )
+    .await
+    .expect("deliver");
+    let stale: String = "f".repeat(32);
+    restamp_hashes(store, location, (&["event-b"], Some(&stale))).await;
+    let scan_id = Uuid::now_v7();
+    let mut resent = plain_batch(session_id, "janitor_events", vec![b]);
+    resent.scan = Some(MetadataScan {
+        scan_id,
+        location: namespace.clone(),
+        complete: false,
+        skipped_relations: Vec::new(),
+    });
+    ingest_janitor_events(store, scope, &resent)
+        .await
+        .expect("send again");
+    remove_records(
+        store,
+        scope,
+        &WarehouseRecordRemoval {
+            session_id,
+            generation: 1,
+            location: namespace.clone(),
+            kind: WarehouseHistoryKind::JanitorEvents,
+            hashes: vec![stale],
+            scan_id,
+        },
+    )
+    .await
+    .expect("remove");
+    let held = hashes(
+        store,
+        scope,
+        (session_id, "janitor_events", namespace),
+        None,
+    )
+    .await;
+    let rows = mirrored_rows(store, "sqb_warehouse_janitor_events").await;
+    close_test_store(fixture).await;
+    Some((held, rows))
 }
 
 /// A source freshness observation as its location reads it.
@@ -324,8 +382,12 @@ async fn hashes(
     .hashes
 }
 
-/// Store the named janitor events of the `main` schema as rows from before record hashes.
-async fn forget_hashes(store: &ControlStore, location: Uuid, names: &[&str]) {
+/// Store the named janitor events of the `main` schema with `hash`: none, as rows from before record hashes, or one another release computed.
+async fn restamp_hashes(
+    store: &ControlStore,
+    location: Uuid,
+    (names, hash): (&[&str], Option<&str>),
+) {
     let ids: Vec<Parameter> = names
         .iter()
         .map(|name| {
@@ -346,11 +408,15 @@ async fn forget_hashes(store: &ControlStore, location: Uuid, names: &[&str]) {
         })
         .collect();
     let sql = format!(
-        "UPDATE sqb_warehouse_janitor_events SET record_hash=NULL WHERE event_id IN ({})",
-        Parameter::placeholders(1..=ids.len())
+        "UPDATE sqb_warehouse_janitor_events SET record_hash=$1 WHERE event_id IN ({})",
+        Parameter::placeholders(2..=ids.len() + 1)
     );
+    let parameters: Vec<Parameter> =
+        std::iter::once(Parameter::OptionalText(hash.map(str::to_owned)))
+            .chain(ids)
+            .collect();
     let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(transaction, &sql, ids).await.expect("forget");
+    let (transaction, _) = query(transaction, &sql, parameters).await.expect("restamp");
     commit(transaction).await.expect("commit");
 }
 

@@ -10,7 +10,7 @@ use crate::warehouse_metadata::_helpers::mirror_pages::{namespace, reconciled_ta
 use crate::warehouse_metadata::constants::{RECORD_HASH_CHARS, RECORD_REMOVAL_CHUNK};
 use crate::warehouse_metadata::models::{WarehouseRecordRemoval, WarehouseSyncResponse};
 
-/// Remove the request's hashes from one state table's mirror in its namespace, with every row there that still has no hash: a complete read uploads each record the server lacks, which gives its row a hash, so a row still without one is no longer in the table. Each transaction deletes at most a chunk of rows, so writers never wait long.
+/// Remove the request's hashes from one state table's mirror in its namespace, with every row there that still has no hash: a complete read uploads each record the server lacks, which gives its row a hash, so a row still without one is no longer in the table. A row the read's pages delivered stays, so a hash the server computed differently, as a server of another release may, never removes a row the table still holds. Each transaction deletes at most a chunk of rows, so writers never wait long.
 pub async fn remove_records(
     store: &ControlStore,
     scope: (Uuid, &str),
@@ -70,12 +70,15 @@ fn removal_sql(
             Parameter::placeholders(first_hash..=parameters.len())
         )
     };
+    parameters.push(Parameter::Id(request.scan_id));
+    let scan = parameters.len();
     parameters.push(Parameter::Integer(
         i64::try_from(RECORD_REMOVAL_CHUNK).unwrap_or(i64::MAX),
     ));
     let sql = format!(
         "DELETE FROM {table} WHERE event_id IN (SELECT event_id FROM {table} WHERE {condition} \
-         AND ({named}record_hash IS NULL) LIMIT ${}) RETURNING event_id",
+         AND ({named}record_hash IS NULL) AND (scan_id IS NULL OR scan_id<>${scan}) LIMIT ${}) \
+         RETURNING event_id",
         parameters.len()
     );
     (sql, parameters)

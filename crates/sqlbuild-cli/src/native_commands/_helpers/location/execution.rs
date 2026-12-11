@@ -669,7 +669,7 @@ pub(crate) async fn statistics_page(
         .await
 }
 
-/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver. A read that compares record hashes sends only records the server lacks and names the rest seen, and its removal follows the last page instead.
+/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver. A read that compares record hashes sends only records the server lacks and names the rest seen; its pages mark what they deliver as this scan's without completing it, and its removal follows the last page instead.
 pub(crate) fn freeze_history_page(
     mut state: LocationMetadataSync,
     page: WarehouseHistoryPage,
@@ -708,10 +708,10 @@ pub(crate) fn freeze_history_page(
         session_id: poll.session_id,
         generation: state.generation,
         records,
-        scan: (state.reconciling() && state.held_hashes.is_none()).then(|| MetadataScan {
+        scan: state.reconciling().then(|| MetadataScan {
             scan_id: state.scan_id,
             location: state.location().clone(),
-            complete: page.next_after.is_none(),
+            complete: page.next_after.is_none() && state.held_hashes.is_none(),
             skipped_relations: scan_skipped.clone(),
         }),
         last_page: page.next_after.is_none(),

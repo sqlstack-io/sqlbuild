@@ -147,6 +147,7 @@ pub(crate) async fn remove_unseen(
             location: state.location().clone(),
             kind: state.kind(),
             hashes: chunk.to_vec(),
+            scan_id: state.scan_id,
         };
         applied |= client.remove_records(target, &removal).await?.applied;
     }
@@ -187,7 +188,7 @@ pub(crate) async fn save_scan_token(
     Ok(())
 }
 
-/// Stop the sync because the server is older than this location; it rests until the next run, request or publish.
+/// Stop the sync because the server is older than this location, dropping any page waiting for delivery so the next sync starts from its first table; it rests until the next run, request or publish.
 pub(crate) fn halt_for_older_server(
     mut state: LocationMetadataSync,
     error: &ClientError,
@@ -197,6 +198,7 @@ pub(crate) fn halt_for_older_server(
         Stream::Stderr,
         &format!("Warehouse history sync stopped: {OLDER_SERVER}: {error}.\n"),
     )]));
+    state.pending = None;
     state.halt();
     state
 }

@@ -7155,6 +7155,11 @@ export interface components {
             hashes: string[];
             kind: components["schemas"]["WarehouseHistoryKind"];
             location: components["schemas"]["WarehouseStateLocation"];
+            /**
+             * Format: uuid
+             * @description The reconciling read's scan: a row its pages delivered stays, whatever hash it holds.
+             */
+            scan_id: string;
             /** Format: uuid */
             session_id: string;
         };

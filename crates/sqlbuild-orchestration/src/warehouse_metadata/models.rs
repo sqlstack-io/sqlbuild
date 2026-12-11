@@ -497,6 +497,8 @@ pub struct WarehouseRecordRemoval {
     pub location: WarehouseStateLocation,
     pub kind: WarehouseHistoryKind,
     pub hashes: Vec<String>,
+    /// The reconciling read's scan: a row its pages delivered stays, whatever hash it holds.
+    pub scan_id: Uuid,
 }
 
 /// A registered reader asks for the change tokens its target's state tables had after their last complete reads, so a restarted location still skips tables that haven't changed.

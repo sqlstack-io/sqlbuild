@@ -636,7 +636,7 @@ pub(super) struct HashReconcileTestCase {
     pub(super) rows: usize,
     /// Rows at the start of the table the warehouse replaced with new events since the server mirrored it.
     pub(super) replaced: usize,
-    /// The records sent, the history pages posted, the hashes named for removal, whether any page carried a row-by-row scan, and the change token kept on the server.
+    /// The records sent, the history pages posted, the hashes named for removal, whether every page and removal named one scan the pages left incomplete, and the change token kept on the server.
     pub(super) expected_outcome: (usize, usize, usize, bool, Option<String>),
 }
 

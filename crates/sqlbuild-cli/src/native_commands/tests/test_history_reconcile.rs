@@ -19,19 +19,19 @@ fn given_a_mirrored_state_table_when_a_location_reconciles_it_then_only_changed_
             description: "10 of 30,000 rows replaced: 10 sent on the first page, 10 removed",
             rows: 30_000,
             replaced: 10,
-            expected_outcome: (10, 2, 10, false, Some("after-change".into())),
+            expected_outcome: (10, 2, 10, true, Some("after-change".into())),
         },
         HashReconcileTestCase {
             description: "nothing replaced: only the last page is posted, and nothing is removed",
             rows: 30_000,
             replaced: 0,
-            expected_outcome: (0, 1, 0, false, Some("after-change".into())),
+            expected_outcome: (0, 1, 0, true, Some("after-change".into())),
         },
         HashReconcileTestCase {
             description: "2,500 replaced across two pages: removals go in chunks the server accepts",
             rows: 30_000,
             replaced: 2_500,
-            expected_outcome: (2_500, 3, 2_500, false, Some("after-change".into())),
+            expected_outcome: (2_500, 3, 2_500, true, Some("after-change".into())),
         },
     ];
     for test_case in test_cases {
@@ -79,6 +79,21 @@ fn given_a_mirrored_state_table_when_a_location_reconciles_it_then_only_changed_
             .filter(|(path, _)| path.ends_with("/record-removal"))
             .map(|(_, body)| body["hashes"].as_array().map_or(0, Vec::len))
             .sum();
+        let scans: std::collections::BTreeSet<&str> = posted
+            .iter()
+            .map(|body| &body["scan"]["scan_id"])
+            .chain(
+                requests
+                    .iter()
+                    .filter(|(path, _)| path.ends_with("/record-removal"))
+                    .map(|(_, body)| &body["scan_id"]),
+            )
+            .filter_map(Value::as_str)
+            .collect();
+        let one_incomplete_scan: bool = scans.len() == 1
+            && posted
+                .iter()
+                .all(|body| body["scan"]["complete"] == json!(false));
         let kept: Option<String> = requests
             .iter()
             .filter(|(path, _)| path.ends_with("/scan-token"))
@@ -91,7 +106,7 @@ fn given_a_mirrored_state_table_when_a_location_reconciles_it_then_only_changed_
                     .sum::<usize>(),
                 posted.len(),
                 removed,
-                posted.iter().any(|body| !body["scan"].is_null()),
+                one_incomplete_scan,
                 kept,
             ),
             test_case.expected_outcome,
