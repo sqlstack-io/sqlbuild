@@ -1,18 +1,19 @@
-//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged.
+//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged. A rerun of a group run's failures also reruns each failed singular audit in the members that ran it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
-use sqlbuild_analysis::graph::constants::JOB_GROUP_KIND;
+use sqlbuild_analysis::graph::constants::{AUDIT_KIND, FAILED_KIND, JOB_GROUP_KIND};
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::text::main::glob_match::glob_match;
-use sqlbuild_orchestration::runs::types::JobGroupBuild;
+use sqlbuild_orchestration::runs::models::PastRunResults;
+use sqlbuild_orchestration::runs::types::{JobGroupBuild, PastRuns};
 
 use crate::adhoc::_helpers::planner::{command_parts, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;
 use crate::adhoc::constants::{
-    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECTOR_INTERSECTION,
+    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECT_FLAG, SELECTOR_INTERSECTION,
     SHORT_SELECT_FLAG,
 };
 
@@ -74,10 +75,71 @@ fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The past runs whose failures `parts` other than the group's rerun, as `failed:<id>` names them.
+fn failed_runs<'p>(
+    past: &'p PastRuns,
+    parts: &[&str],
+    named: usize,
+) -> Vec<(&'p String, &'p PastRunResults)> {
+    let ids: BTreeSet<&str> = parts
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != named)
+        .filter_map(|(_, part)| part.trim_matches('+').split_once(':'))
+        .filter(|(kind, _)| *kind == FAILED_KIND)
+        .map(|(_, id)| id)
+        .collect();
+    past.iter()
+        .filter(|(id, _)| ids.contains(id.as_str()))
+        .collect()
+}
+
+/// Whether the publication holds `key` as a singular audit, which reads models but gates none; an attached audit fails its model, which the rerun selects.
+fn singular_audit(publication: &IndexedPublication, key: &str) -> bool {
+    let name = key
+        .strip_prefix(AUDIT_KIND)
+        .and_then(|name| name.strip_prefix(':'));
+    name.and_then(|name| publication.audits.get(name))
+        .is_some_and(|keys| keys.iter().all(|published| published == key))
+}
+
+/// The failed singular audits of `runs`, each with the member jobs that ran it; refused when a run records no member of `group` that ran one, since the rerun can't place it.
+fn failed_audits(
+    publication: &IndexedPublication,
+    (group, members): (&str, &[String]),
+    runs: &[(&String, &PastRunResults)],
+) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let mut audits: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (id, run) in runs {
+        for audit in run
+            .failed
+            .iter()
+            .filter(|key| singular_audit(publication, key))
+        {
+            let jobs: BTreeSet<String> = run
+                .audit_jobs
+                .get(audit)
+                .into_iter()
+                .flatten()
+                .filter(|job| members.contains(job))
+                .cloned()
+                .collect();
+            if jobs.is_empty() {
+                return Err(format!(
+                    "run {id} records no member of {group} that ran {audit}, so a rerun of {group} can't run it; select {audit} on its own to rerun it"
+                ));
+            }
+            audits.entry(audit.clone()).or_default().extend(jobs);
+        }
+    }
+    Ok(audits)
+}
+
 /// How `command` builds the job groups its selection resolves to; `None` when it is no build or resolves to no group.
 pub(crate) fn grouped_build(
     publication: &IndexedPublication,
     command: &[String],
+    past: &PastRuns,
 ) -> Result<Option<JobGroupBuild>, String> {
     let selection = selection_of(command)?;
     if selection.verb != BUILD_VERB {
@@ -130,26 +192,43 @@ pub(crate) fn grouped_build(
     if parts[named].starts_with('+') || parts[named].ends_with('+') {
         return merged();
     }
+    let members: &[String] = &publication.jobs.groups[*group];
+    let audits = failed_audits(
+        publication,
+        (group, members),
+        &failed_runs(past, &parts, named),
+    )?;
     let mut commands: Vec<(String, Vec<String>)> = Vec::new();
-    for member in &publication.jobs.groups[*group] {
+    for member in members {
         let mut alone: Vec<String> = parts.iter().map(|part| (*part).to_owned()).collect();
         alone[named] = format!("{JOB_SELECTOR}:{member}");
         let alone: String = alone.join(&SELECTOR_INTERSECTION.to_string());
+        let ran: Vec<String> = audits
+            .iter()
+            .filter(|(_, jobs)| jobs.contains(member))
+            .map(|(audit, _)| audit.clone())
+            .collect();
         let argv: Vec<String> = command
             .iter()
-            .map(|argument| match argument.strip_suffix(token.as_str()) {
+            .flat_map(|argument| match argument.strip_suffix(token.as_str()) {
                 Some(flag)
                     if flag.is_empty() || flag.ends_with('=') || flag == SHORT_SELECT_FLAG =>
                 {
-                    format!("{flag}{alone}")
+                    let audits = ran
+                        .iter()
+                        .flat_map(|audit| [SELECT_FLAG.to_owned(), audit.clone()]);
+                    std::iter::once(format!("{flag}{alone}"))
+                        .chain(audits)
+                        .collect()
                 }
-                _ => argument.clone(),
+                _ => vec![argument.clone()],
             })
             .collect();
         let Ok(rewritten) = selection_of(&argv) else {
             return merged();
         };
-        if rewritten.select != [alone.clone()]
+        let expected: Vec<String> = std::iter::once(alone.clone()).chain(ran).collect();
+        if rewritten.select != expected
             || rewritten.exclude != selection.exclude
             || rewritten.settings != selection.settings
         {

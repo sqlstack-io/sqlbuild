@@ -1829,6 +1829,9 @@ pub struct PastRunResults {
     pub failed: BTreeSet<String>,
     /// The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building.
     pub skipped: BTreeSet<String>,
+    /// For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub audit_jobs: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// The past runs to read for a command's `run:`, `failed:` and `skipped:` selectors.

@@ -189,6 +189,72 @@ pub(super) fn past_runs() -> PastRuns {
             selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
             failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
             skipped: keys(&["model:orders"]),
+            ..Default::default()
+        },
+    )])
+}
+
+/// The `reports` group of `nightly`, which builds the orders and their totals, and `weekly`, which builds the customers; a singular audit reads models of both members, and another audit is attached to `orders`.
+pub(super) fn audited_reports_publication()
+-> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
+    let keys = |keys: &[&str]| {
+        keys.iter()
+            .map(|key| (*key).to_owned())
+            .collect::<BTreeSet<String>>()
+    };
+    let jobs = sqlbuild_orchestration::runs::models::PublishedJobs {
+        selections: std::collections::BTreeMap::from([
+            (
+                "nightly".to_owned(),
+                keys(&["model:order_totals", "model:orders"]),
+            ),
+            ("weekly".to_owned(), keys(&["model:customers"])),
+            (
+                "reports".to_owned(),
+                keys(&["model:customers", "model:order_totals", "model:orders"]),
+            ),
+        ]),
+        groups: std::collections::BTreeMap::from([(
+            "reports".to_owned(),
+            vec!["nightly".to_owned(), "weekly".to_owned()],
+        )]),
+        ..Default::default()
+    };
+    crate::adhoc::main::adhoc_planner::adhoc_planner().prepare(
+        vec![
+            resource("model:orders", &[], &[], None),
+            resource("model:order_totals", &["model:orders"], &[], None),
+            resource("model:customers", &[], &[], None),
+            resource("audit:customers_have_orders", &[], &[], None),
+            resource(
+                "audit:not_null_orders_id:model:orders:order_id",
+                &[],
+                &[],
+                None,
+            ),
+        ],
+        jobs,
+    )
+}
+
+/// The `reports` group run `01a1d3b9`, which selected every node and failed `failed`, each audit in it run by the member jobs `ran_by` names.
+pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) -> PastRuns {
+    let keys = |keys: &[&str]| {
+        keys.iter()
+            .map(|key| (*key).to_owned())
+            .collect::<BTreeSet<String>>()
+    };
+    PastRuns::from([(
+        "01a1d3b9".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::nil(),
+            selected: keys(&["model:customers", "model:order_totals", "model:orders"]),
+            failed: keys(failed),
+            skipped: BTreeSet::new(),
+            audit_jobs: ran_by
+                .iter()
+                .map(|(audit, jobs)| ((*audit).to_owned(), keys(jobs)))
+                .collect(),
         },
     )])
 }

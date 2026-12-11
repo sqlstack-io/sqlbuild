@@ -8,10 +8,11 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::adhoc::tests::helpers::{
-    expected_pins, merged_groups, nightly_pin, resource, split_group, weekly_pin,
+    audited_reports_publication, expected_pins, failed_reports_run, merged_groups, nightly_pin,
+    resource, split_group, weekly_pin,
 };
 use crate::adhoc::tests::test_types::{
-    FunctionPinTestCase, GroupMemberCommandTestCase, JobPinTestCase,
+    FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase, JobPinTestCase,
 };
 
 #[test]
@@ -350,6 +351,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             selected: keys(&["model:customers", "model:orders"]),
             failed: keys(&["model:customers"]),
             skipped: BTreeSet::new(),
+            ..Default::default()
         },
     )]);
     let test_cases = [
@@ -499,6 +501,103 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
                 .grouped_build(&command, &past)
                 .expect("the command parses"),
             test_case.expected_grouping,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_group_run_that_failed_audits_when_its_failures_rerun_then_each_singular_audit_reruns_in_the_members_that_ran_it()
+ {
+    const RERUN: &str = "job_group:reports,failed:01a1d3b9+,run:01a1d3b9";
+    const RERUN_NIGHTLY: &str = "job:nightly,failed:01a1d3b9+,run:01a1d3b9";
+    const RERUN_WEEKLY: &str = "job:weekly,failed:01a1d3b9+,run:01a1d3b9";
+    let test_cases = [
+        GroupAuditRerunTestCase {
+            description: "an audit reading both members' models reruns only in the member that ran it, which builds nothing else",
+            failed: &["audit:customers_have_orders"],
+            ran_by: &[("audit:customers_have_orders", &["weekly"])],
+            expected_grouping: Ok(split_group(
+                "reports",
+                &[(
+                    "weekly",
+                    &[
+                        "build",
+                        RERUN_WEEKLY,
+                        "--select",
+                        "audit:customers_have_orders",
+                    ],
+                )],
+            )),
+        },
+        GroupAuditRerunTestCase {
+            description: "an audit both members ran reruns in each, beside a failed model",
+            failed: &["model:orders", "audit:customers_have_orders"],
+            ran_by: &[("audit:customers_have_orders", &["nightly", "weekly"])],
+            expected_grouping: Ok(split_group(
+                "reports",
+                &[
+                    (
+                        "nightly",
+                        &[
+                            "build",
+                            RERUN_NIGHTLY,
+                            "--select",
+                            "audit:customers_have_orders",
+                        ],
+                    ),
+                    (
+                        "weekly",
+                        &[
+                            "build",
+                            RERUN_WEEKLY,
+                            "--select",
+                            "audit:customers_have_orders",
+                        ],
+                    ),
+                ],
+            )),
+        },
+        GroupAuditRerunTestCase {
+            description: "an attached audit is left to the model it failed, which the rerun selects",
+            failed: &["model:orders", "audit:not_null_orders_id"],
+            ran_by: &[],
+            expected_grouping: Ok(split_group(
+                "reports",
+                &[("nightly", &["build", RERUN_NIGHTLY])],
+            )),
+        },
+        GroupAuditRerunTestCase {
+            description: "an audit the run records no member running is refused, not dropped",
+            failed: &["audit:customers_have_orders"],
+            ran_by: &[("audit:customers_have_orders", &["retired_job"])],
+            expected_grouping: Err(
+                "run 01a1d3b9 records no member of reports that ran audit:customers_have_orders",
+            ),
+        },
+    ];
+    let publication = audited_reports_publication();
+    let command: Vec<String> = ["build", RERUN]
+        .iter()
+        .map(|token| (*token).to_owned())
+        .collect();
+    for test_case in test_cases {
+        let past = failed_reports_run(test_case.failed, test_case.ran_by);
+        let actual = publication
+            .grouped_build(&command, &past)
+            .map(|grouping| grouping.expect("the rerun names one group"))
+            .map_err(|refusal| {
+                test_case
+                    .expected_grouping
+                    .as_ref()
+                    .err()
+                    .filter(|fragment| refusal.contains(**fragment))
+                    .map_or(refusal.clone(), |fragment| (*fragment).to_owned())
+            });
+        assert_eq!(
+            actual,
+            test_case.expected_grouping.clone().map_err(str::to_owned),
             "{}",
             test_case.description
         );

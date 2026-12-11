@@ -8,8 +8,9 @@ use crate::declarations::models::DependencyFailure;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::constants::{
-    CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES, MIN_RUN_ID_PREFIX, NODE_PENDING,
-    NODE_RUNNING, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT, SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
+    AUDIT_KEY_PREFIX, CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES,
+    MIN_RUN_ID_PREFIX, NODE_PENDING, NODE_RUNNING, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT,
+    SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
 };
 use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
 use crate::runs::types::PastRuns;
@@ -204,12 +205,59 @@ async fn run_results(
             .into_iter()
             .map(|audit| format!("audit:{}", audit.name)),
     );
+    let transaction = if run["kind"].as_str() == Some(RunKind::JobGroup.as_str()) {
+        let (transaction, audit_jobs) = member_audit_jobs(transaction, run_id).await?;
+        results.audit_jobs = audit_jobs;
+        transaction
+    } else {
+        transaction
+    };
     if !status.is_terminal() {
         let nodes = snapshot_nodes(&transaction.store, snapshot_id).await?;
         let blocked = blocked_nodes(&nodes, group.as_ref(), (&results.failed, &open));
         results.skipped.extend(blocked);
     }
     Ok((transaction, results))
+}
+
+/// The member jobs of the group run `run_id` whose current runs failed each audit, by `audit:<name>`.
+async fn member_audit_jobs(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, BTreeMap<String, BTreeSet<String>>), ControlError> {
+    let (transaction, members) = query(
+        transaction,
+        &format!(
+            "SELECT r.run_id, r.job_key FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}"
+        ),
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let mut jobs: BTreeMap<Uuid, String> = BTreeMap::new();
+    for member in &members {
+        let (Some(id), Some(job)) = (member["run_id"].as_str(), member["job_key"].as_str()) else {
+            continue;
+        };
+        let id = Uuid::parse_str(id)
+            .map_err(|error| ControlError::Schema(format!("stored run ID: {error}")))?;
+        jobs.insert(id, job.to_owned());
+    }
+    let ids: Vec<Uuid> = jobs.keys().copied().collect();
+    let (transaction, recalls) =
+        read_run_failure_recalls(transaction, (&ids, PAST_RUN_AUDIT_LIMIT)).await?;
+    let mut audit_jobs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (member, recall) in recalls {
+        let Some(job) = jobs.get(&member) else {
+            continue;
+        };
+        for audit in recall.audits {
+            audit_jobs
+                .entry(format!("{AUDIT_KEY_PREFIX}{}", audit.name))
+                .or_default()
+                .insert(job.clone());
+        }
+    }
+    Ok((transaction, audit_jobs))
 }
 
 /// Each row's node key and status, leaving out audit checks not run because the target lacks a read: neither run nor failed.
