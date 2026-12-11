@@ -38,7 +38,9 @@ pub(crate) fn retry_metadata(
     state.note_failure(chrono::Utc::now());
     state.next_at = Instant::now() + Duration::from_secs(METADATA_POLL_SECONDS);
     state.reader = None;
-    let reason: String = if refuses_shape(&error) {
+    let reason: String = if let Some(slow) = state.slow_server_reason(chrono::Utc::now()) {
+        slow
+    } else if refuses_shape(&error) {
         format!(
             "the control server is older than this location and refused its sync page; upgrade the server before its locations: {error}"
         )
@@ -56,6 +58,17 @@ pub(crate) fn retry_metadata(
         ),
     )]));
     Ok(Some(state))
+}
+
+/// What a control server too slow to take a page answered: busy, or nothing before the request timed out. `None` for any other failure, including a server that can't be reached, which fails the delivery at once and ends a run of slow answers.
+pub(crate) fn slow_answer(error: &ClientError) -> Option<String> {
+    match error {
+        ClientError::Busy { reason, .. } => Some(reason.clone()),
+        ClientError::Transport(error) if error.is_timeout() && !error.is_connect() => {
+            Some("it didn't answer before the request timed out".to_owned())
+        }
+        _ => None,
+    }
 }
 
 /// A server that can't read the page's shape, which only an older server than this location refuses.
@@ -159,7 +172,7 @@ pub(crate) async fn failed_read(
     Ok(Some(state))
 }
 
-/// Send the pending page and report its health; a failed delivery keeps the page for an exact retry, and a busy control database is waited out without reporting the sync failing. A failed delivery may have committed part of the page before its answer was lost, so its retry can find nothing left to apply: any failed delivery counts as applied, and the completed sync plans again.
+/// Send the pending page and report its health; a failed delivery keeps the page for an exact retry, and a control server busy or too slow to answer is waited out, without reporting the sync failing, for `METADATA_SLOW_SERVER_FAILING_AFTER`. A failed delivery may have committed part of the page before its answer was lost, so its retry can find nothing left to apply: any failed delivery counts as applied, and the completed sync plans again.
 pub(crate) async fn deliver_metadata_page(
     mut state: LocationMetadataSync,
     target: &str,
@@ -185,17 +198,41 @@ pub(crate) async fn deliver_metadata_page(
         }
     };
     let response = match response {
-        Ok(response) => response,
+        Ok(response) => {
+            state.streak.slow_server = None;
+            response
+        }
         Err(error) => {
+            let page: String = format!(
+                "{} page of {} records",
+                pending.batch.kind.as_str().replace('_', " "),
+                pending.batch.records.len()
+            );
             state.applied = true;
-            if let ClientError::Busy { reason, .. } = &error
-                && let Some(wait) = state.wait_out_busy()
+            let slow: Option<String> = slow_answer(&error);
+            if slow.is_none() {
+                state.streak.slow_server = None;
+            }
+            if let Some(reason) = slow
+                && let Some(wait) = state.wait_out_slow_server(reason.clone(), chrono::Utc::now())
             {
                 state.next_at = Instant::now() + wait;
+                let attempt: u32 = state
+                    .streak
+                    .slow_server
+                    .as_ref()
+                    .map_or(1, |slow| slow.deliveries);
+                location_warning(
+                    "control server slow",
+                    format!(
+                        "the {page} was not taken on attempt {attempt}: {reason}; sending it again in {} s",
+                        wait.as_secs()
+                    ),
+                );
                 drop(write_output(&[(
                     Stream::Stderr,
                     &format!(
-                        "Warehouse history sync waiting: {reason}. Sending the same page again in {} s.\n",
+                        "Warehouse history sync waiting for a slow control server ({page}, attempt {attempt}): {reason}. Sending the same page again in {} s.\n",
                         wait.as_secs()
                     ),
                 )]));

@@ -352,6 +352,40 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
+/// The client error of a request to a local server that takes the connection and never answers, so the request times out after 100 ms.
+pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::ClientError {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("local port");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let server = tokio::spawn(async move {
+            let (_connection, _) = listener.accept().await.expect("connection");
+            std::future::pending::<()>().await;
+        });
+        let error = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(100))
+            .build()
+            .expect("client")
+            .get(&url)
+            .send()
+            .await
+            .expect_err("no answer")
+            .into();
+        server.abort();
+        error
+    })
+}
+
+/// The client error of a request a gateway refused with 502.
+pub(super) fn gateway_refused_request() -> sqlbuild_orchestration::api::errors::ClientError {
+    sqlbuild_orchestration::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)
+}
+
 /// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.
 pub(super) async fn answering_server(
     (answers, applied): (&'static [(u16, Option<&'static str>)], bool),
@@ -622,10 +656,10 @@ pub(super) fn reconciling_sync(
     (state, requests, read_lines)
 }
 
-/// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`: the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
+/// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`, with its slow-server streak set back by the failing period before attempt `aged_before` (from 0): the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
 pub(super) fn delivered_page(
     server: (&'static [(u16, Option<&'static str>)], bool),
-    attempts: usize,
+    (attempts, aged_before): (usize, Option<usize>),
 ) -> (
     crate::native_commands::models::LocationMetadataSync,
     Vec<(u64, bool)>,
@@ -653,7 +687,12 @@ pub(super) fn delivered_page(
         next_source_after: None,
     });
     let mut waits: Vec<(u64, bool)> = Vec::new();
-    for _ in 0..attempts {
+    for attempt in 0..attempts {
+        let aged: i32 = i32::from(aged_before == Some(attempt));
+        state.streak.slow_server.iter_mut().for_each(|slow| {
+            slow.since -=
+                crate::native_commands::constants::METADATA_SLOW_SERVER_FAILING_AFTER * aged;
+        });
         state = runtime
             .block_on(
                 crate::native_commands::_helpers::location::sync_outcomes::deliver_metadata_page(

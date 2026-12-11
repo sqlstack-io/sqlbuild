@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::json;
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::store::errors::ControlError;
-use crate::store::main::query::query;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
-use crate::warehouse_metadata::_helpers::ingestion::{outside_scan, validate_fields};
+use crate::store::types::Row;
+use crate::warehouse_metadata::_helpers::ingestion::{outside_scan, validate_fields, write_rows};
 use crate::warehouse_metadata::_helpers::mirror_pages::page_tail;
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use crate::warehouse_metadata::models::{
@@ -51,21 +51,41 @@ pub(crate) fn validate_catalog(
     Ok(())
 }
 
-pub(crate) async fn project_catalog_record(
+/// Project a page's catalog `rows`, from `json_row`, observed and received now; a relation whose stored record is the same keeps its row and times. The relations written.
+pub(crate) async fn project_catalog_records(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    relation_id: Uuid,
-    record: &WarehouseCatalogRecord,
-) -> Result<ControlTransaction, ControlError> {
+    rows: Vec<Value>,
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let source = transaction.json_rows(
+        "$1",
+        &[
+            ("event_id", "UUID"),
+            ("state_database", "TEXT"),
+            ("state_schema", "TEXT"),
+            ("record_json", "JSONB"),
+        ],
+    );
     let now = transaction.now;
-    let (transaction, _) = query(transaction,
-        "INSERT INTO sqb_warehouse_catalog (event_id,location_id,target,state_database,state_schema,observed_at,record_json,received_at) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$6) ON CONFLICT (event_id) DO UPDATE SET \
-         observed_at=excluded.observed_at,record_json=excluded.record_json,received_at=excluded.received_at",
-        vec![Parameter::Id(relation_id), Parameter::Id(location_id), Parameter::Text(target.into()),
-            Parameter::OptionalText(record.state_database.clone()), Parameter::Text(record.state_schema.clone()),
-            Parameter::Time(now), Parameter::Json(json!(record))]).await?;
-    Ok(transaction)
+    write_rows(
+        transaction,
+        &format!(
+            "INSERT INTO sqb_warehouse_catalog (event_id,location_id,target,state_database,state_schema,observed_at,record_json,received_at) \
+             SELECT j.event_id,$2,$3,j.state_database,j.state_schema,$4,j.record_json,$4 FROM {source} WHERE true \
+             ON CONFLICT (event_id) DO UPDATE SET \
+             observed_at=excluded.observed_at,record_json=excluded.record_json,received_at=excluded.received_at \
+             WHERE sqb_warehouse_catalog.record_json<>excluded.record_json RETURNING event_id"
+        ),
+        (
+            rows,
+            &[
+                Parameter::Id(location_id),
+                Parameter::Text(target.into()),
+                Parameter::Time(now),
+            ],
+        ),
+    )
+    .await
 }
 
 pub(crate) async fn read_catalog_page(

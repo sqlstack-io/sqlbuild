@@ -571,6 +571,25 @@ pub(super) struct ServerRecoveryTestCase {
     pub(super) expected_outcome: (bool, Option<&'static str>),
 }
 
+pub(super) struct SlowServerTestCase {
+    pub(super) description: &'static str,
+    /// What the server answers in turn before it answers 200: a status, and the control database cause case its error body names. A failed delivery takes two answers, the page's and its health report's.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
+    /// The deliveries, and the one before which the slow streak is set back by the failing period.
+    pub(super) attempts: (usize, Option<usize>),
+    /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
+    pub(super) expected_attempts: Vec<(u64, bool)>,
+    /// Whether the page was delivered, and the error a failed delivery's health report then carries.
+    pub(super) expected_outcome: (bool, Option<&'static str>),
+}
+
+/// A delivery's failure: no answer before the request timed out, or this HTTP status.
+pub(super) struct SlowAnswerTestCase {
+    pub(super) description: &'static str,
+    pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
+    pub(super) expected_slow: bool,
+}
+
 pub(super) struct RetriedReplanTestCase {
     pub(super) description: &'static str,
     /// What the server answers in turn before it answers 200 with nothing applied: a status, and the control database cause case its error body names. A failed delivery that is not busy takes two answers, the page's and its health report's.

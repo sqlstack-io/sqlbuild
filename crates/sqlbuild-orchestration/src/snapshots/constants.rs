@@ -5,8 +5,6 @@ use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_D
 pub(crate) const DEFAULT_SNAPSHOT_RETENTION_COUNT: u16 = 10;
 pub(crate) const SNAPSHOT_RETENTION_BATCH: usize = 10;
 pub(crate) const CONTENT_HASH_CHUNK: usize = 500;
-/// The most JSON bytes of rows one publication statement sends, so a project's bodies go in a number of statements that grows with their size, never with its node count, and no single statement grows without bound.
-pub(crate) const PUBLICATION_STATEMENT_BYTES: usize = 4 * 1024 * 1024;
 /// Nodes a whole-snapshot read decodes per page, each page read in its own short transaction.
 pub(crate) const SNAPSHOT_NODE_PAGE: usize = 250;
 /// The memory, in MiB, that whole-snapshot reads may decode into at once; a read that would exceed it waits.

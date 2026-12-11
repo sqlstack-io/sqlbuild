@@ -1,11 +1,19 @@
-//! A failing sync waits at most a minute, never stops for an unreached warehouse, resumes once the server answers, and plans again after a retried page.
+//! A failing sync waits at most a minute, never stops for an unreached warehouse, waits out a slow control server before it reports failing, resumes once the server answers, and plans again after a retried page.
 
 use chrono::Utc;
 
+use sqlbuild_orchestration::platform::models::{LocationHealth, WarehouseSyncFailure};
+use tokio::time::Instant;
+
 use crate::native_commands::_helpers::location::execution::metadata_sync;
-use crate::native_commands::tests::helpers::{delivered_page, one_location};
+use crate::native_commands::_helpers::location::sync_outcomes::slow_answer;
+use crate::native_commands::_helpers::location::sync_report::metadata_health_of;
+use crate::native_commands::tests::helpers::{
+    delivered_page, gateway_refused_request, one_location, timed_out_request,
+};
 use crate::native_commands::tests::test_types::{
-    RetriedReplanTestCase, ServerRecoveryTestCase, UnreachedReadsTestCase,
+    RetriedReplanTestCase, ServerRecoveryTestCase, SlowAnswerTestCase, SlowServerTestCase,
+    UnreachedReadsTestCase,
 };
 
 #[test]
@@ -69,23 +77,10 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
             expected_attempts: vec![(5, false), (10, false), (20, false), (0, false)],
             expected_outcome: (true, None),
         },
-        ServerRecoveryTestCase {
-            description: "a control database still busy after five waits fails the delivery as before",
-            answers: &[BUSY, BUSY, BUSY, BUSY, BUSY, BUSY],
-            attempts: 6,
-            expected_attempts: vec![
-                (5, false),
-                (10, false),
-                (20, false),
-                (40, false),
-                (60, false),
-                (30, true),
-            ],
-            expected_outcome: (false, None),
-        },
     ];
     for test_case in test_cases {
-        let (mut state, attempts) = delivered_page((test_case.answers, true), test_case.attempts);
+        let (mut state, attempts) =
+            delivered_page((test_case.answers, true), (test_case.attempts, None));
         assert_eq!(
             (
                 attempts,
@@ -132,11 +127,110 @@ fn given_a_retried_page_the_server_already_committed_when_the_retry_applies_noth
         },
     ];
     for test_case in test_cases {
-        let (mut state, _) = delivered_page((test_case.answers, false), test_case.attempts);
+        let (mut state, _) = delivered_page((test_case.answers, false), (test_case.attempts, None));
         assert_eq!(
             (state.pending.is_none(), state.take_replan()),
             test_case.expected_outcome,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_waits_quietly_and_reports_failing_only_after_the_failing_period()
+ {
+    const BUSY: (u16, Option<&str>) = (503, Some("pool_exhausted"));
+    const SLOW: &str = "the control server was too slow to answer for 10 min: All 10 control database connections were busy for 30 s";
+    let test_cases = [
+        SlowServerTestCase {
+            description: "six busy answers within the failing period are waited out with the same page, never failing",
+            answers: &[BUSY, BUSY, BUSY, BUSY, BUSY, BUSY],
+            attempts: (7, None),
+            expected_attempts: vec![
+                (5, false),
+                (10, false),
+                (20, false),
+                (40, false),
+                (60, false),
+                (60, false),
+                (0, false),
+            ],
+            expected_outcome: (true, None),
+        },
+        SlowServerTestCase {
+            description: "busy answers that go on past the failing period report the sync failing, saying the server was slow",
+            answers: &[BUSY, BUSY, BUSY, BUSY],
+            attempts: (3, Some(2)),
+            expected_attempts: vec![(5, false), (10, false), (30, true)],
+            expected_outcome: (false, Some(SLOW)),
+        },
+        SlowServerTestCase {
+            description: "another failure between slow answers ends their run, so a slow answer after it starts a new failing period instead of failing at once",
+            answers: &[BUSY, (502, None), (200, None), BUSY],
+            attempts: (3, Some(2)),
+            expected_attempts: vec![(5, false), (30, true), (5, true)],
+            expected_outcome: (
+                false,
+                Some(
+                    "the control server was too slow to answer for 0 min: All 10 control database connections were busy for 30 s",
+                ),
+            ),
+        },
+        SlowServerTestCase {
+            description: "a page delivered after the sync failed for a slow server ends the streak, so the next slow answer waits quietly again",
+            answers: &[BUSY, BUSY, BUSY, BUSY],
+            attempts: (4, Some(2)),
+            expected_attempts: vec![(5, false), (10, false), (30, true), (0, false)],
+            expected_outcome: (true, None),
+        },
+    ];
+    for test_case in test_cases {
+        let (state, attempts) = delivered_page((test_case.answers, true), test_case.attempts);
+        let reported = metadata_health_of(
+            &state,
+            (Instant::now(), Some(WarehouseSyncFailure::Delivery), None),
+            Utc::now(),
+        );
+        let LocationHealth::WarehouseSync { error, .. } = reported else {
+            panic!("a warehouse sync report");
+        };
+        assert_eq!(
+            (attempts, (state.pending.is_none(), error)),
+            (
+                test_case.expected_attempts,
+                (
+                    test_case.expected_outcome.0,
+                    test_case.expected_outcome.1.map(str::to_owned)
+                ),
+            ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_delivery_that_fails_when_it_is_classed_then_only_a_busy_answer_or_a_timeout_is_a_slow_server()
+ {
+    let test_cases = [
+        SlowAnswerTestCase {
+            description: "the request timed out before the server answered",
+            failure: timed_out_request,
+            expected_slow: true,
+        },
+        SlowAnswerTestCase {
+            description: "a gateway refused the request",
+            failure: gateway_refused_request,
+            expected_slow: false,
+        },
+    ];
+    for test_case in test_cases {
+        let error = (test_case.failure)();
+        assert_eq!(
+            slow_answer(&error).is_some(),
+            test_case.expected_slow,
+            "{}: {error}",
             test_case.description
         );
     }
