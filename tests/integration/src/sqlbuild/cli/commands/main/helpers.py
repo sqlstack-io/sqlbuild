@@ -1935,50 +1935,54 @@ def write_job_warehouse_project(*, project_dir: Path) -> None:
 
 def install_writable_offline_snowflake(
     monkeypatch: pytest.MonkeyPatch,
-) -> tuple[list[dict[str, object]], list[str]]:
+) -> tuple[list[dict[str, object]], StatementLog]:
     """The offline connector, accepting writes, with a marker before each connection's setup."""
 
-    connect_calls, executed_sql = install_offline_snowflake_connector(monkeypatch)
+    connect_calls, _ = install_offline_snowflake_connector(monkeypatch)
     monkeypatch.setattr(
         sys.modules[__name__], "_refuse_offline_snowflake_write", _accept_offline_snowflake_read
     )
     connector: ModuleType = sys.modules["snowflake.connector"]
     connect: Callable[..., object] = connector.__dict__["connect"]
+    executed_sql: StatementLog = StatementLog()
 
     def marked_connect(**kwargs: object) -> object:
         executed_sql.append(_CONNECT_MARKER)
         raw: Any = connect(**kwargs)
-        raw._executed_sql = _ConnectionStatements(sink=executed_sql, connection=len(connect_calls))
+        raw._executed_sql = _ConnectionStatements(log=executed_sql, connection=len(connect_calls))
         return raw
 
     monkeypatch.setitem(connector.__dict__, "connect", marked_connect)
     return connect_calls, executed_sql
 
 
-class _ConnectionStatements:
-    """One offline connection's statement log: each statement in order, and which connection."""
+class StatementLog(list[str]):
+    """Every statement the offline connections ran, in order, and which connection ran each."""
 
-    def __init__(self, *, sink: list[str], connection: int) -> None:
-        self._sink: list[str] = sink
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_connection: list[tuple[int, str]] = []
+
+
+class _ConnectionStatements:
+    """One offline connection's view of the shared statement log."""
+
+    def __init__(self, *, log: StatementLog, connection: int) -> None:
+        self._log: StatementLog = log
         self._connection: int = connection
 
     def append(self, sql: str) -> None:
-        self._sink.append(sql)
-        _STATEMENT_CONNECTIONS.setdefault(id(self._sink), []).append((self._connection, sql))
+        self._log.append(sql)
+        self._log.by_connection.append((self._connection, sql))
 
 
-# Each shared statement log's statements with the connection that ran them.
-_STATEMENT_CONNECTIONS: dict[int, list[tuple[int, str]]] = {}
-
-
-def warehouse_switches(executed_sql: list[str]) -> tuple[str, ...]:
+def warehouse_switches(executed_sql: StatementLog) -> tuple[str, ...]:
     """The warehouses statements switch to, leaving out each connection's first, its own setup."""
 
     uses: list[tuple[int, str]] = [
         (connection, sql.removeprefix(_USE_WAREHOUSE))
         for connection, sql in filter(
-            lambda statement: statement[1].startswith(_USE_WAREHOUSE),
-            _STATEMENT_CONNECTIONS.get(id(executed_sql), []),
+            lambda statement: statement[1].startswith(_USE_WAREHOUSE), executed_sql.by_connection
         )
     ]
     first_use: dict[int, int] = {
