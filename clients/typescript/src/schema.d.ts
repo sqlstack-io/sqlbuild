@@ -6034,6 +6034,11 @@ export interface components {
             /** Format: date-time */
             not_before: string;
         };
+        /**
+         * @description What part of its job or group a run ran: all of it, what an earlier run of it left unfinished, or a filter a person picked.
+         * @enum {string}
+         */
+        RunScope: "full" | "rerun_of_failures" | "filtered";
         /** @description A run a selection names that is still under way: the launch freezes what it had failed and skipped by then. */
         RunSoFar: {
             /** @description Its nodes and audits that had failed, which `failed:` takes. */
@@ -6281,6 +6286,8 @@ export interface components {
             /** @enum {string} */
             kind: "run_event";
             kinds: components["schemas"]["RunEventKind"][];
+            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do. */
+            scopes?: components["schemas"]["RunScope"][] | null;
         } | {
             /** @enum {string} */
             kind: "node_event";
@@ -6339,6 +6346,7 @@ export interface components {
             root_failures?: components["schemas"]["JobGroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
+            scope?: components["schemas"]["RunScope"];
             /** Format: int64 */
             skipped_node_count?: number;
             status: components["schemas"]["RunOutcome"];

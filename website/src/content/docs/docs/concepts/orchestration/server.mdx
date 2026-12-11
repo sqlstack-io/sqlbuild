@@ -204,13 +204,8 @@ warehouse_heavy = 1
 When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
-run fails with reason `launcher_unavailable`. The defaults rarely need changing:
-
-```toml
-[launchers.docker.launch_retry]
-max_attempts = 5
-initial_delay_seconds = 5
-```
+run fails with reason `launcher_unavailable`. Set these keys under `[launchers.docker.launch_retry]`;
+the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -221,17 +216,12 @@ initial_delay_seconds = 5
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
 
-Each `_seconds` value is at most `86400`.
-
 ### Worker outages and server restarts
 
 - **Server unreachable:** workers keep running and buffer results for
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
   running statements, fails the run, and leaves its logs on the worker host.
-- **Container API unavailable:** a run whose worker can't start because the Docker or Podman API
-  doesn't answer keeps its place and launches again; see
-  [Retry worker launches](#retry-worker-launches).
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
@@ -319,10 +309,8 @@ in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary lin
 snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
 ```
 
-`hits` counts reads served from decoded snapshots and `misses` counts decodes, including the
-background decode of each new publication. `evictions` counts snapshots dropped for room,
-`held_mib` is the estimated size of the snapshots held, and `decode_wait_ms` is the time reads
-waited for the decode memory budget.
+`misses` counts decodes, including each new publication's background decode; `evictions` counts
+snapshots dropped for room, and `decode_wait_ms` is the time reads waited for the decode budget.
 
 ### Receive platform events
 
@@ -359,8 +347,8 @@ and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 A member that ends `blocked` (none of its own nodes failed, but some were skipped because another
 member's failed) emits `run_blocked` instead, with the same fields: `outcome` is `blocked` and
 `root_failures` lists the root failures that held it back, and is empty when only a cancelled
-member held it back. `run_blocked` reaches only
-`platform_event` sensors that list `PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
+member held it back. `run_blocked` reaches only `platform_event` sensors that list
+`PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
 
 | Field | Meaning |
 | --- | --- |

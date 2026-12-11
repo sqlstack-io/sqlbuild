@@ -86,6 +86,9 @@ fn condition(
     if let Some(job) = when.job {
         condition["job_key"] = json!(job);
     }
+    if let Some(scopes) = when.scopes {
+        condition["scopes"] = json!(scopes);
+    }
     if let Some(select) = when.select {
         let selectors: Vec<String> = select.split_whitespace().map(str::to_owned).collect();
         let nodes = sensor_nodes(graph, &selectors, &when.kind)?;

@@ -4,6 +4,8 @@ pub(crate) mod claim_helpers;
 mod cost_budget_helpers;
 #[path = "failure_events/helpers.rs"]
 pub(crate) mod failure_event_helpers;
+#[path = "group_filters/helpers.rs"]
+pub(crate) mod group_filter_helpers;
 #[path = "group_finish/helpers.rs"]
 pub(crate) mod group_finish_helpers;
 #[path = "helpers.rs"]
@@ -34,6 +36,8 @@ mod test_group_admission;
 mod test_group_declarations;
 #[path = "test_group_dependencies.rs"]
 mod test_group_dependencies;
+#[path = "test_group_filters.rs"]
+mod test_group_filters;
 #[path = "test_group_finish.rs"]
 mod test_group_finish;
 #[path = "test_group_retries.rs"]

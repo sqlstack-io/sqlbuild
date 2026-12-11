@@ -6,8 +6,9 @@ import { RealServer } from './server';
 // live run sends (heartbeats, its job runs' progress) while nothing ends. The change feed is held shut until
 // the first load settles, so that count is the page's own reads, once each: 16, the same every time. Opening
 // the feed brings the server's resync, which reads every query once more, then the run's signals and the
-// shell's 30 s poll: 22–24 reads in the half minute after. Before the feed was held, the resync and signals
-// raced the first load's end, so it counted 29–38. The budgets only go down.
+// shell's 30 s poll: 19–23 reads in the half minute after, the most on a busy machine, where readers of the
+// same listing no longer share one read. Before the feed was held, the resync and signals raced the first
+// load's end, so it counted 29–38. The budgets only go down.
 const FIRST_LOAD_READS = 18;
 const LIVE_HALF_MINUTE_READS = 26;
 
@@ -44,6 +45,18 @@ test('the Overview follows a live group run in a few reads, and still sees it en
 	await server.until('hold_job to build its held node', async () => {
 		const hold = (await server.members(groupRunId)).find((r) => r.job_key === 'hold_job');
 		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
+	});
+	// load_job's loaders fail, and the project's run_failed sensor takes that failure in a Python process
+	// of its own for some seconds. Its start and its end each signal ticks, and each signal reads the
+	// triggers again, so what is counted would depend on how fast the runner is. The count waits until it has
+	// completed: one that failed or timed out takes the failure again later.
+	await server.until("the run_failed sensor to finish with the group's failed members", async () => {
+		const failed = (await server.members(groupRunId)).filter((r) => r.status === 'failed').map((r) => r.run_id);
+		const sensed = server.query(
+			`SELECT DISTINCT e.payload->'platform'->>'run_id' FROM recall_events e JOIN sqb_sensor_evaluation_events s ON s.subject_event_id = 'platform:' || e.event_id
+			 WHERE e.producer = 'platform' AND e.event_type = 'platform_run_failed' AND s.phase = 'completed'`
+		);
+		return failed.length > 0 && failed.every((id) => sensed.split('\n').includes(id));
 	});
 
 	const reads = apiReads(page);
