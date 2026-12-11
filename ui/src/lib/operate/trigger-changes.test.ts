@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, SensorChoiceNeeded, type SensorResume } from '$lib/api';
-import { TriggerChanges, backlogText, needsResumeChoice } from './trigger-changes.svelte';
+import { TriggerChanges, backlogText, needsResumeChoice, shownState } from './trigger-changes.svelte';
 
 const sensor = (id: string) => ({ id, name: `${id}_sensor`, backlog: { events: 2, more: false } });
 const choiceNeeded = (...ids: string[]) => new SensorChoiceNeeded('nothing changed', ids.map(sensor));
@@ -87,6 +87,69 @@ describe('TriggerChanges', () => {
 		fail(new ApiError('missing sensor.reset_cursor permission', 403));
 		await resending;
 		expect([changes.choosing, changes.error]).toEqual([null, 'missing sensor.reset_cursor permission']);
+	});
+
+	/** A change to `id` that records `word` when sent, and waits for `until` when given. */
+	const sending = (sent: string[], id: string, action: string, state: 'running' | 'paused', word: string, until?: Promise<void>, fails?: () => Error) => ({
+		action,
+		send: async () => {
+			sent.push(word);
+			await until;
+			if (fails) throw fails();
+		},
+		shows: { ids: [id], state }
+	});
+
+	it('sends a click on a trigger still saving once that save answers, and a reset to code after a turn-on to the same state', async () => {
+		const changes = new TriggerChanges(() => {});
+		const sent: string[] = [];
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => (answer = resolve));
+		const made = [
+			changes.make(sending(sent, 'reset-after-on', 'Turn on', 'running', 'on', held)),
+			changes.make(sending(sent, 'reset-after-on', 'Turn on', 'paused', 'pause')),
+			changes.make(sending(sent, 'reset-after-on', 'Reset to code', 'running', 'reset'))
+		];
+		expect(sent, 'nothing sent while the first save is out').toEqual(['on']);
+		answer();
+		await Promise.all(made);
+		expect(sent).toEqual(['on', 'reset']);
+		expect(shownState({ id: 'reset-after-on', state: 'paused' })).toBe('running');
+	});
+
+	it('sends nothing more when the clicks after a slow turn-on come back to on', async () => {
+		const changes = new TriggerChanges(() => {});
+		const sent: string[] = [];
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => (answer = resolve));
+		const made = [
+			changes.make(sending(sent, 'back-to-on', 'Turn on', 'running', 'on', held)),
+			changes.make(sending(sent, 'back-to-on', 'Turn on', 'paused', 'pause')),
+			changes.make(sending(sent, 'back-to-on', 'Turn on', 'running', 'on again'))
+		];
+		answer();
+		await Promise.all(made);
+		expect([sent, changes.busy, shownState({ id: 'back-to-on', state: 'paused' })]).toEqual([['on'], false, 'running']);
+	});
+
+	it('asks about missed events for a turn-on its switch still shows', async () => {
+		const changes = new TriggerChanges(() => {});
+		await changes.make(sending([], 'still-shown-ask', 'Turn on', 'running', 'on', undefined, () => choiceNeeded('still-shown-ask')));
+		expect([changes.choosing?.sensors.map((s) => s.id), shownState({ id: 'still-shown-ask', state: 'paused' })]).toEqual([['still-shown-ask'], 'paused']);
+	});
+
+	it("doesn't ask about missed events for a turn-on a later click replaced, and sends that click", async () => {
+		const changes = new TriggerChanges(() => {});
+		const sent: string[] = [];
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => (answer = resolve));
+		const made = [
+			changes.make(sending(sent, 'replaced-ask', 'Turn on', 'running', 'on', held, () => choiceNeeded('replaced-ask'))),
+			changes.make(sending(sent, 'replaced-ask', 'Turn on', 'paused', 'pause'))
+		];
+		answer();
+		await Promise.all(made);
+		expect([sent, changes.choosing, shownState({ id: 'replaced-ask', state: 'running' })]).toEqual([['on', 'pause'], null, 'paused']);
 	});
 
 	it('clears an earlier page error when it asks', async () => {
