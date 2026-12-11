@@ -4458,3 +4458,8 @@ reason = "Each is the typed entry point for one lookup kind (columns, existence,
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
 reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
+
+
+[[dupes.allowlist]]
+paths = ["src/sqlbuild/executor/run/_helpers/execution/staging.py", "src/sqlbuild/executor/run/_helpers/materializations/snapshot.py"]
+reason = "promoted_comments_failure rewrites a promoted table's comments and _snapshot_promotion_failure promotes a snapshot rebuild; they report different phases and relations, and only the try-then-failure-result shape is alike."
