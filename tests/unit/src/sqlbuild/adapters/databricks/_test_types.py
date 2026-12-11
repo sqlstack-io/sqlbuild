@@ -254,3 +254,10 @@ class DatabricksRenderRelationCommentsTestCase:
     description: str
     comments: RelationComments
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DatabricksRebuiltRowsTestCase:
+    description: str
+    operations: tuple[str, ...]
+    expected_rows: int | None

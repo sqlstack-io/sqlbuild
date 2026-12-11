@@ -13,7 +13,7 @@ from tests.unit.src.sqlbuild.adapters.databricks._test_types import (
     "test_case",
     [
         DatabricksRenderRelationCommentsTestCase(
-            description="a kept table clears a column with an empty comment, which NULL doesn't",
+            description="a kept table sets every column in one alter, clearing with '' as NULL doesn't",
             comments=RelationComments(
                 is_view=False,
                 table=None,
@@ -22,8 +22,8 @@ from tests.unit.src.sqlbuild.adapters.databricks._test_types import (
             ),
             expected_statements=(
                 "COMMENT ON TABLE `w`.`raw`.`orders` IS NULL",
-                "COMMENT ON COLUMN `w`.`raw`.`orders`.`id` IS ''",
-                "COMMENT ON COLUMN `w`.`raw`.`orders`.`amount` IS 'In cents.'",
+                "ALTER TABLE `w`.`raw`.`orders` ALTER COLUMN `id` COMMENT '', `amount` COMMENT"
+                " 'In cents.'",
             ),
         ),
         DatabricksRenderRelationCommentsTestCase(

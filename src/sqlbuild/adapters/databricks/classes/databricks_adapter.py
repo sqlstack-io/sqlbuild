@@ -843,14 +843,30 @@ class DatabricksAdapter(
     def render_relation_comments(
         self, *, destination: str, comments: RelationComments
     ) -> tuple[str, ...]:
-        """`COMMENT ON` statements; a cleared column gets '' since Databricks ignores NULL there."""
+        """A table's column comments in one `ALTER`, a view's one by one; clears send ''."""
 
-        if comments.clears:
-            comments = replace(
-                comments,
-                columns=tuple((name, text or "") for name, text in comments.columns),
+        kind: str = "VIEW" if comments.is_view else "TABLE"
+        statements: list[str] = []
+        if comments.table is not None or comments.clears:
+            table: str = (
+                "NULL" if comments.table is None else self._quote_sql_string(comments.table)
             )
-        return super().render_relation_comments(destination=destination, comments=comments)
+            statements.append(f"COMMENT ON {kind} {destination} IS {table}")
+        changes: list[tuple[str, str]] = [
+            (self.render_exact_identifier(column), self._quote_sql_string(text or ""))
+            for column, text in comments.columns
+            if text is not None or comments.clears
+        ]
+        if changes and not comments.is_view:
+            statements.append(
+                f"ALTER TABLE {destination} ALTER COLUMN "
+                + ", ".join(f"{column} COMMENT {text}" for column, text in changes)
+            )
+        elif changes:
+            statements.extend(
+                f"COMMENT ON COLUMN {destination}.{column} IS {text}" for column, text in changes
+            )
+        return tuple(statements)
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
