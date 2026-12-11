@@ -2246,6 +2246,12 @@ reason = "A writer that held the control database's writer lock long has already
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/snapshots/main/cache/snapshot_cache_summaries.rs"
+symbols = ["snapshot_cache_summaries"]
+reason = "The server log is where operators see whether the decoded-snapshot cache is big enough: its hits, misses, evictions, held size and decode-budget wait over the last few minutes, logged only when pages read snapshots. It has no caller to return them to, and it logs counts only, never a snapshot, path or SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/_log_slow_request.rs"
 symbols = ["log_slow_request"]
 reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."

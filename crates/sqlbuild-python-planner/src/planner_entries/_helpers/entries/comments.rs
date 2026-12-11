@@ -15,6 +15,9 @@ use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_na
 /// The change kind of a model whose relation a migration handed over.
 const RENAMED_CHANGE_KIND: &str = "renamed";
 
+/// Dialects whose comments were hashed before they were written, so their hash marks the change.
+const LATE_COMMENT_WRITERS: [&str; 3] = ["bigquery", "databricks", "snowflake"];
+
 /// A relation's comments as `(table comment, (stored column name, comment) per declared column)`.
 pub(crate) type Comments = (Option<String>, Vec<(String, Option<String>)>);
 
@@ -40,15 +43,17 @@ pub(crate) fn described_comments(
     Ok((description(schema_entry)?, columns))
 }
 
-/// The hash of the described parts of `comments`; none when nothing is described.
-pub(crate) fn comments_hash((table, columns): &Comments) -> Option<String> {
+/// The hash of the described parts of `comments` in `dialect`; none when nothing is described.
+pub(crate) fn comments_hash((table, columns): &Comments, dialect: Option<&str>) -> Option<String> {
     let described: Vec<Value> = columns.iter().filter_map(described_column).collect();
     if table.is_none() && described.is_empty() {
         return None;
     }
-    Some(stable_identity_hash(
-        &json!({"columns": described, "table": table}).to_string(),
-    ))
+    let mut hashed: Value = json!({"columns": described, "table": table});
+    if dialect.is_some_and(|dialect| LATE_COMMENT_WRITERS.contains(&dialect)) {
+        hashed["written"] = Value::Bool(true);
+    }
+    Some(stable_identity_hash(&hashed.to_string()))
 }
 
 /// `(table_comment, column_comments, comments_changed, fingerprint_metadata_json)` of a model entry; the metadata records the comments' hash.
@@ -68,7 +73,7 @@ pub(crate) fn planned_comments<'py>(
         )?,
         dialect,
     )?;
-    let hash: Option<String> = comments_hash(&comments);
+    let hash: Option<String> = comments_hash(&comments, dialect);
     let previous: Option<String> =
         native_field(change_result, "previous_metadata_json")?.extract()?;
     let handed_over: bool = native_field(&native_field(change_result, "change_kind")?, "value")?

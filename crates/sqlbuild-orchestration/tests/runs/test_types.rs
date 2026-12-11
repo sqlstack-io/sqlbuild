@@ -1501,10 +1501,11 @@ pub(crate) struct GrantedTakeoverTestCase {
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }
 
-/// One step's store statements and the longest any of its writers held the writer lock.
+/// One step's store statements, the node definitions it decoded outside the shared whole-snapshot decode, and the longest any of its writers held the writer lock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct StepCost {
     pub(crate) statements: usize,
+    pub(crate) decoded: usize,
     pub(crate) hold: std::time::Duration,
 }
 

@@ -18,9 +18,10 @@
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -106,9 +107,12 @@
 			: []
 	);
 
-	// The command stays in the address, so a plan can be shared or reopened.
+	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
+	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
+	// Run drops the one waiting, and a launch that fails brings it back.
 	$effect(() => {
 		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
@@ -159,7 +163,7 @@
 		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
 	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
-	let workError = $state<{ key: string; message: string } | null>(null);
+	let workError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
 	let workPlanning = $state(false);
 	/** The location's step while the job's plan waits, and how long ago it was asked for. */
 	let workProgress = $state<PlanProgress | null>(null);
@@ -185,7 +189,7 @@
 				});
 				if (mine !== workSeq) return;
 				if (result.work) work = { key, plan: result.work };
-				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan` };
+				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
 			} catch (e) {
 				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
@@ -196,6 +200,11 @@
 		return () => clearTimeout(timer);
 	});
 	const workShown = $derived(work?.key === workKey ? work.plan : null);
+	/** The Plan page's command for a newer plan: its command, or the build of the job it plans. */
+	function newerCommand(newer: { command: string[]; job: PlanJob | null }): string {
+		const tokens = newer.job ? jobBuildTokens(newer.job.jobKey, { verb: 'build', select: newer.job.select, exclude: newer.job.exclude, flags: {} }) : newer.command;
+		return ['sqb', ...tokens].join(' ');
+	}
 	function replanWork() {
 		workFresh = true;
 		work = null;
@@ -232,7 +241,7 @@
 	let planning = $state(false);
 	/** The location's step while the plan waits, and how long ago it was asked for. */
 	let planProgress = $state<PlanProgress | null>(null);
-	let planError = $state<{ key: string; message: string } | null>(null);
+	let planError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
 	/** Set by "Plan again": the next plan skips the plan the location kept for the same command. */
 	let planFresh = false;
 	const wantsPlan = $derived(fresh && check?.verb === 'build' && !check.error);
@@ -261,7 +270,7 @@
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
-				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.' };
+				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
 			} catch (e) {
 				planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
@@ -453,6 +462,15 @@
 	// ---- run ----
 	let launching = $state(false);
 	let launchError = $state<string | null>(null);
+	/** A group run asked for: its members wait in the plan's card until the run page takes over, or the request fails. */
+	let starting = $state<{ members: GroupPlanMember[]; failed: boolean } | null>(null);
+	/** Members the starting card names before "+N more". */
+	const STARTING_NAMED = 8;
+	// A refused start belongs to the command it was for: editing the command or opening another plan clears it.
+	$effect(() => {
+		void requestKey;
+		starting = null;
+	});
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
 	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
@@ -480,10 +498,12 @@
 				? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
 				: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure)
 	);
+	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
+	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
 	const problem = $derived(
 		jobWork
-			? (jobProblem ?? workProblem ?? (workError?.key === workKey ? workError.message : null))
-			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null))
+			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy ? workError.message : null))
+			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy ? planError.message : null))
 	);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -503,9 +523,11 @@
 			: jobWork && mayRun
 				? typing
 					? 'Finish the option you are typing'
-					: !workShown && !workMissing && !problem
-						? 'Waiting for the plan'
-						: undefined
+					: replacedBy
+						? 'Replaced by a newer plan'
+						: !workShown && !workMissing && !problem
+							? 'Waiting for the plan'
+							: undefined
 				: !mayRun
 				? app.refusal(
 						launchAction === 'job.run'
@@ -546,6 +568,8 @@
 		if (!scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		launchError = null;
+		// Starting a large group takes a moment: its members show as waiting right away, in the order they run.
+		starting = planCurrent && shown?.verb === 'build' && members?.length ? { members: planStages(members).flatMap((stage) => stage.members), failed: false } : null;
 		try {
 			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
 			const run = jobRun && narrowing
@@ -554,6 +578,7 @@
 			await goto(to(`/runs/${run.id}`));
 		} catch (e) {
 			launchError = e instanceof Error ? e.message : String(e);
+			if (starting) starting = { ...starting, failed: true };
 		} finally {
 			launching = false;
 		}
@@ -633,6 +658,10 @@
 					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].join(' '))}`)}>sqb {command.join(' ')}</a></li>
 				{/each}
 			</ul>
+		</div>
+	{:else if replacedBy}
+		<div class="replaced-bar" data-testid="plan-replaced">
+			<p>Replaced by a newer plan. <a href={to(`/plan?cmd=${encodeURIComponent(replacedBy)}`)} data-sveltekit-reload>Open the newer plan</a></p>
 		</div>
 	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
@@ -792,7 +821,27 @@
 			{/if}
 		</PageBody>
 
-		{#if waiting}
+		{#if starting}
+			{@const named = starting.members.slice(0, STARTING_NAMED)}
+			<div class="overlay" role="status" data-testid="group-starting">
+				<div class="spinner-card starting">
+					{#if starting.failed}<CircleAlertIcon size={16} class="failed-icon" />{:else}<RotateCwIcon size={16} class="animate-spin" />{/if}
+					<div>
+						{#if starting.failed}
+							<div>Couldn't start the group run</div>
+							<p class="starting-error" role="alert" data-testid="group-starting-error">{launchError}</p>
+							<Button variant="outline" size="sm" onclick={() => (starting = null)}>Back to the plan</Button>
+						{:else}
+							<div>Starting group run…</div>
+							<ul class="starting-members" aria-label="Jobs waiting to start">
+								{#each named as m (m.job)}<li><span class="mono">{m.job}</span><span>waiting</span></li>{/each}
+							</ul>
+							{#if starting.members.length > named.length}<div class="progress-step">+{(starting.members.length - named.length).toLocaleString()} more</div>{/if}
+						{/if}
+					</div>
+				</div>
+			</div>
+		{:else if waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
 				<div class="spinner-card">
 					<RotateCwIcon size={16} class="animate-spin" />
@@ -811,7 +860,7 @@
 
 	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
-			{#if launchError}<span class="problem">{launchError}</span>
+			{#if launchError && !starting}<span class="problem">{launchError}</span>
 			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
 				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
@@ -988,11 +1037,26 @@
 		margin: 0;
 		white-space: pre-wrap;
 	}
+	.replaced-bar {
+		padding: 7px 24px;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+	.replaced-bar p {
+		margin: 0;
+	}
+	.replaced-bar a {
+		color: var(--foreground);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
 	.overlay {
 		position: absolute;
 		inset: 0;
 		z-index: 5;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
 	}
@@ -1011,6 +1075,50 @@
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
+	}
+	/* The starting card lists the group's members under its title, so its icon sits by the title. */
+	.spinner-card.starting {
+		align-items: flex-start;
+		width: min(420px, calc(100% - 48px));
+	}
+	.spinner-card.starting > div {
+		flex: 1;
+		min-width: 0;
+	}
+	.spinner-card.starting > :global(svg) {
+		margin-top: 2px;
+		flex: none;
+	}
+	.spinner-card :global(.failed-icon) {
+		color: var(--destructive);
+	}
+	.starting-members {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.starting-members li {
+		display: flex;
+		gap: 12px;
+		justify-content: space-between;
+		padding: 1px 0;
+		font-size: 12px;
+	}
+	.starting-members .mono {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.starting-members li > span:last-child {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+	.starting-error {
+		margin: 4px 0 10px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	.summary {
 		display: flex;

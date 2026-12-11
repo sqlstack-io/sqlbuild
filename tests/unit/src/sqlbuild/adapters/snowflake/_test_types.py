@@ -5,6 +5,7 @@ from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import (
     FunctionInfo,
+    RelationComments,
     RelationUsageReport,
     SchemaDiffResult,
 )
@@ -616,6 +617,13 @@ class SnowflakeSecondaryRolesTestCase:
     description: str
     value: object
     expected_secondary: bool
+
+
+@dataclass(frozen=True)
+class SnowflakeRenderRelationCommentsTestCase:
+    description: str
+    comments: RelationComments
+    expected_statements: tuple[str, ...]
 
 
 @dataclass(frozen=True)

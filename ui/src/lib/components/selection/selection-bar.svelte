@@ -9,7 +9,10 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import XIcon from '@lucide/svelte/icons/x';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import CircleHelpIcon from '@lucide/svelte/icons/circle-question-mark';
+	import * as Popover from '$lib/components/ui/popover';
+	import { cn } from '$lib/utils';
+	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { DEMO } from '$lib/api';
 	import { to } from '$lib/paths';
@@ -126,7 +129,7 @@
 		<SelectionField
 			bind:value={selection.select}
 			label="Selection"
-			placeholder="Select nodes: type, paste sqb syntax, or pick below"
+			placeholder="Select nodes (sqb syntax)"
 			vocabulary={selection.vocabulary}
 			{names}
 			{runs}
@@ -139,6 +142,15 @@
 			onleave={() => selection.remember()}
 			onenter={applyDraft}
 		/>
+		<!-- The placeholder stays short enough to show whole; the longer help opens on hover or a tap. -->
+		<Popover.Root>
+			<Popover.Trigger openOnHover openDelay={150} closeDelay={200} class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'sb-help')} aria-label="How to select nodes">
+				<CircleHelpIcon />
+			</Popover.Trigger>
+			<Popover.Content class="sb-help-pop" side="bottom" align="start" sideOffset={4}>
+				Type a node's name, paste a selection in sqb syntax, such as <code>tag:finance</code>, or pick nodes below.
+			</Popover.Content>
+		</Popover.Root>
 		{#if selection.draft.length}
 			<!-- Nodes picked on the graph with Cmd or Ctrl: drawn dashed, they select nothing until added. -->
 			<div class="sb-draft" role="group" aria-label="Picked">
@@ -217,6 +229,25 @@
 		.sb-row > :global(.sel-field) {
 			flex: 1 1 240px;
 		}
+	}
+	:global(.sb-help) {
+		color: var(--sb-text-faint);
+	}
+	:global(.sb-help:hover),
+	:global(.sb-help[data-state='open']) {
+		color: var(--foreground);
+	}
+	:global(.sb-help-pop) {
+		display: block !important;
+		width: 280px !important;
+		padding: 8px 10px !important;
+		border-radius: 2px !important;
+		font-size: 12px !important;
+		line-height: 1.45;
+	}
+	:global(.sb-help-pop code) {
+		font-family: var(--font-mono);
+		font-size: 11.5px;
 	}
 	.sb-off {
 		display: flex;

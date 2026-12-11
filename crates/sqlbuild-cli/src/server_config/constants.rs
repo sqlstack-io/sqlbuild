@@ -14,7 +14,7 @@ pub(super) const REPLACED_SERVER_FLAGS: [(&str, &str, &str); 3] = [
     ),
 ];
 
-/// Units `[output] max_bytes_per_run` accepts, with the bytes each stands for.
+/// Units byte settings such as `[output] max_bytes_per_run` accept, with the bytes each stands for.
 pub(crate) const BYTE_UNITS: [(&str, u64); 10] = [
     ("", 1),
     ("B", 1),
