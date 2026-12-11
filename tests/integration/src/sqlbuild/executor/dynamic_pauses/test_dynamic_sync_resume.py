@@ -621,11 +621,14 @@ def test_given_an_abandoned_resume_claim_when_a_build_takes_the_model_over_then_
     plan: PlanOutput = held_by_dead_run(
         adapter=adapter, connection=connection, database_path=database_path
     )
-    seed_claim(
-        adapter=adapter,
-        connection=connection,
-        claim_run=f"{_SYNC}/claim/crashed",
-        age_seconds=test_case.claim_age_seconds,
+    # The claim's age counts from the build's first claim read, however long setup took.
+    adapter.before_claim_read.append(
+        lambda read: seed_claim(
+            adapter=adapter,
+            connection=read,
+            claim_run=f"{_SYNC}/claim/crashed",
+            age_seconds=test_case.claim_age_seconds,
+        )
     )
     building: DynamicHold | None = hold_dynamic_models(
         plan=plan,
