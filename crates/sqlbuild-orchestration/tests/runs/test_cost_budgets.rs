@@ -1,4 +1,4 @@
-//! Each scheduler step and heavy write on a job group issues the same store statements, and holds the writer lock briefly, at 50 nodes and at 5,000.
+//! Each scheduler step and heavy write on a job group issues the same store statements, decodes the same node definitions, and holds the writer lock briefly, at 50 nodes and at 5,000.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,10 +15,11 @@ const STEPS: &[&str] = &[
     "advance a group with a queued member retry",
     "cancel a queued member",
     "cancel the group",
+    "request a group run",
 ];
 
 #[test]
-fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same_statements_and_holds_the_writer_lock_briefly()
+fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same_statements_decodes_the_same_nodes_and_holds_the_writer_lock_briefly()
  {
     let test_cases = [
         CostBudgetTestCase {
@@ -78,6 +79,18 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             statements(&wide),
             statements(&narrow),
             "{}: each step issues the statements at 5,000 nodes it issues at 50",
+            test_case.description
+        );
+        let decoded = |costs: &BTreeMap<&'static str, StepCost>| -> BTreeMap<&'static str, usize> {
+            costs
+                .iter()
+                .map(|(step, cost)| (*step, cost.decoded))
+                .collect()
+        };
+        assert_eq!(
+            decoded(&wide),
+            decoded(&narrow),
+            "{}: each step decodes the node definitions at 5,000 nodes it decodes at 50",
             test_case.description
         );
         completed += 1;

@@ -25,8 +25,9 @@ use crate::runs::tests::test_types::{Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::_helpers::statement_count::{LONGEST_HOLD, STATEMENTS};
+use crate::store::_helpers::statement_count::{DECODED, LONGEST_HOLD, STATEMENTS};
 use crate::store::main::{
     begin::begin, commit::commit, migrate_store::migrate_store, query::query,
 };
@@ -71,31 +72,36 @@ fn wide_group_snapshot(location: Uuid, width: usize) -> SnapshotInput {
     input
 }
 
-/// `step`'s store statements and the longest any of its writers held the lock.
+/// `step`'s store statements, its decoded node definitions and the longest any of its writers held the lock.
 async fn measured<T>(step: impl Future<Output = T>) -> (T, StepCost) {
+    let counted = async {
+        let value = step.await;
+        let cost = StepCost {
+            statements: STATEMENTS.with(Cell::get),
+            decoded: DECODED.with(Cell::get),
+            hold: LONGEST_HOLD.with(Cell::get),
+        };
+        (value, cost)
+    };
     STATEMENTS
         .scope(
             Cell::new(0),
-            LONGEST_HOLD.scope(Cell::new(Duration::ZERO), async {
-                let value = step.await;
-                let cost = StepCost {
-                    statements: STATEMENTS.with(Cell::get),
-                    hold: LONGEST_HOLD.with(Cell::get),
-                };
-                (value, cost)
-            }),
+            DECODED.scope(
+                Cell::new(0),
+                LONGEST_HOLD.scope(Cell::new(Duration::ZERO), counted),
+            ),
         )
         .await
 }
 
-/// Publish the group with `width` wide nodes for a fresh location and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
+/// Publish the group with `width` wide nodes for a fresh location, plan it, and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
 async fn start(
     store: &ControlStore,
     width: usize,
     costs: &mut BTreeMap<&'static str, StepCost>,
 ) -> Started {
     let roles = role_fixture(store).await;
-    publish_snapshot(store, &wide_group_snapshot(roles.location_id, width))
+    let published = publish_snapshot(store, &wide_group_snapshot(roles.location_id, width))
         .await
         .expect("publish");
     let group = Uuid::now_v7();
@@ -111,6 +117,11 @@ async fn start(
         select: Vec::new(),
         exclude: Vec::new(),
     };
+    // Run follows a plan, and planning decodes the snapshot every reader then shares; decoded just before Run,
+    // so tests decoding other snapshots alongside are unlikely to have evicted it from the two-snapshot cache.
+    snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode");
     let (requested, cost) =
         measured(request_job_run(store, (&roles.context, None), &request)).await;
     requested.expect("request group");
