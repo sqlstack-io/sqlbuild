@@ -13,11 +13,11 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     "test_case",
     [
         SnowflakeRenderRelationCommentsTestCase(
-            description="a created view states its comment and every described column in one alter",
+            description="a created view folds unquoted names and keeps quoted ones, in one alter",
             comments=RelationComments(
                 is_view=True,
                 table="Bob's orders",
-                columns=(("OrderId", "The order."), ("AMOUNT", "In cents."), ("NOTE", None)),
+                columns=(('"OrderId"', "The order."), ("amount", "In cents."), ("note", None)),
                 clears=False,
             ),
             expected_statements=(
@@ -31,7 +31,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
             comments=RelationComments(
                 is_view=False,
                 table=None,
-                columns=(("ID", None), ("AMOUNT", "In cents.")),
+                columns=(("id", None), ("amount", "In cents.")),
                 clears=True,
             ),
             expected_statements=(
@@ -43,7 +43,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
         SnowflakeRenderRelationCommentsTestCase(
             description="a created relation with nothing described sends nothing",
             comments=RelationComments(
-                is_view=False, table=None, columns=(("ID", None),), clears=False
+                is_view=False, table=None, columns=(("id", None),), clears=False
             ),
             expected_statements=(),
         ),

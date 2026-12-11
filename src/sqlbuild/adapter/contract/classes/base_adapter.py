@@ -133,6 +133,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     concurrent_ddl_limit: ClassVar[int] = 1
     supports_session_warehouse: ClassVar[bool] = False
     history_reads_wake_compute: ClassVar[bool] = False
+    comment_columns_read_from_catalog: ClassVar[bool] = False
     state_timestamp_type: ClassVar[str | None] = None
     untyped_column_type: ClassVar[str | None] = None
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(

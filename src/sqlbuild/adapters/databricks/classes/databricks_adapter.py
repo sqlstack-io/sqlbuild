@@ -68,6 +68,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -837,6 +838,18 @@ class DatabricksAdapter(
 
     def render_identifier(self, name: str) -> str:
         return "`" + name.replace("`", "``") + "`"
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """`COMMENT ON` statements; a cleared column gets '' since Databricks ignores NULL there."""
+
+        if comments.clears:
+            comments = replace(
+                comments,
+                columns=tuple((name, text or "") for name, text in comments.columns),
+            )
+        return super().render_relation_comments(destination=destination, comments=comments)
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)

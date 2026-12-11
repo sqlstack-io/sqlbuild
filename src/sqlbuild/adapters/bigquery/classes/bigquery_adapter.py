@@ -203,6 +203,7 @@ class BigQueryAdapter(
     statement_cancellation_is_asynchronous: ClassVar[bool] = True
     warehouse_enforces_build_deadline: ClassVar[bool] = True
     adapter_name: ClassVar[str] = BuiltinAdapter.BIGQUERY.value
+    comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "bigquery"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         backslash_escape_quotes=frozenset({"'", '"', "`"}),

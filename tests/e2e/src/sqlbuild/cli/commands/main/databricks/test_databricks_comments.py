@@ -26,7 +26,7 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import build_uni
     "test_case",
     [
         DatabricksWarehouseCommentsE2ETestCase(
-            description="a seed, view, table and kept incremental, then an edit that drops one",
+            description="a table built from the seed also gets the seed column comment Databricks copies",
             edited_description="Orders, appended.",
             expected_created={
                 "orders_raw": "Raw orders.",
@@ -34,6 +34,7 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import build_uni
                 "orders_view": "Orders as a view.",
                 "orders_view.id": "View id.",
                 "orders_table": "Orders as a table.",
+                "orders_table.id": "Order id.",
                 "orders_incremental": "Orders kept incrementally.",
                 "orders_incremental.id": "Incremental id.",
                 "orders_incremental.amount": "Amount in cents.",
@@ -44,6 +45,7 @@ from tests.integration.src.sqlbuild.adapters.databricks.helpers import build_uni
                 "orders_view": "Orders as a view.",
                 "orders_view.id": "View id.",
                 "orders_table": "Orders as a table.",
+                "orders_table.id": "Order id.",
                 "orders_incremental": "Orders, appended.",
                 "orders_incremental.amount": "Amount in cents.",
             },

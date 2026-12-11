@@ -131,6 +131,9 @@ Postgres and Snowflake let only a relation's owner comment on it, so a build tha
 incremental or snapshot table owned by another role fails that model when its comments change.
 Build as the owner, or set `warehouse_comments = false`.
 
+On Databricks, a table built from another copies the comments of the columns it selects. SQLBuild
+replaces only the comments its descriptions name, so an undescribed column keeps the copied one.
+
 A description longer than the warehouse keeps as a comment is a `C263` compile error naming the
 resource: on BigQuery, 16,384 characters for a table and 1,024 for a column. Only adapters with a
 comment limit check lengths: a DuckDB or Postgres project accepts any length, so a long description

@@ -1765,7 +1765,7 @@ class SnowflakeAdapter(
     def render_relation_comments(
         self, *, destination: str, comments: RelationComments
     ) -> tuple[str, ...]:
-        """The relation's comment, then every column comment in one `ALTER`; clears unset them."""
+        """The relation's comment, then each logical column's in one `ALTER`; clears unset them."""
 
         kind: str = "VIEW" if comments.is_view else "TABLE"
         statements: list[str] = []
@@ -1776,7 +1776,7 @@ class SnowflakeAdapter(
         elif comments.clears:
             statements.append(f"ALTER {kind} {destination} UNSET COMMENT")
         changes: list[str] = [
-            f"{self.render_exact_identifier(column)} "
+            f"{self.render_identifier(column)} "
             + ("UNSET COMMENT" if text is None else f"COMMENT {self._quote_sql_string(text)}")
             for column, text in comments.columns
             if text is not None or comments.clears
