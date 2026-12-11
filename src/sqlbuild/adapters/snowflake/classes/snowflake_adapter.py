@@ -2153,6 +2153,7 @@ class SnowflakeAdapter(
             database=database,
             schema=schema,
         )
+        connection.session_changed = False
         return connection
 
     def _execute(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
@@ -2180,7 +2181,7 @@ class SnowflakeAdapter(
         try:
             return connection.execute(sql)
         except Exception as error:
-            if not _expired_before_reaching(connection=connection, error=error):
+            if not _expired_before_reaching(connection=connection, sql=sql, error=error):
                 raise
         self._reopen(connection)
         StatementLifecycle.discard_failed_attempt()
@@ -4742,12 +4743,9 @@ class SnowflakeAdapter(
             cursor.close()
 
 
-def _expired_before_reaching(*, connection: _SnowflakeConnection, error: BaseException) -> bool:
-    """Whether `error` is an unattended login that expired before Snowflake took the statement."""
+def _expired_before_reaching(
+    *, connection: _SnowflakeConnection, sql: str, error: BaseException
+) -> bool:
+    """Whether `error` is an expired login that may run `sql` again on a new login."""
 
-    return (
-        getattr(error, "errno", None) == EXPIRED_LOGIN_ERRNO
-        and connection.reopen_config is not None
-        and connection.fetch_watch is not None
-        and not connection.fetch_watch.reached
-    )
+    return getattr(error, "errno", None) == EXPIRED_LOGIN_ERRNO and connection.reopenable(sql)

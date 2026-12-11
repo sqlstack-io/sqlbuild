@@ -30,11 +30,14 @@ from sqlbuild.observability import (
 from sqlbuild.provider.classes.container import ProviderContainer
 from sqlbuild.provider.classes.session import ProviderSession
 from sqlbuild.python_nodes.models import RetryPolicy
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     PythonNodeExecutorTestCase,
     PythonNodeLiveLogTestCase,
     PythonNodeRetryExecutorTestCase,
     PythonPostCallLifecycleTestCase,
+    UnrecordedSkipTestCase,
+    UnrecordedTimeLimitTestCase,
 )
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import (
     EXPECTED_END_CURSOR_TS,
@@ -56,6 +59,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import (
     no_verdicts,
     provider_asset,
     provider_task,
+    run_with_unrecordable_result,
 )
 
 
@@ -959,3 +963,52 @@ def test_given_retry_policy_when_backoff_exceeds_cap_then_sleep_is_capped(
     assert result[0].error_message == test_case.expected_error_fragment
     assert flaky_task.attempts == test_case.expected_attempts
     assert tuple(sleeps) == test_case.expected_sleeps
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        UnrecordedSkipTestCase(
+            description="a node that skipped itself stays skipped when its skip can't be recorded",
+            expected_status=PythonNodeStatus.SKIPPED,
+            expected_reason="no new orders",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_skip_whose_record_cannot_be_written_when_executing_then_it_stays_a_skip(
+    test_case: UnrecordedSkipTestCase,
+) -> None:
+    result: PythonNodeExecutionResult = run_with_unrecordable_result(
+        function=lambda ctx: ctx.skip(reason="no new orders"),
+        write_error=RuntimeError("warehouse unavailable"),
+    )
+
+    assert (result.status, result.skip_reason) == (
+        test_case.expected_status,
+        test_case.expected_reason,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        UnrecordedTimeLimitTestCase(
+            description="the build's time limit reached while recording still stops the build",
+            expected_code="C414",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_the_time_limit_while_recording_when_executing_then_the_build_stops(
+    test_case: UnrecordedTimeLimitTestCase,
+) -> None:
+    with pytest.raises(ExecutionDurationLimitError) as raised:
+        _ = run_with_unrecordable_result(
+            function=lambda: "ok",
+            write_error=ExecutionDurationLimitError(
+                target_name="dev", max_duration="1h", remediation=None
+            ),
+        )
+
+    assert raised.value.code == test_case.expected_code

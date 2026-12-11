@@ -3,13 +3,24 @@
 import logging
 from typing import Any
 
-from sqlbuild.adapters.snowflake._helpers.session_context import may_switch_session_database
+from sqlbuild.adapters.snowflake._helpers.session_context import (
+    leading_words,
+    may_switch_session_database,
+)
 from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
     SnowflakeActiveStatements,
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_cursor import _SnowflakeCursor
 from sqlbuild.adapters.snowflake.classes.snowflake_fetch_watch import SnowflakeFetchWatch
-from sqlbuild.adapters.snowflake.constants import CURRENT_DATABASE_ATTRIBUTE
+from sqlbuild.adapters.snowflake.constants import (
+    CREATE_WORD,
+    CURRENT_DATABASE_ATTRIBUTE,
+    SESSION_STATE_PREFIXES,
+    SESSION_STATE_WORDS,
+    TEMPORARY_OBJECT_WORDS,
+    TRANSACTION_END_WORDS,
+    TRANSACTION_START_WORDS,
+)
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.snowflake")
 
@@ -31,11 +42,14 @@ class _SnowflakeConnection:
         """The settings that open this login again, `None` when reopening it needs a person."""
         self.fetch_watch: SnowflakeFetchWatch | None = None
         """Notes whether Snowflake took the last `execute`, `None` when the connector can't say."""
+        self.transaction_open: bool = False
+        self.session_changed: bool = False
+        """Whether the session holds settings or objects that a new login wouldn't have."""
         self._watch_statements(raw_connection)
 
     def execute(self, sql: str, *, statement_params: dict[str, str] | None = None) -> Any:
         if self.fetch_watch is not None:
-            self.fetch_watch.reached = False
+            self.fetch_watch.reset()
         kwargs: dict[str, object] = {}
         if statement_params is not None:
             kwargs["_statement_params"] = statement_params
@@ -56,15 +70,43 @@ class _SnowflakeConnection:
         except Exception as error:  # noqa: BLE001 - an expired login may refuse its own close
             _LOGGER.debug("closing the Snowflake connection whose login expired failed: %s", error)
 
-    def _watch_statements(self, raw_connection: Any) -> None:
-        """Watch `raw_connection`'s requests, when its connector makes them through `rest.fetch`."""
+    def reopenable(self, sql: str) -> bool:
+        """Whether `sql` may rerun on a new login: no person, no repeat, no lost session state."""
 
-        if not callable(getattr(getattr(raw_connection, "rest", None), "fetch", None)):
-            self.fetch_watch = None
-            return
-        rest: Any = raw_connection.rest
-        self.fetch_watch = SnowflakeFetchWatch(rest.fetch)
-        rest.fetch = self.fetch_watch
+        words: tuple[str, ...] = leading_words(sql=sql, count=1)
+        return (
+            self.reopen_config is not None
+            and self.fetch_watch is not None
+            and not self.fetch_watch.reached
+            and not self.transaction_open
+            and not self.session_changed
+            and not TRANSACTION_END_WORDS.intersection(words)
+        )
+
+    def _watch_statements(self, raw_connection: Any) -> None:
+        """Watch `raw_connection`'s requests, when its connector makes them the way 4.x does."""
+
+        rest: Any = getattr(raw_connection, "rest", None)
+        watchable: bool = callable(getattr(rest, "fetch", None)) and callable(
+            getattr(rest, "_request_exec", None)
+        )
+        self.fetch_watch = SnowflakeFetchWatch(raw_connection.rest) if watchable else None
+
+    def _note_session_state(self, *, sql: str) -> None:
+        """Track the transaction and session state `sql` may have left on this login."""
+
+        words: tuple[str, ...] = leading_words(sql=sql, count=5)
+        first: str = words[0] if words else ""
+        self.transaction_open = (self.transaction_open or first in TRANSACTION_START_WORDS) and (
+            first not in TRANSACTION_END_WORDS
+        )
+        self.session_changed = (
+            self.session_changed
+            or not words
+            or first in SESSION_STATE_WORDS
+            or words[:2] in SESSION_STATE_PREFIXES
+            or (first == CREATE_WORD and bool(TEMPORARY_OBJECT_WORDS.intersection(words)))
+        )
 
     def cursor(self) -> _SnowflakeCursor:
         return _SnowflakeCursor(
@@ -77,5 +119,6 @@ class _SnowflakeConnection:
     def _forget_changed_session_context(self, *, sql: str) -> None:
         """Drop the remembered session database once a statement may have switched it."""
 
+        self._note_session_state(sql=sql)
         if may_switch_session_database(sql):
             _ = self.__dict__.pop(CURRENT_DATABASE_ATTRIBUTE, None)

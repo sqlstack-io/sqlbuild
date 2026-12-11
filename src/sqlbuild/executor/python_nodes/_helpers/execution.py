@@ -57,6 +57,7 @@ from sqlbuild.python_nodes.models import (
     RetryPolicy,
     SqlResourceRef,
 )
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationLifecycle,
@@ -310,7 +311,7 @@ def _execute_ready_node_in_cost_scope(
 def _persist_python_node_result(
     *, result_store: Any | None, result: PythonNodeExecutionResult, run_id: str
 ) -> PythonNodeExecutionResult:
-    """`result` once recorded; a node whose result can't be recorded fails, naming why."""
+    """`result` once recorded; a succeeded node whose result can't be recorded fails, naming why."""
 
     if result_store is None:
         return result
@@ -319,9 +320,11 @@ def _persist_python_node_result(
             result_store.write(
                 _result_record(result_store=result_store, result=result, run_id=run_id)
             )
+        except ExecutionDurationLimitError:
+            raise
         except Exception as error:
-            if result.status == PythonNodeStatus.FAILED:
-                _LOGGER.warning("could not record why %s failed: %s", result.node_name, error)
+            if result.status != PythonNodeStatus.SUCCESS:
+                _LOGGER.warning("could not record %s's result: %s", result.node_name, error)
                 return result
             unrecorded: PythonNodeExecutionResult = failed_result(
                 result,

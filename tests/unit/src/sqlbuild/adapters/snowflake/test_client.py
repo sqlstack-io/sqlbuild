@@ -68,6 +68,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
 )
 from tests.unit.src.sqlbuild.adapters.snowflake.helpers import (
     EXPIRES_AFTER_REACHING,
+    EXPIRES_AFTER_RESENDING,
     EXPIRES_BEFORE_REACHING,
     FakeSnowflakeDescribeConnection,
     FakeSnowflakeDescribeCursor,
@@ -407,6 +408,8 @@ def test_given_platform_detection_setting_when_connecting_then_user_choice_wins(
             description="a key-pair login that expired before the statement reached Snowflake "
             "logs in again, restores the session's place and runs the statement once more",
             extra_config={},
+            earlier_statements=(),
+            statement=_RECORD_RESULT_SQL,
             expiries=(EXPIRES_BEFORE_REACHING,),
             expected_logins=2,
             expected_last_login_sql=_REOPENED_LOGIN_SQL,
@@ -420,12 +423,13 @@ def test_given_unattended_login_expired_before_the_statement_when_executing_then
 ) -> None:
     service, adapter, connection = connect_expiring_login(
         monkeypatch,
-        expiring_statement=_RECORD_RESULT_SQL,
+        expiring_statement=test_case.statement,
         expiries=test_case.expiries,
         extra_config=test_case.extra_config,
+        earlier_statements=test_case.earlier_statements,
     )
 
-    adapter.execute(connection=connection, sql=_RECORD_RESULT_SQL)
+    adapter.execute(connection=connection, sql=test_case.statement)
 
     assert len(service.logins) == test_case.expected_logins
     assert tuple(service.logins[-1].executed_sql) == test_case.expected_last_login_sql
@@ -439,6 +443,8 @@ def test_given_unattended_login_expired_before_the_statement_when_executing_then
         SnowflakeExpiredLoginTestCase(
             description="a login that expires again after logging in again fails the statement",
             extra_config={},
+            earlier_statements=(),
+            statement=_RECORD_RESULT_SQL,
             expiries=(EXPIRES_BEFORE_REACHING, EXPIRES_BEFORE_REACHING),
             expected_logins=2,
             expected_last_login_sql=_REOPENED_LOGIN_SQL,
@@ -446,6 +452,8 @@ def test_given_unattended_login_expired_before_the_statement_when_executing_then
         SnowflakeExpiredLoginTestCase(
             description="a browser login needs a person to sign in again, so it is not reopened",
             extra_config={"authenticator": "externalbrowser"},
+            earlier_statements=(),
+            statement=_RECORD_RESULT_SQL,
             expiries=(EXPIRES_BEFORE_REACHING,),
             expected_logins=1,
             expected_last_login_sql=_FIRST_LOGIN_SQL,
@@ -453,9 +461,58 @@ def test_given_unattended_login_expired_before_the_statement_when_executing_then
         SnowflakeExpiredLoginTestCase(
             description="a statement Snowflake already took may have run, so it is not run again",
             extra_config={},
+            earlier_statements=(),
+            statement=_RECORD_RESULT_SQL,
             expiries=(EXPIRES_AFTER_REACHING,),
             expected_logins=1,
             expected_last_login_sql=_FIRST_LOGIN_SQL,
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a statement the connector sent twice may have reached Snowflake, "
+            "so it is not run again",
+            extra_config={},
+            earlier_statements=(),
+            statement=_RECORD_RESULT_SQL,
+            expiries=(EXPIRES_AFTER_RESENDING,),
+            expected_logins=1,
+            expected_last_login_sql=_FIRST_LOGIN_SQL,
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a statement inside an open transaction is not moved to a new login",
+            extra_config={},
+            earlier_statements=("BEGIN",),
+            statement=_RECORD_RESULT_SQL,
+            expiries=(EXPIRES_BEFORE_REACHING,),
+            expected_logins=1,
+            expected_last_login_sql=(*_FIRST_LOGIN_SQL[:2], "BEGIN", _RECORD_RESULT_SQL),
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a COMMIT is not run on a new login, which has nothing to commit",
+            extra_config={},
+            earlier_statements=("BEGIN", _RECORD_RESULT_SQL),
+            statement="COMMIT",
+            expiries=(EXPIRES_BEFORE_REACHING,),
+            expected_logins=1,
+            expected_last_login_sql=(
+                *_FIRST_LOGIN_SQL[:2],
+                "BEGIN",
+                _RECORD_RESULT_SQL,
+                "COMMIT",
+            ),
+        ),
+        SnowflakeExpiredLoginTestCase(
+            description="a session setting a new login wouldn't have keeps the statement on its "
+            "login",
+            extra_config={},
+            earlier_statements=("ALTER SESSION SET TIMEZONE = 'UTC'",),
+            statement=_RECORD_RESULT_SQL,
+            expiries=(EXPIRES_BEFORE_REACHING,),
+            expected_logins=1,
+            expected_last_login_sql=(
+                *_FIRST_LOGIN_SQL[:2],
+                "ALTER SESSION SET TIMEZONE = 'UTC'",
+                _RECORD_RESULT_SQL,
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -466,13 +523,14 @@ def test_given_expired_login_that_cannot_be_reopened_safely_when_executing_then_
 ) -> None:
     service, adapter, connection = connect_expiring_login(
         monkeypatch,
-        expiring_statement=_RECORD_RESULT_SQL,
+        expiring_statement=test_case.statement,
         expiries=test_case.expiries,
         extra_config=test_case.extra_config,
+        earlier_statements=test_case.earlier_statements,
     )
 
     with pytest.raises(ProgrammingError, match="expired"):
-        adapter.execute(connection=connection, sql=_RECORD_RESULT_SQL)
+        adapter.execute(connection=connection, sql=test_case.statement)
 
     assert len(service.logins) == test_case.expected_logins
     assert tuple(service.logins[-1].executed_sql) == test_case.expected_last_login_sql

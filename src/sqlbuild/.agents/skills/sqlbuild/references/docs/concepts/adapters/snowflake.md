@@ -60,6 +60,9 @@ login expired, SQLBuild logs in again with the same connection settings, returns
 role, warehouse, database and schema, runs the statement once more and records a warning.
 
 - SQLBuild retries only a statement Snowflake never received, so no statement runs twice.
+- A statement inside a transaction, a `COMMIT` or `ROLLBACK`, and any statement after the session
+  ran `ALTER SESSION`, `SET` or created a temporary object fail with `390114`, because a new login
+  would lose that state.
 - Each statement retries once. A second expiry fails it.
 - `externalbrowser`, `username_password_mfa` and `oauth_authorization_code` logins need a person to
   sign in again, so their statements fail with `390114`.
