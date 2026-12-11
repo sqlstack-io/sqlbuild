@@ -4,6 +4,10 @@
 pub const RENEW_INTERVAL_SECONDS: u64 = 5;
 /// A stopped holder cannot delay failover for more than this database-clock interval.
 pub const LEASE_TTL_SECONDS: i64 = 30;
+/// A lease check with less than this left logs its step: the step runs long enough to risk a fence.
+pub(crate) const NEAR_LEASE_END_SECONDS: i64 = 10;
+/// The same step fenced this many times in a row fails the Scheduler row of server health and backs off.
+pub(crate) const REPEATED_FENCES: u32 = 3;
 /// Bound a calendar declaration, including due times carried over a republish.
 pub const MAX_TICKS_PER_BATCH: usize = 10_000;
 /// The most due times a cron catch-up tick counts one by one; a tick that covers more records one past this.

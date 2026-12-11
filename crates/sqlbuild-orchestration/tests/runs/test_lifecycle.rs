@@ -585,7 +585,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     change_run(store, RunAuthority::Scheduler(&lease), &late_failure).await;
                 let error = failed.expect_err(point.description);
                 assert_eq!(
-                    matches!(error, ControlError::Fenced),
+                    matches!(error, ControlError::Fenced(_)),
                     fenced,
                     "{}",
                     point.description
@@ -676,7 +676,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert!(
                 matches!(
                     change_run(store, RunAuthority::Scheduler(&lease), &late_failure).await,
-                    Err(ControlError::Fenced)
+                    Err(ControlError::Fenced(_))
                 ),
                 "even duplicate observations require a live leader"
             );

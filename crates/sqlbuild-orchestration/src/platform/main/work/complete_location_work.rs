@@ -5,6 +5,7 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::republish_status::published_here;
+use crate::platform::_helpers::location::work_lease::holds_claim;
 use crate::platform::_helpers::plans::plan_diffs::{
     split_plan_diffs, store_plan_diffs, valid_plan_diffs,
 };
@@ -49,7 +50,7 @@ pub async fn complete_location_work(
     .await?;
     if let Some(previous) = stored.record.result_json {
         if previous.claim_id.is_nil() && previous != *result {
-            return Err(ControlError::Fenced);
+            return Err(ControlError::Fenced(None));
         }
         if previous != *result {
             return Err(ControlError::Invalid(
@@ -59,15 +60,8 @@ pub async fn complete_location_work(
         commit(transaction).await?;
         return Ok(false);
     }
-    if stored.claim_id != Some(result.claim_id)
-        || stored.session_id != Some(result.session_id)
-        || stored
-            .claimed_until
-            .is_none_or(|until| until <= transaction.now)
-        || stored.record.expires_at <= transaction.now
-        || stored.stalled == 1
-    {
-        return Err(ControlError::Fenced);
+    if !holds_claim(&stored, result, transaction.now) {
+        return Err(ControlError::Fenced(None));
     }
     let (transaction, published) =
         published_here(transaction, &stored.record.request_json, &result.outcome).await?;

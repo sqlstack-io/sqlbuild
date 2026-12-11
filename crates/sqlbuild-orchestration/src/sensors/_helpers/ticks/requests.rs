@@ -103,7 +103,7 @@ pub(crate) async fn queue_sensor_run(
     let (transaction, mut frozen) =
         frozen_job_request(transaction, (&context, None), &authored).await?;
     if frozen.snapshot_id != evaluation.snapshot_id {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     }
     frozen.origin = RunOrigin::Sensor;
     frozen.trigger_id = Some(evaluation.trigger_id);

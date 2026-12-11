@@ -12,7 +12,7 @@ use crate::scheduler::main::{check_lease::check_lease, renew_lease::renew_lease}
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 pub async fn advance_groups<'a>(
     store: &ControlStore,
@@ -42,8 +42,15 @@ pub async fn advance_groups<'a>(
             }
             let run_id: uuid::Uuid = serde_json::from_value(row["run_id"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            let transaction =
-                check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+            let transaction = check_lease(
+                begin(store, TransactionMode::Write).await?,
+                lease,
+                LeaseStep {
+                    name: "advancing job group run",
+                    run_id: Some(run_id),
+                },
+            )
+            .await?;
             match advance_group(
                 transaction,
                 (run_id, lease.origin.as_deref()),
@@ -52,7 +59,20 @@ pub async fn advance_groups<'a>(
             )
             .await
             {
-                Ok(transaction) => commit(check_lease(transaction, lease).await?).await?,
+                Ok(transaction) => {
+                    commit(
+                        check_lease(
+                            transaction,
+                            lease,
+                            LeaseStep {
+                                name: "advancing job group run",
+                                run_id: Some(run_id),
+                            },
+                        )
+                        .await?,
+                    )
+                    .await?
+                }
                 Err(ControlError::UnreadableSnapshot { .. }) => {
                     fail_unreadable_group(store, lease, run_id).await?;
                 }

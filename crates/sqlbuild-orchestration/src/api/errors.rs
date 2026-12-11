@@ -174,7 +174,7 @@ impl From<&ControlError> for ApiError {
                 code: Some(ApiErrorCode::UnreadableSnapshot),
                 ..plain(StatusCode::CONFLICT, error.to_string(), None)
             },
-            ControlError::StaleGeneration | ControlError::Fenced => {
+            ControlError::StaleGeneration | ControlError::Fenced(_) => {
                 plain(StatusCode::CONFLICT, error.to_string(), None)
             }
             _ => plain(
