@@ -35,6 +35,7 @@
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount } from '$lib/format/plural';
 	import { splitMiddle } from '$lib/list/choice';
@@ -326,8 +327,6 @@
 		[NEXT_FOLD]: { label: (jobs) => `Next to start (${jobs})`, why: 'no upstream job holds these back; a row says what else does' },
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
-	/** How many of this group run's jobs hold a worker now, while it runs; null for a run without jobs. The location's worker limit isn't reported. */
-	const workers = $derived(live && tree.some((r) => r.kind === 'job') ? tree.filter((r) => r.kind === 'job' && (r.run?.status === 'running' || r.run?.status === 'launched' || r.run?.status === 'unresponsive')).length : null);
 	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */
 	function retryBar(q: QueuedJob, run: NonNullable<TreeRow['run']>) {
 		const prior = q.retry!.prior;
@@ -358,12 +357,12 @@
 			</span>
 		{/if}
 		<span class="grow"></span>
-		{#if workers !== null}<span class="workers" data-testid="worker-strip" title="Workers this run's jobs hold now; the location's worker limit isn't reported">Workers: {workers} running</span>{/if}
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>
 			<Button variant="outline" size="icon-sm" aria-label="Zoom in" onclick={() => zoom(1.5)}><PlusIcon size={14} /></Button>
 		{/if}
-		<Button variant="outline" size="sm" onclick={resetView} data-testid="reset-view">Reset view</Button>
+		<!-- The graph's fit control draws the same ↺. -->
+		<Button variant="outline" size="icon-sm" aria-label="Reset view" title="Reset view" onclick={resetView} data-testid="reset-view"><RotateCcwIcon size={14} /></Button>
 	</div>
 	<div class="head">
 		<span class="name">{hasJobs ? 'Job · folder · node' : 'Folder · node'}</span>
@@ -576,12 +575,6 @@
 		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-text-faint) 60%, transparent);
 	}
-	/* How many of the run's jobs hold a worker, beside the tree's tools. */
-	.workers {
-		color: var(--muted-foreground);
-		font-size: 12px;
-		white-space: nowrap;
-	}
 	/* A job that started on another version than its run: quiet, mono, beside its name. */
 	.version {
 		flex: none;
@@ -613,10 +606,11 @@
 		padding: 6px 12px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
-	/* The search takes the row; Reset view (and the timeline's zoom) sit at its end, so the bar is one row. */
+	/* The search takes the row and is what shrinks; Reset view (and the timeline's zoom) sit whole at its end, so the
+	   bar is one row however narrow the column. */
 	.search {
 		display: flex;
-		min-width: 120px;
+		min-width: 0;
 		flex: 0 1 300px;
 		align-items: center;
 		gap: 6px;
