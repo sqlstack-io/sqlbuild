@@ -21,9 +21,12 @@ export const withinRun = (runId: string) => `failed:${runId}+,run:${runId}`;
 
 /**
  * The selection a row reruns, as the plan page's command selects it: the whole run, what didn't succeed, or its
- * nodes and audits within the run. Every row names the run, so run.rerun covers it.
+ * nodes and audits within the run. Every row names the run, so run.rerun covers it. For a run of job group `group`,
+ * the whole run is a full run of the group, and what didn't succeed a run of the group filtered to it.
  */
-export function presetText(row: RerunRow, runId: string): string {
+export function presetText(row: RerunRow, runId: string, group: string | null = null): string {
+	if (group && row.mode === 'all') return `job_group:${group}`;
+	if (group && row.mode === 'from_failure') return `job_group:${group},${withinRun(runId)}`;
 	if (row.mode === 'all') return `run:${runId}`;
 	// Audits have nothing downstream, so a run that failed only audits reruns them alone.
 	if (row.mode === 'from_failure') return row.nodes.length ? withinRun(runId) : `failed:${runId}`;

@@ -14,6 +14,8 @@ mod test_execution_bounds;
 mod test_failing;
 #[path = "test_function_cursor.rs"]
 mod test_function_cursor;
+#[path = "test_group_filters.rs"]
+mod test_group_filters;
 #[path = "test_group_members.rs"]
 mod test_group_members;
 #[path = "test_nodes.rs"]

@@ -13,6 +13,7 @@ from sqlbuild.orchestration_declarations.types import (
     NodeEventKind,
     PlatformEventKind,
     RunEventKind,
+    RunScope,
     SensorResult,
 )
 
@@ -57,6 +58,7 @@ class RunEventCondition:
     job: str
     kinds: Sequence[RunEventKind]
     executed_successfully: Sequence[str] | None = None
+    scopes: Sequence[RunScope] | None = None
     kind: Literal["run_event"] = field(default="run_event", init=False)
 
 
