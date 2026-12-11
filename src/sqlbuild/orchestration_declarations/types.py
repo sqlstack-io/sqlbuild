@@ -41,6 +41,14 @@ class RunEventKind(StrEnum):
     BLOCKED = "blocked"
 
 
+class RunScope(StrEnum):
+    """What part of its job group a run ran: all, what a past run left unfinished, or a filter."""
+
+    FULL = "full"
+    RERUN_OF_FAILURES = "rerun_of_failures"
+    FILTERED = "filtered"
+
+
 class NodeEventKind(StrEnum):
     """Actual execution drives success and transitions into or out of failure."""
 

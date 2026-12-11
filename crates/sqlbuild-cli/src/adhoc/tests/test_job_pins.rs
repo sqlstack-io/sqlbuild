@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use sqlbuild_orchestration::runs::models::PublishedJobs;
+use sqlbuild_orchestration::runs::models::{PastRunResults, PublishedJobs};
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
@@ -343,6 +343,15 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             ],
         ))
     };
+    let past = PastRuns::from([(
+        "01a1d3b9".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::nil(),
+            selected: keys(&["model:customers", "model:orders"]),
+            failed: keys(&["model:customers"]),
+            skipped: BTreeSet::new(),
+        },
+    )]);
     let test_cases = [
         GroupMemberCommandTestCase {
             description: "a group by --select keeps the other flags",
@@ -463,6 +472,17 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             expected_grouping: None,
         },
         GroupMemberCommandTestCase {
+            description: "a past-run filter leaves out each member it selects no node of",
+            command: &["build", "job_group:reports,failed:01a1d3b9,run:01a1d3b9"],
+            expected_grouping: Some(split_group(
+                "reports",
+                &[(
+                    "weekly",
+                    &["build", "job:weekly,failed:01a1d3b9,run:01a1d3b9"],
+                )],
+            )),
+        },
+        GroupMemberCommandTestCase {
             description: "a group to seed is not a build",
             command: &["seed", "--select", "job_group:reports"],
             expected_grouping: None,
@@ -476,7 +496,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             .collect();
         assert_eq!(
             publication
-                .grouped_build(&command)
+                .grouped_build(&command, &past)
                 .expect("the command parses"),
             test_case.expected_grouping,
             "{}",
