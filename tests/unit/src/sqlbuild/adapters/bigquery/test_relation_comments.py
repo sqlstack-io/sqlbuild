@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import pytest
 
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationComments
-from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter, _BigQueryConnection
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
+    BigQueryCopyDescriptionTestCase,
     BigQueryRenderRelationCommentsTestCase,
 )
+from tests.unit.src.sqlbuild.adapters.bigquery.helpers import FakeBigQueryJobClient
 
 
 @pytest.mark.parametrize(
@@ -58,3 +61,39 @@ def test_given_relation_comments_when_rendering_then_bigquery_sends_at_most_two_
     )
 
     assert statements == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryCopyDescriptionTestCase(
+            description="a staged replace gives the destination the new table description",
+            descriptions={"p.raw.orders__stage": "New.", "p.raw.orders": "Old."},
+            expected_updates=[("New.", ["description"])],
+        ),
+        BigQueryCopyDescriptionTestCase(
+            description="a staged table without a description leaves a hand-set one alone",
+            descriptions={"p.raw.orders": "Set elsewhere."},
+            expected_updates=[],
+        ),
+        BigQueryCopyDescriptionTestCase(
+            description="an unchanged description sends nothing",
+            descriptions={"p.raw.orders__stage": "Same.", "p.raw.orders": "Same."},
+            expected_updates=[],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_staged_table_when_copied_then_destination_takes_its_description(
+    test_case: BigQueryCopyDescriptionTestCase,
+) -> None:
+    client: FakeBigQueryJobClient = FakeBigQueryJobClient(descriptions=test_case.descriptions)
+
+    BigQueryAdapter().replace_table_from_relation(
+        connection=_BigQueryConnection(client=client, location=None),
+        destination="`p.raw.orders`",
+        origin="`p.raw.orders__stage`",
+        statement_recorder=StatementRecorder(),
+    )
+
+    assert client.updated == test_case.expected_updates

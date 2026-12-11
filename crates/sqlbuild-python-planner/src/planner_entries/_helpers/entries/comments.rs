@@ -15,6 +15,9 @@ use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_na
 /// The change kind of a model whose relation a migration handed over.
 const RENAMED_CHANGE_KIND: &str = "renamed";
 
+/// Adapters that write comments, hashed in so adding one rewrites comments hashed before it wrote.
+const COMMENT_WRITERS: &str = "bigquery,databricks,duckdb,postgres,snowflake";
+
 /// A relation's comments as `(table comment, (stored column name, comment) per declared column)`.
 pub(crate) type Comments = (Option<String>, Vec<(String, Option<String>)>);
 
@@ -47,7 +50,7 @@ pub(crate) fn comments_hash((table, columns): &Comments) -> Option<String> {
         return None;
     }
     Some(stable_identity_hash(
-        &json!({"columns": described, "table": table}).to_string(),
+        &json!({"columns": described, "table": table, "writers": COMMENT_WRITERS}).to_string(),
     ))
 }
 

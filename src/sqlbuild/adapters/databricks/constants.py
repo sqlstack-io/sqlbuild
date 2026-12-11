@@ -68,3 +68,4 @@ CLUSTER_HISTORY_MESSAGE: str = (
     "query history lists only SQL warehouse statements, and this connection's http_path is not "
     "a SQL warehouse; connect through a SQL warehouse"
 )
+DESCRIBE_COMMENT_LABEL: str = "comment"

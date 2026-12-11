@@ -26,7 +26,7 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import build_uniq
     "test_case",
     [
         SnowflakeWarehouseCommentsE2ETestCase(
-            description="a seed, view, table and kept incremental, then an edit that drops one",
+            description="a seed, view, table and kept incremental, then edits that rebuild a table and drop a column comment",
             edited_description="Orders, appended.",
             expected_created={
                 "orders_raw": "Raw orders.",
@@ -43,7 +43,7 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import build_uniq
                 "orders_raw.id": "Order id.",
                 "orders_view": "Orders as a view.",
                 "orders_view.id": "View id.",
-                "orders_table": "Orders as a table.",
+                "orders_table": "Orders, rebuilt.",
                 "orders_incremental": "Orders, appended.",
                 "orders_incremental.amount": "Amount in cents.",
             },
@@ -65,6 +65,10 @@ def test_given_snowflake_models_when_descriptions_change_then_comments_follow(
         created: dict[str, object] = snowflake_relation_comments(schema_name)
         (project_dir / "sql/models/orders_incremental.sql").write_text(
             commented_incremental_sql(test_case.edited_description, "")
+        )
+        (project_dir / "sql/models/orders_table.sql").write_text(
+            'MODEL (description "Orders, rebuilt.", materialized table);\n\n'
+            'SELECT id, amount FROM __seed("orders_raw")\n'
         )
         build_succeeds(project_dir)
 

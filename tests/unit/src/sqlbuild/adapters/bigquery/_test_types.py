@@ -372,3 +372,10 @@ class BigQueryRenderRelationCommentsTestCase:
     description: str
     comments: RelationComments
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryCopyDescriptionTestCase:
+    description: str
+    descriptions: dict[str, str]
+    expected_updates: list[tuple[str | None, list[str]]]

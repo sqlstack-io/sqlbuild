@@ -2356,8 +2356,35 @@ class BigQueryAdapter(
                     location=connection.location,
                 )
             )
+            self._carry_table_description(
+                connection=connection,
+                origin=origin_table,
+                destination=destination_table,
+                statement_recorder=statement_recorder,
+            )
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination, origin))
+
+    def _carry_table_description(
+        self,
+        *,
+        connection: _BigQueryConnection,
+        origin: str,
+        destination: str,
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Give the destination the staged table's description, which a copy job leaves behind."""
+
+        description: str | None = connection.client.get_table(origin).description
+        copied: Any = connection.client.get_table(destination)
+        if description is None or copied.description == description:
+            return
+        copied.description = description
+        statement_recorder.record(
+            f"ALTER TABLE {self._quote_identifier_path(destination)} SET OPTIONS "
+            f"(description = {self._quote_sql_string(description)})"
+        )
+        connection.client.update_table(copied, ["description"])
 
     def _layout_differs(
         self, *, connection: _BigQueryConnection, origin: str, destination: str

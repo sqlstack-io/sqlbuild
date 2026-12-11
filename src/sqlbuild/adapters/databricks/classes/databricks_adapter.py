@@ -142,6 +142,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
     DELTA_RELATION_FORMAT,
+    DESCRIBE_COMMENT_LABEL,
     DESCRIBE_DETAIL_ROW_WIDTH,
     DESCRIBE_SECTION_PREFIX,
     DETAILED_TABLE_INFORMATION_MARKER,
@@ -2361,6 +2362,35 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+        comment: str | None = self._table_comment(connection=connection, relation=origin)
+        if comment is not None:
+            carried: str = f"COMMENT ON TABLE {destination} IS {self._quote_sql_string(comment)}"
+            statement_recorder.record(carried)
+            self.execute(connection=connection, sql=carried)
+
+    def _table_comment(self, *, connection: Any, relation: str) -> str | None:
+        """The table comment of `relation`, which a deep clone leaves behind."""
+
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"DESCRIBE TABLE EXTENDED {relation}")
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        labels: list[str] = [str(row[0]).strip().lower() if row else "" for row in rows]
+        if DETAILED_TABLE_INFORMATION_MARKER not in labels:
+            return None
+        detail: list[tuple[Any, ...]] = rows[labels.index(DETAILED_TABLE_INFORMATION_MARKER) + 1 :]
+        return next(
+            (
+                str(row[1])
+                for row in detail
+                if len(row) >= DESCRIBE_DETAIL_ROW_WIDTH
+                and str(row[0]).strip().lower() == DESCRIBE_COMMENT_LABEL
+                and row[1]
+            ),
+            None,
+        )
 
     def move_or_copy_relation(
         self,
