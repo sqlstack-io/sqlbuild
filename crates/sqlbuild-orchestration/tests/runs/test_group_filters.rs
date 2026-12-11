@@ -1,0 +1,438 @@
+//! A job group filtered by node runs as one run of the group: each job only its matching nodes, a job with none left out, in the order a full run keeps.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use futures_util::future::OptionFuture;
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::models::{NodeOutcome, RunKind, RunNarrowing, RunOrigin, RunOutcome, RunStatus};
+use crate::runs::tests::group_filter_helpers::{
+    member_selections, publish_filter_group, request_filtered_group, run_group_rounds,
+    stored_request,
+};
+use crate::runs::tests::test_types::{
+    GroupFailuresRerunTestCase, GroupFilterOrderTestCase, GroupFilterTestCase,
+    GroupRerunLinkTestCase,
+};
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::store::main::migrate_store::migrate_store;
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_a_job_group_when_a_run_filters_it_by_node_then_each_job_runs_only_its_matching_nodes_and_a_job_with_none_is_left_out()
+ {
+    let test_cases = [
+        GroupFilterTestCase {
+            description: "each job runs only its matching nodes, and a job with none is not in the run",
+            select: &["orders", "customers", "products", "product_prices"],
+            exclude: &[],
+            expected_members: Some(&[
+                ("job_a", &["orders"]),
+                ("job_c", &["customers"]),
+                ("job_d", &["product_prices", "products"]),
+            ]),
+            expected_refusal: None,
+        },
+        GroupFilterTestCase {
+            description: "a graph operator expands, then stops at the group's edge",
+            select: &["orders+"],
+            exclude: &[],
+            expected_members: Some(&[
+                ("job_a", &["order_items", "orders"]),
+                ("job_b", &["inventory"]),
+                ("job_c", &["customer_notes", "customers"]),
+            ]),
+            expected_refusal: None,
+        },
+        GroupFilterTestCase {
+            description: "a whole job picked runs that job alone",
+            select: &["job:job_b"],
+            exclude: &[],
+            expected_members: Some(&[("job_b", &["inventory"])]),
+            expected_refusal: None,
+        },
+        GroupFilterTestCase {
+            description: "an exclusion leaves the other jobs whole",
+            select: &[],
+            exclude: &["job:job_a"],
+            expected_members: Some(&[
+                ("job_b", &["inventory"]),
+                ("job_c", &["customer_notes", "customers"]),
+                ("job_d", &["product_prices", "products"]),
+            ]),
+            expected_refusal: None,
+        },
+        GroupFilterTestCase {
+            description: "a filter matching no node of the group is refused",
+            select: &["refunds"],
+            exclude: &[],
+            expected_members: None,
+            expected_refusal: Some("the selectors leave none of the group's nodes"),
+        },
+    ];
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        run(async {
+            let Some(fixture) = open_test_store(backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_filter_group(store, location, json!({})).await;
+            for test_case in &test_cases {
+                let run_id = Uuid::now_v7();
+                let outcome = request_filtered_group(
+                    store,
+                    (location, run_id),
+                    (test_case.select, test_case.exclude),
+                )
+                .await;
+                assert_eq!(
+                    outcome.as_ref().err().map(ToString::to_string),
+                    test_case
+                        .expected_refusal
+                        .map(|reason| format!("invalid control-plane data: {reason}")),
+                    "{backend:?}: {}",
+                    test_case.description
+                );
+                let Some(expected) = test_case.expected_members else {
+                    continue;
+                };
+                let expected: BTreeMap<String, BTreeSet<String>> = expected
+                    .iter()
+                    .map(|(job, nodes)| {
+                        (
+                            (*job).to_owned(),
+                            nodes.iter().map(|node| (*node).to_owned()).collect(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(
+                    member_selections(store, run_id).await,
+                    expected,
+                    "{backend:?}: {}: the members the run holds and the nodes each runs",
+                    test_case.description
+                );
+                let frozen = stored_request(store, run_id).await;
+                assert_eq!(
+                    (
+                        frozen.kind,
+                        frozen.job_key.as_deref(),
+                        frozen.selection,
+                        frozen.narrowing,
+                        frozen.rerun_of_run_id,
+                    ),
+                    (
+                        RunKind::JobGroup,
+                        Some("filter_job_group"),
+                        expected.into_values().flatten().collect(),
+                        Some(RunNarrowing {
+                            select: test_case.select.iter().map(|s| (*s).to_owned()).collect(),
+                            exclude: test_case.exclude.iter().map(|s| (*s).to_owned()).collect(),
+                        }),
+                        None,
+                    ),
+                    "{backend:?}: {}: one run of the group, holding only what its members run, with its filter",
+                    test_case.description
+                );
+            }
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_filter_that_leaves_out_a_middle_job_when_the_group_runs_then_the_last_job_still_waits_for_the_first()
+ {
+    let test_cases = [
+        GroupFilterOrderTestCase {
+            description: "SQLite: job_c waits for job_a through job_b, which isn't in the run, and job_d starts at once",
+            backend: Backend::Sqlite,
+            select: &["orders", "customers", "products"],
+            expected_rounds: &[&["job_a", "job_d"], &["job_c"]],
+            expected_status: RunStatus::Success,
+        },
+        GroupFilterOrderTestCase {
+            description: "PostgreSQL: job_c waits for job_a through job_b, which isn't in the run, and job_d starts at once",
+            backend: Backend::Postgres,
+            select: &["orders", "customers", "products"],
+            expected_rounds: &[&["job_a", "job_d"], &["job_c"]],
+            expected_status: RunStatus::Success,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_filter_group(store, location, json!({})).await;
+            let run_id = Uuid::now_v7();
+            request_filtered_group(store, (location, run_id), (test_case.select, &[]))
+                .await
+                .expect("request the filtered group");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let rounds = run_group_rounds(store, (&lease, location), &BTreeMap::new()).await;
+            assert_eq!(
+                rounds, test_case.expected_rounds,
+                "{}",
+                test_case.description
+            );
+            let runs = list_runs(store, (location, "development"), 100)
+                .await
+                .expect("runs")
+                .runs;
+            assert_eq!(
+                runs.iter()
+                    .find(|record| record.run_id == run_id)
+                    .map(|record| record.status),
+                Some(test_case.expected_status),
+                "{}: the job left out neither runs nor holds the outcome back",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_group_run_that_failed_at_a_middle_job_when_its_failures_rerun_then_one_new_run_of_the_group_runs_only_what_was_left_in_job_order()
+ {
+    let test_cases = [
+        GroupFailuresRerunTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_failed_rounds: &[&["job_a", "job_d"], &["job_b"]],
+            expected_members: &[
+                ("job_b", &["inventory"]),
+                ("job_c", &["customer_notes", "customers"]),
+            ],
+            expected_rerun_rounds: &[&["job_b"], &["job_c"]],
+            expected_statuses: (RunStatus::Failed, RunStatus::Success),
+        },
+        GroupFailuresRerunTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_failed_rounds: &[&["job_a", "job_d"], &["job_b"]],
+            expected_members: &[
+                ("job_b", &["inventory"]),
+                ("job_c", &["customer_notes", "customers"]),
+            ],
+            expected_rerun_rounds: &[&["job_b"], &["job_c"]],
+            expected_statuses: (RunStatus::Failed, RunStatus::Success),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_filter_group(store, location, json!({})).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let failed = Uuid::now_v7();
+            request_filtered_group(store, (location, failed), (&[], &[]))
+                .await
+                .expect("request the whole group");
+            let rounds = run_group_rounds(
+                store,
+                (&lease, location),
+                &BTreeMap::from([("job_b", (NodeOutcome::Failed, RunOutcome::Failed))]),
+            )
+            .await;
+            assert_eq!(
+                rounds, test_case.expected_failed_rounds,
+                "{}: job_c is skipped once job_b fails",
+                test_case.description
+            );
+            let rerun = Uuid::now_v7();
+            request_filtered_group(
+                store,
+                (location, rerun),
+                (&[format!("failed:{failed}+,run:{failed}").as_str()], &[]),
+            )
+            .await
+            .expect("rerun what didn't succeed");
+            let expected: BTreeMap<String, BTreeSet<String>> = test_case
+                .expected_members
+                .iter()
+                .map(|(job, nodes)| {
+                    (
+                        (*job).to_owned(),
+                        nodes.iter().map(|node| (*node).to_owned()).collect(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                member_selections(store, rerun).await,
+                expected,
+                "{}: only job_b's failed node and job_c's nodes run again",
+                test_case.description
+            );
+            let frozen = stored_request(store, rerun).await;
+            assert_eq!(
+                (
+                    frozen.kind,
+                    frozen.origin,
+                    frozen.rerun_of_run_id,
+                    frozen.chain_run_id
+                ),
+                (
+                    RunKind::JobGroup,
+                    RunOrigin::Rerun,
+                    Some(failed),
+                    Some(failed)
+                ),
+                "{}: a new run of the group, linked as a rerun of the one that failed",
+                test_case.description
+            );
+            let rounds = run_group_rounds(store, (&lease, location), &BTreeMap::new()).await;
+            assert_eq!(
+                rounds, test_case.expected_rerun_rounds,
+                "{}: job_c runs after job_b",
+                test_case.description
+            );
+            let runs = list_runs(store, (location, "development"), 100)
+                .await
+                .expect("runs")
+                .runs;
+            let status = |run_id: Uuid| {
+                runs.iter()
+                    .find(|record| record.run_id == run_id)
+                    .map(|record| record.status)
+            };
+            assert_eq!(
+                (status(failed), status(rerun)),
+                (
+                    Some(test_case.expected_statuses.0),
+                    Some(test_case.expected_statuses.1)
+                ),
+                "{}: the rerun succeeds and the run it reran keeps its outcome",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_filter_naming_a_past_group_run_when_the_group_runs_then_it_is_linked_as_a_rerun_only_of_an_ended_run_holding_all_its_nodes()
+ {
+    let test_cases = [
+        GroupRerunLinkTestCase {
+            description: "SQLite: an ended run, filtered to its own nodes, is rerun",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &[],
+            expected_link: (RunOrigin::Rerun, true),
+        },
+        GroupRerunLinkTestCase {
+            description: "SQLite: a run still under way is not rerun, so the new run waits for it",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: false,
+            also_select: &[],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "SQLite: a filter reaching beyond the ended run's nodes is no rerun of it",
+            backend: Backend::Sqlite,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &["products"],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "PostgreSQL: a run still under way is not rerun, so the new run waits for it",
+            backend: Backend::Postgres,
+            source_select: &["orders", "customers"],
+            source_ended: false,
+            also_select: &[],
+            expected_link: (RunOrigin::Manual, false),
+        },
+        GroupRerunLinkTestCase {
+            description: "PostgreSQL: a filter reaching beyond the ended run's nodes is no rerun of it",
+            backend: Backend::Postgres,
+            source_select: &["orders", "customers"],
+            source_ended: true,
+            also_select: &["products"],
+            expected_link: (RunOrigin::Manual, false),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_filter_group(store, location, json!({})).await;
+            let source = Uuid::now_v7();
+            request_filtered_group(store, (location, source), (test_case.source_select, &[]))
+                .await
+                .expect("request the source run");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let no_failures = BTreeMap::new();
+            let rounds: Vec<Vec<String>> = OptionFuture::from(
+                test_case
+                    .source_ended
+                    .then(|| run_group_rounds(store, (&lease, location), &no_failures)),
+            )
+            .await
+            .unwrap_or_default();
+            assert_eq!(
+                rounds.is_empty(),
+                !test_case.source_ended,
+                "{}: the source run ran only when it should end",
+                test_case.description
+            );
+            let named = format!("run:{source}");
+            let select: Vec<&str> = [named.as_str()]
+                .into_iter()
+                .chain(test_case.also_select.iter().copied())
+                .collect();
+            let rerun = Uuid::now_v7();
+            request_filtered_group(store, (location, rerun), (&select, &[]))
+                .await
+                .expect("request the new run");
+            let frozen = stored_request(store, rerun).await;
+            assert_eq!(
+                (frozen.origin, frozen.rerun_of_run_id),
+                (
+                    test_case.expected_link.0,
+                    test_case.expected_link.1.then_some(source)
+                ),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}

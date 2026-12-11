@@ -25,7 +25,7 @@ pub(crate) fn validate_sensors(
             || !valid_condition
         {
             return Err(ControlError::Invalid(format!(
-                "sensor {name} needs a description, a function and nonempty event kinds; run_event must name a known job or group, and executed_successfully nonempty nodes it selects; node_event and check_event must select nonempty snapshot nodes; source_new_data and source_stale must select nonempty snapshot sources"
+                "sensor {name} needs a description, a function and nonempty event kinds; run_event must name a known job or group, executed_successfully nonempty nodes it selects, and scopes a nonempty list for a group only; node_event and check_event must select nonempty snapshot nodes; source_new_data and source_stale must select nonempty snapshot sources"
             )));
         }
     }
@@ -67,8 +67,12 @@ fn valid_condition(
             job_key,
             kinds,
             executed_successfully,
+            scopes,
         } => {
             !kinds.is_empty()
+                && scopes.as_ref().is_none_or(|scopes| {
+                    !scopes.is_empty() && definitions.groups.contains_key(job_key)
+                })
                 && definitions
                     .jobs
                     .get(job_key)
