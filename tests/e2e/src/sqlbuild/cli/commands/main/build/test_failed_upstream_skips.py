@@ -375,6 +375,19 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
             expected_row=("combined_feed", "skipped", "upstream second_feed failed"),
         ),
         AssetJoinE2ETestCase(
+            description="an upstream whose result can't be recorded fails alone and skips the asset",
+            env=(("FIRST_FEED", "unrecordable"),),
+            concurrency="1",
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=(
+                r"(?s)first_feed\s+FAIL\s+the node ran, but its result could not be recorded: "
+                r"Python node 'first_feed' produced non-JSON-serializable payload"
+                r".*second_feed\s+OK.*combined_feed\s+SKIP\s+upstream first_feed failed"
+            ),
+            expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
             description="a soft skip beside a success still runs the asset",
             env=(("FIRST_FEED", "skip"),),
             concurrency="1",

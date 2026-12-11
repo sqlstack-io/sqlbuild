@@ -88,11 +88,13 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	// Opened again once it has ended, the run still marks when the version it moved to was published.
 	await page.reload();
 	await expect(page.getByTestId('publish-marker')).toHaveText('v2', { timeout: 30_000 });
-	// A rerun of the whole ended run builds each job's nodes once, however many attempts a job took.
+	// The retry left nothing to rerun, so Rerun offers the whole run alone, with no menu; that rerun builds each
+	// job's nodes once, however many attempts a job took.
 	await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0, { timeout: 30_000 });
 	const counted = (await page.getByTestId('run-summary').innerText()).match(/([\d,]+) nodes/)![1];
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun');
 	await page.getByTestId('rerun-menu').click();
-	await expect(page.getByRole('menuitem', { name: /^Rerun the whole run/ })).toContainText(`${counted} nodes`);
+	await expect(page.getByTestId('index-will-run')).toHaveText(`Will run${counted}`, { timeout: 60_000 });
 });
 
 test('the nodes a failed job held back in later jobs build once its retry succeeds', async () => {

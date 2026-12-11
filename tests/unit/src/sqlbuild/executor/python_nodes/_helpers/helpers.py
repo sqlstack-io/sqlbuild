@@ -179,6 +179,45 @@ class PythonNodeContextTestResultStore:
         return self._results.get((node_type, node_name), ())[:limit]
 
 
+class _FailingWriteResultStore(PythonNodeContextTestResultStore):
+    """A result store whose every write raises `error`."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__({})
+        self._error: Exception = error
+
+    def write(self, record: NodeResultRecord) -> None:
+        raise self._error
+
+
+def run_with_unrecordable_result(
+    *, function: Callable[..., object], write_error: Exception
+) -> PythonNodeExecutionResult:
+    """Run the asset `function` once with a result store whose writes raise `write_error`."""
+
+    return execute_ready_python_node(
+        node=DiscoveredAssetFunction(
+            file_path=Path("/project/tasks/orders.py"),
+            relative_path=Path("python/nodes/tasks/orders.py"),
+            name="unrecorded_orders",
+            function=function,
+        ),
+        upstream_results=(),
+        verdicts=no_verdicts(),
+        statement_recorder=StatementRecorder(),
+        runtime=PythonNodeRuntime(
+            adapter=PythonNodeContextTestAdapter(),
+            connection_config={},
+            connection=object(),
+            run_id="run-unrecorded",
+            target="dev",
+            vars={},
+            is_reload=False,
+            result_store=_FailingWriteResultStore(write_error),
+        ),
+    )
+
+
 def provider_task(ctx: AssetContext, slack_provider: ExecutionSlackProvider) -> dict[str, object]:
     return {"target": ctx.target, "provider": slack_provider.label}
 

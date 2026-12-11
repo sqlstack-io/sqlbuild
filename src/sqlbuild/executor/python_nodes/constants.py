@@ -27,3 +27,4 @@ CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS: dict[str, str] = {
     "sqlite": "path",
 }
 NODE_LOG_LINES_KEPT: int = 200
+RESULT_UNRECORDED_REASON: str = "the node ran, but its result could not be recorded"

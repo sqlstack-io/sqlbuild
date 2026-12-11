@@ -435,6 +435,8 @@ class HeldBackMemberTestCase:
     expected_marts: tuple[str, dict[str, int]]
     # The jobs whose runs raised a run failure alert, sorted.
     expected_alerts: list[str]
+    # Text the marts member's status reason contains; empty when the test doesn't pin it.
+    expected_marts_reason: str = ""
 
 
 @dataclass(frozen=True)
