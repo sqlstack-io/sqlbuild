@@ -6,11 +6,4 @@
 	const parts = $derived(breakable(text));
 </script>
 
-<span class="bname">{#each parts as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</span>
-
-<style>
-	.bname {
-		overflow-wrap: normal;
-		word-break: normal;
-	}
-</style>
+<span class="bname [overflow-wrap:normal] [word-break:normal]">{#each parts as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</span>
