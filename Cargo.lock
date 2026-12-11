@@ -7128,9 +7128,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.94.0"
+version = "0.95.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c94967d307333d5dcc7e66e71da60f59406178aff66608b44c72ab7f7a61edc"
+checksum = "a772a2e53301f5e9cabdd5792c55b543353d45edd4734b43c7087a6dedfcf7dc"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7159,7 +7159,6 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "humantime",
- "jsonwebtoken",
  "libc",
  "nix 0.31.3",
  "object_store",
@@ -7179,6 +7178,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shake",
+ "sqlload-auth",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7189,8 +7189,6 @@ dependencies = [
  "toml_edit",
  "tonic",
  "tonic-prost",
- "tower-layer",
- "tower-service",
  "tracing",
  "unicode-properties",
  "uuid",
@@ -7201,10 +7199,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlload-python-host"
-version = "0.94.0"
+name = "sqlload-auth"
+version = "0.95.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3155ddfa7a443fa309235935045fe3a85310281a5c66b76b4255370fce6a1e0"
+checksum = "7deb13ce9d5681dc7c25ce0c783850915f5c54407923042765912b53d4375a9f"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.3.4",
+ "hex",
+ "hmac 0.12.1",
+ "jsonwebtoken",
+ "reqwest 0.13.5",
+ "rsa 0.9.10",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "sqlload-python-host"
+version = "0.95.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "273e95948662ebe3dd8f40036c63b7cd75a1f0efa7dfda547942de07f4e787ae"
 dependencies = [
  "arrow-array",
  "arrow-data",
