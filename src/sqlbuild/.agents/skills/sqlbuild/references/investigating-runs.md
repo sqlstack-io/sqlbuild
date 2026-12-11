@@ -390,6 +390,31 @@ output_transcripts (view): exact stdout, stderr and combined bytes per invocatio
   stderr BLOB
   combined BLOB
 
+server_requests (view): one row per API request a server recorded, kept by request time
+  request_id TEXT
+  requested_at TEXT
+  server_id TEXT
+  method TEXT
+  route TEXT
+  path TEXT
+  status INTEGER
+  duration_ms REAL
+  response_bytes INTEGER
+  person_id TEXT
+  decode_wait_ms REAL
+  decoded_nodes INTEGER
+  decoded_mib REAL
+  store_statements INTEGER
+  store_ms REAL
+  snapshot_id TEXT
+  target TEXT
+  invocation_id TEXT  join key
+  invocation_started_at TEXT
+  schema_version INTEGER
+  producer_version TEXT
+  ingested_at TEXT
+  content_hash TEXT
+
 statements (view): one row per statement; outcome handled means SQLBuild recovered from the failure; no_terminal means no terminal fact arrived
   invocation_id TEXT  join key
   invocation_started_at TEXT
