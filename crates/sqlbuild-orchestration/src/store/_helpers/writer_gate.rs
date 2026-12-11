@@ -110,12 +110,10 @@ pub(crate) fn current_writer(
         ControlStore::Postgres(pool) => postgres_key(pool),
     };
     let gate: Option<Gate> = gates().get(&key).cloned();
-    Ok(gate
-        .and_then(|gate| current(&gate))
-        .and_then(|holder| {
-            let locked: Instant = *holder.locked.get()?;
-            Some((holder.operation.clone(), locked.elapsed()))
-        }))
+    Ok(gate.and_then(|gate| current(&gate)).and_then(|holder| {
+        let locked: Instant = *holder.locked.get()?;
+        Some((holder.operation.clone(), locked.elapsed()))
+    }))
 }
 
 /// The writer holding `gate`'s turn now.
