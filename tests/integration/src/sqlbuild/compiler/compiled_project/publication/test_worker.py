@@ -1189,7 +1189,10 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
         SelfSkippingRetryTestCase(
             f"{name}, the retry builds only new assets that skip themselves",
             backend,
-            expected_first_reason="asset:export_summary failed",
+            expected_first_reasons=(
+                "asset:export_summary failed",
+                "asset:export_totals failed",
+            ),
             expected_retry=("success", 2, _COMPLETED),
             expected_nodes=[
                 ("asset:export_summary", "skipped", None),
@@ -1249,7 +1252,7 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
         ((first_reason,),) = control_query(
             group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", first["run_id"]
         )
-        assert str(first_reason).startswith(test_case.expected_first_reason), first_reason
+        assert str(first_reason).startswith(test_case.expected_first_reasons), first_reason
         assert "unreachable" not in str(first_reason), "the reason never quotes the error"
         write_files(project_dir=group.worker.project, files=exports(self_skipping))
         published: subprocess.CompletedProcess[str] = publish_generation(

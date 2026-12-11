@@ -44,6 +44,7 @@ from sqlbuild.executor.build.constants import (
     BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE,
     BUILD_FIRST_BUILD_OVER_EXISTING_CODE,
     BUILD_SOURCE_FRESHNESS_BLOCKED_CODE,
+    CLAIM_POLL_SECONDS,
     DYNAMIC_ACTIONS,
     INCREMENTAL_ACTIONS,
 )
@@ -81,7 +82,8 @@ from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCal
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
-from sqlbuild.runtime.execution_limits.models import RunItemTimeouts
+from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
+from sqlbuild.runtime.execution_limits.models import ExecutionDeadline, RunItemTimeouts
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.constants import MODEL_BUILD_PURPOSE
 
@@ -450,6 +452,19 @@ def settle_python_steps(
     )
     python_nodes.abandon_scheduled(running)
     return True
+
+
+def completion_wait_seconds(
+    *, in_flight: Set[CompiledObjectKey], polling_claims: bool
+) -> float | None:
+    """How long to wait for a node to finish: until the next claim poll and, while a Python step
+    runs, which no deadline can interrupt, until the build's deadline; `None` waits for one."""
+
+    waits: list[float] = [CLAIM_POLL_SECONDS] if polling_claims else []
+    deadline: ExecutionDeadline | None = current_build_deadline()
+    if deadline is not None and _running_python_steps(in_flight):
+        waits.append(deadline.remaining_seconds)
+    return min(waits, default=None)
 
 
 def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:

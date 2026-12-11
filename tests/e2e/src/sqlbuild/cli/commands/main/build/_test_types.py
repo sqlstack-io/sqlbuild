@@ -32,6 +32,12 @@ class ExecutionLimitBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class StuckAssetDeadlineE2ETestCase:
+    description: str
+    concurrency: int
+
+
+@dataclass(frozen=True)
 class MeasurementAuditCliE2ETestCase:
     description: str
     repo_files: dict[str, str]

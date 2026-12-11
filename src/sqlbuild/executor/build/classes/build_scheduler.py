@@ -87,6 +87,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
     _build_worker_success_completion,
     _dispatch_model,
     _model_execution_resource_kind,
+    completion_wait_seconds,
     execute_build_function_node,
     execute_build_test_node,
     settle_python_steps,
@@ -101,7 +102,6 @@ from sqlbuild.executor.build.constants import (
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
-    CLAIM_POLL_SECONDS,
     SCHEDULER_FAILURE_REASON,
 )
 from sqlbuild.executor.build.exceptions import BuildSchedulerError
@@ -172,6 +172,7 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -368,7 +369,9 @@ class BuildScheduler:
         self._seed_ready_queue()
 
         try:
-            if self._max_concurrency == 1:
+            # Nothing interrupts a Python step on the scheduler's own thread, so a build that runs
+            # one schedules on a pool, where its time limit and a cancel can stop waiting for it.
+            if self._max_concurrency == 1 and self._python_nodes is None:
                 self._run_serial()
             else:
                 self._run_concurrent()
@@ -534,7 +537,7 @@ class BuildScheduler:
             except BuildSchedulerError as failure:
                 self._record_in_flight(failure)
                 raise
-            except KeyboardInterrupt:
+            except (KeyboardInterrupt, ExecutionDurationLimitError):
                 if self._python_nodes is not None:
                     abandoned = settle_python_steps(
                         python_nodes=self._python_nodes,
@@ -572,7 +575,10 @@ class BuildScheduler:
 
             try:
                 completion: NodeCompletion = self._completion_queue.get(
-                    timeout=CLAIM_POLL_SECONDS if self._ready and self._write_claims else None
+                    timeout=completion_wait_seconds(
+                        in_flight=self._in_flight,
+                        polling_claims=bool(self._ready and self._write_claims),
+                    )
                 )
             except queue.Empty:
                 continue

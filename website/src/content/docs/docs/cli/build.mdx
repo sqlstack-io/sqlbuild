@@ -192,8 +192,9 @@ warehouse changes). `sqb plan` has no model limit.
 
 ### Duration limit
 
-Target `max_duration` covers planning and execution. At the deadline SQLBuild stops starting work
-and cancels running statements:
+Target `max_duration` covers planning and execution. At the deadline SQLBuild stops starting work,
+cancels running statements, and fails the build, waiting up to 5 seconds for
+[running Python assets](/docs/concepts/concurrency#python-assets-in-a-run):
 
 | Adapter | Statement limit | Cancellation | Max duration |
 | --- | --- | --- | --- |

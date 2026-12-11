@@ -64,10 +64,11 @@ warehouse connection. Discovered items also stay within their set's `max_paralle
   `concurrency`, except discovered items, which run up to their set's `max_parallel` even above it.
 - Other Python assets run in the SQL build. Each starts once the models it reads and its upstream
   assets finish, and takes one of the run's `concurrency` slots, as a SQL node does.
-- Assets running at once run on worker threads: shared providers and module-level state must be
-  thread-safe, and an asset can't install signal handlers.
-- On Ctrl-C or a stop, SQLBuild cancels the running assets' statements and waits up to 5 seconds
-  for them; providers are not torn down if an asset is still running then.
+- Assets in the SQL build, and any running at once, run on worker threads: shared providers and
+  module-level state must be thread-safe, and an asset can't install signal handlers.
+- On Ctrl-C, a stop or the build's [`max_duration`](../cli/build.md#duration-limit), SQLBuild
+  cancels the running assets' statements and waits up to 5 seconds for them; providers are not
+  torn down if an asset is still running then.
 - On an in-memory DuckDB, MotherDuck or SQLite database, Python assets run one at a time.
 
 ## Runs at once on a server: `max_workers`

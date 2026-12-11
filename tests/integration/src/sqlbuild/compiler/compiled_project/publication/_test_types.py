@@ -398,8 +398,9 @@ class SiblingAssetLoadTestCase:
 class SelfSkippingRetryTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the first attempt's status reason starts: it names an asset that failed, never its error.
-    expected_first_reason: str
+    # How the first attempt's status reason may start: it names the asset that failed first, never
+    # its error, and both assets run at once, so either can fail first.
+    expected_first_reasons: tuple[str, ...]
     # The retry's status, version and status reason.
     expected_retry: tuple[str, int, str]
     # The retry's nodes, as (key, status, the node it was skipped because of).
