@@ -25,5 +25,6 @@ pub fn session_connection(
             opener,
             description,
         }),
+        load_method: None,
     })
 }

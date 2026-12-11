@@ -1,4 +1,4 @@
-//! Whether each connection a target writes or reads its catalog through can hold models.
+//! Whether each connection a target writes, loads or reads its catalog through can hold models.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyString, PyStringMethods};
@@ -11,8 +11,9 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use crate::contracts::_helpers::connection_layers::connection_layers;
 use crate::contracts::_helpers::effective_config::{Key, Pairs};
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
+use crate::contracts::models::ConnectionRole;
 
-/// Why `target`'s writer or catalog connection can't hold models, or `None` when both can.
+/// Why one of `target`'s writer, catalog or loader connections can't hold models, or `None` when all can.
 pub fn target_connection_problem(
     (project_config, local_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     (target, resolved): (&str, &Bound<'_, PyAny>),
@@ -20,11 +21,17 @@ pub fn target_connection_problem(
     let adapter: String = resolve_effective_adapter_name(project_config, local_config)?
         .str()?
         .to_string();
-    for catalog in [false, true] {
-        if catalog && native_field(resolved, "catalog_connection")?.is_none() {
+    for role in [
+        ConnectionRole::Writer,
+        ConnectionRole::Catalog,
+        ConnectionRole::Loader,
+    ] {
+        if let Some(field) = role.field()
+            && native_field(resolved, field)?.is_none()
+        {
             continue;
         }
-        let (layers, _) = connection_layers((project_config, local_config), resolved, catalog)?;
+        let (layers, _) = connection_layers((project_config, local_config), resolved, role)?;
         let name: Option<String> = layers
             .target
             .as_ref()

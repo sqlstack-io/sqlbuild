@@ -1,15 +1,12 @@
-//! A failing sync waits at most a minute, never stops for an unreached warehouse, and resumes once the server answers.
+//! A failing sync waits at most a minute, never stops for an unreached warehouse, resumes once the server answers, and plans again after a retried page.
 
 use chrono::Utc;
-use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::warehouse_metadata::models::{MetadataBatch, WarehouseHistoryKind};
-use tokio::time::Instant;
 
 use crate::native_commands::_helpers::location::execution::metadata_sync;
-use crate::native_commands::_helpers::location::sync_outcomes::deliver_metadata_page;
-use crate::native_commands::models::LocationMetadataPage;
-use crate::native_commands::tests::helpers::{answering_server, one_location, published_location};
-use crate::native_commands::tests::test_types::{ServerRecoveryTestCase, UnreachedReadsTestCase};
+use crate::native_commands::tests::helpers::{delivered_page, one_location};
+use crate::native_commands::tests::test_types::{
+    RetriedReplanTestCase, ServerRecoveryTestCase, UnreachedReadsTestCase,
+};
 
 #[test]
 fn given_reads_that_never_reach_the_warehouse_when_retrying_then_they_wait_at_most_a_minute_and_never_stop()
@@ -88,47 +85,7 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
         },
     ];
     for test_case in test_cases {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let ((options, _), (_, poll), mut state) = published_location(directory.path(), false);
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("runtime");
-        let (url, _) = runtime.block_on(answering_server(test_case.answers));
-        let client =
-            connect_location_work((&url, "token"), options.location_id).expect("work client");
-        state.pending = Some(LocationMetadataPage {
-            batch: MetadataBatch {
-                kind: WarehouseHistoryKind::ALL[state.index],
-                session_id: poll.session_id,
-                generation: state.generation,
-                records: vec![serde_json::json!({})],
-                scan: None,
-                last_page: false,
-            },
-            next_source_after: None,
-        });
-        let mut attempts: Vec<(u64, bool)> = Vec::new();
-        for _ in 0..test_case.attempts {
-            state = runtime
-                .block_on(deliver_metadata_page(
-                    state,
-                    &options.target,
-                    (&client, &poll),
-                    (Instant::now(), std::future::pending()),
-                ))
-                .expect("no control error")
-                .expect("not stopped");
-            attempts.push((
-                state
-                    .next_at
-                    .saturating_duration_since(Instant::now())
-                    .as_secs_f64()
-                    .ceil() as u64,
-                state.streak.failing_since.is_some(),
-            ));
-            state.next_at = Instant::now();
-        }
+        let (mut state, attempts) = delivered_page((test_case.answers, true), test_case.attempts);
         assert_eq!(
             (
                 attempts,
@@ -144,6 +101,41 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
                     test_case.expected_outcome.1.map(str::to_owned)
                 ),
             ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_retried_page_the_server_already_committed_when_the_retry_applies_nothing_then_the_sync_plans_again()
+ {
+    const BUSY: (u16, Option<&str>) = (503, Some("pool_exhausted"));
+    let test_cases = [
+        RetriedReplanTestCase {
+            description: "a page whose answer was lost after the server committed it, with its health report also failing, retried once",
+            answers: &[(502, None), (502, None)],
+            attempts: 2,
+            expected_outcome: (true, true),
+        },
+        RetriedReplanTestCase {
+            description: "a page cut off by a busy control database after some chunks, retried once",
+            answers: &[BUSY],
+            attempts: 2,
+            expected_outcome: (true, true),
+        },
+        RetriedReplanTestCase {
+            description: "a page delivered once that changed nothing does not plan again",
+            answers: &[],
+            attempts: 1,
+            expected_outcome: (true, false),
+        },
+    ];
+    for test_case in test_cases {
+        let (mut state, _) = delivered_page((test_case.answers, false), test_case.attempts);
+        assert_eq!(
+            (state.pending.is_none(), state.take_replan()),
+            test_case.expected_outcome,
             "{}",
             test_case.description
         );

@@ -88,6 +88,7 @@ class BuildRuntimeParams:
     own_tables_location: tuple[str | None, str] | None = None
     default_database: str | None = None
     default_schema: str | None = None
+    loader_connection_config: dict[str, object] | None = None
     effective_vars: dict[str, object] | None = None
     load_projects: dict[str, tuple[str, str]] = field(default_factory=dict)
     loader_projects: dict[str, tuple[str, str]] = field(default_factory=dict)

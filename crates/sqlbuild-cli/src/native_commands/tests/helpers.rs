@@ -352,9 +352,9 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
-/// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": true}`.
+/// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.
 pub(super) async fn answering_server(
-    answers: &'static [(u16, Option<&'static str>)],
+    (answers, applied): (&'static [(u16, Option<&'static str>)], bool),
 ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -369,7 +369,7 @@ pub(super) async fn answering_server(
             (
                 axum::http::StatusCode::from_u16(status).expect("status"),
                 axum::Json(cause.map_or_else(
-                    || json!({ "applied": true }),
+                    || json!({ "applied": applied }),
                     |case| {
                         json!({
                             "error": "All 10 control database connections were busy for 30 s",
@@ -620,4 +620,60 @@ pub(super) fn reconciling_sync(
         .map(|line| serde_json::from_str(line).expect("read request"))
         .collect();
     (state, requests, read_lines)
+}
+
+/// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`: the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
+pub(super) fn delivered_page(
+    server: (&'static [(u16, Option<&'static str>)], bool),
+    attempts: usize,
+) -> (
+    crate::native_commands::models::LocationMetadataSync,
+    Vec<(u64, bool)>,
+) {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let ((options, _), (_, poll), mut state) = published_location(directory.path(), false);
+    state.take_replan();
+    state.planned(true);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (url, _) = runtime.block_on(answering_server(server));
+    let client = connect_location_work((&url, "token"), options.location_id).expect("work client");
+    state.pending = Some(crate::native_commands::models::LocationMetadataPage {
+        batch: MetadataBatch {
+            kind: sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind::ALL
+                [state.index],
+            session_id: poll.session_id,
+            generation: state.generation,
+            records: vec![json!({})],
+            scan: None,
+            last_page: false,
+        },
+        next_source_after: None,
+    });
+    let mut waits: Vec<(u64, bool)> = Vec::new();
+    for _ in 0..attempts {
+        state = runtime
+            .block_on(
+                crate::native_commands::_helpers::location::sync_outcomes::deliver_metadata_page(
+                    state,
+                    &options.target,
+                    (&client, &poll),
+                    (tokio::time::Instant::now(), std::future::pending()),
+                ),
+            )
+            .expect("no control error")
+            .expect("not stopped");
+        waits.push((
+            state
+                .next_at
+                .saturating_duration_since(tokio::time::Instant::now())
+                .as_secs_f64()
+                .ceil() as u64,
+            state.streak.failing_since.is_some(),
+        ));
+        state.next_at = tokio::time::Instant::now();
+    }
+    (state, waits)
 }

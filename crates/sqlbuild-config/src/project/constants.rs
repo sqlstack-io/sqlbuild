@@ -228,9 +228,10 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 34] = [
+pub(crate) const TARGET_KEYS: [&str; 35] = [
     "connection",
     "catalog_connection",
+    "loader_connection",
     "vars",
     "database",
     "schema",

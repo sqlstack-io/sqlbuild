@@ -36,6 +36,7 @@ use sqlbuild_python_front::contracts::main::raised_connection_error::raised_conn
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 const ATTACH_KEY: &str = "attach";
 const ATTACH_PATH_KEY: &str = "path";
@@ -434,7 +435,7 @@ pub(crate) fn project_connection_config<'py>(
     discovered_inputs: &Bound<'py, PyAny>,
     (project_dir, selected_target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (cli_vars, require_connection): (&Bound<'py, PyAny>, bool),
-    catalog: bool,
+    role: ConnectionRole,
 ) -> PyResult<Bound<'py, PyAny>> {
     if require_connection {
         require_configured_connection(discovered_inputs, project_dir, selected_target)?;
@@ -443,7 +444,7 @@ pub(crate) fn project_connection_config<'py>(
         &discovered_inputs.clone(),
         Some(selected_target.clone()).filter(|value| !value.is_none()),
         Some(cli_vars.clone()).filter(|value| !value.is_none()),
-        catalog,
+        role,
     )?
     .cast_into()?;
     let adapter_name: Bound<'py, PyAny> = resolve_effective_adapter_name(
@@ -456,6 +457,36 @@ pub(crate) fn project_connection_config<'py>(
         (discovered_inputs, cli_vars),
         selected_target,
     )
+}
+
+/// The selected target's `loader_connection` config, or `None` when the target names none.
+pub(crate) fn loader_connection_config<'py>(
+    discovered_inputs: &Bound<'py, PyAny>,
+    (project_dir, selected_target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    cli_vars: &Bound<'py, PyAny>,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let py: Python<'py> = project_dir.py();
+    let project_config: Bound<'py, PyAny> = native_field(discovered_inputs, "project_config")?;
+    let local_config: Bound<'py, PyAny> = native_field(discovered_inputs, "local_config")?;
+    let target_name: Bound<'py, PyAny> =
+        resolve_target_name(py, &project_config, &local_config, selected_target)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    if target_name.is_none()
+        || native_field(
+            &resolve_target_config(py, &project_config, &local_config, &target_name)?,
+            "loader_connection",
+        )?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    project_connection_config(
+        discovered_inputs,
+        (project_dir, selected_target),
+        (cli_vars, false),
+        ConnectionRole::Loader,
+    )
+    .map(Some)
 }
 
 /// Resolve the project connection; offline modes pass `require_connection=False`.
@@ -480,7 +511,7 @@ pub(crate) fn resolve_project_connection_config<'py>(
             &arguments.value("selected_target")?,
         ),
         (&arguments.value("cli_vars")?, require_connection),
-        false,
+        ConnectionRole::Writer,
     )
 }
 
@@ -504,7 +535,7 @@ pub(crate) fn resolve_target_connection_config<'py>(
             &arguments.value("target_name")?,
         ),
         (&arguments.value("cli_vars")?, true),
-        false,
+        ConnectionRole::Writer,
     )
 }
 

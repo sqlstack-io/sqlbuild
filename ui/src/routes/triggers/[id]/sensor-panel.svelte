@@ -5,6 +5,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
 	import type { TriggerDetail } from '$lib/api';
+	import { NAMED_MAX } from '$lib/api/http-jobs';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
@@ -63,6 +64,8 @@
 		const newest = trigger.evaluations?.find((e) => e.outcome !== 'running');
 		return newest?.eventId && (newest.outcome === 'failed' || newest.outcome === 'timed_out' || newest.outcome === 'abandoned') ? newest : null;
 	});
+	/** What the condition selects, in the same word its one-line condition counts them with. */
+	const selectionNoun = $derived(trigger.kind === 'check_sensor' ? 'check' : trigger.selection.every((k) => k.startsWith('source:')) ? 'source' : 'node');
 	const changed = $derived(sensor.lastEvaluatedFingerprint !== null && sensor.lastEvaluatedFingerprint !== sensor.currentFingerprint);
 	const evaluationColumns: TableColumn[] = [
 		{ id: 'when', label: 'When', width: '120px' },
@@ -81,6 +84,12 @@
 <section>
 	<h3>Condition</h3>
 	<p><code>{sensor.condition}</code></p>
+	{#if trigger.selection.length > NAMED_MAX}
+		<details class="matched">
+			<summary title="What the condition selected when the code was published">All {plural(trigger.selection.length, selectionNoun)}</summary>
+			<ul>{#each trigger.selection as key (key)}<li><code>{key}</code></li>{/each}</ul>
+		</details>
+	{/if}
 	<p title="Each tick calls this function in the code location, once per event">Runs <code>{sensor.action}</code></p>
 	{#each sensor.nodeConditions as c (c)}<p class="faint">and {c}</p>{/each}
 	<p class="faint" title={[sensor.minimumIntervalSeconds ? `Checks at most every ${sensor.minimumIntervalSeconds}s` : 'Checks each time something relevant happens', sensor.timeoutSeconds ? `a check is stopped if it takes over ${sensor.timeoutSeconds}s` : ''].filter(Boolean).join('; ')}>
@@ -246,8 +255,22 @@
 		display: flex;
 		gap: 8px;
 	}
-	.trace summary {
+	.trace summary,
+	.matched summary {
 		cursor: pointer;
+	}
+	.matched {
+		margin-bottom: 4px;
+		font-size: 12.5px;
+	}
+	.matched ul {
+		max-height: 240px;
+		margin-top: 4px;
+		padding: 6px 8px;
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: 2px;
+		background: var(--secondary);
 	}
 	.trace pre {
 		max-height: 320px;
