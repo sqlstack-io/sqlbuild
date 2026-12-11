@@ -14,6 +14,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
     QueryResult,
+    RelationComments,
     RelationInfo,
     SchemaDiffResult,
 )
@@ -24,15 +25,16 @@ from tests.integration.src.sqlbuild.adapters.clickhouse._test_types import (
     ClickHouseCloneTestCase,
     ClickHouseColumnMigrationTestCase,
     ClickHouseConcurrentWindowTestCase,
-    ClickHouseCopyGenerationTestCase,
+    ClickHouseCopyCommentsTestCase,
     ClickHouseCursorFilterTestCase,
     ClickHouseFunctionTestCase,
-    ClickHouseGenerationTestCase,
     ClickHouseInspectionTestCase,
     ClickHouseInterruptTestCase,
     ClickHouseQualifiedNameTestCase,
     ClickHouseQueryTestCase,
     ClickHouseRefusedFunctionTestCase,
+    ClickHouseRelationCommentsTestCase,
+    ClickHouseRewriteCommentsTestCase,
     ClickHouseRewriteFaultTestCase,
     ClickHouseRewriteTestCase,
     ClickHouseSchemaDiffTestCase,
@@ -49,6 +51,7 @@ from tests.integration.src.sqlbuild.adapters.clickhouse.helpers import (
     copy_relation,
     create_orders,
     cursor_delta_sql,
+    describe_orders,
     execute_all,
     fetch_rows,
     incoming_rows_sql,
@@ -57,6 +60,7 @@ from tests.integration.src.sqlbuild.adapters.clickhouse.helpers import (
     oracle_rows,
     order_rows_as_dates,
     recorded_statements,
+    relation_comments,
     run_concurrent_cursor_windows,
     write_cursor_delta,
 )
@@ -76,20 +80,21 @@ _CURSOR_SKIP_SOURCE: tuple[tuple[int, str, int, str], ...] = (
 )
 
 
+_DESCRIBED_ORDERS: tuple[tuple[str, str], ...] = (("", "orders"), ("amount", "paid"))
+
+
 _EXCHANGE_REWRITE_STEPS: tuple[str, ...] = (
     "drop stale delta",
     "create delta",
     "stage delta rows",
     "count delta rows",
     "find touched partitions",
-    "read the table generation",
     "drop stale replacement",
     "create replacement",
     "attach every partition",
     "drop rewritten partitions",
     "insert kept rows",
     "insert delta rows",
-    "carry the generation",
     "exchange tables",
     "drop replacement",
     "drop delta",
@@ -319,16 +324,8 @@ def test_given_staged_table_when_swapping_then_clickhouse_exchanges_atomically(
         sql=f"SELECT count() AS n FROM {target}",
         statement_recorder=recorder,
     )
-    before: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders"
-    )
-
     adapter.swap(connection=connection, left=target, right=staging, statement_recorder=recorder)
 
-    after: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders"
-    )
-    assert before is not None and after is not None and before != after
     assert fetch_rows(
         adapter=adapter,
         connection=connection,
@@ -1015,21 +1012,21 @@ def test_given_relations_differing_in_nullability_when_diffing_schema_then_chang
 @pytest.mark.parametrize(
     "test_case",
     [
-        ClickHouseGenerationTestCase(
+        ClickHouseRewriteCommentsTestCase(
             description="one partition is replaced in place",
             incoming_rows=((1, "ada", 11, "2026-01-05"),),
-            expected_generation_kept=True,
+            expected_comments=_DESCRIBED_ORDERS,
         ),
-        ClickHouseGenerationTestCase(
-            description="an exchanged copy keeps the generation",
+        ClickHouseRewriteCommentsTestCase(
+            description="an exchanged copy",
             incoming_rows=((1, "ada", 11, "2026-01-05"), (6, "fa", 60, "2026-03-09")),
-            expected_generation_kept=True,
+            expected_comments=_DESCRIBED_ORDERS,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_partition_rewrite_when_reading_generation_then_microbatch_scope_is_kept(
-    test_case: ClickHouseGenerationTestCase,
+def test_given_described_table_when_rewriting_partitions_then_comments_are_kept(
+    test_case: ClickHouseRewriteCommentsTestCase,
     adapter: ClickHouseAdapter,
     connection: Any,
     clickhouse_schema: str,
@@ -1042,9 +1039,7 @@ def test_given_partition_rewrite_when_reading_generation_then_microbatch_scope_i
         partition_by=_PARTITIONED,
         rows=INITIAL_ORDERS,
     )
-    before: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders"
-    )
+    describe_orders(adapter=adapter, connection=connection, schema=clickhouse_schema)
 
     write_cursor_delta(
         adapter=adapter,
@@ -1053,24 +1048,26 @@ def test_given_partition_rewrite_when_reading_generation_then_microbatch_scope_i
         sql=incoming_rows_sql(test_case.incoming_rows),
     )
 
-    after: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders"
+    assert (
+        relation_comments(
+            adapter=adapter, connection=connection, schema=clickhouse_schema, name="orders"
+        )
+        == test_case.expected_comments
     )
-    assert (before is not None and before == after) is test_case.expected_generation_kept
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
-        ClickHouseCopyGenerationTestCase(
-            description=kind, copy_kind=kind, expected_copy_shares_generation=False
+        ClickHouseCopyCommentsTestCase(
+            description=kind, copy_kind=kind, expected_comments=_DESCRIBED_ORDERS
         )
         for kind in ("clone", "hard copy", "replace from relation", "migration stage")
     ],
     ids=lambda case: case.description,
 )
-def test_given_exchanged_table_when_copying_then_copy_gets_its_own_generation(
-    test_case: ClickHouseCopyGenerationTestCase,
+def test_given_described_table_when_copying_then_copy_keeps_comments(
+    test_case: ClickHouseCopyCommentsTestCase,
     adapter: ClickHouseAdapter,
     connection: Any,
     clickhouse_schema: str,
@@ -1083,15 +1080,7 @@ def test_given_exchanged_table_when_copying_then_copy_gets_its_own_generation(
         partition_by=_PARTITIONED,
         rows=INITIAL_ORDERS,
     )
-    write_cursor_delta(
-        adapter=adapter,
-        connection=connection,
-        relation=relation,
-        sql=incoming_rows_sql(((1, "ada", 11, "2026-01-05"), (6, "fa", 60, "2026-03-09"))),
-    )
-    origin_generation: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders"
-    )
+    describe_orders(adapter=adapter, connection=connection, schema=clickhouse_schema)
 
     copy_relation(
         adapter=adapter,
@@ -1101,7 +1090,87 @@ def test_given_exchanged_table_when_copying_then_copy_gets_its_own_generation(
         destination=f"{clickhouse_schema}.orders_copy",
     )
 
-    copy_generation: str | None = adapter.physical_relation_generation(
-        connection=connection, database=None, schema=clickhouse_schema, name="orders_copy"
+    assert (
+        relation_comments(
+            adapter=adapter, connection=connection, schema=clickhouse_schema, name="orders_copy"
+        )
+        == test_case.expected_comments
     )
-    assert (copy_generation == origin_generation) is test_case.expected_copy_shares_generation
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseRelationCommentsTestCase(
+            description="a table keeps undescribed comments without clears",
+            relation="orders_table",
+            is_view=False,
+            first=("orders", (("amount", "paid"), ("customer", "who"))),
+            second=(None, (("amount", "total paid"), ("customer", None))),
+            second_clears=False,
+            expected_comments=(("", "orders"), ("amount", "total paid"), ("customer", "who")),
+        ),
+        ClickHouseRelationCommentsTestCase(
+            description="a table loses removed comments on clears",
+            relation="orders_table",
+            is_view=False,
+            first=("orders", (("amount", "paid"), ("customer", "who"))),
+            second=(None, (("amount", "total paid"), ("customer", None))),
+            second_clears=True,
+            expected_comments=(("", ""), ("amount", "total paid")),
+        ),
+        ClickHouseRelationCommentsTestCase(
+            description="a view takes table and column comments",
+            relation="orders_view",
+            is_view=True,
+            first=("orders view", (("amount", "paid"),)),
+            second=("orders view", (("amount", "paid"),)),
+            second_clears=False,
+            expected_comments=(("", "orders view"), ("amount", "paid")),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_comments_when_writing_relation_comments_then_clickhouse_stores_them(
+    test_case: ClickHouseRelationCommentsTestCase,
+    adapter: ClickHouseAdapter,
+    connection: Any,
+    clickhouse_schema: str,
+) -> None:
+    create_orders(
+        adapter=adapter,
+        connection=connection,
+        relation=f"{clickhouse_schema}.orders_table",
+        partition_by=_PARTITIONED,
+        rows=INITIAL_ORDERS,
+    )
+    adapter.execute(
+        connection=connection,
+        sql=f"CREATE VIEW {clickhouse_schema}.orders_view AS "
+        f"SELECT * FROM {clickhouse_schema}.orders_table",
+    )
+
+    for (table, columns), clears in (
+        (test_case.first, False),
+        (test_case.second, test_case.second_clears),
+    ):
+        adapter.write_relation_comments(
+            connection=connection,
+            database=None,
+            schema=clickhouse_schema,
+            name=test_case.relation,
+            comments=RelationComments(
+                is_view=test_case.is_view, table=table, columns=columns, clears=clears
+            ),
+            statement_recorder=StatementRecorder(),
+        )
+
+    assert (
+        relation_comments(
+            adapter=adapter,
+            connection=connection,
+            schema=clickhouse_schema,
+            name=test_case.relation,
+        )
+        == test_case.expected_comments
+    )

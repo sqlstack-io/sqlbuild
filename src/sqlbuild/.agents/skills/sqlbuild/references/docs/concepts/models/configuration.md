@@ -123,12 +123,13 @@ next time that model runs.
 
 Set `warehouse_comments = false` under `[settings]` in `sqlbuild_project.toml` to write no comments,
 for teams whose catalog tool owns them. It is a project policy, so `sqlbuild_local.toml` can't set
-it. Comments are written on DuckDB, Postgres, Snowflake, BigQuery (as descriptions) and
-Databricks; ClickHouse, MotherDuck, SQL Server and SQLite write none yet. A column that the
-relation doesn't have gets no comment.
+it. Comments are written on DuckDB, MotherDuck, Postgres, Snowflake, BigQuery (as descriptions),
+Databricks, ClickHouse and SQL Server (as `MS_Description` extended properties); SQLite writes
+none. A column that the relation doesn't have gets no comment.
 
 Writing a comment needs the right to alter the relation: ownership on Postgres and Snowflake,
-`MODIFY` on Databricks and `bigquery.tables.update` on BigQuery. A build that writes to an
+`MODIFY` on Databricks, `bigquery.tables.update` on BigQuery, `ALTER MODIFY COMMENT` and
+`ALTER COMMENT COLUMN` on ClickHouse and `ALTER` on SQL Server. A build that writes to an
 incremental or snapshot table it can't alter fails that model when its comments change. Build as the
 owner, or set `warehouse_comments = false`.
 

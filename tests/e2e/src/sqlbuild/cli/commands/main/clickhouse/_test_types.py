@@ -431,3 +431,11 @@ class ClickHouseSeedFileMockE2ETestCase:
     expected_rows: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class ClickHouseWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

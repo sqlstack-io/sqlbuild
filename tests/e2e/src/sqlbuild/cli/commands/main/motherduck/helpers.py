@@ -82,3 +82,19 @@ def relation_name(*, schema_name: str, name: str) -> str:
     """Return a qualified MotherDuck relation name."""
 
     return qualified_name(schema=schema_name, name=name)
+
+
+def motherduck_relation_comments(schema_name: str) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, with its comment."""
+
+    where: str = f"schema_name = '{schema_name}' AND comment IS NOT NULL AND comment != ''"
+    rows: tuple[tuple[object, ...], ...] = fetch_motherduck_rows(
+        schema_name=schema_name,
+        sql=(
+            f"SELECT table_name, comment FROM duckdb_tables() WHERE {where}"
+            f" UNION ALL SELECT view_name, comment FROM duckdb_views() WHERE {where}"
+            " UNION ALL SELECT table_name || '.' || column_name, comment FROM duckdb_columns()"
+            f" WHERE {where}"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}

@@ -1201,3 +1201,19 @@ def duplicated_rows(
         )
         duplicated[table] = int(str(rows[0][0]))
     return duplicated
+
+
+def clickhouse_relation_comments(
+    *, config: dict[str, object], schema_name: str
+) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, with its comment."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=(
+            f"SELECT name, comment FROM system.tables WHERE database = '{schema_name}' "
+            "AND comment != '' UNION ALL SELECT table || '.' || name, comment "
+            f"FROM system.columns WHERE database = '{schema_name}' AND comment != ''"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}

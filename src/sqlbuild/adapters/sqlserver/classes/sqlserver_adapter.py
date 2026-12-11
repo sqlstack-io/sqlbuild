@@ -31,6 +31,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _render_typed_value_list,
     _typed_scalar_payload,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -75,6 +76,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -121,6 +123,7 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
     render_sqlserver_view_revokes,
     sqlserver_relation_grants,
 )
+from sqlbuild.adapters.sqlserver._helpers.relation_comments import render_relation_comments
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
@@ -159,6 +162,7 @@ def _render_tsql_distinct_condition(*, left: str, right: str) -> str:
 
 
 class SqlServerAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -180,6 +184,7 @@ class SqlServerAdapter(
 
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
     adapter_name: ClassVar[str] = BuiltinAdapter.SQLSERVER.value
+    comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
@@ -999,6 +1004,13 @@ class SqlServerAdapter(
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """`MS_Description` extended properties, since SQL Server has no `COMMENT ON`."""
+
+        return render_relation_comments(destination=destination, comments=comments)
 
     def render_framework_type(self, type_name: FrameworkType) -> str:
         match type_name:
