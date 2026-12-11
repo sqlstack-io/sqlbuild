@@ -24,13 +24,13 @@ _LOGGER: logging.Logger = logging.getLogger("sqlbuild.load_privileges")
 def planned_destinations(
     *, plan: PlanOutput, database: str | None
 ) -> dict[str, tuple[LoadDestination, ...]]:
-    """Each planned SQLLoad loader's and load's destinations by node, in `database` by default."""
+    """Each planned loader's and load's destinations; only load nodes default to `database`."""
 
     destinations: dict[str, tuple[LoadDestination, ...]] = {}
     for loader in plan.source_load_entries:
         source: SourceEntry | None = plan.source_map.get(loader.name)
         if source is not None and source.write_strategy is not None:
-            destinations[loader.name] = _destinations(sources=(source,), database=database)
+            destinations[loader.name] = _destinations(sources=(source,), database=None)
     for load in plan.load_entries:
         destinations[load.name] = _destinations(
             sources=_load_sources(entry=load, plan=plan), database=database
