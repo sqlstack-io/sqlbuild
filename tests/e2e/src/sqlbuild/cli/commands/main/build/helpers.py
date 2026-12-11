@@ -3213,14 +3213,16 @@ def commented_incremental_sql(description: str, id_column: str) -> str:
     )
 
 
-def comments_project(tmp_path: Path, settings: str) -> Path:
-    """A DuckDB project with a described seed, view, table and incremental model."""
+def comments_project(
+    tmp_path: Path, settings: str, project_toml: str = _COMMENTS_PROJECT_TOML
+) -> Path:
+    """A project, on DuckDB by default, with a described seed, view, table and incremental model."""
 
     return prepare_inline_project(
         tmp_path=tmp_path,
         project_name="comments_project",
         repo_files={
-            "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
+            "sqlbuild_project.toml": f"{project_toml}\n{settings}",
             "sql/seeds/schema.yml": _COMMENTS_SEED_YAML,
             "sql/seeds/orders_raw.csv": "id,amount\n1,10\n2,20\n",
             "sql/models/orders_view.sql": (

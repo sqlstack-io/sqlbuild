@@ -230,3 +230,11 @@ class BigQueryDeclaredKeysE2ETestCase:
     ]
     expected_customer_primary_key: tuple[str, ...]
     expected_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

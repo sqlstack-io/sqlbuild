@@ -17,12 +17,43 @@ pub struct SnapshotNode {
     pub python_source: Option<String>,
 }
 
-/// Decoded snapshots by ID, and the memory budget their decoding shares.
+/// Decoded snapshots by ID, the memory budget their decoding shares, and what the cache did since its last summary.
 #[derive(Debug)]
 pub(crate) struct SnapshotNodeCache {
-    pub(crate) slots: std::sync::Mutex<SnapshotCells<(), crate::snapshots::types::SnapshotNodes>>,
+    pub(crate) slots: std::sync::Mutex<DecodedSnapshots>,
     /// One permit per MiB a read may decode into; a read waits for its estimate, capped at the whole budget.
     pub(crate) budget: tokio::sync::Semaphore,
+    /// Estimated decoded bytes kept before the least recently used snapshot is dropped; the newest is always kept.
+    pub(crate) capacity: std::sync::atomic::AtomicU64,
+    /// Reads served decoded, reads that decoded, snapshots dropped, and microseconds spent waiting for the budget.
+    pub(crate) counts: [std::sync::atomic::AtomicU64; 4],
+}
+
+/// The decoded snapshots kept; a larger `used` is more recent.
+#[derive(Debug)]
+pub(crate) struct DecodedSnapshots {
+    pub(crate) clock: u64,
+    pub(crate) slots: Vec<DecodedSnapshot>,
+}
+
+/// One snapshot's nodes, decoded by the first reader that needs them while later ones wait.
+#[derive(Debug)]
+pub(crate) struct DecodedSnapshot {
+    pub(crate) snapshot_id: Uuid,
+    pub(crate) used: u64,
+    /// The estimated decoded size; 0 until the decode finishes.
+    pub(crate) bytes: u64,
+    pub(crate) cell: std::sync::Arc<tokio::sync::OnceCell<crate::snapshots::types::SnapshotNodes>>,
+}
+
+/// Estimated decoded bytes of snapshots the server keeps for every reader to share; 512 MiB unless the server config sets `snapshot_cache`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapshotCacheLimit(pub u64);
+
+impl Default for SnapshotCacheLimit {
+    fn default() -> Self {
+        Self(crate::snapshots::constants::DEFAULT_SNAPSHOT_CACHE_BYTES)
+    }
 }
 
 /// Values cached once per snapshot, each in a scope such as a location target; a larger `used` is more recent.
@@ -54,10 +85,17 @@ impl<S, T> SnapshotCells<S, T> {
 impl SnapshotNodeCache {
     pub(crate) const fn new() -> Self {
         Self {
-            slots: std::sync::Mutex::new(SnapshotCells::new()),
+            slots: std::sync::Mutex::new(DecodedSnapshots {
+                clock: 0,
+                slots: Vec::new(),
+            }),
             budget: tokio::sync::Semaphore::const_new(
                 crate::snapshots::constants::SNAPSHOT_DECODE_BUDGET_MIB as usize,
             ),
+            capacity: std::sync::atomic::AtomicU64::new(
+                crate::snapshots::constants::DEFAULT_SNAPSHOT_CACHE_BYTES,
+            ),
+            counts: [const { std::sync::atomic::AtomicU64::new(0) }; 4],
         }
     }
 }

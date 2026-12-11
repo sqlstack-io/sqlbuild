@@ -96,3 +96,13 @@ pub(super) struct NeededFunctionsTestCase {
     /// The selection with the functions a build of it plans.
     pub(super) expected_needed: &'static [&'static str],
 }
+
+#[derive(Debug)]
+pub(super) struct SnapshotCacheTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// A cache of its own with this many bytes of room; `None` reads through the server's shared cache.
+    pub(super) capacity: Option<u64>,
+    /// Whether `prod`, `staging` and the development snapshot were still decoded at their second read, and the own cache's summary up to its held bytes with whether a second summary was empty.
+    pub(super) expected_reads: ([bool; 3], Option<(&'static str, bool)>),
+}

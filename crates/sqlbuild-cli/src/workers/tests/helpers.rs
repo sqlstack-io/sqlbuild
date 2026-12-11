@@ -17,6 +17,8 @@ pub(super) fn worker_leading(group: u32) -> ClaimedWorker {
         recovered: false,
         forced: false,
         group: Some(group),
+        relaunch: None,
+        relaunched_at: None,
     }
 }
 

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
+	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
+	import { sameList } from '$lib/components/list/middle-truncate';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -78,28 +80,39 @@
 
 	const elapsed = (st: RunStatement) => ((st.endedAt ? Date.parse(st.endedAt) : app.now) - Date.parse(st.startedAt)) / 1000;
 	const outcome = { completed: 'Finished', failed: 'Failed', running: 'Running', cancelled: 'Cancelled' } as const;
+	// The Node column fits the longest names, the same list until a longer one arrives, so a statement arriving
+	// leaves the columns as they are.
+	let nodeFit: string[] = [];
+	const nodeNames = $derived.by(() => {
+		let most = 0;
+		for (const st of statements) if (st.nodeKey && st.nodeKey.length > most) most = st.nodeKey.length;
+		const longest = new Set<string>();
+		for (const st of statements) if (st.nodeKey && st.nodeKey.length >= most - 4) longest.add(st.nodeKey);
+		return (nodeFit = sameList(nodeFit, [...longest]));
+	});
 	const statementColumns = $derived<TableColumn[]>([
 		{ id: 'caret', label: '', width: '40px' },
 		{ id: 'seq', label: '#', width: '50px', align: 'right' },
 		{ id: 'time', label: 'Time', width: '100px' },
 		...(grouped ? [{ id: 'run', label: 'Job run', width: '100px' }] : []),
-		{ id: 'node', label: 'Node', minWidth: 200 },
+		{ id: 'node', label: 'Node', resize: { key: 'sqlbuild.statements.node', fit: nodeNames, min: 120, cap: 420, max: 900 } },
 		{ id: 'kind', label: 'Statement', width: '120px' },
 		{ id: 'outcome', label: 'Outcome', width: '110px' },
 		{ id: 'rows', label: 'Rows', width: '110px', align: 'right' },
 		{ id: 'took', label: 'Took', width: '80px', align: 'right' },
-		{ id: 'qid', label: 'Query ID', width: '170px' }
+		// The one column without a fixed width: it takes what the others leave, so a resized Node is as wide as dragged.
+		{ id: 'qid', label: 'Query ID', minWidth: 170 }
 	]);
 </script>
 
-<DataTable class="compact statements" embedded columns={statementColumns} rows={statements} key={(st) => st.id} empty={total ? 'No queries match the filter.' : 'No queries yet.'}>
+<DataTable class="compact statements" embedded pinned={0} columns={statementColumns} rows={statements} key={(st) => st.id} empty={total ? 'No queries match the filter.' : 'No queries yet.'}>
 	{#snippet row(st)}
 				<tr class="row expandable" class:open={open.has(st.id)} class:focused={st.id === focusId} data-sid={st.id} onclick={() => toggle(st)}>
 					<td class="caret-col"><DisclosureButton open={open.has(st.id)}><span class="sr-only">{open.has(st.id) ? 'Hide' : 'Show'} statement {st.sequence}</span></DisclosureButton></td>
 					<td class="num faint">{st.sequence}</td>
 					<td class="faint nowrap" title={formatStamp(st.startedAt)}>{clockTime(st.startedAt)}</td>
 					{#if grouped}<td class="mono faint">{shortRunId(st.runId)}</td>{/if}
-					<td class="mono">{#if st.nodeKey}{st.nodeKey}{:else}<span class="faint" title="Run-level query, such as setup or state bookkeeping, not tied to one node">run</span>{/if}</td>
+					<td class="mono">{#if st.nodeKey}<MiddleTruncate text={st.nodeKey} />{:else}<span class="faint" title="Run-level query, such as setup or state bookkeeping, not tied to one node">run</span>{/if}</td>
 					<td class="mono faint">{st.kind}</td>
 					<td>
 						<span class="outcome {st.status}" title="{st.kind} · {st.status}">
