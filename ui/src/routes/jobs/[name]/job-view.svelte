@@ -212,7 +212,7 @@
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
-						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => changePending(t.id) || toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
+						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
 				</span>
 			{/each}

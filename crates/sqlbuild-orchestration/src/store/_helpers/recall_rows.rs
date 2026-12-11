@@ -1,19 +1,28 @@
-//! Insert native Recall rows and identify retry conflicts within a control transaction.
+//! Sequence control-plane facts as Recall rows, insert them and identify retry conflicts within a control transaction.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, SecondsFormat};
-use sqlbuild_recall::records::models::{RecallRow, RecallValue};
+use serde_json::{Map, Value, json};
+use sqlbuild_core::identifier_text::main::quote_identifier::quote_identifier as sqlite_identifier;
+use sqlbuild_recall::records::main::event_object_row::event_object_row;
+use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
+use sqlbuild_recall::schema::constants::INGESTED_AT_COLUMN;
 use sqlbuild_recall::schema::main::table_columns::table_columns;
+use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::{ColumnType, Table};
 use sqlbuild_recall::store::main::conflict_evidence::conflict_evidence;
 use sqlbuild_recall::store::main::relational_insert::relational_insert;
 use sqlbuild_recall::store::main::relational_lookup::relational_lookup;
 use sqlbuild_recall::store::main::relational_row::relational_row;
 
+use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Connection, ControlTransaction, Parameter, RecallAppendOutcome};
+use crate::store::models::{
+    Connection, ControlEvent, ControlTransaction, Parameter, RecallAppendOutcome,
+};
 
 fn parameters(values: &[(&RecallValue, ColumnType)]) -> Result<Vec<Parameter>, ControlError> {
     values
@@ -47,6 +56,121 @@ pub(crate) fn text<'a>(row: &'a RecallRow, name: &str) -> Result<&'a str, Contro
         Some(RecallValue::Text(value)) => Ok(value),
         _ => Err(ControlError::Invalid(format!("Recall {name} must be text"))),
     }
+}
+
+/// Insert new Recall events in one statement however many there are, as `write_row` stores each, and return each one's storage ID by event ID. An event the store already holds is left out of the answer.
+pub(crate) async fn write_events(
+    transaction: ControlTransaction,
+    rows: &[RecallRow],
+) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {
+    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
+    let stored: Vec<Cow<'_, RecallRow>> = rows.iter().map(relational_row).collect();
+    if stored.is_empty() {
+        return Ok((transaction, BTreeMap::new()));
+    }
+    let columns: Vec<(&str, ColumnType)> = table_columns(Table::Events)
+        .into_iter()
+        .filter(|column| column.name != INGESTED_AT_COLUMN)
+        .filter(|column| held_by_any(&stored, column.name))
+        .map(|column| (column.name, column.column_type))
+        .collect();
+    let elements: Vec<Value> = stored
+        .iter()
+        .map(|row| elements_of(row, &columns, postgres))
+        .collect::<Result<_, _>>()?;
+    let names: Vec<String> = columns
+        .iter()
+        .map(|(name, _)| sqlite_identifier(name))
+        .chain(std::iter::once(INGESTED_AT_COLUMN.to_owned()))
+        .collect();
+    let (values, source) = if postgres {
+        (
+            columns
+                .iter()
+                .enumerate()
+                .map(|(index, (_, kind))| {
+                    format!("CAST(j.value->>{index} AS {})", kind.postgres_type())
+                })
+                .chain(std::iter::once("CAST($2 AS TIMESTAMPTZ)".to_owned()))
+                .collect::<Vec<_>>(),
+            "jsonb_array_elements(CAST($1 AS JSONB)) WITH ORDINALITY AS j(value, position) ORDER BY j.position",
+        )
+    } else {
+        (
+            (0..columns.len())
+                .map(|index| format!("json_extract(j.value, '$[{index}]')"))
+                .chain(std::iter::once("$2".to_owned()))
+                .collect::<Vec<_>>(),
+            "json_each($1) AS j WHERE true ORDER BY j.key",
+        )
+    };
+    let now = transaction.now;
+    let (transaction, inserted) = query(
+        transaction,
+        &format!(
+            "INSERT INTO {} ({}) SELECT {} FROM {source} ON CONFLICT DO NOTHING RETURNING storage_id, event_id",
+            sqlite_identifier(table_spec(Table::Events).name),
+            names.join(", "),
+            values.join(", ")
+        ),
+        vec![Parameter::Json(Value::Array(elements)), Parameter::Time(now)],
+    )
+    .await?;
+    let storage_ids: BTreeMap<String, i64> = inserted
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row["event_id"].as_str()?.to_owned(),
+                row["storage_id"].as_i64()?,
+            ))
+        })
+        .collect();
+    Ok((transaction, storage_ids))
+}
+
+/// Whether any of `rows` holds a value for `column`.
+fn held_by_any(rows: &[Cow<'_, RecallRow>], column: &str) -> bool {
+    rows.iter().any(|row| row.value(column).is_some())
+}
+
+/// One event's values for `columns`, in order, as `write_events` passes them.
+fn elements_of(
+    row: &RecallRow,
+    columns: &[(&str, ColumnType)],
+    postgres: bool,
+) -> Result<Value, ControlError> {
+    columns
+        .iter()
+        .map(|(name, kind)| element(row.value(name), *kind, postgres))
+        .collect()
+}
+
+/// One event value as `write_events` passes it, holding what `write_row` binds: JSON as its text, and on SQLite a time as the text it stores.
+fn element(
+    value: Option<&RecallValue>,
+    kind: ColumnType,
+    postgres: bool,
+) -> Result<Value, ControlError> {
+    let Some(value) = value else {
+        return Ok(Value::Null);
+    };
+    Ok(match (parameters(&[(value, kind)])?.remove(0), postgres) {
+        (Parameter::Null(_), _) => Value::Null,
+        (Parameter::Integer(number), _) => Value::from(number),
+        (Parameter::Real(number), _) => Value::from(number),
+        (Parameter::Boolean(flag), true) => Value::from(flag),
+        (Parameter::Boolean(flag), false) => Value::from(i64::from(flag)),
+        (Parameter::Json(json), _) => Value::String(json.to_string()),
+        (Parameter::Time(time), _) => {
+            Value::String(time.to_rfc3339_opts(SecondsFormat::Micros, true))
+        }
+        (Parameter::Text(text), _) => Value::String(text),
+        _ => {
+            return Err(ControlError::Invalid(
+                "a batched Recall event holds only text, numbers, JSON and times".into(),
+            ));
+        }
+    })
 }
 
 pub(crate) async fn write_row(
@@ -99,4 +223,79 @@ pub(crate) async fn write_row(
             conflict: conflict_evidence(row, existing),
         },
     ))
+}
+
+/// The invocation's next sequence number and when it started, if it has events.
+pub(crate) async fn next_sequence(
+    transaction: ControlTransaction,
+    invocation_id: &str,
+) -> Result<(ControlTransaction, i64, Option<String>), ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT invocation_sequence AS last_sequence, invocation_started_at AS started_at FROM recall_events \
+         WHERE invocation_id=$1 ORDER BY invocation_sequence DESC LIMIT 1",
+        vec![Parameter::Text(invocation_id.to_owned())]).await?;
+    let previous = rows.first();
+    let sequence = previous
+        .and_then(|row| row.get("last_sequence"))
+        .and_then(Value::as_i64)
+        .map_or(Some(0), |value| value.checked_add(1))
+        .ok_or_else(|| ControlError::Invalid("run event sequence is exhausted".into()))?;
+    let started_at = previous
+        .and_then(|row| row.get("started_at"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    Ok((transaction, sequence, started_at))
+}
+
+/// `event` as the Recall row stored at `sequence` of an invocation that started at `started_at`, or at the event when it is the first.
+pub(crate) fn event_row(
+    event: ControlEvent<'_>,
+    (sequence, started_at): (i64, Option<&str>),
+) -> Result<RecallRow, ControlError> {
+    let timestamp = event
+        .occurred_at
+        .to_rfc3339_opts(SecondsFormat::Micros, true);
+    let envelope = RowEnvelope {
+        invocation_id: event.invocation_id,
+        invocation_started_at: started_at.unwrap_or(&timestamp).into(),
+        producer_version: release_version().unwrap_or("unknown").into(),
+    };
+    let object = Map::from_iter([
+        ("event_id".into(), json!(event.event_id)),
+        ("event_type".into(), json!(event.event_type)),
+        ("schema_version".into(), json!(1)),
+        ("occurred_at".into(), json!(timestamp)),
+        ("producer".into(), json!(event.producer)),
+        ("invocation_sequence".into(), json!(sequence)),
+        ("run_id".into(), json!(event.run_id)),
+        ("payload".into(), event.payload),
+    ]);
+    event_object_row(&envelope, &object).map_err(|error| ControlError::Invalid(error.to_string()))
+}
+
+/// Append many new events of one invocation, as `ControlTransaction::append_control_events` describes.
+pub(crate) async fn append_events(
+    transaction: ControlTransaction,
+    (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
+) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
+    if events.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let (transaction, first, started_at) = next_sequence(transaction, invocation_id).await?;
+    let mut event_ids: Vec<String> = Vec::with_capacity(events.len());
+    let mut rows = Vec::with_capacity(events.len());
+    for (sequence, event) in (first..).zip(events) {
+        event_ids.push(event.event_id.to_string());
+        rows.push(event_row(event, (sequence, started_at.as_deref()))?);
+    }
+    let (transaction, stored) = write_events(transaction, &rows).await?;
+    let storage_ids: Vec<i64> = event_ids
+        .iter()
+        .map(|event_id| {
+            stored.get(event_id).copied().ok_or_else(|| {
+                ControlError::Invalid("run event conflicts with a durable fact".into())
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((transaction, storage_ids))
 }
