@@ -178,7 +178,9 @@ fn build_plan<'py>(
         };
         with_routed_request(&args, |request| location_plan(request, (project, &state)))
     };
-    with_frozen_selection(|| within_pinned_build(&pinned, || with_group_upstream(upstream, planned)))
+    with_frozen_selection(|| {
+        within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
+    })
 }
 
 /// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.

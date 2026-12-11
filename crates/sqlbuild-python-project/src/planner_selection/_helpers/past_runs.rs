@@ -38,6 +38,11 @@ pub(crate) fn with_past_run_source<T>(source: Option<PastRunSource>, run: impl F
     result
 }
 
+/// Whether the running command executes or plans a frozen selection.
+pub(crate) fn in_frozen_selection() -> bool {
+    FROZEN.with(Cell::get)
+}
+
 /// Run `run` as a frozen selection: its audits are attached whatever its typed selectors name, since a pinned job's selectors can name them.
 pub(crate) fn with_frozen<T>(run: impl FnOnce() -> T) -> T {
     let previous = FROZEN.with(|current| current.replace(true));
@@ -75,7 +80,7 @@ pub(crate) fn with_audits_and_runs<'g>(
     let Some(source) = PAST_RUN_SOURCE.with(|source| source.borrow().clone()) else {
         return Ok(Ok(Cow::Borrowed(graph)));
     };
-    if !FROZEN.with(Cell::get) && !names_audits_or_runs(selectors) {
+    if !in_frozen_selection() && !names_audits_or_runs(selectors) {
         return Ok(Ok(Cow::Borrowed(graph)));
     }
     let mut names: BTreeSet<String> = BTreeSet::new();

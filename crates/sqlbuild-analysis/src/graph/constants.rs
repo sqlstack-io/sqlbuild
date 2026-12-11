@@ -20,7 +20,8 @@ pub(crate) const SQL_FILE_SUFFIX: &str = ".sql";
 pub(crate) const TAG_KIND: &str = "tag";
 pub(crate) const PATH_KIND: &str = "path";
 pub(crate) const TEST_KIND: &str = "test";
-pub(crate) const JOB_KIND: &str = "job";
+/// `job:<name>` selects what one job selects.
+pub const JOB_KIND: &str = "job";
 /// `job_group:<name>` selects what a job group's member jobs select; `job:` selects jobs only.
 pub const JOB_GROUP_KIND: &str = "job_group";
 /// `jobpath:<folder>/` selects what the jobs declared in a folder below [`JOBS_ROOT`], or its subfolders, select.

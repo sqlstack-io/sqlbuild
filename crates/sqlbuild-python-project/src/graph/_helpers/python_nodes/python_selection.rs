@@ -202,7 +202,8 @@ impl<'g> PythonAwareSelection<'g> {
                 Ok(audited) => audited,
                 Err(error) => return Err(planner_error(py, error)),
             };
-        let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, &audited, selectors, &node_names)? {
+        let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, &audited, selectors, &node_names)?
+        {
             Some(catalog) => {
                 let resolved = group_job_resolutions(lineage, &nodes);
                 let before: usize = resolved.borrow().len();

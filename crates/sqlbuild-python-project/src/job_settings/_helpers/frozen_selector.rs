@@ -21,7 +21,10 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
         } else if kind == SQL_TEST_NODE_KIND {
             format!("test:{name}")
         } else if kind == AUDIT_NODE_KIND {
-            format!("{AUDIT_NODE_KIND}:{}", name.split(':').next().unwrap_or(name))
+            format!(
+                "{AUDIT_NODE_KIND}:{}",
+                name.split(':').next().unwrap_or(name)
+            )
         } else {
             name.to_owned()
         },

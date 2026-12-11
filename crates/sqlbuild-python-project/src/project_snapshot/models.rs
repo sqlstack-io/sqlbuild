@@ -902,11 +902,16 @@ impl WorkerBuild {
     fn in_run(&self, key: &str) -> PyResult<bool> {
         Ok(match &*self.planned.lock().map_err(|_| poisoned())? {
             Some(planned) => planned.contains(key),
-            None => self.execution.claim.request.selection.contains(key),
+            None => self.selects_node(key),
         })
     }
 
-    /// The run's nodes: its plan's once reported, else its frozen selection's but its audits, whose check facts record them.
+    /// Whether the frozen selection holds `key` as a node; a selected audit is not one, as its check facts record it.
+    fn selects_node(&self, key: &str) -> bool {
+        !key.starts_with(AUDIT_KEY_PREFIX) && self.execution.claim.request.selection.contains(key)
+    }
+
+    /// The run's nodes: its plan's once reported, else its frozen selection's.
     fn run_nodes(&self) -> PyResult<BTreeSet<String>> {
         Ok(self
             .planned
@@ -919,7 +924,7 @@ impl WorkerBuild {
                     .request
                     .selection
                     .iter()
-                    .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
+                    .filter(|key| self.selects_node(key))
                     .cloned()
                     .collect()
             }))
@@ -977,7 +982,7 @@ impl WorkerBuild {
         self.complete(py, key, Completion::of(outcome))
     }
 
-    /// A test or audit the snapshot records has started; a selected SQL test reports as a node.
+    /// A test or audit the snapshot records has started; a selected SQL test reports as a node, a selected audit as a check.
     pub fn start_attached(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         self.check_cancelled(py)?;
         self.record_attached_start(py, key)
@@ -988,7 +993,7 @@ impl WorkerBuild {
         let Some(nodes) = self.attached.get(key) else {
             return Ok(());
         };
-        if self.execution.claim.request.selection.contains(key) {
+        if self.selects_node(key) {
             return self.record_start(py, key);
         }
         if self
@@ -1061,7 +1066,7 @@ impl WorkerBuild {
         } else {
             outcome
         };
-        if self.execution.claim.request.selection.contains(key) {
+        if self.selects_node(key) {
             self.complete(py, key, Completion::of(outcome))?;
         } else {
             self.finish_check(py, key, outcome)?;
