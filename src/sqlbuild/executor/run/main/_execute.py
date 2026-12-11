@@ -40,13 +40,11 @@ from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_rela
 from sqlbuild.executor.run._helpers.execution.staging import (
     create_staging_relation,
     finish_staging,
+    promoted_comments_failure,
 )
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
 from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table_targets
-from sqlbuild.executor.run._helpers.materializations.comments import (
-    write_model_comments,
-    write_promoted_model_comments,
-)
+from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.materializations.custom import (
     execute_custom_entry as execute_custom_entry,
 )
@@ -343,9 +341,6 @@ def _staged_lifecycle(
                 statement_recorder=statement_recorder,
                 bound_views=context.bound_views,
             )
-        write_promoted_model_comments(
-            context=context, name=targets.target_table, statement_recorder=statement_recorder
-        )
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -356,6 +351,10 @@ def _staged_lifecycle(
             audit_results=audit_results,
             statement_recorder=statement_recorder,
         )
+    if (
+        comments_failure := promoted_comments_failure(context=context, targets=targets, state=state)
+    ) is not None:
+        return comments_failure
 
     warnings.extend(
         apply_model_declared_keys(

@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+import sqlbuild.executor.run._helpers.execution.staging as staging_module
 from sqlbuild._native import DiscoveredHookFunction, PythonHookEntry, SqlHookEntry
 from sqlbuild.adapter.contract.types import PromotionStrategy, TablePromotionMode
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
@@ -28,6 +29,7 @@ from tests.integration.src.sqlbuild.executor.run.helpers import (
     run_failure_test,
     run_success_test,
     unreadable_rows,
+    unwritable_comments,
     verify_failure_warehouse_state,
     verify_success_warehouse_state,
 )
@@ -731,3 +733,39 @@ def test_given_a_promotion_keeping_the_table_when_comments_change_then_the_desti
     ).fetchall()
 
     assert dict(rows) == test_case.expected_comments
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TableFailureTestCase(
+            description="a comment write failing after promotion names the promoted table",
+            setup_sql=("CREATE TABLE staging.orders AS SELECT 1 AS id",),
+            model_sql="SELECT 2 AS id",
+            target_schema="staging",
+            target_name="orders",
+            promotion_mode=TablePromotionMode.STAGED,
+            expected_failed_phase=ExecutionPhase.PROMOTION,
+            expected_promoted_relation="staging.orders",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_kept_comment_write_failing_after_promotion_when_building_then_it_reports_the_promoted_table(
+    test_case: TableFailureTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(staging_module, "write_promoted_model_comments", unwritable_comments)
+
+    result: ModelExecutionResult = run_failure_test(
+        test_case=test_case, adapter=adapter, connection=connection
+    )
+
+    assert (result.failed_phase, result.staging_relation, result.promoted_relation) == (
+        test_case.expected_failed_phase,
+        test_case.expected_staging_relation,
+        test_case.expected_promoted_relation,
+    )
+    assert connection.execute("SELECT id FROM staging.orders").fetchall() == [(2,)]

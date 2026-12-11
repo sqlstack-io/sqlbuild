@@ -473,3 +473,9 @@ def replace_in_place(*, connection: Any, destination: str, origin: str, **_: obj
 
     connection.execute(f"DELETE FROM {destination}")
     connection.execute(f"INSERT INTO {destination} SELECT * FROM {origin}")
+
+
+def unwritable_comments(**_: object) -> None:
+    """A comment write the warehouse refuses."""
+
+    raise RuntimeError("comment refused")
