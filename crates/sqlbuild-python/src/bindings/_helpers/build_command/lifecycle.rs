@@ -289,7 +289,8 @@ impl DirectPythonLifecycle {
 
 struct RuntimeParts<'a, 'py> {
     adapter: &'a Bound<'py, PyAny>,
-    connection_config: &'a Bound<'py, PyAny>,
+    /// The build's connection config, and the target's `loader_connection` config or `None`.
+    connection_configs: (&'a Bound<'py, PyAny>, Bound<'py, PyAny>),
     project: &'a Bound<'py, PyAny>,
     reload: bool,
     defaults: (Bound<'py, PyAny>, Bound<'py, PyAny>),
@@ -315,7 +316,11 @@ fn node_runtime<'py>(
         &host_entry(py, ExecutorHost::PythonNodeRuntime)?,
         &[
             ("adapter", parts.adapter.clone()),
-            ("connection_config", parts.connection_config.clone()),
+            ("connection_config", parts.connection_configs.0.clone()),
+            (
+                "loader_connection_config",
+                parts.connection_configs.1.clone(),
+            ),
             ("connection", connection.clone()),
             ("run_id", native_field(parts.project, "run_id")?),
             (
@@ -527,7 +532,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     )?;
     let parts: RuntimeParts<'_, 'py> = RuntimeParts {
         adapter: &adapter,
-        connection_config: &connection_config,
+        connection_configs: (&connection_config, context.get("loader_connection_config")?),
         project: &project,
         reload: context.request_flag("reload_sources")?,
         defaults,

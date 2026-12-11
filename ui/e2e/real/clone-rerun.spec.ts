@@ -102,14 +102,16 @@ test("a clone run says what it did to each object, and reruns only what didn't c
 	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
 	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));
 	expect(starts.filter((s) => !(s >= prepEnd)), `Preparing ends at ${prepEnd}s`).toEqual([]);
-	// The Preparing bar splits into the worker's timed steps, in order and within it, each named on hover.
+	// Preparing opens to a line per step the worker reported, in order and within its bar, each named on hover.
 	const prepStart = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--s')));
-	const steps = gantt.getByTestId('prep-step');
-	const spans = await steps.evaluateAll((els) => els.map((el) => ['--s', '--e'].map((v) => Number(getComputedStyle(el).getPropertyValue(v)))));
+	await gantt.getByRole('button', { name: 'Open Preparing' }).click();
+	const steps = gantt.getByTestId('prep-row');
+	await expect(steps.first()).toBeVisible();
+	const spans = await steps.locator('.prep-step').evaluateAll((els) => els.map((el) => ['--s', '--e'].map((v) => Number(getComputedStyle(el).getPropertyValue(v)))));
 	expect(spans.length, server.tail()).toBeGreaterThanOrEqual(5);
 	expect(spans.filter(([s, e]) => !(s >= prepStart && s <= e && e <= prepEnd)), `Preparing runs ${prepStart}s to ${prepEnd}s`).toEqual([]);
 	expect(spans.map(([, e]) => e)).toEqual(spans.map(([, e]) => e).sort((a, b) => a - b));
-	await expect(gantt.locator('[data-testid=prep-step][title^="Compiled project for target prod "]')).toHaveCount(1);
+	await expect(gantt.locator('[data-testid=prep-row][title^="Compiled project for target prod "]')).toHaveCount(1);
 	await page.screenshot({ path: test.info().outputPath('clone-run.png') });
 
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');

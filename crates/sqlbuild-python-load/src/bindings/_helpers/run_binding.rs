@@ -10,7 +10,7 @@ use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
 use sqlload::loader::models::PlanOptions;
 
-use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER};
+use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, LOAD_METHOD, OPENER};
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::ProjectRun;
 use crate::sessions::main::session_connection::session_connection;
@@ -96,7 +96,7 @@ pub(crate) fn detached_load<T: Send>(
         .map_err(PyRuntimeError::new_err)
 }
 
-/// Each of `sessions`, `{adapter, database, opener, description}` by name, as SQLLoad's session connection.
+/// Each of `sessions`, `{adapter, database, opener, description}` and an optional `load_method` (its connection's, as JSON) by name, as SQLLoad's session connection.
 pub(crate) fn session_connections(
     sessions: &Bound<'_, PyDict>,
 ) -> PyResult<BTreeMap<String, SessionConnection>> {
@@ -108,6 +108,11 @@ pub(crate) fn session_connections(
             &required(session, ADAPTER)?.extract::<String>()?,
             required(session, DATABASE)?.extract()?,
             (opener, required(session, DESCRIPTION)?.extract()?),
+            session
+                .get_item(LOAD_METHOD)?
+                .map(|method| method.extract::<Option<String>>())
+                .transpose()?
+                .flatten(),
         )
         .map_err(PyRuntimeError::new_err)?;
         connections.insert(name.extract()?, connection);

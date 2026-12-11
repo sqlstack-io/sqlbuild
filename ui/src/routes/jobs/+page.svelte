@@ -16,7 +16,8 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import Toast from '$lib/components/toast.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { isActiveRun, isProblemRun, runStatusLabel, runStatusTone } from '$lib/status';
 	import { jobPolicyText, overlapHelp } from '$lib/operate/labels';
@@ -26,7 +27,9 @@
 	const jobs = createResource((client, scope) => client.listJobs(scope), ['jobs', 'runs', 'snapshot']);
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks']);
 
-	const triggerById = $derived(new Map((triggers.data ?? []).map((t) => [t.id, t])));
+	// Each trigger as chosen here, before the server's answer or a fresh read shows it.
+	const triggerById = $derived(new Map((triggers.data ?? []).map((t) => [t.id, { ...t, state: shownState(t) }])));
+	readsReplaceChoices(triggers, () => triggers.data ?? []);
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
@@ -34,7 +37,7 @@
 		const scope = app.scope;
 		if (!scope) return;
 		const state = trigger.state === 'running' ? 'paused' : 'running';
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume) });
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume), shows: { ids: [trigger.id], state } });
 	}
 
 	let query = $state('');
@@ -73,6 +76,8 @@
 <AppTopbar title="Jobs">
 	<RefreshButton onclick={() => (jobs.refresh(), triggers.refresh())} />
 </AppTopbar>
+
+<Toast message={changes.error && `Nothing changed: ${changes.error}`} onclose={() => (changes.error = null)} />
 
 {#if changes.choosing}
 	<!-- Loaded when a sensor asks, so the page doesn't carry the dialog's code. -->
@@ -122,9 +127,6 @@
 			]}
 		/>
 	{/snippet}
-	{#snippet actions()}
-		{#if changes.error}<span class="error">{changes.error}</span>{/if}
-	{/snippet}
 </ListToolbar>
 
 <DataTable columns={jobColumns} rows={filtered} key={(j) => j.key} resource={jobs} empty={all.length ? 'No jobs match the filter.' : 'No jobs yet.'}>
@@ -166,7 +168,8 @@
 											<button
 												class="sb-toggle"
 												class:on={t.state === 'running'}
-												disabled={!canToggle || changes.busy}
+												disabled={!canToggle}
+												aria-busy={changePending(t.id)}
 												onclick={(e) => {
 													e.stopPropagation();
 													toggle(t);
@@ -269,10 +272,5 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
-	}
-	.error {
-		margin-left: 8px;
-		color: var(--sb-error);
-		font-size: 12.5px;
 	}
 </style>

@@ -35,8 +35,9 @@
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import { groupTiming, timingLines } from './utils/run-timing';
-	import { groupedCount } from '$lib/format/plural';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
+	import { clock, groupTiming, timingLines } from './utils/run-timing';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import { splitMiddle } from '$lib/list/choice';
 	import { browser } from '$app/environment';
 
@@ -227,8 +228,15 @@
 	// reading one there lays the whole page out before its first paint.
 	let rowsBox = $state<DOMRectReadOnly>();
 	const viewHeight = $derived(rowsBox?.height ?? 400);
-	/** The Preparing line's height above the rows, in the timeline of a single job's run. */
-	const prepTop = $derived(mode === 'timeline' && prep ? ROW : 0);
+	/** The Preparing line's ID among the lines opened; it opens to a line per step it reported. */
+	const PREP = 'preparing';
+	const prepOpen = $derived(!!prep?.parts.length && ui.open.has(PREP));
+	/** Closed, the line names the last step done while it prepares, and how many steps it took once done. */
+	const prepLabel = $derived(
+		!prep || prepOpen ? 'Preparing' : prep.live ? `Preparing · ${prep.parts.at(-1)?.done ?? 'starting'}…` : prep.parts.length ? `Preparing · ${plural(prep.parts.length, 'step')}` : 'Preparing'
+	);
+	/** The Preparing line's height above the rows, with its steps' lines when open, in the timeline of a single job's run. */
+	const prepTop = $derived(mode === 'timeline' && prep ? ROW * (1 + (prepOpen ? prep.parts.length : 0)) : 0);
 	const first = $derived(Math.max(0, Math.floor((scrollTop - prepTop) / ROW) - OVERSCAN));
 	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop - prepTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
@@ -300,8 +308,11 @@
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-			const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
-			words = { label, title: timing ? [label, ...timingLines(timing, origin, r.end === null)].join('\n') : label };
+			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts)]).filter(Boolean).join(' · ');
+			const label = [lead, time].filter(Boolean).join(' · ');
+			// A tooltip whose text changes while it shows flashes, so an unfinished row's leaves out the ticking time its words show.
+			const title = r.end === null ? [lead, `started ${clock((timing?.start ?? r.start!) - origin)}`].filter(Boolean).join('\n') : timing ? [label, ...timingLines(timing, origin)].join('\n') : label;
+			words = { label, title };
 			if (r.end !== null) finishedWords.set(r, words);
 		}
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
@@ -326,8 +337,6 @@
 		[NEXT_FOLD]: { label: (jobs) => `Next to start (${jobs})`, why: 'no upstream job holds these back; a row says what else does' },
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
-	/** How many of this group run's jobs hold a worker now, while it runs; null for a run without jobs. The location's worker limit isn't reported. */
-	const workers = $derived(live && tree.some((r) => r.kind === 'job') ? tree.filter((r) => r.kind === 'job' && (r.run?.status === 'running' || r.run?.status === 'launched' || r.run?.status === 'unresponsive')).length : null);
 	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */
 	function retryBar(q: QueuedJob, run: NonNullable<TreeRow['run']>) {
 		const prior = q.retry!.prior;
@@ -358,12 +367,12 @@
 			</span>
 		{/if}
 		<span class="grow"></span>
-		{#if workers !== null}<span class="workers" data-testid="worker-strip" title="Workers this run's jobs hold now; the location's worker limit isn't reported">Workers: {workers} running</span>{/if}
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>
 			<Button variant="outline" size="icon-sm" aria-label="Zoom in" onclick={() => zoom(1.5)}><PlusIcon size={14} /></Button>
 		{/if}
-		<Button variant="outline" size="sm" onclick={resetView} data-testid="reset-view">Reset view</Button>
+		<!-- The graph's fit control draws the same ↺. -->
+		<Button variant="outline" size="icon-sm" aria-label="Reset view" title="Reset view" onclick={resetView} data-testid="reset-view"><RotateCcwIcon size={14} /></Button>
 	</div>
 	<div class="head">
 		<span class="name">{hasJobs ? 'Job · folder · node' : 'Folder · node'}</span>
@@ -425,16 +434,38 @@
 			{#if prepTop && prep}
 				{@const s = sec(prep.start)!}
 				{@const e = sec(prep.end)!}
-				<!-- The worker's start, compile, connection and plan before its first node runs: each timed step a segment
-				     over the bar, so the plain bar left between them is time no step reported. Its steps are in the log too. -->
-				<div class="line prep" data-testid="tree-preparing" title={prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'}>
-					<div class="name" style:--depth={0}><span class="caret"></span><span class="label">Preparing</span></div>
+				<!-- The worker's start, compile, connection and plan before its first node runs. Its steps are in the log too. -->
+				<!-- A click anywhere on the line opens or closes its steps; its caret is the keyboard's way. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+				<div class="line prep" class:opens={prep.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={prep.parts.length ? prepOpen : undefined} title={prepOpen ? undefined : prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'} onclick={(ev) => prep.parts.length && onrow(ev, () => toggleOpen(PREP, prepOpen))}>
+					<div class="name" style:--depth={0}>
+						{#if prep.parts.length}
+							<!-- raw-button: opens or closes the preparation's steps -->
+							<button class="caret" aria-label={prepOpen ? 'Close Preparing' : 'Open Preparing'} onclick={() => toggleOpen(PREP, prepOpen)}><ChevronRightIcon size={13} class={prepOpen ? 'open' : ''} /></button>
+						{:else}<span class="caret"></span>{/if}
+						<span class="label" data-testid="prep-label">{prepLabel}</span>
+					</div>
 					<div class="track">
+						<!-- One plain bar: its steps are named in its words and on their own lines once open. -->
 						<span class="span prep-bar" style:--s={s} style:--e={e}></span>
-						{#each prep.timed as step, i (i)}{#if step.start < prep.end}<span class="span prep-step" data-testid="prep-step" style:--s={sec(step.start)} style:--e={sec(Math.min(step.end, prep.end))} title={step.label}></span>{/if}{/each}
 						<span class="note" style:--s={s} style:--e={e}>{formatSpan(e - s)}{prep.live ? ' so far' : ''}</span>
 					</div>
 				</div>
+				{#if prepOpen}
+					<!-- Each step on the run's axis, from its start to the event that reported it; one without a duration is a tick. -->
+					{#each prep.parts as step, i (i)}
+						<!-- Within the Preparing bar: a step stamped after the first node started by a clock ahead ends with it. -->
+						{@const a = sec(Math.min(step.start, prep.end))!}
+						{@const b = sec(Math.min(step.end, prep.end))!}
+						<div class="line prep step" data-testid="prep-row" role="treeitem" aria-selected="false" aria-level={2} title={step.label}>
+							<div class="name" style:--depth={1}><span class="caret"></span><span class="label">{step.name}</span></div>
+							<div class="track">
+								<span class="span prep-step" style:--s={a} style:--e={b}></span>
+								{#if b > a}<span class="note" style:--s={a} style:--e={b}>{formatSpan(b - a)}</span>{/if}
+							</div>
+						</div>
+					{/each}
+				{/if}
 			{/if}
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
@@ -559,14 +590,16 @@
 		color: var(--sb-text-faint);
 		cursor: default;
 	}
+	.line.prep.opens {
+		cursor: pointer;
+	}
 	.span.prep-bar {
 		background: var(--sb-text-faint);
 		opacity: 0.55;
 	}
-	/* A timed step of the preparation: darker than the bar under it, with a hairline between neighbours. */
+	/* A step's bar on its own line: darker than the Preparing bar. */
 	.span.prep-step {
 		background: var(--sb-text-faint);
-		box-shadow: inset -1px 0 0 var(--background);
 	}
 	.label.excluded {
 		opacity: 0.55;
@@ -575,12 +608,6 @@
 	.span.queued-wait {
 		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-text-faint) 60%, transparent);
-	}
-	/* How many of the run's jobs hold a worker, beside the tree's tools. */
-	.workers {
-		color: var(--muted-foreground);
-		font-size: 12px;
-		white-space: nowrap;
 	}
 	/* A job that started on another version than its run: quiet, mono, beside its name. */
 	.version {
@@ -613,10 +640,11 @@
 		padding: 6px 12px;
 		border-bottom: 1px solid var(--border-subtle);
 	}
-	/* The search takes the row; Reset view (and the timeline's zoom) sit at its end, so the bar is one row. */
+	/* The search takes the row and is what shrinks; Reset view (and the timeline's zoom) sit whole at its end, so the
+	   bar is one row however narrow the column. */
 	.search {
 		display: flex;
-		min-width: 120px;
+		min-width: 0;
 		flex: 0 1 300px;
 		align-items: center;
 		gap: 6px;

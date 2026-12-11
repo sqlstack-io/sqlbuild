@@ -50,13 +50,17 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
 | `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
 | `[[launchers.local]]` | `location`, `target`, `server_url`, `max_workers`, absolute `project_dir` and `executable`, optional `pool_caps` |
+
+`database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
+with the launchers' `max_workers` and is lowered to fit the database's `max_connections` less its
+reserved connections. A value you set that doesn't fit stops start-up with an error naming both.
 
 Create each launcher's location with `sqb admin create-location <name>` before starting the server.
 Workers load their target's [env file](../project-configuration.md#env-file) at start-up;
@@ -286,7 +290,7 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | --- | --- | --- |
 | `/livez` | None | `200 ok` while the process is running (use for load-balancer liveness) |
 | `/api/health` | None | `200` when all components are healthy, `503` if degraded/unavailable (use for monitoring) |
-| `/api/health/details` | `user.manage` | Control database location, detailed causes, and failed request IDs |
+| `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, and the route or background work holding the writer lock for over 5 s |
 
 `/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
 after 90s silent), and event webhooks. If the control database is unreachable at start-up, the
@@ -298,7 +302,9 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 
 The server writes one line to its log for each API request that takes `slow_request_ms` (default
 `1000`) or longer, with where the time went, including a request that ended unanswered. Set it to
-`0` to log every request.
+`0` to log every request. A write that holds the control database's writer lock for over 5 s, which
+makes every other write wait, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
+when it ends, and a write that gave up waiting names the operation that held the lock.
 
 ```text
 slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
@@ -437,6 +443,7 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt. A worker older than
-the server refuses job and group runs, and other runs that use newer request fields, until its
-location is upgraded, so upgrade every code location straight after the server.
+Running a worker or location newer than the server fails with an upgrade prompt, and a newer
+location stops its warehouse history sync with `upgrade the server before its locations`. A worker
+older than the server refuses job and group runs, and other runs that use newer request fields, until
+its location is upgraded, so upgrade every code location straight after the server.

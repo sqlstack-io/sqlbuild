@@ -92,6 +92,7 @@ REUSE_PATH_MARKERS: tuple[str, ...] = (
     "reuse.py",
 )
 REUSE_TERM_ALLOWED_PATHS: dict[str, frozenset[str]] = {
+    "source_connection": frozenset({"src/sqlbuild/executor/load/classes/loader_context.py"}),
     "source_target_name": frozenset(
         {"src/sqlbuild/compiler/planner/_helpers/warehouse/source_deferral.py"}
     ),
@@ -584,6 +585,5 @@ NODE_FAILURE_OWNER_PATHS: frozenset[str] = frozenset(
     {
         "src/sqlbuild/executor/scheduling/_helpers/failed_results.py",
         "src/sqlbuild/executor/scheduling/main/_failed_result.py",
-        "src/sqlbuild/executor/scheduling/main/_failure_record.py",
     }
 )

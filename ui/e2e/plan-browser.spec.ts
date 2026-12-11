@@ -280,3 +280,26 @@ test('a failed read blocks only its own group, and a re-plan reads afresh', asyn
 	await expect(rows(page)).toHaveCount(50, { timeout: 30_000 });
 	await expect(page.getByTestId('plan-rows-error')).toHaveCount(0);
 });
+
+// Picking a section rewrites the plan's address a moment later, as picking a group's job does. Run pressed
+// in that moment opens the run it started: the run's page loads slowly here, so the rewrite falls due while
+// it opens, and it must not take the page back to the plan.
+test('Run pressed just after picking a section opens the run it started', async ({ page }) => {
+	await openPlan(page);
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 30_000 });
+	const other = await page.locator('.index .entry:not(.selected)').first().getAttribute('data-section');
+	await page.route('**/_app/immutable/**', async (route) => {
+		await new Promise((r) => setTimeout(r, 1_500));
+		await route.continue();
+	});
+	// The pick and Run in one go, so Run always lands inside the rewrite's 400 ms.
+	await page.evaluate((key) => {
+		document.querySelector<HTMLElement>(`.index .entry[data-section="${key}"]`)!.click();
+		[...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Run')!.click();
+	}, other);
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 10_000 });
+	// The rewrite was due 400 ms after the pick; the run's page stays open past it.
+	await page.waitForTimeout(1_000);
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/);
+});

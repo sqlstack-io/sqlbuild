@@ -25,7 +25,8 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import Toast from '$lib/components/toast.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
@@ -89,7 +90,9 @@
 		for (const [k, m] of memberJobs.data) info.set(k, { ...m, nodes: m.nodes?.filter((n) => keys.has(n)) ?? null, nodeCount: m.nodes ? m.nodes.filter((n) => keys.has(n)).length : m.nodeCount });
 		return { members: all.filter((m) => (info.get(m.jobKey)?.nodes?.length ?? 0) > 0), info };
 	});
-	const jobTriggers = $derived((triggers.data ?? []).filter((t) => def?.triggerIds.includes(t.id)));
+	// As chosen here, before the server's answer or a fresh read shows it.
+	const jobTriggers = $derived((triggers.data ?? []).filter((t) => def?.triggerIds.includes(t.id)).map((t) => ({ ...t, state: shownState(t) })));
+	readsReplaceChoices(triggers, () => triggers.data ?? []);
 	const showCost = $derived(runs.some((r) => r.cost !== null));
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
@@ -149,7 +152,7 @@
 		const scope = app.scope;
 		if (!scope) return;
 		const state = trigger.state === 'running' ? 'paused' : 'running';
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume) });
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume), shows: { ids: [trigger.id], state } });
 	}
 
 	const targetBlocked = $derived(!!def?.targets && !def.targets.includes(app.target?.name ?? ''));
@@ -209,7 +212,7 @@
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
-						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle || changes.busy} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
+						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
 				</span>
 			{/each}
@@ -225,7 +228,7 @@
 	{:else if job.data === null}
 		<div class="msg">No job or job group <code>{name}</code> in {app.location?.name}.</div>
 	{/if}
-	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
+	<Toast message={changes.error && `Nothing changed: ${changes.error}`} onclose={() => (changes.error = null)} />
 
 	{#if def}
 		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'job_group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />

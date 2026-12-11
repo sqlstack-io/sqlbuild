@@ -24,7 +24,8 @@
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
-	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
+	import Toast from '$lib/components/toast.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
@@ -36,7 +37,9 @@
 	let type = $state<'all' | 'schedule' | 'sensor'>('all');
 	let kind = $state<TriggerKind[]>([]);
 	let stateFilter = $state<(TriggerState | 'set_in_ui')[]>([]);
-	const all = $derived(triggers.data ?? []);
+	// Each trigger as chosen here, before the server's answer or a fresh read shows it.
+	const all = $derived((triggers.data ?? []).map((t) => ({ ...t, state: shownState(t) })));
+	readsReplaceChoices(triggers, () => triggers.data ?? []);
 	const byType = $derived(countBy(all, (t) => t.type));
 	const kindSet = $derived(new Set(kind));
 	const byKind = $derived(countBy(all, (t) => t.kind));
@@ -48,7 +51,7 @@
 			if (!matchesAny(kindSet, t.kind)) return false;
 			if (!matchesState(t)) return false;
 			const q = query.trim().toLowerCase();
-			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.description}`.toLowerCase().includes(q);
+			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.selection.join(' ')} ${t.description}`.toLowerCase().includes(q);
 		})
 	);
 
@@ -70,7 +73,7 @@
 	function setStates(ids: string[], state: TriggerState, why: string | null = null, done?: () => void) {
 		const scope = app.scope;
 		if (!scope || !ids.length) return;
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, ids, state, why, resume), done });
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, ids, state, why, resume), shows: { ids, state }, done });
 	}
 	function bulk(state: TriggerState) {
 		setStates([...selected], state, reason.trim() || null, () => {
@@ -81,7 +84,7 @@
 	function resetDefault(t: Trigger) {
 		const scope = app.scope;
 		if (!scope) return;
-		void changes.make({ action: 'Reset to code', send: (resume) => app.client.resetTriggerToDefault(scope, t.id, resume?.[t.id]) });
+		void changes.make({ action: 'Reset to code', send: (resume) => app.client.resetTriggerToDefault(scope, t.id, resume?.[t.id]), shows: { ids: [t.id], state: t.defaultState } });
 	}
 
 	const runningCount = $derived(all.filter((t) => t.state === 'running').length);
@@ -109,6 +112,8 @@
 <AppTopbar title="Triggers">
 	<RefreshButton onclick={() => triggers.refresh()} />
 </AppTopbar>
+
+<Toast message={changes.error && `Nothing changed: ${changes.error}`} onclose={() => (changes.error = null)} />
 
 {#if changes.choosing}
 	<ResumeDialog
@@ -169,7 +174,6 @@
 			<Button disabled={!canToggle || changes.busy} onclick={() => bulk('running')}>Turn on</Button>
 			<Button disabled={!canToggle || changes.busy} onclick={() => bulk('paused')}>Pause</Button>
 		{/if}
-		{#if changes.error}<span class="bulk error">{changes.error}</span>{/if}
 	{/snippet}
 </ListToolbar>
 
@@ -191,6 +195,7 @@
 									class="sb-toggle"
 									class:on={t.state === 'running'}
 									disabled={!canToggle}
+									aria-busy={changePending(t.id)}
 									onclick={(e) => {
 										e.stopPropagation();
 										setStates([t.id], t.state === 'running' ? 'paused' : 'running');
@@ -287,9 +292,6 @@
 		margin-left: 8px;
 		color: var(--muted-foreground);
 		font-size: 12.5px;
-	}
-	.bulk.error {
-		color: var(--sb-error);
 	}
 	.reason {
 		width: 180px;

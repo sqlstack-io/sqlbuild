@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from sqlbuild._native import DiscoveredPythonNode
-from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.executor.python_nodes.constants import (
     CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS,
     MEMORY_DATABASE,
@@ -59,7 +58,7 @@ def _string_keyed(value: object) -> dict[str, object]:
 def pool_limits(
     *, nodes: Iterable[DiscoveredPythonNode], runtime: PythonNodeRuntime
 ) -> dict[str, tuple[str, int]]:
-    """Each pooled node's limit: an item's set and `max_parallel`, other assets `concurrency`."""
+    """Each pooled node's limit: an item's set and `max_parallel`, other nodes `concurrency`."""
 
     limits: dict[str, tuple[str, int]] = {}
     plain: bool = runtime.max_concurrency > 1 and shares_warehouse(runtime)
@@ -71,7 +70,7 @@ def pool_limits(
         limited: tuple[str, int] | None = _parallel_set(discovered=discovered, runtime=runtime)
         if limited is not None:
             limits[node.name] = limited
-        elif plain and discovered is None and node.kind != PythonNodeKind.LOADER:
+        elif plain and discovered is None:
             limits[node.name] = (PLAIN_NODES_LIMIT_KEY, runtime.max_concurrency)
     return limits
 

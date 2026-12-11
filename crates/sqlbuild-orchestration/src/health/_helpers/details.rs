@@ -4,10 +4,14 @@ use crate::health::models::{
     ComponentDetails, ComponentFailure, ComponentState, HealthComponent, HealthDetails,
     ServerHealth,
 };
+use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 
-/// The failing components' details, read from memory only; callers decide who may read them.
+/// The failing components' details, read from memory only, with the control database's long writer hold when this process has one: `(operation, held for)`; callers decide who may read them.
 #[must_use]
-pub(crate) fn health_details(health: &ServerHealth) -> HealthDetails {
+pub(crate) fn health_details(
+    health: &ServerHealth,
+    holder: Option<(String, std::time::Duration)>,
+) -> HealthDetails {
     let state = health.state();
     let host: Option<String> = state
         .target
@@ -17,8 +21,17 @@ pub(crate) fn health_details(health: &ServerHealth) -> HealthDetails {
             Some(port) => format!("{host}:{port}"),
             None => host.clone(),
         });
+    let writer_hold: Option<String> = holder
+        .filter(|(_, held)| *held > WORK_PROGRESS_INTERVAL)
+        .map(|(operation, held)| {
+            format!(
+                "{operation} has held the writer lock for {} s",
+                held.as_secs()
+            )
+        });
     let mut components: Vec<ComponentDetails> = vec![ComponentDetails {
         host,
+        writer_hold,
         ..details(HealthComponent::ControlDatabase, &state.control_database)
     }];
     components.extend(
@@ -43,5 +56,6 @@ fn details(component: HealthComponent, state: &ComponentState) -> ComponentDetai
         request_ids: failure
             .map(|failure| failure.request_ids.iter().copied().collect())
             .unwrap_or_default(),
+        writer_hold: None,
     }
 }

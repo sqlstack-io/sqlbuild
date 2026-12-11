@@ -460,6 +460,12 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) scan_skipped: Vec<String>,
     /// The server already mirrors rows of the current scan's table, per its watermark.
     pub(crate) mirror_holds_rows: bool,
+    /// The record hashes the mirror of the current scan's table held when a reconciling read of a state table began; `None` outside one, so every record is sent.
+    pub(crate) held_hashes: Option<std::collections::HashSet<String>>,
+    /// The record hashes the current reconciling read has read so far.
+    pub(crate) seen_hashes: std::collections::HashSet<String>,
+    /// The change tokens the server keeps were asked for once since the location started.
+    pub(crate) tokens_loaded: bool,
     /// One warm runtime interpreter and warehouse session serve every page of a synchronization.
     pub(crate) reader: Option<LocationCompiler>,
     /// The server's state-history limit, read as each synchronization begins; `None` before the first.
@@ -468,7 +474,7 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) progress: SyncProgress,
     /// The adapter's history reads start or wake billed compute, as the publication's connection check reports.
     pub(crate) reads_wake_compute: bool,
-    /// The server applied a delivered page of the current synchronization, so the synced copy changed.
+    /// The server applied a delivered page of the current synchronization, or a delivery failed after it may have committed part of a page, so the synced copy may have changed.
     pub(crate) applied: bool,
     /// The generation was published after the last plan of what changed, which waits for this sync.
     pub(crate) replan: bool,
@@ -648,6 +654,8 @@ impl LocationMetadataSync {
             self.scan_token = None;
             self.scan_delivered = false;
             self.scan_skipped.clear();
+            self.held_hashes = None;
+            self.seen_hashes.clear();
         } else {
             self.applied = false;
         }
@@ -752,11 +760,7 @@ impl LocationMetadataSync {
         } else {
             self.failed_reads += 1;
             if self.failed_reads >= METADATA_FAILURE_LIMIT {
-                self.halted = true;
-                self.idle = true;
-                self.cycle_started_at = Some(Utc::now() + self.server_offset);
-                self.safety_at = tokio::time::Instant::now()
-                    + std::time::Duration::from_secs(self.safety_seconds);
+                self.halt();
                 return None;
             }
             self.retry_seconds << (self.failed_reads - 1).min(1)
@@ -764,6 +768,15 @@ impl LocationMetadataSync {
         let wait = std::time::Duration::from_secs(seconds);
         self.next_at = tokio::time::Instant::now() + wait;
         Some(wait)
+    }
+
+    /// Stop the synchronization; it rests idle until a run, a request, a publish or a safety sync.
+    pub(crate) fn halt(&mut self) {
+        self.halted = true;
+        self.idle = true;
+        self.cycle_started_at = Some(Utc::now() + self.server_offset);
+        self.safety_at =
+            tokio::time::Instant::now() + std::time::Duration::from_secs(self.safety_seconds);
     }
 
     /// A synchronization is mid-flight and its next page is due, so the loop need not wait a tick.

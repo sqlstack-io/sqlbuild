@@ -1,6 +1,7 @@
 //! A plan is frozen like an ad-hoc build but queued as location work, so it never becomes a run.
 
 use chrono::Duration;
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -11,22 +12,23 @@ use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWork, LocationWorkRequest};
+use crate::platform::main::work::replace_plans::replace_plans;
+use crate::platform::models::{LocationWork, LocationWorkRequest, StoredLocationWork};
 use crate::runs::_helpers::requests::group_plan::frozen_plan;
 use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_SETTING};
-use crate::runs::models::PlanRequest;
 use crate::runs::models::{FrozenPlan, RunCommand};
+use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Needs view on every current node, run.vars for variables, and for a clone or janitor, which reads the live warehouse, its launch permission; a refused command, a silent location or a full queue queues nothing.
+/// Needs view on every current node, run.vars for variables, and for a clone or janitor, which reads the live warehouse, its launch permission; a refused command, a silent location or a full queue queues nothing; the requester's unfinished plan of the same command answers instead, and a new plan replaces their unfinished plan of another command.
 pub(in crate::runs) async fn request_plan_in(
     transaction: ControlTransaction,
     (context, principal_id, planner): (&AuditContext, Uuid, &dyn CommandPlanner),
     (location_id, target, request): (Uuid, &str, &PlanRequest),
-) -> Result<(ControlTransaction, bool), ControlError> {
+) -> Result<(ControlTransaction, PlanAccepted), ControlError> {
     let (transaction, context) = authorize_listing(
         transaction,
         (context, principal_id),
@@ -47,7 +49,13 @@ pub(in crate::runs) async fn request_plan_in(
                 "location work ID already has different content or actor".into(),
             ));
         }
-        return Ok((transaction, false));
+        return Ok((
+            transaction,
+            PlanAccepted {
+                applied: false,
+                request_id: request.request_id,
+            },
+        ));
     }
     let (transaction, frozen) = frozen_plan(
         transaction,
@@ -100,18 +108,28 @@ pub(in crate::runs) async fn request_plan_in(
         .await?;
     }
     let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
+    let (transaction, unfinished) =
+        unfinished_plans(transaction, (location_id, target, &context.actor)).await?;
+    if let Some((followed, _)) = unfinished
+        .iter()
+        .find(|(stored, current)| *current && follows(stored, request))
+    {
+        return Ok((
+            transaction,
+            PlanAccepted {
+                applied: false,
+                request_id: followed.record.request_json.request_id,
+            },
+        ));
+    }
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
             "SELECT \
              (SELECT COUNT(*) FROM sqb_location_instances i WHERE i.location_id=$1 AND i.target=$2 AND i.last_seen_at>=$3) AS live, \
              (SELECT COUNT(*) FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
-              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan') AS queued, \
-             (SELECT COUNT(*) FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
-              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan' \
-              AND w.requested_by=$5) AS mine",
+              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan') AS queued",
             vec![Parameter::Id(location_id), Parameter::Text(target.to_owned()),
-                Parameter::Time(now - Duration::seconds(LOCATION_SILENCE_SECONDS)), Parameter::Time(now),
-                Parameter::Text(context.actor.clone())]).await?;
+                Parameter::Time(now - Duration::seconds(LOCATION_SILENCE_SECONDS)), Parameter::Time(now)]).await?;
     let count = |name: &str| rows.first().and_then(|row| row[name].as_i64()).unwrap_or(0);
     if count("live") == 0 {
         return Err(ControlError::Invalid(format!(
@@ -122,12 +140,7 @@ pub(in crate::runs) async fn request_plan_in(
     if let Some(refusal) = refusal {
         return Err(ControlError::Invalid(refusal));
     }
-    if count("mine") > 0 {
-        return Err(ControlError::Invalid(
-            "your previous plan for this target is still running".into(),
-        ));
-    }
-    if count("queued") >= PLAN_QUEUE_LIMIT {
+    if count("queued") - unfinished.len() as i64 >= PLAN_QUEUE_LIMIT {
         return Err(ControlError::Invalid(format!(
             "{PLAN_QUEUE_LIMIT} plans are already waiting for this target; try again shortly"
         )));
@@ -153,6 +166,13 @@ pub(in crate::runs) async fn request_plan_in(
             job: request.job.clone(),
         },
     };
+    let replaced: Vec<&StoredLocationWork> = unfinished.iter().map(|(stored, _)| stored).collect();
+    let transaction = replace_plans(
+        transaction,
+        &replaced,
+        json!({"command": request.command, "job": request.job}),
+    )
+    .await?;
     let transaction = enqueue_location_work(
         transaction,
         &context,
@@ -160,5 +180,52 @@ pub(in crate::runs) async fn request_plan_in(
         Duration::seconds(PLAN_EXPIRY_SECONDS),
     )
     .await?;
-    Ok((transaction, true))
+    Ok((
+        transaction,
+        PlanAccepted {
+            applied: true,
+            request_id: request.request_id,
+        },
+    ))
+}
+
+/// The plans `actor` asked for on the target that have neither finished nor expired, each with whether it was frozen on the target's current publication.
+async fn unfinished_plans(
+    transaction: ControlTransaction,
+    (location_id, target, actor): (Uuid, &str, &str),
+) -> Result<(ControlTransaction, Vec<(StoredLocationWork, bool)>), ControlError> {
+    let now = transaction.now;
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT w.request_id, CASE WHEN w.snapshot_id=c.snapshot_id THEN 1 ELSE 0 END AS current \
+         FROM sqb_location_work w LEFT JOIN sqb_current_snapshots c \
+         ON c.location_id=w.location_id AND c.target=w.target \
+         WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
+         AND w.request_json->'work'->>'kind'='plan' AND w.requested_by=$4 \
+         ORDER BY w.requested_at, w.request_id",
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+            Parameter::Time(now),
+            Parameter::Text(actor.to_owned()),
+        ],
+    )
+    .await?;
+    let mut plans = Vec::with_capacity(rows.len());
+    for row in rows {
+        let request_id: Uuid = serde_json::from_value(row["request_id"].clone())
+            .map_err(|error| ControlError::Invalid(format!("invalid work identity: {error}")))?;
+        let stored;
+        (transaction, stored) = read_location_work(transaction, request_id).await?;
+        let current = row["current"].as_i64() == Some(1);
+        plans.extend(stored.map(|stored| (stored, current)));
+    }
+    Ok((transaction, plans))
+}
+
+/// Whether the unfinished plan already answers `request`: the same command or job run, and planned again if the request asks for that.
+fn follows(stored: &StoredLocationWork, request: &PlanRequest) -> bool {
+    matches!(&stored.record.request_json.work,
+        LocationWork::Plan { command, fresh, job, .. }
+            if *command == request.command && *job == request.job && (*fresh || !request.fresh))
 }

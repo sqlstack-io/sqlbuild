@@ -46,6 +46,7 @@ use crate::native_commands::_helpers::location::development_written::development
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
 use crate::native_commands::_helpers::location::env_reload::effective_environment;
 use crate::native_commands::_helpers::location::env_reload::env_file_summary;
+use crate::native_commands::_helpers::location::history_reconcile::load_scan_tokens;
 use crate::native_commands::_helpers::location::provider_secrets::report_provider_secrets;
 use crate::native_commands::_helpers::location::republish::settle_republish;
 use crate::native_commands::_helpers::location::sync_report::{
@@ -132,10 +133,12 @@ use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::main::migrate_store::migrate_store;
+use sqlbuild_orchestration::store::main::open_server_store::open_server_store;
 use sqlbuild_orchestration::store::main::open_store::open_store;
-use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
+use sqlbuild_orchestration::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryKind,
     WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
@@ -602,6 +605,9 @@ pub(crate) fn metadata_sync(
         scan_delivered: false,
         scan_skipped: Vec::new(),
         mirror_holds_rows: false,
+        held_hashes: None,
+        seen_hashes: std::collections::HashSet::new(),
+        tokens_loaded: false,
         reader: None,
         state_history_versions: None,
         progress: SyncProgress::new(),
@@ -663,7 +669,7 @@ pub(crate) async fn statistics_page(
         .await
 }
 
-/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver.
+/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver. A read that compares record hashes sends only records the server lacks and names the rest seen; its pages mark what they deliver as this scan's without completing it, and its removal follows the last page instead.
 pub(crate) fn freeze_history_page(
     mut state: LocationMetadataSync,
     page: WarehouseHistoryPage,
@@ -681,20 +687,31 @@ pub(crate) fn freeze_history_page(
         .chain(&page.skipped_relations)
         .cloned()
         .collect();
+    let mut records: Vec<serde_json::Value> = page
+        .records
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<_, _>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if let Some(held) = &state.held_hashes {
+        let kind = state.kind();
+        records.retain(|record| {
+            page_record_hash(kind, record).map_or(true, |hash| {
+                let missing = !held.contains(&hash);
+                state.seen_hashes.insert(hash);
+                missing
+            })
+        });
+    }
     let batch = MetadataBatch {
         kind: state.kind(),
         session_id: poll.session_id,
         generation: state.generation,
-        records: page
-            .records
-            .iter()
-            .map(serde_json::to_value)
-            .collect::<Result<_, _>>()
-            .map_err(|error| ControlError::Invalid(error.to_string()))?,
+        records,
         scan: state.reconciling().then(|| MetadataScan {
             scan_id: state.scan_id,
             location: state.location().clone(),
-            complete: page.next_after.is_none(),
+            complete: page.next_after.is_none() && state.held_hashes.is_none(),
             skipped_relations: scan_skipped.clone(),
         }),
         last_page: page.next_after.is_none(),
@@ -752,8 +769,9 @@ pub(crate) async fn begin_after_run(
     if ran {
         state.state_history_versions = Some(due.state_history_versions);
         state.begin_sync(due.now);
+        return load_scan_tokens(state, (client, poll), target).await;
     }
-    (state, Ok(ran))
+    (state, Ok(false))
 }
 
 pub(crate) fn acknowledge_metadata_page(mut state: LocationMetadataSync) -> LocationMetadataSync {
@@ -858,6 +876,8 @@ pub(crate) fn next_scan(mut state: LocationMetadataSync) -> LocationMetadataSync
     state.scan_id = state.server_scan_id();
     state.observed_since = None;
     state.watermark_loaded = false;
+    state.held_hashes = None;
+    state.seen_hashes.clear();
     state.limit = MAX_HISTORY_PAGE_RECORDS;
     if state.index == state.locations.len() * WarehouseHistoryKind::ALL.len() {
         state.index = 0;
@@ -1180,25 +1200,29 @@ pub(crate) async fn run_control_action(
         .map(|()| None)
 }
 
-/// Open and migrate the server's store, reporting progress on stderr.
+/// Open and migrate the server's store with a pool of `pool`, reporting progress on stderr.
 pub(crate) async fn open_control_store(
     namespace: &Namespace,
     server: Option<&ServerSection>,
+    pool: ControlPool,
 ) -> Result<ControlStore, ControlError> {
     let url = control_database(
         namespace,
         &control_database_variable(namespace, server.unwrap_or(&ServerSection::default())),
     )?;
     drop(write_output(&[(Stream::Stderr, OPENING_STORE)]));
-    let store = open_migrated_store(&url).await?;
+    let store = open_migrated_store(&url, pool).await?;
     drop(write_output(&[(Stream::Stderr, STORE_READY)]));
     Ok(store)
 }
 
-/// The store at `url`, created or migrated to this build's schema.
-pub(crate) async fn open_migrated_store(url: &str) -> Result<ControlStore, ControlError> {
+/// The store at `url` with a pool of `pool`, created or migrated to this build's schema.
+pub(crate) async fn open_migrated_store(
+    url: &str,
+    pool: ControlPool,
+) -> Result<ControlStore, ControlError> {
     set_release_version(env!("CARGO_PKG_VERSION"));
-    let store = open_store(url).await?;
+    let store = open_server_store(url, pool).await?;
     migrate_store(&store).await?;
     Ok(store)
 }

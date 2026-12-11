@@ -1277,18 +1277,21 @@ describe('listWarehouseConnections', () => {
 describe('planning a build', () => {
 	function server() {
 		const bodies: Record<string, unknown>[] = [];
+		const read: string[] = [];
 		vi.stubGlobal('document', { cookie: '' });
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (request: Request) => {
 				if (request.method === 'POST') {
 					bodies.push(await request.json());
-					return Response.json({ applied: true });
+					// The person's plan of the same command still under way answers each request.
+					return Response.json({ applied: false, request_id: 'plan-under-way' });
 				}
+				read.push(new URL(request.url).pathname);
 				return Response.json({ expires_at: '2999-01-01T00:00:00Z', outcome: { kind: 'plan', document: { error: { code: 'plan_failed', message: 'stop here' } } } });
 			})
 		);
-		return { bodies, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
+		return { bodies, read, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
 	}
 
 	it('asks the location to plan again only when the person asks for a fresh plan', async () => {
@@ -1301,6 +1304,16 @@ describe('planning a build', () => {
 		expect(bodies.map((body) => body.fresh)).toEqual([false, true]);
 	});
 
+	it('waits for the plan the server names, not the request it sent', async () => {
+		const { bodies, read, client } = server();
+		const planned = client.planBuild(ORDERS, ['build', '--changed']);
+		await vi.advanceTimersByTimeAsync(1000);
+		await planned;
+		expect(bodies[0].request_id).not.toBe('plan-under-way');
+		expect(read).toHaveLength(1);
+		expect(read[0]).toMatch(/\/plans\/plan-under-way\/summary$/);
+	});
+
 	it("carries a kept plan's age from the server's summary to the plan it returns", async () => {
 		const timings = { total_seconds: 4.2, steps: [{ name: 'Detecting changes', seconds: 4.2 }], planned_from: 'synced_state', reused_from: '2026-01-02T03:04:05Z' };
 		vi.stubGlobal('document', { cookie: '' });
@@ -1308,7 +1321,7 @@ describe('planning a build', () => {
 			'fetch',
 			vi.fn(async (request: Request) =>
 				request.method === 'POST'
-					? Response.json({ applied: true })
+					? Response.json({ applied: true, request_id: 'plan-1' })
 					: Response.json({ expires_at: '2999-01-01T00:00:00Z', outcome: { kind: 'plan', document: { selected_count: 1, models: [], sections: [], migration_steps: 0 }, diffs: {} }, timings })
 			)
 		);
@@ -1329,7 +1342,7 @@ describe('planning a build', () => {
 		vi.stubGlobal('document', { cookie: '' });
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async (request: Request) => (request.method === 'POST' ? Response.json({ applied: true }) : Response.json(summaries.shift())))
+			vi.fn(async (request: Request) => (request.method === 'POST' ? Response.json({ applied: true, request_id: 'plan-1' }) : Response.json(summaries.shift())))
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 		const heard: unknown[] = [];

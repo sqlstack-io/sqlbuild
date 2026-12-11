@@ -104,8 +104,10 @@ function anchorOutside(): string[] {
 		if (box.left < pane.left || box.right > pane.right || box.top < pane.top || box.bottom > pane.bottom) {
 			found.push(`the card the graph opens on (${id}) is cut off: ${Math.round(box.left - pane.left)}px from the left, ${Math.round(box.top - pane.top)}px from the top`);
 		}
-		// Unless it centres on an open box, it starts on the leftmost column, so that column is shown whole.
-		if (card.classList.contains('svelte-flow__node-folderBox') || card.classList.contains('svelte-flow__node-memberBox')) continue;
+		// Unless it centres on an open box or starts on a card inside one, it starts on the leftmost column, so that column is shown whole.
+		const boxes = [...flow.querySelectorAll<HTMLElement>('.svelte-flow__node-folderBox, .svelte-flow__node-memberBox')];
+		if (boxes.includes(card)) continue;
+		if (boxes.some((b) => { const r = b.getBoundingClientRect(); return r.left <= box.left && r.right >= box.right && r.top <= box.top && r.bottom >= box.bottom; })) continue;
 		// Nodes are siblings in the page; a box's contents start right of the box, so any node starting
 		// further left than half a card is a column left of the start card.
 		const further = [...flow.querySelectorAll<HTMLElement>('.svelte-flow__node')].find((n) => n.getBoundingClientRect().left < box.left - box.width / 2);

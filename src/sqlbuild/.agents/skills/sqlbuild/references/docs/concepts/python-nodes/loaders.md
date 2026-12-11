@@ -18,6 +18,7 @@ Online: https://sqlbuild.com/docs/concepts/python-nodes/loaders/
 - Loader dependencies
 - Decorator parameters
 - Auto-load and source deferral
+- Loader and transformer roles
 - Limitations
 
 Loaders are `@loader` Python functions under `python/nodes/` that load external data into managed
@@ -217,12 +218,13 @@ rows. Return `ctx.skip(reason=...)` to skip loading without touching existing da
 ## Loader context
 
 Annotate `ctx: LoaderContext` (required by `SQBRPYTHON007`). Note that `ctx.connection` is the
-warehouse connection; SQLLoad's source connection is `ctx.loader_connection`.
+connection the loader writes its destination through (the target's `loader_connection` when it
+sets one); SQLLoad's source connection is `ctx.source_connection`.
 
 | Property / Method | Description |
 | --- | --- |
 | `table`, `cursor_column`, `cursor_value`, `cursor_end`, `state`, `is_reload` | SQLLoad table, cursor window, saved state, and `--reload` flag |
-| `loader_connection`, `http(headers=...)` | Bound source connection settings and HTTP job builder |
+| `source_connection`, `http(headers=...)` | Bound source connection settings and HTTP job builder |
 | `destination`, `destination_database`, `destination_schema`, `destination_name` | Destination relation identifiers |
 | `run_id`, `target`, `target_config`, `vars`, `adapter`, `connection` | Run metadata, [Target settings](overview.md#target-settings), and warehouse handle |
 | `execute_sql(sql)`, `query(sql)`, `qualify_name(name)` | Run SQL and qualify relation names |
@@ -297,6 +299,39 @@ loader_schema = "raw_prod"
 
 With this config, `sqb load --target dev` writes to `raw_dev`, while dev models read `raw_prod`.
 Two targets on the same database cannot share a managed-loader write schema.
+
+## Loader and transformer roles
+
+A target's `loader_connection` names the warehouse connection every load and loader writes its
+destination through: SQLLoad's rows and its own bookkeeping, and the SQL a self-managed loader runs.
+Models, tests, audits, snapshots and SQLBuild's own tables stay on `connection`, which creates
+nothing in the sources' schemas, so the loader role owns them. In a raw schema that already
+exists, the loader role needs `USAGE` and `CREATE` on that schema, not on the database. Without
+`loader_connection`, loads use `connection` as before.
+
+```toml
+[connections.transformer]
+host = "db.internal"
+user = "transformer"
+
+[connections.loader]
+host = "db.internal"
+user = "loader"
+
+[targets.prod]
+connection = "transformer"
+loader_connection = "loader"
+schema = "analytics"
+loader_schema = "raw"
+```
+
+The loader connection resolves like `connection`: project and local settings for its name, secret
+expansion and the target's warehouse rules, but never the writer's credentials. Its statements carry
+the same query tags, are recorded and costed with the run, and are cancelled with it. When the
+warehouse refuses a load for privileges, the error names the role, the table and the statement.
+`sqb plan` and `sqb build` plan loads through `connection`, which only reads, so that role needs
+to read the raw tables but not write them. DuckDB and MotherDuck reject `loader_connection`: they
+load through the build's own database connection.
 
 ## Limitations
 

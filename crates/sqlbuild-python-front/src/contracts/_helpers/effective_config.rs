@@ -1,6 +1,7 @@
 //! Effective target, vars, connection and settings precedence over the loaded config objects.
 
 use crate::contracts::main::effective_connection_fields::effective_connection_fields;
+use crate::contracts::models::ConnectionRole;
 use std::hash::{Hash, Hasher};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, PyStringMethods, Python};
@@ -300,5 +301,10 @@ pub(crate) fn effective_config_connection<'py>(
     local_config: &Bound<'py, PyAny>,
     target_config: &Bound<'py, PyAny>,
 ) -> PyResult<Outcome<'py, Bound<'py, PyDict>>> {
-    effective_connection_fields(py, (project_config, local_config), target_config, false)
+    effective_connection_fields(
+        py,
+        (project_config, local_config),
+        target_config,
+        ConnectionRole::Writer,
+    )
 }

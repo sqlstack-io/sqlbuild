@@ -7,7 +7,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::api::models::MutationResponse;
 use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
@@ -16,8 +15,8 @@ use crate::platform::main::person_reads::read_person_plan_summary::read_person_p
 use crate::platform::models::{
     LocationWorkRecord, PlanDiffQuery, PlanDiffRead, PlanRows, PlanRowsQuery, PlanSummaryRead,
 };
-use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::{PersonRunRequest, PlanRequest};
+use crate::runs::main::requests::request_person_plan::request_person_plan;
+use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
 use crate::store::models::ControlStore;
 
@@ -25,7 +24,7 @@ use crate::store::models::ControlStore;
     operation_id = "requestPlan",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
     request_body = PlanRequest,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = PlanAccepted, description = "The plan to read: a new one, or the person's unfinished plan of the same command"), (status = 400, body = crate::api::models::ApiErrorBody),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request(
@@ -36,15 +35,15 @@ pub(crate) async fn request(
         Extension<Arc<dyn CommandPlanner>>,
     ),
     Json(request): Json<PlanRequest>,
-) -> Result<Json<MutationResponse>, ApiError> {
-    Ok(Json(MutationResponse {
-        applied: request_person_run(
+) -> Result<Json<PlanAccepted>, ApiError> {
+    Ok(Json(
+        request_person_plan(
             &store,
-            (&context, principal),
-            PersonRunRequest::Plan(planner.as_ref(), (location_id, &target, &request)),
+            (&context, principal, planner.as_ref()),
+            (location_id, &target, &request),
         )
         .await?,
-    }))
+    ))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}",

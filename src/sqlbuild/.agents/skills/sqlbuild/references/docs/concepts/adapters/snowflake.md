@@ -55,6 +55,38 @@ database and schema. SQLBuild defaults `SNOWFLAKE_DISABLE_PLATFORM_DETECTION=tru
 avoid cloud metadata probes and expired AWS SSO warnings; set it to `false` in the environment to
 re-enable detection.
 
+A long run can outlive its Snowflake login. When a statement fails with `390114` because the
+login expired, SQLBuild logs in again with the same connection settings, returns the session to its
+role, warehouse, database and schema, runs the statement once more and records a warning.
+
+- SQLBuild retries only a statement Snowflake never received, so no statement runs twice.
+- A statement inside a transaction, a `COMMIT` or `ROLLBACK`, and any statement after the session
+  ran `ALTER SESSION`, `SET` or created a temporary object fail with `390114`, because a new login
+  would lose that state.
+- Each statement retries once. A second expiry fails it.
+- `externalbrowser`, `username_password_mfa` and `oauth_authorization_code` logins need a person to
+  sign in again, so their statements fail with `390114`.
+
+### Loader and transformer roles
+
+When raw tables belong to a loading role and models to a transforming one, give the target both
+connections. Loads then write as `LOADER_ROLE` and models build as `TRANSFORM_ROLE`
+([Loader and transformer roles](../python-nodes/loaders.md#loader-and-transformer-roles)):
+
+```toml
+[connections.loader]
+account = "my_org-my_account"
+user = "${ENV:SNOWFLAKE_LOADER_USER}"
+role = "LOADER_ROLE"
+warehouse = "LOAD_WH"
+
+[targets.prod]
+connection = "warehouse"
+loader_connection = "loader"
+database = "ANALYTICS"
+schema = "PROD"
+```
+
 ## Command-group warehouses
 
 Name each target's Snowflake warehouses, then choose one name for build, ad-hoc query, and

@@ -47,6 +47,7 @@ def plan_loads(
                     connection_config=connection_config,
                     base_connection=base_connection if opened is None else opened,
                     database=database,
+                    in_place=True,
                 ),
             )
             for entry in plan.load_entries

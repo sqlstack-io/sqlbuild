@@ -121,7 +121,8 @@ pub(crate) fn require_own_tables_place(
     let discovered: Bound<'_, PyAny> = context.get("discovered_inputs")?;
     let project: Bound<'_, PyAny> = native_field(pipeline, "project")?;
     let written = || -> PyResult<Option<&'static str>> {
-        if runs_in_own_tables(BUILD_COMMAND, (&adapter, pipeline))? {
+        let loader_owns_sources: bool = !context.get("loader_connection_config")?.is_none();
+        if runs_in_own_tables(BUILD_COMMAND, (&adapter, pipeline), loader_owns_sources)? {
             return Ok(Some(RUN_HISTORY_TABLES));
         }
         let pause_dynamic: Bound<'_, PyAny> = configured_dynamic(

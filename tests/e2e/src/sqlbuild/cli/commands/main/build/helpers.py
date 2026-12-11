@@ -24,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DECLARED_ORDER_SOURCE_COLUMNS,
     FAN_OUT_EXPORTS,
     FAN_OUT_SLEEP_SECONDS,
+    SOURCE_LOAD_SLOW_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
     ChangedFailedBuildOutcome,
@@ -31,6 +32,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
     PythonFanOutBuild,
+    SourceLoadStartBuild,
     WarehouseRoundTripE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -507,6 +509,20 @@ def timestamp_microbatch_model_sql(
             """
         ).strip()
         + "\n"
+    )
+
+
+def rebuild_generation_model_sql(*, value_expression: str) -> str:
+    """A fully replayed timestamp microbatch model whose `id` audit fails on a NULL id."""
+
+    return timestamp_microbatch_model_sql(
+        value_expression=value_expression,
+        batch_concurrency=2,
+        replay_policy="full",
+        extra_config=(
+            "columns (id (type INTEGER, audits [not_null]), "
+            "event_time (type TIMESTAMP), value (type VARCHAR)),"
+        ),
     )
 
 
@@ -2971,6 +2987,109 @@ def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> Pytho
     )
 
 
+def _source_load_export(index: int, *, seconds: float, reads_model: bool) -> str:
+    """An export that marks its start and end around a sleep of `seconds`."""
+
+    return (
+        "import time\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.refs import model\n\n\n"
+        + {True: '@asset(depends_on=model("base_orders"))\n', False: "@asset()\n"}[reads_model]
+        + f"def export_{index}(ctx):\n"
+        f'    """Upload order file {index}."""\n'
+        f'    mark("export_{index}", "start")\n'
+        f"    time.sleep({seconds})\n"
+        f'    mark("export_{index}", "end")\n'
+    )
+
+
+def _source_load_loader(index: int) -> str:
+    """A loader of source `orders_<index>`, after export `index`, that marks its start."""
+
+    return (
+        "import time\n"
+        f"from python.nodes.exports.export_{index}.asset import export_{index}\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        f'@loader(write_strategy="replace", depends_on=[export_{index}])\n'
+        f"def orders_{index}(ctx):\n"
+        f'    """Orders from file {index}."""\n'
+        f'    mark("orders_{index}", "start")\n'
+        f"    time.sleep({SOURCE_LOAD_SLOW_SECONDS / 4})\n"
+        f'    mark("orders_{index}", "end")\n'
+        f'    return [{{"order_id": {index}}}]\n'
+    )
+
+
+def run_source_load_start(
+    *, tmp_path: Path, reads_model: bool, concurrency: int
+) -> SourceLoadStartBuild:
+    """Build three exports, the second slow, each feeding a source, and time the loads."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+                '[targets.dev]\nschema = "main"\n\n'
+                f"[settings]\nallow_warehouse_round_trips = {str(reads_model).lower()}\n"
+            ),
+            "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+            "python/nodes/exports/export_1/asset.py": _source_load_export(
+                1, seconds=0, reads_model=reads_model
+            ),
+            "python/nodes/exports/export_2/asset.py": _source_load_export(
+                2, seconds=SOURCE_LOAD_SLOW_SECONDS, reads_model=reads_model
+            ),
+            # A short third export and its load: with loaders on a budget of their own, the
+            # first load would run beside both other exports.
+            "python/nodes/exports/export_3/asset.py": _source_load_export(
+                3, seconds=SOURCE_LOAD_SLOW_SECONDS / 4, reads_model=reads_model
+            ),
+            "python/nodes/loaders/orders_3/loader.py": _source_load_loader(3),
+            "python/nodes/loaders/orders_1/loader.py": _source_load_loader(1),
+            "python/nodes/loaders/orders_2/loader.py": _source_load_loader(2),
+            "sql/sources/orders.yml": (
+                "sources:\n"
+                "  - name: orders_1\n    description: Orders from file 1.\n    managed: true\n"
+                "  - name: orders_2\n    description: Orders from file 2.\n    managed: true\n"
+                "  - name: orders_3\n    description: Orders from file 3.\n    managed: true\n"
+            ),
+            "sql/models/base_orders.sql": (
+                "MODEL (description 'Orders the exports read.', materialized table);\n"
+                "SELECT 1 AS order_id\n"
+            ),
+            "sql/models/all_orders.sql": (
+                "MODEL (description 'Orders from every file.', materialized table);\n"
+                'SELECT order_id FROM __source("orders_1")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_2")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_3")\n'
+            ),
+        },
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", str(concurrency)), project_dir=project_dir
+    )
+    timeline: str = (project_dir / "timeline.txt").read_text()
+    marks: dict[tuple[str, str], float] = {}
+    for line in timeline.splitlines():
+        name, event, at = line.split()
+        marks[(name, event)] = float(at)
+    return SourceLoadStartBuild(
+        returncode=result.returncode,
+        output=result.stdout + result.stderr,
+        marks=marks,
+        first_load_waited_for_its_export=marks[("orders_1", "start")] >= marks[("export_1", "end")],
+        first_load_before_slow_export_ended=marks[("orders_1", "start")]
+        < marks[("export_2", "end")],
+        second_load_waited_for_its_export=marks[("orders_2", "start")]
+        >= marks[("export_2", "end")],
+        most_at_once=_most_at_once(_fan_out_intervals(timeline)),
+    )
+
+
 _COMMENTS_PROJECT_TOML: str = dedent(
     """
     name = "comments_project"
@@ -3076,11 +3195,14 @@ def build_succeeds(project_dir: Path) -> None:
 
 
 def recorded_microbatch_generation(db_path: Path) -> str:
-    """The one generation the microbatch ledger records."""
+    """The one generation the microbatch ledger adopts, beside any full refresh's pending copy."""
 
     rows: list[tuple[Any, ...]] = query_duckdb(
         db_path=db_path,
-        sql="SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches",
+        sql=(
+            "SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches "
+            "WHERE physical_generation_id NOT LIKE 'rebuild:%'"
+        ),
     )
     assert len(rows) == 1, rows
     return str(rows[0][0])
@@ -3089,13 +3211,17 @@ def recorded_microbatch_generation(db_path: Path) -> str:
 def rewind_orders_to_marker_release(db_path: Path) -> str:
     """Leave `orders`' microbatch state as releases with a generation marker comment did.
 
-    Moves every ledger event to a fresh generation, puts that generation's marker in the table
-    comment, and drops the comments hash from recorded fingerprints; returns the generation.
+    Drops the pending history those releases never wrote, moves every other ledger event to a
+    fresh generation, puts that generation's marker in the table comment, and drops the comments
+    hash from recorded fingerprints; returns the generation.
     """
 
     generation: str = uuid4().hex
     connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
     try:
+        connection.execute(
+            "DELETE FROM main._sqlbuild_microbatches WHERE physical_generation_id LIKE 'rebuild:%'"
+        )
         connection.execute(
             "UPDATE main._sqlbuild_microbatches SET physical_generation_id = ?", [generation]
         )

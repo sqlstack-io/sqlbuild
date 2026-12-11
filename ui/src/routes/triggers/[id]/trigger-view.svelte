@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { setInUiExplanation } from '../utils';
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
-	import { TriggerChanges, needsResumeChoice, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -16,23 +17,42 @@
 	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
 	import TickLog from './tick-log.svelte';
+	import Loading from '$lib/components/loading.svelte';
 
 	let { id }: { id: string } = $props();
 
 	const res = createResource((client, scope) => client.getTrigger(scope, id), ['triggers', 'ticks', 'runs']);
-	const t = $derived(res.data ?? null);
+	// The trigger as listed draws the page at once; its ticks, history and sensor state follow from the full read, so a
+	// slow one of those never leaves the page blank.
+	const listed = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks', 'runs']);
+	const listedOne = $derived(listed.data?.find((x) => x.id === id) ?? null);
+	// As chosen here, before the server's answer or a fresh read shows it.
+	const full = $derived(res.data ? { ...res.data, state: shownState(res.data) } : null);
+	const t = $derived(res.data === null ? null : (full ?? (listedOne ? { ...listedOne, state: shownState(listedOne) } : null)));
+	readsReplaceChoices(res, () => (res.data ? [res.data] : []));
+	// Only while the page draws from the list: once the full read shows, its own next read replaces the choice.
+	readsReplaceChoices(listed, () => (full ? [] : (listed.data ?? [])));
 	const isSchedule = $derived(t?.type === 'schedule');
 
 	let reason = $state('');
 	// Turning on a paused sensor with events waiting asks what to do with them: first from what the page read, or when
 	// the server says so because they arrived since.
 	const changes = new TriggerChanges(() => res.refresh());
-	const paused = $derived(t?.sensor?.paused ?? null);
+	const paused = $derived(full?.sensor?.paused ?? null);
 	const asks = $derived(needsResumeChoice(paused));
 	const cleared = () => (reason = '');
+	// A sensor's changes wait for its full read, which says whether turning it on must ask about missed events first.
+	const waiting = $derived(!isSchedule && !full);
+	const held = $derived(changes.busy || waiting);
+	const switchTitle = $derived.by(() => {
+		if (!app.can('trigger.toggle')) return app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)");
+		if (waiting) return res.error ? "Couldn't read the sensor's state, so it can't be turned on or off yet" : "Reading the sensor's state";
+		return t?.state === 'running' ? 'Pause: stop starting runs' : 'Turn on';
+	});
 
-	function change(action: string, send: ChangeSender, turnsOn: boolean) {
-		const pending = { action, send, done: cleared };
+	function change(action: string, send: ChangeSender, state: TriggerState) {
+		const turnsOn = state === 'running';
+		const pending = { action, send, shows: { ids: [id], state }, done: cleared };
 		if (turnsOn && asks && t && paused) changes.ask(pending, [{ id, name: t.name, backlog: paused.backlog }]);
 		else void changes.make(pending);
 	}
@@ -40,25 +60,19 @@
 		const scope = app.scope;
 		if (!scope) return;
 		const why = reason.trim() || null;
-		change('Turn on', (resume) => app.client.setTriggerStates(scope, [id], state, why, resume), state === 'running');
+		change('Turn on', (resume) => app.client.setTriggerStates(scope, [id], state, why, resume), state);
 	}
 	function resetDefault() {
 		const scope = app.scope;
-		if (!scope) return;
-		change('Reset to code', (resume) => app.client.resetTriggerToDefault(scope, id, resume?.[id]), t?.defaultState === 'running');
+		if (!scope || !t) return;
+		change('Reset to code', (resume) => app.client.resetTriggerToDefault(scope, id, resume?.[id]), t.defaultState);
 	}
 </script>
 
-<AppTopbar title="Triggers" subject="{t?.name ?? id} · Trigger">
+<AppTopbar title="Triggers" subject={t ? `${t.name} · Trigger` : 'Trigger'}>
 	{#if t}
-		{#if app.can('trigger.toggle')}<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason for the change" />{/if}
 		{#if t.state !== t.defaultState}
-			<GatedButton size="bar" requires="trigger.toggle" busy={changes.busy} onclick={resetDefault}>Reset to code ({t.defaultState === 'running' ? 'on' : 'paused'})</GatedButton>
-		{/if}
-		{#if t.state === 'running'}
-			<GatedButton size="bar" requires="trigger.toggle" busy={changes.busy} onclick={() => setState('paused')}>Pause</GatedButton>
-		{:else}
-			<GatedButton size="bar" requires="trigger.toggle" variant="default" busy={changes.busy} onclick={() => setState('running')}>Turn on</GatedButton>
+			<GatedButton size="bar" requires="trigger.toggle" busy={held} onclick={resetDefault}>Reset to code ({t.defaultState === 'running' ? 'on' : 'paused'})</GatedButton>
 		{/if}
 	{/if}
 </AppTopbar>
@@ -66,15 +80,26 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
 		<a href={to(`/triggers`)} class="back">← Schedules and sensors</a>
-		<span class="font-display text-[17px] font-semibold">{t?.name ?? id}</span>
+		{#if t}<span class="font-display text-[17px] font-semibold">{t.name}</span>{/if}
 		{#if t}
+			<span title={switchTitle}>
+				<button
+					class="sb-toggle"
+					class:on={t.state === 'running'}
+					disabled={!app.can('trigger.toggle') || waiting}
+					aria-busy={changePending(id) || (waiting && !res.error)}
+					onclick={() => setState(t!.state === 'running' ? 'paused' : 'running')}
+					aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
+				></button>
+			</span>
 			<span class="sb-status" style:--tone={t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'}><span></span>{t.state === 'running' ? 'on' : 'paused'}</span>
 			{#if t.state !== t.defaultState}<span class="faint" title={setInUiExplanation(t)}>Set in UI</span>{/if}
 			<span class="faint" title={triggerKindHelp[t.kind]}>· {triggerKindLabel[t.kind]} · {t.cadence}</span>
+			{#if app.can('trigger.toggle')}<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason for the change" />{/if}
 		{/if}
 	</div>
 	{#if res.error}<div class="msg err">Couldn't load this: {res.error}</div>{:else if res.data === null}<div class="msg">No schedule or sensor <code>{id}</code> in {app.location?.name}.</div>{/if}
-	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
+	<Toast message={changes.error && `Nothing changed: ${changes.error}`} onclose={() => (changes.error = null)} />
 	{#if changes.choosing}
 		<ResumeDialog
 			open
@@ -91,75 +116,85 @@
 	{/if}
 
 	{#if t}
-		{#if t.warning || t.calendar?.low}
+		{#if t.warning || full?.calendar?.low}
 			<div class="warning"><TriangleAlertIcon size={14} /> {t.warning}</div>
 		{/if}
 		<div class="split flex min-h-0 flex-1">
 			<PageBody padding="18px 24px">
-				{#if isSchedule}
+				{#if !full}
+					{#if !res.error}
+						<section>
+							<h3>{isSchedule ? 'Times due' : 'Recent ticks'}</h3>
+							<Loading />
+						</section>
+					{/if}
+				{:else if isSchedule}
 					<section>
-						<h3 title="Each time it was due (a tick) and what happened">Times due · {t.ticks.length}</h3>
-						<TickLog ticks={t.ticks} />
+						<h3 title="Each time it was due (a tick) and what happened">Times due · {full.ticks.length}</h3>
+						<TickLog ticks={full.ticks} />
 					</section>
 				{:else}
-					<SensorPanel trigger={t} onchange={res.refresh} />
+					<SensorPanel trigger={full} onchange={res.refresh} />
 				{/if}
-				{#if t.declaration}
+				{#if full?.declaration}
 					<section>
 						<h3>Code</h3>
-						<CodePreview file="{t.declaration.sourceFile}:{t.declaration.line}" code={t.declaration.code} language="text" maxLines={20} />
+						<CodePreview file="{full.declaration.sourceFile}:{full.declaration.line}" code={full.declaration.code} language="text" maxLines={20} />
 					</section>
 				{/if}
 			</PageBody>
 
 			<aside class="rail sb-scroll">
 				<h3>Definition</h3>
+				{#if t.description}<p class="desc">{t.description}</p>{/if}
 				<dl>
 					<div><dt>Kind</dt><dd title={triggerKindHelp[t.kind]}>{triggerKindLabel[t.kind]}</dd></div>
 					<div><dt>Runs</dt><dd>{#if t.jobKey}<a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>{:else}<span title="Runs its own code; starts no job">Own code</span>{/if}</dd></div>
 					{#if t.cron}<div><dt>Cron</dt><dd><code>{t.cron}</code></dd></div>{/if}
 					{#if t.timezone}<div><dt>Time zone</dt><dd>{t.timezone}</dd></div>{/if}
-					{#if t.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({t.catchUp.mode}): {t.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${t.catchUp.max}`}">{t.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${t.catchUp.max}`}</dd></div>{/if}
-					{#if t.targets}<div><dt>Targets</dt><dd>{t.targets.join(', ')}</dd></div>{/if}
+					{#if full?.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({full.catchUp.mode}): {full.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${full.catchUp.max}`}">{full.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${full.catchUp.max}`}</dd></div>{/if}
+					{#if full?.targets}<div><dt>Targets</dt><dd>{full.targets.join(', ')}</dd></div>{/if}
 					<div><dt>In the code</dt><dd>{t.defaultState === 'running' ? 'on' : 'paused'}</dd></div>
 					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code>{t.sourceFile}</code></dd></div>{/if}
 				</dl>
 
-				{#if isSchedule && t.upcoming}
+				{#if isSchedule && (!full || full.upcoming)}
 					<h3>Next runs</h3>
 					{#if t.state === 'paused'}
 						<p class="faint">Paused.</p>
-					{:else if t.upcoming.length}
-						{#each t.upcoming as due, i (due)}
+					{:else if full?.upcoming?.length}
+						{#each full.upcoming as due, i (due)}
 							<p class:faint={i > 0}>{formatStamp(due)} <span class="faint">{formatIn(due, app.now)}</span></p>
 						{/each}
+					{:else if !full && t.nextDueAt}
+						<p>{formatStamp(t.nextDueAt)} <span class="faint">{formatIn(t.nextDueAt, app.now)}</span></p>
 					{:else}
 						<p class="faint">No upcoming times.</p>
 					{/if}
 				{/if}
 
-				{#if t.calendar}
+				{#if full?.calendar}
 					<h3 title="Calendar horizon">Calendar</h3>
 					<dl>
-						{#if t.calendar.horizon}<div><dt title="How far ahead times are computed">Horizon</dt><dd>{t.calendar.horizon}</dd></div>{/if}
-						<div><dt>Known until</dt><dd class:warn={t.calendar.low}>{#if t.calendar.storedUntil}{formatStamp(t.calendar.storedUntil)} <span class="faint">{Date.parse(t.calendar.storedUntil) > app.now ? formatIn(t.calendar.storedUntil, app.now) : formatAgo(t.calendar.storedUntil, app.now)}</span>{:else}—{/if}</dd></div>
-						{#if t.calendar.lastRefreshedAt}<div><dt>Last updated</dt><dd>{formatAgo(t.calendar.lastRefreshedAt, app.now)}</dd></div>{/if}
-						{#if t.calendar.nextRefreshAt}<div><dt>Next update</dt><dd title={formatStamp(t.calendar.nextRefreshAt)}>{Date.parse(t.calendar.nextRefreshAt) > app.now ? formatIn(t.calendar.nextRefreshAt, app.now) : `due ${formatAgo(t.calendar.nextRefreshAt, app.now)}`}</dd></div>{/if}
-						{#if t.calendar.lowHorizonWarningBelow}<div><dt>Warn below</dt><dd>{t.calendar.lowHorizonWarningBelow}</dd></div>{/if}
+						{#if full.calendar.horizon}<div><dt title="How far ahead times are computed">Horizon</dt><dd>{full.calendar.horizon}</dd></div>{/if}
+						<div><dt>Known until</dt><dd class:warn={full.calendar.low}>{#if full.calendar.storedUntil}{formatStamp(full.calendar.storedUntil)} <span class="faint">{Date.parse(full.calendar.storedUntil) > app.now ? formatIn(full.calendar.storedUntil, app.now) : formatAgo(full.calendar.storedUntil, app.now)}</span>{:else}—{/if}</dd></div>
+						{#if full.calendar.lastRefreshedAt}<div><dt>Last updated</dt><dd>{formatAgo(full.calendar.lastRefreshedAt, app.now)}</dd></div>{/if}
+						{#if full.calendar.nextRefreshAt}<div><dt>Next update</dt><dd title={formatStamp(full.calendar.nextRefreshAt)}>{Date.parse(full.calendar.nextRefreshAt) > app.now ? formatIn(full.calendar.nextRefreshAt, app.now) : `due ${formatAgo(full.calendar.nextRefreshAt, app.now)}`}</dd></div>{/if}
+						{#if full.calendar.lowHorizonWarningBelow}<div><dt>Warn below</dt><dd>{full.calendar.lowHorizonWarningBelow}</dd></div>{/if}
 					</dl>
 				{/if}
 
-				<h3>Last run</h3>
-				{#if t.lastRun}
-					<p><i class="dot" style:background={runStatusTone[t.lastRun.status]}></i><a class="mono" href={to(`/runs/${t.lastRun.id}`)} title={t.lastRun.id}>{shortRunId(t.lastRun.id)}</a> <span class="faint">{runStatusLabel[t.lastRun.status]}{t.lastRun.startedAt ? ` · ${formatAgo(t.lastRun.startedAt, app.now)}` : ''}</span></p>
+				<h3>Recent runs</h3>
+				{#each t.recentRuns as run (run.id)}
+					<p><i class="dot" style:background={runStatusTone[run.status]}></i><a class="mono" href={to(`/runs/${run.id}`)} title={run.id}>{shortRunId(run.id)}</a> <span class="faint">{runStatusLabel[run.status]}{run.startedAt ? ` · ${formatAgo(run.startedAt, app.now)}` : ''}</span></p>
 				{:else}
 					<p class="faint">No runs yet.</p>
-				{/if}
+				{/each}
 
-				{#if t.stateHistory}
+				{#if full?.stateHistory}
 				<h3>On/off history</h3>
-				{#if t.stateHistory.length}
-					{#each t.stateHistory as e (e.id)}
+				{#if full.stateHistory.length}
+					{#each full.stateHistory as e (e.id)}
 						<div class="event">
 							<div><b>{stateEventLabel[e.kind]}</b>{#if e.value} <code>{e.value}</code>{/if}</div>
 							<div class="faint">{e.actor.displayName}{#if e.actor.name !== e.actor.displayName} ({e.actor.name}){/if} · <span title={formatStamp(e.at)}>{formatAgo(e.at, app.now)}</span></div>
@@ -172,6 +207,8 @@
 				{/if}
 			</aside>
 		</div>
+	{:else if res.data === undefined && !res.error}
+		<div class="msg"><Loading /></div>
 	{/if}
 </div>
 
@@ -190,7 +227,8 @@
 	}
 	.reason {
 		width: 200px;
-		height: 32px;
+		height: 28px;
+		margin-left: auto;
 		padding: 0 9px;
 		border: 1px solid var(--border);
 		border-radius: 2px;
@@ -269,6 +307,9 @@
 	}
 	p {
 		padding: 2px 0;
+	}
+	.desc {
+		margin-bottom: 6px;
 	}
 	.dot {
 		display: inline-block;

@@ -1,7 +1,11 @@
 #[path = "claims/helpers.rs"]
 pub(crate) mod claim_helpers;
+#[path = "cost_budgets/helpers.rs"]
+mod cost_budget_helpers;
 #[path = "failure_events/helpers.rs"]
 pub(crate) mod failure_event_helpers;
+#[path = "group_finish/helpers.rs"]
+pub(crate) mod group_finish_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
@@ -20,6 +24,8 @@ mod test_checks;
 mod test_claims;
 #[path = "test_coalesce.rs"]
 mod test_coalesce;
+#[path = "test_cost_budgets.rs"]
+mod test_cost_budgets;
 #[path = "test_faults.rs"]
 mod test_faults;
 #[path = "test_group_admission.rs"]
@@ -28,6 +34,8 @@ mod test_group_admission;
 mod test_group_declarations;
 #[path = "test_group_dependencies.rs"]
 mod test_group_dependencies;
+#[path = "test_group_finish.rs"]
+mod test_group_finish;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
 #[path = "test_group_root_failures.rs"]

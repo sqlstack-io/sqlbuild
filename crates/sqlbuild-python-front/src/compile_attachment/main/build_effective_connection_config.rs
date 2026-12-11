@@ -3,18 +3,16 @@
 use crate::compile_attachment::_helpers::effective_config::discovered_vars;
 use crate::compile_attachment::_helpers::effective_config::expanded_connection;
 use crate::compile_attachment::main::target_selection::target_selection;
+use crate::contracts::models::ConnectionRole;
 use pyo3::prelude::{Bound, PyAny, PyResult};
-use pyo3::pyfunction;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-/// Build the effective project connection config without compiling resources.
-#[pyfunction]
-#[pyo3(signature = (*, discovered_inputs, selected_target = None, cli_vars = None, catalog = false))]
+/// The effective connection config of `role` for the selected target.
 pub fn build_effective_connection_config<'py>(
     discovered_inputs: &Bound<'py, PyAny>,
     selected_target: Option<Bound<'py, PyAny>>,
     cli_vars: Option<Bound<'py, PyAny>>,
-    catalog: bool,
+    role: ConnectionRole,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (_, target_config) = target_selection(discovered_inputs, selected_target)?;
     let effective_vars: Bound<'py, PyAny> =
@@ -26,6 +24,6 @@ pub fn build_effective_connection_config<'py>(
         ),
         &target_config,
         &effective_vars,
-        catalog,
+        role,
     )
 }
