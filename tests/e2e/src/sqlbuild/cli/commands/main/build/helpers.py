@@ -512,6 +512,20 @@ def timestamp_microbatch_model_sql(
     )
 
 
+def rebuild_generation_model_sql(*, value_expression: str) -> str:
+    """A fully replayed timestamp microbatch model whose `id` audit fails on a NULL id."""
+
+    return timestamp_microbatch_model_sql(
+        value_expression=value_expression,
+        batch_concurrency=2,
+        replay_policy="full",
+        extra_config=(
+            "columns (id (type INTEGER, audits [not_null]), "
+            "event_time (type TIMESTAMP), value (type VARCHAR)),"
+        ),
+    )
+
+
 def prepare_replay_microbatch_project(
     *, tmp_path: Path, project_name: str, database_name: str, replay_policy: str
 ) -> tuple[Path, Path]:
@@ -3181,11 +3195,14 @@ def build_succeeds(project_dir: Path) -> None:
 
 
 def recorded_microbatch_generation(db_path: Path) -> str:
-    """The one generation the microbatch ledger records."""
+    """The one generation the microbatch ledger adopts, beside any full refresh's pending copy."""
 
     rows: list[tuple[Any, ...]] = query_duckdb(
         db_path=db_path,
-        sql="SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches",
+        sql=(
+            "SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches "
+            "WHERE physical_generation_id NOT LIKE 'rebuild:%'"
+        ),
     )
     assert len(rows) == 1, rows
     return str(rows[0][0])
@@ -3194,13 +3211,17 @@ def recorded_microbatch_generation(db_path: Path) -> str:
 def rewind_orders_to_marker_release(db_path: Path) -> str:
     """Leave `orders`' microbatch state as releases with a generation marker comment did.
 
-    Moves every ledger event to a fresh generation, puts that generation's marker in the table
-    comment, and drops the comments hash from recorded fingerprints; returns the generation.
+    Drops the pending history those releases never wrote, moves every other ledger event to a
+    fresh generation, puts that generation's marker in the table comment, and drops the comments
+    hash from recorded fingerprints; returns the generation.
     """
 
     generation: str = uuid4().hex
     connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
     try:
+        connection.execute(
+            "DELETE FROM main._sqlbuild_microbatches WHERE physical_generation_id LIKE 'rebuild:%'"
+        )
         connection.execute(
             "UPDATE main._sqlbuild_microbatches SET physical_generation_id = ?", [generation]
         )
