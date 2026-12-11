@@ -69,7 +69,11 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, info) => {
-	if (info.status !== info.expectedStatus) console.log(server.tail(120));
+	if (info.status !== info.expectedStatus) {
+		console.log(server.tail(120));
+		// The busy member's lines push a failed member's out of the server's log, so its nodes say why here.
+		console.log(server.query(`SELECT r.job_key, n.node_key, n.error_code FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id = n.run_id WHERE n.status = 'failed' ORDER BY n.ended_at LIMIT 10`));
+	}
 });
 
 test.afterAll(async () => {
@@ -113,7 +117,8 @@ test('a live group page shows a member that ended as built within seconds, its c
 			await server.killServer();
 			await server.restartServer();
 			restarted();
-			await page.unroute('**/api/**');
+			// Each held request continues once, in its own handler, before the route goes.
+			await page.unrouteAll({ behavior: 'wait' });
 			await followed;
 		}
 		writeFileSync(`${server.gate}.${job}`, '');
