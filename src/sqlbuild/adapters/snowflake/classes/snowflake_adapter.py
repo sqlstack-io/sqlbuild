@@ -32,6 +32,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _render_ansi_typed_scalar,
     _render_typed_value_list,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -74,6 +75,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -237,6 +239,7 @@ _RELATION_CHANGE_COLUMNS: str = (
 
 
 class SnowflakeAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -1758,6 +1761,31 @@ class SnowflakeAdapter(
         if is_quoted_identifier(name):
             return name
         return '"' + name.upper().replace('"', '""') + '"'
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """The relation's comment, then every column comment in one `ALTER`; clears unset them."""
+
+        kind: str = "VIEW" if comments.is_view else "TABLE"
+        statements: list[str] = []
+        if comments.table is not None:
+            statements.append(
+                f"COMMENT ON {kind} {destination} IS {self._quote_sql_string(comments.table)}"
+            )
+        elif comments.clears:
+            statements.append(f"ALTER {kind} {destination} UNSET COMMENT")
+        changes: list[str] = [
+            f"{self.render_exact_identifier(column)} "
+            + ("UNSET COMMENT" if text is None else f"COMMENT {self._quote_sql_string(text)}")
+            for column, text in comments.columns
+            if text is not None or comments.clears
+        ]
+        if changes:
+            statements.append(
+                f"ALTER {kind} {destination} ALTER COLUMN " + ", COLUMN ".join(changes)
+            )
+        return tuple(statements)
 
     def render_exact_identifier(self, name: str) -> str:
         """Render one explicitly quoted Snowflake identifier with its exact case."""

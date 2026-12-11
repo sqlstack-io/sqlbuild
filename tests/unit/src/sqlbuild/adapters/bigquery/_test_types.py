@@ -7,6 +7,7 @@ from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     ForeignKeyConstraint,
+    RelationComments,
     RelationUsageReport,
     ReplacementKey,
     RowDiffResult,
@@ -364,3 +365,10 @@ class DeclaredKeyActionsTestCase:
     live_primary: tuple[str, ...]
     live_foreign: frozenset[str]
     expected_actions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryRenderRelationCommentsTestCase:
+    description: str
+    comments: RelationComments
+    expected_statements: tuple[str, ...]

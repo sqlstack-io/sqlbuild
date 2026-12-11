@@ -29,6 +29,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _typed_collection_items,
     _typed_scalar_payload,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -73,6 +74,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -135,6 +137,7 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
+from sqlbuild.adapters.bigquery._helpers.relation_comments import bigquery_comment_statements
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
@@ -176,6 +179,7 @@ _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.bigquery")
 
 
 class BigQueryAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -1235,6 +1239,18 @@ class BigQueryAdapter(
 
     def render_identifier(self, name: str) -> str:
         return "`" + name.translate(IDENTIFIER_ESCAPES) + "`"
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """BigQuery's statements giving `destination` these comments."""
+
+        return bigquery_comment_statements(
+            destination=destination,
+            comments=comments,
+            literal=self._quote_sql_string,
+            identifier=self.render_exact_identifier,
+        )
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
