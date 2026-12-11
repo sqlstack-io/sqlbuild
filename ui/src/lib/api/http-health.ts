@@ -26,5 +26,5 @@ export function toServerHealth(wire: Wire['HealthReport']): ServerHealth {
 
 /** Administrators' health details in the UI's shape. */
 export function toHealthDetails(wire: Wire['HealthDetails']): HealthComponentDetails[] {
-	return wire.components.map((c) => ({ component: c.component, locationId: c.location_id ?? null, host: c.host ?? null, errorChain: c.error_chain, requestIds: c.request_ids }));
+	return wire.components.map((c) => ({ component: c.component, locationId: c.location_id ?? null, host: c.host ?? null, errorChain: c.error_chain, requestIds: c.request_ids, writerHold: c.writer_hold ?? null }));
 }
