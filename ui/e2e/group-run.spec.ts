@@ -555,6 +555,80 @@ test("a group run's log says why a node failed, and names its job in a labelled 
 	await expect(page.getByTestId('job-error')).toContainText('ConnectionError: partner API answered 503');
 });
 
+// Node and job names often share a long start and differ only at the end. The log's Node and Job columns open as
+// wide as their longest names, up to a cap; past it a name is cut in the middle so its end stays in view. A width
+// the reader drags to is kept in this browser, and the header stays under the log's pinned toolbar as it scrolls.
+test("the log's Node and Job columns fit their names, cut long ones in the middle, resize by their edge, and keep their header in view", async ({ page }) => {
+	const job = 'partner_feeds_legacy';
+	const long = 'model:stg_partner_orders_with_customer_daily_attributes_to_compressed';
+	const { fake, run } = server(['load_orders', job], 20);
+	run.members[1].nodes[long] = 'pending';
+	for (const m of run.members) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`/runs/${run.id}`);
+	const nodeCol = page.locator('.log col').nth(1);
+	const width = async (col: Locator) => Math.round((await col.boundingBox())!.width);
+
+	// The long node name is past the cap: its column stops there, and the name keeps its end, with the whole key on hover.
+	const label = long.slice('model:'.length);
+	const link = page.getByRole('link', { name: label, exact: true }).first();
+	const name = link.locator('.mid');
+	await expect(link.locator('xpath=ancestor::td')).toHaveAttribute('title', `Show only ${long} in the log`, { timeout: 20_000 });
+	await expect.poll(() => width(nodeCol)).toBe(420);
+	await expect(name.locator('.tail')).toHaveText('attributes_to_compressed');
+	expect(await name.locator('.tail').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	expect(await name.locator('.head').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	// Selected and copied, the cut name is still the one line it is.
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await name.evaluate((el) => getSelection()!.selectAllChildren(el));
+	await page.keyboard.press('Control+C');
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(label);
+	// The job's name is short of its cap: the column fits it whole.
+	const jobCell = page.locator('.log tbody tr').filter({ has: link }).first().locator('.jobcell');
+	await expect(jobCell).toHaveText(job);
+	expect(await jobCell.locator('.mid .head').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	expect(await width(page.locator('.log col').nth(2))).toBeLessThan(280);
+
+	// Dragging the edge widens the column past the cap, and the browser keeps the width; a double-click fits it again.
+	const drag = async (by: number) => {
+		const edge = (await page.getByTestId('col-resize-node').boundingBox())!;
+		await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(edge.x + edge.width / 2 + by, edge.y + edge.height / 2, { steps: 4 });
+		await page.mouse.up();
+	};
+	await drag(40);
+	await expect.poll(() => width(nodeCol)).toBe(460);
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.log.node'))).toBe('460');
+	// It stops where the message column keeps its least, so the list never scrolls sideways and its header can pin.
+	await drag(400);
+	await expect.poll(() => width(nodeCol)).toBeLessThan(860);
+	expect(await page.locator('.log-area .sb-table-scroll').evaluate((el) => el.querySelector('table')!.offsetWidth <= el.clientWidth)).toBe(true);
+	expect(await width(page.locator('.log col').nth(4))).toBeGreaterThanOrEqual(300);
+	await page.getByTestId('col-resize-node').dblclick();
+	await expect.poll(() => width(nodeCol)).toBe(420);
+	expect(await page.evaluate(() => localStorage.getItem('sqlbuild.log.node'))).toBeNull();
+	await saved(page, { 'sqlbuild.log.node': '300' });
+	await page.reload();
+	await expect.poll(() => width(nodeCol), { timeout: 20_000 }).toBe(300);
+	// Both columns dragged wider than the panel has room for: the one resized gives way last, so a step widens it.
+	await saved(page, { 'sqlbuild.log.node': '700', 'sqlbuild.log.job': '250' });
+	await page.reload();
+	await expect(page.locator('.log tbody tr').nth(5)).toBeAttached({ timeout: 20_000 });
+	await expect.poll(() => width(nodeCol)).toBeLessThan(700);
+	const before = await width(nodeCol);
+	await page.getByTestId('col-resize-node').press('ArrowRight');
+	await expect.poll(() => width(nodeCol)).toBe(before + 16);
+
+	// Scrolled, the header row stays right under the toolbar.
+	await expect(page.locator('.log tbody tr').nth(30)).toBeAttached();
+	await page.locator('.log-area .page-body').evaluate((el) => (el.scrollTop = 400));
+	await expect.poll(() => page.locator('.log-area .page-body').evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+	const toolbar = (await page.locator('.log-head').boundingBox())!;
+	expect(Math.round((await page.locator('.log thead th').first().boundingBox())!.y)).toBe(Math.round(toolbar.y + toolbar.height));
+});
+
 // The failure summary's Show in log narrows the log to the failed node by the name its node filter reads,
 // not the node's full key, which matched nothing.
 test("a failed node's Show in log narrows the log to that node", async ({ page }) => {
