@@ -8,10 +8,10 @@
 	import { costSummary, formatQueryCost, formatSpan } from './utils';
 	import { groupedCount } from '$lib/format/plural';
 
-	let { cost, filteredBy, onnode }: { cost: RunCostBreakdown; filteredBy: string[]; onnode?: (key: string) => void } = $props();
+	let { cost, filteredBy, onnode }: { cost: RunCostBreakdown; filteredBy: ReadonlySet<string> | null; onnode?: (key: string) => void } = $props();
 
 	const summary = $derived(costSummary(cost));
-	const shown = $derived(filteredBy.length ? cost.resources.filter((r) => filteredBy.includes(r.nodeKey)) : cost.resources);
+	const shown = $derived(filteredBy ? cost.resources.filter((r) => filteredBy.has(r.nodeKey)) : cost.resources);
 	const counted = $derived(cost.status === 'complete' || cost.status === 'partial');
 	const share = (credits: number) => (cost.credits > 0 ? `${Math.round((credits / cost.credits) * 100)}%` : '');
 	// The run's own statements, such as creating schemas, are a resource named after the target.
