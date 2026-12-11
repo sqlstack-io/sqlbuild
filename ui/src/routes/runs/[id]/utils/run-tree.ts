@@ -12,6 +12,7 @@ import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
 import { formatClock } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
+import { stateNamed } from './run-terms';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -522,8 +523,10 @@ export type TreeView = {
 	closed: ReadonlySet<string>;
 	/** Only nodes in this state, from a header figure. */
 	state: RowState | null;
-	/** Only rows whose name holds this text, lower-cased, with their ancestors. */
+	/** Only rows whose name holds this text, lower-cased, with their ancestors; a node also by a tag holding it, or by its state's name. */
 	search: string;
+	/** A node's tags, for the search; none when not given. */
+	tagsOf?: (nodeKey: string) => readonly string[];
 	/** The node keys the selection holds, or null when nothing is selected: the tree narrows to them. */
 	selected: ReadonlySet<string> | null;
 	/** What holds back each queued job, by run ID; null while unread, when the queued jobs fold into one line. */
@@ -533,10 +536,11 @@ export type TreeView = {
 };
 
 /** What narrows a run's nodes: a state, a search and a selection, each when set. */
-export type Narrowing = Pick<TreeView, 'state' | 'search' | 'selected'>;
+export type Narrowing = Pick<TreeView, 'state' | 'search' | 'selected' | 'tagsOf'>;
 
-/** Whether a row's name holds the search. */
-const named = (r: TreeRow, n: Narrowing) => !!n.search && r.label.toLowerCase().includes(n.search);
+/** Whether a row's name holds the search: a node's also when one of its tags holds it or it names the node's state, such as `built`. */
+const named = (r: TreeRow, n: Narrowing) =>
+	!!n.search && (r.label.toLowerCase().includes(n.search) || (r.kind === 'node' && (stateNamed(n.search) === r.worst || !!n.tagsOf?.(r.node!.nodeKey).some((t) => t.toLowerCase().includes(n.search)))));
 
 /** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
 const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
