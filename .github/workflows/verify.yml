@@ -1464,7 +1464,8 @@ jobs:
       - name: Install Python dependencies without rebuilding the packages
         run: |
           uv python install 3.12
-          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+          # The postgres extra: a spec builds into a schema on the control database's PostgreSQL server.
+          uv sync --locked --extra postgres --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - uses: actions/download-artifact@v4
         with:
           name: dist-wheel-linux-x86_64
