@@ -15,7 +15,9 @@ use crate::run_output::models::{
 };
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
-    WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
+    WarehouseRecordHashRead, WarehouseRecordHashes, WarehouseRecordRemoval, WarehouseScanTokenRead,
+    WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue, WarehouseSyncDueRead,
+    WarehouseSyncResponse, WarehouseWatermarkRead,
 };
 
 impl LocationWorkClient {
@@ -53,6 +55,46 @@ impl LocationWorkClient {
         request: &WarehouseWatermarkRead,
     ) -> Result<Option<chrono::DateTime<chrono::Utc>>, ClientError> {
         self.post_metadata((target, Some("watermark")), request)
+            .await
+    }
+
+    /// One page of the record hashes the mirror of one state table holds, so a reconcile uploads only the rest.
+    pub async fn record_hashes(
+        &self,
+        target: &str,
+        request: &WarehouseRecordHashRead,
+    ) -> Result<WarehouseRecordHashes, ClientError> {
+        self.post_metadata((target, Some("record-hashes")), request)
+            .await
+    }
+
+    /// After a complete read of a state table, remove the mirrored records it no longer holds.
+    pub async fn remove_records(
+        &self,
+        target: &str,
+        request: &WarehouseRecordRemoval,
+    ) -> Result<WarehouseSyncResponse, ClientError> {
+        self.post_metadata((target, Some("record-removal")), request)
+            .await
+    }
+
+    /// The change tokens the target's state tables had after their last complete reads.
+    pub async fn scan_tokens(
+        &self,
+        target: &str,
+        request: &WarehouseScanTokenRead,
+    ) -> Result<WarehouseScanTokens, ClientError> {
+        self.post_metadata((target, Some("scan-tokens")), request)
+            .await
+    }
+
+    /// Record or forget a state table's change token after a complete read.
+    pub async fn save_scan_token(
+        &self,
+        target: &str,
+        request: &WarehouseScanTokenSave,
+    ) -> Result<WarehouseSyncResponse, ClientError> {
+        self.post_metadata((target, Some("scan-token")), request)
             .await
     }
 

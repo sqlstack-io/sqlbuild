@@ -122,11 +122,32 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
-/// This process's turn to write one control store, and the time its gate reports the turn taken until it drops.
+/// This process's turn to write one control store, and the holder its gate reports until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {
     pub(crate) _turn: tokio::sync::OwnedMutexGuard<()>,
-    pub(crate) _taken: std::sync::Arc<std::time::Instant>,
+    pub(crate) holder: std::sync::Arc<WriterHolder>,
+}
+
+/// What holds a turn on the writer gate, since when, and since when it has held the database's writer lock; a lock hold longer than a location's progress ping interval is logged with the operation when the turn ends.
+#[derive(Debug)]
+pub(crate) struct WriterHolder {
+    /// The API route the writer serves, or `background work`.
+    pub(crate) operation: String,
+    pub(crate) taken: std::time::Instant,
+    /// Set once the writer has the database's writer lock, which another process may hold while this one has the turn.
+    pub(crate) locked: std::sync::OnceLock<std::time::Instant>,
+}
+
+impl Drop for WriterHolder {
+    fn drop(&mut self) {
+        let held: Option<std::time::Duration> = self.locked.get().map(std::time::Instant::elapsed);
+        if let Some(held) =
+            held.filter(|held| *held > crate::platform::constants::WORK_PROGRESS_INTERVAL)
+        {
+            crate::health::main::log_long_writer_hold::log_long_writer_hold(&self.operation, held);
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -148,7 +169,7 @@ pub(crate) struct SqliteSession {
     pub(crate) connection: rusqlite::Connection,
     /// Set while a writer may still commit or abandon its hold.
     pub(crate) hold: Option<WriterHold>,
-    pub(crate) _turn: Option<WriterTurn>,
+    pub(crate) turn: Option<WriterTurn>,
 }
 
 /// A PostgreSQL transaction; dropped uncommitted after a long hold, it records the hold's end before the lock is let go.
@@ -205,9 +226,24 @@ impl Connection {
             Connection::Postgres(session) => session.hold,
         }
     }
+
+    /// A writer's turn on this process's gate.
+    pub(crate) fn turn(&self) -> Option<&WriterTurn> {
+        match self {
+            Connection::Sqlite(session) => session.turn.as_ref(),
+            Connection::Postgres(session) => session.turn.as_ref(),
+        }
+    }
 }
 
 impl ControlStore {
+    /// The operation in this process holding the store's writer lock, and for how long; `None` while no writer here has it.
+    pub(crate) fn writer_holder(
+        &self,
+    ) -> Result<Option<(String, std::time::Duration)>, ControlError> {
+        crate::store::_helpers::writer_gate::current_writer(self)
+    }
+
     /// A PostgreSQL store's host, port, database and options (such as its schema), or a SQLite store's file.
     pub(crate) fn identity(&self) -> String {
         match self {
