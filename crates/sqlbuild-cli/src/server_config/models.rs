@@ -22,7 +22,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit and Recall request threshold.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit, Recall request threshold and snapshot cache size.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -41,6 +41,8 @@ pub(crate) struct ServerSection {
     pub(crate) slow_request_ms: Option<u32>,
     /// Milliseconds an API request takes before the server records it in Recall's `server_requests`.
     pub(crate) server_request_threshold_ms: Option<u32>,
+    /// Estimated decoded bytes of snapshots kept for page reads to share, as a number or text such as `"1GiB"`.
+    pub(crate) snapshot_cache: Option<ByteCount>,
 }
 
 /// How long the server keeps statistics, audit records, snapshots, run logs, state history, snapshot file copies and recorded requests.

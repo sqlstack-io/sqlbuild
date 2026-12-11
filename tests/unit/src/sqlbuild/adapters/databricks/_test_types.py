@@ -2,7 +2,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlbuild._native import InferredNullability
-from sqlbuild.adapter.contract.models import ColumnInfo, RelationInfo, RelationUsageReport
+from sqlbuild.adapter.contract.models import (
+    ColumnInfo,
+    RelationComments,
+    RelationInfo,
+    RelationUsageReport,
+)
 from tests.unit.src.sqlbuild.adapters.databricks.helpers import FakeDatabricksMetadataCursor
 
 
@@ -242,3 +247,17 @@ class DatabricksQueryTagsTestCase:
     expected_query_tags: dict[str, str]
     target: str = "prod"
     user_query_tag: str | None = None
+
+
+@dataclass(frozen=True)
+class DatabricksRenderRelationCommentsTestCase:
+    description: str
+    comments: RelationComments
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DatabricksRebuiltRowsTestCase:
+    description: str
+    operations: tuple[str, ...]
+    expected_rows: int | None

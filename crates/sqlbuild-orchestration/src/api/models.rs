@@ -978,6 +978,8 @@ pub struct ServerFacts {
     pub server_request_threshold: crate::health::models::ServerRequestThreshold,
     /// How long the control database keeps recorded requests.
     pub server_requests: crate::health::models::ServerRequestRetention,
+    /// Estimated decoded bytes of snapshots kept for every reader to share.
+    pub snapshot_cache: crate::snapshots::models::SnapshotCacheLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     pub audit: crate::credentials::models::AuditRetention,

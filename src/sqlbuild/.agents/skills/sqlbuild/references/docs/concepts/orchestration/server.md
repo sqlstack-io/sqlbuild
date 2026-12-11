@@ -50,7 +50,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -216,13 +216,8 @@ warehouse_heavy = 1
 When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
 connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
 recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
-run fails with reason `launcher_unavailable`. The defaults rarely need changing:
-
-```toml
-[launchers.docker.launch_retry]
-max_attempts = 5
-initial_delay_seconds = 5
-```
+run fails with reason `launcher_unavailable`. Set these keys under `[launchers.docker.launch_retry]`;
+the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -233,17 +228,12 @@ initial_delay_seconds = 5
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
 
-Each `_seconds` value is at most `86400`.
-
 ### Worker outages and server restarts
 
 - **Server unreachable:** workers keep running and buffer results for
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
   running statements, fails the run, and leaves its logs on the worker host.
-- **Container API unavailable:** a run whose worker can't start because the Docker or Podman API
-  doesn't answer keeps its place and launches again; see
-  [Retry worker launches](#retry-worker-launches).
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
@@ -320,16 +310,26 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
-The server also stores each request of at least `server_request_threshold_ms` (default `1000`)
-as a row of Recall's `server_requests` view in its control database, with the same fields, the
-server's ID and the snapshot and target it read. Query it with `sqlite3` or `psql`:
+The server also stores each request of at least `server_request_threshold_ms` (default `1000`),
+with the same fields, its ID and the snapshot and target it read, as a row of Recall's
+[`server_requests`](../observability/recall.md#querying-history) view in its control
+database. Recording never slows or fails a request: rows the database refuses, or that arrive
+faster than it stores them, are dropped and logged as
+`server_requests_dropped records=<n> total=<n> reason=<why>`.
 
-```sql
-SELECT route, count(*), max(duration_ms) FROM server_requests GROUP BY route ORDER BY 3 DESC;
+Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
+already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
+least recently read snapshot is dropped, and its next reader decodes it again; the two most
+recently read snapshots are always kept, however large. Raise it when the server serves many
+targets or development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes
+in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary line:
+
+```text
+snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
 ```
 
-Recording never slows or fails a request. Rows the database refuses, or that arrive faster than it
-stores them, are dropped and logged as `server_requests_dropped records=<n> total=<n> reason=<why>`.
+`misses` counts decodes, including each new publication's background decode; `evictions` counts
+snapshots dropped for room, and `decode_wait_ms` is the time reads waited for the decode budget.
 
 ### Receive platform events
 
@@ -366,8 +366,8 @@ and [`platform_event` sensors](sensors.md).
 A member that ends `blocked` (none of its own nodes failed, but some were skipped because another
 member's failed) emits `run_blocked` instead, with the same fields: `outcome` is `blocked` and
 `root_failures` lists the root failures that held it back, and is empty when only a cancelled
-member held it back. `run_blocked` reaches only
-`platform_event` sensors that list `PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
+member held it back. `run_blocked` reaches only `platform_event` sensors that list
+`PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
 
 | Field | Meaning |
 | --- | --- |

@@ -1,6 +1,7 @@
 // A deep job group with long job names, for the group Plan page's layout test: twelve stages, one of
 // twenty members, each member named like a generated job (35 characters and more) and declared in nested
-// folders, and one member the location couldn't plan. Turned on with `?mock&deepgroup`; plan it with
+// folders, and one member the location couldn't plan (`?mock&deepgroup=clean` plans every member, so it
+// runs). Turned on with `?mock&deepgroup`; plan it with
 // `sqb build --select job_group:deep_nightly_job_group`. Pure apart from wrapping the client it is given.
 
 import type { ApiClient } from '../client';
@@ -41,7 +42,7 @@ const fileOf = (stage: number, jobKey: string) => `jobs/nightly/${stage < 4 ? 'e
 const usesGroup = (command: readonly string[]) => command.some((t) => t.includes(`job_group:${DEEP_GROUP}`));
 const asBigGroup = (command: readonly string[]) => command.map((t) => t.replaceAll(`job_group:${DEEP_GROUP}`, `job_group:${BIG_GROUP}`));
 
-export function deepGroup(client: ApiClient): ApiClient {
+export function deepGroup(client: ApiClient, { clean = false } = {}): ApiClient {
 	const shape = deepShape();
 	const stageOf = new Map(shape.members.map((m) => [m.jobKey, m.stage]));
 	const memberJob = (template: JobDetail, jobKey: string, i: number): JobDetail => {
@@ -53,6 +54,8 @@ export function deepGroup(client: ApiClient): ApiClient {
 			const value = Reflect.get(target, prop, receiver);
 			if (prop === 'checkAdhocRun')
 				return async (...[scope, request]: Parameters<ApiClient['checkAdhocRun']>) => target.checkAdhocRun(scope, usesGroup(request.command) ? { ...request, command: asBigGroup(request.command) } : request);
+			if (prop === 'launchJob')
+				return async (...[scope, key, options]: Parameters<ApiClient['launchJob']>) => target.launchJob(scope, key === DEEP_GROUP ? BIG_GROUP : key, options);
 			if (prop === 'getJob')
 				return async (...[scope, key]: Parameters<ApiClient['getJob']>): Promise<JobDetail | null> => {
 					if (key !== DEEP_GROUP && !stageOf.has(key)) return target.getJob(scope, key);
@@ -72,7 +75,7 @@ export function deepGroup(client: ApiClient): ApiClient {
 					const result = await target.planBuild(scope, asBigGroup(command), options);
 					if (!result.plan) return result;
 					const template = result.plan;
-					const broken = BROKEN(shape.stages);
+					const broken = clean ? null : BROKEN(shape.stages);
 					const members: GroupPlanMember[] = shape.members.map((m, i) => {
 						if (m.jobKey === broken) return { job: m.jobKey, stage: m.stage, plan: null, error: `P001: SQL syntax error in model ${NODES[m.stage % NODES.length]}\n  help: check the expression after WHERE` };
 						// Each member runs its own number of models, 1 to 37.

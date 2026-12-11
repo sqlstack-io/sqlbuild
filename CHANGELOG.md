@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.344.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.343.0...v0.344.0) (2026-12-11)
+
+
+### Features
+
+* **ui:** name the run timeline's preparation steps ([#2199](https://github.com/sqlstack-io/sqlbuild/issues/2199)) ([c463952](https://github.com/sqlstack-io/sqlbuild/commit/c4639525268e2db63d705f01b13896d1478477fa))
+
+
+### Bug Fixes
+
+* a failed microbatch full refresh no longer becomes the adopted history on DuckDB, PostgreSQL and MotherDuck ([#2203](https://github.com/sqlstack-io/sqlbuild/issues/2203)) ([b6a8804](https://github.com/sqlstack-io/sqlbuild/commit/b6a8804836329f7456d44738d26b0b80032393eb))
+* planning again follows or replaces your unfinished plan instead of refusing ([#2167](https://github.com/sqlstack-io/sqlbuild/issues/2167)) ([1fd46a2](https://github.com/sqlstack-io/sqlbuild/commit/1fd46a2b5ffbee2350a0ab682d7fa469a6170fb5))
+* reconnect an expired Snowflake login, and fail only the node whose result can't be recorded ([#2211](https://github.com/sqlstack-io/sqlbuild/issues/2211)) ([9825cef](https://github.com/sqlstack-io/sqlbuild/commit/9825cef50ba98cdf5a061592a7c29954cce0641c))
+* retry a worker launch while the container API is unavailable ([#2179](https://github.com/sqlstack-io/sqlbuild/issues/2179)) ([596660c](https://github.com/sqlstack-io/sqlbuild/commit/596660c40e22a6ed4a42d609b9b8dda4b34a26d7))
+* start a requested run's nodes pending in one statement ([#2213](https://github.com/sqlstack-io/sqlbuild/issues/2213)) ([86b9e5d](https://github.com/sqlstack-io/sqlbuild/commit/86b9e5d0f01f42ba06b222498aae039fb46b5eae))
+* **ui:** describe the finished run's Rerun choices by their node states, without the single failed node row ([#2206](https://github.com/sqlstack-io/sqlbuild/issues/2206)) ([630b22e](https://github.com/sqlstack-io/sqlbuild/commit/630b22e4412216dad74d1107927a9b1ed0b3a652))
+* **ui:** keep every run page toolbar control whole at narrow widths ([#2200](https://github.com/sqlstack-io/sqlbuild/issues/2200)) ([77ff87d](https://github.com/sqlstack-io/sqlbuild/commit/77ff87d5263fcffbbf6f7d5bd5eb83dd7b2540cc))
+* **ui:** keep the run Graph room to pan in a short window, and the page scrolls to it ([#2210](https://github.com/sqlstack-io/sqlbuild/issues/2210)) ([d03e4bf](https://github.com/sqlstack-io/sqlbuild/commit/d03e4bfb228be209535a9a0197e7deed86e6e89f))
+* **ui:** open the demo's run pages directly, and replay each run's log ([#2208](https://github.com/sqlstack-io/sqlbuild/issues/2208)) ([1954db0](https://github.com/sqlstack-io/sqlbuild/commit/1954db0434a12179143034ab38e6034fd7ac7d8a))
+* **ui:** Run on the plan page opens the run even just after a pick ([#2215](https://github.com/sqlstack-io/sqlbuild/issues/2215)) ([f89c9c5](https://github.com/sqlstack-io/sqlbuild/commit/f89c9c5c6a67a937b3dccce7028fb3f1f33c3241))
+
 ## [0.343.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.342.0...v0.343.0) (2026-12-11)
 
 

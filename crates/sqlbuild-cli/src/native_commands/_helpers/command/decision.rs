@@ -49,6 +49,7 @@ use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{
     ServerHealth, ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
 };
+use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 
 /// Whether `sqb review --json` failed to parse, which Python reports as a JSON document.
 pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -> bool {
@@ -419,6 +420,11 @@ pub(crate) fn control_api_settings(
                 || Ok(ServerRequestRetention::default()),
                 ServerRequestRetention::days,
             )?,
+            snapshot_cache: bytes_setting(
+                &config.server.snapshot_cache,
+                "[server] snapshot_cache",
+            )?
+            .map_or_else(SnapshotCacheLimit::default, SnapshotCacheLimit),
             attention_snooze: match &config.server.attention_snooze {
                 Some(text) => AttentionSnooze::parse(text).map_err(|error| match error {
                     ControlError::Invalid(message) => {
@@ -719,11 +725,19 @@ pub(crate) fn control_output(
 fn control_output_settings(config: &ServerConfig) -> Result<OutputSettings, ControlError> {
     Ok(OutputSettings {
         store: config.output.store.clone(),
-        max_bytes_per_run: match &config.output.max_bytes_per_run {
-            Some(ByteCount::Number(bytes)) => Some(*bytes),
-            Some(ByteCount::Text(text)) => Some(byte_count(text)?),
-            None => None,
-        },
+        max_bytes_per_run: bytes_setting(
+            &config.output.max_bytes_per_run,
+            "[output] max_bytes_per_run",
+        )?,
+    })
+}
+
+/// The bytes a `key` setting names, if it is set.
+fn bytes_setting(value: &Option<ByteCount>, key: &str) -> Result<Option<u64>, ControlError> {
+    Ok(match value {
+        Some(ByteCount::Number(bytes)) => Some(*bytes),
+        Some(ByteCount::Text(text)) => Some(byte_count(text, key)?),
+        None => None,
     })
 }
 
@@ -742,10 +756,10 @@ fn run_output_days(
 }
 
 /// `20GB`, `500 MB` or `2GiB` as bytes; decimal units step by 1000 and binary ones by 1024.
-fn byte_count(text: &str) -> Result<u64, ControlError> {
+fn byte_count(text: &str, key: &str) -> Result<u64, ControlError> {
     let invalid = || {
         ControlError::Invalid(format!(
-            "[output] max_bytes_per_run must be a number of bytes or text such as \"20GB\", not {text:?}"
+            "{key} must be a number of bytes or text such as \"20GB\", not {text:?}"
         ))
     };
     let trimmed: &str = text.trim();
