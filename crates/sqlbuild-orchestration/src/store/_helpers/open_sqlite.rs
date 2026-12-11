@@ -101,7 +101,7 @@ pub(crate) fn sqlite_session(
     let session = SqliteSession {
         connection,
         hold: None,
-        _turn: turn,
+        turn,
     };
     Ok((Connection::Sqlite(session), notifications))
 }

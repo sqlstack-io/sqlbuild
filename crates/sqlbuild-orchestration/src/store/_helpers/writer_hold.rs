@@ -21,11 +21,16 @@ use crate::store::models::{
 pub(crate) async fn record_long_hold(
     transaction: ControlTransaction,
 ) -> Result<ControlTransaction, ControlError> {
-    let long: bool = transaction
+    let held = transaction
         .connection
         .as_ref()
         .and_then(Connection::hold)
-        .is_some_and(|hold| hold.taken.elapsed() > WORK_PROGRESS_INTERVAL);
+        .map(|hold| hold.taken.elapsed());
+    #[cfg(test)]
+    if let Some(held) = held {
+        crate::store::_helpers::statement_count::note_hold(held);
+    }
+    let long = held.is_some_and(|held| held > WORK_PROGRESS_INTERVAL);
     if !long {
         return Ok(transaction);
     }
@@ -149,8 +154,11 @@ pub(crate) async fn postgres_session(
     }))
 }
 
-/// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned; a read or a migration has none.
+/// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned, and its gate turn's lock stamped; a read or a migration has no hold.
 pub(crate) fn holding(mut transaction: ControlTransaction, taken: Instant) -> ControlTransaction {
+    if let Some(turn) = transaction.connection.as_ref().and_then(Connection::turn) {
+        turn.holder.locked.get_or_init(|| taken);
+    }
     let hold = WriterHold {
         now: transaction.now,
         taken,

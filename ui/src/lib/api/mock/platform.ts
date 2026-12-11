@@ -657,7 +657,7 @@ export class MockPlatformApi implements PlatformApi {
 	}
 
 	async readHealthDetails(): Promise<HealthComponentDetails[]> {
-		return this.#ctx.reply([{ component: 'control_database', locationId: null, host: 'control-db.internal:5432', errorChain: [], requestIds: [] }]);
+		return this.#ctx.reply([{ component: 'control_database', locationId: null, host: 'control-db.internal:5432', errorChain: [], requestIds: [], writerHold: null }]);
 	}
 
 	async platformHealth(): Promise<PlatformHealth> {

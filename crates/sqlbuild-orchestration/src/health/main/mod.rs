@@ -5,6 +5,7 @@ pub mod control_target;
 pub mod failing_forwarding;
 pub mod health_report;
 pub mod log_cause;
+pub(crate) mod log_long_writer_hold;
 pub(crate) mod log_read_timeout;
 pub(crate) mod note_request;
 pub(crate) mod note_session_cut_off;
