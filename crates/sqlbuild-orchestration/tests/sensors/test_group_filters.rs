@@ -6,9 +6,11 @@ use std::time::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
-use crate::runs::models::{NodeOutcome, RunOutcome};
+use crate::runs::main::requests::request_rerun::request_rerun;
+use crate::runs::models::{NodeOutcome, RerunRequest, RunOutcome};
 use crate::runs::tests::group_filter_helpers::{
     publish_filter_group, request_filtered_group, run_group_rounds,
 };
@@ -26,14 +28,12 @@ fn given_sensors_on_a_groups_success_when_its_failures_rerun_and_a_filter_run_su
         GroupScopeSensorTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_after_rerun: (1, 0),
-            expected_after_filter: (1, 1),
+            expected_fired: [(1, 0, 0), (1, 1, 0), (2, 1, 0), (3, 1, 1)],
         },
         GroupScopeSensorTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_after_rerun: (1, 0),
-            expected_after_filter: (1, 1),
+            expected_fired: [(1, 0, 0), (1, 1, 0), (2, 1, 0), (3, 1, 1)],
         },
     ];
     for test_case in test_cases {
@@ -60,9 +60,16 @@ fn given_sensors_on_a_groups_success_when_its_failures_rerun_and_a_filter_run_su
                 json!({
                     "group_success": sensor(None),
                     "filtered_success": sensor(Some(&["filtered"])),
+                    "full_success": sensor(Some(&["full"])),
                 }),
             )
             .await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
             let lease = acquire_lease(store, (Uuid::now_v7(), None))
                 .await
                 .expect("elect")
@@ -102,25 +109,46 @@ fn given_sensors_on_a_groups_success_when_its_failures_rerun_and_a_filter_run_su
                 .expect("run a filter of the group");
             run_group_rounds(store, (&lease, location), &BTreeMap::new()).await;
             let after_filter = evaluate(&mut fired).await;
+            request_rerun(
+                store,
+                (&context, None),
+                &RerunRequest {
+                    run_id: Uuid::now_v7(),
+                    source_run_id: failed,
+                    from_failure: true,
+                    reason: "Rerun the group's failures".into(),
+                    priority: 0,
+                    nodes: Vec::new(),
+                },
+            )
+            .await
+            .expect("rerun the failed group run through the rerun API");
+            run_group_rounds(store, (&lease, location), &BTreeMap::new()).await;
+            let after_api_rerun = evaluate(&mut fired).await;
+            request_filtered_group(store, (location, Uuid::now_v7()), (&[], &[]))
+                .await
+                .expect("run the whole group");
+            run_group_rounds(store, (&lease, location), &BTreeMap::new()).await;
+            let after_full = evaluate(&mut fired).await;
             let count = |fired: &BTreeMap<String, usize>, name: &str| {
                 fired.get(name).copied().unwrap_or_default()
             };
+            let fired: Vec<(usize, usize, usize)> =
+                [after_rerun, after_filter, after_api_rerun, after_full]
+                    .iter()
+                    .map(|fired| {
+                        (
+                            count(fired, "group_success"),
+                            count(fired, "filtered_success"),
+                            count(fired, "full_success"),
+                        )
+                    })
+                    .collect();
             assert_eq!(
-                (
-                    count(&after_rerun, "group_success"),
-                    count(&after_rerun, "filtered_success")
-                ),
-                test_case.expected_after_rerun,
-                "{}: the rerun of what failed finishes the group's work, so its success fires",
-                test_case.description
-            );
-            assert_eq!(
-                (
-                    count(&after_filter, "group_success"),
-                    count(&after_filter, "filtered_success")
-                ),
-                test_case.expected_after_filter,
-                "{}: a filtered run fires only the sensor that asks for filtered runs",
+                fired, test_case.expected_fired,
+                "{}: after the failures rerun, a filtered run, a rerun-API rerun of the failed run and a full run, \
+                 the default sensor fires for all but the filter, the filtered one only for the filter, \
+                 and the full-only one only for the full run",
                 test_case.description
             );
             close_test_store(fixture).await;

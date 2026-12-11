@@ -210,8 +210,6 @@ pub(crate) struct BatchResumeTestCase {
 pub(crate) struct GroupScopeSensorTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store::tests::store_test_types::Backend,
-    /// How often each sensor (the default one, the filtered one) fired once the failures rerun ended.
-    pub(crate) expected_after_rerun: (usize, usize),
-    /// How often each fired once a hand-picked filter of the group ended too.
-    pub(crate) expected_after_filter: (usize, usize),
+    /// How often each sensor (the default one, the one asking for filtered runs, the one asking for full runs only) has fired after each step: the failures rerun, a hand-picked filter, a rerun-API rerun of the failed full run, and a full run that succeeds.
+    pub(crate) expected_fired: [(usize, usize, usize); 4],
 }
