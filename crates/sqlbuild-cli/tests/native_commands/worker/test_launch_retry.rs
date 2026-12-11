@@ -1,9 +1,9 @@
-//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again, and a worker that finishes while the scheduler gives up or cancels its launch never stops the scheduler.
+//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again, a launch that gives up without stopping its container keeps watching it, and a worker that finishes while the scheduler gives up or cancels its launch never stops the scheduler.
 
 use crate::worker::helpers::{
     UNHELD, cancel_waiting_launch, finish_before_start_answers, finish_launched_run,
     finish_while_cancel_ends_launch, finish_while_inspection_fails, finish_while_launch_gives_up,
-    launched_run, leave_launch,
+    give_up_while_stop_fails, launched_run, leave_launch,
 };
 use crate::worker::test_types::LaunchRetryTestCase;
 
@@ -113,6 +113,17 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             retry: SLOW,
             drive: finish_while_inspection_fails,
             expected_outcome: ("success", None, 1, 1, false),
+        },
+        LaunchRetryTestCase {
+            description: "a launch out of attempts that can't stop the container a lost start answer started ends the run unavailable and watches the container until it stops, and the scheduler keeps going",
+            inspect: &[],
+            create: &[],
+            start: &[500],
+            prompt_starts: 0,
+            prompt_inspects: UNHELD,
+            retry: ONCE,
+            drive: give_up_while_stop_fails,
+            expected_outcome: ("failed", Some("launcher_unavailable"), 0, 1, false),
         },
     ];
     for test_case in test_cases {

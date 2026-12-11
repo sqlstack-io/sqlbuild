@@ -18,27 +18,30 @@
 	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 
-	let { view }: { view: RunDetailState } = $props();
+	let { view, narrowed = null, narrowedBy = '', selectionOnly = true }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null; narrowedBy?: string; selectionOnly?: boolean } = $props();
 
-	// Statements and Cost follow a node picked for them, else the selection (until "Show all"). The log follows
-	// the selection too while its own filter, the text in its box (view.logQuery), is empty: what is typed or
+	// Statements and Cost follow a node picked for them, else the nodes the tree shows (until "Show all"): those a
+	// selection, a search, a state or a job figure narrowed it to, the same ones the graph draws. The log follows
+	// them too while its own filter, the text in its box (view.logQuery), is empty: what is typed or
 	// clicked into the box (a node opened, a header figure) is what the log shows instead.
 	// Back to the page restores the log as it was, and where it was scrolled.
 	// svelte-ignore state_referenced_locally
 	const mem = view.memory;
-	let ignoreSelection = $state((mem.ignoreSelection as boolean) ?? false);
-	let lastSelection = (mem.lastSelection as string) ?? '';
+	let ignoreNarrowing = $state((mem.ignoreNarrowing as boolean) ?? false);
+	let lastNarrowing = (mem.lastNarrowing as string | null) ?? null;
+	// "Show all" holds until the reader narrows differently: nodes starting or finishing under the same narrowing keep it.
 	$effect(() => {
-		const key = view.selected.join(',');
-		if (key !== lastSelection) {
-			lastSelection = key;
-			ignoreSelection = false;
+		const key = narrowedBy;
+		if (key !== lastNarrowing) {
+			lastNarrowing = key;
+			ignoreNarrowing = false;
 		}
-		Object.assign(mem, { ignoreSelection, lastSelection });
+		Object.assign(mem, { ignoreNarrowing, lastNarrowing });
 	});
-	const filterKeys = $derived(view.focus ? view.focus.keys : ignoreSelection ? [] : view.selected);
-	const sel = $derived(new Set(filterKeys));
-	const filtering = $derived(sel.size > 0);
+	/** Null while nothing narrows the tabs; an empty list when the narrowing matches no node. */
+	const filterKeys = $derived(view.focus ? view.focus.keys : ignoreNarrowing || !narrowed ? null : [...narrowed]);
+	const sel = $derived(new Set(filterKeys ?? []));
+	const filtering = $derived(filterKeys !== null);
 	// One line per node outcome, with its checks folded in. A building node's time so far is drawn by its row, so a
 	// clock tick redraws the running rows in view rather than rebuilding every line.
 	const edges = $derived(view.edges);
@@ -157,7 +160,7 @@
 		const runs = new Set(view.nodes.filter((n) => sel.has(n.nodeKey)).map((n) => n.runId));
 		// A group's fact about one of its jobs follows that job.
 		const jobs = new Set(view.detail?.children.filter((c) => runs.has(c.id)).map((c) => c.jobKey));
-		return { runs, jobs, key: `${filterKeys.join(',')}|${[...runs].sort().join(',')}` };
+		return { runs, jobs, key: `${filterKeys!.join(',')}|${[...runs].sort().join(',')}` };
 	});
 	const followOf = perPart((part) => {
 		const { runs, jobs } = followed!;
@@ -194,10 +197,10 @@
 			: t === 'cost'
 				? view.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
 				: view.whole ? logCount : undefined;
-	const chipText = $derived(view.focus ? view.focus.label : filterKeys.length === 1 ? filterKeys[0] : `${filterKeys.length} selected nodes`);
+	const chipText = $derived(view.focus ? view.focus.label : sel.size === 1 ? filterKeys![0] : !sel.size ? 'no nodes' : selectionOnly ? `${sel.size} selected nodes` : `the ${plural(sel.size, 'node')} in the tree`);
 	function showAll() {
 		if (view.focus) view.clearFocus();
-		else ignoreSelection = true;
+		else ignoreNarrowing = true;
 	}
 
 	// ---- the log follows new lines while it is at the bottom ----
@@ -272,7 +275,7 @@
 		tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: count(t.value), title: t.value === 'statements' ? 'SQL statements the run sent to the warehouse' : t.value === 'cost' ? 'Estimated query cost of this run, by node and warehouse' : undefined }))}
 	/>
 	{#if filtering && (view.tab !== 'log' || logFollows)}
-		<span class="chip" title={view.selected.join(', ')}>
+		<span class="chip" title={filterKeys?.join(', ')}>
 			Filtered to <b>{chipText}</b>
 			<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show the whole log"><XIcon /></Button>
 		</span>
@@ -289,7 +292,7 @@
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
-			<CostTab cost={view.cost} filteredBy={filterKeys} onnode={(key) => view.focusNode(key, 'cost')} />
+			<CostTab cost={view.cost} filteredBy={filtering ? sel : null} onnode={(key) => view.focusNode(key, 'cost')} />
 		{:else if view.costRes.error}
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}

@@ -18,6 +18,7 @@
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
@@ -461,6 +462,15 @@
 	// ---- run ----
 	let launching = $state(false);
 	let launchError = $state<string | null>(null);
+	/** A group run asked for: its members wait in the plan's card until the run page takes over, or the request fails. */
+	let starting = $state<{ members: GroupPlanMember[]; failed: boolean } | null>(null);
+	/** Members the starting card names before "+N more". */
+	const STARTING_NAMED = 8;
+	// A refused start belongs to the command it was for: editing the command or opening another plan clears it.
+	$effect(() => {
+		void requestKey;
+		starting = null;
+	});
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
 	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
@@ -558,6 +568,8 @@
 		if (!scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		launchError = null;
+		// Starting a large group takes a moment: its members show as waiting right away, in the order they run.
+		starting = planCurrent && shown?.verb === 'build' && members?.length ? { members: planStages(members).flatMap((stage) => stage.members), failed: false } : null;
 		try {
 			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
 			const run = jobRun && narrowing
@@ -566,6 +578,7 @@
 			await goto(to(`/runs/${run.id}`));
 		} catch (e) {
 			launchError = e instanceof Error ? e.message : String(e);
+			if (starting) starting = { ...starting, failed: true };
 		} finally {
 			launching = false;
 		}
@@ -808,7 +821,27 @@
 			{/if}
 		</PageBody>
 
-		{#if waiting}
+		{#if starting}
+			{@const named = starting.members.slice(0, STARTING_NAMED)}
+			<div class="overlay" role="status" data-testid="group-starting">
+				<div class="spinner-card starting">
+					{#if starting.failed}<CircleAlertIcon size={16} class="failed-icon" />{:else}<RotateCwIcon size={16} class="animate-spin" />{/if}
+					<div>
+						{#if starting.failed}
+							<div>Couldn't start the group run</div>
+							<p class="starting-error" role="alert" data-testid="group-starting-error">{launchError}</p>
+							<Button variant="outline" size="sm" onclick={() => (starting = null)}>Back to the plan</Button>
+						{:else}
+							<div>Starting group run…</div>
+							<ul class="starting-members" aria-label="Jobs waiting to start">
+								{#each named as m (m.job)}<li><span class="mono">{m.job}</span><span>waiting</span></li>{/each}
+							</ul>
+							{#if starting.members.length > named.length}<div class="progress-step">+{(starting.members.length - named.length).toLocaleString()} more</div>{/if}
+						{/if}
+					</div>
+				</div>
+			</div>
+		{:else if waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
 				<div class="spinner-card">
 					<RotateCwIcon size={16} class="animate-spin" />
@@ -827,7 +860,7 @@
 
 	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
-			{#if launchError}<span class="problem">{launchError}</span>
+			{#if launchError && !starting}<span class="problem">{launchError}</span>
 			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
 				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
@@ -1023,6 +1056,7 @@
 		inset: 0;
 		z-index: 5;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
 	}
@@ -1041,6 +1075,50 @@
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
+	}
+	/* The starting card lists the group's members under its title, so its icon sits by the title. */
+	.spinner-card.starting {
+		align-items: flex-start;
+		width: min(420px, calc(100% - 48px));
+	}
+	.spinner-card.starting > div {
+		flex: 1;
+		min-width: 0;
+	}
+	.spinner-card.starting > :global(svg) {
+		margin-top: 2px;
+		flex: none;
+	}
+	.spinner-card :global(.failed-icon) {
+		color: var(--destructive);
+	}
+	.starting-members {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.starting-members li {
+		display: flex;
+		gap: 12px;
+		justify-content: space-between;
+		padding: 1px 0;
+		font-size: 12px;
+	}
+	.starting-members .mono {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.starting-members li > span:last-child {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+	.starting-error {
+		margin: 4px 0 10px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		overflow-wrap: anywhere;
 	}
 	.summary {
 		display: flex;

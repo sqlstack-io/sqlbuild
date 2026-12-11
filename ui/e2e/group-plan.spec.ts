@@ -142,3 +142,36 @@ test('an address that names a job on a plan of no group drops it once the plan a
 	await expect(page.getByTestId('group-plan')).toHaveCount(0);
 	await expect(page).not.toHaveURL(/member=/);
 });
+
+// Run on the deep group with every member planned (`?mock&deepgroup=clean`): the launch is held, so the starting card names the
+// group's members as waiting, in the order they run, until the run's page takes over. A refused launch
+// says why in the card, and Run below it starts the group again.
+test('Run on a group names its members as waiting until the run opens, and a refused start can be run again', async ({ page }) => {
+	await page.goto(PLAN.replace('deepgroup', 'deepgroup=clean'));
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 30_000 });
+	await expect(page.getByTestId('group-plan')).toBeVisible({ timeout: 30_000 });
+	const order = await page.getByTestId('plan-member').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-job')));
+	expect(order.length).toBeGreaterThan(1);
+
+	await page.evaluate(() => {
+		const w = window as unknown as { __sqbHoldLaunch?: Promise<void>; __sqbRefuse?: (e: Error) => void };
+		w.__sqbHoldLaunch = new Promise((_, refuse) => (w.__sqbRefuse = refuse));
+		w.__sqbHoldLaunch.catch(() => {});
+	});
+	await run.click();
+	const card = page.getByTestId('group-starting');
+	await expect(card).toContainText('Starting group run…');
+	expect(await card.locator('li').evaluateAll((rows) => rows.map((r) => [r.children[0].textContent, r.children[1].textContent]))).toEqual(order.slice(0, 8).map((job) => [job, 'waiting']));
+	if (order.length > 8) await expect(card).toContainText(`+${order.length - 8} more`);
+	await page.screenshot({ path: test.info().outputPath('group-starting.png') });
+
+	await page.evaluate(() => (window as unknown as { __sqbRefuse: (e: Error) => void }).__sqbRefuse(new Error('the control store is unavailable')));
+	await expect(page.getByTestId('group-starting-error')).toHaveText('the control store is unavailable');
+	await expect(page).toHaveURL(/\/plan\?/);
+	await page.screenshot({ path: test.info().outputPath('group-starting-failed.png') });
+
+	await page.evaluate(() => delete (window as unknown as { __sqbHoldLaunch?: unknown }).__sqbHoldLaunch);
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 10_000 });
+});
