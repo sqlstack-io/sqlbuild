@@ -9184,6 +9184,7 @@ class CompiledResourceType(StrEnum):
     SQL_TEST = "sql_test"
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
+    PYTHON = "python"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""

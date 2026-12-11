@@ -270,6 +270,7 @@ def test_given_skipped_nodes_when_building_then_recall_names_each_upstream_and_r
                 "audit": "an audit runs inside the attempt of what it audits, not as a node",
                 "dbt_ref": "a dbt relation is built by dbt; a build never runs it",
                 "sql_scenario": "a scenario runs under `sqb test`, never in a build",
+                "python": "a build's key for a Python node; its results carry the node's kind",
             },
         ),
     ],

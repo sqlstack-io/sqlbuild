@@ -119,6 +119,7 @@ def test_given_a_cancel_mid_chain_when_rerun_from_failure_then_only_unfinished_s
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\ndescription = "Run the steps."\nselect = "fulfil"\n'
+                f"[settings]\nconcurrency = {test_case.max_parallel}\n"
             )
         },
     )

@@ -71,8 +71,9 @@ Invalid or empty discovery results fail the set as a whole and retain its last g
 
 ## Running items in parallel
 
-`max_parallel` caps concurrent items for a discover set within one run (shared across assets using
-that discover function, independent of `concurrency`):
+`max_parallel` caps concurrent items for a discover set within one run, shared across assets using
+that discover function. Items that run in the SQL build also count toward the run's
+[`concurrency`](../concurrency.md#python-assets-in-a-run). For items running in parallel:
 
 - Shared providers must be thread-safe; steps run on worker threads and cannot install signal
   handlers.

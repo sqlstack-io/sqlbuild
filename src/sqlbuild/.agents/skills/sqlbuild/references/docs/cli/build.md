@@ -58,7 +58,8 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--changed[=definition,source_data]`, `--reach job\|all` | Build only changed nodes and their downstream ([Building only what changed](#building-only-what-changed)) |
 | `--defer-to <target>`, `--defer-sources-to <target>` | Resolve unselected models or managed source reads against another target (through the active target's connection) |
 | `--plan-from live\|synced_state` | Override target's [`plan_from`](../concepts/project-configuration.md#planning-from-synced-state) |
-| `--fail-fast`, `--concurrency N` | Stop on first failure; set worker connection count (default `1`) |
+| `--fail-fast` | Stop on first failure |
+| `--concurrency N` | Set how many nodes run at once (default `1`). Discovered items in the SQL build share it, so a `max_parallel` above it adds nothing; items a loader needs run before the build, up to their `max_parallel` ([Concurrency](../concepts/concurrency.md#python-assets-in-a-run)) |
 | `--test-timeout <duration>` | Per-unit-test timeout or `disabled` ([Time limits](../concepts/testing-reference.md#time-limits)) |
 | `--ignore-dynamic-grace` | Take over paused [dynamic models](../concepts/models/dynamic.md#when-a-build-dies) early (needs `allow_ignore_grace = true`, else `A719`) |
 | `--start-cursor`, `--end-cursor` | Cursor bounds typed from selected models (fails `S303` on mixed types; also sets loader `ctx.cursor_value`/`ctx.cursor_end`) |

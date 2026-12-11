@@ -4,19 +4,27 @@ time limit fails nothing."""
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 
-from sqlbuild._native import CompiledResourceType
+from sqlbuild._native import CompiledResourceType, PlanOutput
+from sqlbuild.executor.build._helpers.node_errors import failed_node_result
 from sqlbuild.executor.build.exceptions import BuildSchedulerError
+from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
+from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
+    FailedNodeKindTestCase,
     MidFlightRecordingFailureTestCase,
     UnreportedNodeTestCase,
 )
 from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
+    node_key,
     run_build_whose_node_raises,
     run_build_whose_recording_fails_mid_flight,
+    source_plan,
 )
 
 
@@ -133,3 +141,35 @@ def test_given_recording_a_result_failing_while_a_node_runs_when_building_then_t
     assert str(escaped) == test_case.expected_message
     assert recorded == test_case.expected_recorded
     assert in_flight == set()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FailedNodeKindTestCase(
+            description="a model's scheduler failure is a failed model",
+            resource_type=CompiledResourceType.MODEL,
+            expected_type=ModelExecutionResult,
+        ),
+        FailedNodeKindTestCase(
+            description="a Python asset's scheduler failure is a failed Python asset, not a model",
+            resource_type=CompiledResourceType.PYTHON,
+            expected_type=PythonNodeExecutionResult,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_node_kind_when_the_scheduler_fails_it_then_its_result_is_of_that_kind(
+    test_case: FailedNodeKindTestCase,
+) -> None:
+    result: object = failed_node_result(
+        key=node_key(resource_type=test_case.resource_type, name="orders"),
+        plan=cast(PlanOutput, source_plan("orders")),
+        reason="the build scheduler failed",
+        code="E000",
+    )
+
+    assert (type(result), getattr(result, "status", None)) == (
+        test_case.expected_type,
+        ExecutionStatus.FAILED,
+    )

@@ -540,6 +540,7 @@ pub(crate) fn execute_build_plan<'py>(
                 native_field(pipeline, "custom_materializations")?,
             ),
             ("loader_functions", lifecycle.loader_functions(py)?),
+            ("python_nodes", lifecycle.python_nodes(py)),
         ],
     )?;
     lifecycle.record_done(py, &changed_done(&plan, &prepared)?)?;

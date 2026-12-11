@@ -2,28 +2,43 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+import dataclasses
+import logging
+import queue
+import sys
+import time
+from collections.abc import Callable, Mapping, Set
+from typing import Any
 
 from sqlbuild._native import (
     MICROBATCH_END_SENTINEL,
     MICROBATCH_START_SENTINEL,
+    CommandTerminated,
     CompiledObjectKey,
+    CompiledResourceType,
+    FunctionPlanEntry,
     IncrementalMode,
     MaterializationType,
     ModelPlanEntry,
     PlanAction,
     PlanReason,
     SnapshotsConfig,
+    SqlTestPlanEntry,
     assert_no_unresolved_sql_markers,
     replaces_incremental_relation,
     resolve_cursor_intrinsics,
 )
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.constants import (
     BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE,
@@ -35,10 +50,17 @@ from sqlbuild.executor.build.constants import (
 from sqlbuild.executor.build.models import (
     FunctionExecutionResult,
     NodeCompletion,
-    SeedExecutionResult,
 )
+from sqlbuild.executor.build.types import BuildNodeResult, ScheduledPythonNodes
 from sqlbuild.executor.custom.models import MaterializationResult
-from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
+from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.python_nodes.constants import (
+    ABANDONED_STEPS_NOTICE,
+    CANCEL_GRACE_SECONDS,
+    CANCEL_REPEAT_SECONDS,
+)
+from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.run.main._execute import (
     execute_custom_entry,
     execute_dynamic_entry,
@@ -52,22 +74,22 @@ from sqlbuild.executor.run.main._execute import (
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.executor.testing.constants import SQL_TEST_ENTRY_MISSING_CODE
+from sqlbuild.executor.testing.main._execute import execute_sql_test
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
-from sqlbuild.runtime.contracts.types import ExecutionResourceKind
+from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
+from sqlbuild.runtime.execution_limits.models import RunItemTimeouts
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.constants import MODEL_BUILD_PURPOSE
 
-type _BuildWorkerResult = (
-    ModelExecutionResult
-    | SeedExecutionResult
-    | FunctionExecutionResult
-    | SqlTestExecutionResult
-    | LoadExecutionResult
-)
+_DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
 
 def _build_worker_success_completion(
-    *, key: CompiledObjectKey, result: _BuildWorkerResult
+    *, key: CompiledObjectKey, result: BuildNodeResult
 ) -> NodeCompletion:
     return NodeCompletion(key=key, result=result)
 
@@ -272,3 +294,165 @@ def _model_execution_resource_kind(materialization_type: str) -> ExecutionResour
     if materialization_type == MaterializationType.SNAPSHOT:
         return ExecutionResourceKind.SNAPSHOT
     return ExecutionResourceKind.TABLE
+
+
+def execute_build_test_node(
+    *,
+    test_entry: SqlTestPlanEntry | None,
+    key: CompiledObjectKey,
+    adapter: BaseAdapter,
+    connection: Any,
+    on_progress: Callable[[str], None] | None,
+    timeouts: RunItemTimeouts | None,
+) -> SqlTestExecutionResult:
+    """Run the planned SQL unit test `key` in the build, logging its start and end."""
+
+    if test_entry is None:
+        return failed_result(
+            SqlTestExecutionResult,
+            reason="test entry not found",
+            code=SQL_TEST_ENTRY_MISSING_CODE,
+            test_name=key.name,
+        )
+    if on_progress is not None:
+        on_progress(f"test: {test_entry.name}")
+    log_debug_event(
+        logger=_DEBUG_LOGGER,
+        message="",
+        sqlbuild_subject="test",
+        sqlbuild_name=test_entry.name,
+        sqlbuild_event="start",
+    )
+    start: float = time.monotonic()
+    with diagnostics_context(
+        sqlbuild_subject="test",
+        sqlbuild_name=test_entry.name,
+        sqlbuild_phase="run",
+    ):
+        result: SqlTestExecutionResult = execute_sql_test(
+            test_entry=test_entry,
+            adapter=adapter,
+            connection=connection,
+            quality_scope="model",
+            timeouts=timeouts,
+        )
+    duration: int = int((time.monotonic() - start) * 1000)
+    log_debug_event(
+        logger=_DEBUG_LOGGER,
+        message="",
+        sqlbuild_subject="test",
+        sqlbuild_name=test_entry.name,
+        sqlbuild_event="complete",
+        sqlbuild_status=result.outcome.lower(),
+        sqlbuild_duration_ms=duration,
+    )
+    return result
+
+
+def execute_build_function_node(
+    *,
+    function_entry: FunctionPlanEntry | None,
+    key: CompiledObjectKey,
+    adapter: BaseAdapter,
+    connection: Any,
+    on_progress: Callable[[str], None] | None,
+    on_node_start: NodeStartCallback | None,
+    run_id: str,
+    query_change_tracking: bool,
+    schema_prepared: bool,
+) -> FunctionExecutionResult:
+    """Create or replace the planned SQL function `key` in the build, timing it."""
+
+    if function_entry is None:
+        return failed_result(
+            FunctionExecutionResult,
+            reason="function entry not found",
+            code=FUNCTION_ENTRY_MISSING_CODE,
+            function_name=key.name,
+            function_kind=str(key.resource_type),
+        )
+    if on_progress is not None:
+        on_progress(f"{str(key.resource_type)}: {function_entry.name}")
+    if on_node_start is not None:
+        on_node_start(
+            function_entry.name,
+            resource_kind=ExecutionResourceKind(str(key.resource_type)),
+        )
+    start: float = time.monotonic()
+    result: FunctionExecutionResult = execute_function(
+        function_entry=function_entry,
+        adapter=adapter,
+        connection=connection,
+        statement_recorder=StatementRecorder(),
+        run_id=run_id,
+        query_change_tracking=query_change_tracking,
+        schema_prepared=schema_prepared,
+    )
+    duration: int = int((time.monotonic() - start) * 1000)
+    return dataclasses.replace(result, duration_ms=duration)
+
+
+def with_python_jobs(
+    *,
+    python_nodes: ScheduledPythonNodes | None,
+    job_limits: Mapping[str, int],
+    node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]],
+) -> tuple[Mapping[str, int], Mapping[CompiledObjectKey, tuple[str, ...]]]:
+    """`job_limits` and `node_jobs` with each discovered item taking a job for its set."""
+
+    if python_nodes is None:
+        return job_limits, node_jobs
+    items: dict[str, tuple[str, int]] = python_nodes.scheduled_jobs()
+    jobs: dict[CompiledObjectKey, tuple[str, ...]] = dict(node_jobs)
+    name: str
+    job: str
+    for name, (job, _) in items.items():
+        jobs[CompiledObjectKey(resource_type=CompiledResourceType.PYTHON, name=name)] = (job,)
+    return {**job_limits, **dict(items.values())}, jobs
+
+
+def settle_python_steps(
+    *,
+    python_nodes: ScheduledPythonNodes,
+    completions: queue.Queue[NodeCompletion],
+    in_flight: Set[CompiledObjectKey],
+    finish: Callable[[CompiledObjectKey], None],
+) -> bool:
+    """After a cancel, report Python steps that end within the grace; whether any still runs."""
+
+    deadline: float = time.monotonic() + CANCEL_GRACE_SECONDS
+    while _running_python_steps(in_flight) and time.monotonic() < deadline:
+        cancel_running_statements()
+        try:
+            completion: NodeCompletion = completions.get(
+                timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
+            )
+        except (queue.Empty, CommandTerminated):
+            continue
+        except KeyboardInterrupt:
+            break
+        finish(completion.key)
+        if completion.key.resource_type != CompiledResourceType.PYTHON:
+            continue
+        result: object = completion.result
+        if (
+            isinstance(result, PythonNodeExecutionResult)
+            and result.status == PythonNodeStatus.SUCCESS
+        ):
+            python_nodes.complete_scheduled(result)
+        else:
+            python_nodes.cancelled_scheduled(completion.key.name)
+    running: tuple[str, ...] = _running_python_steps(in_flight)
+    if not running:
+        return False
+    _ = sys.stderr.write(
+        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=CANCEL_GRACE_SECONDS)
+    )
+    python_nodes.abandon_scheduled(running)
+    return True
+
+
+def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:
+    return tuple(
+        sorted(key.name for key in in_flight if key.resource_type == CompiledResourceType.PYTHON)
+    )
