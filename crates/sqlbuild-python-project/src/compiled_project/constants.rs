@@ -28,6 +28,8 @@ pub const SELECTOR_INTERSECTION: char = ',';
 
 /// The key prefix of a SQL unit test's result, as the snapshot names it.
 pub const SQL_TEST_KEY_PREFIX: &str = "sql_test:";
+/// The key prefix of a selected audit; its check facts, not a node row, record its result.
+pub const AUDIT_KEY_PREFIX: &str = "audit:";
 
 /// The sensor argument naming the job it starts, as the orchestration inventory labels it.
 pub(crate) const SENSOR_RUN_ARGUMENT: &str = "run";

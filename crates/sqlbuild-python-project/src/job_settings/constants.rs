@@ -10,6 +10,10 @@ pub const PLAN_COMMAND: &str = "plan";
 pub const SQL_TEST_NODE_KIND: &str = "sql_test";
 /// The published kinds of functions; a frozen run excludes those its nodes call but it did not freeze.
 pub const FUNCTION_NODE_KINDS: [&str; 2] = ["udf", "table_fn"];
+/// An audit's published kind; a frozen run selects it back with `audit:<name>`, its key's name without the target an attached audit adds.
+pub const AUDIT_NODE_KIND: &str = "audit";
+/// The selector prefix of a frozen audit.
+pub const AUDIT_SELECTOR: &str = "audit:";
 /// A load's published kind; a frozen run selects it back by its key, since its bare name selects nothing.
 pub const LOAD_NODE_KIND: &str = "load";
 /// The job setting, `[settings]` key and target key that turns building functions on or off.
