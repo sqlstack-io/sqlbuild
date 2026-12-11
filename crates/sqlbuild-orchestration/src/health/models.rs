@@ -633,3 +633,29 @@ impl Drop for TimedRequest {
         }
     }
 }
+
+/// The writer's end of the recorded-request queue. Dropping it, as when the server stops and its writer with it, counts and logs the requests still queued as dropped; a batch the writer had already taken may yet commit, so it isn't counted.
+#[derive(Debug)]
+pub(crate) struct RecordedRequests {
+    pub(crate) queue:
+        tokio::sync::mpsc::Receiver<sqlbuild_recall::records::models::ServerRequestFacts>,
+    pub(crate) dropped: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Drop for RecordedRequests {
+    fn drop(&mut self) {
+        let queued = self.queue.len() as u64;
+        if queued == 0 {
+            return;
+        }
+        let total = self
+            .dropped
+            .fetch_add(queued, std::sync::atomic::Ordering::Relaxed)
+            + queued;
+        crate::health::main::_log_dropped_requests::log_dropped_requests(
+            queued,
+            total,
+            "the server stopped",
+        );
+    }
+}

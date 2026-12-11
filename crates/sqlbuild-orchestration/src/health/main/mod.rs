@@ -1,3 +1,4 @@
+pub(in crate::health) mod _log_dropped_requests;
 pub(in crate::health) mod _log_slow_request;
 pub(in crate::health) mod _request_facts;
 pub mod control_cause;

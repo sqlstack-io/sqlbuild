@@ -1004,6 +1004,16 @@ pub(crate) struct ServerRequestTestCase {
     pub(crate) expected_observed: (reqwest::StatusCode, Vec<RecordedRequest>, u64),
 }
 
+pub(crate) struct WriterStopTestCase {
+    pub(crate) description: &'static str,
+    /// Requests queued for the writer before it runs.
+    pub(crate) queued: usize,
+    /// Let the writer store the queue before it stops, rather than stopping it before it runs, as a stopping server does.
+    pub(crate) drained: bool,
+    /// The requests the server counted as dropped, and the `server_requests` rows stored.
+    pub(crate) expected_dropped_stored: (u64, i64),
+}
+
 /// One `server_requests` row, with the location's ID in its path written `{location_id}`.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct RecordedRequest {

@@ -1,8 +1,9 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{SecondsFormat, Utc};
 use reqwest::StatusCode;
+use sqlbuild_recall::records::models::ServerRequestFacts;
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, ServerFacts};
@@ -11,6 +12,7 @@ use crate::api::tests::test_types::RecordedRequest;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::{ServerHealth, ServerRequestThreshold};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -158,4 +160,52 @@ async fn recorded(
                 && row["response_bytes"].as_i64() > Some(0),
         })
         .collect()
+}
+
+/// Queue `queued` requests for a server's Recall writer on a migrated SQLite store, then either let the writer store them until the queue is closed (`drained`) or drop it before it runs, as stopping the server does. Returns the requests the server counted as dropped and the `server_requests` rows stored.
+pub(crate) async fn requests_at_writer_stop((queued, drained): (usize, bool)) -> (u64, i64) {
+    let fixture = open_test_store(Backend::Sqlite)
+        .await
+        .expect("SQLite store");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let health = ServerHealth::new(crate::releases::constants::TEST_RELEASE, false);
+    let (queue, writer) = record_server_requests(store.clone(), health.clone());
+    for _ in 0..queued {
+        queue
+            .try_send(ServerRequestFacts {
+                request_id: Uuid::now_v7().to_string(),
+                requested_at: Utc::now().to_rfc3339_opts(SecondsFormat::Micros, true),
+                server_id: health.server_id.to_string(),
+                method: "GET".into(),
+                route: ROUTE.into(),
+                path: "/api/locations/orders/targets/development/snapshots".into(),
+                status: Some(200),
+                duration_ms: 1500.0,
+                response_bytes: Some(64),
+                person_id: None,
+                decode_wait_ms: 0.0,
+                decoded_nodes: 0,
+                decoded_mib: 0.0,
+                store_statements: 1,
+                store_ms: 1.0,
+                snapshot_id: None,
+                target: None,
+            })
+            .expect("queue has room");
+    }
+    drop(queue);
+    futures_util::future::OptionFuture::from(drained.then_some(writer)).await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT count(*) AS stored FROM server_requests",
+        vec![],
+    )
+    .await
+    .expect("server_requests");
+    commit(transaction).await.expect("commit");
+    let stored = rows[0]["stored"].as_i64().expect("count");
+    close_test_store(fixture).await;
+    (health.dropped_requests.load(Ordering::Relaxed), stored)
 }
