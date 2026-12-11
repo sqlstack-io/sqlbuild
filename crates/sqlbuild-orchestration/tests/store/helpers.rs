@@ -53,7 +53,9 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
 /// Held shared by every test's `run` and alone by `run_alone`, so a timed step shares the machine with no other store test.
 static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
+/// `future` on a runtime of its own while no `run_alone` step runs. Boxed first, as in `run_alone`, so a large test future is not copied into each frame below it, which overflows the test thread's stack in an unoptimised build.
 pub(crate) fn run<T>(future: impl std::future::Future<Output = T>) -> T {
+    let future = Box::pin(future);
     shared(|| block_on(future))
 }
 
@@ -70,7 +72,7 @@ pub(crate) fn run_alone<T>(future: impl std::future::Future<Output = T>) -> T {
     let _alone = ALONE
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    block_on(future)
+    block_on(Box::pin(future))
 }
 
 fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
