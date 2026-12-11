@@ -182,8 +182,12 @@
 	 */
 	function onclickcapture(e: MouseEvent) {
 		const el = e.target as Element;
-		if (el.closest('button, input, a, [role="menu"]')) return;
 		const line = el.closest(LINE);
+		// A tick box's click starts the next Shift range too, as a click on its line does.
+		if (el.closest('button, input, a, [role="menu"]')) {
+			if (line && el.closest('input[type="checkbox"]') && !e.shiftKey) anchor = line;
+			return;
+		}
 		const mod = e.ctrlKey || e.metaKey;
 		if (!mod && !e.shiftKey) {
 			if (line) anchor = line;
