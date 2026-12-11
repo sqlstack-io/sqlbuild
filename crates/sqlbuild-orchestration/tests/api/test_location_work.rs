@@ -385,6 +385,9 @@ fn given_a_process_the_server_doesnt_know_when_its_work_requests_are_refused_the
             let location_id = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
+            publish_snapshot(store, &snapshot(location_id))
+                .await
+                .expect("published target");
             let audit = AuditContext {
                 actor: "test-admin".into(),
                 granting_role: "admin".into(),
@@ -407,9 +410,13 @@ fn given_a_process_the_server_doesnt_know_when_its_work_requests_are_refused_the
                 target: "development".into(),
                 scope: LocationWorkScope::All,
             };
-            for _ in 0..3 {
+            let made_up = LocationWorkPoll {
+                target: "a target it never published".into(),
+                ..poll.clone()
+            };
+            for request in [&made_up, &made_up, &poll, &poll, &poll] {
                 assert!(
-                    worker.poll(&poll).await.is_err(),
+                    worker.poll(request).await.is_err(),
                     "{}: an unknown process is refused",
                     test_case.description
                 );
@@ -417,7 +424,7 @@ fn given_a_process_the_server_doesnt_know_when_its_work_requests_are_refused_the
             assert_eq!(
                 (refusals(store).await, refused(store, location_id).await),
                 test_case.expected_within_grace,
-                "{}: retries within the repeat window are recorded once, and a new refusal is no problem yet",
+                "{}: a target never published records nothing, retries within the repeat window are recorded once, and a new refusal is no problem yet",
                 test_case.description
             );
             age_refusals(store).await;

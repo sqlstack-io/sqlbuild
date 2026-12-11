@@ -1,12 +1,14 @@
 //! Locations may poll and complete only their own work; enqueueing stays a trusted-owner action.
 
-use axum::extract::{Path, State};
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::errors::ApiError;
-use crate::api::models::{JsonBody, MutationResponse};
+use crate::api::models::{JsonBody, MutationResponse, RequestId};
 use crate::credentials::models::TokenIdentity;
 use crate::platform::main::health::record_work_refusal::record_work_refusal;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -26,15 +28,22 @@ use crate::store::models::ControlStore;
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn poll(
-    State(store): State<ControlStore>,
-    Extension(identity): Extension<TokenIdentity>,
+    (State(store), Extension(identity)): (State<ControlStore>, Extension<TokenIdentity>),
     Path(location_id): Path<Uuid>,
+    (request_id, peer): (
+        Option<Extension<RequestId>>,
+        Option<Extension<ConnectInfo<SocketAddr>>>,
+    ),
     JsonBody(poll): JsonBody<LocationWorkPoll>,
 ) -> Result<Json<Option<LocationWorkClaim>>, ApiError> {
     require_location(&identity, location_id)?;
     let claim = claim_location_work(&store, location_id, &poll).await;
     if let Err(ControlError::UnregisteredInstance(_)) = &claim {
-        drop(record_work_refusal(&store, (location_id, &poll.target)).await);
+        let refused = (
+            request_id.map_or_else(Uuid::now_v7, |Extension(RequestId(id))| id),
+            peer.map(|Extension(ConnectInfo(peer))| peer.ip().to_canonical()),
+        );
+        drop(record_work_refusal(&store, (location_id, &poll.target), refused).await);
     }
     Ok(Json(claim?))
 }
