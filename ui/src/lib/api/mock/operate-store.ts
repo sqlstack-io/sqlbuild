@@ -746,6 +746,21 @@ export class MockOperate {
 		return this.#ctx.reply(rec.run.id);
 	}
 
+	/**
+	 * Prototype only: stops the job's running attempt inside its group run and starts its next attempt there, on the
+	 * latest code, over `nodes`: what was picked, and what hadn't finished. Built nodes left out are kept.
+	 */
+	protoStopAndRerun(scope: Scope, groupRunId: string, jobKey: string, nodes: string[]): Promise<string> {
+		this.#need('run.rerun');
+		const group = this.#require(groupRunId);
+		if (!isActive(group.run.status)) throw new ApiError('group run has ended; start a new run instead', 400);
+		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
+		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
+		if (!isActive(latest.run.status)) throw new ApiError(`${jobKey} is not running`, 400);
+		this.#finish(latest, Date.now(), 'cancelled', `Stopped by ${this.#ctx.user().displayName} to rerun on the latest code`);
+		return this.protoRetryInRun(scope, groupRunId, jobKey, nodes);
+	}
+
 	/** As the server: the ended run's request again, every node or from the failure only those that didn't succeed. */
 	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string> {
 		this.#need('run.rerun');

@@ -17,6 +17,8 @@
 	import { attemptFailure, failureLine } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { memberReach } from '$lib/lineage/member-graph';
 	import { latestAttempts } from './utils/members';
 
@@ -30,6 +32,7 @@
 		failures,
 		blocker,
 		nodes,
+		onrerun,
 		onclose
 	}: {
 		view: RunDetailState;
@@ -42,6 +45,8 @@
 		blocker: string | null;
 		/** The job's nodes in this run. */
 		nodes: RunNode[];
+		/** Prototype: opens the job's Rerun choices under the button; absent when the job has none. */
+		onrerun?: (el: HTMLElement) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -148,8 +153,13 @@
 			{#if run?.snapshotGeneration != null}<span class="version" title={versionTitle(run.snapshotGeneration)}>v{run.snapshotGeneration}</span>{/if}
 			{#if run?.startedAt}<span title="Started {formatStamp(run.startedAt)}">{formatAgo(run.startedAt, app.now)}</span><span>{run.endedAt ? 'took' : 'running for'} {formatDuration(run.startedAt, run.endedAt, app.now)}</span>{/if}
 		</div>
+		{#snippet rerunButton()}
+			{#if onrerun}<Button size="sm" variant="outline" aria-haspopup="menu" data-testid="job-rerun" title="Rerun this job's nodes" onclick={(e) => onrerun(e.currentTarget as HTMLElement)}><RotateCcwIcon />Rerun<ChevronDownIcon /></Button>{/if}
+		{/snippet}
+		{#if onrerun && !(live && (cancelling || canCancel))}<div class="cancel">{@render rerunButton()}</div>{/if}
 		{#if live && (cancelling || canCancel)}
 			<div class="cancel" data-testid="job-cancel">
+				{#if !cancelling}{@render rerunButton()}{/if}
 				{#if cancelling}
 					<span class="cancelling" title="Its running queries are being cancelled and its worker stopped">Cancelling…</span>
 					{#if canCancel}
@@ -164,7 +174,7 @@
 						>
 					{/if}
 				{:else}
-					<Button size="sm" variant="outline" disabled={view.busy !== null} title="Stops this job only; the jobs after it wait until it is retried" onclick={openCancel}>Cancel job</Button>
+					<Button size="sm" variant="destructive" disabled={view.busy !== null} title="Stops this job only; the jobs after it wait until it is retried" onclick={openCancel}>Cancel job</Button>
 				{/if}
 			</div>
 			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}

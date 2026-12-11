@@ -447,6 +447,12 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.protoRerun(scope, sourceRunId, nodes);
 	}
 
+	/** Prototype only: see the operate store's `protoStopAndRerun`. */
+	async protoStopAndRerun(scope: Scope, groupRunId: string, jobKey: string, nodes: string[]): Promise<string> {
+		this.#location(scope);
+		return this.#operate.protoStopAndRerun(scope, groupRunId, jobKey, nodes);
+	}
+
 	/** Prototype only: see the operate store's `protoRetryInRun`. */
 	async protoRetryInRun(scope: Scope, groupRunId: string, jobKey: string, nodes: string[]): Promise<string> {
 		this.#location(scope);

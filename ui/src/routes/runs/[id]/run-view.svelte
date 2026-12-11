@@ -147,6 +147,7 @@
 		return `n:${tree.find((r) => r.kind === 'job' && r.run?.jobKey === job)?.runId ?? n.runId}:${n.nodeKey}`;
 	});
 	/** The job whose detail is open: its error once, then its log and statements below. */
+	let protoOps = $state<ReturnType<typeof ProtoOps>>();
 	const jobRow = $derived(view.memberRun ? (tree.find((r) => r.runId === view.memberRun) ?? null) : null);
 	/** The open job's nodes as they stand, across its attempts. */
 	const jobNodes = $derived(jobRow ? view.currentNodes.filter((n) => jobOf.get(n.runId) === jobRow.run?.jobKey) : []);
@@ -287,7 +288,7 @@
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar stays in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
-<ProtoOps run={view.run} group={isGroup} plan={view.planLink && planCount ? view.planLink : null} onrefresh={() => view.detailRes.refresh()} tree={shownTree} nodes={view.currentNodes} edges={view.edges} selected={view.selected} onselect={(keys, on) => view.tick(keys.map(nodeLabel), !on)} onclear={() => view.clearSelection()} onlog={(keys) => ((view.logQuery = keys.map((k) => `node:${nodeLabel(k)}`).join(' ')), (view.tab = 'log'))}>
+<ProtoOps bind:this={protoOps} run={view.run} group={isGroup} plan={view.planLink && planCount ? view.planLink : null} onrefresh={() => view.detailRes.refresh()} tree={shownTree} nodes={view.currentNodes} edges={view.edges} selected={view.selected} onselect={(keys, on) => view.tick(keys.map(nodeLabel), !on)} onclear={() => view.clearSelection()} onlog={(keys) => ((view.logQuery = keys.map((k) => `node:${nodeLabel(k)}`).join(' ')), (view.tab = 'log'))}>
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
@@ -392,7 +393,7 @@
 </PageBody>
 </ProtoOps>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} onrerun={protoOps?.jobHasRerun(jobRow) ? (el) => protoOps?.openJobRerun(jobRow, el) : undefined} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
 </div>
 
