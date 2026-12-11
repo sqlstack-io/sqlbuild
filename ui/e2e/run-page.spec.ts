@@ -47,7 +47,7 @@ for (const { run, width, height } of [
 		expect(box.height, 'graph height').toBeGreaterThanOrEqual(150);
 		expect(box.width, 'graph width').toBeGreaterThanOrEqual(width - 40);
 		// A wheel over the graph zooms it, so the page keeps a strip beside it to scroll by.
-		const column = (await page.locator('.graph-pane').locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]').boundingBox())!;
+		const column = (await page.locator('.graph-pane').locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " page-body ")][1]').boundingBox())!;
 		expect(column.height - (await page.locator('.graph-pane').boundingBox())!.height, 'page beside the graph').toBeGreaterThanOrEqual(30);
 
 		const view = page.locator('.svelte-flow__viewport').first();

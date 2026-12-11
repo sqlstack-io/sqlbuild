@@ -14,6 +14,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
+	import PageBody from '$lib/components/page-body.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import FailureSummary from './failure-summary.svelte';
 	import RootCauses from './root-causes.svelte';
@@ -272,8 +273,8 @@
 
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
-<!-- --above: the window's height above this column, the top bar and the demo's banner, plus room to scroll with the wheel. -->
-<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto" style:--above={DEMO ? '152px' : '120px'}>
+<!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
+<PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<RunHeader {view} {runId} rerun={painted > 1} />
 
 	{#if detail}
@@ -315,7 +316,7 @@
 			{/if}
 			<!-- The split shares out the space below the toolbar, so a long selection never takes the view's share. -->
 			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col" class:grows={graphShown}>
-				<div class="flex min-h-0 flex-col" class:graph-pane={graphShown} style:flex={hasBottom ? topFrac : 1}>
+				<div class="flex min-h-0 flex-col" class:graph-pane={graphShown} style:flex={hasBottom ? topFrac : 1} style:--above={DEMO ? '152px' : '120px'}>
 					<div class="flex min-h-0 flex-1">
 						<!-- min-w-0: the view takes the column's width, so the tree's search shrinks rather than pushing Reset view off a phone. -->
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -380,7 +381,7 @@
 	{:else}
 		<div class="empty" title="Only the newest 1,000 runs per location are kept here">Run not found.</div>
 	{/if}
-</div>
+</PageBody>
 <NodeDrawer {view} />
 {#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
 <DetailsDrawer {view} />
@@ -480,7 +481,8 @@
 	.grows > .tree-column {
 		contain: size;
 	}
-	/* Never the whole column, so a wheel over the graph, which zooms it, leaves room to scroll the page. */
+	/* Never the whole column, so a wheel over the graph, which zooms it, leaves room to scroll the page:
+	   --above is the window's height above the column, the top bar and the demo's banner, plus that room. */
 	.graph-pane {
 		min-height: min(240px, calc(100dvh - var(--above)));
 		contain: size;
