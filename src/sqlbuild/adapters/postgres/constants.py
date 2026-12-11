@@ -19,3 +19,14 @@ HIDDEN_BACKENDS_MESSAGE: str = (
     "this worker can't see what {count} of its sessions are running; grant pg_read_all_stats "
     "and pg_signal_backend to this worker's role, or run with the same credentials"
 )
+# One statement that waits for any other session creating the same state object, then creates
+# it, so a later creator finds it instead of failing on the catalog's unique index. The body, the
+# key and the DDL each have their own dollar tag.
+STATE_DDL_SQL: str = (
+    "DO $sqlbuild{n}$ BEGIN "
+    "PERFORM pg_advisory_xact_lock(hashtext('sqlbuild'), "
+    "hashtext($sqlbuild_key{n}${key}$sqlbuild_key{n}$)); "
+    "EXECUTE $sqlbuild_ddl{n}${sql}$sqlbuild_ddl{n}$; "
+    "END $sqlbuild{n}$"
+)
+STATE_DDL_TAGS: tuple[str, ...] = ("$sqlbuild{n}$", "$sqlbuild_key{n}$", "$sqlbuild_ddl{n}$")

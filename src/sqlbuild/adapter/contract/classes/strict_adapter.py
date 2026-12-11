@@ -362,6 +362,16 @@ class StrictAdapter(
         """Render SQL statements that create a schema if missing."""
         ...
 
+    def render_state_ddl(self, *, schema: str, table: str | None, sql: str) -> str:
+        """Optional: SQLBuild's DDL `sql` for its state table `table` in `schema`.
+
+        `table` is None when `sql` creates `schema` itself. Adapters make it safe for several runs
+        creating the same object at once; it is returned as given by default.
+        """
+
+        del schema, table
+        return sql
+
     def render_drop_schema(
         self,
         *,

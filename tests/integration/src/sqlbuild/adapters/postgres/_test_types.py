@@ -155,3 +155,25 @@ class RunStatementsCancelTestCase:
     expected_cancelled_any: bool = True
     expected_statement_failed: bool = True
     expected_within_seconds: float = 60.0
+
+
+@dataclass(frozen=True)
+class ConcurrentStateTableTestCase:
+    description: str
+    connections: int
+    rounds: int
+    expected_failures: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AwkwardStateSchemaTestCase:
+    description: str
+    schema: str
+
+
+@dataclass(frozen=True)
+class HeldCreateLockTestCase:
+    description: str
+    held_key: str
+    expected_state_ddl_waits: bool
+    expected_model_ddl_waits: bool
