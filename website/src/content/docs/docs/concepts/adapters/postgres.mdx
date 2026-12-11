@@ -41,6 +41,8 @@ schema = "analytics_dev"
 
 Connection fields are passed to `psycopg.connect()`. See the [psycopg documentation](https://www.psycopg.org/psycopg3/docs/api/connections.html) for all available options. The target remains authoritative for database and schema qualification.
 
+The user needs `USAGE` on the `plpgsql` language, which PostgreSQL grants to every role by default; if an administrator revoked it, grant it back with `GRANT USAGE ON LANGUAGE plpgsql TO my_user`.
+
 ## Shared connections across targets
 
 ```toml
