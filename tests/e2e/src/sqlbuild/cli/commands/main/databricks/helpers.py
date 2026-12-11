@@ -457,3 +457,19 @@ def databricks_order_ids(schema_name: str) -> tuple[int, ...]:
         schema_name=schema_name, sql=f"SELECT order_id FROM {schema_name}.orders ORDER BY 1"
     )
     return tuple(int(str(row[0])) for row in rows)
+
+
+def databricks_relation_comments(schema_name: str) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, with its comment."""
+
+    catalog_name: str = str(build_databricks_connection_config(schema=schema_name)["catalog"])
+    where: str = f"table_schema = '{schema_name}' AND NULLIF(comment, '') IS NOT NULL"
+    rows: tuple[tuple[object, ...], ...] = fetch_databricks_rows(
+        schema_name=schema_name,
+        sql=(
+            f"SELECT table_name, comment FROM `{catalog_name}`.information_schema.tables"
+            f" WHERE {where} UNION ALL SELECT table_name || '.' || LOWER(column_name), comment"
+            f" FROM `{catalog_name}`.information_schema.columns WHERE {where}"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}

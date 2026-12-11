@@ -29,6 +29,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _render_typed_value_list,
     _typed_scalar_payload,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -67,6 +68,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -140,6 +142,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
     DELTA_RELATION_FORMAT,
+    DESCRIBE_COMMENT_LABEL,
     DESCRIBE_DETAIL_ROW_WIDTH,
     DESCRIBE_SECTION_PREFIX,
     DETAILED_TABLE_INFORMATION_MARKER,
@@ -161,6 +164,7 @@ _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.databricks")
 
 
 class DatabricksAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -835,6 +839,34 @@ class DatabricksAdapter(
 
     def render_identifier(self, name: str) -> str:
         return "`" + name.replace("`", "``") + "`"
+
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """A table's column comments in one `ALTER`, a view's one by one; clears send ''."""
+
+        kind: str = "VIEW" if comments.is_view else "TABLE"
+        statements: list[str] = []
+        if comments.table is not None or comments.clears:
+            table: str = (
+                "NULL" if comments.table is None else self._quote_sql_string(comments.table)
+            )
+            statements.append(f"COMMENT ON {kind} {destination} IS {table}")
+        changes: list[tuple[str, str]] = [
+            (self.render_exact_identifier(column), self._quote_sql_string(text or ""))
+            for column, text in comments.columns
+            if text is not None or comments.clears
+        ]
+        if changes and not comments.is_view:
+            statements.append(
+                f"ALTER TABLE {destination} ALTER COLUMN "
+                + ", ".join(f"{column} COMMENT {text}" for column, text in changes)
+            )
+        elif changes:
+            statements.extend(
+                f"COMMENT ON COLUMN {destination}.{column} IS {text}" for column, text in changes
+            )
+        return tuple(statements)
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
@@ -2346,6 +2378,35 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+        comment: str | None = self._table_comment(connection=connection, relation=origin)
+        if comment is not None:
+            carried: str = f"COMMENT ON TABLE {destination} IS {self._quote_sql_string(comment)}"
+            statement_recorder.record(carried)
+            self.execute(connection=connection, sql=carried)
+
+    def _table_comment(self, *, connection: Any, relation: str) -> str | None:
+        """The table comment of `relation`, which a deep clone leaves behind."""
+
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"DESCRIBE TABLE EXTENDED {relation}")
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        labels: list[str] = [str(row[0]).strip().lower() if row else "" for row in rows]
+        if DETAILED_TABLE_INFORMATION_MARKER not in labels:
+            return None
+        detail: list[tuple[Any, ...]] = rows[labels.index(DETAILED_TABLE_INFORMATION_MARKER) + 1 :]
+        return next(
+            (
+                str(row[1])
+                for row in detail
+                if len(row) >= DESCRIBE_DETAIL_ROW_WIDTH
+                and str(row[0]).strip().lower() == DESCRIBE_COMMENT_LABEL
+                and row[1]
+            ),
+            None,
+        )
 
     def move_or_copy_relation(
         self,

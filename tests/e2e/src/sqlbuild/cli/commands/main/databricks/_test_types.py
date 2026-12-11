@@ -125,3 +125,11 @@ class DatabricksLayoutChangeE2ETestCase:
     expected_rebuilt_layout: tuple[tuple[str, ...], str]
     expected_kept_order_ids: tuple[int, ...]
     expected_rebuilt_order_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class DatabricksWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]
