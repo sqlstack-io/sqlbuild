@@ -109,8 +109,7 @@ def record_build_load_result(
             target_config=runtime.target_config,
         ) as (_, result_store),
     ):
-        persist_load_result(result_store=result_store, result=result, run_id=runtime.run_id)
-    return result
+        return persist_load_result(result_store=result_store, result=result, run_id=runtime.run_id)
 
 
 def own_failure_or_recorded(
@@ -118,7 +117,7 @@ def own_failure_or_recorded(
 ) -> LoadExecutionResult:
     """`recorded`, unless recording failed `result` that had already failed: then its own error."""
 
-    if recorded is result or result.status != ExecutionStatus.FAILED:
+    if result.status != ExecutionStatus.FAILED or recorded.failure is result.failure:
         return recorded
     return replace(
         result,

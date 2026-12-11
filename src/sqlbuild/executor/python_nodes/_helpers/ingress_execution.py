@@ -507,32 +507,34 @@ def _execute_ingress_loader(
                     source_ref_entries=source_map,
                 )
             )
-            results.record_load_result(name=node.name, result=result)
-            with _loader_bookkeeping(runtime=runtime, owns_store=owns_store) as (
-                bookkeeping_connection,
-                result_store,
-            ):
-                persist_loader_result(
-                    result_store=result_store,
-                    loader_name=loader.name,
-                    result=result,
-                    run_id=runtime.run_id,
-                )
-                if result.status == ExecutionStatus.SUCCESS:
-                    if callbacks.identity_recorder is not None:
-                        callbacks.identity_recorder(
-                            identity=node.identity, _target_name=source_entry.name
-                        )
-                    else:
-                        try_write_python_node_identity_fingerprint(
-                            identity=node.identity,
-                            adapter=runtime.adapter,
-                            connection=bookkeeping_connection,
-                            run_id=runtime.run_id,
-                            database=runtime.resolved_loader_location[0],
-                            schema=runtime.resolved_loader_location[1],
-                            target_name=source_entry.name,
-                        )
+            try:
+                with _loader_bookkeeping(runtime=runtime, owns_store=owns_store) as (
+                    bookkeeping_connection,
+                    result_store,
+                ):
+                    result = persist_loader_result(
+                        result_store=result_store,
+                        loader_name=loader.name,
+                        result=result,
+                        run_id=runtime.run_id,
+                    )
+                    if result.status == ExecutionStatus.SUCCESS:
+                        if callbacks.identity_recorder is not None:
+                            callbacks.identity_recorder(
+                                identity=node.identity, _target_name=source_entry.name
+                            )
+                        else:
+                            try_write_python_node_identity_fingerprint(
+                                identity=node.identity,
+                                adapter=runtime.adapter,
+                                connection=bookkeeping_connection,
+                                run_id=runtime.run_id,
+                                database=runtime.resolved_loader_location[0],
+                                schema=runtime.resolved_loader_location[1],
+                                target_name=source_entry.name,
+                            )
+            finally:
+                results.record_load_result(name=node.name, result=result)
         if attempt is not None and result.status == ExecutionStatus.FAILED:
             attempt.failed(error_code=None if result.failure is None else result.failure.code)
         elif attempt is not None and result.status == ExecutionStatus.SKIPPED:
@@ -590,7 +592,7 @@ def _record_scheduler_skips(
                             result_store,
                         ),
                     ):
-                        persist_loader_result(
+                        _ = persist_loader_result(
                             result_store=result_store,
                             loader_name=result.name,
                             result=skipped_result,

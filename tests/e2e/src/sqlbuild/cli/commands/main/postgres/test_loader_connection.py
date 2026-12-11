@@ -180,6 +180,7 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
         assert all(fragment in output for fragment in test_case.expected_fragments), output
         assert f"user: {roles[1]}" in output, output
         assert f"table: {schemas[1]}.raw_events" in output, output
+        assert "Its node result row was not recorded" in output, output
     finally:
         drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
 

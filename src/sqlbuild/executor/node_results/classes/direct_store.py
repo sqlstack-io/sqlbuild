@@ -39,18 +39,32 @@ class DirectNodeResultStore(NodeResultStore):
         self.write_lock: AbstractContextManager[Any] = (
             nullcontext() if write_lock is None else write_lock
         )
+        self._schema_ready: bool = False
         super().__init__(database=database, schema=schema)
+
+    def _prepare_schema(self, *, schema: str) -> None:
+        """Create the schema, or accept one that exists where this role may not create schemas."""
+
+        try:
+            self.adapter.ensure_schema(
+                connection=self.connection,
+                database=self.database,
+                schema=schema,
+                statement_recorder=StatementRecorder(),
+            )
+        except Exception:
+            if not self.adapter.schema_exists(
+                connection=self.connection, database=self.database, schema=schema
+            ):
+                raise
+        self._schema_ready = True
 
     def write(self, record: NodeResultRecord) -> None:
         if self.schema is None:
             return
         with self.write_lock:
-            self.adapter.ensure_schema(
-                connection=self.connection,
-                database=self.database,
-                schema=self.schema,
-                statement_recorder=StatementRecorder(),
-            )
+            if not self._schema_ready:
+                self._prepare_schema(schema=self.schema)
             write_node_result_record(
                 connection=self.connection,
                 execute=self.adapter.execute,

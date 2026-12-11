@@ -129,10 +129,9 @@ def execute_build_source_node(
             target_config=runtime.target_config,
         ) as (_, bookkeeping_store),
     ):
-        persist_loader_result(
+        return persist_loader_result(
             loader_name=loader_name,
             result=timed_result,
             run_id=runtime.run_id,
             result_store=bookkeeping_store,
         )
-    return timed_result
