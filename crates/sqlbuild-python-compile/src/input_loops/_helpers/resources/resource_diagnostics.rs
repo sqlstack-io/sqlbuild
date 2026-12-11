@@ -156,7 +156,7 @@ impl<'py> Diagnostics<'_, 'py> {
         let (code, message, help): (&str, String, String) = if let Some(message) =
             missing_description(kind, name, description)
         {
-            if !self.settings.require_descriptions {
+            if description.is_none() && !self.settings.require_descriptions {
                 return Ok(None);
             }
             (MISSING_DESCRIPTION_CODE, message, help.to_owned())

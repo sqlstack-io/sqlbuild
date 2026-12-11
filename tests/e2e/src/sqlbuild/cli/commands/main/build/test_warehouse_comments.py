@@ -39,6 +39,16 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
             expected_output="",
             expected_comments={"named": "Named."},
         ),
+        UndescribedModelE2ETestCase(
+            description="descriptions not required still refuse an empty one with P010",
+            settings="\n[settings]\nrequire_descriptions = false\n",
+            expected_returncode=1,
+            expected_output="function 'plus_one' has an empty description",
+            expected_comments={},
+            function_sql=(
+                'FUNCTION (description "", arguments (x BIGINT), returns BIGINT);\n\nx + 1\n'
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -46,7 +56,9 @@ def test_given_undescribed_model_when_building_then_the_setting_decides(
     test_case: UndescribedModelE2ETestCase,
     tmp_path: Path,
 ) -> None:
-    project_dir: Path = undescribed_model_project(tmp_path, test_case.settings)
+    project_dir: Path = undescribed_model_project(
+        tmp_path, test_case.settings, test_case.function_sql
+    )
 
     result = run_sqb(command=("--no-color", "build"), project_dir=project_dir)
 

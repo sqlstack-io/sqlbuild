@@ -3167,13 +3167,18 @@ def comments_project(
     )
 
 
-def undescribed_model_project(tmp_path: Path, settings: str) -> Path:
-    """A DuckDB project with a described table `named` and an undescribed table `bare`."""
+def undescribed_model_project(tmp_path: Path, settings: str, function_sql: str = "") -> Path:
+    """A DuckDB project with a described table `named`, an undescribed table `bare` and, with
+    `function_sql`, a SQL function `plus_one` of that text."""
 
+    function_files: dict[str, str] = (
+        {"sql/functions/sql/plus_one.sql": function_sql} if function_sql else {}
+    )
     return prepare_inline_project(
         tmp_path=tmp_path,
         project_name="comments_project",
         repo_files={
+            **function_files,
             "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
             "sql/models/named.sql": (
                 'MODEL (description "Named.", materialized table);\n\nSELECT 1 AS id\n'

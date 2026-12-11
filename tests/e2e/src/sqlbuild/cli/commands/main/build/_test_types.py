@@ -2442,6 +2442,7 @@ class UndescribedModelE2ETestCase:
     expected_returncode: int
     expected_output: str
     expected_comments: dict[str, object]
+    function_sql: str = ""
 
 
 @dataclass(frozen=True)

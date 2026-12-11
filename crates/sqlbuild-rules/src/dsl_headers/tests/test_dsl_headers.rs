@@ -388,12 +388,18 @@ fn given_description_near_the_line_limit_when_linting_then_block_layout_counts_a
 
 #[test]
 fn given_undescribed_model_header_when_linting_then_only_required_descriptions_fault() {
-    let text: &str = "MODEL (materialized table);\n\nSELECT 1 AS id\n";
-    for (require_descriptions, expected) in [(true, true), (false, false)] {
+    let missing: &str = "MODEL (materialized table);\n\nSELECT 1 AS id\n";
+    let empty: &str = "MODEL (description \"\", materialized table);\n\nSELECT 1 AS id\n";
+    for (text, require_descriptions, expected) in [
+        (missing, true, true),
+        (missing, false, false),
+        (empty, true, true),
+        (empty, false, true),
+    ] {
         assert_eq!(
             lint_codes(text, (100, 10, require_descriptions)).contains(&"description-present"),
             expected,
-            "require_descriptions = {require_descriptions}"
+            "{text:?} with require_descriptions = {require_descriptions}"
         );
     }
 }

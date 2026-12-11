@@ -9077,6 +9077,7 @@ class LintConfig(NativeRecord):
 
     native_enabled: bool
     max_description_lines: int
+    require_descriptions: bool
     line_width: int
     dialect: str
     enabled_native_rules: tuple[str, ...] | None
@@ -9089,6 +9090,7 @@ class LintConfig(NativeRecord):
         self,
         native_enabled: bool = ...,
         max_description_lines: int = ...,
+        require_descriptions: bool = ...,
         line_width: int = ...,
         dialect: str = ...,
         enabled_native_rules: tuple[str, ...] | None = ...,
