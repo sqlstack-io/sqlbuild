@@ -1,5 +1,6 @@
 """A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,40 @@ def test_given_a_group_whose_server_stopped_waiting_when_the_location_runtime_pl
     progress, reply, stderr = runtime_plan_replies(project, request)
 
     assert (progress, reply) == (test_case.expected_progress, test_case.expected_reply), stderr
+
+
+def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_compiles_once_and_each_member_plans_as_it_would_alone(
+    tmp_path: Path,
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    alone: dict[str, object] = {
+        "plan": {**runtime_plan_shared(project), **runtime_plan_member(project, build)}
+    }
+    group: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)}
+                for job in ["orders_job", "refunds_job"]
+            ],
+        }
+    }
+    _, planned_alone, alone_stderr = runtime_plan_replies(project, alone)
+    progress, planned_group, group_stderr = runtime_plan_replies(project, group)
+
+    compile_steps: list[object] = [
+        line["step"]
+        for line in progress
+        if line.get("step") in {"Discovering the project", "Compiling the project"}
+    ]
+    documents: list[tuple[object, dict[str, object]]] = [
+        (
+            reply["exit_code"],
+            {key: value for key, value in json.loads(reply["output"]).items() if key != "timings"},
+        )
+        for reply in [planned_alone, *planned_group["members"]]
+    ]
+    assert (compile_steps, documents[1:]) == ([], [documents[0]] * 2), (
+        f"{alone_stderr}\n{group_stderr}"
+    )
