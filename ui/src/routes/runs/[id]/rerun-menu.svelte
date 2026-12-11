@@ -37,7 +37,9 @@
 			total: view.countedNodes.length
 		})
 	);
-	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
+	// An ended group reruns as a run of the group: whole, or filtered to what didn't succeed.
+	const group = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? null) : null);
+	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId, group), exclude: '' });
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -132,21 +132,11 @@ describe('the plan page command line', () => {
 		expect(planHref(['model:orders'])).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select orders')}`);
 	});
 
-	it('refuses a narrowed job group as the server does, naming the job only when the narrowing is exactly one job', () => {
-		const refusal = (text: string) => {
-			const run = commandJob(parseCommand(text))!;
-			return narrowedGroupRefusal(run.narrowing.select, run.narrowing.exclude);
-		};
-		const whole = 'a job group cannot be narrowed; run the whole group, or narrow one of its jobs';
-		expect(refusal('sqb build --select job_group:nightly')).toBeNull();
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders')).toEqual({
-			reason: 'a job group cannot be narrowed; to run job daily_orders on its own, run sqb build --select job:daily_orders',
-			job: 'daily_orders'
-		});
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders --exclude inventory')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly,job:daily_*')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders,orders')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly --exclude orders')).toEqual({ reason: whole, job: null });
+	it('runs a filtered job group as a run of the group, its filter what each member narrows by', () => {
+		const run = (text: string) => commandJob(parseCommand(text));
+		expect(run('sqb build --select job_group:nightly,failed:run-1+,run:run-1')).toMatchObject({ job: 'nightly', jobGroup: true, narrowing: { select: ['failed:run-1+,run:run-1'] } });
+		expect(run('sqb build --select job_group:nightly,tag:finance+ --exclude orders')).toMatchObject({ job: 'nightly', jobGroup: true, narrowing: { select: ['tag:finance+'], exclude: ['orders'] } });
+		expect(run('sqb build --select job_group:nightly+')).toBeNull();
 	});
 });
 

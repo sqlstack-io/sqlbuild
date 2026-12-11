@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { narrowedGroupRefusal, parseCommand, type CommandParts } from '$lib/run/command';
+import { parseCommand, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -814,22 +814,25 @@ export class MockOperate {
 		if (rewrite) this.#need('run.rewrite_history');
 		const user = this.#ctx.user();
 		const id = this.#newId();
+		const named = (names: string[] | undefined, node: string) => !!names?.includes(node.slice(node.indexOf(':') + 1));
+		const narrowed = !!(options.select?.length || options.exclude?.length);
+		const kept = (nodes: string[]) => nodes.filter((n) => (!options.select?.length || named(options.select, n)) && !named(options.exclude, n));
 		if (job.kind === 'job_group') {
-			const refusal = narrowedGroupRefusal(options.select ?? [], options.exclude ?? []);
-			if (refusal) throw new ApiError(`invalid control-plane data: ${refusal.reason}`, 400);
-			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
-			job.members.forEach((m, i) => {
+			// A filtered group runs each member's matching nodes; a member with none is not in the run.
+			const members = job.members.map((m) => ({ key: m, nodes: kept(jobNodes(m)) })).filter((m) => m.nodes.length);
+			if (!members.length) throw new ApiError("invalid control-plane data: the selectors leave none of the group's nodes", 400);
+			const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
+			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
+			members.forEach(({ key: m, nodes }, i) => {
 				const member = jobDef(m)!;
-				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes: jobNodes(m), priority: job.priority });
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes, priority: job.priority });
 			});
-			parent.run.childRunCount = job.members.length;
+			parent.run.childRunCount = members.length;
 			this.#ctx.changes.emit('runs');
 			return this.#ctx.reply(this.#view(parent, scope));
 		}
-		const named = (names: string[] | undefined, node: string) => !!names?.includes(node.slice(node.indexOf(':') + 1));
-		const narrowed = !!(options.select?.length || options.exclude?.length);
 		if (narrowed) this.#need('view');
-		const nodes = jobNodes(key).filter((n) => (!options.select?.length || named(options.select, n)) && !named(options.exclude, n));
+		const nodes = kept(jobNodes(key));
 		if (narrowed && !nodes.length) throw new ApiError("invalid control-plane data: the selectors leave none of the job's nodes", 400);
 		const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
 		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: job.priority });

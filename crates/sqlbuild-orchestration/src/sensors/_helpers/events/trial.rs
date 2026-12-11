@@ -6,7 +6,7 @@ use crate::sensors::_helpers::events::conditions::recent_events;
 use crate::sensors::_helpers::events::runs::run_event_for;
 use crate::sensors::constants::{EVENT_PAGE_SIZE, MAX_TRIAL_EVENTS};
 use crate::sensors::models::{
-    EventScope, SensorCondition, SensorDefinition, SensorEvaluationFact, SensorEvent,
+    EventScope, RunWatch, SensorCondition, SensorDefinition, SensorEvaluationFact, SensorEvent,
     SensorEventChoice, SensorTrialEvents,
 };
 use crate::store::errors::ControlError;
@@ -104,6 +104,7 @@ pub(crate) async fn sensor_events(
                 job_key,
                 kinds,
                 executed_successfully,
+                scopes,
             } = condition
             else {
                 return Ok((
@@ -117,7 +118,12 @@ pub(crate) async fn sensor_events(
                 transaction,
                 scope,
                 *run_id,
-                (job_key, kinds, executed_successfully.as_ref()),
+                RunWatch {
+                    job_key,
+                    kinds,
+                    executed_successfully: executed_successfully.as_ref(),
+                    scopes: scopes.as_ref(),
+                },
             )
             .await?;
             (transaction, event.map(|event| vec![event]))

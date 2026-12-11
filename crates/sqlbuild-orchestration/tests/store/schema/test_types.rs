@@ -16,6 +16,15 @@ pub(crate) struct WalCheckpointTestCase {
     pub(crate) expected_wal_bytes: u64,
 }
 
+pub(crate) struct FirstOpenTestCase {
+    pub(crate) description: &'static str,
+    /// Connections opening the same new store file at once.
+    pub(crate) openers: usize,
+    /// New store files, each opened by every opener.
+    pub(crate) rounds: usize,
+    pub(crate) expected_failures: Vec<String>,
+}
+
 pub(crate) struct WalGrowthTestCase {
     pub(crate) description: &'static str,
     pub(crate) commits: usize,
