@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FakeControl, type FakeMemberRun } from './support/fake-control';
+
+// A single job's run starts with its worker's preparation, drawn as the timeline's first line. Closed, the line
+// names the last step done while it prepares and how many steps it took once done; open, each step has a line
+// of its own, named, with its bar on the run's axis and its duration. A run with no steps reported has no steps
+// to open.
+
+const GROUP = 'nightly';
+/** The steps the worker reports, each when it finishes: its phase, seconds after the launch, and how long it took. */
+type Step = { phase: string; at: number; ms: number | null };
+const STEPS: Step[] = [
+	{ phase: 'discovered', at: 4, ms: 3300 },
+	{ phase: 'compiled', at: 9, ms: 4800 },
+	{ phase: 'connected', at: 9.5, ms: 300 },
+	{ phase: 'inspected', at: 17.5, ms: 7800 },
+	{ phase: 'planned', at: 20.5, ms: 2600 },
+	// Reported without a duration: a moment, drawn as a tick.
+	{ phase: 'started_execution', at: 21, ms: null }
+];
+/** The names the open line gives them, and their durations as the timeline writes them. */
+const NAMES = ['discover', 'compile', 'connect', 'inspect warehouse', 'plan', 'start'];
+const DURATIONS = ['3.3s', '4.8s', '300ms', '7.8s', '2.6s'];
+
+/** A single job's run whose worker launched `launchedAgo` ms ago and reported the first `steps` steps; its nodes started a minute ago once `started`. */
+function server(launchedAgo: number, steps: number, started: boolean): { fake: FakeControl; member: FakeMemberRun } {
+	const fake = new FakeControl({ shop: { jobs: [{ key: 'load_orders', kind: 'job', concurrency: null, limit: 4 }, { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] } });
+	const member = fake.startGroupRun(GROUP, 3).members[0];
+	for (const k of Object.keys(member.nodes)) member.nodes[k] = started ? 'success' : 'pending';
+	const launched = Date.now() - launchedAgo;
+	const event = (i: number, type: string, at: number, extra: object = {}) => ({
+		storage_id: i + 1, event_id: `${member.id}-${i}`, invocation_id: `worker/${member.id}/execution`, occurred_at: new Date(at).toISOString(), event_type: type,
+		severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null, resource_attempt_id: null,
+		statement_id: null, error_type: null, error_code: null, duration_ms: null, row_count: null, affected_rows: null, ...extra
+	});
+	fake.runEvents[member.id] = [
+		event(0, 'run_launched', launched),
+		...STEPS.slice(0, steps).map((s, i) => event(i + 1, 'invocation_phase', launched + s.at * 1000, { phase: s.phase, duration_ms: s.ms, phase_count: null, phase_name: null, phase_detail: null }))
+	];
+	return { fake, member };
+}
+
+/** Each open step line's bar lies where the closed line draws its segment, by name, and a step without a duration is a tick with no duration written. */
+async function barsOnTheAxis(page: Page, steps: number) {
+	const rows = page.getByTestId('prep-row');
+	const shown = await rows.evaluateAll((els) =>
+		els.map((el) => {
+			const bar = el.querySelector('.span')!.getBoundingClientRect();
+			return { name: el.querySelector('.name')!.textContent!.trim(), left: bar.left, right: bar.right, noted: !!el.querySelector('.note') };
+		})
+	);
+	const segments = await page.getByTestId('tree-preparing').getByTestId('prep-step').evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().left, el.getBoundingClientRect().right]));
+	const timed = STEPS.slice(0, steps).flatMap((s, i) => (s.ms ? [NAMES[i]] : []));
+	expect(shown.map((r) => r.name)).toEqual(NAMES.slice(0, steps));
+	expect(segments).toHaveLength(timed.length);
+	for (const [i, name] of timed.entries()) {
+		const bar = shown.find((r) => r.name === name)!;
+		expect(Math.abs(bar.left - segments[i][0]), `${name} starts with its segment`).toBeLessThan(1);
+		expect(Math.abs(bar.right - segments[i][1]), `${name} ends with its segment`).toBeLessThan(1);
+		expect(bar.noted, `${name} says its duration`).toBe(true);
+	}
+	for (const tick of shown.filter((r) => !timed.includes(r.name))) {
+		expect(tick.right - tick.left, `${tick.name} is a tick`).toBeLessThan(2.5);
+		expect(tick.noted, `${tick.name} has no duration to say`).toBe(false);
+	}
+}
+
+async function open(page: Page, fake: FakeControl, member: FakeMemberRun, theme: 'dark' | 'light' = 'dark') {
+	await fake.install(page);
+	await page.goto(`/runs/${member.id}`);
+	await expect(page.getByTestId('tree-preparing')).toBeVisible({ timeout: 30_000 });
+	// The app opens dark; the topbar's button switches it, as a reader does.
+	if (theme === 'light') await page.getByRole('button', { name: 'Toggle theme' }).click();
+	await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+}
+
+for (const width of [1440, 390]) {
+	for (const theme of ['dark', 'light'] as const) {
+		test.describe(`at ${width}px, ${theme}`, () => {
+			test.beforeEach(async ({ page }) => {
+				await page.setViewportSize({ width, height: 800 });
+			});
+
+			test('while preparing, the line names the last step done, and opens to a line per step on the axis', async ({ page }) => {
+				const { fake, member } = server(40_000, 3, false);
+				await open(page, fake, member, theme);
+				const prep = page.getByTestId('tree-preparing');
+				await expect(prep.getByTestId('prep-label')).toHaveText('Preparing · connected…');
+				await expect(prep).toHaveAttribute('aria-expanded', 'false');
+				await expect(page.getByTestId('prep-row')).toHaveCount(0);
+				await page.screenshot({ path: test.info().outputPath(`preparing-${width}-${theme}.png`) });
+
+				const space = page.getByTestId('run-tree').locator('.space');
+				const closedHeight = (await space.boundingBox())!.height;
+				await prep.getByRole('button', { name: 'Open Preparing' }).click();
+				await expect(prep).toHaveAttribute('aria-expanded', 'true');
+				await expect(prep.getByTestId('prep-label')).toHaveText('Preparing');
+				const rows = page.getByTestId('prep-row');
+				await expect(rows.locator('.name')).toHaveText(NAMES.slice(0, 3));
+				await expect(rows.locator('.note')).toHaveText(DURATIONS.slice(0, 3));
+				await barsOnTheAxis(page, 3);
+				// The tree's scrolling space grows by exactly the steps' lines, so every row of nodes stays reachable,
+				// and the rows follow the steps' lines, none drawn over them.
+				expect((await space.boundingBox())!.height - closedHeight).toBe(3 * 27);
+				const lastStep = (await rows.last().boundingBox())!;
+				const firstNode = (await page.getByTestId('run-tree').locator('[data-row]').first().boundingBox())!;
+				expect(firstNode.y).toBeGreaterThanOrEqual(lastStep.y + lastStep.height - 1);
+				await page.screenshot({ path: test.info().outputPath(`preparing-open-${width}-${theme}.png`) });
+
+				// A click on the line closes it again.
+				await prep.getByTestId('prep-label').click();
+				await expect(rows).toHaveCount(0);
+			});
+
+			test('once done, the line says how many steps it took', async ({ page }) => {
+				const { fake, member } = server(180_000, STEPS.length, true);
+				await open(page, fake, member, theme);
+				const prep = page.getByTestId('tree-preparing');
+				await expect(prep.getByTestId('prep-label')).toHaveText('Preparing · 6 steps');
+				await page.screenshot({ path: test.info().outputPath(`done-${width}-${theme}.png`) });
+				await prep.click();
+				await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(NAMES);
+				await expect(page.getByTestId('prep-row').locator('.note')).toHaveText(DURATIONS);
+				await barsOnTheAxis(page, STEPS.length);
+				await page.screenshot({ path: test.info().outputPath(`done-open-${width}-${theme}.png`) });
+			});
+		});
+	}
+}
+
+test('a run whose worker reported no steps has one Preparing line and nothing to open', async ({ page }) => {
+	const { fake, member } = server(180_000, 0, true);
+	await open(page, fake, member);
+	const prep = page.getByTestId('tree-preparing');
+	await expect(prep.getByTestId('prep-label')).toHaveText('Preparing');
+	await expect(prep.getByRole('button')).toHaveCount(0);
+	await expect(prep).not.toHaveAttribute('aria-expanded');
+	await prep.click();
+	await expect(page.getByTestId('prep-row')).toHaveCount(0);
+});

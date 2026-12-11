@@ -36,7 +36,7 @@
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import { groupTiming, timingLines } from './utils/run-timing';
-	import { groupedCount } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import { splitMiddle } from '$lib/list/choice';
 	import { browser } from '$app/environment';
 
@@ -227,8 +227,15 @@
 	// reading one there lays the whole page out before its first paint.
 	let rowsBox = $state<DOMRectReadOnly>();
 	const viewHeight = $derived(rowsBox?.height ?? 400);
-	/** The Preparing line's height above the rows, in the timeline of a single job's run. */
-	const prepTop = $derived(mode === 'timeline' && prep ? ROW : 0);
+	/** The Preparing line's ID among the lines opened; it opens to a line per step it reported. */
+	const PREP = 'preparing';
+	const prepOpen = $derived(!!prep?.parts.length && ui.open.has(PREP));
+	/** Closed, the line names the last step done while it prepares, and how many steps it took once done. */
+	const prepLabel = $derived(
+		!prep || prepOpen ? 'Preparing' : prep.live ? `Preparing · ${prep.parts.at(-1)?.done ?? 'starting'}…` : prep.parts.length ? `Preparing · ${plural(prep.parts.length, 'step')}` : 'Preparing'
+	);
+	/** The Preparing line's height above the rows, with its steps' lines when open, in the timeline of a single job's run. */
+	const prepTop = $derived(mode === 'timeline' && prep ? ROW * (1 + (prepOpen ? prep.parts.length : 0)) : 0);
 	const first = $derived(Math.max(0, Math.floor((scrollTop - prepTop) / ROW) - OVERSCAN));
 	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop - prepTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
@@ -427,14 +434,37 @@
 				{@const e = sec(prep.end)!}
 				<!-- The worker's start, compile, connection and plan before its first node runs: each timed step a segment
 				     over the bar, so the plain bar left between them is time no step reported. Its steps are in the log too. -->
-				<div class="line prep" data-testid="tree-preparing" title={prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'}>
-					<div class="name" style:--depth={0}><span class="caret"></span><span class="label">Preparing</span></div>
+				<!-- A click anywhere on the line opens or closes its steps; its caret is the keyboard's way. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+				<div class="line prep" class:opens={prep.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={prep.parts.length ? prepOpen : undefined} title={prepOpen ? undefined : prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'} onclick={(ev) => prep.parts.length && onrow(ev, () => toggleOpen(PREP, prepOpen))}>
+					<div class="name" style:--depth={0}>
+						{#if prep.parts.length}
+							<!-- raw-button: opens or closes the preparation's steps -->
+							<button class="caret" aria-label={prepOpen ? 'Close Preparing' : 'Open Preparing'} onclick={() => toggleOpen(PREP, prepOpen)}><ChevronRightIcon size={13} class={prepOpen ? 'open' : ''} /></button>
+						{:else}<span class="caret"></span>{/if}
+						<span class="label" data-testid="prep-label">{prepLabel}</span>
+					</div>
 					<div class="track">
 						<span class="span prep-bar" style:--s={s} style:--e={e}></span>
 						{#each prep.timed as step, i (i)}{#if step.start < prep.end}<span class="span prep-step" data-testid="prep-step" style:--s={sec(step.start)} style:--e={sec(Math.min(step.end, prep.end))} title={step.label}></span>{/if}{/each}
 						<span class="note" style:--s={s} style:--e={e}>{formatSpan(e - s)}{prep.live ? ' so far' : ''}</span>
 					</div>
 				</div>
+				{#if prepOpen}
+					<!-- Each step on the run's axis, from its start to the event that reported it; one without a duration is a tick. -->
+					{#each prep.parts as step, i (i)}
+						<!-- Within the Preparing bar, as its segments are: a step stamped after the first node started by a clock ahead ends with it. -->
+						{@const a = sec(Math.min(step.start, prep.end))!}
+						{@const b = sec(Math.min(step.end, prep.end))!}
+						<div class="line prep step" data-testid="prep-row" role="treeitem" aria-selected="false" aria-level={2} title={step.label}>
+							<div class="name" style:--depth={1}><span class="caret"></span><span class="label">{step.name}</span></div>
+							<div class="track">
+								<span class="span prep-step" style:--s={a} style:--e={b}></span>
+								{#if b > a}<span class="note" style:--s={a} style:--e={b}>{formatSpan(b - a)}</span>{/if}
+							</div>
+						</div>
+					{/each}
+				{/if}
 			{/if}
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
@@ -558,6 +588,9 @@
 	.line.prep {
 		color: var(--sb-text-faint);
 		cursor: default;
+	}
+	.line.prep.opens {
+		cursor: pointer;
 	}
 	.span.prep-bar {
 		background: var(--sb-text-faint);
