@@ -14,6 +14,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any, cast
 
+from sqlbuild._native import MICROBATCH_PENDING_PREFIX
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     REPO_ROOT,
@@ -1264,8 +1265,9 @@ def described_microbatch_project_files(
 def rewind_orders_to_marker_release(*, config: dict[str, object], schema_name: str) -> str:
     """Leave `orders` as releases that kept its generation in the table comment did.
 
-    Moves every ledger event to the table's UUID, puts that marker in the table comment, clears
-    the column comment and drops the comments hash from recorded fingerprints; returns the UUID.
+    Those releases kept no unpublished full-refresh history, so this drops it and moves every
+    other ledger event to the table's UUID, puts that marker in the table comment, clears the
+    column comment and drops the comments hash from recorded fingerprints; returns the UUID.
     """
 
     uuid_text: str = str(
@@ -1295,6 +1297,9 @@ def rewind_orders_to_marker_release(*, config: dict[str, object], schema_name: s
     execute_clickhouse_sql(
         config=config,
         statements=(
+            f"ALTER TABLE {schema_name}._sqlbuild_microbatches DELETE WHERE "
+            f"startsWith(physical_generation_id, '{MICROBATCH_PENDING_PREFIX}') "
+            "SETTINGS mutations_sync = 2",
             f"ALTER TABLE {schema_name}._sqlbuild_microbatches UPDATE physical_generation_id = "
             f"'{uuid_text}' WHERE 1 SETTINGS mutations_sync = 2",
             f"ALTER TABLE {schema_name}.orders MODIFY COMMENT 'sqlbuild generation {uuid_text}'",
