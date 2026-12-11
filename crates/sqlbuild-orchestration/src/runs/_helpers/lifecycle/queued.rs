@@ -1,12 +1,13 @@
 //! Initial run and node rows written when a run is queued; `rewrite_history` records what the request's own frozen inputs rewrite.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::models::RunRequest;
+use crate::snapshots::main::reads::decoded_snapshot_nodes::decoded_snapshot_nodes;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -146,7 +147,7 @@ fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
     ))
 }
 
-/// Each of `nodes` starts pending, with whether the run writes it and its materialization, in statements that do not grow with their number.
+/// Each of `nodes` starts pending, with whether the run writes it and its materialization, in statements that do not grow with their number. Materializations come from the snapshot's shared decode when another reader has made it, otherwise from decoding these nodes alone.
 async fn insert_pending_nodes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -155,8 +156,12 @@ async fn insert_pending_nodes(
     if nodes.is_empty() {
         return Ok(transaction);
     }
-    let (transaction, definitions) =
-        read_snapshot_nodes(transaction, request.snapshot_id, nodes).await?;
+    let shared = decoded_snapshot_nodes(request.snapshot_id);
+    let (transaction, read) = match shared {
+        Some(_) => (transaction, BTreeMap::new()),
+        None => read_snapshot_nodes(transaction, request.snapshot_id, nodes).await?,
+    };
+    let definitions = shared.as_deref().unwrap_or(&read);
     let rows: Vec<Value> = nodes
         .iter()
         .map(|node| {

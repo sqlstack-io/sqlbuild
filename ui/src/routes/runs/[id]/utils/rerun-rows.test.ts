@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RunNode } from '$lib/api';
 import type { RunFailure } from './run-failures';
 import { cloneRerunRows, presetText, rerunRows } from './rerun-rows';
 
@@ -6,38 +7,54 @@ const check: RunFailure = { id: 'e1', kind: 'check', name: 'orders_match_payment
 const node: RunFailure = { ...check, id: 'r/fct_orders', kind: 'node', name: 'fct_orders', where: null, nodeKey: 'fct_orders', checkId: null };
 
 describe('the Rerun menu', () => {
+	const at = (status: RunNode['status'], n: number, prefix = status) => Array.from({ length: n }, (_, i) => ({ nodeKey: `model:${prefix}_${i}`, status }));
+
 	it('shows a failed check once, as what didn’t succeed, then the whole run', () => {
-		const rows = rerunRows({ failures: [check], unfinished: [], total: 93, jobKey: 'load_reference' });
+		const rows = rerunRows({ failures: [check], unfinished: [], total: 93 });
 		expect(rows.map((r) => [r.label, r.description, r.count])).toEqual([
 			["Rerun what didn't succeed", 'The failed audit orders_match_payments', '1 audit'],
-			['Rerun the whole run', 'Every node and audit of load_reference', '93 nodes']
+			['Rerun the whole run', 'Every node and audit again', '93 nodes']
 		]);
 	});
 
-	it('offers the failed node and the failed check apart from what didn’t succeed when they differ', () => {
-		const rows = rerunRows({ failures: [node, check], unfinished: ['fct_orders', 'daily_revenue'], total: 30, jobKey: 'core_build' });
-		expect(rows.map((r) => [r.key, r.count])).toEqual([
-			['unfinished', '2 nodes · 1 audit'],
-			['node', '1 node'],
-			['check', '1 audit'],
-			['all', '30 nodes']
+	it('says how many unfinished nodes are in each state, naming only the states present, and offers no failed node on its own', () => {
+		// Two failed nodes in two jobs, the nodes they held back, and the jobs that never started.
+		const unfinished = [...at('skipped', 64), ...at('failed', 2), ...at('not_run', 29)];
+		const rows = rerunRows({ failures: [node, { ...node, id: 'r/dim_customers', name: 'dim_customers', nodeKey: 'dim_customers' }], unfinished, total: 2903 });
+		expect(rows.map((r) => [r.key, r.description, r.count])).toEqual([
+			['unfinished', '2 failed · 29 not run · 64 skipped', '95 nodes'],
+			['all', 'Every node and audit again', '2,903 nodes']
+		]);
+
+		const onlyFailed = rerunRows({ failures: [node], unfinished: at('failed', 1), total: 30 });
+		expect(onlyFailed[0].description).toBe('1 failed');
+		const cancelled = rerunRows({ failures: [], unfinished: [...at('not_run', 1), ...at('cancelled', 1_200)], total: 1_500 });
+		expect(cancelled[0].description).toBe('1,200 cancelled · 1 not run');
+	});
+
+	it('keeps the failed audit on its own, and counts it in what didn’t succeed', () => {
+		const rows = rerunRows({ failures: [node, check], unfinished: [...at('failed', 1), ...at('skipped', 1)], total: 30 });
+		expect(rows.map((r) => [r.key, r.description, r.count])).toEqual([
+			['unfinished', '1 failed · 1 skipped · 1 failed audit', '2 nodes · 1 audit'],
+			['check', 'orders_match_payments, after the build', '1 audit'],
+			['all', 'Every node and audit again', '30 nodes']
 		]);
 	});
 
-	it('opens each row on the plan page as a selection within the run: what didn’t succeed, the failed node, the audit by name, the whole run', () => {
-		const rows = rerunRows({ failures: [check, node], unfinished: ['model:fct_orders'], total: 93, jobKey: 'load_reference' });
-		expect(rows.map((r) => presetText(r, 'run-1'))).toEqual(['failed:run-1+,run:run-1', 'run:run-1,fct_orders', 'failed:run-1,audit:orders_match_payments', 'run:run-1']);
+	it('opens each row on the plan page as a selection within the run: what didn’t succeed, the audit by name, the whole run', () => {
+		const rows = rerunRows({ failures: [check, node], unfinished: at('failed', 1), total: 93 });
+		expect(rows.map((r) => presetText(r, 'run-1'))).toEqual(['failed:run-1+,run:run-1', 'failed:run-1,audit:orders_match_payments', 'run:run-1']);
 	});
 
 	it('selects a column’s audit by its declared name, not the name the page shows with its column', () => {
 		const unique: RunFailure = { ...check, name: 'unique (order_id)', audit: 'unique', where: 'model:orders' };
-		const rows = rerunRows({ failures: [unique, node], unfinished: ['model:fct_orders'], total: 93, jobKey: 'load_reference' });
+		const rows = rerunRows({ failures: [unique, node], unfinished: at('failed', 1), total: 93 });
 		const only = rows.find((r) => r.key === 'check')!;
 		expect([only.description, presetText(only, 'run-1')]).toEqual(['unique (order_id), on model:orders', 'failed:run-1,audit:unique']);
 	});
 
 	it('reruns a run that failed only audits as its failures alone, since nothing depends on an audit', () => {
-		const rows = rerunRows({ failures: [check], unfinished: [], total: 93, jobKey: 'load_reference' });
+		const rows = rerunRows({ failures: [check], unfinished: [], total: 93 });
 		expect(presetText(rows[0], 'run-1')).toBe('failed:run-1');
 	});
 

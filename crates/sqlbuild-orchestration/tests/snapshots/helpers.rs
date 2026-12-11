@@ -443,9 +443,65 @@ pub(super) async fn budgeted_read(backend: Backend) -> Option<(bool, usize)> {
     let nodes = read_budgeted(&cache, store, published.snapshot_id)
         .await
         .expect("read once the budget is free")
+        .0
         .len();
     close_test_store(test_store).await;
     Some((finished_while_held, nodes))
+}
+
+/// Publishes `prod` and `staging` snapshots and a development one, reads the three in turn twice, and returns whether each was still decoded at its second read. With `capacity` the reads use a cache of their own that size, and the result also has the cache's summary up to its held bytes, and whether a second summary found nothing to report; without it they use the server's shared cache.
+pub(super) async fn cached_snapshot_reads(
+    backend: Backend,
+    capacity: Option<u64>,
+) -> Option<([bool; 3], Option<(String, bool)>)> {
+    use crate::snapshots::_helpers::whole_snapshot::{
+        SNAPSHOT_NODES, cache_summary, cached_nodes, slot,
+    };
+    use crate::snapshots::main::publication::publish_development_snapshot::publish_development_snapshot;
+    use crate::snapshots::models::SnapshotNodeCache;
+
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("create test location");
+    let mut snapshots: Vec<Uuid> = Vec::new();
+    for target in ["prod", "staging"] {
+        let mut input = snapshot(location);
+        input.target = target.into();
+        let published = publish_snapshot(store, &input).await.expect("publish");
+        snapshots.push(published.snapshot_id);
+    }
+    let development = publish_development_snapshot(store, &snapshot(location))
+        .await
+        .expect("publish development");
+    snapshots.push(development.snapshot_id);
+    let own = SnapshotNodeCache::new();
+    own.capacity.store(
+        capacity.unwrap_or_default(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let cache: &SnapshotNodeCache = capacity.map_or(&SNAPSHOT_NODES, |_| &own);
+    for snapshot_id in &snapshots {
+        cached_nodes(cache, store, *snapshot_id)
+            .await
+            .expect("first read");
+    }
+    let mut decoded = [false; 3];
+    for (index, snapshot_id) in snapshots.iter().enumerate() {
+        decoded[index] = slot(cache, *snapshot_id).initialized();
+        cached_nodes(cache, store, *snapshot_id)
+            .await
+            .expect("second read");
+    }
+    let summary = capacity.map(|_| {
+        let line = cache_summary(cache).unwrap_or_default();
+        let held = line.find(" held_mib").unwrap_or(line.len());
+        (line[..held].to_owned(), cache_summary(cache).is_none())
+    });
+    close_test_store(test_store).await;
+    Some((decoded, summary))
 }
 
 /// Whether a publication's snapshot was decoded into the shared cache without any reader decoding it: once the background decode has started, waiting on its cache cell with a decode that always fails returns the background result, and whether `current_snapshot` then finished within half a second while another holder had the whole memory budget.

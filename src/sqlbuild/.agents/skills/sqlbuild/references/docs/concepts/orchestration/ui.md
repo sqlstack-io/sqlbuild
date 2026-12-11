@@ -42,8 +42,13 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
 - A clone or janitor job is planned with `job` (`job_key`, plus optional `select` and `exclude`)
   instead of `command`, and the plan runs exactly what launching the job runs, including its
   settings such as `hard_copy`. Opening such a job on the **Plan** page shows this plan.
-- Limits: `build`, `clone`, and `janitor` verbs only, 1 waiting plan per person (4 per target),
-  10-minute expiry, 8 MiB max plan size.
+- You have one unfinished plan per target. Planning the same command again, for example after
+  leaving the **Plan** page and coming back, follows that plan while the target's publication is
+  unchanged: the response's `request_id` names it. Planning another command replaces it. The replaced
+  plan ends with the `plan_replaced` error, whose `replaced_by` names the newer plan's `command` or
+  `job`, and the **Plan** page showing it links to the newer plan.
+- Limits: `build`, `clone`, and `janitor` verbs only, 4 unfinished plans per target, 10-minute
+  expiry, 8 MiB max plan size.
 
 ## Run ad-hoc commands
 

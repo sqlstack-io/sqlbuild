@@ -11,8 +11,8 @@ fn given_a_slow_request_limit_when_a_person_reads_then_each_request_at_the_limit
  {
     let test_cases = [
         SlowRequestTestCase {
-            description: "a zero limit logs every request",
-            server_section: "[server]\nslow_request_ms = 0\n",
+            description: "a zero limit logs every request, beside a snapshot cache size",
+            server_section: "[server]\nslow_request_ms = 0\nsnapshot_cache = \"1GiB\"\n",
             expected_lines: 2,
         },
         SlowRequestTestCase {

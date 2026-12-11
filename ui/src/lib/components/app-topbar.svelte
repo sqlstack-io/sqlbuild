@@ -101,7 +101,8 @@
 			{/if}
 		</span>
 		{#if dropped}
-			<span class="text-muted-foreground whitespace-nowrap text-[12px]" title="Live updates stopped {formatStamp(new Date(app.updatedAt).toISOString())}; this page may be behind since.">updated {formatAgo(new Date(app.updatedAt).toISOString(), app.now)}</span>
+			<!-- A phone's bar keeps room for the page's actions: it offers Reconnect or Reload without the "updated" time. -->
+			{#if !narrow}<span class="text-muted-foreground whitespace-nowrap text-[12px]" title="Live updates stopped {formatStamp(new Date(app.updatedAt).toISOString())}; this page may be behind since.">updated {formatAgo(new Date(app.updatedAt).toISOString(), app.now)}</span>{/if}
 			{#if app.connection === 'reconnecting'}
 				<Button variant="link" size="inline" class="text-[12px]" data-testid="reconnect" title="Connect for live updates now and read this page again" onclick={() => app.reconnect()}>Reconnect</Button>
 			{:else}

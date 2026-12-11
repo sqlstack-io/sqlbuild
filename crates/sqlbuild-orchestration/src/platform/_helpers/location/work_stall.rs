@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::platform::_helpers::plans::plan_errors::plan_error_result;
 use crate::platform::constants::{
     LOCATION_SILENCE_SECONDS, LOCATION_SILENT_CODE, PLAN_PROGRESS_SILENCE_SECONDS,
     REPUBLISH_PROGRESS_SILENCE_SECONDS, WORK_PROGRESS_INTERVAL,
@@ -183,20 +184,19 @@ pub(crate) fn stalled_result(work: &StoredLocationWork) -> LocationWorkResult {
              so nothing took this {noun}; start it and {again}."
         )
     };
-    let outcome: LocationWorkOutcome = if republish {
-        LocationWorkOutcome::PublishFailed {
-            generation: work.record.generation,
-            error: message,
-        }
-    } else {
-        LocationWorkOutcome::Plan {
-            document: json!({"error": {"code": LOCATION_SILENT_CODE, "message": message}}),
-            diffs: Default::default(),
-        }
-    };
+    let session_id: Uuid = work.session_id.unwrap_or_else(Uuid::nil);
+    if !republish {
+        return plan_error_result(
+            session_id,
+            json!({"code": LOCATION_SILENT_CODE, "message": message}),
+        );
+    }
     LocationWorkResult {
         claim_id: Uuid::nil(),
-        session_id: work.session_id.unwrap_or_else(Uuid::nil),
-        outcome,
+        session_id,
+        outcome: LocationWorkOutcome::PublishFailed {
+            generation: work.record.generation,
+            error: message,
+        },
     }
 }

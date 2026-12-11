@@ -532,34 +532,58 @@ export type TreeView = {
 	picked?: boolean;
 };
 
+/** What narrows a run's nodes: a state, a search and a selection, each when set. */
+export type Narrowing = Pick<TreeView, 'state' | 'search' | 'selected'>;
+
+/** Whether a row's name holds the search. */
+const named = (r: TreeRow, n: Narrowing) => !!n.search && r.label.toLowerCase().includes(n.search);
+
+/** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
+const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
+
+/**
+ * The keys of the nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name
+ * holds it and every node under a job or folder whose name does. The graph and the log narrow to these.
+ */
+export function narrowedKeys(rows: readonly TreeRow[], n: Narrowing): string[] {
+	const out: string[] = [];
+	const walk = (r: TreeRow, under: boolean) => {
+		if (r.kind === 'node') {
+			if (nodeIn(r, n, under)) out.push(r.node!.nodeKey);
+		} else for (const c of r.children) walk(c, under || named(r, n));
+	};
+	for (const r of rows) walk(r, false);
+	return out;
+}
+
 /**
  * The lines to draw, top to bottom: each row, and under an open branch all of its children, since a
  * folder is the tree's natural limit on how many nodes show at once. A state or search narrows rows to
- * those with a matching node and their ancestors, opened unless the reader closed them; a selection keeps only its nodes.
+ * the nodes `narrowedKeys` keeps and their ancestors, opened unless the reader closed them; a selection keeps only its nodes.
  */
 export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRow[] {
 	const out: VisibleRow[] = [];
 	const narrowed = !!view.state || !!view.search;
 	const memo = new Map<TreeRow, boolean>();
-	/** A node matching every filter set, or a branch holding one; a search also keeps a branch it names. */
-	const matches = (r: TreeRow): boolean => {
+	/** A node in the narrowing, or a branch holding one; a search also keeps a branch it names. A row has one parent, so `under` is the same each time it is asked. */
+	const matches = (r: TreeRow, under: boolean): boolean => {
 		if (!narrowed && !view.selected) return true;
 		let hit = memo.get(r);
 		if (hit !== undefined) return hit;
-		if (r.kind === 'node') {
-			const key = r.node!.nodeKey;
-			hit = (!view.state || r.worst === view.state) && (!view.selected || view.selected.has(key)) && (!view.search || r.label.toLowerCase().includes(view.search));
-		} else {
-			hit = r.children.some(matches) || (!!view.search && !view.state && !view.selected && r.label.toLowerCase().includes(view.search));
+		if (r.kind === 'node') hit = nodeIn(r, view, under);
+		else {
+			const inner = under || named(r, view);
+			hit = r.children.some((c) => matches(c, inner)) || (named(r, view) && !view.state && !view.selected);
 		}
 		memo.set(r, hit);
 		return hit;
 	};
-	const walk = (r: TreeRow, depth: number) => {
+	const walk = (r: TreeRow, depth: number, under = false) => {
 		const open = r.kind !== 'node' && (narrowed ? !view.closed.has(r.id) : view.open.has(r.id));
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
-		for (const c of r.children) if (matches(c)) walk(c, depth + 1);
+		const inner = under || named(r, view);
+		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
 	};
 	// The queued jobs fold away, so the first view shows what runs and what happened; a search, state,
 	// selection or header figure shows them as rows, since the reader asked for them.
@@ -573,7 +597,7 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const fold = queued.length > 1;
 		for (const r of rows) {
 			if (fold && r === queued[0]) section(QUEUED_FOLD, queued, view.open.has(QUEUED_FOLD));
-			else if (!(fold && queued.includes(r)) && matches(r)) walk(r, 0);
+			else if (!(fold && queued.includes(r)) && matches(r, false)) walk(r, 0);
 		}
 		return out;
 	}
@@ -590,7 +614,7 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 			section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
 			nextShown = true;
 		}
-		if (matches(r)) walk(r, 0);
+		if (matches(r, false)) walk(r, 0);
 	}
 	if (!nextShown) section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
 	if (upstream.length) section(UPSTREAM_FOLD, upstream, view.open.has(UPSTREAM_FOLD));
