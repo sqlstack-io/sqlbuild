@@ -1,44 +1,26 @@
 from __future__ import annotations
 
-import re
+import itertools
 import threading
 from typing import Any
 
 import pytest
 
+from sqlbuild._native import statement_metadata_effect
+from sqlbuild.adapter.relations.models import StatementMetadataEffect
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.integration.src.sqlbuild.adapters.postgres._test_types import (
     AwkwardStateSchemaTestCase,
+    CachedStateDdlTestCase,
     ConcurrentStateTableTestCase,
     HeldCreateLockTestCase,
 )
 from tests.integration.src.sqlbuild.adapters.postgres.helpers import (
     build_unique_schema_name,
     fetch_rows,
+    state_statements,
+    statements_wait,
 )
-
-# Every state table and index SQLBuild creates in a target, by the renderer that writes its DDL;
-# tables come before their indexes.
-_STATE_RENDERER = re.compile(r"render_create_\w+_(table_sql|index_sqls)")
-
-
-def _state_statements(adapter: PostgresAdapter, schema: str) -> tuple[tuple[str, ...], int]:
-    """The schema, then each state table and its indexes, as a first run creates them; and how
-    many tables they create."""
-
-    statements: list[str] = list(adapter.render_create_schema(database=None, schema=schema))
-    tables: int = 0
-    for kind in ("table_sql", "index_sqls"):
-        for name in sorted(dir(adapter)):
-            match: re.Match[str] | None = _STATE_RENDERER.fullmatch(name)
-            if match is not None and match.group(1) == kind:
-                rendered: str | tuple[str, ...] = getattr(adapter, name)(
-                    database=None, schema=schema
-                )
-                created: tuple[str, ...] = (rendered,) if isinstance(rendered, str) else rendered
-                statements.extend(statement for statement in created if statement)
-                tables += kind == "table_sql" and bool(rendered)
-    return tuple(statements), tables
 
 
 @pytest.mark.parametrize(
@@ -70,8 +52,8 @@ def test_given_a_fresh_schema_when_several_runs_create_its_state_tables_at_once_
             schemas.append(schema)
             statements: tuple[str, ...]
             created: int
-            statements, created = _state_statements(adapter, schema)
-            start = threading.Barrier(test_case.connections)
+            statements, created = state_statements(adapter, schema)
+            start: threading.Barrier = threading.Barrier(test_case.connections)
 
             def create(
                 conn: Any,
@@ -85,12 +67,14 @@ def test_given_a_fresh_schema_when_several_runs_create_its_state_tables_at_once_
                 except Exception as error:  # noqa: BLE001 - every failure is the finding
                     failures.append(f"{type(error).__name__}: {error}".splitlines()[0])
 
-            threads = [threading.Thread(target=create, args=(conn,)) for conn in connections]
+            threads: list[threading.Thread] = [
+                threading.Thread(target=create, args=(conn,)) for conn in connections
+            ]
             for thread in threads:
                 thread.start()
             for thread in threads:
                 thread.join()
-            tables = fetch_rows(
+            tables: tuple[tuple[object, ...], ...] = fetch_rows(
                 adapter=adapter,
                 connection=connection,
                 sql=f"SELECT count(*) FROM pg_tables WHERE schemaname = '{schema}'",
@@ -111,7 +95,15 @@ def test_given_a_fresh_schema_when_several_runs_create_its_state_tables_at_once_
         AwkwardStateSchemaTestCase(
             description="a quoted schema name holding $$, a quote and the lock's own dollar tag",
             schema='"sqb_state_$$_it\'s_$sqlbuild$"',
-        )
+        ),
+        AwkwardStateSchemaTestCase(
+            description="an unquoted schema name ending in the lock's dollar tag without its `$`",
+            schema="sqb_state_a$sqlbuild",
+        ),
+        AwkwardStateSchemaTestCase(
+            description="an unquoted schema name starting with the lock's dollar tag without its `$`",
+            schema="sqlbuild$sqb_state",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -120,12 +112,12 @@ def test_given_an_awkward_schema_name_when_creating_its_state_tables_then_each_i
 ) -> None:
     statements: tuple[str, ...]
     expected_tables: int
-    statements, expected_tables = _state_statements(adapter, test_case.schema)
+    statements, expected_tables = state_statements(adapter, test_case.schema)
     try:
         for statement in statements:
             adapter.execute(connection=connection, sql=statement)
         name: str = test_case.schema.strip('"').replace("'", "''")
-        tables = fetch_rows(
+        tables: tuple[tuple[object, ...], ...] = fetch_rows(
             adapter=adapter,
             connection=connection,
             sql=f"SELECT count(*) FROM pg_tables WHERE schemaname = '{name}'",
@@ -135,7 +127,40 @@ def test_given_an_awkward_schema_name_when_creating_its_state_tables_then_each_i
             connection=connection, sql=f"DROP SCHEMA IF EXISTS {test_case.schema} CASCADE"
         )
 
-    assert tables[0][0] == expected_tables
+    assert (tables[0][0] == expected_tables) == test_case.expected_every_table_created
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CachedStateDdlTestCase(
+            description="plain schema name",
+            schema="sqb_state_cache",
+            expected_invalidating_statements=(),
+        ),
+        CachedStateDdlTestCase(
+            description="schema name holding the lock's dollar tags, so the tags are numbered",
+            schema='"sqb_$sqlbuild$_$sqlbuild_ddl$"',
+            expected_invalidating_statements=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_state_ddl_when_the_relation_cache_reads_it_then_only_its_table_changes(
+    test_case: CachedStateDdlTestCase, adapter: PostgresAdapter
+) -> None:
+    statements: tuple[str, ...]
+    expected_tables: int
+    statements, expected_tables = state_statements(adapter, test_case.schema)
+    effects: list[StatementMetadataEffect] = [
+        statement_metadata_effect(statement) for statement in statements
+    ]
+
+    assert (
+        tuple(itertools.compress(statements, (effect.invalidates_all for effect in effects)))
+        == test_case.expected_invalidating_statements
+    )
+    assert sum(bool(effect.relation_names) for effect in effects) == expected_tables
 
 
 @pytest.mark.parametrize(
@@ -165,21 +190,18 @@ def test_given_another_session_creating_a_state_table_when_a_run_writes_ddl_then
     )
     adapter.execute(connection=connection, sql="SET lock_timeout = '1s'")
 
-    def waits(statements: tuple[str, ...]) -> bool:
-        try:
-            for statement in statements:
-                adapter.execute(connection=connection, sql=statement)
-        except Exception as error:  # noqa: BLE001 - a lock timeout is the only expected failure
-            assert "lock timeout" in str(error), error
-            return True
-        return False
-
     try:
-        state_ddl_waits: bool = waits(
-            (adapter.render_create_consumption_table_sql(database=None, schema=postgres_schema),)
+        state_ddl_waits: bool = statements_wait(
+            adapter=adapter,
+            connection=connection,
+            statements=(
+                adapter.render_create_consumption_table_sql(database=None, schema=postgres_schema),
+            ),
         )
-        model_ddl_waits: bool = waits(
-            (
+        model_ddl_waits: bool = statements_wait(
+            adapter=adapter,
+            connection=connection,
+            statements=(
                 *adapter.render_create_table_as(
                     destination=f"{postgres_schema}._sqlbuild_consumption_model",
                     sql="SELECT 1 AS id",
@@ -187,7 +209,7 @@ def test_given_another_session_creating_a_state_table_when_a_run_writes_ddl_then
                 *adapter.render_create_view_as(
                     destination=f"{postgres_schema}.orders_view", sql="SELECT 1 AS id"
                 ),
-            )
+            ),
         )
     finally:
         adapter.close(holder)

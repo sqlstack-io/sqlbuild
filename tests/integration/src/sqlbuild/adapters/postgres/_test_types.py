@@ -169,6 +169,14 @@ class ConcurrentStateTableTestCase:
 class AwkwardStateSchemaTestCase:
     description: str
     schema: str
+    expected_every_table_created: bool = True
+
+
+@dataclass(frozen=True)
+class CachedStateDdlTestCase:
+    description: str
+    schema: str
+    expected_invalidating_statements: tuple[str, ...]
 
 
 @dataclass(frozen=True)

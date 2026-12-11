@@ -1710,17 +1710,14 @@ class PostgresAdapter(
         return "EXCEPT"
 
     def render_state_ddl(self, *, schema: str, table: str | None, sql: str) -> str:
-        """`sql` as one statement that first waits for any other session creating the same object.
-
-        The lock is keyed on the schema-qualified table name, or the schema's for the schema itself,
-        so a later creator finds the object instead of failing on the catalog's unique index.
-        """
+        """`sql` behind an advisory lock on its schema-qualified table, or schema, name."""
 
         if not sql:
             return sql
         key: str = schema if table is None else f"{schema}.{table}"
         suffix: int = 0
-        while any(tag.format(n=suffix or "") in key + sql for tag in STATE_DDL_TAGS):
+        dollar_quoted: str = f"${key}${sql}$"
+        while any(tag.format(n=suffix or "") in dollar_quoted for tag in STATE_DDL_TAGS):
             suffix += 1
         return STATE_DDL_SQL.format(n=suffix or "", key=key, sql=sql)
 

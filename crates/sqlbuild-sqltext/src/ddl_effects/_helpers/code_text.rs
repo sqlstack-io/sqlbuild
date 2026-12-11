@@ -66,11 +66,14 @@ fn quoted_end(text: &str, begin: usize, quote: u8) -> Option<usize> {
     }
 }
 
-/// The end of a `$tag$` opener at `begin`, or `None` when `$` starts no tag.
-fn dollar_tag_end(bytes: &[u8], begin: usize) -> Option<usize> {
+/// The end of a `$tag$` opener at `begin` (digits may follow a tag's first character), or `None`.
+pub(crate) fn dollar_tag_end(bytes: &[u8], begin: usize) -> Option<usize> {
     let length: usize = bytes[begin + 1..]
         .iter()
-        .take_while(|byte| byte.is_ascii_alphabetic() || **byte == b'_')
+        .enumerate()
+        .take_while(|(index, byte)| {
+            byte.is_ascii_alphabetic() || **byte == b'_' || (*index > 0 && byte.is_ascii_digit())
+        })
         .count();
     let close: usize = begin + 1 + length;
     (bytes.get(close) == Some(&b'$')).then_some(close + 1)

@@ -363,11 +363,7 @@ class StrictAdapter(
         ...
 
     def render_state_ddl(self, *, schema: str, table: str | None, sql: str) -> str:
-        """Optional: SQLBuild's DDL `sql` for its state table `table` in `schema`.
-
-        `table` is None when `sql` creates `schema` itself. Adapters make it safe for several runs
-        creating the same object at once; it is returned as given by default.
-        """
+        """Optional: state DDL `sql` for `table` (None for `schema` itself), safe to run at once."""
 
         del schema, table
         return sql
