@@ -198,7 +198,7 @@
 									aria-busy={changePending(t.id)}
 									onclick={(e) => {
 										e.stopPropagation();
-										if (!changePending(t.id)) setStates([t.id], t.state === 'running' ? 'paused' : 'running');
+										setStates([t.id], t.state === 'running' ? 'paused' : 'running');
 									}}
 									aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 								></button>
