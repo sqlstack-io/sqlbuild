@@ -53,8 +53,8 @@ name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
 - A `run_event` on a job also fires when that job finishes inside a job group; a `run_event` on the
   group fires once when the whole group ends.
 - `RunEvent.scope` (`RunScope`) says what part of the group a group run ran: `FULL`,
-  `RERUN_OF_FAILURES` (its page's **Rerun what didn't succeed**, or any retry or rerun of an
-  unfiltered group run), or `FILTERED` (any other
+  `RERUN_OF_FAILURES` (its page's **Rerun what didn't succeed + downstream**, or any retry or
+  rerun of an unfiltered group run), or `FILTERED` (any other
   [filter](job-groups.md#running-part-of-a-group)). A group's
   `run_event` fires for `FULL` and `RERUN_OF_FAILURES` runs; pass
   `scopes=[RunScope.FULL, RunScope.RERUN_OF_FAILURES, RunScope.FILTERED]` to fire for filtered runs
