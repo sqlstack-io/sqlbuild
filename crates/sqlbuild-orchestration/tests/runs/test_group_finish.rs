@@ -12,7 +12,7 @@ use crate::runs::tests::test_types::{
     FinishedGroupNodeTestCase, GroupFinishCostTestCase, GroupFinishRowsTestCase,
 };
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run, run_alone};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
@@ -60,7 +60,8 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
     for test_case in test_cases {
         let mut ended: Vec<(usize, Duration)> = Vec::new();
         for width in [50, 5000] {
-            let wide_end = run(async {
+            // Alone: on a slow runner, tests running beside it would slow the timed end past its bound.
+            let wide_end = run_alone(async {
                 let fixture = open_test_store(test_case.backend)
                     .await
                     .expect("required backend");
