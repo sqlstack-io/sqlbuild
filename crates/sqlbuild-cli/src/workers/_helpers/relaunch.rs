@@ -20,7 +20,7 @@ use crate::workers::models::{
 };
 
 impl ClaimedWorker {
-    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
+    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released, or, when the container API can't stop it, goes to monitoring, which retries the stop until it is seen stopped.
     pub(in crate::workers) async fn wait_to_launch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -51,9 +51,10 @@ impl ClaimedWorker {
                 "the container API didn't answer {failed_attempts} launch attempts, so the worker never started: {}",
                 relaunch.reason
             );
-            if let Some(child) = self.child.as_mut() {
-                drop(child.kill().await);
-            }
+            let unconfirmed: bool = match self.child.as_mut() {
+                Some(child) => matches!(child.kill().await, Err(ControlError::Launcher(_))),
+                None => false,
+            };
             if let Err(error) = publish_end(
                 (store, lease, &self.claim),
                 None,
@@ -75,11 +76,16 @@ impl ClaimedWorker {
                 self.hand_over();
                 return Ok(false);
             }
-            self.relaunch = None;
             drop(writeln!(
                 std::io::stderr().lock(),
                 "Worker launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
             ));
+            if unconfirmed {
+                self.stopping = Some(Instant::now());
+                self.hand_over();
+                return Ok(false);
+            }
+            self.relaunch = None;
             return Ok(true);
         }
         relaunch.next_at = now + wait;
