@@ -10,12 +10,14 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ConcurrentMicrobatchBehaviorE2ETestCase,
     MicrobatchCommentsE2ETestCase,
+    MicrobatchRebuildGenerationE2ETestCase,
     StatelessSerialMicrobatchE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     direct_microbatch_project_toml,
     duckdb_relation_comments,
     raw_events_source_yml,
+    rebuild_generation_model_sql,
     recorded_microbatch_generation,
     rewind_orders_to_marker_release,
     timestamp_microbatch_model_sql,
@@ -34,6 +36,22 @@ _ONCE_EACH_EARLY_PARTITION: list[tuple[str, int]] = [
     ("2026-01-01T01:00:00", 1),
 ]
 _ORDERS_COMMENTS: dict[str, object] = {"orders": "Test model.", "orders.id": "Order id."}
+# The window the previous history lacks, as a partial restore or an interrupted run leaves it.
+_HOLE_START: str = "2026-01-01T01:00:00"
+_LOSE_HOLE_SQL: str = (
+    f"DELETE FROM main._sqlbuild_microbatches WHERE partition_start = '{_HOLE_START}'; "
+    "DELETE FROM main.orders WHERE id = 2"
+)
+_NO_SQL: str = "SELECT 1"
+# A NULL id fails the rebuild's `not_null` audit before promotion.
+_NULL_ID_SQL: str = "INSERT INTO raw_events VALUES (NULL, '2026-01-01 03:45:00', 'x')"
+_CLEAR_NULL_ID_SQL: str = "DELETE FROM raw_events WHERE id IS NULL"
+# Promotion committed, but the copy of its history to the adopted generation never landed.
+_LOSE_PUBLISH_SQL: str = (
+    "DELETE FROM main._sqlbuild_microbatches "
+    "WHERE physical_generation_id <> '{previous}' AND physical_generation_id NOT LIKE 'rebuild:%'"
+)
+_REPLAYED_VALUE: str = "payload || '!'"
 
 
 @pytest.mark.parametrize(
@@ -426,6 +444,7 @@ def test_given_described_concurrent_microbatch_when_rebuilding_then_no_batch_is_
             sql=(
                 "SELECT partition_start, COUNT(*) FROM main._sqlbuild_microbatches "
                 "WHERE partition_start IN ('2026-01-01T00:00:00', '2026-01-01T01:00:00') "
+                "AND physical_generation_id NOT LIKE 'rebuild:%' "
                 "GROUP BY partition_start ORDER BY partition_start"
             ),
         )
@@ -433,6 +452,155 @@ def test_given_described_concurrent_microbatch_when_rebuilding_then_no_batch_is_
     )
     assert recorded_microbatch_generation(db_path) == generation
     assert duckdb_relation_comments(project_dir) == test_case.expected_comments
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="failed full refresh leaves the previous history adopted",
+            attempt_flags=("--full-refresh",),
+            attempt_value_expression="payload",
+            before_attempt_sql=_NULL_ID_SQL,
+            after_attempt_sql=_CLEAR_NULL_ID_SQL,
+            following_value_expression="payload",
+            expected_outcome=(False, True, False, True, True),
+        ),
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="promoted full refresh is adopted",
+            attempt_flags=("--full-refresh",),
+            attempt_value_expression="payload",
+            before_attempt_sql=_NO_SQL,
+            after_attempt_sql=_NO_SQL,
+            following_value_expression="payload",
+            expected_outcome=(True, False, False, False, True),
+        ),
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="full refresh that loses its publish leaves the previous history adopted",
+            attempt_flags=("--full-refresh",),
+            attempt_value_expression="payload",
+            before_attempt_sql=_NO_SQL,
+            after_attempt_sql=_LOSE_PUBLISH_SQL,
+            following_value_expression="payload",
+            expected_outcome=(True, True, False, True, True),
+        ),
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="failed full replay leaves the previous history adopted",
+            attempt_flags=(),
+            attempt_value_expression=_REPLAYED_VALUE,
+            before_attempt_sql=_NULL_ID_SQL,
+            after_attempt_sql=_CLEAR_NULL_ID_SQL,
+            following_value_expression="payload",
+            expected_outcome=(False, True, False, True, True),
+        ),
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="promoted full replay is adopted",
+            attempt_flags=(),
+            attempt_value_expression=_REPLAYED_VALUE,
+            before_attempt_sql=_NO_SQL,
+            after_attempt_sql=_NO_SQL,
+            following_value_expression=_REPLAYED_VALUE,
+            expected_outcome=(True, False, False, False, True),
+        ),
+        MicrobatchRebuildGenerationE2ETestCase(
+            description="full replay that loses its publish leaves the previous history adopted",
+            attempt_flags=(),
+            attempt_value_expression=_REPLAYED_VALUE,
+            before_attempt_sql=_NO_SQL,
+            after_attempt_sql=_LOSE_PUBLISH_SQL,
+            following_value_expression=_REPLAYED_VALUE,
+            expected_outcome=(True, True, False, True, True),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_history_gap_when_a_rebuild_fails_or_is_promoted_then_the_next_build_adopts_only_live_history(
+    test_case: MicrobatchRebuildGenerationE2ETestCase, tmp_path: Path
+) -> None:
+    project_name: str = "microbatch_rebuild_generation"
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name=project_name,
+        repo_files={
+            "sqlbuild_project.toml": direct_microbatch_project_toml(
+                project_name=project_name,
+                database_name="warehouse.duckdb",
+                settings_toml=(
+                    "\n[settings]\nmicrobatch_concurrency = true\n"
+                    'microbatch_unaccounted_partition_policy = "recover_all"\n'
+                ),
+            ),
+            "sql/sources/raw.yml": raw_events_source_yml(),
+            "sql/models/orders.sql": rebuild_generation_model_sql(value_expression="payload"),
+        },
+    )
+    model_path: Path = project_dir / "sql" / "models" / "orders.sql"
+    db_path: Path = project_dir / "warehouse.duckdb"
+    execute_duckdb(
+        db_path=db_path,
+        sql=(
+            "CREATE TABLE raw_events (id INTEGER, event_time TIMESTAMP, payload VARCHAR); "
+            "INSERT INTO raw_events VALUES "
+            "(1, '2026-01-01 00:30:00', 'a'), "
+            "(2, '2026-01-01 01:30:00', 'b'), "
+            "(3, '2026-01-01 02:30:00', 'c'), "
+            "(4, '2026-01-01 03:30:00', 'd')"
+        ),
+    )
+    initial: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert initial.returncode == 0, initial.stdout + initial.stderr
+    previous: str = recorded_microbatch_generation(db_path)
+    execute_duckdb(db_path=db_path, sql=_LOSE_HOLE_SQL)
+    execute_duckdb(db_path=db_path, sql=test_case.before_attempt_sql)
+    model_path.write_text(
+        rebuild_generation_model_sql(value_expression=test_case.attempt_value_expression),
+        encoding="utf-8",
+    )
+    attempt: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", *test_case.attempt_flags), project_dir=project_dir
+    )
+    execute_duckdb(db_path=db_path, sql=test_case.after_attempt_sql.format(previous=previous))
+    model_path.write_text(
+        rebuild_generation_model_sql(value_expression=test_case.following_value_expression),
+        encoding="utf-8",
+    )
+    execute_duckdb(
+        db_path=db_path,
+        sql="INSERT INTO raw_events VALUES (5, '2026-01-01 04:30:00', 'e')",
+    )
+    following: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert following.returncode == 0, following.stdout + following.stderr
+
+    last_run, written = query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT execution_run_id, physical_generation_id FROM main._sqlbuild_microbatches "
+            "WHERE record_type = 'partition_completion' "
+            "ORDER BY created_at DESC, event_id DESC LIMIT 1"
+        ),
+    )[0]
+    recomputed: bool = query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT COUNT(*) > 0 FROM main._sqlbuild_microbatches "
+            "WHERE record_type = 'partition_completion' "
+            f"AND partition_start = '{_HOLE_START}' AND execution_run_id = '{last_run}'"
+        ),
+    )[0][0]
+    hole_row: bool = query_duckdb(
+        db_path=db_path, sql="SELECT COUNT(*) > 0 FROM main.orders WHERE id = 2"
+    )[0][0]
+    assert (
+        attempt.returncode == 0,
+        written == previous,
+        str(written).startswith("rebuild:"),
+        recomputed,
+        hole_row,
+    ) == test_case.expected_outcome, attempt.stdout + attempt.stderr
 
 
 if __name__ == "__main__":

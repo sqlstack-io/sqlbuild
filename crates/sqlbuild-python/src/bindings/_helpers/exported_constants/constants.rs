@@ -45,6 +45,7 @@ use sqlbuild_rules::custom_host_pool::constants::CUSTOM_RULE_PROJECT_SUBJECT;
 use sqlbuild_state::execution_history::constants::{
     DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
 };
+use sqlbuild_state::microbatches::constants::PENDING_GENERATION_PREFIX;
 
 use sqlbuild_python_compile::compile_command::constants::REUSE_DISABLE_ENV_VAR;
 use sqlbuild_python_compile::compile_command::constants::TRACKED_ENVIRONMENT_PREFIXES;
@@ -65,6 +66,7 @@ use sqlbuild_python_project::semantic_shapes::constants::{VALID_FROM_DEFAULT, VA
 pub(crate) const EXPORTED_TEXTS: &[(&str, &str)] = &[
     ("MICROBATCH_START_SENTINEL", MICROBATCH_START_SENTINEL),
     ("MICROBATCH_END_SENTINEL", MICROBATCH_END_SENTINEL),
+    ("MICROBATCH_PENDING_PREFIX", PENDING_GENERATION_PREFIX),
     (
         "MIGRATION_FINGERPRINT_METADATA_KEY",
         MIGRATION_FINGERPRINT_METADATA_KEY,

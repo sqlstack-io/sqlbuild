@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
+    MICROBATCH_PENDING_PREFIX,
     AlignedInterval,
     BackfillAction,
     CursorBounds,
@@ -620,17 +621,15 @@ def execute_microbatch_entry(
             ),
             **_microbatch_result_fields(history=history_context, succeeded=True),
         )
-    if full_refresh_relations is not None:
-        promotion_failure: ModelExecutionResult | None = _promote_microbatch_full_refresh(
-            context=context,
-            state=state,
-            relations=full_refresh_relations,
-        )
-        if promotion_failure is not None:
-            return replace(
-                promotion_failure,
-                **_microbatch_result_fields(history=history_context, succeeded=True),
-            )
+    history_context, promotion_failure = _promote_microbatch_full_refresh(
+        context=context,
+        state=state,
+        relations=full_refresh_relations,
+        history=history_context,
+        targets=targets,
+    )
+    if promotion_failure is not None:
+        return promotion_failure
     state.warnings.extend(
         apply_model_declared_keys(
             context=context,
@@ -1717,9 +1716,28 @@ def _read_microbatch_history(
             statement_recorder=state.statement_recorder,
         )
     if is_full_refresh and scope.scope_kind == DIRECT_MICROBATCH_SCOPE_KIND:
+        if context.run_id.startswith(MICROBATCH_PENDING_PREFIX):
+            return build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.MICROBATCH_STATE,
+                error=(
+                    f"run id {context.run_id!r} starts with "
+                    f"{MICROBATCH_PENDING_PREFIX!r}, which names a full refresh's "
+                    "unpublished batch history"
+                ),
+                warnings=state.warnings,
+                audit_results=state.audit_results,
+                statement_recorder=state.statement_recorder,
+            )
+        unpromoted_prefix: str = (
+            MICROBATCH_PENDING_PREFIX
+            if scope.physical_generation_id == MICROBATCH_GENERATION_WILDCARD
+            else ""
+        )
         if _microbatch_run_type(context=context) == MicrobatchRunType.REPLAY_ON_CHANGE:
             replay_generation: str = (
-                MICROBATCH_REPLAY_GENERATION_PREFIX
+                unpromoted_prefix
+                + MICROBATCH_REPLAY_GENERATION_PREFIX
                 + _expected_model_version_hash(context=context)
                 + ":"
                 + scope.physical_generation_id
@@ -1735,7 +1753,7 @@ def _read_microbatch_history(
                 ),
                 all_history,
             )
-        scope = replace(scope, physical_generation_id=context.run_id)
+        scope = replace(scope, physical_generation_id=unpromoted_prefix + context.run_id)
         return store, scope, (), all_history
     if scope.physical_generation_id != MICROBATCH_GENERATION_WILDCARD:
         return (
@@ -1748,11 +1766,16 @@ def _read_microbatch_history(
             ),
             all_history,
         )
-    if not all_history:
+    adoptable: tuple[MicrobatchEvent, ...] = tuple(
+        event
+        for event in all_history
+        if not event.scope.physical_generation_id.startswith(MICROBATCH_PENDING_PREFIX)
+    )
+    if not adoptable:
         scope = replace(scope, physical_generation_id=scope.scope_key)
         return store, scope, (), all_history
     latest_generation: str = max(
-        all_history, key=lambda event: (event.created_at, event.event_id)
+        adoptable, key=lambda event: (event.created_at, event.event_id)
     ).scope.physical_generation_id
     scope = replace(scope, physical_generation_id=latest_generation)
     history: tuple[MicrobatchEvent, ...] = tuple(
@@ -2138,9 +2161,9 @@ def _current_completion_scope(
     physical_target_name: str | None = None,
     preserve_replay_generation: bool = True,
 ) -> MicrobatchScope:
-    if preserve_replay_generation and scope.physical_generation_id.startswith(
-        MICROBATCH_REPLAY_GENERATION_PREFIX
-    ):
+    if preserve_replay_generation and scope.physical_generation_id.removeprefix(
+        MICROBATCH_PENDING_PREFIX
+    ).startswith(MICROBATCH_REPLAY_GENERATION_PREFIX):
         return scope
     generation: str | None = context.adapter.physical_relation_generation(
         connection=context.connection,
@@ -3297,10 +3320,14 @@ def _promote_microbatch_full_refresh(
     *,
     context: ModelMaterializationContext,
     state: MicrobatchLifecycleState,
-    relations: FullRefreshRelations,
-) -> ModelExecutionResult | None:
-    """Promote a complete rebuild while retaining the outgoing generation."""
+    relations: FullRefreshRelations | None,
+    history: _MicrobatchHistoryContext,
+    targets: MicrobatchTargets,
+) -> tuple[_MicrobatchHistoryContext, ModelExecutionResult | None]:
+    """Promote a complete rebuild, retaining the outgoing generation, then publish its history."""
 
+    if relations is None:
+        return history, None
     try:
         live_exists: bool = relation_exists(
             adapter=context.adapter,
@@ -3318,18 +3345,80 @@ def _promote_microbatch_full_refresh(
             bound_views=context.bound_views,
         )
     except Exception as exc:
+        return history, replace(
+            build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.DML,
+                error=exc,
+                error_prefix="failed to promote full-refresh rebuild",
+                staging_relation=relations.rebuild_qualified,
+                promoted_relation=relations.target_qualified,
+                warnings=state.warnings,
+                audit_results=state.audit_results,
+                statement_recorder=state.statement_recorder,
+            ),
+            **_microbatch_result_fields(history=history, succeeded=True),
+        )
+    published: _MicrobatchHistoryContext | ModelExecutionResult = _publish_full_refresh_history(
+        context=context, state=state, history=history, targets=targets
+    )
+    if isinstance(published, ModelExecutionResult):
+        return history, replace(
+            published, **_microbatch_result_fields(history=history, succeeded=False)
+        )
+    return published, None
+
+
+def _publish_full_refresh_history(
+    *,
+    context: ModelMaterializationContext,
+    state: MicrobatchLifecycleState,
+    history: _MicrobatchHistoryContext,
+    targets: MicrobatchTargets,
+) -> _MicrobatchHistoryContext | ModelExecutionResult:
+    """Copy a promoted full refresh's pending history to the generation readers adopt, at once."""
+
+    pending: str = history.scope.physical_generation_id
+    if not pending.startswith(MICROBATCH_PENDING_PREFIX):
+        return history
+    live_scope: MicrobatchScope = replace(
+        history.scope,
+        physical_generation_id=pending.removeprefix(MICROBATCH_PENDING_PREFIX),
+    )
+    try:
+        with context.adapter.transaction(context.connection):
+            events: tuple[MicrobatchEvent, ...] = history.store.read_scope_history(history.scope)
+            history.store.write_many(
+                tuple(
+                    replace(
+                        event,
+                        event_id=deterministic_microbatch_event_id(
+                            scope=live_scope,
+                            record_type=event.record_type,
+                            partition_start=event.partition_start,
+                            partition_end=event.partition_end,
+                            completion_reason=f"published:{event.event_id}",
+                        ),
+                        scope=live_scope,
+                    )
+                    for event in events
+                )
+            )
+    except Exception as exc:
         return build_failed_result(
             entry=context.entry,
-            phase=ExecutionPhase.DML,
+            phase=ExecutionPhase.MICROBATCH_STATE,
             error=exc,
-            error_prefix="failed to promote full-refresh rebuild",
-            staging_relation=relations.rebuild_qualified,
-            promoted_relation=relations.target_qualified,
+            error_prefix=(
+                "full refresh promoted but its batch history was not published; "
+                "the next build recomputes the windows the previous history lacks"
+            ),
+            promoted_relation=targets.target_qualified,
             warnings=state.warnings,
             audit_results=state.audit_results,
             statement_recorder=state.statement_recorder,
         )
-    return None
+    return replace(history, scope=live_scope)
 
 
 def _context_with_microbatch_range(
