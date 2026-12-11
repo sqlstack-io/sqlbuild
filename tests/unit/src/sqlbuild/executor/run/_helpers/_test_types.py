@@ -537,3 +537,14 @@ class UntypedSchemaChangeTestCase:
     delta_type: str
     expected_error: str | None
     expected_statements: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeColumnCommentsTestCase:
+    """Snowflake columns, compile's or the warehouse's, and the comment statements they get."""
+
+    description: str
+    column_comments: tuple[tuple[str, str | None], ...]
+    columns: tuple[str, ...]
+    comments_changed: bool
+    expected_statements: tuple[str, ...]
