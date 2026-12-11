@@ -1,5 +1,6 @@
 //! Recall record inputs and the rows they become.
 
+use crate::records::_helpers::rows::{finish_row, integer, optional_text, text};
 use crate::schema::models::Table;
 
 /// One stored value.
@@ -99,6 +100,43 @@ pub struct ServerRequestFacts {
     pub store_ms: f64,
     pub snapshot_id: Option<String>,
     pub target: Option<String>,
+}
+
+impl ServerRequestFacts {
+    /// This request as a `recall_server_requests` row under the server's `envelope`.
+    #[must_use]
+    pub fn row(&self, envelope: &RowEnvelope) -> RecallRow {
+        finish_row(
+            Table::ServerRequests,
+            envelope,
+            vec![
+                ("request_id", text(&self.request_id)),
+                ("requested_at", text(&self.requested_at)),
+                ("server_id", text(&self.server_id)),
+                ("method", text(&self.method)),
+                ("route", text(&self.route)),
+                ("path", text(&self.path)),
+                (
+                    "status",
+                    self.status
+                        .map_or(RecallValue::Null, |status| integer(u64::from(status))),
+                ),
+                ("duration_ms", RecallValue::Real(self.duration_ms)),
+                (
+                    "response_bytes",
+                    self.response_bytes.map_or(RecallValue::Null, integer),
+                ),
+                ("person_id", optional_text(self.person_id.as_deref())),
+                ("decode_wait_ms", RecallValue::Real(self.decode_wait_ms)),
+                ("decoded_nodes", integer(self.decoded_nodes)),
+                ("decoded_mib", RecallValue::Real(self.decoded_mib)),
+                ("store_statements", integer(self.store_statements)),
+                ("store_ms", RecallValue::Real(self.store_ms)),
+                ("snapshot_id", optional_text(self.snapshot_id.as_deref())),
+                ("target", optional_text(self.target.as_deref())),
+            ],
+        )
+    }
 }
 
 /// A process output stream.

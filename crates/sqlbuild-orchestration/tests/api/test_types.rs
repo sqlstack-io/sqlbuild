@@ -973,3 +973,29 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+/// One request against a server with a Recall threshold, and what Recall kept of it.
+pub(crate) struct ServerRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The server's `server_request_threshold_ms`; `None` keeps the default.
+    pub(crate) threshold: Option<std::time::Duration>,
+    /// Statements run on the store before the request, such as a trigger that refuses Recall's row.
+    pub(crate) store_setup: &'static [&'static str],
+    /// The request's status, the `server_requests` rows of its route, and the requests the server dropped.
+    pub(crate) expected_observed: (reqwest::StatusCode, Vec<RecordedRequest>, u64),
+}
+
+/// One `server_requests` row, with the location's ID in its path written `{location_id}`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct RecordedRequest {
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) status: Option<i64>,
+    pub(crate) person_id: Option<String>,
+    pub(crate) target: Option<String>,
+    /// The row names this server, under its `server/<id>` invocation, and the snapshot the request read.
+    pub(crate) names_server_and_snapshot: bool,
+    /// Its breakdown counts store statements and response bytes.
+    pub(crate) counted: bool,
+}

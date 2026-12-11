@@ -13,6 +13,8 @@ pub struct StoreMigration {
     pub postgres: &'static str,
     /// A data change SQL can't make, such as rewriting compressed documents, run after the statements.
     pub(crate) step: Option<StoreMigrationStep>,
+    /// Whether it drops or adds a Recall view, so the upgrade creates this release's views after its last migration.
+    pub(crate) rebuilds_recall_views: bool,
 }
 
 /// What opening a control store would do to its schema.

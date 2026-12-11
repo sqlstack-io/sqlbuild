@@ -2246,6 +2246,12 @@ symbols = ["log_slow_request"]
 reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/record_server_requests.rs"
+symbols = ["write_server_requests"]
+reason = "Recording a request in Recall must never slow or fail it, so a request the queue or the control database refused is dropped; the server log is where operators see how many were dropped and why. The writer runs in the background with no caller to return it to, and it logs counts and the store's error, never a path or SQL."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/audit_repeats.rs"
 symbols = ["audit_due", "record_audit"]

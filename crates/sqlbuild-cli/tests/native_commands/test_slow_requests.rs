@@ -12,7 +12,7 @@ fn given_a_slow_request_limit_when_a_person_reads_then_each_request_at_the_limit
     let test_cases = [
         SlowRequestTestCase {
             description: "a zero limit logs every request",
-            server_section: "[server]\nslow_request_ms = 0\n",
+            server_section: "[server]\nslow_request_ms = 0\nserver_request_threshold_ms = 0\n\n[retention]\nserver_request_days = 7\n",
             expected_lines: 2,
         },
         SlowRequestTestCase {

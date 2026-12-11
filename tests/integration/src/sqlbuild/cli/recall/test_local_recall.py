@@ -252,6 +252,7 @@ def test_given_a_recall_query_when_rendered_as_json_then_it_matches_the_schema(
             args=("schema",),
             expected_fragments=(
                 "output_transcripts (view)",
+                "server_requests (view)",
                 "invocation_id TEXT not null  join key",
             ),
         ),

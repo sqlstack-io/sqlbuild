@@ -11,7 +11,7 @@ use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store_migrations::_helpers::migration::{
     migration_plan, migration_sql, recorded_schema, render, schema_digest, statements,
 };
-use crate::store_migrations::_helpers::recall_schema::recall_schema;
+use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
 use crate::store_migrations::constants::BASELINE_VERSION;
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 
@@ -79,6 +79,12 @@ pub(crate) async fn migrate_with(
                 if let Some(step) = migration.step {
                     transaction = step(transaction).await?;
                 }
+            }
+            if pending
+                .iter()
+                .any(|migration| migration.rebuilds_recall_views)
+            {
+                transaction = recreate_recall_views(transaction).await?;
             }
             if !pending.is_empty() && matches!(store, ControlStore::Sqlite(_)) {
                 let violations;

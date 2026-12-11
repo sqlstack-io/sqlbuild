@@ -164,10 +164,7 @@ fn relation_note(name: &str) -> &'static str {
         "diagnostics" => "structured diagnostics at or above the configured severity",
         "artifacts" => "captured SQL and other artifacts, by reference",
         "conflicts" => "record keys reused with different content; the first row is kept",
-        "server_requests" => {
-            "one row per API request a server recorded, with where its time went; kept by \
-             request time, not by invocation"
-        }
+        "server_requests" => "one row per API request a server recorded, kept by request time",
         _ => "",
     }
 }

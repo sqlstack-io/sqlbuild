@@ -1,0 +1,161 @@
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use chrono::Utc;
+use reqwest::StatusCode;
+use uuid::Uuid;
+
+use crate::api::models::{ApiAuthentication, ServerFacts};
+use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+use crate::api::tests::test_types::RecordedRequest;
+use crate::credentials::main::tokens::issue_token::issue_token;
+use crate::credentials::models::{AuditContext, CredentialScope};
+use crate::credentials::tests::location_helpers::create_location;
+use crate::health::models::{ServerHealth, ServerRequestThreshold};
+use crate::runs::tests::helpers::snapshot;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::{query::query, write::write};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::store::tests::store_test_types::Backend;
+use crate::tls::main::client_builder::client_builder;
+
+const ROUTE: &str = "/api/locations/{location_id}/targets/{target}/snapshots";
+
+/// A SQLite trigger that aborts every insert into Recall's table, so the store refuses each row while reads still work.
+pub(crate) const REFUSE_ROWS: &[&str] = &[
+    "CREATE TRIGGER refuse_server_requests BEFORE INSERT ON recall_server_requests \
+     BEGIN SELECT RAISE(ABORT, 'refused'); END",
+];
+
+/// The row a location's snapshot read leaves.
+pub(crate) fn snapshot_read() -> RecordedRequest {
+    RecordedRequest {
+        method: "GET".into(),
+        path: "/api/locations/{location_id}/targets/development/snapshots".into(),
+        status: Some(200),
+        person_id: None,
+        target: Some("development".into()),
+        names_server_and_snapshot: true,
+        counted: true,
+    }
+}
+
+/// A location reads its current snapshot, with a query string, from a server recording requests at `threshold`, after running `store_setup` on the store. Returns the read's status, the rows Recall kept of its route, and the requests the server dropped, once the writer has stored or dropped it, or after two seconds when nothing reaches it.
+pub(super) async fn server_request_rows(
+    backend: Backend,
+    (threshold, store_setup): (Option<Duration>, &[&str]),
+) -> Option<(StatusCode, Vec<RecordedRequest>, u64)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let location_id = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &snapshot(location_id))
+        .await
+        .expect("orders snapshot");
+    let token = issue_token(
+        store,
+        &AuditContext {
+            actor: "test-admin".into(),
+            granting_role: "admin".into(),
+            request_id: Uuid::now_v7(),
+            ip_address: None,
+        },
+        CredentialScope::Location { location_id },
+        Utc::now() + chrono::Duration::hours(1),
+    )
+    .await
+    .expect("location credential");
+    let health = ServerHealth::new(crate::releases::constants::TEST_RELEASE, false);
+    let api = start_api_with_facts(
+        store,
+        ApiAuthentication::default(),
+        ServerFacts {
+            server_request_threshold: threshold
+                .map_or_else(ServerRequestThreshold::default, ServerRequestThreshold),
+            health: health.clone(),
+            ..ServerFacts::default()
+        },
+    )
+    .await;
+    for statement in store_setup {
+        write(store, |transaction| async {
+            let (transaction, _) = query(transaction, statement, vec![]).await?;
+            Ok((transaction, ()))
+        })
+        .await
+        .expect("store setup");
+    }
+    let status = client_builder()
+        .build()
+        .expect("HTTP client")
+        .get(format!(
+            "{}/api/locations/{location_id}/targets/development/snapshots?cursor=orders-query-token",
+            api.url
+        ))
+        .bearer_auth(&token.bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::TEST_RELEASE,
+        )
+        .send()
+        .await
+        .expect("snapshot read")
+        .status();
+    let ids = (
+        location_id.to_string(),
+        health.server_id.to_string(),
+        published.snapshot_id.to_string(),
+    );
+    let mut rows = recorded(store, &ids).await;
+    for _ in 0..20 {
+        let Some(()) =
+            (rows.is_empty() && health.dropped_requests.load(Ordering::Relaxed) == 0).then_some(())
+        else {
+            break;
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        rows = recorded(store, &ids).await;
+    }
+    let dropped = health.dropped_requests.load(Ordering::Relaxed);
+    stop_api(api).await;
+    close_test_store(fixture).await;
+    Some((status, rows, dropped))
+}
+
+/// The `server_requests` rows of the snapshot route, against the location, server and snapshot `ids`.
+async fn recorded(
+    store: &ControlStore,
+    (location_id, server_id, snapshot_id): &(String, String, String),
+) -> Vec<RecordedRequest> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT method, path, status, person_id, target, server_id, snapshot_id, invocation_id, \
+         store_statements, response_bytes FROM server_requests WHERE route=$1",
+        vec![Parameter::Text(ROUTE.into())],
+    )
+    .await
+    .expect("server_requests");
+    commit(transaction).await.expect("commit");
+    let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+    rows.iter()
+        .map(|row| RecordedRequest {
+            method: text(&row["method"]).unwrap_or_default(),
+            path: text(&row["path"])
+                .unwrap_or_default()
+                .replace(location_id.as_str(), "{location_id}"),
+            status: row["status"].as_i64(),
+            person_id: text(&row["person_id"]),
+            target: text(&row["target"]),
+            names_server_and_snapshot: row["server_id"].as_str() == Some(server_id)
+                && row["invocation_id"].as_str() == Some(&format!("server/{server_id}"))
+                && row["snapshot_id"].as_str() == Some(snapshot_id),
+            counted: row["store_statements"].as_i64() > Some(0)
+                && row["response_bytes"].as_i64() > Some(0),
+        })
+        .collect()
+}

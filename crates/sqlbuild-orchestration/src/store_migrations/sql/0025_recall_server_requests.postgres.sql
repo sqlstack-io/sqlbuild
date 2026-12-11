@@ -1,5 +1,5 @@
 -- Recall's server_requests: one row per API request a server recorded, kept by request time. The
--- migration's step creates the view from this release's definition.
+-- upgrade creates the view from this release's definition after the last migration.
 CREATE TABLE IF NOT EXISTS "recall_server_requests" (
     "request_id" TEXT NOT NULL,
     "requested_at" TIMESTAMPTZ NOT NULL,

@@ -3,12 +3,11 @@
 use std::sync::atomic::Ordering;
 
 use chrono::SecondsFormat;
-use sqlbuild_recall::records::main::server_request_row::server_request_row;
 use sqlbuild_recall::records::models::{RowEnvelope, ServerRequestFacts};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use crate::health::constants::SERVER_REQUEST_BATCH;
+use crate::health::constants::{SERVER_REQUEST_BATCH, SERVER_REQUEST_QUEUE};
 use crate::health::models::ServerHealth;
 use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
@@ -17,8 +16,19 @@ use crate::store::main::query::query;
 use crate::store::main::write::write;
 use crate::store::models::{ControlStore, Parameter};
 
-/// Until every sender is gone, store each batch of `recorded` under this server's `server/<id>` invocation, naming each decoded snapshot's target. A batch the store refuses is dropped; drops, those the full queue refused included, are logged once per batch with the reason.
-pub(crate) async fn record_server_requests(
+/// The queue timed requests are recorded through, and the writer that drains it: until every sender is gone, it stores each batch under this server's `server/<id>` invocation, naming each read snapshot's target. A batch the store refuses is dropped; drops, those the full queue refused included, are logged once per batch with the reason.
+pub(crate) fn record_server_requests(
+    store: ControlStore,
+    health: ServerHealth,
+) -> (
+    mpsc::Sender<ServerRequestFacts>,
+    impl Future<Output = ()> + Send + 'static,
+) {
+    let (queue, recorded) = mpsc::channel(SERVER_REQUEST_QUEUE);
+    (queue, write_server_requests(store, health, recorded))
+}
+
+async fn write_server_requests(
     store: ControlStore,
     health: ServerHealth,
     mut recorded: mpsc::Receiver<ServerRequestFacts>,
@@ -61,10 +71,10 @@ async fn store_requests(
     write(store, |transaction| async move {
         let mut transaction = transaction;
         for mut request in requests {
-            if let Some(snapshot_id) = request
-                .snapshot_id
-                .as_deref()
-                .and_then(|id| Uuid::parse_str(id).ok())
+            let snapshot = request.snapshot_id.as_deref().map(Uuid::parse_str);
+            if let Some(snapshot_id) = snapshot
+                .transpose()
+                .map_err(|error| ControlError::Invalid(format!("snapshot ID: {error}")))?
             {
                 let rows;
                 (transaction, rows) = query(
@@ -78,8 +88,7 @@ async fn store_requests(
                     .and_then(|row| row["target"].as_str())
                     .map(str::to_owned);
             }
-            (transaction, _) =
-                append_recall(transaction, &server_request_row(envelope, &request)).await?;
+            (transaction, _) = append_recall(transaction, &request.row(envelope)).await?;
         }
         Ok((transaction, ()))
     })

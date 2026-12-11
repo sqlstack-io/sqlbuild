@@ -76,6 +76,7 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
                 ("recall_invocations", 30),
                 ("recall_meta", 30),
                 ("recall_output", 30),
+                ("recall_server_requests", 30),
             ),
         ),
         ClickHouseRecallRetentionTestCase(
@@ -92,6 +93,7 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
                 ("recall_invocations", 7),
                 ("recall_meta", 7),
                 ("recall_output", 7),
+                ("recall_server_requests", 7),
             ),
         ),
     ],
