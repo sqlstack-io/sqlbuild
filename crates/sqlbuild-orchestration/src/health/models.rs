@@ -225,6 +225,9 @@ pub struct ComponentDetails {
     pub host: Option<String>,
     pub error_chain: Vec<String>,
     pub request_ids: Vec<Uuid>,
+    /// The control database's writer held longer than a location's progress ping interval in this server, such as `/api/locations/{location_id}/targets/{target}/metadata has held the writer lock for 12 s`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer_hold: Option<String>,
 }
 
 /// `GET /api/health/details`: what administrators see beside the public report.

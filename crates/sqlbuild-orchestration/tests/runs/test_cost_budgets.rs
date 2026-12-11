@@ -1,0 +1,87 @@
+//! Each scheduler step and heavy write on a job group issues the same store statements, and holds the writer lock briefly, at 50 nodes and at 5,000.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use crate::platform::constants::WORK_PROGRESS_INTERVAL;
+use crate::runs::tests::cost_budget_helpers::step_costs;
+use crate::runs::tests::test_types::{CostBudgetTestCase, StepCost};
+use crate::store::tests::store_helpers::run;
+use crate::store::tests::store_test_types::Backend;
+
+/// The steps held to a budget. A step that grows with the group joins with the change that makes it flat.
+const STEPS: &[&str] = &[
+    "admit the group",
+    "advance a group with a queued member retry",
+    "cancel a queued member",
+    "cancel the group",
+    "request a group run",
+];
+
+#[test]
+fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same_statements_and_holds_the_writer_lock_briefly()
+ {
+    let test_cases = [
+        CostBudgetTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_steps: STEPS,
+            expected_hold_within: WORK_PROGRESS_INTERVAL,
+        },
+        CostBudgetTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_steps: STEPS,
+            expected_hold_within: WORK_PROGRESS_INTERVAL,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (narrow, wide) = run(async {
+            (
+                step_costs(test_case.backend, 50).await,
+                step_costs(test_case.backend, 5000).await,
+            )
+        });
+        let budgeted =
+            |costs: BTreeMap<&'static str, StepCost>| -> BTreeMap<&'static str, StepCost> {
+                costs
+                    .into_iter()
+                    .filter(|(step, _)| test_case.expected_steps.contains(step))
+                    .collect()
+            };
+        let (narrow, wide) = (budgeted(narrow), budgeted(wide));
+        let statements =
+            |costs: &BTreeMap<&'static str, StepCost>| -> BTreeMap<&'static str, usize> {
+                costs
+                    .iter()
+                    .map(|(step, cost)| (*step, cost.statements))
+                    .collect()
+            };
+        assert_eq!(
+            wide.keys().copied().collect::<Vec<_>>(),
+            test_case.expected_steps,
+            "{}: every budgeted step is measured",
+            test_case.description
+        );
+        let slow: Vec<(&str, Duration)> = wide
+            .iter()
+            .map(|(step, cost)| (*step, cost.hold))
+            .filter(|(_, hold)| *hold > test_case.expected_hold_within)
+            .collect();
+        assert_eq!(
+            slow,
+            Vec::<(&str, Duration)>::new(),
+            "{}: no step holds the writer lock longer than a location's progress interval",
+            test_case.description
+        );
+        assert_eq!(
+            statements(&wide),
+            statements(&narrow),
+            "{}: each step issues the statements at 5,000 nodes it issues at 50",
+            test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}

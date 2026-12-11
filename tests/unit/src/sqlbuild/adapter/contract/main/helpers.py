@@ -92,3 +92,9 @@ class RecordingProbeConnection:
         for error in self.errors_by_probe[sql.startswith(PROBE_SQL_PREFIX)]:
             raise error
         return ProbeRows([])
+
+    def reopenable(self, sql: str) -> bool:
+        """A connection with no login to reopen, so an expired login reaches the probe."""
+
+        del sql
+        return False

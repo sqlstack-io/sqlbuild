@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.343.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.342.0...v0.343.0) (2026-12-11)
+
+
+### Features
+
+* load files in place through a Snowflake external stage ([#2195](https://github.com/sqlstack-io/sqlbuild/issues/2195)) ([654713b](https://github.com/sqlstack-io/sqlbuild/commit/654713b66292542b7176f21b793947378958ee96))
+* **ui:** list a trigger's recent runs and put its on/off switch in the page head ([#2198](https://github.com/sqlstack-io/sqlbuild/issues/2198)) ([de81a49](https://github.com/sqlstack-io/sqlbuild/commit/de81a49e7324e1453d5570def5080bf71bbf311a))
+
+
+### Bug Fixes
+
+* name the operation holding the control database's writer lock in errors, the log and health ([#2196](https://github.com/sqlstack-io/sqlbuild/issues/2196)) ([0915006](https://github.com/sqlstack-io/sqlbuild/commit/0915006bcc648e7bb81d2b14a1b7c435750c4444))
+* reconcile warehouse history by record hash so a restarted location sends only what the server lacks ([#2194](https://github.com/sqlstack-io/sqlbuild/issues/2194)) ([1a04bf7](https://github.com/sqlstack-io/sqlbuild/commit/1a04bf7eb372f70497dbd22defce11904b43667f))
+* **ui:** keep a job group member card's facts on one row that fits ([#2193](https://github.com/sqlstack-io/sqlbuild/issues/2193)) ([e38f2fd](https://github.com/sqlstack-io/sqlbuild/commit/e38f2fd05eafa313d301c24c0f3d4f7e3262ce04))
+
 ## [0.342.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.341.0...v0.342.0) (2026-12-11)
 
 
