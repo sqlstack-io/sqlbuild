@@ -33,9 +33,11 @@ function server(): FakeControl {
 /** Zooms in until the graph draws full cards rather than their compact faces. */
 async function fullCards(page: Page) {
 	const canvas = page.locator('.graph-canvas').first();
+	// A wheel before the graph's first fit is ignored, so wait for it.
+	await expect(canvas).not.toHaveClass(/\bunfitted\b/, { timeout: 20_000 });
 	const pane = (await page.locator('.svelte-flow').first().boundingBox())!;
 	await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
-	for (let i = 0; i < 20 && /\bcompact\b/.test((await canvas.getAttribute('class')) ?? ''); i++) {
+	for (let i = 0; i < 30 && /\bcompact\b/.test((await canvas.getAttribute('class')) ?? ''); i++) {
 		await page.mouse.wheel(0, -60);
 		await page.waitForTimeout(300);
 	}
@@ -71,7 +73,8 @@ for (const width of [1440, 390]) {
 		// for "waits for 12", the row leaves it out whole rather than cut short.
 		const outside = await card.evaluate((el) => {
 			const box = el.getBoundingClientRect();
-			return [...el.querySelectorAll<HTMLElement>('*')]
+			// The waits box hides its words on a line below on purpose; the check after this says it hid them whole.
+			return [...el.querySelectorAll<HTMLElement>(':not(.waits)')]
 				.filter((c) => [...c.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()))
 				.filter((c) => {
 					const r = c.getBoundingClientRect();
@@ -80,23 +83,26 @@ for (const width of [1440, 390]) {
 				.map((c) => c.textContent!.trim());
 		});
 		expect(outside).toEqual([]);
-		await expect(card.locator('.facts')).toHaveText(/^\s*1,234 nodes\s*waits for 12\s*165 to build\s*$/);
+		await expect(card.locator('.facts')).toHaveText(/^\s*1,234 nodes\s*·\s*waits for 12\s*165 to build\s*$/);
 		// The row's hover and accessible name keep every fact, "waits for" and the split too.
 		const said = '1,234 nodes · waits for 12 jobs · 165 to build: 120 changed since their last build, 45 behind an upstream rebuild';
 		await expect(card.locator('.facts')).toHaveAttribute('title', said);
-		await expect(card.getByRole('group', { name: said })).toHaveCount(1);
+		await expect(card.locator('.facts')).toHaveRole('group');
+		await expect(card.locator('.facts')).toHaveAccessibleName(said);
 		await expect(card.locator('.needs .changed')).toHaveCount(1);
 		await expect(card.locator('.needs .behind')).toHaveCount(0);
 		/** Whether a card's "waits for" words lie wholly inside the part of the row that shows, or wholly below it. */
 		const waits = (of: Locator) =>
 			of.locator('.waits').evaluate((w) => {
-				const [shown, words] = [w.getBoundingClientRect(), w.firstElementChild!.getBoundingClientRect()];
+				const range = document.createRange();
+				range.selectNodeContents(w);
+				const [shown, words] = [w.getBoundingClientRect(), range.getBoundingClientRect()];
 				return words.top >= shown.bottom - 0.5 ? 'hidden' : words.top >= shown.top - 0.5 && words.bottom <= shown.bottom + 0.5 && words.right <= shown.right + 0.5 ? 'whole' : 'cut';
 			});
 		expect(await waits(card)).toBe('hidden');
 		// With room, the row says what the card waits for.
 		const roomy = page.locator(`.svelte-flow__node[data-id="member:${ROOMY}"] .node`);
-		await expect(roomy.locator('.facts')).toHaveText(/^\s*11 nodes\s*waits for 2\s*3 to build\s*$/);
+		await expect(roomy.locator('.facts')).toHaveText(/^\s*11 nodes\s*·\s*waits for 2\s*3 to build\s*$/);
 		expect(await waits(roomy)).toBe('whole');
 
 		// A member with only nodes behind says so in the behind colour.

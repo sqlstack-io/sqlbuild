@@ -46,7 +46,7 @@
 	<div class="facts" role="group" aria-label={factsLabel || undefined} title={factsLabel || undefined}>
 		{#if d.expandable}<ChevronRightIcon size={12} class="glyph" />{/if}
 		{#if d.nodeCount !== null}<span>{plural(d.nodeCount, 'node')}</span>{/if}
-		{#if d.waitsFor}<span class="waits"><span>waits for {d.waitsFor}</span></span>{/if}
+		{#if d.waitsFor}<span class="waits">·&nbsp; waits for {d.waitsFor}</span>{/if}
 		{#if toBuild}
 			<!-- One count, so the row fits the card's fixed width at any size; the split is on hover. -->
 			<span class="needs"><span class:changed={d.needs.changed} class:behind={!d.needs.changed}>{groupedCount(toBuild)} to build</span></span>
@@ -143,7 +143,8 @@
 		font-weight: 400;
 	}
 	/* Shown whole or not at all: where the row can't hold it, its words wrap onto a second line the row
-	   hides, after a first item of no width. The lines drawn into the card still show what it waits for. */
+	   hides, after a first item of no width. The lines drawn into the card still show what it waits for. Its words
+	   are the box's own text, with no element of their own: every card's element adds to each zoom's restyle. */
 	.waits {
 		display: flex;
 		min-width: 0;
@@ -154,10 +155,6 @@
 	.waits::before {
 		height: 1lh;
 		content: '';
-	}
-	.waits > span::before {
-		content: '·';
-		margin-right: 6px;
 	}
 	.status {
 		display: flex;
