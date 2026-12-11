@@ -1,7 +1,7 @@
 //! Warehouse metadata contracts compiled within the warehouse metadata owner.
 
 #[path = "helpers.rs"]
-mod helpers;
+pub(crate) mod helpers;
 #[path = "test_ingest_page_costs.rs"]
 mod ingest_page_costs;
 #[path = "test_preview_state.rs"]

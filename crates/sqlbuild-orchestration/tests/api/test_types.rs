@@ -991,3 +991,32 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+/// The project a load scenario publishes: `nodes` models, a group of `members` jobs of `member_nodes` models, and a group of `jobs` jobs of `job_nodes` models.
+pub(crate) struct LoadProject {
+    pub(crate) nodes: usize,
+    pub(crate) members: usize,
+    pub(crate) member_nodes: usize,
+    pub(crate) jobs: usize,
+    pub(crate) job_nodes: usize,
+}
+
+pub(crate) struct HistorySyncUnderLoadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) project: LoadProject,
+    /// The fingerprints the location syncs, and how many go in a page.
+    pub(crate) fingerprints: (usize, usize),
+    /// What PostgreSQL behind the proxy adds to each statement.
+    pub(crate) latency: std::time::Duration,
+    /// The longest a page may take: the location's request timeout.
+    pub(crate) expected_slowest_page_under: std::time::Duration,
+    pub(crate) expected_failed_pages: Vec<String>,
+}
+
+/// A history sync delivered while a large group started: how long the start took, the slowest page, and why any page failed.
+#[derive(Debug)]
+pub(crate) struct HistorySyncUnderLoad {
+    pub(crate) group_started_in: std::time::Duration,
+    pub(crate) slowest_page: std::time::Duration,
+    pub(crate) failed_pages: Vec<String>,
+}

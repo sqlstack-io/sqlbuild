@@ -10,6 +10,8 @@ pub(crate) mod denials_helpers;
 mod fingerprint_reads_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
+#[path = "load/helpers.rs"]
+mod load_helpers;
 #[path = "newer_server/helpers.rs"]
 mod newer_server_helpers;
 #[path = "node_sql/helpers.rs"]
@@ -72,6 +74,8 @@ mod test_column_lineage;
 mod test_compression;
 #[path = "test_contract.rs"]
 mod test_contract;
+#[path = "test_control_store_under_load.rs"]
+mod test_control_store_under_load;
 #[path = "test_cost_selection.rs"]
 mod test_cost_selection;
 #[path = "test_custom_roles.rs"]
