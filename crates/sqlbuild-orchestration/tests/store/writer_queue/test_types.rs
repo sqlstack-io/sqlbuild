@@ -22,3 +22,12 @@ pub(super) struct WriterHolderTestCase {
     /// The operation reported holding the lock, the control database's writer-hold detail once that hold passes the progress interval, the detail before it does, and whether a holder is still reported after the commit.
     pub(super) expected_outcome: (Option<String>, Option<String>, Option<String>, bool),
 }
+
+/// A writer that has this process's turn while another process holds the database's writer lock.
+#[derive(Debug)]
+pub(super) struct WriterWaitingForLockTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// Whether a holder is reported while the writer waits for the other process's lock, and once it has taken it.
+    pub(super) expected_outcome: (bool, bool),
+}

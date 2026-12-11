@@ -6,13 +6,16 @@ use std::time::Duration;
 use crate::health::_helpers::details::health_details_holding;
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestTimings, ServerHealth};
+use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::TransactionMode;
+use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::writer_queue::test_types::{WriterHolderTestCase, WriterQueueTestCase};
+use crate::store::tests::writer_queue::test_types::{
+    WriterHolderTestCase, WriterQueueTestCase, WriterWaitingForLockTestCase,
+};
 
 #[test]
 fn given_a_writer_holding_the_lock_when_more_writers_than_connections_wait_then_a_read_still_gets_a_connection()
@@ -136,5 +139,96 @@ fn given_a_writer_serving_a_route_when_it_holds_the_lock_then_the_server_names_t
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_another_process_holding_the_database_lock_when_a_writer_waits_for_it_then_the_writer_is_not_reported_holding_it()
+ {
+    let test_cases = [
+        WriterWaitingForLockTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_outcome: (false, true),
+        },
+        WriterWaitingForLockTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_outcome: (false, true),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let other_process = OtherProcessLock::take(store).await;
+            let writer = {
+                let store = store.clone();
+                tokio::spawn(async move { begin(&store, TransactionMode::Write).await })
+            };
+            // The writer has its turn and waits inside the database for the other process's lock.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let reported_while_waiting = store.writer_holder().expect("holder").is_some();
+            other_process.release().await;
+            let transaction = tokio::time::timeout(Duration::from_secs(30), writer)
+                .await
+                .expect("the writer takes the lock")
+                .expect("the writer task")
+                .expect("the writer begins");
+            let reported_once_locked = store.writer_holder().expect("holder").is_some();
+            commit(transaction).await.expect("the writer commits");
+            assert_eq!(
+                (reported_while_waiting, reported_once_locked),
+                test_case.expected_outcome,
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+/// The store's writer lock held on a connection of its own, as another server process holds it.
+enum OtherProcessLock {
+    Sqlite(rusqlite::Connection),
+    Postgres(sqlx_core::pool::PoolConnection<sqlx_postgres::Postgres>),
+}
+
+impl OtherProcessLock {
+    async fn take(store: &ControlStore) -> Self {
+        let (class, object) = WRITER_LOCK_KEYS;
+        match store {
+            ControlStore::Sqlite(sqlite) => {
+                let connection = rusqlite::Connection::open(&sqlite.path).expect("open");
+                connection
+                    .execute_batch("BEGIN IMMEDIATE")
+                    .expect("take the lock");
+                Self::Sqlite(connection)
+            }
+            ControlStore::Postgres(pool) => {
+                let mut connection = pool.acquire().await.expect("connection");
+                sqlx_core::query::query(&format!("SELECT pg_advisory_lock({class}, {object})"))
+                    .execute(&mut *connection)
+                    .await
+                    .expect("take the lock");
+                Self::Postgres(connection)
+            }
+        }
+    }
+
+    async fn release(self) {
+        let (class, object) = WRITER_LOCK_KEYS;
+        match self {
+            Self::Sqlite(connection) => connection.execute_batch("COMMIT").expect("let go"),
+            Self::Postgres(mut connection) => {
+                sqlx_core::query::query(&format!("SELECT pg_advisory_unlock({class}, {object})"))
+                    .execute(&mut *connection)
+                    .await
+                    .expect("let go");
+            }
+        }
     }
 }

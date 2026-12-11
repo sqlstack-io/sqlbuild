@@ -81,6 +81,7 @@ async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<Writ
     let holder: Arc<WriterHolder> = Arc::new(WriterHolder {
         operation: route.unwrap_or_else(|| "background work".to_owned()),
         taken: Instant::now(),
+        locked: std::sync::OnceLock::new(),
     });
     *gate
         .holder
@@ -88,7 +89,7 @@ async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<Writ
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::downgrade(&holder);
     Ok(WriterTurn {
         _turn: turn,
-        _holder: holder,
+        holder,
     })
 }
 
@@ -100,7 +101,7 @@ pub(crate) fn writer_held_for(path: &Path) -> Result<Duration, ControlError> {
         .map_or(Duration::ZERO, |holder| holder.taken.elapsed()))
 }
 
-/// The operation holding this process's turn to write `store`, and for how long; `None` while no writer has it.
+/// The operation in this process holding `store`'s writer lock, and for how long; `None` while no writer here has it, including while the writer with the turn still waits for another process's lock.
 pub(crate) fn current_writer(
     store: &ControlStore,
 ) -> Result<Option<(String, Duration)>, ControlError> {
@@ -111,7 +112,10 @@ pub(crate) fn current_writer(
     let gate: Option<Gate> = gates().get(&key).cloned();
     Ok(gate
         .and_then(|gate| current(&gate))
-        .map(|holder| (holder.operation.clone(), holder.taken.elapsed())))
+        .and_then(|holder| {
+            let locked: Instant = *holder.locked.get()?;
+            Some((holder.operation.clone(), locked.elapsed()))
+        }))
 }
 
 /// The writer holding `gate`'s turn now.
