@@ -1290,9 +1290,9 @@ def test_given_task_depends_on_model_when_running_run_then_task_runs_once_its_mo
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     execution_output: str = result.stdout[result.stdout.index("Execution  sqb build") :]
     # The asset and fact_orders both read only stg_orders, so either may start first.
-    model_built = re.search(r"\bstg_orders\s+OK", execution_output)
-    asset_started = re.search(r"profile_stg_orders\s+START", execution_output)
-    asset_done = re.search(r"profile_stg_orders\s+OK", execution_output)
+    model_built: re.Match[str] | None = re.search(r"\bstg_orders\s+OK", execution_output)
+    asset_started: re.Match[str] | None = re.search(r"profile_stg_orders\s+START", execution_output)
+    asset_done: re.Match[str] | None = re.search(r"profile_stg_orders\s+OK", execution_output)
     assert model_built and asset_started and asset_done, execution_output
     assert model_built.start() < asset_started.start() < asset_done.start()
     assert asset_done.start() < execution_output.index("Completed successfully")
