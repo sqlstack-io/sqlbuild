@@ -633,6 +633,40 @@ pub(crate) fn finish_while_inspection_fails(harness: &LaunchHarness) {
     harness.docker.lock().expect("container API state").running = false;
 }
 
+/// While the API can't inspect the container a held start answer already started, the start answers 500 and the launch gives up, so its stop fails; the scheduler must keep watching that container once the API answers again, and stop watching once it stops.
+pub(crate) fn give_up_while_stop_fails(harness: &LaunchHarness) {
+    {
+        let mut docker = harness.docker.lock().expect("container API state");
+        docker.inspect_down = true;
+        docker.start_gate.add_permits(1);
+    }
+    assert!(
+        wait_until(harness, |harness| run_status(harness) == "failed"),
+        "the launch never gave up"
+    );
+    std::thread::sleep(Duration::from_secs(3));
+    let inspected: usize = {
+        let mut docker = harness.docker.lock().expect("container API state");
+        docker.inspect_down = false;
+        docker.inspects
+    };
+    assert!(
+        wait_until(harness, |harness| {
+            harness.docker.lock().expect("container API state").inspects > inspected
+        }),
+        "the scheduler stopped watching the running container of a launch that gave up without stopping it"
+    );
+    harness.docker.lock().expect("container API state").running = false;
+    std::thread::sleep(Duration::from_secs(3));
+    let stopped: usize = harness.docker.lock().expect("container API state").inspects;
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(
+        harness.docker.lock().expect("container API state").inspects,
+        stopped,
+        "the scheduler kept watching a container it saw stopped"
+    );
+}
+
 /// Wait until the scheduler has inspected the worker container `count` times.
 fn wait_for_inspects(harness: &LaunchHarness, count: usize) {
     assert!(
