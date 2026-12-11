@@ -11,6 +11,9 @@
 	import { compileRefs, highlightLines, outlineSql } from '$lib/sql/outline';
 	import { diffLines, diffStats, foldDiff, type DiffLine, type DiffRow } from '$lib/sql/diff';
 	import type { SqlVersion } from '$lib/sql/versions';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import PanelDivider from '$lib/components/panel-divider.svelte';
+	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
 	type Mode = 'raw' | 'compiled' | 'diff' | 'drift';
 
@@ -34,6 +37,9 @@
 		onRef?: (model: string) => void;
 		onClose?: () => void;
 	} = $props();
+
+	let outlinePane = $state<HTMLElement>();
+	const outlineWidth = createPanelWidth('sql-outline', 200, 560);
 
 	let baselineId = $state('built');
 	let driftSide = $state<'compiled' | 'raw'>('compiled');
@@ -156,14 +162,15 @@
 		<div class="drift-note {explanation.tone}"><i></i>{explanation.text}</div>
 	{/if}
 
-	<div class="body" class:diff={mode === 'diff' || mode === 'drift'}>
+	<div class="body" class:diff={mode === 'diff' || mode === 'drift'} class:resizing={outlineWidth.dragging} style:--outline-width={outlineWidth.width === null ? null : `min(${outlineWidth.width}px, 60%)`}>
 		{#if mode !== 'diff' && mode !== 'drift'}
+		<div class="outline-pane" bind:this={outlinePane}>
 		<nav class="outline sb-scroll">
 			{#if outline.config.length}
 				<div class="group">
 					<h4>Config</h4>
 					{#each outline.config as c (c.key)}
-						<div class="config"><span>{c.key}</span><b>{c.value}</b></div>
+						<div class="config"><span>{c.key}</span><b><BreakableName text={c.value} /></b></div>
 					{/each}
 				</div>
 			{/if}
@@ -173,7 +180,7 @@
 					{#each outline.refs as r (r.label)}
 						<div class="item-row">
 							<!-- raw-button: an entry in the outline list; it scrolls the SQL to that line -->
-							<button class="item" onclick={() => jump(r.line)}>{r.label}</button>
+							<button class="item" onclick={() => jump(r.line)}><BreakableName text={r.label} /></button>
 							<Button variant="ghost" size="icon-sm" class="text-primary" onclick={() => onRef?.(r.label)} title="Select in graph" aria-label="Select {r.label} in graph"><ArrowUpRightIcon /></Button>
 						</div>
 					{/each}
@@ -184,7 +191,7 @@
 					<h4>Steps</h4>
 					{#each outline.steps as s (s.label)}
 						<!-- raw-button: an entry in the outline list; it scrolls the SQL to that line -->
-						<button class="item" onclick={() => jump(s.line)}>{s.label}<span>L{s.line}</span></button>
+						<button class="item" onclick={() => jump(s.line)}><BreakableName text={s.label} /><span>L{s.line}</span></button>
 					{/each}
 					{#if outline.finalSelect}
 						<!-- raw-button: an entry in the outline list; it scrolls the SQL to that line -->
@@ -195,10 +202,12 @@
 			{#if outline.columns.length}
 				<div class="group">
 					<h4>Output · {outline.columns.length}</h4>
-					{#each outline.columns as c (c)}<div class="col">{c}</div>{/each}
+					{#each outline.columns as c (c)}<div class="col"><BreakableName text={c} /></div>{/each}
 				</div>
 			{/if}
 		</nav>
+		<PanelDivider width={outlineWidth} panel={() => outlinePane} edge="right" label="Resize the outline" />
+		</div>
 		{/if}
 
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -291,15 +300,27 @@
 		display: grid;
 		min-height: 0;
 		flex: 1;
-		grid-template-columns: 210px minmax(0, 1fr);
+		/* The outline fits its names up to 360px, until someone drags its divider, which sets --outline-width.
+		   In a narrow viewer it never takes more than 40% of it, or 60% once dragged. */
+		grid-template-columns: var(--outline-width, fit-content(min(360px, 40%))) minmax(0, 1fr);
+	}
+	.body.resizing {
+		user-select: none;
+	}
+	.outline-pane {
+		position: relative;
+		display: grid;
+		min-width: min(200px, 40%);
+		min-height: 0;
+		border-right: 1px solid var(--border);
 	}
 	.body.diff {
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.outline {
+		min-height: 0;
 		overflow-y: auto;
 		padding: 12px 10px;
-		border-right: 1px solid var(--border);
 	}
 	.group + .group {
 		margin-top: 18px;
@@ -320,11 +341,10 @@
 		color: var(--muted-foreground);
 	}
 	.config b {
+		min-width: 0;
 		margin-left: auto;
-		overflow: hidden;
 		font: 500 11.5px var(--font-mono);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		text-align: right;
 	}
 	.item-row {
 		display: flex;
@@ -342,10 +362,15 @@
 		font: 12px var(--font-mono);
 		text-align: left;
 	}
+	.item > :global(.bname) {
+		min-width: 0;
+	}
 	.item:hover {
 		background: var(--sb-hover);
 	}
 	.item span {
+		flex: 0 0 auto;
+		padding-left: 8px;
 		margin-left: auto;
 		color: var(--sb-text-faint);
 		font: 11px var(--font-sans);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import { Table2, Eye, Layers, Database } from '@lucide/svelte';
 
@@ -41,12 +42,12 @@
 	<Handle type="target" position={Position.Left} style="width:7px;height:7px;background:var(--sb-edge);border:none;" />
 	<!-- column (primary) -->
 	<div class="flex items-center gap-2 px-3 py-2" style:border-left="3px solid {statusColor[d.status]}">
-		<span class="font-mono text-[12.5px] font-medium text-foreground [overflow-wrap:anywhere]">{d.column}</span>
+		<span class="min-w-0 font-mono text-[12.5px] font-medium text-foreground"><BreakableName text={d.column} /></span>
 	</div>
 	<!-- model (context) -->
 	<div class="flex items-center gap-1.5 border-t border-[var(--border-subtle)] px-3 py-1.5">
 		<KindIcon size={11} color={kindColor} class="shrink-0" />
-		<span class="text-muted-foreground min-w-0 text-[12px] [overflow-wrap:anywhere]">{d.model}</span>
+		<span class="text-muted-foreground min-w-0 text-[12px]"><BreakableName text={d.model} /></span>
 		{#if d.lens && d.label}
 			<span class="ml-auto shrink-0 pl-2 text-[11.5px]" class:font-semibold={d.lens === 'transform'} style:color={d.lens === 'transform' ? 'var(--foreground)' : 'var(--sb-text-faint)'}>{d.label}</span>
 		{:else}
