@@ -541,10 +541,11 @@ class UntypedSchemaChangeTestCase:
 
 @dataclass(frozen=True)
 class SnowflakeColumnCommentsTestCase:
-    """Snowflake columns, compile's or the warehouse's, and the comment statements they get."""
+    """Compile's and the warehouse's Snowflake columns, and the comment statements they get."""
 
     description: str
     column_comments: tuple[tuple[str, str | None], ...]
-    columns: tuple[str, ...]
+    compiled_columns: tuple[str, ...]
+    listed_columns: tuple[str, ...]
     comments_changed: bool
     expected_statements: tuple[str, ...]

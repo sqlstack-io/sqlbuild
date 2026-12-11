@@ -35,7 +35,8 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
         SnowflakeColumnCommentsTestCase(
             description="a created table comments a quoted mixed-case column by its exact name",
             column_comments=(("ID", "Id."), ("OrderId", "The order.")),
-            columns=("id", '"OrderId"'),
+            compiled_columns=("id", "OrderId"),
+            listed_columns=("id", '"OrderId"'),
             comments_changed=False,
             expected_statements=(
                 "ALTER TABLE DB.RAW.ORDERS ALTER COLUMN \"ID\" COMMENT 'Id.',"
@@ -45,7 +46,8 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
         SnowflakeColumnCommentsTestCase(
             description="changed comments reach a quoted column the warehouse lists",
             column_comments=(("OrderId", "The order."),),
-            columns=("id", '"OrderId"'),
+            compiled_columns=("id", "OrderId"),
+            listed_columns=("id", '"OrderId"'),
             comments_changed=True,
             expected_statements=(
                 "ALTER TABLE DB.RAW.ORDERS UNSET COMMENT",
@@ -56,7 +58,8 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
         SnowflakeColumnCommentsTestCase(
             description="a quoted column takes no description of another spelling",
             column_comments=(("ORDERID", "Folded order."),),
-            columns=('"OrderId"',),
+            compiled_columns=("OrderId",),
+            listed_columns=('"OrderId"',),
             comments_changed=False,
             expected_statements=(),
         ),
@@ -69,7 +72,7 @@ def test_given_snowflake_columns_when_writing_model_comments_then_quoted_names_a
     monkeypatch.setattr(
         comments_module,
         "cached_relation_columns",
-        lambda **_: tuple(ColumnInfo(name=name, type="TEXT") for name in test_case.columns),
+        lambda **_: tuple(ColumnInfo(name=name, type="TEXT") for name in test_case.listed_columns),
     )
     entry: ModelPlanEntry = ModelPlanEntry(
         key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="orders"),
@@ -84,7 +87,7 @@ def test_given_snowflake_columns_when_writing_model_comments_then_quoted_names_a
         fingerprint_query_sql='SELECT 1 AS id, 2 AS "OrderId"',
         resolved_sql='SELECT 1 AS id, 2 AS "OrderId"',
         logical_ddl='CREATE TABLE DB.RAW.ORDERS AS SELECT 1 AS id, 2 AS "OrderId"',
-        expected_output_columns=test_case.columns,
+        expected_output_columns=test_case.compiled_columns,
         column_comments=test_case.column_comments,
         comments_changed=test_case.comments_changed,
     )
