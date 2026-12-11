@@ -347,12 +347,11 @@ pub(crate) async fn publication_statements(
 
 /// `bytes` of hexadecimal text without repeats, different for each `seed`, so gzip shrinks it by half at most.
 fn distinct_text(seed: usize, bytes: usize) -> String {
-    let mut text = String::with_capacity(bytes + 64);
-    let mut link = sha256_hex(seed.to_string().as_bytes());
-    while text.len() < bytes {
-        text.push_str(&link);
-        link = sha256_hex(link.as_bytes());
-    }
-    text.truncate(bytes);
-    text
+    std::iter::successors(Some(sha256_hex(seed.to_string().as_bytes())), |link| {
+        Some(sha256_hex(link.as_bytes()))
+    })
+    .flat_map(String::into_bytes)
+    .take(bytes)
+    .map(char::from)
+    .collect()
 }

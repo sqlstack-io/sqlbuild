@@ -111,4 +111,6 @@ pub(super) struct SnapshotCacheTestCase {
 pub(super) struct UnchangedNodeRetentionTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,
+    /// Whether the current snapshot still reads the unchanged node exactly as published.
+    pub(super) expected_unchanged_node_whole: bool,
 }

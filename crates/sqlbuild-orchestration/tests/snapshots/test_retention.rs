@@ -243,10 +243,12 @@ fn given_a_node_unchanged_since_an_older_snapshot_when_that_snapshot_is_collecte
         UnchangedNodeRetentionTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
+            expected_unchanged_node_whole: true,
         },
         UnchangedNodeRetentionTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
+            expected_unchanged_node_whole: true,
         },
     ];
     for test_case in test_cases {
@@ -303,12 +305,12 @@ fn given_a_node_unchanged_since_an_older_snapshot_when_that_snapshot_is_collecte
             assert_eq!(
                 (
                     json!(retained_snapshot_state(store, location).await),
-                    current.nodes.get(unchanged_key),
+                    current.nodes.get(unchanged_key) == Some(&unchanged),
                     json!(retention_counts(store).await.1),
                 ),
                 (
                     case["expected_generations"].clone(),
-                    Some(&unchanged),
+                    test_case.expected_unchanged_node_whole,
                     case["expected_unreferenced_texts"].clone(),
                 ),
                 "{}: the collected snapshot's shared definition and SQL stay with the snapshot still using them",
