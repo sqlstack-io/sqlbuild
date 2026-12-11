@@ -62,7 +62,9 @@ test("Rerun what didn't succeed on a group that failed only an audit reruns the 
 	);
 
 	await page.goto(`${server.uiUrl}/runs/${failed}`);
-	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
+	// The member's failed audit arrives with its events, which turns the plain Rerun into the menu.
+	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
+	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ }).click();
 	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed}`, { timeout: 30_000 });
 	await expect(page.getByTestId('group-plan').or(page.getByTestId('adhoc-error'))).toBeVisible({ timeout: 90_000 });
