@@ -439,10 +439,11 @@ export function createRunDetailState(runId: string) {
 	});
 	let cancelArmed = $state(false);
 
-	async function cancel() {
+	/** Cancels the run on a second press, or at once when a dialog has `confirmed` it. */
+	async function cancel(confirmed = false) {
 		const scope = app.scope;
 		if (!scope || !run) return;
-		if (!cancelArmed) {
+		if (!cancelArmed && !confirmed) {
 			cancelArmed = true;
 			return;
 		}
@@ -479,10 +480,11 @@ export function createRunDetailState(runId: string) {
 	 * Reruns the selection as a new run of this run's job or group, kept within this run so it is linked as its rerun:
 	 * the selection alone, or with what depends on it. Opens the new run; a refusal is thrown for the dialog to show.
 	 */
-	async function rerunSelection(downstream: boolean) {
+	/** Reruns the selection, or the nodes `picked` names, as a new run linked as this run's rerun, and opens it. */
+	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string } = selection) {
 		const scope = app.scope;
 		if (!scope || !run) return;
-		const { select, exclude } = selectionRerun(selection, run.id, downstream);
+		const { select, exclude } = selectionRerun(picked, run.id, downstream);
 		const started = run.jobKey
 			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
 			: await app.client.launchAdhocRun(scope, { command: ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : [])], priority: 0 });

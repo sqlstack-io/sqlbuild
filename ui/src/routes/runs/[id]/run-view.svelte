@@ -40,6 +40,7 @@
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
 	import SelectionActions from './selection-actions.svelte';
+	import NodeMenu from './node-menu.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
@@ -178,6 +179,7 @@
 		}
 		return out;
 	});
+	let nodeMenu = $state<ReturnType<typeof NodeMenu>>();
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * What the tree shows, which the graph and the log tabs show too: nothing narrowed is the whole run; a state, a
@@ -314,7 +316,7 @@
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
 						{/snippet}
 						{#snippet trailing()}
-							<SelectionActions {view} />
+							<SelectionActions {view} onrerun={(el) => nodeMenu?.openSelection(el)} />
 						{/snippet}
 					</SelectionBar>
 				</div>
@@ -388,8 +390,9 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} onclose={() => openJob(jobRow.runId, false)} onrerun={(el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
+{#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
 
 <style>

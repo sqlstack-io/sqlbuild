@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
 
 // A group of three jobs in a chain, A then B then C, that has ended. On its page, Ctrl/⌘-click and Shift-click pick
-// jobs in the tree, Escape clears them, and the selection bar reruns what is picked as a new run of the group linked
-// as a rerun of this one: with what depends on it, or alone. The counts the bar shows are what the new run holds.
+// jobs in the tree, Escape clears them, and the selection bar's Rerun, or a right-click, reruns what is picked as a
+// new run of the group linked as a rerun of this one: with what depends on it, or alone. The counts the menu shows
+// are what the new run holds.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -60,20 +61,20 @@ test('picked jobs rerun as a new run of the group, with what depends on them or 
 	};
 	const row = (job: string) => page.getByTestId('run-tree').getByRole('treeitem', { name: new RegExp(job) }).first();
 	const these = page.getByTestId('rerun-selection');
-	const withDownstream = page.getByTestId('rerun-selection-downstream');
+	const menu = page.getByTestId('node-menu');
 
 	// Shift-click picks the range from the last job picked; Escape clears it.
 	await open();
 	await expect(these).toBeDisabled();
 	await row('chain_a_job').click({ modifiers: [mod] });
-	await expect(these).toContainText('Just these · 1');
+	await expect(these).toContainText('Rerun · 1');
 	await row('chain_c_job').click({ modifiers: ['Shift'] });
-	await expect(these).toContainText('Just these · 3');
+	await expect(these).toContainText('Rerun · 3');
 	await page.keyboard.press('Escape');
 	await expect(these).toBeDisabled();
 
-	const rerun = async (button: typeof these) => {
-		await button.click();
+	const rerun = async (choice: 'from_selected' | 'selected_only') => {
+		await menu.getByTestId(`node-menu-${choice}`).click();
 		await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun' }).click();
 		await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
 		await expect(page).not.toHaveURL(new RegExp(first));
@@ -84,15 +85,19 @@ test('picked jobs rerun as a new run of the group, with what depends on them or 
 		return (await server.members(id)).map((m) => m.job_key).sort();
 	};
 
-	// Ctrl/⌘-click on B: with downstream, B and C; alone, B.
+	// Ctrl/⌘-click on B, then the bar's Rerun: from B, B and C.
 	await open();
 	await row('chain_b_job').click({ modifiers: [mod] });
-	await expect(these).toContainText('Just these · 1');
-	await expect(withDownstream).toContainText('Rerun + downstream · 2');
-	expect(await rerun(withDownstream)).toEqual(['chain_b_job', 'chain_c_job']);
+	await these.click();
+	await expect(menu.getByTestId('node-menu-from_selected')).toContainText('From selected2');
+	await expect(menu.getByTestId('node-menu-selected_only')).toContainText('Selected only1');
+	expect(await rerun('from_selected')).toEqual(['chain_b_job', 'chain_c_job']);
 
+	// A right-click on B, unselected, selects it alone and reruns it alone.
 	await open();
-	await row('chain_b_job').click({ modifiers: [mod] });
-	expect(await rerun(these)).toEqual(['chain_b_job']);
+	await row('chain_b_job').click({ button: 'right' });
+	await expect(these).toContainText('Rerun · 1');
+	await expect(menu).toContainText('chain_b_job');
+	expect(await rerun('selected_only')).toEqual(['chain_b_job']);
 	expect(await server.status(first), 'the run it reran keeps its outcome').toBe('success');
 });
