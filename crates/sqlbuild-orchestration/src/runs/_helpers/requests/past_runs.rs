@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::DependencyFailure;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::member_dependencies;
@@ -15,6 +16,7 @@ use crate::runs::constants::{
 use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
+use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::types::SnapshotNodes;
 use crate::store::errors::ControlError;
@@ -137,7 +139,7 @@ async fn matching_run(
     Ok((transaction, Err(refusal)))
 }
 
-/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` (a group's include its members that were not run again); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building.
+/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` (a group's include its members that were not run again, and its selection holds them too, since only its members record audit rows); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building.
 async fn run_results(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -207,6 +209,7 @@ async fn run_results(
     );
     let transaction = if run["kind"].as_str() == Some(RunKind::JobGroup.as_str()) {
         let (transaction, audit_jobs) = member_audit_jobs(transaction, run_id).await?;
+        results.selected.extend(audit_jobs.keys().cloned());
         results.audit_jobs = audit_jobs;
         transaction
     } else {
@@ -357,4 +360,62 @@ pub(crate) fn blocked_nodes(
         blocked.extend(kept.into_iter().filter(|key| own.contains(key.as_str())));
     }
     blocked
+}
+
+/// The singular audits `selection` holds that a past run the selectors name failed, each with the members of `group` that ran it there, as that run recorded them; refused when it records none, rather than guess. Other audits run with their nodes, as a job's do.
+pub(crate) async fn rerun_member_audits(
+    transaction: ControlTransaction,
+    (snapshot_id, group): (Uuid, &str),
+    (selection, past): (&BTreeSet<String>, &PastRuns),
+) -> Result<
+    (
+        ControlTransaction,
+        Result<BTreeMap<String, BTreeSet<String>>, String>,
+    ),
+    ControlError,
+> {
+    let audits: BTreeSet<String> = selection
+        .iter()
+        .filter(|key| key.starts_with(AUDIT_KEY_PREFIX))
+        .cloned()
+        .collect();
+    if audits.is_empty() {
+        return Ok((transaction, Ok(BTreeMap::new())));
+    }
+    let (transaction, nodes) = read_snapshot_nodes(transaction, snapshot_id, &audits).await?;
+    let (transaction, mut definitions) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let members: BTreeSet<String> = definitions
+        .take(snapshot_id)?
+        .groups
+        .get(group)
+        .map(|group| group.jobs.keys().cloned().collect())
+        .unwrap_or_default();
+    let mut mapped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let singular = nodes.iter().filter(|(_, node)| {
+        node.definition
+            .get("target")
+            .is_none_or(serde_json::Value::is_null)
+    });
+    for (audit, _) in singular {
+        for (written, run) in past.iter().filter(|(_, run)| run.failed.contains(audit)) {
+            let jobs: BTreeSet<String> = run
+                .audit_jobs
+                .get(audit)
+                .into_iter()
+                .flatten()
+                .filter(|job| members.contains(*job))
+                .cloned()
+                .collect();
+            if jobs.is_empty() {
+                return Ok((
+                    transaction,
+                    Err(format!(
+                        "run {written} records no member of {group} that ran {audit}, so a rerun of {group} can't run it; select {audit} on its own to rerun it"
+                    )),
+                ));
+            }
+            mapped.entry(audit.clone()).or_default().extend(jobs);
+        }
+    }
+    Ok((transaction, Ok(mapped)))
 }

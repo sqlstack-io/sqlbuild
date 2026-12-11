@@ -259,6 +259,9 @@ pub struct RunRequest {
     /// A group member's stale inputs, found when it started; empty for every other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale_reads: Vec<StaleRead>,
+    /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub member_audits: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.

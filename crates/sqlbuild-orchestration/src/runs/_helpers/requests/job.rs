@@ -1,6 +1,6 @@
 //! Freeze execution inputs from one published job or group in the caller's write transaction.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
@@ -11,6 +11,7 @@ use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
+/// The group run `request`'s members: each job's nodes within the run's selection, plus the failed audits the run reruns alone in the members that ran them; a job with neither is left out.
 pub(crate) async fn frozen_group_children(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -37,11 +38,18 @@ pub(crate) async fn frozen_group_children(
     let mut children: Vec<RunRequest> = Vec::new();
     for name in group.jobs.keys() {
         let job = &definitions.jobs[name];
-        let selection: BTreeSet<_> = job
+        let mut selection: BTreeSet<_> = job
             .selection
             .intersection(&request.selection)
             .cloned()
             .collect();
+        selection.extend(
+            request
+                .member_audits
+                .iter()
+                .filter(|(_, jobs)| jobs.contains(name))
+                .map(|(audit, _)| audit.clone()),
+        );
         if selection.is_empty() {
             continue;
         }
@@ -68,6 +76,7 @@ pub(crate) async fn frozen_group_children(
             selection,
             settings,
             pools: job.pools.clone(),
+            member_audits: BTreeMap::new(),
             ..request.clone()
         });
     }

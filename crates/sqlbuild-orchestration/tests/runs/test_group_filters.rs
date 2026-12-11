@@ -10,12 +10,13 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunKind, RunNarrowing, RunOrigin, RunOutcome, RunStatus};
 use crate::runs::tests::group_filter_helpers::{
-    member_selections, publish_filter_group, request_filtered_group, run_group_rounds,
-    stored_request,
+    FILTER_GROUP, RECONCILE_AUDIT, claim_started, member_selections, publish_audited_filter_group,
+    publish_filter_group, request_filtered_group, request_filtered_job, run_group_rounds,
+    run_group_rounds_failing_audits, stored_request,
 };
 use crate::runs::tests::test_types::{
-    GroupFailuresRerunTestCase, GroupFilterOrderTestCase, GroupFilterTestCase,
-    GroupRerunLinkTestCase,
+    GroupAuditRerunTestCase, GroupFailuresRerunTestCase, GroupFilterOrderTestCase,
+    GroupFilterTestCase, GroupRerunLinkTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
@@ -430,6 +431,145 @@ fn given_a_filter_naming_a_past_group_run_when_the_group_runs_then_it_is_linked_
                     test_case.expected_link.1.then_some(source)
                 ),
                 "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didnt_succeed_then_the_audit_runs_alone_in_the_member_that_ran_it()
+ {
+    const GROUP_FAILURES: &str = "failed:{failed}+,run:{failed}";
+    const RAN_BY_JOB_C: &[(&str, &[&str])] = &[("job_c", &[RECONCILE_AUDIT])];
+    const RAN_BY_JOB_D: &[(&str, &[&str])] = &[("job_d", &[RECONCILE_AUDIT])];
+    const UNRECORDED: &str = "run {failed} records no member of filter_job_group that ran audit:customers_match_products, so a rerun of filter_job_group can't run it; select audit:customers_match_products on its own to rerun it";
+    let test_cases = [
+        GroupAuditRerunTestCase {
+            description: "SQLite: the audit reads job_c's and job_d's models and runs in job_c, which ran it",
+            backend: Backend::Sqlite,
+            source: (FILTER_GROUP, "job_c"),
+            rerun_select: GROUP_FAILURES,
+            expected_members: Some(RAN_BY_JOB_C),
+            expected_refusal: None,
+        },
+        GroupAuditRerunTestCase {
+            description: "PostgreSQL: the audit reads job_c's and job_d's models and runs in job_c, which ran it",
+            backend: Backend::Postgres,
+            source: (FILTER_GROUP, "job_c"),
+            rerun_select: GROUP_FAILURES,
+            expected_members: Some(RAN_BY_JOB_C),
+            expected_refusal: None,
+        },
+        GroupAuditRerunTestCase {
+            description: "SQLite: the same audit runs in job_d when the run records job_d ran it",
+            backend: Backend::Sqlite,
+            source: (FILTER_GROUP, "job_d"),
+            rerun_select: GROUP_FAILURES,
+            expected_members: Some(RAN_BY_JOB_D),
+            expected_refusal: None,
+        },
+        GroupAuditRerunTestCase {
+            description: "SQLite: a job's own run records no member of the group, so the group can't place its audit",
+            backend: Backend::Sqlite,
+            source: ("job_c", "job_c"),
+            rerun_select: "failed:{failed}",
+            expected_members: None,
+            expected_refusal: Some(UNRECORDED),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_audited_filter_group(store, location, 1).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let (job_key, ran_it) = test_case.source;
+            let failed = Uuid::now_v7();
+            request_filtered_job(store, (location, failed), job_key, (&[], &[]))
+                .await
+                .expect("request the source run");
+            run_group_rounds_failing_audits(
+                store,
+                (&lease, location),
+                (
+                    &BTreeMap::from([(ran_it, (NodeOutcome::Success, RunOutcome::Failed))]),
+                    &BTreeMap::from([(ran_it, "customers_match_products")]),
+                ),
+            )
+            .await;
+            let with_failed = |text: &str| text.replace("{failed}", &failed.to_string());
+            let selector = with_failed(test_case.rerun_select);
+            let rerun = Uuid::now_v7();
+            let outcome =
+                request_filtered_group(store, (location, rerun), (&[selector.as_str()], &[])).await;
+            assert_eq!(
+                outcome.as_ref().err().map(ToString::to_string),
+                test_case
+                    .expected_refusal
+                    .map(|reason| format!("invalid control-plane data: {}", with_failed(reason))),
+                "{}",
+                test_case.description
+            );
+            let Some(expected) = test_case.expected_members else {
+                close_test_store(fixture).await;
+                return;
+            };
+            let expected: BTreeMap<String, BTreeSet<String>> = expected
+                .iter()
+                .map(|(job, keys)| {
+                    (
+                        (*job).to_owned(),
+                        keys.iter().map(|key| (*key).to_owned()).collect(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                member_selections(store, rerun).await,
+                expected,
+                "{}: the audit alone, in the member that ran it; no model is built again",
+                test_case.description
+            );
+            let frozen = stored_request(store, rerun).await;
+            assert_eq!(
+                (
+                    frozen.selection,
+                    frozen.member_audits,
+                    frozen.origin,
+                    frozen.rerun_of_run_id
+                ),
+                (
+                    BTreeSet::new(),
+                    BTreeMap::from([(
+                        RECONCILE_AUDIT.to_owned(),
+                        BTreeSet::from([ran_it.to_owned()])
+                    )]),
+                    RunOrigin::Rerun,
+                    Some(failed)
+                ),
+                "{}: the group's own nodes stay nodes only, and it reruns the run that failed",
+                test_case.description
+            );
+            let newest = publish_audited_filter_group(store, location, 2).await;
+            let started = claim_started(store, (&lease, location)).await;
+            assert_eq!(
+                (started.job_key, started.selection, started.snapshot_id),
+                (
+                    Some(ran_it.to_owned()),
+                    BTreeSet::from([RECONCILE_AUDIT.to_owned()]),
+                    newest
+                ),
+                "{}: a newer version that still publishes the audit serves the member, which keeps it",
                 test_case.description
             );
             close_test_store(fixture).await;

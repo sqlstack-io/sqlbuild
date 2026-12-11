@@ -1623,6 +1623,20 @@ pub(crate) struct GroupFailuresRerunTestCase {
     ),
 }
 
+/// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
+pub(crate) struct GroupAuditRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The job or group the source run runs, and its member that fails the audit.
+    pub(crate) source: (&'static str, &'static str),
+    /// The rerun's filter, `{failed}` standing for the source run's ID.
+    pub(crate) rerun_select: &'static str,
+    /// The members the rerun holds and the keys each runs; none when it is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// Why the rerun is refused, `{failed}` standing for the source run's ID.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,

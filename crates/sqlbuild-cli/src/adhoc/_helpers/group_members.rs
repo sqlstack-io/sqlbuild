@@ -135,6 +135,14 @@ fn failed_audits(
     Ok(audits)
 }
 
+/// `--select <audit>` for each of `audits`.
+fn select_flags(audits: &[String]) -> Vec<String> {
+    audits
+        .iter()
+        .flat_map(|audit| [SELECT_FLAG.to_owned(), audit.clone()])
+        .collect()
+}
+
 /// How `command` builds the job groups its selection resolves to; `None` when it is no build or resolves to no group.
 pub(crate) fn grouped_build(
     publication: &IndexedPublication,
@@ -214,11 +222,8 @@ pub(crate) fn grouped_build(
                 Some(flag)
                     if flag.is_empty() || flag.ends_with('=') || flag == SHORT_SELECT_FLAG =>
                 {
-                    let audits = ran
-                        .iter()
-                        .flat_map(|audit| [SELECT_FLAG.to_owned(), audit.clone()]);
                     std::iter::once(format!("{flag}{alone}"))
-                        .chain(audits)
+                        .chain(select_flags(&ran))
                         .collect()
                 }
                 _ => vec![argument.clone()],

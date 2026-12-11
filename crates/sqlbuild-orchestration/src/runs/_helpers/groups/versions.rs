@@ -14,7 +14,9 @@ use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
 use crate::runs::_helpers::requests::permissions::rewrites_history;
-use crate::runs::constants::{BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT};
+use crate::runs::constants::{
+    AUDIT_KEY_PREFIX, BUILT_NODE_STATUSES, FULL_REFRESH_SETTING, NODES_PER_STATEMENT,
+};
 use crate::runs::models::{
     RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
 };
@@ -126,7 +128,7 @@ enum Fit {
     Skipped(&'static str, String),
 }
 
-/// Whether the version in `row` can serve member `request` of group run `parent`: it must write the same local database file, since the member's claims hold the one it was queued on, still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each. A build finds the functions those nodes call again on the version, which may call others.
+/// Whether the version in `row` can serve member `request` of group run `parent`: it must write the same local database file, since the member's claims hold the one it was queued on, still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each; a failed audit the member reruns alone, which no job selects, needs only to be still published. A build finds the functions those nodes call again on the version, which may call others.
 async fn version_fit(
     transaction: ControlTransaction,
     (parent, request): (&RunRequest, &RunRequest),
@@ -185,7 +187,18 @@ async fn version_fit(
             ),
         ));
     };
-    let missing: Vec<&String> = request.selection.difference(&job.selection).collect();
+    let audits: BTreeSet<String> = request
+        .selection
+        .iter()
+        .filter(|key| key.starts_with(AUDIT_KEY_PREFIX))
+        .cloned()
+        .collect();
+    let (transaction, published) = read_snapshot_nodes(transaction, snapshot_id, &audits).await?;
+    let missing: Vec<&String> = request
+        .selection
+        .iter()
+        .filter(|key| !job.selection.contains(*key) && !published.contains_key(*key))
+        .collect();
     if let Some(nodes) = nodes_text(&missing) {
         return Ok((
             transaction,

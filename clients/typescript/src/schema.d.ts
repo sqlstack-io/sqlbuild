@@ -2470,6 +2470,10 @@ export interface components {
         };
         BTreeMap: {
             [key: string]: {
+                /** @description For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members. */
+                audit_jobs?: {
+                    [key: string]: string[];
+                };
                 /** @description Its failed, cancelled and never-reached nodes, and its failed audits. */
                 failed: string[];
                 /**
@@ -5993,6 +5997,10 @@ export interface components {
              * @description Which attempt of its member job a group child is, from the second on; the first leaves it unset.
              */
             member_attempt?: number | null;
+            /** @description A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run. */
+            member_audits?: {
+                [key: string]: string[];
+            };
             narrowing?: null | components["schemas"]["RunNarrowing"];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
