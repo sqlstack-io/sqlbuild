@@ -242,6 +242,9 @@ tables, through the target's own warehouse connection:
 - selecting sources it fills, or models that read them when sources load automatically, loads only
   those tables
 
+On Snowflake, a files load under a stage the connection names in `load_method` runs as Snowflake's
+`COPY`; see [Files Snowflake reads in place](loading-data.md#files-snowflake-reads-in-place).
+
 **Running after other nodes.** `depends_on` lists what a load runs after, each entry `kind:name`
 with kind `model`, `source`, `seed`, `load`, `asset`, `loader`, `job` or `tag`:
 
