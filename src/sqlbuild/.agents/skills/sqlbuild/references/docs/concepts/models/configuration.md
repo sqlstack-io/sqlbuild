@@ -137,9 +137,10 @@ On Databricks, a table created from another can copy the comments of the columns
 SQLBuild writes only the comments its descriptions name, so an undescribed column may keep one.
 
 A description longer than the warehouse keeps as a comment is a `C263` compile error naming the
-resource: on BigQuery, 16,384 characters for a table and 1,024 for a column. Only adapters with a
-comment limit check lengths: a DuckDB or Postgres project accepts any length, so a long description
-compiles there and fails `C263` once the project moves to BigQuery. With
+resource: on BigQuery, 16,384 characters for a table and 1,024 for a column; on SQL Server, 3,750
+characters (UTF-16 code units) for either. Only adapters with a comment limit check lengths: a
+DuckDB or Postgres project accepts any length, so a long description compiles there and fails
+`C263` once the project moves to BigQuery or SQL Server. With
 `warehouse_comments = false` there is no limit.
 
 Comments go in the header, never in a layout block: a `comment` or `description` option or table
