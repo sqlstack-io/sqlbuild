@@ -72,10 +72,10 @@ fn wide_group_snapshot(location: Uuid, width: usize) -> SnapshotInput {
     input
 }
 
-/// `step`'s store statements, its decoded node definitions and the longest any of its writers held the lock.
+/// `step`'s store statements, its decoded node definitions and the longest any of its writers held the lock. The step is boxed, so an unoptimised build keeps it off the test thread's stack.
 async fn measured<T>(step: impl Future<Output = T>) -> (T, StepCost) {
     let counted = async {
-        let value = step.await;
+        let value = Box::pin(step).await;
         let cost = StepCost {
             statements: STATEMENTS.with(Cell::get),
             decoded: DECODED.with(Cell::get),
