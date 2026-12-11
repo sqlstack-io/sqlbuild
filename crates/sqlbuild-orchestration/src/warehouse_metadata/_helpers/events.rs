@@ -6,9 +6,10 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
-    begin_ingestion, commit_ingestion, next_ingestion_chunk, outside_scan, scoped_event_id,
-    validate_fields,
+    begin_ingestion, commit_ingestion, fill_record_hash, next_ingestion_chunk, outside_scan,
+    scoped_event_id, validate_fields,
 };
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::constants::INGESTION_CHUNK_RECORDS;
 use crate::warehouse_metadata::models::{MetadataBatch, StateEventImport, WarehouseSyncResponse};
 
@@ -70,6 +71,7 @@ pub(crate) async fn ingest_events(
             &record.source_id,
         )?;
         keys.push(event_id);
+        let hash: String = record_hash(&record.record_json)?;
         let mut columns = vec![
             "event_id",
             "location_id",
@@ -90,8 +92,9 @@ pub(crate) async fn ingest_events(
             columns.push(column);
             parameters.push(value);
         }
-        columns.extend(["record_json", "received_at"]);
+        columns.extend(["record_hash", "record_json", "received_at"]);
         parameters.extend([
+            Parameter::Text(hash.clone()),
             Parameter::Json(record.record_json),
             Parameter::Time(transaction.now),
         ]);
@@ -109,6 +112,9 @@ pub(crate) async fn ingest_events(
         );
         let inserted;
         (transaction, inserted) = query(transaction, &sql, parameters).await?;
+        if inserted.is_empty() {
+            transaction = fill_record_hash(transaction, table, (event_id, &hash)).await?;
+        }
         applied |= !inserted.is_empty();
     }
     commit_ingestion(

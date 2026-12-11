@@ -1414,6 +1414,8 @@ export type Trigger = {
 	/** A sensor's newest tick: the call its own page lists first. */
 	lastSensorTick: SensorEvaluation | null;
 	lastRun: RunRef | null;
+	/** Its own newest runs, newest first, up to five, from the runs listed. */
+	recentRuns: RunRef[];
 	sourceFile: string | null;
 	/** Code changed since the last evaluation (sensors). */
 	definitionChanged: boolean;
