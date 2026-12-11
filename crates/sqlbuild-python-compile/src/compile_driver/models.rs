@@ -96,6 +96,8 @@ pub struct TargetSettingsValues {
     pub(crate) database: Option<String>,
     pub(crate) schema: Option<String>,
     pub(crate) loader_schema: Option<String>,
+    /// Whether the target sets `loader_schema` itself, rather than falling back to `schema`.
+    pub(crate) loader_schema_set: bool,
     pub(crate) default_schema: Option<String>,
 }
 
@@ -181,7 +183,7 @@ impl TargetSettingsValues {
         adapter: &Bound<'_, PyAny>,
         own_schema: Option<&str>,
     ) -> PyResult<Option<(Option<String>, String)>> {
-        if self.loader_schema.is_none() {
+        if !self.loader_schema_set || kept_schema(self.loader_schema()).is_none() {
             return Ok(None);
         }
         let (database, schema) = self.loader_locations(adapter)?;

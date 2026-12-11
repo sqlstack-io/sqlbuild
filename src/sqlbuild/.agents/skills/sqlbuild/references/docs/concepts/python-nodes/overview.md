@@ -191,7 +191,7 @@ upstream is not re-selected:
 
 | Node | Target `schema` | Results table schema |
 | --- | --- | --- |
-| Loader | Any | The target's `loader_schema` (else `schema`), written through `loader_connection` when set |
+| Loader | Any | The target's `loader_schema` (else `schema`; required for `preserve`, missing fails with `S105`), written through `loader_connection` when set |
 | Asset or check | Explicit schema (e.g. `analytics`) | That schema in the target's database |
 | Asset or check | `preserve` or `${CTX:...}` | The target's `default_schema` (required for `preserve`; missing fails with `S105`), else the adapter default schema (`main`, `public`, etc.) |
 

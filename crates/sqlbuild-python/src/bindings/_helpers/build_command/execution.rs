@@ -729,6 +729,13 @@ fn check_runtime<'py>(
             ("default_database", default_database),
             ("default_schema", default_schema),
             (
+                "loader_location",
+                pyo3::IntoPyObjectExt::into_bound_py_any(
+                    target_config.loader_locations(&adapter)?,
+                    py,
+                )?,
+            ),
+            (
                 "relation_targets",
                 build_check_relation_targets(&adapter, pipeline, graph, frozenset(py, &names)?)?,
             ),

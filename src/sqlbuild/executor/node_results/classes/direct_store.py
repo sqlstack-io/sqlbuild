@@ -34,7 +34,7 @@ class DirectNodeResultStore(NodeResultStore):
         self.adapter: BaseAdapter = adapter
         self.connection: Any = connection
         self.previous_locations: tuple[tuple[str | None, str | None], ...] = previous_locations
-        self._write_lock: AbstractContextManager[Any] = (
+        self.write_lock: AbstractContextManager[Any] = (
             nullcontext() if write_lock is None else write_lock
         )
         super().__init__(database=database, schema=schema)
@@ -42,7 +42,7 @@ class DirectNodeResultStore(NodeResultStore):
     def write(self, record: NodeResultRecord) -> None:
         if self.schema is None:
             return
-        with self._write_lock:
+        with self.write_lock:
             self.adapter.ensure_schema(
                 connection=self.connection,
                 database=self.database,
@@ -63,22 +63,23 @@ class DirectNodeResultStore(NodeResultStore):
         self._cache_record(record=record)
 
     def _read_persisted(self, *, query: NodeResultQuery) -> tuple[NodeResultEnvelope, ...]:
-        """Read this store's location, then each earlier location until one has the node."""
+        """Read this store's location and every other one, newest rows first up to the limit."""
 
-        results: tuple[NodeResultEnvelope, ...] = self._read_at(
-            database=self.database, schema=self.schema, query=query
+        results: list[NodeResultEnvelope] = list(
+            self._read_at(database=self.database, schema=self.schema, query=query)
         )
         location: tuple[str | None, str | None]
         for location in self.previous_locations:
-            if results:
-                break
             database, schema = location
-            results = self._read_at(
-                database=database,
-                schema=schema,
-                query=replace(query, target_database=database, target_schema=schema),
+            results.extend(
+                self._read_at(
+                    database=database,
+                    schema=schema,
+                    query=replace(query, target_database=database, target_schema=schema),
+                )
             )
-        return results
+        results.sort(key=lambda envelope: envelope.ts, reverse=True)
+        return tuple(results[: query.limit])
 
     def _read_at(
         self, *, database: str | None, schema: str | None, query: NodeResultQuery

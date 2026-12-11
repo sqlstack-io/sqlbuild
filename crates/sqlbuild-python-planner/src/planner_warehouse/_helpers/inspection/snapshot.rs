@@ -651,7 +651,7 @@ fn gather_fingerprints<'py>(
                     && node_type != NODE_TYPE_SEED
                     && !FUNCTION_NODE_TYPES.contains(&node_type.as_str())
                 {
-                    python_nodes.set_item(key, fingerprint)?;
+                    keep_newest(&python_nodes, key, fingerprint)?;
                 }
             }
         }
@@ -689,11 +689,14 @@ fn merge_fingerprints<'py>(
     ];
     let mut unfiltered = (PyDict::new(py).into_any(), py.None().into_bound(py));
     for (record, primary) in databases {
-        for (field, into) in ["models", "functions", "seeds", "python_nodes"]
-            .iter()
-            .zip(&merged)
-        {
+        for (field, into) in ["models", "functions", "seeds"].iter().zip(&merged) {
             into.update(native_field(&record, field)?.cast::<pyo3::types::PyMapping>()?)?;
+        }
+        for (key, fingerprint) in native_field(&record, "python_nodes")?
+            .cast::<PyDict>()?
+            .iter()
+        {
+            keep_newest(&merged[3], key, fingerprint)?;
         }
         if primary {
             unfiltered = (
@@ -817,9 +820,23 @@ fn read_node_result_fingerprints<'py>(
     }
     for item in mapping_items(&by_identity)?.try_iter()? {
         let (key, fingerprint): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
-        python_nodes.set_item(key, fingerprint)?;
+        keep_newest(python_nodes, key, fingerprint)?;
     }
     Ok(())
+}
+
+/// Record `fingerprint` under `key` unless `into` already holds one at least as recent.
+fn keep_newest<'py>(
+    into: &Bound<'py, PyDict>,
+    key: Bound<'py, PyAny>,
+    fingerprint: Bound<'py, PyAny>,
+) -> PyResult<()> {
+    if let Some(known) = into.get_item(&key)?
+        && native_field(&known, "ts")?.ge(native_field(&fingerprint, "ts")?)?
+    {
+        return Ok(());
+    }
+    into.set_item(key, fingerprint)
 }
 
 fn scope_field<'py>(scope: &Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -899,8 +916,11 @@ pub(crate) fn warehouse_snapshot<'py>(
         None => listed_state_schemas(request, &state_database, &listed_schemas)?,
     };
     let columns = gather_columns(request, &relations, &relevant)?;
-    let fingerprints =
-        merge_fingerprints(request, database_fingerprints, node_results.unwrap_or_default())?;
+    let fingerprints = merge_fingerprints(
+        request,
+        database_fingerprints,
+        node_results.unwrap_or_default(),
+    )?;
     let full_refresh_names = if request.full_refresh_model_names.is_none() {
         effectively_full_refreshed_model_names(
             project,

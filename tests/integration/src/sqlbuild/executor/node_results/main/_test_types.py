@@ -17,3 +17,13 @@ class EarlierNodeResultLocationIntegrationTestCase:
     schema_preserved: bool
     new_run_ids: tuple[str, ...]
     expected_run_id: str | None
+
+
+@dataclass(frozen=True)
+class NewestNodeResultIntegrationTestCase:
+    """A stale result in the store's own schema, a later one elsewhere, and the run read back."""
+
+    description: str
+    own_schema: str
+    other_schema: str
+    expected_run_id: str

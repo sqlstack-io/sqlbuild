@@ -53,6 +53,11 @@ pub fn target_error_message(error: &TargetError) -> String {
              results of assets and checks. Set targets.{target}.default_schema; SQLBuild \
              keeps their results and its own tables there."
         ),
+        TargetError::PreservedLoaderResults(target) => format!(
+            "Target '{target}' keeps each model's own schema, so it has no schema for the \
+             results of loaders. Set targets.{target}.loader_schema; loaders keep their results \
+             there."
+        ),
         TargetError::UnplacedOwnTables {
             target: None,
             adapter,

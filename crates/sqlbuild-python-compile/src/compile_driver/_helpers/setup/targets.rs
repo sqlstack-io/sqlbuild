@@ -454,6 +454,7 @@ pub(crate) fn target_settings<'py>(
         database,
         schema,
         loader_schema,
+        loader_schema_set: !native_field(&target_config, "loader_schema")?.is_none(),
         default_schema,
     })
 }

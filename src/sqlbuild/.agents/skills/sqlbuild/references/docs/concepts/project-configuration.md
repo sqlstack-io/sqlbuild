@@ -172,8 +172,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `allow_missing_secrets` | Providers allowed to omit secrets on this target ([Allowed missing secrets](#allowed-missing-secrets)) |
 
 Two targets on the same database cannot write managed loaders into the same schema. Every target
-must also resolve every enabled model, snapshot, and seed to a distinct relation (`S106` on
-collision).
+must also resolve every enabled model, snapshot, and seed to a distinct relation (`S106`).
 
 ### SQLBuild's own tables without a target schema
 
@@ -188,10 +187,6 @@ schema template (`"${CTX:model.schema}"`), they resolve to:
 | `default_schema` set | `default_schema` |
 | Adapter with a default schema (`duckdb` `main`, `postgres` `public`, etc.) | Adapter default schema |
 | Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `default_schema` on the target |
-
-SQLBuild never keeps these tables in `loader_schema`, so the role behind `loader_connection` can own
-that schema alone. Assets and checks keep their results in the same place; a `preserve` target with
-any asset or check and no `default_schema` fails `S105` at compile.
 
 When `database` is unset or `preserve`, SQLBuild's own tables use the session's current database
 (connection `project`/`catalog`/`database`, or the warehouse default).

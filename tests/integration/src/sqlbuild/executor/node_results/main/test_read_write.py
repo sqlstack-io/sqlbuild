@@ -20,6 +20,7 @@ from sqlbuild.executor.node_results.models import (
 )
 from tests.integration.src.sqlbuild.executor.node_results.main._test_types import (
     EarlierNodeResultLocationIntegrationTestCase,
+    NewestNodeResultIntegrationTestCase,
     NodeResultReadWriteIntegrationTestCase,
 )
 from tests.integration.src.sqlbuild.executor.node_results.main.helpers import task_result_record
@@ -124,7 +125,7 @@ def test_given_node_result_record_when_writing_and_reading_then_round_trips_enve
     ],
     ids=lambda case: case.description,
 )
-def test_given_result_in_earlier_location_when_reading_then_store_falls_back_only_when_empty(
+def test_given_result_in_earlier_location_when_reading_then_store_reads_it_too(
     test_case: EarlierNodeResultLocationIntegrationTestCase,
     tmp_path: Path,
 ) -> None:
@@ -151,6 +152,48 @@ def test_given_result_in_earlier_location_when_reading_then_store_falls_back_onl
             database=None,
             schema="raw",
             target_config=TargetSettings(schema_preserved=test_case.schema_preserved),
+        )
+        found: object = reader.result_of(
+            node_type="asset", node_name="produce_result", default=None
+        )
+    finally:
+        adapter.close(connection)
+
+    assert getattr(found, "run_id", None) == test_case.expected_run_id
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NewestNodeResultIntegrationTestCase(
+            description="a loader's newer result in its loader schema beats a stale one",
+            own_schema="analytics",
+            other_schema="raw",
+            expected_run_id="run_fresh",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_newer_result_in_another_location_when_reading_then_the_newest_wins(
+    test_case: NewestNodeResultIntegrationTestCase, tmp_path: Path
+) -> None:
+    adapter: DuckDbAdapter = DuckDbAdapter()
+    connection: Any = adapter.connect({"database": str(tmp_path / "node_results.duckdb")})
+    try:
+        stale: DirectNodeResultStore = DirectNodeResultStore(
+            adapter=adapter, connection=connection, database=None, schema=test_case.own_schema
+        )
+        stale.write(task_result_record(run_id="run_stale", schema=test_case.own_schema))
+        fresh: DirectNodeResultStore = DirectNodeResultStore(
+            adapter=adapter, connection=connection, database=None, schema=test_case.other_schema
+        )
+        fresh.write(task_result_record(run_id="run_fresh", schema=test_case.other_schema))
+        reader: DirectNodeResultStore = build_direct_node_result_store(
+            adapter=adapter,
+            connection=connection,
+            database=None,
+            schema=test_case.own_schema,
+            read_also=((None, test_case.other_schema),),
         )
         found: object = reader.result_of(
             node_type="asset", node_name="produce_result", default=None

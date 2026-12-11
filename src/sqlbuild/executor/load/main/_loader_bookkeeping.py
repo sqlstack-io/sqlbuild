@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from sqlbuild._native import TargetSettings
@@ -21,6 +21,7 @@ def loader_bookkeeping(
     location: tuple[str | None, str | None],
     default_location: tuple[str | None, str | None],
     target_config: TargetSettings | None,
+    write_lock: AbstractContextManager[Any] | None = None,
 ) -> Iterator[tuple[Any, DirectNodeResultStore]]:
     """Loaders' bookkeeping in `location`, through `loader_connection` when the target sets one."""
 
@@ -40,5 +41,6 @@ def loader_bookkeeping(
                 schema=location[1],
                 target_config=target_config,
                 read_also=(default_location,),
+                write_lock=write_lock,
             ),
         )

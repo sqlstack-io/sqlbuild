@@ -43,12 +43,14 @@ _TASK: str = (
     "    return ctx.result(payload={'announced': True})\n"
 )
 _CHECK: str = (
+    "from python.nodes.loaders.orders.loader import raw_orders\n"
     "from python.nodes.tasks.announce.asset import announce_orders\nfrom sqlbuild.checks import check\n\n\n"
     "@check(depends_on=announce_orders)\n"
     "def check_orders_announced(ctx):\n"
-    '    """The task announced the orders."""\n'
+    '    """The task announced the orders, and the loader\'s result is readable."""\n'
     "    announced = ctx.result_of(node_function=announce_orders).payload['announced']\n"
-    "    return ctx.pass_(message='announced') if announced else ctx.fail(message='silent')\n"
+    "    loaded = ctx.result_of(node_function=raw_orders, default=None) is not None\n"
+    "    return ctx.pass_(message='announced') if announced and loaded else ctx.fail(message='silent')\n"
 )
 _TASK_UNCHANGED: str = "announce_orders      asset (unchanged)"
 _COPYING_LOADER: str = (

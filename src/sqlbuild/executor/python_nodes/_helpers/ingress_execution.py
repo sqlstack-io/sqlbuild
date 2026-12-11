@@ -730,4 +730,5 @@ def _loader_bookkeeping(
         location=runtime.resolved_loader_location,
         default_location=(runtime.default_database, runtime.default_schema),
         target_config=runtime.target_config,
+        write_lock=getattr(runtime.result_store, "write_lock", None),
     )
