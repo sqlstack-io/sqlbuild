@@ -106,7 +106,7 @@ _STATUSES: dict[str, str] = {
         CancelledWriteTestCase(
             description="on the read side",
             job_select="fulfil",
-            job_settings="",
+            job_settings="\n[settings]\nconcurrency = 5\n",
             files={},
             expected_statuses=_STATUSES,
             expected_rerun=["bill", "stuck"],

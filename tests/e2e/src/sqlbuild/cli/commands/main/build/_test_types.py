@@ -32,6 +32,13 @@ class ExecutionLimitBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class StuckAssetDeadlineE2ETestCase:
+    description: str
+    concurrency: int
+    expected_error_code: str
+
+
+@dataclass(frozen=True)
 class MeasurementAuditCliE2ETestCase:
     description: str
     repo_files: dict[str, str]
@@ -2022,6 +2029,28 @@ class PythonFanOutBuild(NamedTuple):
     upstream_gaps: dict[str, float]
     logged_exporters: list[tuple[str, str]]
     recalled_exporters: list[tuple[str, str]]
+
+
+ITEM_FAN_OUT_ITEMS: int = 8
+
+
+@dataclass(frozen=True)
+class PythonItemFanOutTestCase:
+    """An asset of `ITEM_FAN_OUT_ITEMS` sleeping items whose set allows them all at once."""
+
+    description: str
+    concurrency: int
+    items_read_a_model: bool
+    expected_most_at_once: int
+
+
+class PythonItemFanOutBuild(NamedTuple):
+    """How an item fan-out build went: its exit and output, and how its items ran."""
+
+    returncode: int
+    output: str
+    items_run: int
+    most_at_once: int
 
 
 @dataclass(frozen=True)

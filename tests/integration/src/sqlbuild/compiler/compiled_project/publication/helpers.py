@@ -1129,6 +1129,8 @@ def held_items_execution(description: str, directory: Path, items: int) -> Worke
                 'name = "annual_orders_job"\n'
                 'description = "Fulfil the orders."\n'
                 'select = "orders fulfil"\n'
+                # Items in the build take its slots: enough for the 16 the outage waits on at once.
+                "[settings]\nconcurrency = 16\n"
             )
         },
     )

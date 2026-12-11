@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
+from functools import partial
+from threading import Lock
 from typing import Any
 
 from sqlbuild._native import (
@@ -16,13 +18,15 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
-from sqlbuild.executor.python_nodes._helpers.discovered_items import pool_limits
+from sqlbuild.executor.python_nodes._helpers.discovered_items import item_jobs, pool_limits
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import _to_executable_python_node
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
-from sqlbuild.executor.python_nodes.constants import PLAIN_NODES_LIMIT_KEY
+from sqlbuild.executor.python_nodes.constants import (
+    PLAIN_NODES_LIMIT_KEY,
+)
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
@@ -31,13 +35,14 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeRuntime,
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, PythonIdentityRecorder
+from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWarehouses
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
 
 
 class ReadSidePythonExecutionTracker:
-    """Dispatch selected read-only Python nodes once the verdicts end the SQL nodes they wait on."""
+    """Run selected read-only Python nodes for the build scheduler or for `sqb check`."""
 
     def __init__(
         self,
@@ -74,10 +79,12 @@ class ReadSidePythonExecutionTracker:
                     schema=runtime.default_schema,
                     target_config=runtime.target_config,
                 )
-                if runtime.persist_node_results
+                if runtime.persist_node_results and runtime.connection is not None
                 else None
             )
         )
+        self._write_lock: Lock = Lock()
+        self._stores: list[tuple[Any, Any]] = []
         self._completed_python_names: set[str] = set()
         self._results_by_name: dict[str, PythonNodeExecutionResult] = {}
         self._run_state: PythonNodeRunState = PythonNodeRunState()
@@ -85,6 +92,87 @@ class ReadSidePythonExecutionTracker:
     @property
     def results(self) -> tuple[PythonNodeExecutionResult, ...]:
         return tuple(self._results_by_name.values())
+
+    @property
+    def node_warehouses(self) -> Mapping[str, str]:
+        return self._runtime.node_warehouses
+
+    def scheduled_jobs(self) -> dict[str, tuple[str, int]]:
+        """Each discovered item's build job, its set's, with how many of the set run at once."""
+
+        nodes: list[DiscoveredPythonNode] = [
+            self._python_graph.nodes_by_name[name] for name in self._selected_python_names
+        ]
+        return item_jobs(nodes=nodes, runtime=self._runtime)
+
+    def run_scheduled(
+        self, *, name: str, connection: Any, session_warehouses: SessionWarehouses | None
+    ) -> PythonNodeExecutionResult:
+        """Run the asset `name` on a build connection; a success writes its identity there."""
+
+        runtime: PythonNodeRuntime = replace(
+            self._runtime,
+            connection=connection,
+            result_store=self._store_for(connection),
+            on_start=self._on_asset_start,
+            session_warehouses=session_warehouses,
+        )
+        return run_ready_python_node(
+            node=_to_executable_python_node(self._python_graph.nodes_by_name[name]),
+            upstream_results=self._upstream_results(name),
+            verdicts=self._verdicts,
+            runtime=runtime,
+            statement_recorder=StatementRecorder(),
+            run_state=self._run_state,
+            on_result=partial(self._write_identity, connection=connection),
+        )
+
+    def complete_scheduled(self, result: PythonNodeExecutionResult) -> None:
+        """Report and record the result of a node the build scheduler ran."""
+
+        if self._on_node_complete is not None:
+            self._on_node_complete(result)
+        self._record(result)
+
+    def skip_scheduled(self, *, name: str, stopped: str, connection: Any) -> None:
+        """Report a node the build never ran, through the runner when its verdict holds it."""
+
+        if self._verdicts.skip_node(name) is not None:
+            self.complete_scheduled(
+                self.run_scheduled(name=name, connection=connection, session_warehouses=None)
+            )
+            return
+        node: DiscoveredPythonNode = self._python_graph.nodes_by_name[name]
+        with ResourceAttemptLifecycle(
+            resource_id=f"{node.kind.value}:{name}",
+            resource_kind=node.kind.value,
+            resource_name=name,
+            run_id=self._runtime.run_id,
+        ) as lifecycle:
+            result: PythonNodeExecutionResult = PythonNodeExecutionResult(
+                node_name=name,
+                kind=node.kind,
+                status=PythonNodeStatus.SKIPPED,
+                skip_mode=SkipMode.HARD,
+                skip_reason=stopped,
+            )
+            lifecycle.skipped(skip_code="scheduler", skip_mode=SkipMode.HARD.value)
+        self.complete_scheduled(result)
+
+    def cancelled_scheduled(self, name: str) -> None:
+        """Report a node still running when the build was cancelled."""
+
+        if self._on_node_cancelled is not None:
+            self._on_node_cancelled(name)
+
+    def abandon_scheduled(self, names: tuple[str, ...]) -> None:
+        """Report the nodes a cancelled build stops waiting for, leaving their providers open."""
+
+        if self._runtime.providers is not None:
+            self._runtime.providers.leave_open()
+        name: str
+        for name in names:
+            self.cancelled_scheduled(name)
 
     def finalize_unrun_python_nodes(self) -> tuple[PythonNodeExecutionResult, ...]:
         """Record selected Python nodes that could not run after SQL scheduling finished."""
@@ -212,15 +300,45 @@ class ReadSidePythonExecutionTracker:
         if self._on_node_complete is not None:
             self._on_node_complete(result)
 
+    def _store_for(self, connection: Any) -> Any | None:
+        """The result store writing on `connection`, one per build connection."""
+
+        if self._runtime.result_store is not None or not self._runtime.persist_node_results:
+            return self._runtime.result_store
+        with self._write_lock:
+            for held, store in self._stores:
+                if held is connection:
+                    return store
+            store: Any = build_direct_node_result_store(
+                adapter=self._runtime.adapter,
+                connection=connection,
+                database=self._runtime.default_database,
+                schema=self._runtime.default_schema,
+                target_config=self._runtime.target_config,
+                write_lock=self._write_lock,
+            )
+            self._stores.append((connection, store))
+            return store
+
     def _finalize_owned_result(
         self, *, node: ExecutablePythonNode, result: PythonNodeExecutionResult
     ) -> None:
-        discovered_node: DiscoveredPythonNode = self._python_graph.nodes_by_name[node.name]
+        self._record(result)
+        self._write_identity(node=node, result=result, connection=self._runtime.connection)
+
+    def _record(self, result: PythonNodeExecutionResult) -> None:
         self._run_state.record_result(result=result)
-        self._results_by_name[discovered_node.name] = result
-        self._completed_python_names.add(discovered_node.name)
+        self._results_by_name[result.node_name] = result
+        self._completed_python_names.add(result.node_name)
+
+    def _write_identity(
+        self, *, node: ExecutablePythonNode, result: PythonNodeExecutionResult, connection: Any
+    ) -> None:
+        """Write a succeeded node's identity fingerprint on `connection`."""
+
         if result.status != PythonNodeStatus.SUCCESS:
             return
+        discovered_node: DiscoveredPythonNode = self._python_graph.nodes_by_name[node.name]
         with (
             output_node_scope(f"{discovered_node.kind.value}:{discovered_node.name}"),
             CostContext.resource_scope(
@@ -232,11 +350,12 @@ class ReadSidePythonExecutionTracker:
             if self._identity_recorder is not None:
                 self._identity_recorder(identity=discovered_node.identity, _target_name=None)
             else:
-                try_write_python_node_identity_fingerprint(
-                    identity=discovered_node.identity,
-                    adapter=self._runtime.adapter,
-                    connection=self._runtime.connection,
-                    run_id=self._runtime.run_id,
-                    database=self._runtime.default_database,
-                    schema=self._runtime.default_schema,
-                )
+                with self._write_lock:
+                    try_write_python_node_identity_fingerprint(
+                        identity=discovered_node.identity,
+                        adapter=self._runtime.adapter,
+                        connection=connection,
+                        run_id=self._runtime.run_id,
+                        database=self._runtime.default_database,
+                        schema=self._runtime.default_schema,
+                    )
