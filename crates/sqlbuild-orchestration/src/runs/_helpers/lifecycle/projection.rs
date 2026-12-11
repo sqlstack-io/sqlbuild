@@ -66,6 +66,7 @@ pub(crate) async fn project_run_state(
     let now = transaction.now;
     match &request.change {
         RunChange::LaunchFailed { .. }
+        | RunChange::LaunchRetrying { .. }
         | RunChange::ForceCancelRequested { .. }
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
