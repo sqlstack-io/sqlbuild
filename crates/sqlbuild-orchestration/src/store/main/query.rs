@@ -64,14 +64,11 @@ pub(crate) async fn query(
         }
     };
     #[cfg(test)]
-    crate::store::_helpers::statement_count::count_statement(transaction.mode, steps);
+    crate::store::_helpers::statement_count::count_statement(transaction.mode, steps, &rows);
     note_request(|timings| {
         timings.store.0.fetch_add(1, Ordering::Relaxed);
         let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         timings.store.1.fetch_add(micros, Ordering::Relaxed);
     });
-    let rows = rows?;
-    #[cfg(test)]
-    crate::store::_helpers::statement_count::count_rows(rows.len());
-    Ok((transaction, rows))
+    Ok((transaction, rows?))
 }

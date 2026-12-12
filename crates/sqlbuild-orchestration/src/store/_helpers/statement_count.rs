@@ -25,9 +25,16 @@ thread_local! {
     static SQLITE_STEPS: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Count one statement when the current task counts them, and when it records writer turns, the statement and its SQLite VM `steps` toward a writer's turn.
-pub(crate) fn count_statement(mode: TransactionMode, steps: u64) {
+/// Count one statement and, when it succeeded, the rows in its `result`, when the current task counts them, and when it records writer turns, the statement and its SQLite VM `steps` toward a writer's turn.
+pub(crate) fn count_statement<E>(
+    mode: TransactionMode,
+    steps: u64,
+    result: &Result<Vec<crate::store::types::Row>, E>,
+) {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
+    if let Ok(rows) = result {
+        let _ = ROWS.try_with(|count| count.set(count.get() + rows.len()));
+    }
     if !matches!(mode, TransactionMode::Write | TransactionMode::Publish) {
         return;
     }
@@ -101,11 +108,6 @@ pub(crate) fn restore_rows<E>(counted: Result<usize, E>) {
         return;
     };
     let _ = ROWS.try_with(|count| count.set(counted));
-}
-
-/// Count `rows` returned rows when the current task counts them.
-pub(crate) fn count_rows(rows: usize) {
-    let _ = ROWS.try_with(|count| count.set(count.get() + rows));
 }
 
 /// Count `nodes` decoded definitions when the current task counts them.
