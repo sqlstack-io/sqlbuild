@@ -1120,3 +1120,81 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
         "selection": frozen["selection"],
     })
 }
+
+/// On a fresh `backend` store, `retries` retries of the job `orders` wait in its queue for their delay, then its schedule's first tick falls due: the rows that tick's statements returned, and whether it requested a new run rather than covering a waiting one.
+pub(crate) async fn trigger_rows_read(
+    backend: crate::store::tests::store_test_types::Backend,
+    retries: usize,
+) -> (usize, bool) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+        .await
+        .expect("required backend");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let mut input = snapshot(location);
+    input.documents.insert(
+        "jobs".into(),
+        json!({"orders": {"description": "Build orders", "selection": ["orders"]}}),
+    );
+    let first = crate::scheduler::tests::contracts::ticks::helpers::calendar_text(0);
+    input.documents.insert("triggers".into(), json!({"daily_orders": {"description": "Refresh orders", "job_key": "orders", "starts_at": first,
+        "schedule": {"kind": "calendar", "times": [first], "refresh_at": "2030-01-01T00:00:00Z"}}}));
+    let published =
+        crate::snapshots::main::publication::publish_snapshot::publish_snapshot(store, &input)
+            .await
+            .expect("publish");
+    for index in 0..retries {
+        let mut retry = request(
+            (location, published.snapshot_id),
+            index as u128 + 1,
+            0,
+            &["orders"],
+        );
+        retry.kind = RunKind::Job;
+        retry.job_key = Some("orders".into());
+        retry.retry = Some(crate::runs::models::RunRetry {
+            attempt: 1,
+            not_before: chrono::Utc::now() + chrono::TimeDelta::hours(1),
+        });
+        queue(store, &retry).await;
+    }
+    crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode the snapshot once, as the publication's background decode would");
+    let trigger =
+        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
+            .await
+            .expect("trigger")[0]
+            .trigger_id;
+    let lease =
+        crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+    let (plan, rows) = crate::store::_helpers::statement_count::ROWS
+        .scope(std::cell::Cell::new(0), async {
+            let plan = crate::scheduler::tests::contracts::helpers::evaluate_trigger(
+                store, &lease, trigger,
+            )
+            .await
+            .expect("tick")
+            .expect("active trigger");
+            (
+                plan,
+                crate::store::_helpers::statement_count::ROWS.with(std::cell::Cell::get),
+            )
+        })
+        .await;
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    let requested = matches!(
+        plan.actions[0].decision,
+        crate::scheduler::models::TickDecision::Requested { .. }
+    );
+    (rows, requested)
+}

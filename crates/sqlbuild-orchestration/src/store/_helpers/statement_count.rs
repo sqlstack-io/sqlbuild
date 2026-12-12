@@ -14,6 +14,8 @@ tokio::task_local! {
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
+    /// The rows a task's statements returned so far, when it counts them.
+    pub(crate) static ROWS: Cell<usize>;
 }
 
 /// Count one statement when the current task counts them.
@@ -32,6 +34,24 @@ pub(crate) fn restore_statements<E>(counted: Result<usize, E>) {
         return;
     };
     let _ = STATEMENTS.try_with(|count| count.set(counted));
+}
+
+/// The rows counted so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_rows`, as it does statements.
+pub(crate) fn rows_so_far() -> Result<usize, impl std::error::Error> {
+    ROWS.try_with(Cell::get)
+}
+
+/// Set the row count back to `counted`, from `rows_so_far`; a task that doesn't count rows has nothing to set.
+pub(crate) fn restore_rows<E>(counted: Result<usize, E>) {
+    let Ok(counted) = counted else {
+        return;
+    };
+    let _ = ROWS.try_with(|count| count.set(counted));
+}
+
+/// Count `rows` returned rows when the current task counts them.
+pub(crate) fn count_rows(rows: usize) {
+    let _ = ROWS.try_with(|count| count.set(count.get() + rows));
 }
 
 /// Count `nodes` decoded definitions when the current task counts them.
