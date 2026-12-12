@@ -634,7 +634,11 @@
 				bind:this={cmdEl}
 				bind:value={cmd}
 				rows="1"
-				oninput={track}
+				oninput={() => {
+					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
+					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
+					track();
+				}}
 				onclick={track}
 				onkeyup={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && track()}
 				onkeydown={onKeydown}

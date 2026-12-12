@@ -519,6 +519,9 @@
 		}
 		.body {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		/* The outline above the code; Side by side and Drift have no outline, so their code fills the body. */
+		.body:not(.diff) {
 			grid-template-rows: auto minmax(0, 1fr);
 		}
 		.outline-pane {

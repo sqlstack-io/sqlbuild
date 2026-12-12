@@ -499,9 +499,8 @@ test.describe('390px', () => {
 		await settle(page);
 		const lineage = page.getByRole('link', { name: 'View in lineage' }).filter({ visible: true });
 		await expect(lineage).toHaveCount(1);
-		const [link, meta] = await Promise.all([lineage.boundingBox(), page.locator('.meta-row').boundingBox()]);
-		expect(link!.y + link!.height / 2, 'the button sits on the meta line').toBeGreaterThan(meta!.y);
-		expect(link!.y + link!.height / 2).toBeLessThan(meta!.y + meta!.height);
+		const [link, first] = await Promise.all([lineage.boundingBox(), page.locator('.meta-row span').first().boundingBox()]);
+		expect(Math.abs(link!.y + link!.height / 2 - (first!.y + first!.height / 2)), 'the button sits on the meta line').toBeLessThan(link!.height / 2);
 
 		await page.goto('/catalog/fact_orders?tab=sql&mock');
 		await settle(page);

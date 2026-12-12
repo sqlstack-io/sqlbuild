@@ -173,16 +173,16 @@ await Promise.all(
 // fails a page that breaks, so a recording that stops producing a panel's data would pass it unnoticed.
 const TABLE = 'catalog/dim_customers';
 const filled = [
-	['Overview', /Rows\n[\d,]+\nDuration\n[\d.,]+\s*(ms|s|m)\n/],
+	['Overview', /Rows\n[\d,]+\nDuration\n[\d.,]+\s*(ms|s|m)( \d+s)?\n/],
 	['Columns', /\t(VARCHAR|BIGINT|INTEGER|DATE|BOOLEAN)\b/],
-	['SQL', /\nRaw\nCompiled\n/],
+	['SQL', /\n1\n\s*(MODEL|WITH|SELECT)\b/i],
 	['Lineage', /\nDownstream\n\d+\n[\s\S]*\nSuccess\n/],
-	['Column lineage', /\n(Passthrough|Expression)\n/],
-	['Runs', /\nSuccess\t[^\t\n]+\t[^\t\n]*\t[\d,]+\t[\d.,]+\s*(ms|s|m)\t/],
+	['Column lineage', /\ncustomer_id\n[A-Z][a-z]+\nvarchar\n/],
+	['Runs', /\nSuccess\t[^\t\n]+\t[^\t\n]*\t[\d,]+\t[\d.,]+\s*(ms|s|m)( \d+s)?\t/],
 	['Checks', /\n(Passed|Warning|Failed)\t/],
 	['Warehouse', /\nRows\n[\d,]+\n[\s\S]*In the warehouse\n[^\n]+\t(VARCHAR|BIGINT|INTEGER|DATE|BOOLEAN)\b/]
 ];
-{
+try {
 	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	await page.goto(address(TABLE), { waitUntil: 'networkidle', timeout: 60_000 });
 	for (const [tab, shows] of filled) {
@@ -202,6 +202,8 @@ const filled = [
 		if (!shown) fail(TABLE, [`shows an empty ${tab} tab`]);
 	}
 	await page.close();
+} catch (error) {
+	fail(TABLE, [`breaks the check: ${String(error.message).split('\n')[0]}`]);
 }
 
 await browser.close();
