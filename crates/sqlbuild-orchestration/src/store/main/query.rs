@@ -56,5 +56,8 @@ pub(crate) async fn query(
         let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         timings.store.1.fetch_add(micros, Ordering::Relaxed);
     });
-    Ok((transaction, rows?))
+    let rows = rows?;
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::count_rows(rows.len());
+    Ok((transaction, rows))
 }
