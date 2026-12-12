@@ -14,7 +14,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A claim decides from the group as its transaction first read it; the members it fails meanwhile, whose records don't decode, still count as unfinished there, so a member waiting for one waits until the next claim.
+/// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
 pub(crate) async fn child_ready(
     transaction: ControlTransaction,
     request: &RunRequest,

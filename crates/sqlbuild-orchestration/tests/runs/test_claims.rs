@@ -17,13 +17,14 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::models::{QueueWait, RunQueueState};
 use crate::runs::tests::claim_helpers::{
-    holders, publish_on_file, succeed, waiters, waiting_member_claim,
+    claim_after_failing_upstream, holders, publish_on_file, succeed, waiters, waiting_member_claim,
 };
 use crate::runs::tests::helpers::{pool_slots, queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
 use crate::runs::tests::test_types::{
-    BacklogClaimTestCase, DatabaseFileClaimTestCase, GroupLimitTestCase, PriorityClaimsTestCase,
-    QueueStateTestCase, ScopedClaimTestCase, WaitingMembersClaimTestCase,
+    BacklogClaimTestCase, DatabaseFileClaimTestCase, FailedUpstreamClaimTestCase,
+    GroupLimitTestCase, PriorityClaimsTestCase, QueueStateTestCase, ScopedClaimTestCase,
+    WaitingMembersClaimTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::store::_helpers::statement_count::STATEMENTS;
@@ -876,6 +877,39 @@ fn given_group_members_waiting_for_an_earlier_member_when_claiming_then_a_claim_
                 [ten, hundred],
                 [(test_case.expected_claimed, ten.1); 2],
                 "{}: a claim that passes over a hundred waiting members issues as many statements as one passing over ten",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_a_member_the_claim_fails_when_a_later_member_runs_after_it_whatever_happens_then_the_same_claim_takes_that_member()
+ {
+    let test_cases = [
+        FailedUpstreamClaimTestCase {
+            description: "SQLite reads the group again after failing one of its members",
+            backend: Backend::Sqlite,
+            expected_claimed: Some("downstream_job"),
+        },
+        FailedUpstreamClaimTestCase {
+            description: "PostgreSQL reads the group again after failing one of its members",
+            backend: Backend::Postgres,
+            expected_claimed: Some("downstream_job"),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            migrate_store(&fixture.store).await.expect("migrate");
+            let claimed = claim_after_failing_upstream(&fixture.store).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                claimed.as_deref(),
+                test_case.expected_claimed,
+                "{}: a member waiting for one the claim failed starts in that claim, as the failed member has ended",
                 test_case.description
             );
         });

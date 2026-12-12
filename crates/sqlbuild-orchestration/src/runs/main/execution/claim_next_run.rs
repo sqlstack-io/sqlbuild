@@ -63,10 +63,10 @@ async fn claim_once(
     let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
         let page: Vec<(QueueCandidate, Option<String>)>;
-        (transaction, (page, failed)) = readable_page(
+        (transaction, ((page, failed), groups)) = readable_page(
             transaction,
             (lease, (after.as_ref(), dispatch, locking)),
-            failed,
+            (failed, groups),
         )
         .await?;
         if page.is_empty() {
@@ -95,10 +95,11 @@ async fn claim_once(
                 continue;
             }
             let starting;
-            (transaction, starting) = reserved_start(
+            (transaction, (starting, groups)) = reserved_start(
                 transaction,
                 (&candidate.request_json, lease),
                 (limits, file),
+                groups,
             )
             .await?;
             let Some(starting) = starting else {
@@ -112,12 +113,19 @@ async fn claim_once(
     }
 }
 
-/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved or when the snapshot it starts on was published by another SQLBuild release, which fails the run before launch. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
+/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved or when the snapshot it starts on was published by another SQLBuild release, which fails the run before launch and drops the claim's reads of `groups`, as the failed run may be a member another member waits for. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
 async fn reserved_start(
     transaction: ControlTransaction,
     (request, lease): (&RunRequest, &SchedulerLease),
     (limits, file): (&BTreeMap<String, NonZeroU32>, Option<&str>),
-) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
+    mut groups: BTreeMap<Uuid, JobGroupContext>,
+) -> Result<
+    (
+        ControlTransaction,
+        (Option<RunRequest>, BTreeMap<Uuid, JobGroupContext>),
+    ),
+    ControlError,
+> {
     let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
     let (transaction, reserved) = reserve_claims(transaction, request, limits, file).await?;
     if !reserved {
@@ -125,12 +133,15 @@ async fn reserved_start(
             query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
         let (transaction, _) =
             query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-        return Ok((transaction, None));
+        return Ok((transaction, (None, groups)));
     }
     let (transaction, starting) = member_on_newest(transaction, request)
         .await
         .map_err(|error| error.for_run(request.run_id))?;
     let (transaction, other_release) =
         fail_other_release(transaction, lease, (request.run_id, starting.snapshot_id)).await?;
-    Ok((transaction, (!other_release).then_some(starting)))
+    if other_release {
+        groups.clear();
+    }
+    Ok((transaction, ((!other_release).then_some(starting), groups)))
 }
