@@ -464,6 +464,8 @@ pub enum ApiErrorCode {
     Conflict,
     /// The location the request needs hasn't checked in.
     NotCheckingIn,
+    /// The location process hasn't checked in for this target yet; it may retry after its next check-in.
+    UnregisteredInstance,
     /// A pinned snapshot the request reads no longer decodes.
     UnreadableSnapshot,
     RateLimited,
@@ -499,6 +501,7 @@ impl ApiErrorCode {
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::Conflict => "conflict",
             Self::NotCheckingIn => "not_checking_in",
+            Self::UnregisteredInstance => "unregistered_instance",
             Self::UnreadableSnapshot => "unreadable_snapshot",
             Self::RateLimited => "rate_limited",
             Self::ReleaseMismatch => "release_mismatch",

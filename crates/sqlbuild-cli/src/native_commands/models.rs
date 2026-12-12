@@ -339,6 +339,8 @@ pub(crate) struct LocationWatch {
     pub(crate) republish: Option<PendingRepublish>,
     /// The generation lookups, whose failures in a row become a reported failed load.
     pub(crate) lookups: GenerationLookups,
+    /// The work requests the server refused in a row, logged once per distinct reason.
+    pub(crate) refusals: WorkRefusals,
 }
 
 /// The published generation and the inputs it compiled, which plan slots plan against while those inputs stay current.
@@ -1066,6 +1068,35 @@ impl GenerationLookups {
     /// The generation after the last one the location got, or the first: the one it can't load.
     pub(crate) fn next(self) -> i64 {
         self.last.map_or(1, |generation| generation + 1)
+    }
+}
+
+/// The location's failed work requests in a row: a hash of the reason it last logged and when the streak began. It logs each new reason once, and the end of the streak once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WorkRefusals {
+    reason: Option<u64>,
+    since: Option<tokio::time::Instant>,
+}
+
+impl WorkRefusals {
+    /// Count one failed request at `now` for `reason`; true when the reason differs from the one last logged.
+    pub(crate) fn failed(&mut self, reason: &str, now: tokio::time::Instant) -> bool {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        reason.hash(&mut hasher);
+        let reason: u64 = hasher.finish();
+        self.since.get_or_insert(now);
+        if self.reason == Some(reason) {
+            return false;
+        }
+        self.reason = Some(reason);
+        true
+    }
+
+    /// Count one accepted request at `now`; how long the streak it ends lasted, if one did.
+    pub(crate) fn accepted(&mut self, now: tokio::time::Instant) -> Option<std::time::Duration> {
+        self.reason = None;
+        self.since.take().map(|since| now - since)
     }
 }
 

@@ -10,27 +10,29 @@ use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::watch;
 
 use crate::native_commands::_helpers::location::plan_runtimes::lend_runtime;
-use crate::native_commands::_helpers::location::work::claimed;
+use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
+    WorkRefusals,
 };
 use crate::native_commands::types::PlanInputsSender;
 
-/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing.
+/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. Each slot logs its own failed work requests once per reason.
 pub(crate) async fn run_plan_slot(
     (options, script, runtimes): (&LocationServe, &Path, &PlanRuntimes),
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
+    let mut refusals = WorkRefusals::default();
     loop {
         let current: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
         let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim, LentRuntimes<'_>)> =
             match current {
                 Some(current) => {
                     let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
-                    claim_plan(client, poll, claims)
+                    claim_plan((client, poll, claims), &mut refusals)
                         .await?
                         .map(|claim| (current, claim, lent))
                 }
@@ -55,7 +57,7 @@ pub(crate) async fn run_plan_slot(
                     &current.observed,
                 ),
             ),
-            (claim, Some(current.generation)),
+            (claim, Some(current.generation), &mut refusals),
             std::future::pending(),
         )
         .await;
@@ -69,11 +71,10 @@ pub(crate) async fn run_plan_slot(
     }
 }
 
-/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan.
+/// The next queued plan no other slot holds, which this slot then holds, counting the server's answer in `refusals`; slots take turns, so two never claim one plan.
 async fn claim_plan(
-    client: &LocationWorkClient,
-    poll: &LocationWorkPoll,
-    claims: &PlanSlotClaims,
+    (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
+    refusals: &mut WorkRefusals,
 ) -> Result<Option<LocationWorkClaim>, ControlError> {
     let _turn = claims.polling.lock().await;
     let held = claims
@@ -85,7 +86,8 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
-    let claim: Option<LocationWorkClaim> = claimed(client.poll(&poll).await)?;
+    let (claim, counted) = poll_work(client, &poll, *refusals).await?;
+    *refusals = counted;
     if let Some(claim) = &claim {
         claims
             .held

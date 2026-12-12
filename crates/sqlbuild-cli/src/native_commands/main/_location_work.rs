@@ -2,9 +2,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use chrono::Utc;
 use sqlbuild_orchestration::platform::main::work::start_work_progress::start_work_progress;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
@@ -12,7 +10,6 @@ use sqlbuild_orchestration::platform::models::{
 };
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
-use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::argv::models::Stream;
@@ -21,26 +18,25 @@ use crate::native_commands::_helpers::location::execution::check_location_connec
 use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
 use crate::native_commands::_helpers::location::republish::republish_turn;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
-use crate::native_commands::_helpers::location::work::{files_unchanged, work_error};
+use crate::native_commands::_helpers::location::work::{
+    acknowledge_work, files_unchanged, lease_deadline,
+};
 use crate::native_commands::constants::{READING_COPY_STEP, REPUBLISH_WAITING_STEP};
 use crate::native_commands::main::_location_plan::plan_location;
 use crate::native_commands::models::{
-    LocationRuntimeRequest, LocationServe, LocationWorkTurn, PlanToKeep,
+    LocationRuntimeRequest, LocationServe, LocationWorkTurn, PlanToKeep, WorkRefusals,
 };
 use crate::native_commands::types::{LocationRuntime, WatchedFiles};
 
-/// Perform claimed work and report its result, retrying the exact completed result without rerunning it; `None` when stopped first, and a turn's `sync` asks the metadata loop to sync.
+/// Perform claimed work and report its result, retrying the exact completed result without rerunning it and counting the server's answers in `refusals`; `None` when stopped first, and a turn's `sync` asks the metadata loop to sync.
 pub(crate) async fn run_location_work(
     (options, script, (runtime, connected)): LocationRuntime<'_>,
     (client, session_id, watched): (&LocationWorkClient, Uuid, WatchedFiles<'_>),
-    (claim, generation): (LocationWorkClaim, Option<i64>),
+    (claim, generation, refusals): (LocationWorkClaim, Option<i64>, &mut WorkRefusals),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<LocationWorkTurn>, ControlError> {
     tokio::pin!(stopped);
-    let deadline = Instant::now()
-        + (claim.lease_expires_at - Utc::now())
-            .to_std()
-            .unwrap_or_default();
+    let deadline = lease_deadline(claim.lease_expires_at);
     let pings: Option<WorkProgressPings> = work_progress(client, &claim, session_id);
     if matches!(claim.request.work, LocationWork::Republish { .. }) {
         return Ok(republish_turn(&claim, deadline, pings));
@@ -94,41 +90,16 @@ pub(crate) async fn run_location_work(
         session_id,
         outcome,
     };
-    while Instant::now() < deadline {
-        let completed = tokio::select! {
-            result = &mut stopped => { result?; return Ok(None); },
-            () = tokio::time::sleep_until(deadline) => break,
-            result = client.complete(claim.request.request_id, &result) => result,
-        };
-        match completed {
-            Ok(_) => {
-                drop(write_output(&[(
-                    Stream::Stderr,
-                    "Location work completed.\n",
-                )]));
-                return Ok(Some(LocationWorkTurn {
-                    files,
-                    sync,
-                    claimed: true,
-                    republish: None,
-                }));
-            }
-            Err(error) => {
-                work_error(&error)?;
-                if matches!(error.status(), Some(status) if status.is_client_error()) {
-                    break;
-                }
-            }
-        }
-        tokio::select! {
-            result = &mut stopped => { result?; return Ok(None); },
-            () = tokio::time::sleep(Duration::from_secs(1)) => {},
-        }
-    }
-    drop(write_output(&[(
-        Stream::Stderr,
-        "Location work acknowledgement expired; check the server result before retrying.\n",
-    )]));
+    let Some(counted) = acknowledge_work(
+        (client, claim.request.request_id, &result),
+        (deadline, *refusals),
+        stopped.as_mut(),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    *refusals = counted;
     Ok(Some(LocationWorkTurn {
         files,
         sync,

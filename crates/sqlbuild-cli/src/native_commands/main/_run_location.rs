@@ -8,9 +8,7 @@ use futures_util::future::try_join_all;
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
-use sqlbuild_orchestration::platform::models::{
-    LocationWorkClaim, LocationWorkClient, LocationWorkPoll,
-};
+use sqlbuild_orchestration::platform::models::{LocationWorkClient, LocationWorkPoll};
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation;
 use tokio::sync::{mpsc, watch};
@@ -34,8 +32,8 @@ use crate::native_commands::_helpers::location::recall_delivery::location_recall
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
-use crate::native_commands::_helpers::location::work::claimed;
 use crate::native_commands::_helpers::location::work::next_work_check;
+use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_changed_build::report_changed_build;
 use crate::native_commands::main::_location_compiler::run_location_compiler;
@@ -212,10 +210,11 @@ async fn poll_location(
                 },
                 ..poll.clone()
             };
-            let claim: Option<LocationWorkClaim> = tokio::select! {
+            let (claim, refusals) = tokio::select! {
                 result = &mut stopped => { result?; return Ok(None); },
-                result = client.poll(&poll) => claimed(result)?,
+                polled = poll_work(client, &poll, watch.refusals) => polled?,
             };
+            watch.refusals = refusals;
             let turn = match claim {
                 Some(claim) => {
                     let Some(turn) = run_location_work(
@@ -229,7 +228,7 @@ async fn poll_location(
                                 &watch.observed.0,
                             ),
                         ),
-                        (claim, generation),
+                        (claim, generation, &mut watch.refusals),
                         stopped.as_mut(),
                     )
                     .await?
