@@ -26,6 +26,8 @@ use crate::warehouse_metadata::models::{
     CatalogNodeRecord, FingerprintQuery, MetadataBatch, NodeStatusQuery,
 };
 
+/// An audit on a column whose quoted name holds the `:` its key joins parts with.
+const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";
 /// A cold listing's authorization statements: its clock read, the authorized node keys, the principal, its roles and the current snapshot.
 const LISTING_AUTHORIZATION_STATEMENTS: usize = 5;
 /// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts and the changed build.
@@ -99,6 +101,17 @@ pub(crate) async fn node_status_reads(
             "planner_identity":{"local_hash":data["model_local_hash"]},"deps":["source:raw_orders"]}),
         raw_sql: None, compiled_sql: None, python_source: None,
     });
+    input.nodes.insert(
+        AUDIT_ON_COLON_COLUMN.into(),
+        SnapshotNode {
+            kind: "audit".into(),
+            definition: json!({"name":"not_null","deps":["model:orders"],
+            "target":{"kind":"model","name":"orders","column":"a:b"}}),
+            raw_sql: None,
+            compiled_sql: None,
+            python_source: None,
+        },
+    );
     input.nodes.insert(
         "udf:orders".into(),
         SnapshotNode {
@@ -291,6 +304,17 @@ pub(crate) async fn node_status_reads(
         json!({"database": null, "schema": "main", "name": "orders"})
     );
     assert_eq!(orders["dependencies"], json!(["source:raw_orders"]));
+    assert_eq!(
+        (
+            orders["target"].clone(),
+            listed_node(AUDIT_ON_COLON_COLUMN)["target"].clone()
+        ),
+        (
+            json!(null),
+            json!({"kind": "model", "name": "orders", "column": "a:b"})
+        ),
+        "an audit lists its node and column whole, though its key joins them with ':'"
+    );
     assert_eq!(
         orders["definition_changed"], true,
         "the listing compares definitions like the node status"

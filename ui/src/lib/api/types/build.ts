@@ -86,8 +86,8 @@ export type CatalogNode = {
 	status: NodeBuildStatus | null;
 	/** When the status was reached; null when not built. */
 	statusAt: Iso | null;
-	/** Keys of the audits the listing attaches to the node; absent where the listing was not read for them. */
-	audits?: string[];
+	/** The audits the listing attaches to the node; absent where the listing was not read for them. */
+	audits?: ListedAudit[];
 };
 
 // ---- discovered sets ----
@@ -229,7 +229,8 @@ export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: stri
 
 /** The detail read reports build state, so its staleness and check counts are never unknown. */
 /** An audit the snapshot attaches to a node that has never been evaluated, from its key. */
-export type UncheckedAudit = { key: string; name: string; column: string | null };
+/** An audit as the node listing names it: its key, and its name and column as their own fields, since either may hold the `:` its key joins them with. */
+export type ListedAudit = { key: string; name: string; column: string | null };
 
 export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	stale: StaleReason[];
@@ -254,7 +255,7 @@ export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	runs: NodeRunEntry[] | null;
 	checkResults: Check[];
 	/** Audits attached to the node that have no result yet. */
-	uncheckedAudits: UncheckedAudit[];
+	uncheckedAudits: ListedAudit[];
 	warehouse: WarehouseObject | null;
 	microbatch: MicrobatchCoverage | null;
 	/** Null when the server does not report renames and moves. */

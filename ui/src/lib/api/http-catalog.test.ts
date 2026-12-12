@@ -10,6 +10,12 @@ function node(key: string, extra: Partial<W['CatalogNodeRecord']> = {}): W['Cata
 	return { node_key: key, kind, name, tags: [], dependencies: [], definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, snapshot_id: '01a1b000-0000-7000-8000-000000000001', ...extra };
 }
 
+/** An audit as the server lists it: its key joins its name, target and column with `:`, which the fields keep whole. */
+function audit(name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[]): W['CatalogNodeRecord'] {
+	const key = ['audit', name, ...(target ?? [])].join(':');
+	return node(key, { name, dependencies, target: target && { kind: target[0], name: target[1], column: target[2] ?? null } });
+}
+
 describe('catalog node mapping', () => {
 	it('derives the catalog kind from the model materialization and drops nodes the catalog does not list', () => {
 		const nodes = toCatalogNodes([
@@ -135,15 +141,18 @@ describe('catalog node detail', () => {
 			node('model:orders', { materialization: 'table' }),
 			node('model:payments', { materialization: 'table' }),
 			node('model:order_lines', { materialization: 'table', dependencies: ['model:orders'] }),
-			node('audit:not_null:model:orders:order_id', { dependencies: ['model:orders'] }),
-			node('audit:unique:model:orders', { dependencies: ['model:orders'] }),
+			audit('not_null', ['model', 'orders', 'order_id'], ['model:orders']),
+			audit('unique', ['model', 'orders'], ['model:orders']),
+			// A quoted column, and a key name built from one, hold the `:` the key joins its parts with.
+			audit('not_null', ['model', 'orders', 'a:b'], ['model:orders']),
+			audit('unique__a:b', ['model', 'orders'], ['model:orders']),
 			// Attached to order_lines though it also reads orders, so it is order_lines' alone.
-			node('audit:relationships:model:order_lines:order_id', { dependencies: ['model:order_lines', 'model:orders'] }),
-			node('audit:orders_balance_to_payments', { dependencies: ['model:orders', 'model:payments'] }),
+			audit('relationships', ['model', 'order_lines', 'order_id'], ['model:order_lines', 'model:orders']),
+			audit('orders_balance_to_payments', null, ['model:orders', 'model:payments']),
 			// Singular, reading payments and order_lines; its result names order_lines, the one downstream.
-			node('audit:lines_paid', { dependencies: ['model:payments', 'model:order_lines'] }),
+			audit('lines_paid', null, ['model:payments', 'model:order_lines']),
 			// Singular and never run, sharing its name with the generic not_null on orders.
-			node('audit:not_null', { dependencies: ['model:payments'] })
+			audit('not_null', null, ['model:payments'])
 		]);
 		const results = [
 			{ ...check('n', 'orders', 'pass'), audit_name: 'not_null', attached_column_name: 'order_id' },
@@ -152,7 +161,11 @@ describe('catalog node detail', () => {
 		].map(toCheck);
 		const [orders, payments, lines] = ['model:orders', 'model:payments', 'model:order_lines'].map((key) => nodeDetailOf(listing, listing.find((n) => n.key === key)!, null, null, results));
 		expect(orders.checkResults.map((c) => c.id)).toEqual(['n', 'x']);
-		expect(orders.uncheckedAudits).toEqual([{ key: 'audit:unique:model:orders', name: 'unique', column: null }]);
+		expect(orders.uncheckedAudits).toEqual([
+			{ key: 'audit:unique:model:orders', name: 'unique', column: null },
+			{ key: 'audit:not_null:model:orders:a:b', name: 'not_null', column: 'a:b' },
+			{ key: 'audit:unique__a:b:model:orders', name: 'unique__a:b', column: null }
+		]);
 		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x', 'p'], [{ key: 'audit:not_null', name: 'not_null', column: null }]]);
 		expect([lines.checkResults.map((c) => c.id), lines.uncheckedAudits]).toEqual([['p'], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
 		// Checks that couldn't be read leave the audits' state unknown rather than never run.
