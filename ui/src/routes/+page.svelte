@@ -495,11 +495,12 @@
 								<div class="change quiet">{quietDeployLine(row, app.now)}</div>
 							{:else}
 							{@const c = row.change}
+							{@const line = nodeChangeLine(c.nodes)}
 							<a class="change" href={to(`/changes#gen-${c.generation}`)}>
 								<span class="change-rev" title={c.gitRevision ? `Commit ${c.gitRevision}` : 'Published outside a git checkout'}><code>{c.gitRevision?.slice(0, 7) ?? '—'}</code><small>version {c.generation}</small></span>
 								<span class="change-copy">
 									<strong>{summarizeChange(c)}</strong>
-									<span>{nodeChangeLine(c.nodes)}</span>
+									<span title={line}>{line}</span>
 								</span>
 								<small>{c.gitAuthor ? `${c.gitAuthor} · ` : ''}{formatAgo(c.publishedAt, app.now)}</small>
 							</a>
