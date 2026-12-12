@@ -1155,7 +1155,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				sqlLocations.has(scope.locationId) && !sqlRefused.has(`${scope.locationId}|${node.key}`)
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { ...path, node_key: node.key } } })
 					: null,
-				checkList ?? implemented.listChecks(scope).catch((): Check[] => []),
+				checkList ?? implemented.listChecks(scope).catch((): null => null),
 				node.kind === 'source'
 					? null
 					: http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs', { params: { path: { ...path, node_key: node.key }, query: { limit: 100 } } }),

@@ -118,9 +118,14 @@ function auditOwners(audit: Wire['CatalogNodeRecord']): string[] {
 	return name ? [`${kind}:${name}`] : audit.dependencies;
 }
 
-/** A check's audit key, as the node listing names the audit. */
-function auditKeyOf(check: Check): string {
-	return check.node ? ['audit', check.name, check.attachment, check.node, ...(check.column ? [check.column] : [])].join(':') : `audit:${check.name}`;
+/**
+ * A check's audit key, as the node listing names the audit. A singular audit declares no target, so the listing keys
+ * it `audit:<name>`, though its result names the model or source it was attached to when it reads one.
+ */
+function auditKeyOf(check: Check, singular: ReadonlySet<string>): string {
+	const bare = `audit:${check.name}`;
+	if (!check.node || singular.has(bare)) return bare;
+	return ['audit', check.name, check.attachment, check.node, ...(check.column ? [check.column] : [])].join(':');
 }
 
 /** Passing, warning and failing by each check's newest result; checks without one count only towards the total. */
@@ -217,14 +222,17 @@ export function nodeDetailOf(
 	node: CatalogNode,
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
-	checks: Check[],
+	checks: Check[] | null,
 	{ runs = null, jobs = null, statistics = [], microbatch = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null } = {}
 ): CatalogNodeDetail {
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
-	// cross-model audit's result names no node, so the listing's audits match it by key.
+	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
+	// Unread checks (null) leave every audit's state unknown, so none is called unchecked.
 	const listed = new Set(node.audits ?? []);
-	const own = checks.filter((c) => c.node === node.key || `${c.attachment}:${c.node}` === node.key || listed.has(auditKeyOf(c)));
-	const evaluated = new Set(own.map(auditKeyOf));
+	const singular = new Set(nodes.flatMap((n) => n.audits ?? []).filter((key) => key.split(':').length === 2));
+	const keyOf = (c: Check) => auditKeyOf(c, singular);
+	const own = (checks ?? []).filter((c) => c.node === node.key || `${c.attachment}:${c.node}` === node.key || listed.has(keyOf(c)));
+	const evaluated = new Set(own.map(keyOf));
 	const physical = status?.physical.status === 'observed' ? status.physical.observation.record : null;
 	return {
 		...node,
@@ -243,7 +251,7 @@ export function nodeDetailOf(
 		jobs,
 		runs,
 		checkResults: own,
-		uncheckedAudits: [...listed].filter((key) => !evaluated.has(key)).map((key) => ({ key, name: key.split(':')[1], column: key.split(':')[4] ?? null })),
+		uncheckedAudits: checks === null ? [] : [...listed].filter((key) => !evaluated.has(key)).map((key) => ({ key, name: key.split(':')[1], column: key.split(':')[4] ?? null })),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
 		history: null

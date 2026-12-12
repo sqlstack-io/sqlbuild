@@ -139,17 +139,22 @@ describe('catalog node detail', () => {
 			node('audit:unique:model:orders', { dependencies: ['model:orders'] }),
 			// Attached to order_lines though it also reads orders, so it is order_lines' alone.
 			node('audit:relationships:model:order_lines:order_id', { dependencies: ['model:order_lines', 'model:orders'] }),
-			node('audit:orders_balance_to_payments', { dependencies: ['model:orders', 'model:payments'] })
+			node('audit:orders_balance_to_payments', { dependencies: ['model:orders', 'model:payments'] }),
+			// Singular, reading payments and order_lines; its result names order_lines, the one downstream.
+			node('audit:lines_paid', { dependencies: ['model:payments', 'model:order_lines'] })
 		]);
 		const results = [
 			{ ...check('n', 'orders', 'pass'), audit_name: 'not_null', attached_column_name: 'order_id' },
-			{ ...check('x', 'orders', 'fail'), audit_name: 'orders_balance_to_payments', attachment_kind: 'model', attached_target_name: null }
+			{ ...check('x', 'orders', 'fail'), audit_name: 'orders_balance_to_payments', attachment_kind: 'model', attached_target_name: null },
+			{ ...check('p', 'order_lines', 'pass'), audit_name: 'lines_paid' }
 		].map(toCheck);
 		const [orders, payments, lines] = ['model:orders', 'model:payments', 'model:order_lines'].map((key) => nodeDetailOf(listing, listing.find((n) => n.key === key)!, null, null, results));
 		expect(orders.checkResults.map((c) => c.id)).toEqual(['n', 'x']);
 		expect(orders.uncheckedAudits).toEqual([{ key: 'audit:unique:model:orders', name: 'unique', column: null }]);
-		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x'], []]);
-		expect([lines.checkResults, lines.uncheckedAudits]).toEqual([[], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
+		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x', 'p'], []]);
+		expect([lines.checkResults.map((c) => c.id), lines.uncheckedAudits]).toEqual([['p'], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
+		// Checks that couldn't be read leave the audits' state unknown rather than never run.
+		expect(nodeDetailOf(listing, listing[0], null, null, null).uncheckedAudits).toEqual([]);
 	});
 
 	it('keeps the listing staleness and maps the warehouse columns', () => {
