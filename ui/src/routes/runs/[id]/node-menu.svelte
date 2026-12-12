@@ -87,6 +87,11 @@
 		menu = { ...below(el), label: job, keys: view.countedNodes.filter((n) => jobOfNode.get(n.nodeKey) === job).map((n) => n.nodeKey), jobs: [job] };
 	}
 
+	/** A running job's row or panel: the same confirm as the menu's "Rerun (stops this job first)", without the menu. */
+	export function restartJob(job: string) {
+		if (!DEMO) restart([job]);
+	}
+
 	// ---- what the menu offers ----
 	// A group's rerun launches the group, which needs job.run; a job's goes through the server's rerun of a build
 	// within the run, kept a run of the job (run.rerun); an ad-hoc run's is a new ad-hoc build, not linked (run.adhoc).

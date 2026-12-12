@@ -431,7 +431,8 @@ export function createRunDetailState(runId: string) {
 	/** What the last action couldn't do; a retry refusal names its jobs, and shows only while one of them can still be retried. */
 	let actionError = $state<{ text: string; jobs: string[] } | null>(null);
 	// Read only while a retry refusal is shown.
-	// A job whose attempt is still stopping counts too, so "retry it once it ends" stays until it has.
+	// A job whose attempt is still stopping counts too, so "retry it once it ends" doesn't vanish while it stops; once it
+	// has ended it can be retried, and the message stays until the next action.
 	const retriable = $derived(new Set([...groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs), ...[...restartableJobs(detail?.children ?? []), ...latestAttempts(detail?.children ?? []).filter((r) => !!r.cancelRequestedAt && isActiveRun(r.status))].map((r) => r.jobKey ?? r.id)]));
 	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j))) ? actionError.text : null);
 	// Once it no longer applies it is gone for good: when the job can be retried again, its attempt has ended anew.
