@@ -1985,6 +1985,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--dbt-project-dir"
@@ -2146,6 +2159,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -2648,6 +2674,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -3310,6 +3349,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--dbt-project-dir"
@@ -3553,6 +3605,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -3904,6 +3969,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--dbt-project-dir"
@@ -4132,6 +4210,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -4380,6 +4471,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -4832,6 +4936,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--warehouse"
@@ -4997,6 +5114,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -5184,6 +5314,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -5653,6 +5796,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--warehouse"
@@ -5882,6 +6038,19 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
+        "group": 1
+       },
+       {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
         "group": 1
        },
        {
@@ -6861,6 +7030,19 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": [
+         "--var"
+        ],
+        "dest": "vars",
+        "default": {
+         "suppress": true
+        },
+        "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+        "metavar": "KEY=VALUE",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--project-dir",
@@ -7040,6 +7222,19 @@
              "group": 1
             },
             {
+             "kind": "append",
+             "options": [
+              "--var"
+             ],
+             "dest": "vars",
+             "default": {
+              "suppress": true
+             },
+             "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+             "metavar": "KEY=VALUE",
+             "group": 1
+            },
+            {
              "kind": "store",
              "options": [
               "--warehouse"
@@ -7179,6 +7374,19 @@
               "dict": {}
              },
              "type": "parse_cli_vars",
+             "group": 1
+            },
+            {
+             "kind": "append",
+             "options": [
+              "--var"
+             ],
+             "dest": "vars",
+             "default": {
+              "suppress": true
+             },
+             "help": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key",
+             "metavar": "KEY=VALUE",
              "group": 1
             },
             {

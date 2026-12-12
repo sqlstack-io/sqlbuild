@@ -195,6 +195,47 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             expected_plan: Err("--vars must be valid JSON"),
         },
         AdhocPlanTestCase {
+            description: "--var sets the same object --vars does, reading each value as JSON when it parses",
+            command: &["build", "-s", "customers", "--var", "day=1", "--var=region=eu"],
+            expected_plan: Ok((
+                &["model:customers"],
+                json!({"vars": {"day": 1, "region": "eu"}}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "--var wins over --vars for the same key, in either order",
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--var",
+                "day=\"7\"",
+                "--vars",
+                "{\"day\": 1, \"region\": \"eu\"}",
+                "--var",
+                "tags=[\"a\", \"b\"]",
+            ],
+            expected_plan: Ok((
+                &["model:customers"],
+                json!({"vars": {"day": "7", "region": "eu", "tags": ["a", "b"]}}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "one key set twice by --var is refused",
+            command: &["build", "--var", "day=1", "--var", "day=2"],
+            expected_plan: Err("argument --var: day is given twice"),
+        },
+        AdhocPlanTestCase {
+            description: "--var needs KEY=VALUE",
+            command: &["build", "--var", "day"],
+            expected_plan: Err("argument --var: expected KEY=VALUE"),
+        },
+        AdhocPlanTestCase {
+            description: "--vars JSON split at a space says so",
+            command: &["build", "--vars", "{\"day\":", "1}"],
+            expected_plan: Err("split at a space inside the --vars JSON"),
+        },
+        AdhocPlanTestCase {
             description: "a selector file is refused",
             command: &["build", "--select-file", "selection.txt"],
             expected_plan: Err("--select-file is not available"),

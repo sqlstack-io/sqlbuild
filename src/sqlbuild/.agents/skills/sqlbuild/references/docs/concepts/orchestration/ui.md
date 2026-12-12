@@ -21,6 +21,10 @@ ad-hoc `sqb` commands, and rerun failed nodes from the [Web UI](../ui.md) or con
 Anyone with `view` on every node of a target can preview a `build` command on the Web UI's **Plan**
 page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`).
 
+The Plan page splits a command as a POSIX shell does, so a command pastes unchanged between a terminal
+and the page. Quote `--vars` JSON as one word (`--vars '{"day": 7}'`), or set variables one at a time
+with `--var day=7`.
+
 Plans evaluate against the server's synced copy of warehouse metadata rather than connecting to the
 warehouse, so previewing never wakes a suspended warehouse. Items that require a live warehouse check
 (source freshness, retention, table types, column-rename support, unbuilt incremental cursors, or
@@ -110,7 +114,7 @@ runs never auto-retry).
 | `--select`, `-s`, `--exclude` | All | `run.adhoc` (or `run.rerun` for reruns) |
 | `--full-refresh`, `--start-cursor*`, `--end-cursor*`, `--allow-*` | `build` | `run.rewrite_history` |
 | `--warehouse` | All | `run.warehouse` (the value names a warehouse of the target on the location) |
-| `--vars` | All | `run.vars` |
+| `--vars`, `--var` | All | `run.vars` |
 | `--load`, `--reload`, `load` verb | `build`, `load` | `run.load` |
 | `clone` verb (`--from`, `--hard-copy`) | `clone` | `run.clone` on written nodes |
 | `janitor` verb (`--retention-days`, `--direct-state-history-versions`, `--keep-in-use`) | `janitor` | `run.janitor` on every node of the target |

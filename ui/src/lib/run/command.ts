@@ -19,8 +19,77 @@ export type CommandParts = {
 
 const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
 
+/**
+ * The words a POSIX shell splits `text` into, so a command pasted from a terminal reaches the server as the
+ * terminal would pass it: whitespace separates words outside quotes, single quotes keep everything,
+ * double quotes keep everything but a backslash before `$`, `` ` ``, `"`, `\` or a newline, and an unquoted
+ * backslash keeps the next character. Nothing expands. An unclosed quote runs to the end of the line,
+ * which is still being typed.
+ */
 export function tokenize(text: string): string[] {
-	return text.trim().split(/\s+/).filter(Boolean);
+	const words: string[] = [];
+	let word = '';
+	let inWord = false;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (/\s/.test(c)) {
+			if (inWord) words.push(word);
+			word = '';
+			inWord = false;
+			continue;
+		}
+		inWord = true;
+		if (c === "'") {
+			const close = text.indexOf("'", i + 1);
+			const end = close < 0 ? text.length : close;
+			word += text.slice(i + 1, end);
+			i = end;
+		} else if (c === '"') {
+			for (i++; i < text.length && text[i] !== '"'; i++) {
+				const escaped = text[i] === '\\' && '$`"\\\n'.includes(text[i + 1] ?? '');
+				if (escaped) i++;
+				if (!(escaped && text[i] === '\n')) word += text[i];
+			}
+		} else if (c === '\\' && i + 1 < text.length) {
+			i++;
+			if (text[i] === '\n') inWord = word !== '';
+			else word += text[i];
+		} else word += c;
+	}
+	if (inWord) words.push(word);
+	return words;
+}
+
+/** `word` as `tokenize` reads it back: single-quoted when it is empty or holds whitespace, a quote or a backslash. */
+export function shellQuote(word: string): string {
+	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * `--vars` with each `--var KEY=VALUE` set over it, as the CLI merges them: VALUE is JSON when it parses and
+ * text otherwise. Null when they don't merge, such as `--vars` that isn't a JSON object or `--var` without `=`.
+ */
+function mergedVars(vars: string | true | undefined, entries: string[]): string | null {
+	let object: unknown;
+	try {
+		object = typeof vars === 'string' ? JSON.parse(vars) : {};
+	} catch {
+		return null;
+	}
+	if (!object || typeof object !== 'object' || Array.isArray(object)) return null;
+	for (const entry of entries) {
+		const equals = entry.indexOf('=');
+		if (equals < 1) return null;
+		const text = entry.slice(equals + 1);
+		let value: unknown = text;
+		try {
+			value = JSON.parse(text);
+		} catch {
+			// Not JSON: the value is the text itself.
+		}
+		(object as Record<string, unknown>)[entry.slice(0, equals)] = value;
+	}
+	return JSON.stringify(object);
 }
 
 /** The argument tokens after `sqb`, exactly as the server receives them. */
@@ -36,6 +105,7 @@ export function parseCommand(text: string): CommandParts {
 	const select: string[] = [];
 	const exclude: string[] = [];
 	const flags: Record<string, string | true> = {};
+	const varEntries: string[] = [];
 	let mode: 'select' | 'exclude' = 'select';
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
@@ -48,31 +118,30 @@ export function parseCommand(text: string): CommandParts {
 			const equals = token.indexOf('=');
 			const name = equals > 0 ? token.slice(0, equals) : token;
 			const spec = flagSpec(verb, name);
-			if (equals > 0) {
-				flags[spec?.flag ?? name] = token.slice(equals + 1);
-				continue;
-			}
-			const value = tokens[i + 1];
-			if (!spec || spec.type === 'bool' || spec.type === 'attached' || value === undefined || value.startsWith('-')) flags[spec?.flag ?? token] = true;
-			else {
-				flags[spec.flag] = value;
-				i++;
-			}
+			let value: string | true = true;
+			if (equals > 0) value = token.slice(equals + 1);
+			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
+			if (spec?.flag === '--var' && value !== true) varEntries.push(value);
+			else flags[spec?.flag ?? name] = value;
 			continue;
 		}
 		if (mode === 'exclude') exclude.push(token);
 		else select.push(token);
 	}
+	// Each --var folds into --vars, as the CLI reads them, so a rebuilt command keeps every one.
+	const vars = varEntries.length ? mergedVars(flags['--vars'], varEntries) : null;
+	if (vars !== null) flags['--vars'] = vars;
+	else if (varEntries.length) flags['--var'] = varEntries.at(-1)!;
 	return { verb, select, exclude, flags };
 }
 
 export function buildCommand(parts: CommandParts): string {
 	const out = ['sqb', parts.verb];
-	if (parts.select.length) out.push('--select', ...parts.select);
-	if (parts.exclude.length) out.push('--exclude', ...parts.exclude);
+	if (parts.select.length) out.push('--select', ...parts.select.map(shellQuote));
+	if (parts.exclude.length) out.push('--exclude', ...parts.exclude.map(shellQuote));
 	for (const [flag, value] of Object.entries(parts.flags)) {
 		if (value === true) out.push(flag);
-		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? `${flag}=${value}` : `${flag} ${value}`);
+		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? shellQuote(`${flag}=${value}`) : `${flag} ${shellQuote(value)}`);
 	}
 	return out.join(' ');
 }
@@ -106,14 +175,14 @@ export function tokenAt(text: string, caret: number): TokenContext {
 export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
 	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
 	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
-	const command = job ? `sqb ${job.join(' ')}` : buildCommand(parts);
+	const command = job ? `sqb ${job.map(shellQuote).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
 /** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
 export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).join(' ')}`)}`;
+	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).map(shellQuote).join(' ')}`)}`;
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -260,7 +329,7 @@ export function commandJob(parts: CommandParts): { job: string; jobGroup: boolea
 /** Whether a clone command's flags are exactly those a run of the clone job with `work` executes with, so the command is that run. */
 export function isJobClone(parts: CommandParts, work: JobCommandWork): boolean {
 	if (parts.verb !== 'clone' || work.command !== 'clone') return false;
-	const own = parseCommand(`sqb ${jobCommandTokens('_', { verb: 'build', select: [], exclude: [], flags: {} }, work).join(' ')}`).flags;
+	const own = parseCommand(`sqb ${jobCommandTokens('_', { verb: 'build', select: [], exclude: [], flags: {} }, work).map(shellQuote).join(' ')}`).flags;
 	const sorted = (flags: CommandParts['flags']) => JSON.stringify(Object.entries(flags).sort(([a], [b]) => a.localeCompare(b)));
 	return sorted(parts.flags) === sorted(own);
 }

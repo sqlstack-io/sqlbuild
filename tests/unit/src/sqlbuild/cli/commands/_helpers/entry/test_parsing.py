@@ -492,6 +492,18 @@ def test_given_conflicting_or_unknown_arguments_when_parsing_then_exits_with_usa
             expected_value={"region": "emea", "limits": [1, 2]},
         ),
         TypedValueTestCase(
+            description="--var gives the object --vars does",
+            argv=("build", "--var", "region=emea", "--var=limits=[1, 2]"),
+            attribute="vars",
+            expected_value={"region": "emea", "limits": [1, 2]},
+        ),
+        TypedValueTestCase(
+            description="--var wins over --vars for the same key",
+            argv=("dag", "--var", "region=apac", "--vars", '{"region": "emea", "limits": [1, 2]}'),
+            attribute="vars",
+            expected_value={"region": "apac", "limits": [1, 2]},
+        ),
+        TypedValueTestCase(
             description="integer option",
             argv=("build", "--concurrency", "3"),
             attribute="concurrency",

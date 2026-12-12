@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand, type CommandParts } from '$lib/run/command';
+import { parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -850,7 +850,7 @@ export class MockOperate {
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
 		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		const rec = this.#create(scope, {
 			id: this.#newId(),
@@ -1422,7 +1422,7 @@ export class MockOperate {
 		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
 		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.

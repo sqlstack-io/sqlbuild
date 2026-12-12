@@ -42,6 +42,7 @@ sqb --project-dir <path> load [flags]
 | `--json` | Output results as JSON |
 | `--json-output` | Write JSON results to a file path |
 | `--vars` | Override project variables with a JSON object (`--vars '{"key": "value"}'`) |
+| `--var KEY=VALUE` | Override one project variable; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Examples
