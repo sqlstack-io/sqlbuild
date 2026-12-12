@@ -130,6 +130,28 @@ describe('catalog node detail', () => {
 		expect(d.downstream).toEqual(['model:order_totals']);
 	});
 
+	it('lists every audit on the node: one that never ran as unchecked, and a cross-model one by the nodes it reads', () => {
+		const listing = toCatalogNodes([
+			node('model:orders', { materialization: 'table' }),
+			node('model:payments', { materialization: 'table' }),
+			node('model:order_lines', { materialization: 'table', dependencies: ['model:orders'] }),
+			node('audit:not_null:model:orders:order_id', { dependencies: ['model:orders'] }),
+			node('audit:unique:model:orders', { dependencies: ['model:orders'] }),
+			// Attached to order_lines though it also reads orders, so it is order_lines' alone.
+			node('audit:relationships:model:order_lines:order_id', { dependencies: ['model:order_lines', 'model:orders'] }),
+			node('audit:orders_balance_to_payments', { dependencies: ['model:orders', 'model:payments'] })
+		]);
+		const results = [
+			{ ...check('n', 'orders', 'pass'), audit_name: 'not_null', attached_column_name: 'order_id' },
+			{ ...check('x', 'orders', 'fail'), audit_name: 'orders_balance_to_payments', attachment_kind: 'model', attached_target_name: null }
+		].map(toCheck);
+		const [orders, payments, lines] = ['model:orders', 'model:payments', 'model:order_lines'].map((key) => nodeDetailOf(listing, listing.find((n) => n.key === key)!, null, null, results));
+		expect(orders.checkResults.map((c) => c.id)).toEqual(['n', 'x']);
+		expect(orders.uncheckedAudits).toEqual([{ key: 'audit:unique:model:orders', name: 'unique', column: null }]);
+		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x'], []]);
+		expect([lines.checkResults, lines.uncheckedAudits]).toEqual([[], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
+	});
+
 	it('keeps the listing staleness and maps the warehouse columns', () => {
 		const [listed] = toCatalogNodes([node('model:orders', { materialization: 'table', definition_changed: true, last_build: { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb', version_hash: 'v' } })]);
 		const changed = nodeDetailOf(nodes, listed, status({ status: 'changed', current_local_hash: 'b', recorded_local_hash: 'a' }, observed), null, []);

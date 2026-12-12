@@ -80,7 +80,8 @@
 		t.push(['lineage', 'Lineage']);
 		if (n.columns.length && app.client.supports('getColumnLineage')) t.push(['collineage', 'Column lineage']);
 		if (n.kind !== 'source' && n.runs) t.push(['runs', 'Runs']);
-		t.push(['checks', `Checks${n.checkResults.length ? ` ${n.checkResults.length}` : ''}`]);
+		const checkCount = n.checkResults.length + n.uncheckedAudits.length;
+		t.push(['checks', `Checks${checkCount ? ` ${checkCount}` : ''}`]);
 		if (n.warehouse) t.push(['warehouse', 'Warehouse']);
 		if (n.history) t.push(['history', 'History']);
 		return t;

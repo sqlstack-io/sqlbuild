@@ -135,6 +135,7 @@ export class MockBuild {
 			jobs: this.#ctx.operate.jobsCovering(key),
 			runs: entries.slice(0, 30),
 			checkResults: checks.filter((c) => c.node === key),
+			uncheckedAudits: [],
 			warehouse: this.#warehouse(state),
 			microbatch: this.#microbatch(state),
 			history: {
