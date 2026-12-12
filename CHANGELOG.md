@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.346.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.345.0...v0.346.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222))
+
+### Features
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222)) ([40b10c1](https://github.com/sqlstack-io/sqlbuild/commit/40b10c10101d34e15823f458fdb70a7ad104af6c))
+
+
+### Bug Fixes
+
+* a failed audit reads as a failure on the run page ([#2228](https://github.com/sqlstack-io/sqlbuild/issues/2228)) ([59ae929](https://github.com/sqlstack-io/sqlbuild/commit/59ae929bac7e46b32575ed02ea06c60d3f2039c2))
+* let concurrent first runs create PostgreSQL state tables without failing ([#2241](https://github.com/sqlstack-io/sqlbuild/issues/2241)) ([0c564df](https://github.com/sqlstack-io/sqlbuild/commit/0c564df79ef977c37a47b175bd515fe9d440c6bf))
+* show a clone job's run on the Plan page as the sqb clone it executes ([#2240](https://github.com/sqlstack-io/sqlbuild/issues/2240)) ([c5aca21](https://github.com/sqlstack-io/sqlbuild/commit/c5aca21828c3901b2b8b008eef7aea73c2cdd81f))
+* **ui:** a live page follows its change feed again when the stream falls silent ([#2202](https://github.com/sqlstack-io/sqlbuild/issues/2202)) ([0bb035a](https://github.com/sqlstack-io/sqlbuild/commit/0bb035aad1c72c530ee7711b5aa53c142365ff83))
+* **ui:** limit run-page suggestions to the run, and keep a typed log search ([#2227](https://github.com/sqlstack-io/sqlbuild/issues/2227)) ([584133f](https://github.com/sqlstack-io/sqlbuild/commit/584133fd3d25b28ed41f2f2dc3fc249f3a1a9822))
+
 ## [0.345.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.344.0...v0.345.0) (2026-12-11)
 
 
