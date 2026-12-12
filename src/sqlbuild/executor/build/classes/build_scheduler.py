@@ -1915,7 +1915,7 @@ class BuildScheduler:
             cast(ScheduledPythonNodes, self._python_nodes).skip_scheduled(
                 name=key.name,
                 stopped=self._node_skip_reason(key),
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection.for_use(),
             )
             return
         result: (
