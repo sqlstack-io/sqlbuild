@@ -34,7 +34,13 @@ test('rerunning the last running job stops it first, and the group run waits for
 
 	// Only the running job's row offers it; the jobs that succeeded have nothing to rerun inside the group run.
 	await expect(page.getByTestId('job-menu')).toHaveCount(1, { timeout: 30_000 });
+	// Its panel offers the same, beside Cancel job.
+	await page.locator(`.line.job[data-row="j:${first.run_id}"]`).getByRole('button', { name: 'hold_job', exact: true }).click();
+	await expect(page.getByTestId('job-detail').getByTestId('job-restart')).toHaveText('Rerun (stops this job first)');
+	await page.screenshot({ path: test.info().outputPath('panel.png') });
 	await page.locator(`.line.job[data-row="j:${first.run_id}"]`).getByTestId('job-menu').click();
+	await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations().map((a) => a.finished)));
+	await page.screenshot({ path: test.info().outputPath('row-menu.png') });
 	await page.getByRole('menuitem', { name: 'Rerun (stops this job first)' }).click();
 
 	await server.until('the first attempt to stop and its retry to be queued', async () => {
