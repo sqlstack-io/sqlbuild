@@ -123,7 +123,7 @@ impl ControlError {
             sqlx_core::Error::Database(error) => error.code().is_some_and(|code| {
                 code.starts_with("08")
                     || code.starts_with("53")
-                    || matches!(code.as_ref(), "57P01" | "57P02" | "57P03")
+                    || matches!(code.as_ref(), "57P01" | "57P02" | "57P03" | "55P03")
             }),
             _ => false,
         }
