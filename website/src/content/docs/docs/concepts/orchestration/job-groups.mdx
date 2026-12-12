@@ -74,7 +74,8 @@ Once a group run has ended, its page's **Rerun failed** menu offers:
 
 | Choice | Runs |
 |--------|------|
-| Rerun what didn't succeed | A new run of the group filtered by `failed:<run>+,run:<run>`: each member's failed, cancelled and skipped nodes and what depends on them, in member order. It is listed as a rerun of the ended run, which keeps its outcome. |
+| Rerun what didn't succeed + downstream | A new run of the group filtered by `failed:<run>+,run:<run>`: each member's failed, cancelled and skipped nodes and what depends on them, in member order, including nodes that succeeded downstream of a failure, such as those of a member with `on_failure = "run"`. It is listed as a rerun of the ended run, which keeps its outcome. |
+| Rerun just what didn't succeed | The same filter with `--exclude` naming the nodes that succeeded downstream. Offered when there are some. Sensors see it as a `FILTERED` run. |
 | Rerun the whole run | A full run of the group. |
 
 What the ad-hoc dry run reports depends on the selection:

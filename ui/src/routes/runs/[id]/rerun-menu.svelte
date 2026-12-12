@@ -11,6 +11,7 @@
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
+	import { downstreamInRun } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -28,18 +29,27 @@
 	const failures = $derived(view.failures);
 	/** Why nothing can run again now: still running, or no permission; null when it can. */
 	const blocked = $derived(detail ? (rerunChoices(detail, [], (c) => app.can(c)).find((c) => c.mode === 'all')?.disabledReason ?? null) : 'Loading');
+	// Each node once, at its job's latest attempt, as the header counts and the rerun selects: a node a retry
+	// built no longer counts as failed.
+	const unfinished = $derived(view.countedNodes.filter((n) => isUnfinishedNode(n.status)));
 	const rows = $derived(
 		rerunRows({
 			failures,
-			// Each node once, at its job's latest attempt, as the header counts and the rerun selects: a node a retry
-			// built no longer counts as failed.
-			unfinished: view.countedNodes.filter((n) => isUnfinishedNode(n.status)),
-			total: view.countedNodes.length
+			unfinished,
+			total: view.countedNodes.length,
+			// What the default row reruns beyond what didn't succeed: the run's nodes downstream of it that succeeded.
+			downstream: view.edgesKnown
+				? downstreamInRun(
+						unfinished.map((n) => n.nodeKey),
+						view.edges,
+						new Set(view.countedNodes.map((n) => n.nodeKey))
+					)
+				: null
 		})
 	);
 	// An ended group reruns as a run of the group: whole, or filtered to what didn't succeed.
 	const group = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? null) : null);
-	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId, group), exclude: '' });
+	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId, group), exclude: (r.exclude ?? []).join(' ') });
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
@@ -94,7 +104,8 @@
 	<span title={blocked ?? undefined}>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger class={buttonVariants({ variant: succeeded ? 'ghost' : 'default', size: 'sm' })} disabled={!!blocked} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
-			<DropdownMenu.Content class="w-80 p-1.5" align="end">
+			<!-- Wide enough for "Rerun what didn't succeed + downstream" beside its count, within a phone's width. -->
+			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
 					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => goto(to(hrefOf(r)))}>

@@ -8,6 +8,7 @@ import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
+import { selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
@@ -244,7 +245,7 @@ export function createRunDetailState(runId: string) {
 	// or removes its name. The timeline, the graph and (by default) the log follow what it selects.
 	const selection = createSelection({ initial: { select: remembered('select', ''), exclude: remembered('exclude', '') } });
 	/** The run's nodes the selection selects, by key. */
-	const selected = $derived(selection.keys ? nodes.filter((n) => selection.keys!.has(n.nodeKey)).map((n) => n.nodeKey) : []);
+	const selected = $derived(selection.keys ? [...new Set(nodes.filter((n) => selection.keys!.has(n.nodeKey)).map((n) => n.nodeKey))] : []);
 	let tab = $state<BottomTab>(remembered('tab', 'log'));
 	/** The run's nodes the selection leaves out by name (`--exclude`), struck through on the timeline and graph. */
 	const excluded = $derived.by(() => {
@@ -438,10 +439,11 @@ export function createRunDetailState(runId: string) {
 	});
 	let cancelArmed = $state(false);
 
-	async function cancel() {
+	/** Cancels the run on a second press, or at once when a dialog has `confirmed` it. */
+	async function cancel(confirmed = false) {
 		const scope = app.scope;
 		if (!scope || !run) return;
-		if (!cancelArmed) {
+		if (!cancelArmed && !confirmed) {
 			cancelArmed = true;
 			return;
 		}
@@ -472,6 +474,21 @@ export function createRunDetailState(runId: string) {
 		} finally {
 			busy = null;
 		}
+	}
+
+	/**
+	 * Reruns the selection, or the nodes `picked` names, kept within this run, alone or with what depends on it, and
+	 * opens the new run; a refusal is thrown for the dialog to show. A group launches again, linked as this run's rerun;
+	 * any other run starts a build within it, which the server keeps a run of this run's job, linked the same way.
+	 */
+	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string } = selection) {
+		const scope = app.scope;
+		if (!scope || !run) return;
+		const { select, exclude } = selectionRerun(picked, run.id, downstream);
+		const started = run.kind === 'job_group' && run.jobKey
+			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
+			: await app.client.launchAdhocRun(scope, { command: ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : [])], priority: 0 });
+		await goto(to(`/runs/${started.id}`));
 	}
 
 	/** Runs this ended run's request again and opens the new run; a refusal says why here. */
@@ -720,6 +737,7 @@ export function createRunDetailState(runId: string) {
 		selectNode,
 		tick,
 		clearSelection,
+		rerunSelection,
 		focusNode,
 		get busy() {
 			return busy;
