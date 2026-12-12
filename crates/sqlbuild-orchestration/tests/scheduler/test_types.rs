@@ -183,3 +183,12 @@ pub(crate) struct FailedAttemptsTestCase {
     /// The characters it holds after the sensor's name and the fixed wording.
     pub(crate) expected_error_chars: usize,
 }
+
+pub(crate) struct BusyWriterLeaseTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How long another transaction holds the writer lock: past the lease's time to live.
+    pub(crate) hold: std::time::Duration,
+    /// Whether each renewal while the writer is held succeeds within a renewal interval, and whether the scheduler still leads once the writer lets go.
+    pub(crate) expected_outcome: (Vec<bool>, bool),
+}
