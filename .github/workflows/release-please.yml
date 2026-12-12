@@ -362,7 +362,7 @@ jobs:
             exit 0
           fi
           # Its merge group builds the distributions at the front of the queue (scripts/release_queue.sh).
-          scripts/release_queue.sh front "${RELEASE_PR}"
+          DELIVERY_LOGIN=chio-labs-delivery scripts/release_queue.sh front "${RELEASE_PR}"
 
   # Publishing follows the release itself, not Release Please's report of it: an API error after
   # the release is made would otherwise skip publishing, and a re-run would skip it again. This job

@@ -131,7 +131,8 @@ elif arguments[:2] == ["api", "graphql"] and "enqueuePullRequest" in command:
     reply = {"data": {"enqueuePullRequest": {"clientMutationId": None}}}
 elif arguments[:2] == ["api", "graphql"] and "position" in command:
     position = state["release_position"]
-    entry = {"position": position} if position else None
+    enqueuer = {"login": state["release_enqueuer"]}
+    entry = {"position": position, "enqueuer": enqueuer} if position else None
     release = {"id": "release-node", "headRefOid": "release-head", "isInMergeQueue": bool(position)}
     release |= {"mergeQueueEntry": entry}
     reply = {"data": {"repository": {"pullRequest": release}}}
@@ -202,7 +203,11 @@ def queue_harness(tmp_path: Path) -> QueueHarness:
 
 
 def queue_state(
-    *, release_queued: bool = False, release_head: str = "release-head", release_position: int = 0
+    *,
+    release_queued: bool = False,
+    release_head: str = "release-head",
+    release_position: int = 0,
+    release_enqueuer: str = "auto-merge",
 ) -> dict[str, object]:
     """GitHub as gh sees it: release #1775, queued or not, its head, and its place in the queue."""
     return {
@@ -210,6 +215,7 @@ def queue_state(
         "release_queued": release_queued,
         "release_head": release_head,
         "release_position": release_position,
+        "release_enqueuer": release_enqueuer,
     }
 
 
@@ -232,6 +238,7 @@ def run_queue(
             "PYTHONPATH": str(REPOSITORY_ROOT),
             "GH_TOKEN": "token",
             "GITHUB_REPOSITORY": "example/shop",
+            "DELIVERY_LOGIN": "delivery",
             "GITHUB_STEP_SUMMARY": str(harness.log.with_name("summary.md")),
             "FAKE_GH_STATE": str(harness.state),
             "FAKE_GH_LOG": str(harness.log),

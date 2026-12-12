@@ -67,3 +67,4 @@ class FrontTestCase:
     description: str
     release_position: int
     expected_mutations: tuple[str, ...]
+    release_enqueuer: str = "auto-merge"

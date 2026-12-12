@@ -172,6 +172,12 @@ def test_given_a_push_of_only_a_ci_commit_when_dequeueing_then_the_release_leave
             expected_mutations=(_DEQUEUED, _ENQUEUED_AT_FRONT),
         ),
         FrontTestCase(
+            description="queued further back by the delivery app after a refused jump",
+            release_position=3,
+            release_enqueuer="delivery[bot]",
+            expected_mutations=(),
+        ),
+        FrontTestCase(
             description="already at the front",
             release_position=1,
             expected_mutations=(),
@@ -185,7 +191,10 @@ def test_given_a_release_pull_request_when_putting_it_at_the_front_then_it_jumps
     harness: QueueHarness = queue_harness(tmp_path)
     fronted: subprocess.CompletedProcess[str] = run_queue(
         harness,
-        state=queue_state(release_position=test_case.release_position),
+        state=queue_state(
+            release_position=test_case.release_position,
+            release_enqueuer=test_case.release_enqueuer,
+        ),
         arguments=("front", "1775"),
     )
     assert fronted.returncode == 0, fronted.stdout + fronted.stderr

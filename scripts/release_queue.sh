@@ -24,22 +24,29 @@ relevant() {
 # the release commit. A release pull request already at the front is left there; one queued
 # further back, as the org Request Auto-Merge workflow queues it, leaves and re-enters at the front.
 front() {
-  local pr="$1" entry id head queued position
+  local pr="$1" entry id head queued position enqueuer
   # shellcheck disable=SC2016 # GraphQL variables, not shell ones
   entry="$(gh api graphql -F number="${pr}" -f owner="${GITHUB_REPOSITORY%%/*}" \
     -f name="${GITHUB_REPOSITORY#*/}" -f query='query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-        id headRefOid isInMergeQueue mergeQueueEntry { position } } } }' \
-    --jq '.data.repository.pullRequest // empty
-      | "\(.id) \(.headRefOid) \(.isInMergeQueue) \(.mergeQueueEntry.position // 0)"')"
+        id headRefOid isInMergeQueue mergeQueueEntry { position enqueuer { login } } } } }' \
+    --jq '.data.repository.pullRequest // empty | "\(.id) \(.headRefOid) \(.isInMergeQueue)
+      \(.mergeQueueEntry.position // 0) \(.mergeQueueEntry.enqueuer.login // "-")"')"
   if [[ -z "${entry}" ]]; then
     echo "::error::Could not read release pull request #${pr}"
     return 1
   fi
-  read -r id head queued position <<< "${entry}"
+  read -r id head queued position enqueuer <<< "$(tr '\n' ' ' <<< "${entry}")"
   # GitHub numbers queue entries from 1, the front.
   if [[ "${queued}" == "true" && "${position}" == "1" ]]; then
     echo "Release pull request #${pr} is already at the front of the merge queue" \
+      >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+    return 0
+  fi
+  # An entry the delivery app queued behind the front is its own fallback after a refused jump;
+  # moving it again would send the release to the back on every push to main.
+  if [[ "${queued}" == "true" && "${enqueuer%\[bot\]}" == "${DELIVERY_LOGIN:-}" ]]; then
+    echo "Release pull request #${pr} stays at position ${position}, where the delivery app queued it" \
       >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
     return 0
   fi
