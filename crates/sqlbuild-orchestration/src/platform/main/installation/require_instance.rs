@@ -15,8 +15,8 @@ pub(crate) async fn require_instance(
          WHERE i.instance_id=$1 AND i.location_id=$2 AND i.target=$3 AND l.archived_at IS NULL",
         vec![Parameter::Id(session_id), Parameter::Id(location_id), Parameter::Text(target.into())]).await?;
     if rows.is_empty() {
-        return Err(ControlError::Invalid(
-            "a registered instance of this location and target is required".into(),
+        return Err(ControlError::UnregisteredInstance(
+            "this location process hasn't checked in for this target yet; it can ask again after its next check-in".into(),
         ));
     }
     Ok(transaction)

@@ -7,33 +7,26 @@ use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
 use crate::group_outcomes::models::{EndedNode, UpstreamOutcome};
-use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
+/// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
 pub(crate) async fn child_ready(
     transaction: ControlTransaction,
     request: &RunRequest,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let (transaction, waits) = child_waits(transaction, request).await?;
-    Ok((transaction, waits.is_empty()))
-}
-
-/// What holds a group child back: its group not running, or upstream jobs of the group not finished.
-pub(crate) async fn child_waits(
-    transaction: ControlTransaction,
-    request: &RunRequest,
-) -> Result<(ControlTransaction, Vec<QueueWait>), ControlError> {
+    groups: BTreeMap<Uuid, JobGroupContext>,
+) -> Result<(ControlTransaction, (BTreeMap<Uuid, JobGroupContext>, bool)), ControlError> {
     let Some(parent_id) = request.parent_run_id else {
-        return Ok((transaction, Vec::new()));
+        return Ok((transaction, (groups, true)));
     };
     let now = transaction.now;
-    let (transaction, group) = load_group(transaction, parent_id).await?;
-    let waits = group_child_waits(&group, request, now)?;
-    Ok((transaction, waits))
+    let (transaction, groups) = held_group(transaction, parent_id, groups).await?;
+    let waits = group_child_waits(&groups[&parent_id], request, now)?;
+    Ok((transaction, (groups, waits.is_empty())))
 }
 
 /// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running.

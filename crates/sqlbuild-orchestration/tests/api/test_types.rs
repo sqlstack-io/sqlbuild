@@ -160,6 +160,17 @@ pub(crate) struct RepublishTestCase {
     pub(crate) expected_error: Option<&'static str>,
 }
 
+pub(crate) struct WorkRefusalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Recorded refusals and whether the target is a problem after retries within the grace.
+    pub(crate) expected_within_grace: (usize, bool),
+    /// The same once refusals started past the grace and still go on.
+    pub(crate) expected_past_grace: (usize, bool),
+    /// Whether the next poll claims nothing, recorded refusals, and the problem after the check-in.
+    pub(crate) expected_after_check_in: (Option<bool>, usize, bool),
+}
+
 pub(crate) struct LocationWorkTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -862,6 +873,8 @@ pub(crate) struct RunCheckEvidenceTestCase {
     pub(crate) backend: Backend,
     /// Each check result's name, count, what the count counts and how many rows were kept, by name.
     pub(crate) expected_checks: Vec<(&'static str, i64, &'static str, Option<i64>)>,
+    /// Each check result's name and whether it says its build let the failure through, by name.
+    pub(crate) expected_ignored: Vec<(&'static str, Option<bool>)>,
     /// The kept rows of the `unique` result: every key in sorted order, and the cells aligned to them.
     pub(crate) expected_columns: Vec<&'static str>,
     pub(crate) expected_rows: serde_json::Value,

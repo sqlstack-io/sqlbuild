@@ -7,6 +7,7 @@
 			"flags": [
 				{
 					"flag": "--selection-diagnostics",
+					"dest": "selection_diagnostics",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -16,6 +17,7 @@
 				},
 				{
 					"flag": "--no-python",
+					"dest": "include_python",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -25,6 +27,7 @@
 				},
 				{
 					"flag": "--no-tests",
+					"dest": "run_tests",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -34,6 +37,7 @@
 				},
 				{
 					"flag": "--no-functions",
+					"dest": "build_functions",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -43,6 +47,7 @@
 				},
 				{
 					"flag": "--no-audits",
+					"dest": "run_audits",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -52,6 +57,7 @@
 				},
 				{
 					"flag": "--ignore-audit-failures",
+					"dest": "ignore_audit_failures",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -61,6 +67,7 @@
 				},
 				{
 					"flag": "--no-ignore-audit-failures",
+					"dest": "ignore_audit_failures",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -70,6 +77,7 @@
 				},
 				{
 					"flag": "--start-cursor",
+					"dest": "start_cursor",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -79,6 +87,7 @@
 				},
 				{
 					"flag": "--end-cursor",
+					"dest": "end_cursor",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -88,6 +97,7 @@
 				},
 				{
 					"flag": "--start-cursor-ts",
+					"dest": "start_cursor_ts",
 					"aliases": [],
 					"type": "timestamp",
 					"choices": null,
@@ -97,6 +107,7 @@
 				},
 				{
 					"flag": "--end-cursor-ts",
+					"dest": "end_cursor_ts",
 					"aliases": [],
 					"type": "timestamp",
 					"choices": null,
@@ -106,6 +117,7 @@
 				},
 				{
 					"flag": "--start-cursor-int",
+					"dest": "start_cursor_int",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -115,6 +127,7 @@
 				},
 				{
 					"flag": "--end-cursor-int",
+					"dest": "end_cursor_int",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -124,6 +137,7 @@
 				},
 				{
 					"flag": "--max-microbatches",
+					"dest": "max_microbatches",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -133,6 +147,7 @@
 				},
 				{
 					"flag": "--load",
+					"dest": "load_sources",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -142,6 +157,7 @@
 				},
 				{
 					"flag": "--no-load",
+					"dest": "load_sources",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -151,6 +167,7 @@
 				},
 				{
 					"flag": "--reload",
+					"dest": "reload",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -160,6 +177,7 @@
 				},
 				{
 					"flag": "--fail-fast",
+					"dest": "fail_fast",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -169,6 +187,7 @@
 				},
 				{
 					"flag": "--full-refresh",
+					"dest": "full_refresh",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -178,6 +197,7 @@
 				},
 				{
 					"flag": "--changed",
+					"dest": "changed",
 					"aliases": [],
 					"type": "attached",
 					"choices": null,
@@ -187,6 +207,7 @@
 				},
 				{
 					"flag": "--reach",
+					"dest": "reach",
 					"aliases": [],
 					"type": "string",
 					"choices": [
@@ -199,6 +220,7 @@
 				},
 				{
 					"flag": "--allow-snapshot-full-refresh",
+					"dest": "allow_snapshot_full_refresh",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -208,6 +230,7 @@
 				},
 				{
 					"flag": "--allow-table-type-downgrade",
+					"dest": "allow_table_type_downgrade",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -217,6 +240,7 @@
 				},
 				{
 					"flag": "--allow-retention-decrease",
+					"dest": "allow_retention_decrease",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -226,6 +250,7 @@
 				},
 				{
 					"flag": "--allow-snapshot-schema-change",
+					"dest": "allow_snapshot_schema_change",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -235,6 +260,7 @@
 				},
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -244,6 +270,7 @@
 				},
 				{
 					"flag": "--test-timeout",
+					"dest": "test_timeout",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -253,6 +280,7 @@
 				},
 				{
 					"flag": "--verbose",
+					"dest": "verbose",
 					"aliases": [
 						"-v"
 					],
@@ -264,6 +292,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -275,6 +304,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -284,6 +314,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -293,6 +324,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -308,6 +340,7 @@
 			"flags": [
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -317,6 +350,7 @@
 				},
 				{
 					"flag": "--test-timeout",
+					"dest": "test_timeout",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -326,6 +360,7 @@
 				},
 				{
 					"flag": "--verbose",
+					"dest": "verbose",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -335,6 +370,7 @@
 				},
 				{
 					"flag": "--case",
+					"dest": "case",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -344,6 +380,7 @@
 				},
 				{
 					"flag": "--inspect",
+					"dest": "inspect",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -353,6 +390,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -364,6 +402,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -373,6 +412,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -382,6 +422,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -397,6 +438,7 @@
 			"flags": [
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -406,6 +448,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -417,6 +460,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -426,6 +470,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -435,6 +480,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -450,6 +496,7 @@
 			"flags": [
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -459,6 +506,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -470,6 +518,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -479,6 +528,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -488,6 +538,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -503,6 +554,7 @@
 			"flags": [
 				{
 					"flag": "--state",
+					"dest": "state",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -512,6 +564,7 @@
 				},
 				{
 					"flag": "--fail-on-error",
+					"dest": "fail_on_error",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -521,6 +574,7 @@
 				},
 				{
 					"flag": "--fail-on-stale",
+					"dest": "fail_on_stale",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -530,6 +584,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -541,6 +596,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -550,6 +606,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -559,6 +616,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -574,6 +632,7 @@
 			"flags": [
 				{
 					"flag": "--reload",
+					"dest": "reload",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -583,6 +642,7 @@
 				},
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -592,6 +652,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -603,6 +664,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -612,6 +674,7 @@
 				},
 				{
 					"flag": "--start-cursor",
+					"dest": "start_cursor",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -621,6 +684,7 @@
 				},
 				{
 					"flag": "--end-cursor",
+					"dest": "end_cursor",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -630,6 +694,7 @@
 				},
 				{
 					"flag": "--start-cursor-ts",
+					"dest": "start_cursor_ts",
 					"aliases": [],
 					"type": "timestamp",
 					"choices": null,
@@ -639,6 +704,7 @@
 				},
 				{
 					"flag": "--end-cursor-ts",
+					"dest": "end_cursor_ts",
 					"aliases": [],
 					"type": "timestamp",
 					"choices": null,
@@ -648,6 +714,7 @@
 				},
 				{
 					"flag": "--start-cursor-int",
+					"dest": "start_cursor_int",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -657,6 +724,7 @@
 				},
 				{
 					"flag": "--end-cursor-int",
+					"dest": "end_cursor_int",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -666,6 +734,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -675,6 +744,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -690,6 +760,7 @@
 			"flags": [
 				{
 					"flag": "--from",
+					"dest": "from_target",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -699,6 +770,7 @@
 				},
 				{
 					"flag": "--hard-copy",
+					"dest": "hard_copy",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -708,6 +780,7 @@
 				},
 				{
 					"flag": "--concurrency",
+					"dest": "concurrency",
 					"aliases": [],
 					"type": "int",
 					"choices": null,
@@ -717,6 +790,7 @@
 				},
 				{
 					"flag": "--verbose",
+					"dest": "verbose",
 					"aliases": [
 						"-v"
 					],
@@ -728,6 +802,7 @@
 				},
 				{
 					"flag": "--select",
+					"dest": "select",
 					"aliases": [
 						"-s"
 					],
@@ -739,6 +814,7 @@
 				},
 				{
 					"flag": "--exclude",
+					"dest": "exclude",
 					"aliases": [],
 					"type": "selector",
 					"choices": null,
@@ -748,6 +824,7 @@
 				},
 				{
 					"flag": "--vars",
+					"dest": "vars",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -757,6 +834,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -772,6 +850,7 @@
 			"flags": [
 				{
 					"flag": "--auto-approve",
+					"dest": "auto_approve",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -781,6 +860,7 @@
 				},
 				{
 					"flag": "--retention-days",
+					"dest": "retention_days",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -790,6 +870,7 @@
 				},
 				{
 					"flag": "--direct-state-history-versions",
+					"dest": "direct_state_history_versions",
 					"aliases": [],
 					"type": "string",
 					"choices": null,
@@ -799,6 +880,7 @@
 				},
 				{
 					"flag": "--keep-in-use",
+					"dest": "keep_in_use",
 					"aliases": [],
 					"type": "bool",
 					"choices": null,
@@ -808,6 +890,7 @@
 				},
 				{
 					"flag": "--verbose",
+					"dest": "verbose",
 					"aliases": [
 						"-v"
 					],
@@ -819,6 +902,7 @@
 				},
 				{
 					"flag": "--warehouse",
+					"dest": "warehouse",
 					"aliases": [],
 					"type": "string",
 					"choices": null,

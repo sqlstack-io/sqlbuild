@@ -253,6 +253,7 @@ class SnowflakeAdapter(
     """Snowflake adapter backed by snowflake-connector-python."""
 
     adapter_name: ClassVar[str] = BuiltinAdapter.SNOWFLAKE.value
+    comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "snowflake"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         backslash_escape_quotes=frozenset({"'"}), line_comment_prefixes=frozenset({"--", "//"})

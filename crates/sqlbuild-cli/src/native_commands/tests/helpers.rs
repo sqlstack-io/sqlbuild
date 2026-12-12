@@ -352,6 +352,32 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
+/// A work request refused for not being registered, at `now`; `Some(0)` when the location logs it.
+pub(crate) fn refused_unregistered(
+    refusals: &mut crate::native_commands::models::WorkRefusals,
+    now: tokio::time::Instant,
+) -> Option<u64> {
+    refusals
+        .failed("400 unregistered_instance", now)
+        .then_some(0)
+}
+
+/// A work request the server couldn't take while busy, at `now`; `Some(0)` when the location logs it.
+pub(crate) fn refused_busy(
+    refusals: &mut crate::native_commands::models::WorkRefusals,
+    now: tokio::time::Instant,
+) -> Option<u64> {
+    refusals.failed("503 busy", now).then_some(0)
+}
+
+/// A work request the server answered at `now`; the seconds the failures before it lasted, when it ends a streak.
+pub(crate) fn accepted_work(
+    refusals: &mut crate::native_commands::models::WorkRefusals,
+    now: tokio::time::Instant,
+) -> Option<u64> {
+    refusals.accepted(now).map(|lasted| lasted.as_secs())
+}
+
 /// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.
 pub(super) async fn answering_server(
     (answers, applied): (&'static [(u16, Option<&'static str>)], bool),

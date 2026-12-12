@@ -14,10 +14,10 @@ def persist_loader_result(
     loader_name: str,
     result: LoadExecutionResult,
     run_id: str,
-) -> None:
+) -> LoadExecutionResult:
     """Write one loader result to the store's location; do nothing without a live store."""
 
-    _ = persist_node_result(
+    return persist_node_result(
         result_store=result_store,
         node=(PythonNodeKind.LOADER.value, loader_name),
         result=result,

@@ -15,8 +15,10 @@ pub enum TargetError {
     NamedTargetSchema(String),
     /// An intermediate loader, by name, whose schema resolves to the target's `preserve`.
     PreservedLoaderSchema(String),
-    /// A target, by name, whose schema is `preserve` and that names no loader schema.
+    /// A target, by name, whose schema is `preserve`, with assets or checks and no default schema.
     PreservedNodeResults(String),
+    /// A target, by name, whose schema is `preserve`, with loaders and no loader schema.
+    PreservedLoaderResults(String),
     /// A target whose `schema` names no single schema, with no loader or adapter default schema for the named tables.
     UnplacedOwnTables {
         target: Option<String>,
