@@ -28,6 +28,9 @@ def cancel_scope(
         grace_seconds=runtime.cancel_grace_seconds if seconds is None else seconds,
         grace_limit=runtime.cancel_grace_limit,
         log=lambda level, message: recorder.log(message=message, level=LogLevel(level)),
+        on_stopping=None
+        if runtime.on_stopping is None
+        else lambda node, grace: runtime.on_stopping((node,), grace),
     )
 
 

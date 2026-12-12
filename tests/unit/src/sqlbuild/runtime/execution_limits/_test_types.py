@@ -116,3 +116,19 @@ class BookkeepingActivityTestCase:
 class BookkeepingDeadlineTestCase:
     description: str
     expected_expired: bool
+
+
+@dataclass(frozen=True)
+class CancelCleanupTestCase:
+    description: str
+    grace_seconds: float
+    callbacks: tuple[Callable[[], object], ...]
+    expected_note_prefix: str | None
+
+
+@dataclass(frozen=True)
+class CancelGraceCapTestCase:
+    description: str
+    grace_seconds: float
+    limit: float | None
+    expected_grace_seconds: float

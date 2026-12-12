@@ -26,11 +26,13 @@ class CancelScope:
         grace_seconds: float,
         grace_limit: Callable[[], float | None] | None = None,
         log: Callable[[str, str], None] | None = None,
+        on_stopping: Callable[[str, float], None] | None = None,
     ) -> None:
         self.node: str = node
         self.grace_seconds: float = grace_seconds
         self._grace_limit: Callable[[], float | None] | None = grace_limit
         self._log: Callable[[str, str], None] | None = log
+        self._on_stopping: Callable[[str, float], None] | None = on_stopping
         self._lock: threading.Lock = threading.Lock()
         self._pending: list[Callable[[], object]] = []
         self._runner: threading.Thread | None = None
@@ -69,15 +71,22 @@ class CancelScope:
                     ]
 
     def cancel(self) -> None:
-        """Start the step's callbacks; the first cancel fixes the deadline, capped by the limit."""
+        """Start the step's callbacks; the first cancel fixes the deadline, capped by the limit.
+
+        The first cancel that starts callbacks reports the step stopping for its grace.
+        """
 
         limit: float | None = None if self._grace_limit is None else self._grace_limit()
         with self._lock:
-            if self._cancelled_at is None:
+            first: bool = self._cancelled_at is None
+            if first:
                 self._cancelled_at = monotonic()
                 if limit is not None:
                     self.grace_seconds = min(self.grace_seconds, limit)
             self._start_runner()
+            stopping: bool = first and self._ran
+        if stopping and self._on_stopping is not None:
+            self._on_stopping(self.node, self.grace_seconds)
 
     def deadline(self) -> float | None:
         """When the step's grace ends, once it was cancelled."""

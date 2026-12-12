@@ -37,7 +37,6 @@ from sqlbuild.executor.python_nodes.models import (
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
 from sqlbuild.runtime.execution_limits._helpers.running import running_steps
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
@@ -211,26 +210,19 @@ class DiscoveredItemPool:
                     raise
 
     def _stopping_deadline(self) -> float:
-        """The default wait, or until each running step's cancel callbacks had their grace.
-
-        Steps running callbacks are reported stopping, so the server waits for them too.
-        """
+        """The default wait, or until each running step's cancel callbacks had their grace."""
 
         now: float = monotonic()
-        scopes: list[CancelScope] = [
-            scope
+        ends: list[float] = [
+            end
             for item in self._running.values()
-            if (scope := running_steps.running(item.node.name)) is not None and scope.ran_callbacks
+            if (scope := running_steps.running(item.node.name)) is not None
+            and scope.ran_callbacks
+            and (end := scope.deadline()) is not None
         ]
-        ends: list[float] = [end for scope in scopes if (end := scope.deadline()) is not None]
         if not ends:
             return now + CANCEL_GRACE_SECONDS
-        latest: float = max(ends)
-        if self._runtime.on_stopping is not None:
-            self._runtime.on_stopping(
-                tuple(sorted(scope.node for scope in scopes)), max(0.0, latest - now)
-            )
-        return max(now + CANCEL_GRACE_SECONDS, latest + STEP_SETTLE_SECONDS)
+        return max(now + CANCEL_GRACE_SECONDS, max(ends) + STEP_SETTLE_SECONDS)
 
     def _report_until(self, deadline: float) -> None:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""

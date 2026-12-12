@@ -23,6 +23,7 @@ from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import _to_executable_python_node
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
 from sqlbuild.executor.python_nodes.constants import PLAIN_NODES_LIMIT_KEY
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
@@ -201,15 +202,20 @@ class ReadSidePythonExecutionTracker:
         runtime: PythonNodeRuntime = replace(
             self._runtime, result_store=self._result_store, on_start=self._on_asset_start
         )
-        result: PythonNodeExecutionResult = run_ready_python_node(
-            node=_to_executable_python_node(node),
-            upstream_results=self._upstream_results(node.name),
-            verdicts=self._verdicts,
-            runtime=runtime,
-            statement_recorder=StatementRecorder(),
-            run_state=self._run_state,
-            on_result=self._finalize_owned_result,
-        )
+        try:
+            result: PythonNodeExecutionResult = run_ready_python_node(
+                node=_to_executable_python_node(node),
+                upstream_results=self._upstream_results(node.name),
+                verdicts=self._verdicts,
+                runtime=runtime,
+                statement_recorder=StatementRecorder(),
+                run_state=self._run_state,
+                on_result=self._finalize_owned_result,
+            )
+        except StepCancelled as cancelled:
+            if self._on_node_cancelled is not None and cancelled.external_work is not None:
+                self._on_node_cancelled(node.name, cancelled.external_work)
+            raise
         if self._on_node_complete is not None:
             self._on_node_complete(result)
 

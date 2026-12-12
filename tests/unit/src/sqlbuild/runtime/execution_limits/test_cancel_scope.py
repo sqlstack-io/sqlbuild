@@ -1,0 +1,151 @@
+"""A step's cancel callbacks: when they run, in what order, for how long, and what they report."""
+
+from __future__ import annotations
+
+import subprocess
+import threading
+import time
+
+import pytest
+
+from sqlbuild.executor.python_nodes._helpers.step_cancel import run_cancellable
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
+from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
+    CancelCleanupTestCase,
+    CancelGraceCapTestCase,
+)
+
+
+def test_given_a_step_blocked_in_a_subprocess_when_the_run_is_cancelled_then_its_callbacks_stop_it() -> (
+    None
+):
+    scope: CancelScope = CancelScope(node="follow", grace_seconds=5.0)
+    called: list[tuple[str, float]] = []
+    cancelled_at: list[float] = []
+
+    def step() -> str:
+        process: subprocess.Popen[bytes] = subprocess.Popen(["sleep", "60"])
+        with scope.on_cancel(lambda: called.append(("outer", time.monotonic()))):
+            with scope.on_cancel(
+                lambda: (called.append(("inner", time.monotonic())), process.terminate())
+            ):
+                _ = process.wait()
+        with scope.on_cancel(lambda: called.append(("after", time.monotonic()))):
+            pass
+        return "done"
+
+    def cancel_soon() -> None:
+        time.sleep(0.3)
+        cancelled_at.append(time.monotonic())
+        cancel_running_statements()
+
+    canceller: threading.Thread = threading.Thread(target=cancel_soon)
+    canceller.start()
+    with pytest.raises(StepCancelled) as raised:
+        _ = run_cancellable(scope, step)
+    canceller.join()
+
+    assert [name for name, _ in called] == ["inner", "outer"]
+    assert called[0][1] - cancelled_at[0] < 1.0
+    assert raised.value.external_work is None
+
+
+def _overrun() -> None:
+    time.sleep(1.0)
+
+
+def _fail() -> None:
+    raise ValueError("no such job")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CancelCleanupTestCase(
+            description="callbacks that finish leave no note",
+            grace_seconds=2.0,
+            callbacks=(lambda: None,),
+            expected_note_prefix=None,
+        ),
+        CancelCleanupTestCase(
+            description="a failed callback says external work may still run",
+            grace_seconds=2.0,
+            callbacks=(_fail,),
+            expected_note_prefix="its cancel callback failed (ValueError: no such job)",
+        ),
+        CancelCleanupTestCase(
+            description="callbacks still running at the grace's end say so",
+            grace_seconds=0.2,
+            callbacks=(_overrun,),
+            expected_note_prefix="it was still stopping after its 0.2s cancel grace",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cancel_callbacks_when_a_step_is_cancelled_then_it_reports_unfinished_cleanup(
+    test_case: CancelCleanupTestCase,
+) -> None:
+    scope: CancelScope = CancelScope(node="step", grace_seconds=test_case.grace_seconds)
+
+    def step() -> None:
+        for callback in test_case.callbacks:
+            with scope.on_cancel(callback):
+                scope.cancel()
+                time.sleep(0.05)
+
+    with pytest.raises(StepCancelled) as raised:
+        run_cancellable(scope, step)
+
+    assert raised.value.external_work == test_case.expected_note_prefix
+
+
+def test_given_a_step_without_callbacks_when_cancelled_after_it_returns_then_it_keeps_its_result() -> (
+    None
+):
+    scope: CancelScope = CancelScope(node="step", grace_seconds=1.0)
+
+    def step() -> str:
+        scope.cancel()
+        return "done"
+
+    assert run_cancellable(scope, step) == "done"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CancelGraceCapTestCase(
+            description="a long grace is kept while the worker has its server",
+            grace_seconds=600.0,
+            limit=None,
+            expected_grace_seconds=600.0,
+        ),
+        CancelGraceCapTestCase(
+            description="a lost server caps the grace at the time it has left",
+            grace_seconds=600.0,
+            limit=7.0,
+            expected_grace_seconds=7.0,
+        ),
+        CancelGraceCapTestCase(
+            description="a cap longer than the grace changes nothing",
+            grace_seconds=30.0,
+            limit=120.0,
+            expected_grace_seconds=30.0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_grace_limit_when_cancelling_then_the_grace_is_capped(
+    test_case: CancelGraceCapTestCase,
+) -> None:
+    scope: CancelScope = CancelScope(
+        node="step", grace_seconds=test_case.grace_seconds, grace_limit=lambda: test_case.limit
+    )
+
+    scope.cancel()
+
+    assert scope.grace_seconds == test_case.expected_grace_seconds
