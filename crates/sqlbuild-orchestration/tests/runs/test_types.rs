@@ -1086,6 +1086,22 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) expected_selection: &'static [&'static str],
 }
 
+/// A member attempt a person's retry stopped that ends after the retry did, before the dependent member is claimed.
+pub(crate) struct OutlivedRetryOutcomesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The upstream nodes the dependent member is told did not succeed.
+    pub(crate) expected_not_succeeded: &'static [&'static str],
+}
+
+/// A member attempt a person's retry stopped that is still running once every member has ended.
+pub(crate) struct OutlivedRetryGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status while the stopped attempt runs, then once it ends.
+    pub(crate) expected_statuses: (RunStatus, RunStatus),
+}
+
 /// The member retries a group run refuses along its life.
 pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) description: &'static str,

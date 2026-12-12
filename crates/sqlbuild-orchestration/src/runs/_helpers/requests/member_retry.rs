@@ -562,7 +562,7 @@ async fn unbuilt(
         .iter()
         .filter_map(|row| row["node_key"].as_str())
         .collect();
-    let selection = running
+    let selection: BTreeSet<String> = running
         .selection
         .iter()
         .filter(|key| !built.contains(key.as_str()))
