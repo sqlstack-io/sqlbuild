@@ -166,9 +166,11 @@ running, and every other member still waits for them.
   `on_failure` applies, while the group keeps its pool slots. Sensors and alerts see only the
   member's final attempt.
 - **Manual member retry:** while a group run is active, someone with `run.rerun` can retry an ended
-  member (`POST /api/control/runs/retry-member` with `scope`: `unfinished_nodes` or `whole_job`). On
-  success, it also resumes downstream members blocked by that failure (requiring `run.rerun` on each
-  resumed member).
+  or running member (`POST /api/control/runs/retry-member` with `scope`: `unfinished_nodes` or
+  `whole_job`). A running member is cancelled first, which also needs `run.cancel`, and its
+  downstream members wait for the new attempt instead of being skipped; `unfinished_nodes` then
+  builds the nodes it hadn't built. On success, it also resumes downstream members blocked by that
+  failure (requiring `run.rerun` on each resumed member).
 - **Group retries:** a group's own `[retry]` runs as a final sweep after a `failed` group run ends,
   queuing one linked rerun of all failed, cancelled, skipped, and unreached nodes.
 

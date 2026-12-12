@@ -24,5 +24,4 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "end_cursor_int",
 ];
 /// Why a janitor job cannot be selected: it cleans up its whole target instead of building nodes.
-pub const JANITOR_JOB_SELECTION: &str =
-    "it is a janitor job, which cleans up its whole target; `sqb janitor` does the same work";
+pub const JANITOR_JOB_SELECTION: &str = "selects no nodes: it is a janitor job, which cleans up its whole target; `sqb janitor` does the same work";

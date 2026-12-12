@@ -43,3 +43,5 @@ mod terminal;
 mod test_lookup_failures;
 #[path = "tests/test_types.rs"]
 mod test_types;
+#[path = "tests/test_work_refusals.rs"]
+mod test_work_refusals;

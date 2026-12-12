@@ -72,6 +72,7 @@ describe('locationVerdict', () => {
 	it("names the server's verdict: red when runs stop, amber when it needs a look, Healthy only when it says so", async () => {
 		const { locationVerdict } = await import('./labels');
 		expect(locationVerdict({ fact: 'not_checking_in', stopsRuns: true })).toEqual({ tone: 'failed', label: 'Not checking in' });
+		expect(locationVerdict({ fact: 'work_refused', stopsRuns: true })).toEqual({ tone: 'failed', label: 'Work refused' });
 		expect(locationVerdict({ fact: 'cant_connect', stopsRuns: true })).toEqual({ tone: 'failed', label: 'Can’t connect' });
 		expect(locationVerdict({ fact: 'deploy_failed', stopsRuns: true })).toEqual({ tone: 'failed', label: 'Deploy failed' });
 		expect(locationVerdict({ fact: 'deploy_failed_on_previous', stopsRuns: false })).toEqual({ tone: 'warning', label: 'Running previous version' });

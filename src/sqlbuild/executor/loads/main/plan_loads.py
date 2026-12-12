@@ -9,6 +9,7 @@ from typing import Any
 from sqlbuild._native import LoadPlanEntry, PlannerInputError, PlanOutput, plan_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
+from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads._helpers.tables import (
     missing_help,
     missing_message,
@@ -28,8 +29,9 @@ def plan_loads(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
+    loader_connection_config: dict[str, object] | None = None,
 ) -> PlanOutput:
-    """`plan` with each load entry's SQLLoad plan lines; leaving out a source's table fails."""
+    """`plan` with each load's SQLLoad plan, through the sessions the build loads through."""
     if not plan.load_entries:
         return plan
     opened: Any = None
@@ -44,7 +46,11 @@ def plan_loads(
                 sessions=load_sessions(
                     session=projects[entry.name][1],
                     adapter=adapter,
-                    connection_config=connection_config,
+                    connection_config=load_config(
+                        adapter=adapter,
+                        connection_config=connection_config,
+                        loader_connection_config=loader_connection_config,
+                    ),
                     base_connection=base_connection if opened is None else opened,
                     database=database,
                     in_place=True,

@@ -81,17 +81,20 @@
 	const hasRecent = $derived(all.some((c) => c.recentOutcomes !== null));
 
 	const ROW_H = 52;
+	/** The latest outcomes the Recent column holds, newest on the right: 4 px each with 1 px between, in 68 px inside its padding. */
+	const RECENT_SHOWN = 13;
 	const tableColumns = $derived<TableColumn[]>([
-		// Check and Attached to share what is left; together the columns fit a 1,440 px window without scrolling sideways.
-		{ id: 'check', label: 'Check', minWidth: 200 },
-		{ id: 'outcome', label: 'Outcome', width: '160px' },
-		{ id: 'node', label: 'Attached to', minWidth: 160 },
-		{ id: 'severity', label: 'Severity', width: '100px' },
-		{ id: 'phase', label: 'Scope', width: '150px' },
-		{ id: 'mode', label: 'Result type', width: '120px' },
-		{ id: 'result', label: 'Result', width: '100px', align: 'right' },
+		// Attached to takes a share and the check's name the rest; the short columns wrap to a second line rather
+		// than cutting, so together the columns fit a 1,440 px window without scrolling sideways.
+		{ id: 'check', label: 'Check', minWidth: 260 },
+		{ id: 'outcome', label: 'Outcome', width: '145px', truncate: false },
+		{ id: 'node', label: 'Attached to', width: '17%' },
+		{ id: 'severity', label: 'Severity', width: '80px' },
+		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
+		{ id: 'mode', label: 'Result type', width: '110px', truncate: false },
+		{ id: 'result', label: 'Result', width: '80px', align: 'right' },
 		...(hasRecent ? [{ id: 'recent', label: 'Recent', width: '100px' }] : []),
-		{ id: 'checked', label: 'Last checked', width: '120px' }
+		{ id: 'checked', label: 'Last checked', width: '110px' }
 	]);
 </script>
 
@@ -143,7 +146,7 @@
 					<td class="muted" title={runScopePhaseHelp[c.runScopePhase]}>{runScopePhaseLabel[c.runScopePhase]}</td>
 					<td class="muted" title={evaluationModeHelp[c.evaluationMode]}>{evaluationModeLabel[c.evaluationMode]}</td>
 					<td class="num" style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>
-					{#if hasRecent}<td><span class="mini-strip">{#each c.recentOutcomes ?? [] as r, i (i)}<i style:background={checkOutcomeTone[r as CheckOutcome]}></i>{/each}</span></td>{/if}
+					{#if hasRecent}<td><span class="mini-strip">{#each (c.recentOutcomes ?? []).slice(-RECENT_SHOWN) as r, i (i)}<i style:background={checkOutcomeTone[r as CheckOutcome]}></i>{/each}</span></td>{/if}
 					<td><RelativeTime value={formatAgo(c.latest?.evaluatedAt, app.now)} exact={formatStamp(c.latest?.evaluatedAt)} /></td>
 				</tr>
 	{/snippet}

@@ -20,6 +20,12 @@ class SnapshotApi(NamedTuple):
         return f"SnapshotApi(url={self.url!r}, location_id={self.location_id!r}, bearer=<redacted>)"
 
 
+class RestartableControl(NamedTuple):
+    api: SnapshotApi
+    database: str
+    restart: Callable[[Callable[[], object]], None]
+
+
 class ClaimedWorker(NamedTuple):
     run_id: str
     claim_id: str
@@ -113,6 +119,13 @@ class LocationDatabaseTestCase:
     database: str
     expected_generation: int
     connection_toml: str
+
+
+@dataclass(frozen=True)
+class WorkRefusalRestartTestCase:
+    description: str
+    forget_instance: bool
+    expected_refusals: int
 
 
 @dataclass(frozen=True)
