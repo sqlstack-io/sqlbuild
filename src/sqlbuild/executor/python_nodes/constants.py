@@ -19,6 +19,7 @@ ABANDONED_STEPS_NOTICE: str = (
 )
 MIN_PARALLEL_ITEMS: int = 2
 PLAIN_NODES_LIMIT_KEY: str = ""
+DISCOVERED_SET_JOB_PREFIX: str = "discovered set "
 MEMORY_DATABASE: str = ":memory:"
 CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS: dict[str, str] = {
     "duckdb": "database",

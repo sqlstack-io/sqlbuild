@@ -28,6 +28,8 @@ use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_
 
 const SUCCESS_STATUS: &str = "success";
 const FAILED_STATUS: &str = "failed";
+/// The plan resource type of a Python node the build scheduler runs.
+const PYTHON_RESOURCE: &str = "python";
 
 /// How a completed node ended, as far as the nodes downstream of it are concerned.
 #[pyclass(
@@ -275,8 +277,23 @@ impl BuildVerdicts {
         Ok(Some(verdict))
     }
 
+    /// Whether the plan node `key` runs; a Python node's is the first of its graph ids' that does not.
     fn verdict_of(&self, key: &Bound<'_, PyAny>) -> PyResult<Verdict> {
-        self.verdict_at(&sql_id(key)?)
+        if native_field(key, "resource_type")?
+            .str()?
+            .extract::<String>()?
+            != PYTHON_RESOURCE
+        {
+            return self.verdict_at(&sql_id(key)?);
+        }
+        let name: String = native_field(key, "name")?.extract()?;
+        for id in ids_of(&self.python_ids, &name) {
+            let verdict: Verdict = self.verdict_at(&id)?;
+            if !matches!(verdict, Verdict::Run) {
+                return Ok(verdict);
+            }
+        }
+        Ok(Verdict::Run)
     }
 
     /// Whether the node `id` runs; one kept names where the skip it keeps for started.

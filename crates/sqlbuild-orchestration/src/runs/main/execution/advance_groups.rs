@@ -14,6 +14,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
+/// A group with more members to end than one writer turn takes gets further turns in the same pass, so other writers go between them.
 pub async fn advance_groups<'a>(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -36,27 +37,35 @@ pub async fn advance_groups<'a>(
             return Ok(());
         }
         for row in rows {
-            if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
-                renew_lease(store, lease).await?;
-                renewed = Instant::now();
-            }
             let run_id: uuid::Uuid = serde_json::from_value(row["run_id"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            let transaction =
-                check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
-            match advance_group(
-                transaction,
-                (run_id, lease.origin.as_deref()),
-                limits,
-                dispatch.eligible,
-            )
-            .await
-            {
-                Ok(transaction) => commit(check_lease(transaction, lease).await?).await?,
-                Err(ControlError::UnreadableSnapshot { .. }) => {
-                    fail_unreadable_group(store, lease, run_id).await?;
+            loop {
+                if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
+                    renew_lease(store, lease).await?;
+                    renewed = Instant::now();
                 }
-                Err(error) => return Err(error),
+                let transaction =
+                    check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+                match advance_group(
+                    transaction,
+                    (run_id, lease.origin.as_deref()),
+                    limits,
+                    dispatch.eligible,
+                )
+                .await
+                {
+                    Ok((transaction, more)) => {
+                        commit(check_lease(transaction, lease).await?).await?;
+                        if !more {
+                            break;
+                        }
+                    }
+                    Err(ControlError::UnreadableSnapshot { .. }) => {
+                        fail_unreadable_group(store, lease, run_id).await?;
+                        break;
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             after = Some(run_id);
         }

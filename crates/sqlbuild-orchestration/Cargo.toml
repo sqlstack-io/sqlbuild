@@ -50,6 +50,7 @@ axum-server.workspace = true
 proptest.workspace = true
 rcgen.workspace = true
 rusqlite = { workspace = true, features = ["functions"] }
+stacker.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 

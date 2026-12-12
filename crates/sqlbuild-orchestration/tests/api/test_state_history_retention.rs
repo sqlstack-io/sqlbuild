@@ -1,9 +1,13 @@
 //! The control store keeps a bounded number of builds per node and results per check.
 
 use crate::api::tests::state_history_helpers::{
-    audit_results, counts, fingerprints, large_fingerprints, newest, pages, set_auto_vacuum,
+    audit_results, counts, fingerprints, interrupted_prune, large_fingerprints, namespace_counts,
+    newest, pages, pruning_turn_steps, set_auto_vacuum,
 };
-use crate::api::tests::test_types::{SqliteReclaimTestCase, StateHistoryRetentionTestCase};
+use crate::api::tests::test_types::{
+    InterruptedPruneTestCase, SqliteReclaimTestCase, StateHistoryCostTestCase,
+    StateHistoryNamespaceTestCase, StateHistoryRetentionTestCase,
+};
 use crate::api::tests::warehouse_history_helpers::{batch, seed_target};
 use crate::platform::_helpers::maintenance::retention::reclaim_sqlite_space;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -110,7 +114,7 @@ fn given_many_builds_and_check_results_when_pruning_then_each_node_and_check_kee
             );
             assert_eq!(
                 prune_state_history(store, retention).await.expect("repeat"),
-                (0, false),
+                0,
                 "{}: a repeated pass finds nothing",
                 test_case.description
             );
@@ -172,5 +176,124 @@ fn given_a_sqlite_store_when_pruning_frees_most_of_it_then_the_file_shrinks() {
             );
             close_test_store(fixture_store).await;
         });
+    }
+}
+
+#[test]
+fn given_1000_or_4000_other_nodes_when_pruning_one_nodes_old_builds_then_no_pruning_writer_turn_costs_more_on_the_larger_store()
+ {
+    let test_cases = [StateHistoryCostTestCase {
+        description: "SQLite keeping one build per node",
+        kept_nodes: (1000, 4000),
+        expected_most_growth_percent: 125,
+    }];
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                pruning_turn_steps(test_case.kept_nodes.0).await,
+                pruning_turn_steps(test_case.kept_nodes.1).await,
+            )
+        });
+        let growth = many * 100 / few.max(1);
+        assert!(
+            growth <= test_case.expected_most_growth_percent,
+            "{}: the costliest pruning turn took {many} VM steps beside {} other nodes and {few} beside {}, {growth}%",
+            test_case.description,
+            test_case.kept_nodes.1,
+            test_case.kept_nodes.0
+        );
+    }
+}
+
+#[test]
+fn given_builds_and_check_results_in_namespaces_with_and_without_a_database_when_pruning_then_each_namespace_keeps_exactly_its_limit()
+ {
+    let test_cases = [
+        StateHistoryNamespaceTestCase {
+            description: "SQLite keeps three",
+            backend: Backend::Sqlite,
+            versions: 3,
+            expected_kept: &[
+                ("(none) orders", 3),
+                ("(none) orders.valid_orders", 3),
+                ("analytics orders", 3),
+                ("analytics orders.valid_orders", 3),
+            ],
+        },
+        StateHistoryNamespaceTestCase {
+            description: "PostgreSQL keeps three",
+            backend: Backend::Postgres,
+            versions: 3,
+            expected_kept: &[
+                ("(none) orders", 3),
+                ("(none) orders.valid_orders", 3),
+                ("analytics orders", 3),
+                ("analytics orders.valid_orders", 3),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            run(namespace_counts(test_case.backend, test_case.versions)),
+            test_case
+                .expected_kept
+                .iter()
+                .map(|(name, rows)| ((*name).to_owned(), *rows))
+                .collect::<Vec<_>>(),
+            "{}: rows kept per namespace",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_newer_builds_stored_between_pruning_pages_when_the_pass_ends_then_they_are_kept_and_the_next_pass_leaves_exactly_the_newest()
+ {
+    let test_cases = [
+        InterruptedPruneTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            versions: 2,
+            builds: (600, 3),
+            expected_kept_through_pass: &[601, 602],
+            expected_oldest_after_pass: 598,
+            expected_after_next_pass: &[601, 602],
+        },
+        InterruptedPruneTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            versions: 2,
+            builds: (600, 3),
+            expected_kept_through_pass: &[601, 602],
+            expected_oldest_after_pass: 598,
+            expected_after_next_pass: &[601, 602],
+        },
+    ];
+    for test_case in test_cases {
+        let (through_pass, next_pass) = run(interrupted_prune(
+            test_case.backend,
+            test_case.versions,
+            test_case.builds,
+        ));
+        for build in test_case.expected_kept_through_pass {
+            assert!(
+                through_pass.contains(build),
+                "{}: build {build}, stored between pages, survives the pass: {through_pass:?}",
+                test_case.description
+            );
+        }
+        assert!(
+            through_pass
+                .first()
+                .is_some_and(|oldest| *oldest >= test_case.expected_oldest_after_pass),
+            "{}: only builds that were newest when their page came stay: {through_pass:?}",
+            test_case.description
+        );
+        assert_eq!(
+            next_pass.into_iter().collect::<Vec<_>>(),
+            test_case.expected_after_next_pass,
+            "{}: the next pass leaves exactly the newest builds",
+            test_case.description
+        );
     }
 }

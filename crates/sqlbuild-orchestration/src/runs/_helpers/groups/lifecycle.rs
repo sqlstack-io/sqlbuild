@@ -73,12 +73,17 @@ pub(crate) async fn advance_group(
     (parent_id, origin): (Uuid, Option<&str>),
     limits: &BTreeMap<String, NonZeroU32>,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
-) -> Result<ControlTransaction, ControlError> {
+) -> Result<(ControlTransaction, bool), ControlError> {
     let (mut transaction, group) = load_group(transaction, parent_id).await?;
+    let mut more = false;
     match group_step(&group, transaction.now) {
-        GroupStep::Ended => return Ok(transaction),
+        GroupStep::Ended => return Ok((transaction, false)),
         GroupStep::Wait => {}
-        GroupStep::Cancel(members) => {
+        GroupStep::Cancel {
+            members,
+            more: left,
+        } => {
+            more = left;
             for run_id in members {
                 transaction = group_change(
                     transaction,
@@ -94,22 +99,26 @@ pub(crate) async fn advance_group(
                 .await?;
             }
         }
-        GroupStep::Skip(skips) => {
-            transaction = skip_blocked_members(transaction, skips, origin).await?;
+        GroupStep::Skip {
+            members,
+            more: left,
+        } => {
+            more = left;
+            transaction = skip_blocked_members(transaction, members, origin).await?;
         }
         GroupStep::Start => {
             let held_back;
             (transaction, held_back) =
                 start_group(transaction, (&group, origin), limits, eligible).await?;
             if held_back {
-                return Ok(transaction);
+                return Ok((transaction, false));
             }
         }
     }
     if group_settled(&group) {
         transaction = finish_group(transaction, &group, origin).await?;
     }
-    Ok(transaction)
+    Ok((transaction, more))
 }
 
 /// Starts the queued group once its members' write claims are reserved; whether an earlier waiter for the same limits goes first instead, so nothing else happens to the group this time.

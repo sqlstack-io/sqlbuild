@@ -389,7 +389,7 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
             expected_planned="1 selected",
         ),
         PhaseEventsTestCase(
-            "a job of one Python asset starts execution before the asset and opens no SQL connections",
+            "a job of one Python asset starts execution, then connects the build the asset runs in",
             "SELECT 17 AS amount",
             "SELECT 1",
             "success",
@@ -415,6 +415,7 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
                 ("inspected", True),
                 ("planned", True),
                 ("started_execution", False),
+                ("connected", True),
                 ("node", False),
             ),
             expected_planned="1 Python node",

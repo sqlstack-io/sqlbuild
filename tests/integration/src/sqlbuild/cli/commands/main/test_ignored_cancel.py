@@ -170,7 +170,7 @@ def test_given_steps_ignoring_cancel_when_signalled_then_the_command_exits_witho
     with log.open("wb") as output:
         process: subprocess.Popen[bytes] = subprocess.Popen(
             [str(Path(sys.executable).with_name("sqb")), "--no-color"]
-            + ["--project-dir", str(project), "build", "--discover"],
+            + ["--project-dir", str(project), "build", "--discover", "--concurrency", "2"],
             stdout=output,
             stderr=subprocess.STDOUT,
             env=os.environ | {"HOME": str(tmp_path)},
@@ -230,7 +230,7 @@ def test_given_a_step_in_a_provider_setup_that_never_returns_when_cancelled_then
     with log.open("wb") as output:
         process: subprocess.Popen[bytes] = subprocess.Popen(
             [str(Path(sys.executable).with_name("sqb")), "--no-color"]
-            + ["--project-dir", str(project), "build", "--discover"],
+            + ["--project-dir", str(project), "build", "--discover", "--concurrency", "2"],
             stdout=output,
             stderr=subprocess.STDOUT,
             env=os.environ | {"HOME": str(tmp_path)},
@@ -293,7 +293,7 @@ def test_given_a_cancel_inside_a_steps_submit_when_steps_ignore_it_then_both_are
     with log.open("wb") as output:
         process: subprocess.Popen[bytes] = subprocess.Popen(
             [str(Path(sys.executable).with_name("sqb")), "--no-color"]
-            + ["--project-dir", str(project), "build", "--discover"],
+            + ["--project-dir", str(project), "build", "--discover", "--concurrency", "2"],
             stdout=output,
             stderr=subprocess.STDOUT,
             env=os.environ | {"HOME": str(tmp_path)},

@@ -155,6 +155,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0024_reconcile_hashes.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "plan_polls",
+        sqlite: include_str!("../sql/0025_plan_polls.sqlite.sql"),
+        postgres: include_str!("../sql/0025_plan_polls.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

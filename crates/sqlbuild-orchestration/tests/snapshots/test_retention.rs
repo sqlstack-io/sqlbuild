@@ -12,8 +12,12 @@ use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
 use crate::snapshots::models::SnapshotRetention;
-use crate::snapshots::tests::helpers::{retained_snapshot_state, retention_counts};
-use crate::snapshots::tests::test_types::{SnapshotFilesKeptTestCase, SnapshotRetentionTestCase};
+use crate::snapshots::tests::helpers::{
+    collection_turn_steps, retained_snapshot_state, retention_counts,
+};
+use crate::snapshots::tests::test_types::{
+    SnapshotCollectionCostTestCase, SnapshotFilesKeptTestCase, SnapshotRetentionTestCase,
+};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::main::write::write;
@@ -228,5 +232,38 @@ fn given_old_snapshots_when_reading_kept_file_copies_then_current_and_used_ones_
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_300_or_1200_old_snapshots_when_collecting_then_no_collection_writer_turn_costs_more_on_the_larger_store()
+ {
+    let test_cases = [SnapshotCollectionCostTestCase {
+        description: "SQLite keeping the newest ten",
+        snapshots: (300, 1200),
+        expected_most_growth_percent: 125,
+        expected_kept: 10,
+    }];
+    for test_case in test_cases {
+        let ((few, few_kept), (many, many_kept)) = run(async {
+            (
+                collection_turn_steps(test_case.snapshots.0).await,
+                collection_turn_steps(test_case.snapshots.1).await,
+            )
+        });
+        assert_eq!(
+            (few_kept, many_kept),
+            (test_case.expected_kept, test_case.expected_kept),
+            "{}: each store keeps only the newest",
+            test_case.description
+        );
+        let growth = many * 100 / few.max(1);
+        assert!(
+            growth <= test_case.expected_most_growth_percent,
+            "{}: the costliest collection turn took {many} VM steps with {} snapshots and {few} with {}, {growth}%",
+            test_case.description,
+            test_case.snapshots.1,
+            test_case.snapshots.0
+        );
     }
 }
