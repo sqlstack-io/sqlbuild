@@ -25,12 +25,7 @@ pub async fn probe_control_database(
     let mut failing = false;
     while !*stopped.borrow() {
         let mut diagnosed = false;
-        let cut_off = match ControlStore::answered_within(
-            HEALTH_PROBE_ANSWER_LIMIT,
-            report_session_cut_offs(&store, &health),
-        )
-        .await
-        {
+        let cut_off = match report_session_cut_offs(&store, &health).await {
             Ok(cut_off) => cut_off,
             Err(error) => {
                 if let Some(found) = control_cause(&error, (&Default::default(), false)) {

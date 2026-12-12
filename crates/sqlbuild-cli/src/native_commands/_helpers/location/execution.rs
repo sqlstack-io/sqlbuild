@@ -323,6 +323,7 @@ fn development_location_role(
         ])
         .env("SQLBUILD_LOCATION_TOKEN", "local-development")
         .env_remove("SQLBUILD_CONTROL_DATABASE_URL")
+        .env_remove("SQLBUILD_CONTROL_DATABASE_URL_FILE")
         .env_remove("SQLBUILD_PLATFORM_WEBHOOK_URL")
         .env_remove(SECURITY_AUDIT_WEBHOOK_VARIABLE)
         .env_remove(RUN_TOKEN_VARIABLE)
