@@ -2,7 +2,8 @@
 // rerun, alone or with what depends on them; and the choices for nodes picked on the page, with honest counts. Pure.
 
 import { isUnfinishedNode } from '$lib/status';
-import { buildCommand, commandTokens, parseCommand } from '$lib/run/command';
+import { flagSpec, verbSpec } from '$lib/run/command-table';
+import type { LaunchVerb } from '$lib/api';
 import type { RunNodeStatus } from '$lib/api/types';
 
 /** What `--select` and `--exclude` take to rerun `select` (sqb's words, space-separated) within run `runId`. */
@@ -16,14 +17,35 @@ export function selectionRerun(selection: { select: string; exclude: string }, r
 }
 
 /**
- * The flags of an ad-hoc build other than its selection, as tokens, such as `--full-refresh`: a rerun runs the nodes
- * the way the run did. `command` is the run's tokens after `sqb`; a job's run has none, and takes the job's settings.
+ * The flags of an ad-hoc build other than its selection, word for word, such as `--full-refresh`: a rerun replays the
+ * run with only its selection changed. `command` is the run's words after `sqb`, read as they are, never re-split, so a
+ * value holding a space stays one word. A job's run has none, and takes the job's settings.
  */
 export function carriedFlags(command: readonly string[] | null): string[] {
 	if (!command) return [];
-	const { verb, flags } = parseCommand(command.join(' '));
-	return commandTokens(buildCommand({ verb, select: [], exclude: [], flags })).slice(1);
+	const verb = (command[0] ?? 'build') as LaunchVerb;
+	const flags = verbSpec(verb).flags;
+	// The option a word names, as the CLI reads it: exactly, by alias, or by an unambiguous prefix.
+	const option = (name: string) => flagSpec(verb, name) ?? (name.startsWith('--') ? only(flags.filter((f) => f.flag.startsWith(name))) : undefined);
+	const isOption = (word: string) => word.startsWith('-') && !/^-\d/.test(word);
+	const out: string[] = [];
+	for (let i = 1; i < command.length; i++) {
+		const word = command[i];
+		if (!isOption(word)) {
+			// A selector: positional, or one more word of --select or --exclude.
+			continue;
+		}
+		const equals = word.indexOf('=');
+		const spec = option(equals > 0 ? word.slice(0, equals) : word);
+		if (spec?.type === 'selector') continue;
+		out.push(word);
+		const takesValue = equals < 0 && spec && spec.type !== 'bool' && spec.type !== 'attached';
+		if (takesValue && i + 1 < command.length && !isOption(command[i + 1])) out.push(command[++i]);
+	}
+	return out;
 }
+
+const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
 
 /** The command an ad-hoc rerun of `selection` within run `runId` sends: its selection, with the run's own flags. */
 export function adhocRerunCommand(selection: { select: string; exclude: string }, runId: string, downstream: boolean, command: readonly string[] | null): string[] {
