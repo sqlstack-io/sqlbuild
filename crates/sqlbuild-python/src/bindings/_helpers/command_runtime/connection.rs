@@ -459,13 +459,14 @@ pub(crate) fn project_connection_config<'py>(
     )
 }
 
-/// The selected target's `loader_connection` config, or `None` when the target names none.
+/// The `loader_connection` config of `request`'s target, or Python `None` when it names none.
 pub(crate) fn loader_connection_config<'py>(
     discovered_inputs: &Bound<'py, PyAny>,
-    (project_dir, selected_target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    cli_vars: &Bound<'py, PyAny>,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
+    (project_dir, request): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project_dir.py();
+    let selected_target: &Bound<'py, PyAny> = &native_field(request, "selected_target")?;
+    let cli_vars: &Bound<'py, PyAny> = &native_field(request, "cli_vars")?;
     let project_config: Bound<'py, PyAny> = native_field(discovered_inputs, "project_config")?;
     let local_config: Bound<'py, PyAny> = native_field(discovered_inputs, "local_config")?;
     let target_name: Bound<'py, PyAny> =
@@ -478,7 +479,7 @@ pub(crate) fn loader_connection_config<'py>(
         )?
         .is_none()
     {
-        return Ok(None);
+        return Ok(py.None().into_bound(py));
     }
     project_connection_config(
         discovered_inputs,
@@ -486,7 +487,6 @@ pub(crate) fn loader_connection_config<'py>(
         (cli_vars, false),
         ConnectionRole::Loader,
     )
-    .map(Some)
 }
 
 /// Resolve the project connection; offline modes pass `require_connection=False`.
