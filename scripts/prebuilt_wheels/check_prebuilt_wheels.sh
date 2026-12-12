@@ -25,7 +25,7 @@ NOT_IN_WHEELS=(
   '^website/src/content/'
   '^website/public/[^/]+\.(html|css)$'
   '^\.github/demos/'
-  '^\.github/workflows/(benchmark-dbt|compiler-differential|pin-bump|pull-request-metadata|release-freeze|release-gate-recheck|release-performance|scope-performance|verify|version-guard|website)\.yml$'
+  '^\.github/workflows/(benchmark-dbt|compiler-differential|pin-bump|pull-request-metadata|release-gate-recheck|release-performance|scope-performance|verify|version-guard|website)\.yml$'
   '^\.github/scripts/pin_bump\.py$'
 )
 

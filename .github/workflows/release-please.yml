@@ -38,11 +38,11 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      # History for scripts/release_freeze.sh, which decides which commits change the release.
+      # History for scripts/release_queue.sh, which decides which commits change the release.
       - uses: actions/checkout@v4
         if: github.ref == 'refs/heads/main'
         with:
-          path: freeze
+          path: release-queue
           fetch-depth: 0
           filter: blob:none
           sparse-checkout: |
@@ -56,8 +56,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-        working-directory: freeze
-        run: scripts/release_freeze.sh dequeue "${GITHUB_SHA}"
+        working-directory: release-queue
+        run: scripts/release_queue.sh dequeue "${GITHUB_SHA}"
 
       - uses: googleapis/release-please-action@v4
         id: release
@@ -66,25 +66,12 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # Pull requests the merge queue held for a release attempt go back once none is under way:
-      # here after the release merges with no new release pull request to check, and in the checks
-      # job below when its checks fail.
-      # A pull request it cannot return stays held for the next run; the release goes on.
-      - name: Return pull requests held for the release to the merge queue
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-          # The delivery app is not granted commit statuses or workflow runs; the workflow's token
-          # reads them.
-          WORKFLOW_GH_TOKEN: ${{ github.token }}
-        run: freeze/scripts/release_freeze.sh requeue
-
       # A push that changes nothing in the release pull request, such as a docs commit, leaves it
-      # as checked; the merge job re-enables auto-merge that an earlier run handed to this one.
+      # as checked; the merge job puts it back at the front of the merge queue.
       # While a nightly-verify issue is open, or after one held this pull request, the release
-      # checks run again on its branch so the hold applies, or lifts, on every run.
+      # checks run again on its branch so the hold applies, or lifts, on every run. After its
+      # distributions failed in the merge queue, only a dispatched run checks it again, so a
+      # persistent failure does not jump the queue on every push to main.
       - name: Find the unchanged release pull request
         id: open_release
         if: steps.release.outputs.prs_created != 'true' && steps.release.outputs.release_created != 'true'
@@ -97,11 +84,13 @@ jobs:
           [[ -n "${release_pr}" ]] || exit 0
           read -r release_branch head_sha < <(gh pr view "${release_pr}" --repo "${GITHUB_REPOSITORY}" \
             --json headRefName,headRefOid --jq '"\(.headRefName) \(.headRefOid)"')
-          held="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
-            --jq '[.statuses[] | select(.context == "Verify")][0].description // "" | startswith("Held by nightly Verify")')"
+          verify="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
+            --jq '[.statuses[] | select(.context == "Verify")][0].description // ""')"
           open="$(gh issue list --repo "${GITHUB_REPOSITORY}" --label nightly-verify --state open \
             --json number --jq length)" || open=unknown
-          if [[ "${held}" == "true" || "${open}" != "0" ]]; then
+          if [[ "${verify}" == "Held by nightly Verify"* || "${open}" != "0" ]] \
+            || [[ "${verify}" == "Release distributions failed"* \
+              && "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             echo "branch=${release_branch}" >> "${GITHUB_OUTPUT}"
           fi
 
@@ -244,27 +233,25 @@ jobs:
           # Verify is the required status. On Release Please branches this commit status is its
           # only source, because the Verify workflow reports its job under another name there, so
           # the pull request merges only after every trusted check passes on this head, which
-          # already includes any lockfile refresh. The checks include building the distributions
-          # that Publish reuses once the release is tagged. Verify's test suites skip release pull
-          # requests, whose product code already passed them on main; release performance runs on
+          # already includes any lockfile refresh. The distributions Publish reuses are built in
+          # the release pull request's merge group (Verify's release_distributions job), from the
+          # commit the tag will name. Verify's test suites skip release pull requests, whose product code already passed them on main; release performance runs on
           # main after each merge and does not gate. Each dispatched run carries this attempt's
           # request id in its run name and is matched on it exactly.
           if ! python3 -m scripts.check_native_layering; then
             fail_verify "Release versions or Cargo.lock workspace versions disagree"
           fi
-          workflows=(pull-request-metadata.yml version-guard.yml release-distributions.yml)
-          contexts=("Pull Request Metadata" "Block automatic 1.0 releases" "Release distributions")
+          workflows=(pull-request-metadata.yml version-guard.yml)
+          contexts=("Pull Request Metadata" "Block automatic 1.0 releases")
           for context in "${contexts[@]}"; do
             post_status pending "${context}" "Trusted release check is running"
           done
-          post_status pending Verify "Validating trusted release metadata and distributions"
+          post_status pending Verify "Validating trusted release metadata"
 
           dispatched_after="$(date -u -d '-2 minutes' +%Y-%m-%dT%H:%M:%SZ)"
           gh workflow run pull-request-metadata.yml --ref "${RELEASE_BRANCH}" \
             -f "pr_number=${RELEASE_PR}" -f "request_id=${REQUEST_ID}"
           gh workflow run version-guard.yml --ref "${RELEASE_BRANCH}" \
-            -f "request_id=${REQUEST_ID}"
-          gh workflow run release-distributions.yml --ref "${RELEASE_BRANCH}" \
             -f "request_id=${REQUEST_ID}"
           for index in "${!workflows[@]}"; do
             workflow="${workflows[${index}]}"
@@ -308,32 +295,6 @@ jobs:
           post_status success Verify \
             "Product changes passed verification before release metadata update"
 
-      - name: Create delivery token
-        id: delivery-token
-        if: failure() && github.ref == 'refs/heads/main'
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
-          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          # Lists the pull requests held for the release through the issues API.
-          permission-issues: read
-          permission-pull-requests: write
-
-      # Failed checks end the release attempt, so the merge queue takes back what it held.
-      - name: Return pull requests held for the release to the merge queue
-        if: failure() && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-          # The delivery app is not granted commit statuses or workflow runs; the workflow's token
-          # reads them.
-          WORKFLOW_GH_TOKEN: ${{ github.token }}
-        run: scripts/release_freeze.sh requeue
-
   # Merging waits for this run's trusted checks, or reuses the ones an unchanged pull request
   # already passed, so a run that leaves the pull request untouched still hands it to the queue.
   release-merge:
@@ -375,10 +336,9 @@ jobs:
           # A releasable commit merged to main while these checks ran is not in this release pull
           # request yet. Its own Release Please run is queued behind this one and refreshes and
           # re-checks the pull request. Commits Release Please leaves out of the changelog, such as
-          # ci or docs, change nothing in it, so the checked pull request merges with them. The
-          # merge queue holds releasable merges during the checks (scripts/release_freeze.sh).
+          # ci or docs, change nothing in it, so the checked pull request merges with them.
           main_sha="$(git rev-parse HEAD)"
-          landing="$(scripts/release_freeze.sh relevant "${PROCESSED_SHA}" "${main_sha}")"
+          landing="$(scripts/release_queue.sh relevant "${PROCESSED_SHA}" "${main_sha}")"
           if [[ -n "${landing}" ]]; then
             gh pr merge "${RELEASE_PR}" --repo "${GITHUB_REPOSITORY}" --disable-auto 2>/dev/null || true
             {
@@ -401,7 +361,8 @@ jobs:
               >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
-          gh pr merge "${RELEASE_PR}" --repo "${GITHUB_REPOSITORY}" --auto --squash
+          # Its merge group builds the distributions at the front of the queue (scripts/release_queue.sh).
+          scripts/release_queue.sh front "${RELEASE_PR}"
 
   # Publishing follows the release itself, not Release Please's report of it: an API error after
   # the release is made would otherwise skip publishing, and a re-run would skip it again. This job

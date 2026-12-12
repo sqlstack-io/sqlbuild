@@ -7,9 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -101,14 +99,11 @@ def _git(repo: Path, arguments: tuple[str, ...]) -> str:
     ).stdout
 
 
-# Stands in for gh in release_freeze.sh's tests: answers each call from the JSON state file
-# FAKE_GH_STATE, logs it to FAKE_GH_LOG, and applies --jq with jq as gh does. A held pull
-# request answers isInMergeQueue true for its `queued` count of calls, so it leaves the queue
-# only after the script has waited. A pull request's queue entry was made at its `enqueued` time,
-# or after the release pull request opened when it has none; null leaves it unreadable. It never
-# answers gh's label search, which lags a new label.
+# Stands in for gh in release_queue.sh's tests: answers each call from the JSON state file
+# FAKE_GH_STATE, logs it to FAKE_GH_LOG, and applies --jq with jq as gh does. The release pull
+# request is at its `release_position` in the merge queue, or out of it at 0.
 _FAKE_GH: str = r"""
-import json, os, re, subprocess, sys
+import json, os, subprocess, sys
 
 arguments = sys.argv[1:]
 command = " ".join(arguments)
@@ -116,7 +111,6 @@ with open(os.environ["FAKE_GH_LOG"], "a", encoding="utf-8") as log:
     log.write(command + "\n")
 with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
     state = json.load(handle)
-path = re.search(r"repos/\S+", command)
 reply = None
 if arguments[:2] == ["run", "watch"]:
     # Fails, as on a GitHub API error, for the first `watch_failures` calls.
@@ -131,48 +125,20 @@ if arguments[:2] == ["run", "view"]:
         sys.exit(1)
     status, _, conclusion = view.partition(" ")
     reply = {"status": status, "conclusion": conclusion or None}
-elif arguments[:2] == ["pr", "list"] and "autorelease: pending" in arguments:
-    release = {"number": state["release"], "headRefOid": "release-head"}
-    reply = [release | {"isDraft": state["release_draft"], "createdAt": state["opened"]}]
-elif arguments[:2] == ["pr", "list"]:
-    reply = []
 elif arguments[:2] == ["api", "graphql"] and "dequeuePullRequest" in command:
     reply = {"data": {"dequeuePullRequest": {"clientMutationId": None}}}
+elif arguments[:2] == ["api", "graphql"] and "enqueuePullRequest" in command:
+    reply = {"data": {"enqueuePullRequest": {"clientMutationId": None}}}
+elif arguments[:2] == ["api", "graphql"] and "position" in command:
+    position = state["release_position"]
+    entry = {"position": position} if position else None
+    release = {"id": "release-node", "headRefOid": "release-head", "isInMergeQueue": bool(position)}
+    release |= {"mergeQueueEntry": entry}
+    reply = {"data": {"repository": {"pullRequest": release}}}
 elif arguments[:2] == ["api", "graphql"] and "autorelease: pending" in command:
     release = {"id": "release-node", "number": state["release"]}
     release |= {"isInMergeQueue": state["release_queued"], "headRefOid": state["release_head"]}
     reply = {"data": {"repository": {"pullRequests": {"nodes": [release]}}}}
-elif arguments[:2] == ["api", "graphql"] and "mergeQueueEntry" in command:
-    number = re.search(r"number=(\d+)", command).group(1)
-    enqueued = state["enqueued"].get(number, state["enqueued_by_default"])
-    entry = {"enqueuedAt": enqueued} if enqueued else None
-    reply = {"data": {"repository": {"pullRequest": {"mergeQueueEntry": entry}}}}
-elif arguments[:2] == ["api", "graphql"]:
-    number = re.search(r"number=(\d+)", command).group(1)
-    remaining = state["queued"].get(number, 0)
-    state["queued"][number] = max(remaining - 1, 0)
-    with open(os.environ["FAKE_GH_STATE"], "w", encoding="utf-8") as handle:
-        json.dump(state, handle)
-    pull_request = {"id": f"PR_{number}", "isInMergeQueue": remaining > 0}
-    reply = {"data": {"repository": {"pullRequest": pull_request}}}
-elif arguments[0] == "api" and "--method" not in arguments and path:
-    route = path.group(0)
-    if "/statuses" in route:
-        # Newest first: the latest Verify, then the pending one that started the attempt; none
-        # on a head Release Please just refreshed.
-        reply = [
-            {"context": "Verify", "state": state["verify"], "created_at": state["started"]},
-            {"context": "Verify", "state": "pending", "created_at": state["started"]},
-        ] if state["verify"] else []
-    elif "/actions/workflows/release-please.yml/runs" in route:
-        reply = {"workflow_runs": state["release_please_runs"]}
-    elif "/actions/runs" in route:
-        reply = {"workflow_runs": state["runs"]}
-    elif "/issues" in route:
-        reply = [{"number": int(number), "pull_request": {}} for number in state["held"]]
-    elif re.search(r"/pulls/\d+$", route):
-        number = route.rsplit("/", 1)[1]
-        reply = {"head": {"sha": f"head-{number}"}, "draft": number in state["drafts"]}
 if reply is not None and "--jq" in arguments:
     filter_ = arguments[arguments.index("--jq") + 1]
     sys.stdout.write(
@@ -187,8 +153,8 @@ elif reply is not None:
 
 
 @dataclass(frozen=True)
-class FreezeHarness:
-    """A git history, a fake gh on PATH, and the files release_freeze.sh's tests read."""
+class QueueHarness:
+    """A git history, a fake gh on PATH, and the files release_queue.sh's tests read."""
 
     repo: Path
     bin: Path
@@ -196,9 +162,9 @@ class FreezeHarness:
     log: Path
 
 
-def freeze_harness(tmp_path: Path) -> FreezeHarness:
+def queue_harness(tmp_path: Path) -> QueueHarness:
     """The 0.281.0 release followed by a feat that would change it, with a fake gh and sleep."""
-    harness: FreezeHarness = FreezeHarness(
+    harness: QueueHarness = QueueHarness(
         repo=tmp_path / "repo",
         bin=tmp_path / "bin",
         state=tmp_path / "state.json",
@@ -235,78 +201,26 @@ def freeze_harness(tmp_path: Path) -> FreezeHarness:
     return harness
 
 
-def freeze_state(
-    *,
-    verify: str | None,
-    release_please_runs: tuple[tuple[int, str], ...],
-    later_release_please_runs: tuple[tuple[int, str], ...] = (),
-    held: tuple[int, ...] = (),
-    queued: tuple[tuple[int, int], ...] = (),
-    drafts: tuple[int, ...] = (),
-    runs: tuple[Mapping[str, object], ...] = (),
-    release_draft: bool = False,
-    release_queued: bool = False,
-    release_head: str = "release-head",
-    enqueued: tuple[tuple[int, int], ...] = (),
-    unreadable: tuple[int, ...] = (),
-    verify_minutes_ago: int = 5,
+def queue_state(
+    *, release_queued: bool = False, release_head: str = "release-head", release_position: int = 0
 ) -> dict[str, object]:
-    """GitHub as gh sees it: release #1775, opened 30 minutes ago, and its Verify, which started
-    `verify_minutes_ago`, or none for `verify=None`; Release Please runs created before it started,
-    and later ones for other pushes; each pull request in `enqueued` queued that many minutes after
-    the release opened, each in `unreadable` with no readable queue time, and others 20 minutes
-    after; and the rest."""
-    now: datetime = datetime.now(tz=UTC)
-    opened: datetime = now - timedelta(minutes=30)
-    started: datetime = now - timedelta(minutes=verify_minutes_ago)
-    earlier: list[dict[str, object]] = _release_please_runs(
-        release_please_runs, created_at=now - timedelta(minutes=10)
-    )
-    later: list[dict[str, object]] = _release_please_runs(
-        later_release_please_runs, created_at=now - timedelta(minutes=1)
-    )
+    """GitHub as gh sees it: release #1775, queued or not, its head, and its place in the queue."""
     return {
         "release": 1775,
-        "release_draft": release_draft,
         "release_queued": release_queued,
         "release_head": release_head,
-        "verify": verify,
-        "started": _iso(started),
-        "opened": _iso(opened),
-        "enqueued": {
-            str(number): _iso(opened + timedelta(minutes=minutes)) for number, minutes in enqueued
-        }
-        | dict.fromkeys(map(str, unreadable)),
-        "enqueued_by_default": _iso(opened + timedelta(minutes=20)),
-        "release_please_runs": earlier + later,
-        "held": [str(number) for number in held],
-        "queued": {str(number): count for number, count in queued},
-        "drafts": [str(number) for number in drafts],
-        "runs": [dict(run) for run in runs],
+        "release_position": release_position,
     }
 
 
-def _release_please_runs(
-    runs: tuple[tuple[int, str], ...], *, created_at: datetime
-) -> list[dict[str, object]]:
-    return [
-        {"id": run_id, "status": status, "created_at": _iso(created_at)} for run_id, status in runs
-    ]
-
-
-def _iso(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def run_freeze(
-    harness: FreezeHarness,
+def run_queue(
+    harness: QueueHarness,
     *,
     state: dict[str, object],
-    run_id: int,
     arguments: tuple[str, ...],
-    script: str = "release_freeze.sh",
+    script: str = "release_queue.sh",
 ) -> subprocess.CompletedProcess[str]:
-    """Run release_freeze.sh, or another `script`, in the history's checkout against GitHub in
+    """Run release_queue.sh, or another `script`, in the history's checkout against GitHub in
     `state`."""
     _ = harness.state.write_text(json.dumps(state), encoding="utf-8")
     return subprocess.run(
@@ -318,7 +232,6 @@ def run_freeze(
             "PYTHONPATH": str(REPOSITORY_ROOT),
             "GH_TOKEN": "token",
             "GITHUB_REPOSITORY": "example/shop",
-            "GITHUB_RUN_ID": str(run_id),
             "GITHUB_STEP_SUMMARY": str(harness.log.with_name("summary.md")),
             "FAKE_GH_STATE": str(harness.state),
             "FAKE_GH_LOG": str(harness.log),
@@ -330,29 +243,12 @@ def run_freeze(
     )
 
 
-def hold_exit_code(harness: FreezeHarness, *, verify_minutes_ago: int, queued_minutes: int) -> int:
-    """How hold exits for the history's releasable group, whose pull request #1769 was queued
-    `queued_minutes` after the release pull request opened, under a release whose Verify started
-    `verify_minutes_ago`."""
-    return run_freeze(
-        harness,
-        state=freeze_state(
-            verify="pending",
-            release_please_runs=((7, "in_progress"),),
-            verify_minutes_ago=verify_minutes_ago,
-            enqueued=((1769, queued_minutes),),
-        ),
-        run_id=8,
-        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
-    ).returncode
-
-
-def logged(harness: FreezeHarness, pattern: str) -> list[str]:
+def logged(harness: QueueHarness, pattern: str) -> list[str]:
     """What each gh call matching `pattern` captured, in call order."""
     return re.findall(pattern, harness.log.read_text(encoding="utf-8"), flags=re.MULTILINE)
 
 
-def commit_on(harness: FreezeHarness, parent: str, message: str, *, branch: str) -> str:
+def commit_on(harness: QueueHarness, parent: str, message: str, *, branch: str) -> str:
     """Commit `message` on `parent` with its tree, point `branch` at it, and return its SHA."""
     sha: str = _git(
         harness.repo, ("commit-tree", f"{parent}^{{tree}}", "-p", parent, "-m", message)
@@ -361,7 +257,7 @@ def commit_on(harness: FreezeHarness, parent: str, message: str, *, branch: str)
     return sha
 
 
-def history_sha(harness: FreezeHarness, revision: str) -> str:
+def history_sha(harness: QueueHarness, revision: str) -> str:
     """The full SHA of `revision` in the harness's history."""
     return _git(harness.repo, ("rev-parse", revision)).strip()
 

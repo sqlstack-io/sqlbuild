@@ -15,8 +15,8 @@ permissions:
   contents: read
 
 # Each merge group runs in a group of its own, keyed by its commit: a group requeued on the same
-# base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces,
-# which Version Guard cancels when it holds a group. Queued groups never cancel each other. A push
+# base reuses its gh-readonly-queue ref, and must not wait for the run of the group it replaces.
+# Queued groups never cancel each other. A push
 # to a pull request cancels its older run. Adding or removing any label other than `full-verify`
 # starts a run in a group of its own that runs no suites and at most carries forward an earlier
 # Verify of the same commit, so it never cancels the pull request's real run. The nightly run has
@@ -55,6 +55,7 @@ jobs:
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
+      release_group: ${{ steps.scope.outputs.release_group }}
       website: ${{ steps.website.outputs.website }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
@@ -154,6 +155,9 @@ jobs:
             echo "The change is only release metadata; skipping the suites" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
             write_scope false false false false false false false false false false false false false
+            if [[ "${EVENT_NAME}" == "merge_group" ]]; then
+              echo "release_group=true" >> "${GITHUB_OUTPUT}"
+            fi
             exit 0
           fi
 
@@ -1720,7 +1724,7 @@ jobs:
     name: Carry Verify forward
     # Branch protection and the merge queue read the required Verify from the head commit's latest
     # run of this workflow, so a run started by an unrelated label would otherwise hide an earlier
-    # pass, as when the release freeze takes its label off a held pull request. This waits for the
+    # pass. This waits for the
     # earlier runs on the same head commit, passes over those that verified nothing, and reports
     # whether the latest one that did ended with a passing Verify. Anything else, including an API
     # error or the timeout, leaves the label run reporting under its own name, so Verify stays
@@ -1769,10 +1773,85 @@ jobs:
           echo "Verify passed earlier on ${HEAD_SHA}: ${verified}"
           echo "verified=${verified}" >> "${GITHUB_OUTPUT}"
 
+  # The release pull request's merge group is main plus the release and nothing else, and main moves
+  # to exactly this group's commit when it merges, so the distributions Publish reuses are built
+  # here, from the commit the release tag will name. Release Distributions runs on the group's
+  # queue branch, where Publish finds it by tree; this run's request id names it exactly.
+  release_distributions:
+    name: Release distributions
+    needs: changes
+    if: needs.changes.outputs.release_group == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
+
+      - name: Check the release versions against Cargo.lock
+        run: python3 -m scripts.check_native_layering
+
+      - name: Build every distribution from the merge group
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          REQUEST_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -uo pipefail
+          queue_branch="${QUEUE_REF#refs/heads/}"
+          dispatched_after="$(date -u -d '-2 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run release-distributions.yml --ref "${queue_branch}" \
+            -f "request_id=${REQUEST_ID}"
+          run_id=""
+          # A dispatched run can take minutes to appear in the run list, and a failed lookup is
+          # retried rather than read as "not started yet".
+          for _ in {1..60}; do
+            run_id="$(gh run list --workflow release-distributions.yml --branch "${queue_branch}" \
+              --event workflow_dispatch --limit 50 \
+              --json databaseId,headSha,displayTitle,createdAt \
+              --jq "[.[] | select(.headSha == \"${HEAD_SHA}\"
+                and (.displayTitle | endswith(\" [${REQUEST_ID}]\"))
+                and .createdAt >= \"${dispatched_after}\") | .databaseId] | first // empty")" \
+              || run_id=""
+            [[ -n "${run_id}" ]] && break
+            sleep 10
+          done
+          if [[ -z "${run_id}" ]]; then
+            echo "Release Distributions did not start on ${queue_branch}" >&2
+            exit 1
+          fi
+          echo "Release Distributions: $(gh run view "${run_id}" --json url --jq .url)" \
+            | tee -a "${GITHUB_STEP_SUMMARY}"
+          scripts/watch_workflow_run.sh "${run_id}"
+
+      # The failed group leaves the queue and main stays where it was. A failing Verify on the
+      # release pull request's head keeps Release Please from putting it back at the front on every
+      # push to main; dispatching Release Please re-checks it (release-please.yml).
+      - name: Hold the release pull request out of the queue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          head_sha="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open \
+            --label "autorelease: pending" --json headRefOid --jq '.[0].headRefOid // empty')"
+          [[ -n "${head_sha}" ]] || exit 0
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${head_sha}" \
+            -f state=failure -f context=Verify -f "target_url=${RUN_URL}" \
+            -f "description=Release distributions failed in the merge queue; dispatch Release Please" \
+            > /dev/null
+
   verify:
     # The required Verify of a Release Please pull request is the commit status that the trusted
     # release checks in release-please.yml post on the branch's current head, after the lockfile
-    # refresh and every dispatched check. This job reports under another name there, so its quick
+    # refresh and the metadata and version checks; its distributions are built in its merge group
+    # (release_distributions). This job reports under another name there, so its quick
     # metadata-only pass can never satisfy Verify first; a skipped job would count as passing, so
     # the job always runs and only its name changes. Until those checks post Verify on the head,
     # the pull request waits for an expected check, and every new push to the branch waits again.
@@ -1792,12 +1871,6 @@ jobs:
     if: always()
     permissions:
       contents: read
-      # Labels the pull requests of a merge group held for a release attempt, which it finds from
-      # the release pull request's commit statuses and the Release Please runs still working, and
-      # cancels the held group's other runs.
-      actions: write
-      pull-requests: write
-      statuses: read
     needs:
       [
         changes,
@@ -1829,11 +1902,14 @@ jobs:
         ui_real,
         ui_faults,
         website,
+        release_distributions,
       ]
     runs-on: ubuntu-24.04
     steps:
       - name: Confirm all required verification jobs passed
         env:
+          RELEASE_GROUP: ${{ needs.changes.outputs.release_group }}
+          RELEASE_DISTRIBUTIONS_RESULT: ${{ needs.release_distributions.result }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           CHECKS_SELECTED: ${{ needs.changes.outputs.checks }}
           LOCKFILE_RESULT: ${{ needs.lockfile.result }}
@@ -1890,6 +1966,10 @@ jobs:
           fi
           if [[ "${CHANGES_RESULT}" != "success" || "${LOCKFILE_RESULT}" != "success" ]]; then
             echo "Required classification or lockfile checks did not pass" >&2
+            exit 1
+          fi
+          if [[ "${RELEASE_GROUP}" == "true" && "${RELEASE_DISTRIBUTIONS_RESULT}" != "success" ]]; then
+            echo "The release distributions did not build from this merge group" >&2
             exit 1
           fi
           for result in "${NATIVE_BUILD_RESULT}" "${CHECKS_RESULT}" "${TESTS_RESULT}" "${NATIVE_CHECKS_RESULT}"; do
@@ -1985,40 +2065,6 @@ jobs:
             exit 0
           fi
           echo "All path-relevant verification jobs passed"
-
-      - uses: actions/checkout@v4
-        if: github.event_name == 'merge_group'
-        with:
-          ref: ${{ github.event.merge_group.head_sha }}
-          fetch-depth: 0
-          filter: blob:none
-
-      # Version Guard holds a merge group with releasable commits when it starts during a release
-      # attempt. This repeats the hold once the group's suites have run, so an attempt that
-      # started meanwhile does not see main move under its checked release pull request.
-      - name: Create delivery token
-        id: delivery-token
-        # Without the token, hold still labels and cancels with github.token; it must not stop merges.
-        continue-on-error: true
-        if: github.event_name == 'merge_group'
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
-          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Hold releasable merges during a release attempt
-        if: github.event_name == 'merge_group'
-        env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token || github.token }}
-          WORKFLOW_GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
 
   report_nightly:
     name: Report nightly failure

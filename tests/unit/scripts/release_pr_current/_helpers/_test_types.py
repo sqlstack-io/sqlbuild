@@ -25,78 +25,6 @@ class LandingCommitsTestCase:
 
 
 @dataclass(frozen=True)
-class RequeueTestCase:
-    """Held pull requests, the release attempt's state, and which of them requeue sends back."""
-
-    description: str
-    verify: str
-    release_please_runs: tuple[tuple[int, str], ...]
-    queued: tuple[tuple[int, int], ...]
-    drafts: tuple[int, ...]
-    expected_requeued: tuple[str, ...]
-    expected_unlabelled: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class RefreshedReleaseTestCase:
-    """A release head Release Please just refreshed, with no Verify yet, the Release Please runs
-    working, and what hold and requeue do with a releasable group then."""
-
-    description: str
-    release_please_runs: tuple[tuple[int, str], ...]
-    expected_hold_exit_code: int
-    expected_labelled: tuple[str, ...]
-    expected_requeued: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class DraftReleaseHoldTestCase:
-    """A releasable merge group under a ready or draft release pull request, and whether hold
-    keeps it out of the queue."""
-
-    description: str
-    release_draft: bool
-    expected_exit_code: int
-    expected_labelled: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class QueuedBeforeReleaseTestCase:
-    """Groups queued at each of `queued_minutes` after the release pull request opened, held or
-    let through under each of its refreshes, whose Verify started `refreshes` minutes ago."""
-
-    description: str
-    queued_minutes: tuple[int, ...]
-    refreshes: tuple[int, ...]
-    expected_let_through: int
-    expected_held: int
-
-
-@dataclass(frozen=True)
-class GroupQueueTimeTestCase:
-    """A group of two pull requests, each queued so many minutes after the release pull request
-    opened or unreadable, and whether hold keeps it out of the queue."""
-
-    description: str
-    enqueued: tuple[tuple[int, int], ...]
-    unreadable: tuple[int, ...]
-    expected_exit_code: int
-    expected_labelled: tuple[str, ...]
-    expected_warning: bool
-
-
-@dataclass(frozen=True)
-class FreezeSequenceTestCase:
-    """A group held under a release attempt, its runs, and what hold and requeue do to them."""
-
-    description: str
-    group_runs: tuple[tuple[int, str, str, str], ...]
-    caller_run: int
-    expected_cancelled: tuple[str, ...]
-    expected_requeued: tuple[tuple[str, str], ...]
-
-
-@dataclass(frozen=True)
 class VerifyConcurrencyTestCase:
     """Two Verify runs' events, and whether the second waits for or cancels the first."""
 
@@ -121,18 +49,6 @@ class DequeueTestCase:
 
 
 @dataclass(frozen=True)
-class PendingAttemptTestCase:
-    """A pending Verify, the Release Please runs created before and after it started, and whether
-    hold keeps a releasable group out of the queue."""
-
-    description: str
-    release_please_runs: tuple[tuple[int, str], ...]
-    later_release_please_runs: tuple[tuple[int, str], ...]
-    expected_exit_code: int
-    expected_labelled: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class WatchRunTestCase:
     """How many times gh run watch fails, what each gh run view reads, and whether
     watch_workflow_run.sh reports the run as passed after how many watches."""
@@ -145,21 +61,9 @@ class WatchRunTestCase:
 
 
 @dataclass(frozen=True)
-class AheadOfReleaseTestCase:
-    """The pull requests queued ahead of the release pull request in its merge group, and which
-    of them its hold labels and takes out of the queue."""
+class FrontTestCase:
+    """The release pull request's place in the merge queue, and the mutations front sends."""
 
     description: str
-    ahead: tuple[str, ...]
-    expected_held: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class HeldGroupTestCase:
-    """A pull request queued ahead of a held group's own, and which of them hold labels and which
-    it takes out of the queue."""
-
-    description: str
-    ahead: str
-    expected_labelled: tuple[str, ...]
-    expected_left_queue: tuple[str, ...]
+    release_position: int
+    expected_mutations: tuple[str, ...]
