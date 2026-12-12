@@ -279,9 +279,13 @@ async fn named_runs(
                 .unwrap_or_else(|| json!(RunCommand::Build)),
         )
         .map_err(|error| ControlError::Schema(format!("stored run command: {error}")))?;
-        let stored: RunRequest = serde_json::from_value(row["request_json"].clone())
-            .map_err(|error| ControlError::Schema(format!("stored run request: {error}")))?;
-        let person_build: bool = stored.person_build() || stored.adhoc_group.is_some();
+        let stored: &serde_json::Value = &row["request_json"];
+        let pins_jobs: bool = row["kind"].as_str() == Some("job")
+            && stored["jobs"]
+                .as_object()
+                .is_some_and(|jobs| !jobs.is_empty());
+        let person_build: bool =
+            row["kind"].as_str() == Some("adhoc") || pins_jobs || !stored["adhoc_group"].is_null();
         if person_build && !launched_rerun {
             beyond.insert(run_id, "an ad-hoc run");
         } else if command == RunCommand::Clone {
