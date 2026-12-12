@@ -100,3 +100,8 @@ pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duratio
 pub(crate) const CHANGE_PROBE_CHANNEL_PREFIX: &str = "sqb_changes_probe_";
 /// The longest the change relay waits before listening again after its session failed.
 pub(crate) const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long an outbound API request may take, from sending it to the end of its answer.
+pub const API_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long an outbound API request may take to connect.
+pub const API_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);

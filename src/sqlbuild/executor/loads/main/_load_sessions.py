@@ -8,8 +8,15 @@ from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
+from sqlbuild.executor.load_sessions.constants import (
+    DATABRICKS_ADAPTER,
+    DATABRICKS_VOLUME_KEY,
+    IN_PLACE_OPTION_KEYS,
+    SESSION_CALLS,
+    SQLLOAD_OPTION_KEYS,
+)
+from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
-from sqlbuild.executor.loads.constants import LOAD_METHOD_KEY
 
 
 def load_sessions(
@@ -24,6 +31,14 @@ def load_sessions(
 ) -> dict[str, dict[str, object]]:
     """`session` as `run_sqlload_project` takes it; files read in place only when `in_place`."""
 
+    if adapter.adapter_name == DATABRICKS_ADAPTER and not connection_config.get(
+        DATABRICKS_VOLUME_KEY
+    ):
+        raise LoadSessionError(
+            "Databricks loads stage their files in a Unity Catalog volume, and this connection "
+            f"names none. Set `{DATABRICKS_VOLUME_KEY}` on the Databricks connection, such as "
+            f'{DATABRICKS_VOLUME_KEY} = "my_catalog.raw.sqlbuild_stage".'
+        )
     context: Context = copy_context()
 
     def opener() -> LoadSession:
@@ -43,13 +58,19 @@ def load_sessions(
             "database": database,
             "opener": opener,
             "description": f"the project's {adapter.adapter_name} warehouse",
-            "load_method": _load_method(connection_config) if in_place else None,
+            "supports": list(SESSION_CALLS.get(adapter.adapter_name, ())),
+            "options": json.dumps(
+                _options(
+                    keys=SQLLOAD_OPTION_KEYS.get(adapter.adapter_name, ())
+                    + (IN_PLACE_OPTION_KEYS.get(adapter.adapter_name, ()) if in_place else ()),
+                    connection_config=connection_config,
+                )
+            ),
         }
     }
 
 
-def _load_method(connection_config: dict[str, object]) -> str | None:
-    """The connection's SQLLoad `load_method` as JSON, or `None` when it has none."""
+def _options(*, keys: tuple[str, ...], connection_config: dict[str, object]) -> dict[str, object]:
+    """The connection's `keys` SQLLoad reads through the session, those it sets."""
 
-    load_method: object = connection_config.get(LOAD_METHOD_KEY)
-    return None if load_method is None else json.dumps(load_method)
+    return {key: connection_config[key] for key in keys if connection_config.get(key) is not None}

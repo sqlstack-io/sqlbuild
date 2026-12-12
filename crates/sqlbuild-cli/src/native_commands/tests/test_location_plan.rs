@@ -11,7 +11,7 @@ use chrono::TimeDelta;
 use crate::native_commands::_helpers::location::group_plan::group_step;
 use crate::native_commands::_helpers::location::plan_document::plan_document;
 use crate::native_commands::_helpers::location::plan_request::{
-    plan_arguments, plans_changes, run_plan,
+    plan_arguments, plans_changes, run_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
 use crate::native_commands::_helpers::location::work::next_work_check;
@@ -31,7 +31,7 @@ use crate::native_commands::tests::test_types::{
 };
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
-    WorkCheckTestCase,
+    SelectedNamesTestCase, WorkCheckTestCase,
 };
 
 #[test]
@@ -542,5 +542,48 @@ fn given_a_group_plans_runtime_lines_when_reporting_progress_then_each_step_name
             })
             .collect();
         assert_eq!(steps, test_case.expected_steps, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_a_frozen_selection_when_naming_it_for_a_plan_then_each_key_selects_what_it_froze() {
+    let test_cases = [
+        SelectedNamesTestCase {
+            description: "a model is selected by its name",
+            selection: &["model:orders"],
+            expected_names: &["orders"],
+        },
+        SelectedNamesTestCase {
+            description: "a load keeps its key, since its bare name selects nothing",
+            selection: &["load:raw_orders"],
+            expected_names: &["load:raw_orders"],
+        },
+        SelectedNamesTestCase {
+            description: "a singular audit is selected as an audit, not as a node of its name",
+            selection: &["audit:orders_have_payments"],
+            expected_names: &["audit:orders_have_payments"],
+        },
+        SelectedNamesTestCase {
+            description: "an attached audit is selected by its name, without its target",
+            selection: &["audit:unique_order_id:model:orders:order_id"],
+            expected_names: &["audit:unique_order_id"],
+        },
+    ];
+    for test_case in test_cases {
+        let selection = test_case
+            .selection
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect();
+        assert_eq!(
+            selected_names(&selection, &BTreeMap::new()),
+            Ok(test_case
+                .expected_names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()),
+            "{}",
+            test_case.description
+        );
     }
 }

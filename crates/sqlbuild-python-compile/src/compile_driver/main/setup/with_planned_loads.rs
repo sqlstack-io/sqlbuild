@@ -11,11 +11,15 @@ use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
-/// `pipeline` with SQLLoad's plan lines on each load its plan runs; a load leaving out a source's table fails.
+/// `pipeline` with SQLLoad's plan lines on each load its plan runs, planned through the sessions the build loads through (the target's `loader_connection`, else its connection); a load leaving out a source's table fails.
 pub fn with_planned_loads<'py>(
     discovered: &Bound<'py, PyAny>,
     pipeline: &Bound<'py, PyAny>,
-    (adapter, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (adapter, connection_config, loader_connection_config): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
     let plan: Bound<'py, PyAny> = native_field(pipeline, "plan_output")?;
@@ -43,6 +47,7 @@ pub fn with_planned_loads<'py>(
             ("projects", projects.into_any()),
             ("adapter", adapter.clone()),
             ("connection_config", connection_config.clone()),
+            ("loader_connection_config", loader_connection_config.clone()),
             ("base_connection", py.None().into_bound(py)),
             (
                 "database",

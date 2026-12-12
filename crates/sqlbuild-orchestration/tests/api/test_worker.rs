@@ -24,13 +24,15 @@ use axum::routing::get;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{launched_run, start_api, start_api_on, stop_api};
+use crate::api::tests::helpers::{
+    launched_run, reports_after_reissue, start_api, start_api_on, stop_api,
+};
 use crate::api::tests::output_helpers::{chunk, output_contract};
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
     ApiContractTestCase, DriftedWorkerTestCase, LaunchedRun, NodeFactsFinishTestCase,
-    OlderNodeReport, OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase, TestApi,
-    WorkerDeadlineTestCase, WorkerRedirectTestCase,
+    OlderNodeReport, OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase,
+    ReissuedCredentialTestCase, TestApi, WorkerDeadlineTestCase, WorkerRedirectTestCase,
 };
 use crate::api::tests::worker_outcomes_helpers::{
     finish_member_pairs_on, finish_standalone_pairs_on,
@@ -1156,5 +1158,31 @@ fn given_a_worker_launched_while_its_control_server_restarts_when_it_starts_then
             stop_api(api).await;
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_a_relaunched_run_when_a_worker_of_its_earlier_launch_reports_then_it_is_refused() {
+    let test_cases = [
+        ReissuedCredentialTestCase {
+            description: "SQLite, the earlier launch's credential and the interruption after a relaunch",
+            backend: Backend::Sqlite,
+            expected_outcome: (true, true, true, false),
+        },
+        ReissuedCredentialTestCase {
+            description: "PostgreSQL, the earlier launch's credential and the interruption after a relaunch",
+            backend: Backend::Postgres,
+            expected_outcome: (true, true, true, false),
+        },
+    ];
+    for test_case in test_cases {
+        let Some(observed) = run(reports_after_reissue(test_case.backend)) else {
+            continue;
+        };
+        assert_eq!(
+            observed, test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
     }
 }
