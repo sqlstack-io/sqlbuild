@@ -45,7 +45,8 @@ jobs:
         with:
           ref: ${{ steps.release-tag.outputs.tag }}
 
-      # Release Distributions builds every distribution on the release pull request. Its run is
+      # Release Distributions builds every distribution in the release pull request's merge
+      # group, from the commit the tag names. Its run is
       # reused only when it succeeded and its commit has the release tag's tree, or else a tree
       # that differs only in paths no wheel is built from
       # (scripts/prebuilt_wheels/check_prebuilt_wheels.sh); then its wheels are reused and the source

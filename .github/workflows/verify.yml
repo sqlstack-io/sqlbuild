@@ -106,6 +106,10 @@ jobs:
              ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
             write_scope true true true true true true true true true true true true true true
+            # A merge group that may hold the release builds its distributions too.
+            if [[ "${EVENT_NAME}" == "merge_group" ]]; then
+              echo "release_group=true" >> "${GITHUB_OUTPUT}"
+            fi
             exit 0
           fi
 
@@ -144,7 +148,7 @@ jobs:
           # Release Please pull requests change only release metadata on top of product code that
           # already passed every suite before it reached main, so the suites are skipped. Their
           # required Verify status is posted only by the trusted release checks in
-          # release-please.yml after the metadata, version and distribution checks pass; the
+          # release-please.yml after the metadata and version checks pass; the
           # verify job below reports under another name on Release Please branches.
           # A merge group is judged by its content alone: one whose whole diff is release metadata
           # carries only a release pull request whose product code already passed on main.
@@ -1786,8 +1790,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-      pull-requests: read
-      statuses: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1807,7 +1809,7 @@ jobs:
           queue_branch="${QUEUE_REF#refs/heads/}"
           dispatched_after="$(date -u -d '-2 minutes' +%Y-%m-%dT%H:%M:%SZ)"
           gh workflow run release-distributions.yml --ref "${queue_branch}" \
-            -f "request_id=${REQUEST_ID}"
+            -f "request_id=${REQUEST_ID}" || exit 1
           run_id=""
           # A dispatched run can take minutes to appear in the run list, and a failed lookup is
           # retried rather than read as "not started yet".
@@ -1829,23 +1831,6 @@ jobs:
           echo "Release Distributions: $(gh run view "${run_id}" --json url --jq .url)" \
             | tee -a "${GITHUB_STEP_SUMMARY}"
           scripts/watch_workflow_run.sh "${run_id}"
-
-      # The failed group leaves the queue and main stays where it was. A failing Verify on the
-      # release pull request's head keeps Release Please from putting it back at the front on every
-      # push to main; dispatching Release Please re-checks it (release-please.yml).
-      - name: Hold the release pull request out of the queue
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          head_sha="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open \
-            --label "autorelease: pending" --json headRefOid --jq '.[0].headRefOid // empty')"
-          [[ -n "${head_sha}" ]] || exit 0
-          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${head_sha}" \
-            -f state=failure -f context=Verify -f "target_url=${RUN_URL}" \
-            -f "description=Release distributions failed in the merge queue; dispatch Release Please" \
-            > /dev/null
 
   verify:
     # The required Verify of a Release Please pull request is the commit status that the trusted
@@ -1871,6 +1856,10 @@ jobs:
     if: always()
     permissions:
       contents: read
+      # Holds a failed release pull request out of the queue with a failing Verify on its head.
+      actions: read
+      pull-requests: read
+      statuses: write
     needs:
       [
         changes,
@@ -2065,6 +2054,38 @@ jobs:
             exit 0
           fi
           echo "All path-relevant verification jobs passed"
+
+      # A failed release group leaves the queue and main stays where it was. A failing Verify on
+      # the release pull request's head keeps Release Please from putting it back at the front on
+      # every push to main; dispatching Release Please re-checks it (release-please.yml). Only this
+      # group's own release pull request is held, and only when no newer check of its head has
+      # reported since this run started.
+      - name: Hold the release pull request out of the queue
+        if: failure() && needs.changes.outputs.release_group == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "${QUEUE_REF}" =~ /pr-([0-9]+)- ]] || exit 0
+          group_pr="${BASH_REMATCH[1]}"
+          release="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open \
+            --label "autorelease: pending" --json number,headRefOid \
+            --jq '.[0] // empty | "\(.number) \(.headRefOid)"')"
+          read -r release_pr head_sha <<< "${release:-- -}"
+          [[ "${release_pr}" == "${group_pr}" ]] || exit 0
+          started="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --jq .run_started_at)"
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/statuses?per_page=100" \
+            --jq '[.[] | select(.context == "Verify")][0].created_at // ""')"
+          if [[ -n "${latest}" && "${latest}" > "${started}" ]]; then
+            echo "A newer check of #${release_pr} reported after this run started; not holding it"
+            exit 0
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${head_sha}" \
+            -f state=failure -f context=Verify -f "target_url=${RUN_URL}" \
+            -f "description=Release checks failed in the merge queue; dispatch Release Please" \
+            > /dev/null
 
   report_nightly:
     name: Report nightly failure

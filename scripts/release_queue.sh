@@ -54,13 +54,12 @@ front() {
   if ! gh api graphql -f id="${id}" -f head="${head}" -f query='mutation($id: ID!, $head: GitObjectID!) {
     enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head, jump: true}) {
       clientMutationId } }' > /dev/null; then
-    if [[ "${queued}" == "true" ]]; then
-      # shellcheck disable=SC2016 # GraphQL variables, not shell ones
-      gh api graphql -f id="${id}" -f head="${head}" -f query='mutation($id: ID!, $head: GitObjectID!) {
-        enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
-          clientMutationId } }' > /dev/null \
-        || echo "::error::Release pull request #${pr} left the merge queue and could not re-enter"
-    fi
+    # Without the jump it still queues, at the back behind the groups already building.
+    # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+    gh api graphql -f id="${id}" -f head="${head}" -f query='mutation($id: ID!, $head: GitObjectID!) {
+      enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) {
+        clientMutationId } }' > /dev/null \
+      || echo "::error::Release pull request #${pr} could not enter the merge queue"
     echo "::error::Could not put release pull request #${pr} at the front of the merge queue"
     return 1
   fi

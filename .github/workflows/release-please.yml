@@ -89,7 +89,7 @@ jobs:
           open="$(gh issue list --repo "${GITHUB_REPOSITORY}" --label nightly-verify --state open \
             --json number --jq length)" || open=unknown
           if [[ "${verify}" == "Held by nightly Verify"* || "${open}" != "0" ]] \
-            || [[ "${verify}" == "Release distributions failed"* \
+            || [[ "${verify}" == "Release checks failed"* \
               && "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             echo "branch=${release_branch}" >> "${GITHUB_OUTPUT}"
           fi
