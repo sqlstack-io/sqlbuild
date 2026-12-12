@@ -61,7 +61,16 @@
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 
 	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
-	let cmdEl = $state<HTMLInputElement>();
+	let cmdEl = $state<HTMLTextAreaElement>();
+	let lineWidth = $state(0);
+	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
+	$effect(() => {
+		void cmd;
+		void lineWidth;
+		if (!cmdEl || CSS.supports('field-sizing', 'content')) return;
+		cmdEl.style.height = 'auto';
+		cmdEl.style.height = `${cmdEl.scrollHeight}px`;
+	});
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
@@ -440,6 +449,8 @@
 	}
 
 	function onKeydown(e: KeyboardEvent) {
+		// The command is one line that wraps to show itself whole; Enter never adds a line break.
+		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
 		if (!acOpen || !suggestions.length) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -617,11 +628,12 @@
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
 		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
-		<div class="line">
+		<div class="line" bind:clientWidth={lineWidth}>
 			<span class="faint">$</span>
-			<input
+			<textarea
 				bind:this={cmdEl}
 				bind:value={cmd}
+				rows="1"
 				oninput={track}
 				onclick={track}
 				onkeyup={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && track()}
@@ -631,7 +643,7 @@
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
 				readonly={DEMO}
-			/>
+			></textarea>
 			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
@@ -924,12 +936,20 @@
 		display: flex;
 		min-width: 0;
 		flex: 1;
-		align-items: center;
+		align-items: flex-start;
 		gap: 10px;
 		padding: 1px 2px 1px 10px;
 		border: 1px solid var(--border);
 		border-radius: 2px;
 		background: var(--sb-inset);
+	}
+	.line > .faint {
+		font-size: 12.5px;
+		line-height: 1.5;
+		padding-top: 6px;
+	}
+	.line > :global(button) {
+		margin-top: 1px;
 	}
 	.line:focus-within {
 		border-color: var(--primary);
@@ -941,15 +961,30 @@
 		}
 		.line {
 			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+		/* The command takes the whole width; its buttons go on a row below it, at the right. */
+		.cmd .line textarea {
+			flex-basis: calc(100% - 24px);
+		}
+		.line > :global(button:first-of-type) {
+			margin-left: auto;
 		}
 	}
-	.line input {
+	/* The command wraps and grows to show itself whole instead of scrolling sideways. */
+	.line textarea {
 		min-width: 0;
 		flex: 1;
+		field-sizing: content;
+		padding: 6px 0;
+		resize: none;
 		background: transparent;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 12.5px;
+		line-height: 1.5;
+		overflow-wrap: break-word;
+		white-space: pre-wrap;
 		outline: none;
 	}
 	.ac {
@@ -1150,6 +1185,9 @@
 	}
 	.summary span {
 		color: var(--sb-text-faint);
+	}
+	.summary .sb-tag {
+		color: var(--foreground);
 	}
 	.within {
 		margin: 0;

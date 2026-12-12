@@ -457,6 +457,24 @@ for (const width of WIDTHS) {
 	});
 }
 
+// The Plan page's command box grows to show a long command whole, at a laptop's width and a phone's.
+for (const width of [1440, 390]) {
+	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const command = 'sqb build stg_orders+ --exclude stg_payments --vars {"day":7,"region":"eu","note":"late"} --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
+		await settle(page);
+		const box = page.getByRole('textbox', { name: 'Command' });
+		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
+		expect(size.sw, 'no sideways scroll').toBeLessThanOrEqual(size.cw + 1);
+		expect(size.sh, 'no hidden lines').toBeLessThanOrEqual(size.ch + 1);
+		const chip = page.locator('.summary .sb-tag').first();
+		await expect(chip).toBeVisible();
+		const [chipColour, textColour] = await Promise.all([chip.evaluate((el) => getComputedStyle(el).color), box.evaluate((el) => getComputedStyle(el).color)]);
+		expect(chipColour, 'chips read in the text colour').toBe(textColour);
+	});
+}
+
 // On a phone the lists scroll sideways; their cells still never cut a value off part-way.
 test.describe('390px', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
