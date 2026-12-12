@@ -178,11 +178,13 @@ test('a catalog node page reads its node again only for notices that concern it'
 	await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
 	await quiet(page, { count: () => details.length + notices.length });
 	const from = Date.now() - t0;
-	// A notice of another node's state, with no notice that concerns this page from 6 s before it (the feed passes a
-	// warehouse sync on up to 5 s late) to 2.5 s after.
-	const concerns = (n: { topic: string; mine: boolean }) => n.topic === 'all' || n.topic.startsWith('snapshot:') || n.topic.startsWith('warehouse_sync:') || (n.topic.startsWith('node_status:') && n.mine);
+	// A notice of another node's state, with no notice that concerns this page from 8 s before it (the feed passes a
+	// warehouse sync on up to 5 s late, and a read waits as long again as the last one took) to 2.5 s after. A run
+	// starting or ending concerns the page, as the node has a Runs tab.
+	const concerns = (n: { topic: string; mine: boolean }) =>
+		n.topic === 'all' || n.topic === 'runs' || n.topic.startsWith('snapshot:') || n.topic.startsWith('warehouse_sync:') || (n.topic.startsWith('node_status:') && n.mine);
 	const elsewhere = () =>
-		notices.find((n) => n.at > from && n.topic.startsWith('node_status:') && !n.mine && n.at + 2500 < Date.now() - t0 && !notices.some((o) => concerns(o) && o.at > n.at - 6000 && o.at < n.at + 2500));
+		notices.find((n) => n.at > from && n.topic.startsWith('node_status:') && !n.mine && n.at + 2500 < Date.now() - t0 && !notices.some((o) => concerns(o) && o.at > n.at - 8000 && o.at < n.at + 2500));
 	await expect.poll(() => !!elsewhere(), { timeout: 90_000, message: `no notice of another node's state: ${JSON.stringify(notices)}` }).toBe(true);
 	const other = elsewhere()!;
 	const after = details.filter((at) => at > other.at && at < other.at + 2500);
