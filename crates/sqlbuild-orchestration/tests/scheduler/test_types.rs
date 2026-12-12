@@ -192,3 +192,10 @@ pub(crate) struct BusyWriterLeaseTestCase {
     /// Whether each renewal while the writer is held succeeds within a renewal interval, and whether the scheduler still leads once the writer lets go.
     pub(crate) expected_outcome: (Vec<bool>, bool),
 }
+
+pub(crate) struct HeldLeaseRowTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a renewal while another session holds the lease row fails as an outage to wait out, and whether the next renewal succeeds once the row is free.
+    pub(crate) expected_outcome: (bool, bool),
+}

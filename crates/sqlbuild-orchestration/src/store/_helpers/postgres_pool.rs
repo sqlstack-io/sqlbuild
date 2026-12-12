@@ -89,13 +89,16 @@ pub(crate) fn dedicated_session(
         .clone()
 }
 
-/// A new session to `pool`'s database, with the pool's options, whose statements and lock waits end after `limit`.
+/// A new session to `pool`'s database, with the pool's options, whose statements end after `limit` and whose lock waits end sooner, so a row another session holds fails as lock-not-available, which callers retry, rather than as a cancelled statement.
 pub(crate) async fn open_dedicated_session(
     pool: &sqlx_postgres::PgPool,
     limit: Duration,
 ) -> Result<sqlx_postgres::PgConnection, ControlError> {
     let mut connection = sqlx_postgres::PgConnection::connect_with(&pool.connect_options()).await?;
-    for setting in ["statement_timeout", "lock_timeout"] {
+    for (setting, limit) in [
+        ("statement_timeout", limit),
+        ("lock_timeout", limit - limit / 5),
+    ] {
         let statement = format!("SET {setting} = {}", limit.as_millis());
         sqlx_core::query::query(&statement)
             .execute(&mut connection)

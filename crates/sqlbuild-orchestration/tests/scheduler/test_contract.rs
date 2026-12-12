@@ -1,7 +1,9 @@
 use crate::scheduler::tests::contracts::helpers::{
-    leadership_contract, renewals_while_writer_held,
+    leadership_contract, renewal_while_lease_row_held, renewals_while_writer_held,
 };
-use crate::scheduler::tests::contracts::test_types::{BusyWriterLeaseTestCase, LeadershipTestCase};
+use crate::scheduler::tests::contracts::test_types::{
+    BusyWriterLeaseTestCase, HeldLeaseRowTestCase, LeadershipTestCase,
+};
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 
@@ -43,6 +45,26 @@ fn given_another_writer_holding_the_lock_past_the_lease_ttl_when_the_scheduler_r
             test_case.backend,
             test_case.hold,
         )) else {
+            continue;
+        };
+        assert_eq!(
+            observed, test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_another_session_holding_the_lease_row_when_the_scheduler_renews_then_it_waits_out_the_lock()
+ {
+    let test_cases = [HeldLeaseRowTestCase {
+        description: "PostgreSQL, a standby's takeover statement holds the row past the renewal's lock wait",
+        backend: Backend::Postgres,
+        expected_outcome: (true, true),
+    }];
+    for test_case in test_cases {
+        let Some(observed) = run(renewal_while_lease_row_held(test_case.backend)) else {
             continue;
         };
         assert_eq!(
