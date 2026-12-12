@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, cast
@@ -11,6 +13,7 @@ from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
+from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.observability import invocation_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
@@ -19,12 +22,14 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
+    DatabricksVolumeTestCase,
     InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
     UnsupportedAdapterTestCase,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    RecordingDatabricks,
     RecordingSnowflake,
     committed_totals,
     load_errors,
@@ -195,6 +200,8 @@ def test_given_an_adapter_sqlload_cant_load_into_when_running_then_the_error_nam
                     "database": None,
                     "opener": None,
                     "description": "",
+                    "supports": [],
+                    "options": "{}",
                 }
             },
             plan=([], [], False),
@@ -271,39 +278,54 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             expected_error="",
         ),
         InPlaceLoadTestCase(
-            description="no load_method: SQLLoad reads the files and puts them on the user stage",
+            description="no load_method: the user stage reaches no file in S3, so the plan "
+            "refuses the table with the fix, as SQLLoad's own connection does",
             connection_config={},
             in_place=True,
-            expected_plan=("2 new of 2 files",),
-            expected_sent=(_PUT,),
-            expected_unsent=(_FROM_STAGE,),
-            expected_error="",
+            expected_plan=("no external stage covers it",),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT),
+            expected_error="no external stage covers it",
         ),
         InPlaceLoadTestCase(
-            description="a stage SQLLoad would create: refused, as a build's session only uses "
-            "an existing one",
+            description="no load_method, and the source copies to the internal stage: SQLLoad "
+            "downloads the files unchanged and PUTs them to the user stage",
+            connection_config={},
+            in_place=True,
+            expected_plan=("uploaded unchanged to @~",),
+            expected_sent=(_PUT, "@~/"),
+            expected_unsent=(_FROM_STAGE,),
+            expected_error="",
+            source_settings="copy_to_internal_stage = true\n",
+        ),
+        InPlaceLoadTestCase(
+            description="a stage SQLLoad would create: its storage integration is checked through "
+            "the session, as through SQLLoad's own connection, and one that does not exist "
+            "refuses the table",
             connection_config={
                 "load_method": {
                     "type": "external_stage",
                     "url": "s3://lake-bucket/",
                     "storage_integration": "LAKE_INT",
+                    "region": "us-east-1",
+                    "endpoint": "ENDPOINT",
                 }
             },
             in_place=True,
-            expected_plan=(),
-            expected_sent=(),
+            expected_plan=("storage integration LAKE_INT does not exist",),
+            expected_sent=("SHOW INTEGRATIONS LIKE 'LAKE_INT'",),
             expected_unsent=(_FROM_STAGE, _PUT),
-            expected_error="only external_stage with the name of an existing stage",
+            expected_error="storage integration LAKE_INT does not exist",
         ),
         InPlaceLoadTestCase(
-            description="a loader's session leaves the load_method out: no stage is checked, and "
-            "SQLLoad puts the rows on the user stage",
+            description="a loader's session leaves the load_method out: no stage is checked, so "
+            "files in S3 are refused as with no load_method",
             connection_config={"load_method": _EXISTING_STAGE},
             in_place=False,
-            expected_plan=("2 new of 2 files",),
-            expected_sent=(_PUT,),
-            expected_unsent=(_FROM_STAGE, "SHOW STAGES"),
-            expected_error="",
+            expected_plan=("no external stage covers it",),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT, "SHOW STAGES"),
+            expected_error="no external stage covers it",
         ),
     ],
     ids=lambda case: case.description,
@@ -327,7 +349,7 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             database="DB",
             in_place=test_case.in_place,
         )
-        project: str = _LAKE_PROJECT.format(endpoint=endpoint)
+        project: str = _LAKE_PROJECT.format(endpoint=endpoint) + test_case.source_settings
         lines: list[str] = []
         report: dict[str, Any] = {"tables": []}
         error: str = ""
@@ -342,12 +364,74 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             error = str(failure)
 
     plan: str = "\n".join(lines)
-    sent: str = "\n".join(adapter.sent)
+    sent: str = re.sub(r"(?m)^.*/sqlload/probe/.*$", "", "\n".join(adapter.sent))
+    error = "\n".join(filter(None, [error, *(table["error"] for table in report["tables"])]))
     assert all(text in plan for text in test_case.expected_plan), plan
     assert all(text in sent for text in test_case.expected_sent), sent
     assert not any(text in sent for text in test_case.expected_unsent), sent
-    assert [table["error"] for table in report["tables"]] == [None] * len(report["tables"]), report
     assert (test_case.expected_error in error, bool(error)) == (
         True,
         bool(test_case.expected_error),
     ), error
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksVolumeTestCase(
+            description="a volume: files stage in it, for a loader's session too",
+            connection_config={"volume": "CAT.RAW.STAGE"},
+            in_place=False,
+            expected_plan="into Databricks dev",
+            expected_error="",
+        ),
+        DatabricksVolumeTestCase(
+            description="no volume: the load is refused with the reason",
+            connection_config={},
+            in_place=True,
+            expected_plan="",
+            expected_error="Set `volume` on the Databricks connection, such as",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_databricks_connection_when_planning_a_load_then_its_volume_stages_the_files(
+    test_case: DatabricksVolumeTestCase, tmp_path: Path
+) -> None:
+    landing: Path = tmp_path / "orders"
+    landing.mkdir()
+    (landing / "1.csv").write_text("id,name\n1,first\n")
+    (landing / "2.csv").write_text("id,name\n2,second\n")
+    adapter: RecordingDatabricks = RecordingDatabricks()
+
+    plan: str = ""
+    error: str = ""
+    try:
+        plan = "\n".join(
+            json.loads(
+                plan_sqlload_project(
+                    project=_PROJECT_HEAD.format(root=tmp_path.as_posix())
+                    + _APPEND_SOURCE.format(name="orders"),
+                    sessions=load_sessions(
+                        session="warehouse",
+                        adapter=cast(BaseAdapter, adapter),
+                        connection_config=test_case.connection_config,
+                        base_connection=None,
+                        database="CAT",
+                        in_place=test_case.in_place,
+                    ),
+                    plan=([], [], False),
+                )
+            )["lines"]
+        )
+    except (RuntimeError, LoadSessionError) as failure:
+        error = str(failure)
+
+    assert (test_case.expected_plan in plan, test_case.expected_error in error) == (True, True), (
+        plan or error
+    )
+    assert bool(error) is bool(test_case.expected_error), error
+    assert all(
+        tempfile.gettempdir() in cast(list[str], config["staging_allowed_local_path"])
+        for config in adapter.connected
+    )

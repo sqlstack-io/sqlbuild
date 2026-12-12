@@ -261,9 +261,9 @@ block into `load.tables`. Move `columns` from the tables onto the sources the lo
 connections move into `[connections.<name>]` unchanged, `${ENV:NAME}` references included; the
 target's `loader_schema` takes the place of the SQLLoad target's.
 
-Loads write to DuckDB, MotherDuck, Postgres, Snowflake, BigQuery and ClickHouse warehouses. A
-project on SQLite, SQL Server or a custom adapter can't declare one, and a Databricks load fails when it runs: SQLLoad
-stages its files in a volume, which SQLBuild's Databricks connection doesn't name yet.
+Loads write to DuckDB, MotherDuck, Postgres, Snowflake, Databricks, BigQuery and ClickHouse
+warehouses. A project on SQLite, SQL Server or a custom adapter can't declare one. On Databricks,
+loads stage their files in the connection's [`volume`](/docs/concepts/adapters/databricks).
 
 ## Source freshness
 
