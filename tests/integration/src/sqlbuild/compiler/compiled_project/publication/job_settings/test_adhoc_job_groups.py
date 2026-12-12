@@ -11,6 +11,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     duckdb_rows,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    AdhocGroupRerunTestCase,
     AdhocJobGroupTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
@@ -18,6 +19,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     JobSettingsLocation,
     adhoc_run,
     job_settings_location,
+    rerun_nodes,
     run_and_members,
 )
 
@@ -78,3 +80,30 @@ def test_given_a_build_naming_only_jobs_when_launched_ad_hoc_then_each_job_runs_
     assert duckdb_rows(location.project / "warehouse.duckdb", "SELECT COUNT(*) FROM orders") == [
         (2,)
     ]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdhocGroupRerunTestCase(
+            description="a rerun of one node of a group of named jobs runs only the member holding it",
+            command=("build", "--select", "job:reports_job", "job:orders_job", "job:seeds_job"),
+            nodes=["model:order_summary"],
+            expected_status="success",
+            expected_members=[("reports_job", "success")],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_of_named_jobs_when_a_person_reruns_some_of_its_nodes_then_only_the_members_holding_them_run(
+    test_case: AdhocGroupRerunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES) as location:
+        source: dict[str, Any] = adhoc_run(location, list(test_case.command))
+        finished: dict[str, Any] = rerun_nodes(location, source["run_id"], test_case.nodes)
+        run, members = run_and_members(location, finished["run_id"])
+    assert (run["status"], [(member["job_key"], member["status"]) for member in members]) == (
+        test_case.expected_status,
+        test_case.expected_members,
+    ), (run, members)

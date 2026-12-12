@@ -113,3 +113,14 @@ class AdhocJobGroupTestCase:
     # Each member run's job and outcome, in the order they started.
     expected_members: list[tuple[str, str]]
     expected_status: str
+
+
+@dataclass(frozen=True)
+class AdhocGroupRerunTestCase:
+    description: str
+    command: tuple[str, ...]
+    # The nodes of the group run the rerun API is asked to run again.
+    nodes: list[str]
+    expected_status: str
+    # Each member run of the rerun's job and outcome, in the order they started.
+    expected_members: list[tuple[str, str]]

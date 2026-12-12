@@ -238,7 +238,7 @@ pub(crate) async fn frozen_publication_request(
     ))
 }
 
-/// Of the `past` runs, why rerunning each one needs run.adhoc (an ad-hoc run, whose rerun launched within the runs it named reran no ad-hoc work, or a clone or janitor run, which a build doesn't repeat), and those still under way.
+/// Of the `past` runs, why rerunning each one needs run.adhoc (an ad-hoc run, a person's build of named jobs or one of its members included, whose rerun launched within the runs it named reran no ad-hoc work, or a clone or janitor run, which a build doesn't repeat), and those still under way.
 async fn named_runs(
     transaction: ControlTransaction,
     past: &PastRuns,
@@ -279,7 +279,10 @@ async fn named_runs(
                 .unwrap_or_else(|| json!(RunCommand::Build)),
         )
         .map_err(|error| ControlError::Schema(format!("stored run command: {error}")))?;
-        if row["kind"].as_str() == Some("adhoc") && !launched_rerun {
+        let stored: RunRequest = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Schema(format!("stored run request: {error}")))?;
+        let person_build: bool = stored.person_build() || stored.adhoc_group.is_some();
+        if person_build && !launched_rerun {
             beyond.insert(run_id, "an ad-hoc run");
         } else if command == RunCommand::Clone {
             beyond.insert(run_id, "a clone run");
@@ -438,7 +441,7 @@ pub(in crate::runs) async fn request_adhoc_run_in(
         ));
     };
     let (action, refused) = (launching.action, !launching.allowed);
-    let (transaction, context) =
+    let (mut transaction, mut context) =
         authorize_execution(transaction, (&context, principal_id), (&frozen, action))
             .await
             .map_err(|error| match error {
@@ -451,6 +454,10 @@ pub(in crate::runs) async fn request_adhoc_run_in(
                 },
                 error => error,
             })?;
+    for member in named_members(group.as_ref()) {
+        (transaction, context) =
+            authorize_execution(transaction, (&context, principal_id), (member, action)).await?;
+    }
     let (transaction, frozen) = match group {
         Some(FrozenGroup { named, members, .. }) if !named.is_empty() => {
             named_jobs_run(transaction, (&frozen, &named, &members)).await?
@@ -476,4 +483,14 @@ pub(in crate::runs) async fn request_adhoc_run_in(
     )
     .await?;
     Ok((transaction, true))
+}
+
+/// The frozen builds of the jobs a build naming jobs with no group runs, each authorized as its own build, since its job's build-wide settings apply to it alone; none for any other build.
+pub(in crate::runs) fn named_members(group: Option<&FrozenGroup>) -> Vec<&RunRequest> {
+    match group {
+        Some(FrozenGroup { named, members, .. }) if !named.is_empty() => {
+            members.iter().map(|(_, member)| member).collect()
+        }
+        _ => Vec::new(),
+    }
 }

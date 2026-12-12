@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
+use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// Each member of group run `request` that builds a node, frozen from its job in the pinned snapshot; an ad hoc group's members build the nodes it froze for them, with its command's settings and their job pinned, as an ad hoc build of each job alone freezes it.
+/// Each member of group run `request` that builds a node, frozen from its job in the pinned snapshot; an ad hoc group's members build the nodes it froze for them that `request` still selects, with its command's settings and their job pinned to those nodes, as an ad hoc build of each job alone freezes it.
 pub(crate) async fn frozen_group_children(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -24,17 +24,18 @@ pub(crate) async fn frozen_group_children(
         .group_declaration(&definitions)
         .ok_or_else(|| ControlError::Invalid("group is absent from the pinned snapshot".into()))?;
     let adhoc = request.adhoc_group.as_ref();
-    let selection_matches = if let Some(adhoc) = adhoc {
-        adhoc
+    let pinned: BTreeSet<String> = match adhoc {
+        Some(adhoc) => adhoc
             .members
             .values()
             .flat_map(|member| member.selection.iter().cloned())
-            .collect::<BTreeSet<String>>()
-            == request.selection
-    } else if request.origin == RunOrigin::Rerun || request.narrowing.is_some() {
-        request.selection.is_subset(&group.job.selection)
+            .collect(),
+        None => group.job.selection.clone(),
+    };
+    let selection_matches = if request.origin == RunOrigin::Rerun || request.narrowing.is_some() {
+        request.selection.is_subset(&pinned)
     } else {
-        group.job.selection == request.selection
+        pinned == request.selection
     };
     if !selection_matches || !request.write_set.is_empty() {
         return Err(ControlError::Invalid(
@@ -48,16 +49,13 @@ pub(crate) async fn frozen_group_children(
             ControlError::Invalid(format!("job {name} is absent from the pinned snapshot"))
         })?;
         let member = adhoc.and_then(|adhoc| adhoc.members.get(name));
-        let selection: BTreeSet<_> = match (adhoc, member) {
-            (Some(_), member) => member
-                .map(|member| member.selection.clone())
-                .unwrap_or_default(),
-            (None, _) => job
-                .selection
-                .intersection(&request.selection)
-                .cloned()
-                .collect(),
+        let own: Option<&BTreeSet<String>> = match adhoc {
+            Some(_) => member.map(|member| &member.selection),
+            None => Some(&job.selection),
         };
+        let selection: BTreeSet<String> = own
+            .map(|own| own.intersection(&request.selection).cloned().collect())
+            .unwrap_or_default();
         if selection.is_empty() {
             continue;
         }
@@ -79,7 +77,7 @@ pub(crate) async fn frozen_group_children(
         let write_set;
         (transaction, write_set) =
             job_write_set(transaction, request.snapshot_id, (&selection, &effective)).await?;
-        children.push(RunRequest {
+        let mut child = RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,
             command: RunCommand::Build,
@@ -103,7 +101,9 @@ pub(crate) async fn frozen_group_children(
             jobs,
             job_settings,
             ..request.clone()
-        });
+        };
+        narrow_pinned_jobs(&mut child);
+        children.push(child);
     }
     Ok((transaction, children))
 }

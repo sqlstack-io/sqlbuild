@@ -532,6 +532,26 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
+def rerun_nodes(location: JobSettingsLocation, source_run_id: str, nodes: list[str]) -> dict[str, Any]:
+    """A person's rerun of `nodes` of run `source_run_id` through the rerun API, once it finished."""
+    api: SnapshotApi = location.api
+    run_id: str = str(uuid4())
+    _ = person_request(
+        api,
+        "/api/control/runs/rerun",
+        body={
+            "run_id": run_id,
+            "source_run_id": source_run_id,
+            "from_failure": False,
+            "reason": "Rebuild the summary",
+            "priority": 0,
+            "nodes": nodes,
+        },
+        session=location.session,
+    )
+    return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
 def run_and_members(
     location: JobSettingsLocation, run_id: str
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
