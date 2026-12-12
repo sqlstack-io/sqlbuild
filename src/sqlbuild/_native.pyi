@@ -9077,6 +9077,7 @@ class LintConfig(NativeRecord):
 
     native_enabled: bool
     max_description_lines: int
+    require_descriptions: bool
     line_width: int
     dialect: str
     enabled_native_rules: tuple[str, ...] | None
@@ -9089,6 +9090,7 @@ class LintConfig(NativeRecord):
         self,
         native_enabled: bool = ...,
         max_description_lines: int = ...,
+        require_descriptions: bool = ...,
         line_width: int = ...,
         dialect: str = ...,
         enabled_native_rules: tuple[str, ...] | None = ...,
@@ -12344,6 +12346,7 @@ class SettingsConfig(NativeRecord):
     test_run_on: str
     scenario_run_on: str
     warehouse_comments: bool
+    require_descriptions: bool
     def __init__(
         self,
         sql_analysis: bool = ...,
@@ -12372,6 +12375,7 @@ class SettingsConfig(NativeRecord):
         test_run_on: str = ...,
         scenario_run_on: str = ...,
         warehouse_comments: bool = ...,
+        require_descriptions: bool = ...,
     ) -> None: ...
     @property
     def sql_validation(self) -> bool: ...
