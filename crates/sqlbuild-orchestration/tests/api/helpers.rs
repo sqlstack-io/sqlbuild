@@ -3,11 +3,14 @@ use std::time::Duration;
 use crate::api::main::serve_api::serve_api;
 use crate::api::models::ApiAuthentication;
 use crate::api::tests::test_types::TestApi;
+use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
-    LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
+    LocationFact, LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
 };
+use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::store::models::ControlStore;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
@@ -303,4 +306,46 @@ pub(crate) async fn begun<T>(
             )
         })
         .await
+}
+
+/// How many work refusals the server has recorded.
+pub(crate) async fn refusals(store: &ControlStore) -> usize {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT event_id FROM sqb_security_audit WHERE action='location.work_refused'",
+        vec![],
+    )
+    .await
+    .expect("refusals");
+    commit(transaction).await.expect("read refusals");
+    rows.len()
+}
+
+/// Whether the `development` target of `location_id` is a work-refused problem now.
+pub(crate) async fn refused(store: &ControlStore, location_id: Uuid) -> bool {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, problems) = location_problems(
+        transaction,
+        Some((location_id, "development")),
+        RunLogRetention::default(),
+    )
+    .await
+    .expect("problems");
+    commit(transaction).await.expect("read problems");
+    problems.facts().contains(&LocationFact::WorkRefused)
+}
+
+/// Moves every recorded refusal past the grace period and the repeat window.
+pub(crate) async fn age_refusals(store: &ControlStore) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("age");
+    let refused_at = transaction.now - chrono::TimeDelta::seconds(90);
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_security_audit SET occurred_at=$1 WHERE action='location.work_refused'",
+        vec![Parameter::Time(refused_at)],
+    )
+    .await
+    .expect("aged refusals");
+    commit(transaction).await.expect("age refusals");
 }

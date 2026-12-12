@@ -14,10 +14,14 @@ use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, unreadable_run_id,
 };
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
-use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
+use crate::runs::models::{
+    JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
+};
+use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
+use crate::store::main::commit::commit;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
@@ -25,25 +29,34 @@ use crate::store::types::Row;
 /// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
 pub(crate) type QueuedPage = (Vec<(QueueCandidate, Option<String>)>, Vec<(Uuid, String)>);
 
-/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs.
+/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs. Failing a run drops the claim's reads of `groups`, as the failed run may be a member another member waits for.
 pub(crate) async fn readable_page(
     mut transaction: ControlTransaction,
     (lease, cursor): (
         &SchedulerLease,
         (Option<&QueueCandidate>, RunDispatch<'_>, &str),
     ),
-    mut failed: Vec<(Uuid, String)>,
-) -> Result<(ControlTransaction, QueuedPage), ControlError> {
+    (mut failed, mut groups): (Vec<(Uuid, String)>, BTreeMap<Uuid, JobGroupContext>),
+) -> Result<
+    (
+        ControlTransaction,
+        (QueuedPage, BTreeMap<Uuid, JobGroupContext>),
+    ),
+    ControlError,
+> {
     loop {
         let (page, unreadable);
         (transaction, (page, unreadable)) = queued_page(transaction, cursor).await?;
         let read_on = page.is_empty() && !unreadable.is_empty();
+        if !unreadable.is_empty() {
+            groups.clear();
+        }
         for (run_id, detail) in unreadable {
             transaction = fail_unreadable_record(transaction, lease, (run_id, &detail)).await?;
             failed.push((run_id, detail));
         }
         if !read_on {
-            return Ok((transaction, (page, failed)));
+            return Ok((transaction, ((page, failed), groups)));
         }
     }
 }
@@ -246,6 +259,27 @@ pub(crate) async fn job_group_key(
 /// The ID of `run_id`'s claim, the one every run gets; its worker's events take their IDs from it.
 pub(crate) fn claim_id(run_id: Uuid) -> Uuid {
     Uuid::new_v5(&run_id, b"run_claimed")
+}
+
+/// Claim `starting`, the start of queued `request`, and commit: a member moved to a newer version gets that version's node set, which a run page holding an older version reads whole.
+pub(crate) async fn committed_claim(
+    transaction: ControlTransaction,
+    (request, starting): (&RunRequest, RunRequest),
+    lease: &SchedulerLease,
+) -> Result<RunClaim, ControlError> {
+    let refrozen = starting.snapshot_id != request.snapshot_id;
+    let (mut transaction, claim) = publish_claim(transaction, starting).await?;
+    if refrozen {
+        (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_runs SET node_set_storage_id=last_event_storage_id WHERE run_id=$1",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+    }
+    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+    commit(check_lease(transaction, lease).await?).await?;
+    Ok(claim)
 }
 
 /// Publish ownership once its slots are reserved, then take its nodes in the order runs are claimed.
