@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
 use crate::api::models::ApiAuthentication;
-use crate::api::tests::test_types::TestApi;
+use crate::api::tests::test_types::{LaunchedRun, TestApi};
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
     LocationFact, LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
@@ -348,4 +348,75 @@ pub(crate) async fn age_refusals(store: &ControlStore) {
     .await
     .expect("aged refusals");
     commit(transaction).await.expect("age refusals");
+}
+
+/// A run of `orders` on a freshly migrated `store`, claimed by a scheduler that keeps its lease and launched, with a worker token for it.
+pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
+    use crate::credentials::main::tokens::issue_token::issue_token;
+    use crate::credentials::models::{AuditContext, CredentialScope};
+    use crate::credentials::tests::location_helpers::create_location;
+    use crate::runs::main::execution::change_run::change_run;
+    use crate::runs::main::execution::claim_next_run::claim_next_run;
+    use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+    use crate::runs::tests::helpers::{queue, request, snapshot};
+    use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
+    use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+    use crate::store::main::migrate_store::migrate_store;
+
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let baseline = snapshot(location);
+    let publication = publish_snapshot(store, &baseline).await.expect("publish");
+    queue(
+        store,
+        &request((location, publication.snapshot_id), 1, 0, &["orders"]),
+    )
+    .await;
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("acquire")
+        .expect("leader");
+    let holder = hold_lease(store, &lease);
+    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
+        .await
+        .expect("claim")
+        .expect("work");
+    let identity = (claim.request.run_id, claim.claim_id);
+    change_run(
+        store,
+        RunAuthority::Scheduler(&lease),
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: identity.0,
+            claim_id: Some(identity.1),
+            change: RunChange::Launched { container_id: None },
+        },
+    )
+    .await
+    .expect("record process launch");
+    let token = issue_token(
+        store,
+        &AuditContext {
+            actor: "test-admin".into(),
+            granting_role: "admin".into(),
+            request_id: Uuid::now_v7(),
+            ip_address: None,
+        },
+        CredentialScope::Run {
+            run_id: identity.0,
+            claim_id: identity.1,
+        },
+        Utc::now() + chrono::Duration::hours(1),
+    )
+    .await
+    .expect("worker token");
+    LaunchedRun {
+        location,
+        baseline,
+        identity,
+        bearer: token.bearer,
+        holder,
+    }
 }

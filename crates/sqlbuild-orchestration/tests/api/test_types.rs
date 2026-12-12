@@ -1018,3 +1018,12 @@ pub(crate) struct ChangeRelayTestCase {
     pub(crate) silence_listener: bool,
     pub(crate) expected_relay_running: bool,
 }
+
+/// A run claimed and launched on a store, with a token its worker can start it with.
+pub(crate) struct LaunchedRun {
+    pub(crate) location: Uuid,
+    pub(crate) baseline: crate::snapshots::models::SnapshotInput,
+    pub(crate) identity: (Uuid, Uuid),
+    pub(crate) bearer: String,
+    pub(crate) holder: tokio::task::JoinHandle<()>,
+}

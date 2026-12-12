@@ -24,12 +24,12 @@ use axum::routing::get;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::helpers::{launched_run, start_api, start_api_on, stop_api};
 use crate::api::tests::output_helpers::{chunk, output_contract};
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
-    ApiContractTestCase, DriftedWorkerTestCase, NodeFactsFinishTestCase, OlderNodeReport,
-    OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase, TestApi,
+    ApiContractTestCase, DriftedWorkerTestCase, LaunchedRun, NodeFactsFinishTestCase,
+    OlderNodeReport, OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase, TestApi,
     WorkerDeadlineTestCase, WorkerRedirectTestCase,
 };
 use crate::api::tests::worker_outcomes_helpers::{
@@ -931,57 +931,15 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
                 return;
             };
             let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = create_location(store, "orders", "test-admin")
-                .await
-                .expect("location");
-            let baseline = snapshot(location);
-            let publication = publish_snapshot(store, &baseline).await.expect("publish");
-            queue(
-                store,
-                &request((location, publication.snapshot_id), 1, 0, &["orders"]),
-            )
-            .await;
-            let lease = acquire_lease(store, (Uuid::now_v7(), None))
-                .await
-                .expect("acquire")
-                .expect("leader");
-            let holder = hold_lease(store, &lease);
-            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
-                .await
-                .expect("claim")
-                .expect("work");
-            let identity = (claim.request.run_id, claim.claim_id);
-            change_run(
-                store,
-                RunAuthority::Scheduler(&lease),
-                &RunChangeRequest {
-                    event_id: Uuid::now_v7(),
-                    run_id: identity.0,
-                    claim_id: Some(identity.1),
-                    change: RunChange::Launched { container_id: None },
-                },
-            )
-            .await
-            .expect("record process launch");
-            let token = issue_token(
-                store,
-                &AuditContext {
-                    actor: "test-admin".into(),
-                    granting_role: "admin".into(),
-                    request_id: Uuid::now_v7(),
-                    ip_address: None,
-                },
-                CredentialScope::Run {
-                    run_id: identity.0,
-                    claim_id: identity.1,
-                },
-                Utc::now() + chrono::Duration::hours(1),
-            )
-            .await
-            .expect("worker token");
+            let LaunchedRun {
+                location,
+                baseline,
+                identity,
+                bearer,
+                holder,
+            } = launched_run(store).await;
             let api = start_api(store).await;
-            let worker = connect_worker(&api.url, &token.bearer, identity).expect("worker client");
+            let worker = connect_worker(&api.url, &bearer, identity).expect("worker client");
             let mut drifted = baseline.clone();
             (test_case.drift)(&mut drifted);
             let operator = AuditContext {
@@ -1142,5 +1100,61 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
             "{}: every outcome the worker derives is accepted",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_a_worker_launched_while_its_control_server_restarts_when_it_starts_then_it_waits_for_the_server_and_the_run_starts()
+ {
+    let test_cases = [
+        ApiContractTestCase {
+            description: "SQLite: the server comes back within the grace period",
+            backend: Backend::Sqlite,
+            expected_status: RunStatus::Running,
+        },
+        ApiContractTestCase {
+            description: "PostgreSQL: the server comes back within the grace period",
+            backend: Backend::Postgres,
+            expected_status: RunStatus::Running,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let launched = launched_run(store).await;
+            let address = std::net::TcpListener::bind("127.0.0.1:0")
+                .expect("free port")
+                .local_addr()
+                .expect("port");
+            let worker = connect_worker(
+                &format!("http://{address}"),
+                &launched.bearer,
+                launched.identity,
+            )
+            .expect("worker client");
+
+            let (started, api) = tokio::join!(start_worker(&worker, &launched.baseline), async {
+                tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+                start_api_on(store, &address.to_string(), Default::default()).await
+            });
+            let runs = list_runs(store, (launched.location, "development"), 10)
+                .await
+                .expect("runs")
+                .runs;
+
+            assert!(started.is_ok(), "{}: {started:?}", test_case.description);
+            assert_eq!(
+                runs[0].status, test_case.expected_status,
+                "{}",
+                test_case.description
+            );
+            drop(started);
+            launched.holder.abort();
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
     }
 }

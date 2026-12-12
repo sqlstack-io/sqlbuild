@@ -1,5 +1,7 @@
 //! Verify the baseline publication before any run overrides or warehouse mutation.
 
+use std::time::{Duration, Instant};
+
 use uuid::Uuid;
 
 use crate::runs::models::{RunChange, RunOutcome, RunReasonCode};
@@ -8,7 +10,11 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::worker::_helpers::control_grace::control_grace;
 use crate::worker::_helpers::heartbeat::start_session;
-use crate::worker::constants::{REFUSAL_ATTEMPTS, REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS};
+use crate::worker::_helpers::outage::spoken;
+use crate::worker::constants::{
+    CONTROL_GRACE_VARIABLE, OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT, REFUSAL_ATTEMPTS,
+    REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS,
+};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
 
@@ -24,7 +30,7 @@ pub async fn start_worker(
             return Err(error);
         }
     };
-    let expected = match client.execution().await {
+    let expected = match through_outage(grace, || client.execution()).await {
         Err(WorkerError::UnreadableExecution(detail)) => {
             let error = WorkerError::NewerServer {
                 version: baseline.sqb_version.clone(),
@@ -40,13 +46,48 @@ pub async fn start_worker(
         refuse(client, &error, b"worker-verification-failed").await;
         return Err(error);
     }
-    if client.heartbeat().await?.cancel_requested {
+    if through_outage(grace, || client.heartbeat())
+        .await?
+        .cancel_requested
+    {
         return Err(WorkerError::Cancelled);
     }
     let event_id = Uuid::new_v5(&expected.claim.claim_id, b"worker-started");
     let session = start_session(client.clone(), (expected, grace)).await?;
-    client.report(event_id, RunChange::Started).await?;
+    through_outage(grace, || client.report(event_id, RunChange::Started)).await?;
     Ok(session)
+}
+
+/// Call `attempt` until it succeeds, the server refuses it, or every attempt has failed for `grace`, timed from the first failed attempt's start, so a worker launched while its control server restarts waits for it; waits double between attempts.
+async fn through_outage<T, F>(
+    grace: Duration,
+    mut attempt: impl FnMut() -> F,
+) -> Result<T, WorkerError>
+where
+    F: Future<Output = Result<T, WorkerError>>,
+{
+    let mut outage: Option<Instant> = None;
+    let mut wait: Duration = OUTAGE_FIRST_WAIT;
+    loop {
+        let started = Instant::now();
+        match attempt().await {
+            Err(error) if error.retryable() => {
+                let since: Instant = *outage.get_or_insert(started);
+                let Some(left) = grace
+                    .checked_sub(since.elapsed())
+                    .filter(|left| !left.is_zero())
+                else {
+                    return Err(WorkerError::Unreported(format!(
+                        "couldn't start: the control server was unreachable for {}, the worker's grace period ({CONTROL_GRACE_VARIABLE}); the last attempt failed with: {error}",
+                        spoken(&grace)
+                    )));
+                };
+                tokio::time::sleep(wait.min(left)).await;
+                wait = (wait * 2).min(OUTAGE_LONGEST_WAIT);
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled. A server from before reason codes refuses the code, so the report goes again without it.
