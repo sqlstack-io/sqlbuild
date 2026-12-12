@@ -2,6 +2,8 @@
 
 #[path = "helpers.rs"]
 mod helpers;
+#[path = "test_ingest_page_costs.rs"]
+mod ingest_page_costs;
 #[path = "test_preview_state.rs"]
 mod preview_state;
 #[path = "test_record_hashes.rs"]

@@ -83,7 +83,8 @@ Once a group run has ended, its page's **Rerun failed** menu offers:
 
 | Choice | Runs |
 |--------|------|
-| Rerun what didn't succeed | A new run of the group filtered by `failed:<run>+,run:<run>`: each member's failed, cancelled and skipped nodes and what depends on them, in member order. It is listed as a rerun of the ended run, which keeps its outcome. |
+| Rerun what didn't succeed + downstream | A new run of the group filtered by `failed:<run>+,run:<run>`: each member's failed, cancelled and skipped nodes and what depends on them, in member order, including nodes that succeeded downstream of a failure, such as those of a member with `on_failure = "run"`. It is listed as a rerun of the ended run, which keeps its outcome. |
+| Rerun just what didn't succeed | The same filter with `--exclude` naming the nodes that succeeded downstream. Offered when there are some. Sensors see it as a `FILTERED` run. |
 | Rerun the whole run | A full run of the group. |
 
 What the ad-hoc dry run reports depends on the selection:
@@ -175,9 +176,11 @@ running, and every other member still waits for them.
   `on_failure` applies, while the group keeps its pool slots. Sensors and alerts see only the
   member's final attempt.
 - **Manual member retry:** while a group run is active, someone with `run.rerun` can retry an ended
-  member (`POST /api/control/runs/retry-member` with `scope`: `unfinished_nodes` or `whole_job`). On
-  success, it also resumes downstream members blocked by that failure (requiring `run.rerun` on each
-  resumed member).
+  or running member (`POST /api/control/runs/retry-member` with `scope`: `unfinished_nodes` or
+  `whole_job`). A running member is cancelled first, which also needs `run.cancel`, and its
+  downstream members wait for the new attempt instead of being skipped; `unfinished_nodes` then
+  builds the nodes it hadn't built. On success, it also resumes downstream members blocked by that
+  failure (requiring `run.rerun` on each resumed member).
 - **Group retries:** a group's own `[retry]` runs as a final sweep after a `failed` group run ends,
   queuing one linked rerun of all failed, cancelled, skipped, and unreached nodes.
 

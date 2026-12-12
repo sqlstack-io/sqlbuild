@@ -23,7 +23,7 @@ use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_fi
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
 use crate::store::types::Row;
 
 /// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
@@ -278,7 +278,18 @@ pub(crate) async fn committed_claim(
         .await?;
     }
     let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-    commit(check_lease(transaction, lease).await?).await?;
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "claiming the next run",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
     Ok(claim)
 }
 

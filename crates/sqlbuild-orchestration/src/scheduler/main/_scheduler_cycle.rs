@@ -34,7 +34,7 @@ pub(crate) async fn scheduler_cycle(
     };
     state.lease = match renewal {
         Ok(lease) => lease,
-        Err(ControlError::Fenced) => None,
+        Err(ControlError::Fenced(_)) => None,
         Err(error) => return Err(error),
     };
     timings.lease = phase.elapsed();

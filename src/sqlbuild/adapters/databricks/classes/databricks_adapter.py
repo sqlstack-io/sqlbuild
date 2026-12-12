@@ -151,6 +151,7 @@ from sqlbuild.adapters.databricks.constants import (
     REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
     SERVER_OPERATION_ERROR_CLASS_NAME,
+    STAGING_LOCAL_PATH_KEY,
     STRING_LITERAL_ESCAPES,
     TABLE_RELATION_METADATA_TYPES,
     TEMPORARY_FUNCTION_PREFIX,
@@ -1280,6 +1281,7 @@ class DatabricksAdapter(
             server_hostname=server_hostname.strip(),
             http_path=http_path.strip(),
             access_token=token.strip(),
+            staging_allowed_local_path=config.get(STAGING_LOCAL_PATH_KEY),
         )
         connection: _DatabricksConnection = _DatabricksConnection(
             raw_connection,
