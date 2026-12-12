@@ -38,6 +38,16 @@ test('rerunning the last running job stops it first, and the group run waits for
 	await page.locator(`.line.job[data-row="j:${first.run_id}"]`).getByRole('button', { name: 'hold_job', exact: true }).click();
 	await expect(page.getByTestId('job-detail').getByTestId('job-restart')).toHaveText('Rerun (stops this job first)');
 	await page.screenshot({ path: test.info().outputPath('panel.png') });
+	// A right-click on its row picks it and offers it too, and so does the selection bar's Rerun.
+	const nodeMenu = page.getByTestId('node-menu');
+	await page.getByTestId('run-tree').getByRole('treeitem', { name: /hold_job/ }).first().click({ button: 'right' });
+	await expect(nodeMenu.getByTestId('node-menu-restart')).toHaveText('Rerun (stops this job first)');
+	await page.keyboard.press('Escape');
+	await page.getByTestId('rerun-selection').click();
+	await expect(nodeMenu.getByTestId('node-menu-restart')).toHaveText('Rerun (stops this job first)');
+	await page.getByRole('menu').evaluate((m) => Promise.all(m.getAnimations().map((a) => a.finished)));
+	await page.screenshot({ path: test.info().outputPath('selection-menu.png') });
+	await page.keyboard.press('Escape');
 	await page.locator(`.line.job[data-row="j:${first.run_id}"]`).getByTestId('job-menu').click();
 	await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations().map((a) => a.finished)));
 	await page.screenshot({ path: test.info().outputPath('row-menu.png') });
