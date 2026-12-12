@@ -15,6 +15,8 @@ export type CommandParts = {
 	exclude: string[];
 	/** Other flags exactly as typed, e.g. `{ '--full-refresh': true, '--max-microbatches': '4' }`. */
 	flags: Record<string, string | true>;
+	/** Each `--var KEY=VALUE` exactly as typed, in order, for the CLI to merge over `--vars`. */
+	vars?: string[];
 };
 
 const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
@@ -46,7 +48,7 @@ export function tokenize(text: string): string[] {
 			i = end;
 		} else if (c === '"') {
 			for (i++; i < text.length && text[i] !== '"'; i++) {
-				const escaped = text[i] === '\\' && '$`"\\\n'.includes(text[i + 1] ?? '');
+				const escaped = text[i] === '\\' && i + 1 < text.length && '$`"\\\n'.includes(text[i + 1]);
 				if (escaped) i++;
 				if (!(escaped && text[i] === '\n')) word += text[i];
 			}
@@ -65,33 +67,6 @@ export function shellQuote(word: string): string {
 	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
-/**
- * `--vars` with each `--var KEY=VALUE` set over it, as the CLI merges them: VALUE is JSON when it parses and
- * text otherwise. Null when they don't merge, such as `--vars` that isn't a JSON object or `--var` without `=`.
- */
-function mergedVars(vars: string | true | undefined, entries: string[]): string | null {
-	let object: unknown;
-	try {
-		object = typeof vars === 'string' ? JSON.parse(vars) : {};
-	} catch {
-		return null;
-	}
-	if (!object || typeof object !== 'object' || Array.isArray(object)) return null;
-	for (const entry of entries) {
-		const equals = entry.indexOf('=');
-		if (equals < 1) return null;
-		const text = entry.slice(equals + 1);
-		let value: unknown = text;
-		try {
-			value = JSON.parse(text);
-		} catch {
-			// Not JSON: the value is the text itself.
-		}
-		(object as Record<string, unknown>)[entry.slice(0, equals)] = value;
-	}
-	return JSON.stringify(object);
-}
-
 /** The argument tokens after `sqb`, exactly as the server receives them. */
 export function commandTokens(text: string): string[] {
 	const tokens = tokenize(text);
@@ -105,7 +80,7 @@ export function parseCommand(text: string): CommandParts {
 	const select: string[] = [];
 	const exclude: string[] = [];
 	const flags: Record<string, string | true> = {};
-	const varEntries: string[] = [];
+	const vars: string[] = [];
 	let mode: 'select' | 'exclude' = 'select';
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
@@ -121,18 +96,14 @@ export function parseCommand(text: string): CommandParts {
 			let value: string | true = true;
 			if (equals > 0) value = token.slice(equals + 1);
 			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
-			if (spec?.flag === '--var' && value !== true) varEntries.push(value);
+			if (spec?.flag === '--var' && value !== true) vars.push(value);
 			else flags[spec?.flag ?? name] = value;
 			continue;
 		}
 		if (mode === 'exclude') exclude.push(token);
 		else select.push(token);
 	}
-	// Each --var folds into --vars, as the CLI reads them, so a rebuilt command keeps every one.
-	const vars = varEntries.length ? mergedVars(flags['--vars'], varEntries) : null;
-	if (vars !== null) flags['--vars'] = vars;
-	else if (varEntries.length) flags['--var'] = varEntries.at(-1)!;
-	return { verb, select, exclude, flags };
+	return { verb, select, exclude, flags, ...(vars.length ? { vars } : {}) };
 }
 
 export function buildCommand(parts: CommandParts): string {
@@ -143,6 +114,7 @@ export function buildCommand(parts: CommandParts): string {
 		if (value === true) out.push(flag);
 		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? shellQuote(`${flag}=${value}`) : `${flag} ${shellQuote(value)}`);
 	}
+	for (const entry of parts.vars ?? []) out.push(`--var ${shellQuote(entry)}`);
 	return out.join(' ');
 }
 
@@ -150,7 +122,8 @@ export function buildCommand(parts: CommandParts): string {
 export function withVerb(text: string, verb: LaunchVerb): string {
 	const parts = parseCommand(text);
 	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flagSpec(verb, flag)));
-	return buildCommand({ ...parts, verb, flags }) + ' ';
+	const vars = flagSpec(verb, '--var') ? parts.vars : undefined;
+	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
 
 export type Suggestion = { value: string; label: string; hint: string };
@@ -317,7 +290,7 @@ export function jobCommandTokens(job: string, parts: CommandParts, work: JobComm
  */
 export function commandJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
 	if (parts.verb === 'clone') return cloneJob(parts);
-	if (parts.verb !== 'build' || !parts.select.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
+	if (parts.verb !== 'build' || !parts.select.length || parts.vars?.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
 	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
 	const whole = `${kind}:${job}`;

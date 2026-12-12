@@ -196,7 +196,14 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
         },
         AdhocPlanTestCase {
             description: "--var sets the same object --vars does, reading each value as JSON when it parses",
-            command: &["build", "-s", "customers", "--var", "day=1", "--var=region=eu"],
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--var",
+                "day=1",
+                "--var=region=eu",
+            ],
             expected_plan: Ok((
                 &["model:customers"],
                 json!({"vars": {"day": 1, "region": "eu"}}),

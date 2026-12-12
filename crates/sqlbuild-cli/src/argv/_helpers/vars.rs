@@ -10,10 +10,12 @@ const END_OF_OPTIONS: &str = "--";
 
 /// Whether `parser` defines `--var`, so its arguments are folded with `merged_vars`.
 pub(crate) fn takes_var(parser: &ParserSpec) -> bool {
-    parser
-        .actions
-        .iter()
-        .any(|action| action.option_strings.iter().any(|option| option == VAR_OPTION))
+    parser.actions.iter().any(|action| {
+        action
+            .option_strings
+            .iter()
+            .any(|option| option == VAR_OPTION)
+    })
 }
 
 /// `args` with every `--var KEY=VALUE` merged over the last `--vars` object into one `--vars`, where the first
@@ -81,7 +83,8 @@ pub(crate) fn merged_vars(args: &[String]) -> Result<Vec<String>, String> {
             return Err(format!("argument --var: {key} is given twice"));
         }
         seen.push(key);
-        let value: Json = serde_json::from_str(value).unwrap_or_else(|_| Json::String(value.clone()));
+        let value: Json =
+            serde_json::from_str(value).unwrap_or_else(|_| Json::String(value.clone()));
         merged.insert(key.clone(), value);
     }
     let merged: String = Json::Object(merged).to_string();
@@ -94,6 +97,9 @@ pub(crate) fn merged_vars(args: &[String]) -> Result<Vec<String>, String> {
 fn var_entry(text: &str) -> Result<(String, String), String> {
     match text.split_once('=') {
         Some((key, value)) if !key.is_empty() => Ok((key.to_owned(), value.to_owned())),
+        _ if text.starts_with('{') => Err(format!(
+            "argument --var: expected KEY=VALUE; for a JSON object of variables use --vars, not --var {text:?}"
+        )),
         _ => Err(format!(
             "argument --var: expected KEY=VALUE, such as --var source_schema=STAGING, not {text:?}"
         )),
@@ -112,7 +118,11 @@ enum VarsFault {
 fn vars_object(text: &str, rest: &[String]) -> Result<Map<String, Json>, VarsFault> {
     let error = match serde_json::from_str::<Json>(text) {
         Ok(Json::Object(object)) => return Ok(object),
-        Ok(_) => return Err(VarsFault::Json("argument --vars: --vars must be a JSON object".to_owned())),
+        Ok(_) => {
+            return Err(VarsFault::Json(
+                "argument --vars: --vars must be a JSON object".to_owned(),
+            ));
+        }
         Err(error) => error,
     };
     let quoting: &str = "quote the whole object, as in --vars '{\"key\": \"value\"}', or set each variable with --var KEY=VALUE";
@@ -132,5 +142,7 @@ fn vars_object(text: &str, rest: &[String]) -> Result<Map<String, Json>, VarsFau
             "argument --vars: --vars must be valid JSON ({error}), and its double quotes were removed, as a shell does with an unquoted value; {quoting}"
         )));
     }
-    Err(VarsFault::Json(format!("argument --vars: --vars must be valid JSON: {error}")))
+    Err(VarsFault::Json(format!(
+        "argument --vars: --vars must be valid JSON: {error}"
+    )))
 }

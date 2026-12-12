@@ -33,13 +33,14 @@ describe('the plan page command line', () => {
 		expect(tokenize(`build --vars '{"day": 7`), 'an unclosed quote while typing').toEqual(['build', '--vars', '{"day": 7']);
 	});
 
-	it('folds each --var into --vars as the CLI does, so a rebuilt command keeps them and reads back the same', () => {
-		const typed = `sqb build orders --vars '{"day": 1, "region": "eu"}' --var day=7 --var 'note=late run' --var tags='["a"]'`;
-		expect(parseCommand(typed).flags).toEqual({ '--vars': '{"day":7,"region":"eu","note":"late run","tags":["a"]}' });
+	it('keeps each --var exactly as typed, so a rebuilt command passes the CLI the same words', () => {
+		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --var f=1.10 --var 'note=late run' --var f=2`;
+		expect(parseCommand(typed).vars).toEqual(['f=1.10', 'note=late run', 'f=2']);
 		const rebuilt = withFullRefresh(typed, true);
-		expect(rebuilt).toBe(`sqb build --select orders --vars '{"day":7,"region":"eu","note":"late run","tags":["a"]}' --full-refresh`);
-		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"day":7,"region":"eu","note":"late run","tags":["a"]}', '--full-refresh']);
+		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"id": 12345678901234567890}', '--full-refresh', '--var', 'f=1.10', '--var', 'note=late run', '--var', 'f=2']);
+		expect(commandJob(parseCommand('sqb build job:nightly --var day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
+		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
 	});
 
 	it('suggests selectors in the CLI grammar: bare model names, seed: and source: keys, tags and folders', () => {

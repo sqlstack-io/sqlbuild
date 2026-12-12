@@ -68,6 +68,7 @@ Quote `--vars` JSON as one word: unquoted, a shell splits it at each space and r
 quotes. `--var KEY=VALUE` sets one variable and can be repeated. Its value is read as JSON when it
 parses (`true`, `3`, `["a"]`) and as text otherwise, so `--var schema_prefix=staging` needs no quotes.
 `--var` combines with `--vars` and wins for the same key; setting one key twice with `--var` is an error.
+Like `--vars`, `--var` replaces a named job's variables rather than adding to them.
 
 `@@name` in SQL accepts top-level scalar values only (`null` renders empty; arrays and objects
 fail compilation). Access nested JSON structures through `ctx.vars` in Python macros:
