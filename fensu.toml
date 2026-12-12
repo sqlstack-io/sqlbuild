@@ -2235,6 +2235,12 @@ reason = "A read the control database stopped at its statement limit fails only 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_statement_timeout.rs"
+symbols = ["log_statement_timeout"]
+reason = "Background work the control database stopped at its statement limit is retried rather than failing the server, and health stays as it was until the streak lasts; the server log is where operators see each stop and when the work runs again. It logs the work's name and durations, never SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_long_writer_hold.rs"
 symbols = ["log_long_writer_hold"]
 reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."

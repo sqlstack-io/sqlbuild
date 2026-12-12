@@ -105,6 +105,16 @@ impl ControlError {
         }
     }
 
+    /// Whether PostgreSQL stopped a statement of this operation at its statement limit, a write's or a read's.
+    #[must_use]
+    pub fn timed_out(&self) -> bool {
+        match self {
+            Self::Database(error) => Self::statement_timed_out(error),
+            Self::ReadTimedOut(_) => true,
+            _ => false,
+        }
+    }
+
     /// Whether PostgreSQL cancelled the statement for running past its statement limit.
     pub(crate) fn statement_timed_out(error: &sqlx_core::Error) -> bool {
         let sqlx_core::Error::Database(error) = error else {
