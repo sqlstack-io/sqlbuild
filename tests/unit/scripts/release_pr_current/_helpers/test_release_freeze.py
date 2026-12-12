@@ -175,11 +175,11 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     "test_case",
     [
         QueuedBeforeReleaseTestCase(
-            description="groups queued before the release opened merge under every refresh",
+            description="groups queued before the release opened are held under every refresh",
             queued_minutes=(-25, -10, -1),
             refreshes=(8, 5, 2),
-            expected_let_through=9,
-            expected_held=0,
+            expected_let_through=0,
+            expected_held=9,
         ),
         QueuedBeforeReleaseTestCase(
             description="groups queued after the release opened are held, even before a refresh",
@@ -193,7 +193,7 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     ],
     ids=lambda case: case.description,
 )
-def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_only_those_queued_after_it_opened_wait(
+def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_each_waits_however_early_it_was_queued(
     tmp_path: Path, test_case: QueuedBeforeReleaseTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -212,34 +212,21 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
     "test_case",
     [
         GroupQueueTimeTestCase(
-            description="a group whose pull requests were all queued before the release merges",
+            description="a group whose pull requests were all queued before the release is held",
             enqueued=((1769, -5), (1770, -1)),
-            unreadable=(),
-            expected_exit_code=0,
-            expected_labelled=(),
-            expected_warning=False,
+            expected_exit_code=1,
+            expected_labelled=("1769", "1770"),
         ),
         GroupQueueTimeTestCase(
             description="a group with one pull request queued after the release opened is held",
-            # The late one is read first, so reading only the last would let the group through.
             enqueued=((1769, 10), (1770, -5)),
-            unreadable=(),
             expected_exit_code=1,
             expected_labelled=("1769", "1770"),
-            expected_warning=False,
-        ),
-        GroupQueueTimeTestCase(
-            description="a group whose queue time can't be read is held, with a warning",
-            enqueued=((1769, -5),),
-            unreadable=(1770,),
-            expected_exit_code=1,
-            expected_labelled=("1769", "1770"),
-            expected_warning=True,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_the_release_opened_holds_it(
+def test_given_a_group_of_two_pull_requests_when_holding_then_it_is_held_however_early_they_were_queued(
     tmp_path: Path, test_case: GroupQueueTimeTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -252,7 +239,6 @@ def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_t
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
             enqueued=test_case.enqueued,
-            unreadable=test_case.unreadable,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("hold", history_sha(harness, "HEAD^"), head),
@@ -260,9 +246,6 @@ def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_t
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, test_case.description + output
     assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled, test_case.description
-    assert (
-        "Could not read when this group's pull requests were queued" in output
-    ) == test_case.expected_warning, test_case.description + output
 
 
 @pytest.mark.parametrize(
