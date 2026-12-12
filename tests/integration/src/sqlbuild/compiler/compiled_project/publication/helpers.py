@@ -3187,6 +3187,71 @@ def runtime_sink_totals(
     return totals
 
 
+def runtime_plan_project(tmp_path: Path, files: dict[str, str], copy: dict[str, object]) -> Path:
+    """`files` as a project whose warehouse has `prod.orders`.
+
+    Its synced `copy` and a written plan stop marker, `stopped`, sit beside it.
+    """
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=files)
+    with duckdb.connect(project / "warehouse.duckdb") as warehouse:
+        _ = warehouse.execute("CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount")
+    _ = (tmp_path / "copy.json").write_text(json.dumps(copy))
+    _ = (tmp_path / "stopped").write_text("")
+    return project
+
+
+def runtime_plan_shared(project: Path) -> dict[str, object]:
+    """The fields every runtime plan request carries, planning `project` from its synced copy."""
+    return {
+        "copy": str(project.parent / "copy.json"),
+        "version": "v1",
+        "consumption": False,
+        "project_dir": str(project),
+        "target": "development",
+    }
+
+
+def runtime_plan_member(project: Path, command: list[str]) -> dict[str, object]:
+    """One plan's own request fields: `command`, with nothing selected, pinned or upstream."""
+    return {
+        "argv": ["--project-dir", str(project), *command],
+        "select": [],
+        "jobs": {},
+        "given": [],
+        "upstream": [],
+    }
+
+
+def runtime_plan_replies(
+    project: Path, request: dict[str, object]
+) -> tuple[list[dict[str, object]], dict[str, Any], str]:
+    """The location runtime's `plan_progress` lines for `request`, its reply, and its stderr."""
+    runtime: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "runtime",
+            "--server",
+            "http://127.0.0.1:1",
+            "--location-id",
+            str(uuid4()),
+            "--target",
+            "development",
+        ],
+        input=json.dumps(request) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    lines: list[str] = runtime.stdout.splitlines()
+    progress: list[dict[str, object]] = [json.loads(line)["plan_progress"] for line in lines[:-1]]
+    return progress, json.loads(lines[-1]), runtime.stderr
+
+
 def live_log_execution(description: str, steps: str) -> WorkerExecutionTestCase:
     """A queued `steps_job` running the asset `steps` defines, for live-log tests."""
 

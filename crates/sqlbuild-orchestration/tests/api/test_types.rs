@@ -1019,3 +1019,39 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+/// One way a plan's requester stops waiting for it, or keeps waiting, and whether the server cancels it.
+pub(crate) struct PlanAbandonTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the location has taken the plan before its requester stops waiting.
+    pub(crate) claimed: bool,
+    /// Seconds since the plan was last read, or `None` for a plan never read, which counts from its request.
+    pub(crate) read_seconds_ago: Option<i64>,
+    /// Seconds since the requester said they left the plan's page, if they did.
+    pub(crate) left_seconds_ago: Option<i64>,
+    /// Whether the requester reads the plan again after the times above.
+    pub(crate) read_again: bool,
+    pub(crate) expected_cancelled: bool,
+}
+
+/// An expected plan state: its error code, if it ended, and whether its requester has left its page.
+pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
+
+pub(crate) struct PlanCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a fifth person's plan is refused while four plans wait on the target.
+    pub(crate) expected_queue_full: bool,
+    /// The requester's plan after a colleague leaves and cancels it.
+    pub(crate) expected_untouched: ExpectedPlanState,
+    pub(crate) expected_left: ExpectedPlanState,
+    /// The requester's plan once they read it after leaving.
+    pub(crate) expected_read_again: ExpectedPlanState,
+    /// The transactions a read right after that one takes: a recorded read is not written again within seconds.
+    pub(crate) expected_reread: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_cancelled: ExpectedPlanState,
+    /// Whether planning the same command again takes the freed place with a new plan.
+    pub(crate) expected_planned_anew: bool,
+    pub(crate) expected_colleague_plan: ExpectedPlanState,
+}

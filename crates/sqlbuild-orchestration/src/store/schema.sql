@@ -357,7 +357,9 @@ CREATE TABLE sqb_location_work (
     result_json {json},
     completed_at {time},
     last_progress_at {time},
-    progress_step TEXT
+    progress_step TEXT,
+    last_polled_at {time},
+    left_at {time}
 );
 CREATE INDEX sqb_location_work_pending ON sqb_location_work(location_id, target, requested_at);
 CREATE TABLE sqb_writer_holds (

@@ -2,6 +2,7 @@
 
 use crate::platform::models::LocationWorkScope;
 use futures_util::future::OptionFuture;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
@@ -20,10 +21,12 @@ use crate::platform::models::{
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
+use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
+use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::clock_helpers::set_database_clock;
 
 pub(crate) fn plan_request(tokens: &[&str]) -> PlanRequest {
@@ -135,7 +138,7 @@ pub(crate) async fn claim_when(
         .flatten()
 }
 
-/// Step the database clock every 5 seconds over `seconds` from `start`: the location reports `progress` up to `progress_until`, and its instance checks in every 30 seconds up to `check_ins_until`.
+/// Step the database clock every 5 seconds over `seconds` from `start`: the person waiting on the plan reads it each step, as their page does, the location reports `progress` up to `progress_until`, and its instance checks in every 30 seconds up to `check_ins_until`.
 pub(crate) async fn drive_location(
     store: &ControlStore,
     (location, request_id, start): (Uuid, Uuid, chrono::DateTime<chrono::Utc>),
@@ -147,7 +150,14 @@ pub(crate) async fn drive_location(
     ),
 ) {
     for second in seconds.step_by(5) {
-        set_database_clock(start + chrono::TimeDelta::seconds(second));
+        let now = start + chrono::TimeDelta::seconds(second);
+        set_database_clock(now);
+        execute_with(
+            store,
+            "UPDATE sqb_location_work SET last_polled_at=$2 WHERE request_id=$1",
+            vec![Parameter::Id(request_id), Parameter::Time(now)],
+        )
+        .await;
         let reporting: Option<&LocationWorkProgress> =
             progress.filter(|_| progress_until.is_some_and(|until| second <= until));
         let reported = OptionFuture::from(
@@ -217,4 +227,33 @@ pub(crate) async fn writer_hold_end(store: &ControlStore) -> Option<chrono::Date
         .and_then(|row| row["ended_at"].as_str())
         .and_then(|ended_at| chrono::DateTime::parse_from_rfc3339(ended_at).ok())
         .map(|ended_at| ended_at.to_utc())
+}
+
+pub(crate) fn owner_context() -> AuditContext {
+    AuditContext {
+        actor: "control-store-owner".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    }
+}
+
+/// The plan's error code, `null` while unfinished, and whether its requester has left its page.
+pub(crate) async fn plan_state(store: &ControlStore, request_id: Uuid) -> (Value, bool) {
+    let found = rows(
+        store,
+        "SELECT result_json, left_at FROM sqb_location_work WHERE request_id=$1",
+        vec![Parameter::Id(request_id)],
+    )
+    .await;
+    let row = found.first().expect("the plan");
+    (
+        json_column(&row["result_json"])["outcome"]["document"]["error"]["code"].clone(),
+        !row["left_at"].is_null(),
+    )
+}
+
+/// A plan state as `plan_state` reads it, from its expected error code and whether its requester left.
+pub(crate) fn expected_state((code, left): (Option<&str>, bool)) -> (Value, bool) {
+    (json!(code), left)
 }

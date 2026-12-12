@@ -1210,10 +1210,10 @@ export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocu
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
-	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string; replacedBy?: undefined }
-	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; replacedBy?: undefined; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
-	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string; replacedBy?: undefined }
-	| { plan: null; members?: undefined; work?: undefined; error: string; /** The newer plan that replaced this one: its command, or the job run it plans. */ replacedBy?: { command: string[]; job: PlanJob | null } };
+	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string; replacedBy?: undefined; cancelled?: undefined }
+	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; replacedBy?: undefined; cancelled?: undefined; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
+	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string; replacedBy?: undefined; cancelled?: undefined }
+	| { plan: null; members?: undefined; work?: undefined; error: string; /** The newer plan that replaced this one: its command, or the job run it plans. */ replacedBy?: { command: string[]; job: PlanJob | null }; /** Cancelled by its requester, or because no one was waiting for it. */ cancelled?: boolean };
 
 /** One node a clone or janitor plan names and what its run would do to it: `clone`, `copy`, `recreate_view` or `recreate_function` for a clone, `archived`, `deleted`, `dropped`, `recorded` or `pruned` for a janitor. */
 export type PlannedNode = { node: string; action: string; origin?: string | null; destination?: string | null };
@@ -1233,6 +1233,9 @@ export type WorkPlan =
 export type PlanJob = { jobKey: string; select: string[]; exclude: string[] };
 /** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
 export type PlanProgress = { step: string | null; elapsedSeconds: number };
+
+/** How to ask for a plan: planned again rather than reused (`fresh`), a job's run (`job`), and what to hear while it waits. */
+export type PlanOptions = { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void; onRequest?: (requestId: string) => void; signal?: AbortSignal };
 
 /** Cursor window for a launch, typed from the selected nodes' cursor type. */
 export type CursorWindow = {

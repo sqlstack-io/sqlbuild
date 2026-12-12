@@ -1608,3 +1608,24 @@ class RunEdgesTestCase:
     dag_keys: dict[str, str]
     # The run's lineage as (upstream, downstream) node keys.
     expected_edges: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class RuntimePlanStopTestCase:
+    description: str
+    # The command line the location plans after `--project-dir`, and the command it previews.
+    command: list[str]
+    previews: str
+    # The steps the runtime reports before it replies, and the message of the failure it replies.
+    expected_steps: list[dict[str, object]]
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class RuntimeGroupStopTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # The members the runtime reports starting, and its reply.
+    expected_progress: list[dict[str, object]]
+    expected_reply: dict[str, object]

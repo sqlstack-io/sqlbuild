@@ -14,6 +14,7 @@ import type {
 	SelectionRequest,
 	SelectionVocabulary,
 	PlanJob,
+	PlanOptions,
 	PlanProgress,
 	PlanResult,
 	PlanPage,
@@ -492,7 +493,11 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.launchAdhocRun(scope, request);
 	}
 
-	async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+	async cancelPlan(): Promise<void> {}
+
+	leavePlan(): void {}
+
+	async planBuild(scope: Scope, command: string[], options: PlanOptions = {}): Promise<PlanResult> {
 		this.#location(scope);
 		// Every demo job builds, so the page never asks the demo for a clone or janitor job's plan.
 		if (options.job) return { plan: null, error: `The demo has no clone or janitor job ${options.job.jobKey} to plan` };
