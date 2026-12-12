@@ -22,6 +22,7 @@ from sqlbuild._native import (
     SqlValue,
     render_insert_source_freshness_records_sql,
 )
+from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract._helpers.process_memory_databases import (
     process_memory_connection,
     reattach_invalidated,
@@ -48,6 +49,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
     DUCKDB_ATTACH_TYPE,
+    DUCKDB_CREATE_RACE_CONFLICTS,
     DUCKDB_DATABASE_KEY,
     DUCKDB_INTERNAL_ERROR_CLASS_NAME,
     DUCKDB_MEMORY_DATABASE,
@@ -108,8 +110,6 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
-from sqlbuild.adapter.create_races.constants import DUCKDB_CREATE_RACE_CONFLICTS
-from sqlbuild.adapter.create_races.main.rerun_lost_create import rerun_lost_create
 from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.cached_view_definition import cached_view_definition
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (

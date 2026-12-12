@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable
 
-from sqlbuild.adapter.create_races.constants import (
+from sqlbuild.adapter.contract.constants import (
     CREATE_RACE_ATTEMPTS,
     CREATE_RACE_PAUSE_SECONDS,
     IDEMPOTENT_CREATE_PATTERN,

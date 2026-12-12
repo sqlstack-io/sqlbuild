@@ -11,7 +11,7 @@ from typing import Any
 import duckdb
 import pytest
 
-import sqlbuild.adapter.create_races.main.rerun_lost_create as rerun_module
+import sqlbuild.adapter.contract._helpers.create_races as rerun_module
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     CreateRaceTestCase,

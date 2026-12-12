@@ -9,8 +9,8 @@ import pytest
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
-from tests.unit.src.sqlbuild.adapter.create_races.main._test_types import CreateRaceTestCase
-from tests.unit.src.sqlbuild.adapter.create_races.main.helpers import (
+from tests.unit.src.sqlbuild.adapter.contract.main._test_types import CreateRaceTestCase
+from tests.unit.src.sqlbuild.adapter.contract.main.helpers import (
     RaceLosingConnection,
     databricks_state_table,
     orders_insert,

@@ -112,7 +112,6 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
-from sqlbuild.adapter.create_races.main.rerun_lost_create import rerun_lost_create
 from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
@@ -275,7 +274,7 @@ class SqlServerAdapter(
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
-        return rerun_lost_create(
+        return self._rerun_lost_create(
             run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
         )
 
