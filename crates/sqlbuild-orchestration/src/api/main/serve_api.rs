@@ -59,7 +59,9 @@ pub async fn serve_api(
         shutdown.await;
         stop.send_replace(true);
     });
-    let recording = (tokio::spawn(recording), stop_recording);
+    let mut writer = tokio::task::JoinSet::new();
+    writer.spawn(recording);
+    let recording = (writer, stop_recording);
     let mut roles = background_roles(
         (store.clone(), listener_changes, sender),
         (refresh_node_states, probing),

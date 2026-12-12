@@ -82,6 +82,7 @@ async fn write_server_requests(
         logged = log_dropped_requests(&health, logged, &reason);
     }
     if stopped {
+        recorded.close();
         health
             .dropped_requests
             .fetch_add(recorded.len() as u64, Ordering::Relaxed);
