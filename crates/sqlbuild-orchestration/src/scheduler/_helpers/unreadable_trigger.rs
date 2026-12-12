@@ -14,7 +14,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Skip `trigger_id`, whose stored job or snapshot can't be read, with a `trigger_skipped` health problem.
 pub(crate) async fn skip_unreadable_trigger(
@@ -54,7 +54,15 @@ async fn skip_trigger(
     (trigger_id, retry_seconds): (Uuid, i64),
     (problem, error): (&str, Option<&ControlError>),
 ) -> Result<(), ControlError> {
-    let transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "skipping a trigger",
+            run_id: None,
+        },
+    )
+    .await?;
     let retry_at = transaction.now + TimeDelta::seconds(retry_seconds);
     let (transaction, _) = query(
         transaction,
@@ -71,7 +79,18 @@ async fn skip_trigger(
     )
     .await?;
     let Some(row) = rows.into_iter().next() else {
-        return commit(check_lease(transaction, lease).await?).await;
+        return commit(
+            check_lease(
+                transaction,
+                lease,
+                LeaseStep {
+                    name: "skipping a trigger",
+                    run_id: None,
+                },
+            )
+            .await?,
+        )
+        .await;
     };
     let snapshot_id = serde_json::from_value::<Uuid>(row["snapshot_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -95,5 +114,16 @@ async fn skip_trigger(
         ),
     )
     .await?;
-    commit(check_lease(transaction, lease).await?).await
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "skipping a trigger",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await
 }

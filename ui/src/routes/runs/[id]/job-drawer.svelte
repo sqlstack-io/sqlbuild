@@ -30,6 +30,8 @@
 		failures,
 		blocker,
 		nodes,
+		retriable,
+		onretry,
 		onclose
 	}: {
 		view: RunDetailState;
@@ -42,6 +44,9 @@
 		blocker: string | null;
 		/** The job's nodes in this run. */
 		nodes: RunNode[];
+		/** It built nothing and its group run is under way, so it can be retried on its own. */
+		retriable: boolean;
+		onretry: () => void;
 		onclose: () => void;
 	} = $props();
 
@@ -168,6 +173,12 @@
 				{/if}
 			</div>
 			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+		{/if}
+		{#if retriable}
+			<!-- It built nothing, so a retry runs its nodes again in this run. -->
+			<div class="retry" data-testid="job-retry">
+				<Button size="sm" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Runs its nodes again in this run" onclick={onretry}>Retry job</Button>
+			</div>
 		{/if}
 	{/snippet}
 	{#snippet actions()}
@@ -309,7 +320,8 @@
 </Modal>
 
 <style>
-	.cancel {
+	.cancel,
+	.retry {
 		display: flex;
 		align-items: center;
 		gap: 10px;

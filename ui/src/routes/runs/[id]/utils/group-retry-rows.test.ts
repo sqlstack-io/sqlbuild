@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { groupRetryRows } from './group-retry-rows';
+import { groupRetryRows, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
 	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
@@ -79,5 +79,41 @@ describe('the Rerun rows of a group run under way', () => {
 		expect(groupRetryRows([first, replaced, job('a3', 'core', 'queued', 2, { rerunOfRunId: 'a2' })], nodes)).toEqual([]);
 		// Built: the job recovered, so there is nothing to rerun.
 		expect(groupRetryRows([first, replaced, job('a3', 'core', 'success', 2, { rerunOfRunId: 'a2' })], [...nodes, node('a3', 'orders', 'success')])).toEqual([]);
+	});
+});
+
+describe('the jobs a person retries on their own, from the row or the panel', () => {
+	it("offers a failed job whose latest attempt ran none of its nodes, as when its worker couldn't start", () => {
+		const START = { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } as Run['failure'];
+		const children = [
+			// load's retry couldn't start; its first attempt, which failed a node, doesn't count.
+			job('l1', 'load', 'failed'),
+			job('l2', 'load', 'failed', 2, { failure: START }),
+			// stage resumed after load's retry and ended with every node not run.
+			job('s1', 'stage', 'blocked'),
+			job('s2', 'stage', 'failed', 2),
+			// Failed with one node run: the Rerun menu's to retry, not this.
+			job('f', 'finance', 'failed'),
+			// Cancelled before anything ran: its nodes say cancelled, and the Rerun menu offers it.
+			job('c', 'exports', 'cancelled'),
+			// Built nothing at first, then its retry succeeded.
+			job('r1', 'report', 'failed', null, { failure: START }),
+			job('r2', 'report', 'success', 2),
+			// Every node not run, but still queued: nothing to retry yet.
+			job('q', 'queue', 'queued')
+		];
+		const nodes = [
+			node('l1', 'raw_payments', 'failed'),
+			node('l2', 'raw_payments', 'not_run'),
+			node('s1', 'stg_payments', 'skipped'),
+			node('s2', 'stg_payments', 'not_run'),
+			node('s2', 'order_payments', 'not_run'),
+			node('f', 'ledger', 'not_run'),
+			node('f', 'close', 'failed'),
+			node('c', 'files', 'cancelled'),
+			node('r1', 'summary', 'not_run'),
+			node('q', 'wait', 'not_run')
+		];
+		expect([...unstartedAttempts(children, nodes)].sort()).toEqual(['l2', 's2']);
 	});
 });

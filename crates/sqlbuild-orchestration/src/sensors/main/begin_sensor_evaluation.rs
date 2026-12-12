@@ -19,7 +19,7 @@ use crate::sensors::models::{
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, TransactionMode};
 
 /// The tick to run now, if the sensor is due and has an event or polls; `origin` starts the run links events carry.
 pub async fn begin_sensor_evaluation(
@@ -27,7 +27,15 @@ pub async fn begin_sensor_evaluation(
     lease: &SchedulerLease,
     (trigger_id, origin): (Uuid, Option<&str>),
 ) -> Result<Option<SensorEvaluationRequest>, ControlError> {
-    let transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "starting a sensor evaluation",
+            run_id: None,
+        },
+    )
+    .await?;
     let (transaction, sensor) = read_sensor(transaction, trigger_id).await?;
     let Some(sensor) = sensor else {
         return Ok(None);
@@ -62,7 +70,18 @@ pub async fn begin_sensor_evaluation(
     };
     let (transaction, found) = tick_event(transaction, scope, (&sensor, &cursor), interval).await?;
     let Some((event, cursor_after)) = found else {
-        commit(check_lease(transaction, lease).await?).await?;
+        commit(
+            check_lease(
+                transaction,
+                lease,
+                LeaseStep {
+                    name: "starting a sensor evaluation",
+                    run_id: None,
+                },
+            )
+            .await?,
+        )
+        .await?;
         return Ok(None);
     };
     let definition_fingerprint = definition_fingerprint(&sensor.definition_json)?;
@@ -99,6 +118,17 @@ pub async fn begin_sensor_evaluation(
         .await?;
     }
     let transaction = request_evaluation_work(transaction, &request).await?;
-    commit(check_lease(transaction, lease).await?).await?;
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "starting a sensor evaluation",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
     Ok(Some(request))
 }

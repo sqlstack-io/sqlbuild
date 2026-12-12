@@ -75,6 +75,7 @@ fn given_a_sync_page_report_when_it_completes_the_sync_then_it_names_the_next_sa
         state.begin_sync(now);
         state = acknowledge_complete_pages(state, test_case.acknowledged_scans);
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch: MetadataBatch {
                 kind: state.kind(),
                 session_id: Uuid::nil(),

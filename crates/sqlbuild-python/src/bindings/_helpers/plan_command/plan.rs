@@ -602,12 +602,7 @@ fn plan<'py>(
     })?;
     if invocation.preview.is_none() && state.is_none() {
         let context: &Bound<'py, PyAny> = &invocation.context;
-        let warehouse = (
-            &native_field(context, "adapter")?,
-            &native_field(context, "connection_config")?,
-        );
-        pipeline = with_planned_loads(&invocation.discovered, &pipeline, warehouse)?;
-        let loader: Bound<'py, PyAny> = loader_connection_config(
+        let loader_config: Bound<'py, PyAny> = loader_connection_config(
             &invocation.discovered,
             (
                 &invocation.project_dir,
@@ -616,7 +611,19 @@ fn plan<'py>(
             &native_field(request, "cli_vars")?,
         )?
         .unwrap_or_else(|| py.None().into_bound(py));
-        pipeline = with_load_privileges(&invocation.discovered, &pipeline, warehouse, &loader)?;
+        let adapter: Bound<'py, PyAny> = native_field(context, "adapter")?;
+        let connection_config: Bound<'py, PyAny> = native_field(context, "connection_config")?;
+        pipeline = with_planned_loads(
+            &invocation.discovered,
+            &pipeline,
+            (&adapter, &connection_config, &loader_config),
+        )?;
+        pipeline = with_load_privileges(
+            &invocation.discovered,
+            &pipeline,
+            (&adapter, &connection_config),
+            &loader_config,
+        )?;
     }
     let changed: Option<ChangedDecision> = changed_preview(request, &invocation, &pipeline)?;
     let output: Option<String> = timed(WRITING, || {
