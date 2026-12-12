@@ -580,7 +580,8 @@ jobs:
   # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
   # check-docs-skill, yet a website docs edit can leave the skill pages generated from it out of
   # date. This runs that check alone, with no dependencies. It leaves out the investigation guide's
-  # Recall schema section, which needs the built package and only a code change can move.
+  # Recall schema section, which needs the built package and only a code change can move. A docs
+  # edit can also document a code twice, so the diagnostic code check runs here too.
   docs_skill:
     name: Docs skill pages
     needs: changes
@@ -591,6 +592,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the skill pages against the website docs
         run: python3 -m scripts.check_docs_skill --investigation-guide ''
+      - name: Check each diagnostic code has one meaning
+        run: python3 -m scripts.check_diagnostic_codes
 
   tests:
     # check-test-shards, part of the static checks, proves that the TEST_SHARD_*_PATHS lists in

@@ -52,7 +52,10 @@ test("a check's count is in the server's words, and its kept rows open by its re
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	const line = page.getByRole('row', { name: /checked_orders/ });
 	await expect(line).toContainText(/unique \(order_id\) failed: 2 duplicated values · not_null \(customer_id\) warned: 1 row with a null/, { timeout: 30_000 });
-	await expect(page.getByRole('button', { name: /^Failed: model:checked_orders · unique \(order_id\) found 2 rows, severity error/ })).toBeVisible();
+	// The failed audit leads what made the run fail; the model it failed follows, in the server's words.
+	const failures = page.getByTestId('failure-summary');
+	await failures.getByRole('button', { name: /^Failed: audit unique \(order_id\) on model:checked_orders · 2 duplicated values\s*\+1 more/ }).click();
+	await expect(failures.getByRole('button', { name: /^Failed: model:checked_orders · unique \(order_id\) found 2 rows, severity error/ })).toBeVisible();
 	await line.locator('td.opens').click();
 
 	const unique = page.locator('.checks .check', { hasText: 'unique (order_id)' });

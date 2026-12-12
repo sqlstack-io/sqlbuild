@@ -108,6 +108,7 @@ function extract(table) {
 			if (action.help && typeof action.help === 'object') continue;
 			flags.push({
 				flag,
+				dest: action.dest,
 				aliases: action.options.filter((o) => o !== flag),
 				type: valueType(action),
 				choices: action.choices ?? null,
