@@ -1,13 +1,15 @@
 //! Freeze execution inputs from one published job or group in the caller's write transaction.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::models::JobDefinition;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::job_write_sets::job_write_sets;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -33,8 +35,8 @@ pub(crate) async fn frozen_group_children(
             "group scope differs from its pinned membership".into(),
         ));
     }
-    let mut transaction = transaction;
-    let mut children: Vec<RunRequest> = Vec::new();
+    let mut members: Vec<(&String, &JobDefinition)> = Vec::new();
+    let mut scopes: Vec<(BTreeSet<String>, BTreeMap<String, Value>)> = Vec::new();
     for name in group.jobs.keys() {
         let job = &definitions.jobs[name];
         let selection: BTreeSet<_> = job
@@ -49,9 +51,18 @@ pub(crate) async fn frozen_group_children(
         if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
             settings.insert(FULL_REFRESH_SETTING.into(), full_refresh.clone());
         }
-        let write_set;
-        (transaction, write_set) =
-            job_write_set(transaction, request.snapshot_id, (&selection, &settings)).await?;
+        members.push((name, job));
+        scopes.push((selection, settings));
+    }
+    let listed: Vec<(&BTreeSet<String>, &BTreeMap<String, Value>)> = scopes
+        .iter()
+        .map(|(selection, settings)| (selection, settings))
+        .collect();
+    let (transaction, write_sets) =
+        job_write_sets(transaction, request.snapshot_id, &listed).await?;
+    let mut children: Vec<RunRequest> = Vec::with_capacity(members.len());
+    let scoped = members.into_iter().zip(scopes).zip(write_sets);
+    for (((name, job), (selection, settings)), write_set) in scoped {
         children.push(RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,

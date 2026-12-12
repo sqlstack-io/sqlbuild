@@ -113,11 +113,12 @@ pub(crate) struct MonitorBacklogTestCase {
     pub(crate) expected_batches: [usize; 3],
 }
 
-/// A person requests a run of a group of each of `members` member jobs, on a fresh store each.
+/// A person requests a run of a group of each of `members` member jobs, on a fresh store each; the larger group issues `expected_added_statements` more than the smaller.
 pub(crate) struct GroupQueueCostTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
 }
 
 pub(crate) struct AdmissionParent {

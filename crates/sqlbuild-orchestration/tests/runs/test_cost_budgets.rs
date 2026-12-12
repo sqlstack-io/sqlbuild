@@ -106,11 +106,13 @@ fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_qu
             description: "SQLite",
             backend: Backend::Sqlite,
             members: (10, 100),
+            expected_added_statements: 0,
         },
         GroupQueueCostTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             members: (10, 100),
+            expected_added_statements: 0,
         },
     ];
     let mut completed = 0;
@@ -122,9 +124,12 @@ fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_qu
             )
         });
         assert_eq!(
-            many, few,
+            many,
+            few + test_case.expected_added_statements,
             "{}: queuing a group of {} members issues the statements one of {} does",
-            test_case.description, test_case.members.1, test_case.members.0
+            test_case.description,
+            test_case.members.1,
+            test_case.members.0
         );
         completed += 1;
     }
