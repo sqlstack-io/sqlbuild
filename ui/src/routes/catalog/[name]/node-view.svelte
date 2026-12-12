@@ -45,18 +45,44 @@
 	const catalog = useCatalogNodes();
 	const checks = useChecks();
 	// The shared listing, when held, saves the detail read from listing every node again; it is not a dependency.
-	// The detail reloads once for each read of the shared checks, which follow the signals that change it (runs,
-	// node states, snapshots, warehouse syncs and reconnects), so a burst of signals reloads it once, with its
-	// checks. A checks read in flight, such as of a list that went stale while no page showed it, is waited for
-	// rather than read around; after a failure the detail reads the checks itself. Derived, so the store's
-	// other changes do not reload the detail.
-	const checkList = $derived(checks.data);
-	const checksRead = $derived(checks.revision);
-	const checksSettled = $derived(!checks.loading);
+	// The detail reads again only for what concerns this node: a change of its own state, of its own checks'
+	// results, a run starting or ending while it has a Runs tab (a run can skip it without changing its state), a
+	// new snapshot, a catch-up, or a warehouse sync, whose notice doesn't say which relation it synced. These are
+	// taken when the shared checks next answer, as they follow the same notices, so one change and its checks
+	// answering read it once between them. A checks read in flight is waited for rather than read around; after a
+	// failure the detail reads the checks itself.
+	let ownChanges = $state(0);
+	$effect(() =>
+		app.client.changes.subscribe(({ channel, nodeStatus }) => {
+			const location = untrack(() => app.scope?.locationId);
+			const key = untrack(() => n?.key ?? name);
+			const runsTab = untrack(() => n?.kind !== 'source' && !!n?.runs);
+			if (
+				channel === 'all' ||
+				channel === `snapshot:${location}` ||
+				channel === `warehouse_sync:${location}` ||
+				(channel === 'runs' && runsTab) ||
+				(nodeStatus && (nodeStatus.full || Object.keys(nodeStatus.states).some((k) => k === key || shortName(k) === key)))
+			)
+				ownChanges++;
+		})
+	);
+	const ownChangesSeen = $derived.by(() => {
+		void checks.revision;
+		return checks.error ? ownChanges : untrack(() => ownChanges);
+	});
+	let concerned: string | null = null;
+	const concern = $derived.by(() => {
+		if (checks.loading) return concerned;
+		const key = untrack(() => name);
+		const mine = (k: string) => k === key || shortName(k) === key;
+		const own = checks.data?.filter((c) => c.node !== null && (mine(c.node) || mine(`${c.attachment}:${c.node}`)));
+		concerned = JSON.stringify([ownChangesSeen, own?.map((c) => [c.id, c.latest, c.recentOutcomes]) ?? null]);
+		return concerned;
+	});
 	const res = createResource((client, scope) => {
-		void checksRead;
-		if (!checksSettled) return new Promise<never>(() => {});
-		return client.getCatalogNode(scope, untrack(() => name), untrack(() => catalog.data), checkList);
+		if (concern === null) return new Promise<never>(() => {});
+		return client.getCatalogNode(scope, untrack(() => name), untrack(() => catalog.data), untrack(() => checks.data));
 	});
 	const n = $derived(res.data ?? null);
 	// Checks and migrations link nodes by bare name; settle on the node key so the graph and links agree.
@@ -68,7 +94,9 @@
 		}
 	});
 	const colLineage = createResource((client, scope) => client.getColumnLineage(scope, untrack(() => name), untrack(() => catalog.data)), ['snapshot']);
-	const costs = createResource((client, scope) => (n && client.supports('listNodeCosts') ? client.listNodeCosts(scope, n.key, COST_DAYS) : Promise.resolve([])), ['runs', 'warehouse_sync']);
+	// The key, not the node: the detail reads again for changes of the node that change nothing the costs depend on.
+	const costKey = $derived(n?.key ?? null);
+	const costs = createResource((client, scope) => (costKey && client.supports('listNodeCosts') ? client.listNodeCosts(scope, costKey, COST_DAYS) : Promise.resolve([])), ['runs', 'warehouse_sync']);
 
 	const tabs = $derived.by<[Tab, string][]>(() => {
 		if (!n) return [['overview', 'Overview']];

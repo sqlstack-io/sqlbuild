@@ -77,7 +77,7 @@ Seeds (1)
 ✓ Plan complete  15 selected, 2 sources to load
 ```
 
-`raw__customers` and `raw__orders` are loaded by a Python loader (`python/nodes/loaders/waffle_sources/loaders.py`) at the start of the build; `raw__payments` is an inline expression in `sql/sources/raw.yml`. Incremental models also list their cursor and window under their row; they are omitted here.
+`raw__customers` and `raw__orders` are loaded by a [Python loader](concepts/python-nodes/loaders.md) (`python/nodes/loaders/waffle_sources/loaders.py`) at the start of the build; `raw__payments` is an inline expression in `sql/sources/raw.yml`. Incremental models also list their cursor and window under their row; they are omitted here.
 
 ## 3. Build
 
@@ -299,6 +299,7 @@ waffle-shop/
 - [Models](concepts/models.md) - understand `MODEL()` headers and materialization types
 - [Rules](concepts/rules.md) - add compile-time SQL, architecture, and model-shape checks
 - [Functions](concepts/functions.md) - SQL UDFs, Python UDFs, and table functions
+- [Python nodes](concepts/python-nodes/overview.md) - load data and run Python assets and checks in the same build
 - [Incremental](concepts/incremental.md) - learn about cursor-based incremental strategies
 - [Audits](concepts/audits.md) - configure data quality checks
 - [Testing](concepts/testing.md) - write SQL unit tests and multi-model tests with macro support

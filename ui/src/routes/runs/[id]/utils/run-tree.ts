@@ -21,6 +21,19 @@ import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
 export const ROW_STATES = ['running', 'failed', 'not_run', 'skipped', 'waiting', 'built'] as const;
 export type RowState = (typeof ROW_STATES)[number];
 
+/** What each state is called where a person types it. */
+export const STATE_WORD: Record<RowState, string> = { running: 'running', failed: 'failed', not_run: 'not run', skipped: 'skipped', waiting: 'waiting', built: 'built' };
+
+let named_: { text: string; state: RowState | null } = { text: '', state: null };
+/** The state a typed word names, such as `built` or `not run`; null for any other text. The last answer is kept, since a search asks it for every row. */
+export function stateNamed(text: string): RowState | null {
+	if (text !== named_.text) {
+		const word = text.trim().toLowerCase().replace(/[-_]/g, ' ');
+		named_ = { text, state: (Object.keys(STATE_WORD) as RowState[]).find((s) => STATE_WORD[s] === word) ?? null };
+	}
+	return named_.state;
+}
+
 export function stateOfNode(n: RunNode): RowState {
 	switch (n.status) {
 		case 'failed':
@@ -522,8 +535,10 @@ export type TreeView = {
 	closed: ReadonlySet<string>;
 	/** Only nodes in this state, from a header figure. */
 	state: RowState | null;
-	/** Only rows whose name holds this text, lower-cased, with their ancestors. */
+	/** Only rows whose name holds this text, lower-cased, with their ancestors; a node also by a tag holding it, or by its state's name. */
 	search: string;
+	/** A node's tags, for the search; none when not given. */
+	tagsOf?: (nodeKey: string) => readonly string[];
 	/** The node keys the selection holds, or null when nothing is selected: the tree narrows to them. */
 	selected: ReadonlySet<string> | null;
 	/** What holds back each queued job, by run ID; null while unread, when the queued jobs fold into one line. */
@@ -533,10 +548,11 @@ export type TreeView = {
 };
 
 /** What narrows a run's nodes: a state, a search and a selection, each when set. */
-export type Narrowing = Pick<TreeView, 'state' | 'search' | 'selected'>;
+export type Narrowing = Pick<TreeView, 'state' | 'search' | 'selected' | 'tagsOf'>;
 
-/** Whether a row's name holds the search. */
-const named = (r: TreeRow, n: Narrowing) => !!n.search && r.label.toLowerCase().includes(n.search);
+/** Whether a row's name holds the search: a node's also when one of its tags holds it or it names the node's state, such as `built`. */
+const named = (r: TreeRow, n: Narrowing) =>
+	!!n.search && (r.label.toLowerCase().includes(n.search) || (r.kind === 'node' && (stateNamed(n.search) === r.worst || !!n.tagsOf?.(r.node!.nodeKey).some((t) => t.toLowerCase().includes(n.search)))));
 
 /** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
 const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
