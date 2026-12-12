@@ -14,8 +14,15 @@
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName } from '$lib/build-area/labels';
 	import { driftLabel, driftOf, type Tab } from './utils';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import CopyButton from '$lib/components/copy-button.svelte';
+	import PanelDivider from '$lib/components/panel-divider.svelte';
+	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
 	let { node, onTab, onSql }: { node: CatalogNodeDetail; onTab: (tab: Tab) => void; onSql: (mode: 'raw' | 'compiled' | 'drift') => void } = $props();
+
+	let rail = $state<HTMLElement>();
+	const railWidth = createPanelWidth('catalog-definition', 260, 640);
 
 	let sqlMode = $state<'raw' | 'compiled'>('raw');
 	const drift = $derived(driftOf(node));
@@ -27,7 +34,7 @@
 	const minutes = (s: number | null) => (s === null ? '—' : s >= 3600 && s % 3600 === 0 ? `${s / 3600}h` : `${Math.round(s / 60)}m`);
 </script>
 
-<div class="overview">
+<div class="overview" style:--rail-width={railWidth.width === null ? null : `${railWidth.width}px`} class:resizing={railWidth.dragging}>
 	<main class="overview-main">
 		{#if source}
 			<section class="panel">
@@ -123,16 +130,17 @@
 		</section>
 	</main>
 
-	<aside class="overview-rail">
+	<aside class="overview-rail" bind:this={rail}>
+		<PanelDivider width={railWidth} panel={() => rail} edge="left" label="Resize the definition panel" />
 		<section>
 			<h3>Definition</h3>
 			<dl>
 				<div><dt>Kind</dt><dd>{kindLine(node)}</dd></div>
 				{#if unique}<div><dt>Unique key</dt><dd class="mono">{unique}</dd></div>{/if}
 				{#if node.group}<div><dt>Group</dt><dd>{node.group}</dd></div>{/if}
-				<div><dt>Path</dt><dd class="mono" title={node.path}>{node.path}</dd></div>
-				<div><dt>Relation</dt><dd class="mono" title={relationName(node.relation)}>{relationName(node.relation)}</dd></div>
-				{#if node.lastBuild}<div><dt>Build version</dt><dd class="mono" title="Fingerprint of the last build in this location">{node.lastBuild.fingerprint.slice(0, 12)}</dd></div>{/if}
+				{@render identifier('Path', node.path, '/')}
+				{@render identifier('Relation', relationName(node.relation), '.')}
+				{#if node.lastBuild}<div><dt>Build version</dt><dd class="mono" title="Fingerprint of the last build in this location">{node.lastBuild.fingerprint.slice(0, 12)} <CopyButton value={node.lastBuild.fingerprint} label="Copy build version" showValue={false} /></dd></div>{/if}
 				{#if drift}<div><dt>Drift</dt><dd style:color="var(--sb-stale)">{driftLabel[drift]}</dd></div>{/if}
 			</dl>
 		</section>
@@ -146,7 +154,7 @@
 			<section>
 				<h3>Jobs</h3>
 				{#each node.jobs as j (j.key)}
-					<a class="job-row" href={to(`/jobs/${j.key}`)}><span>{j.key}</span><small>{j.kind === 'job_group' ? 'job group' : 'job'}{j.triggerIds.length ? ` · ${plural(j.triggerIds.length, 'trigger')}` : ' · manual'}</small></a>
+					<a class="job-row" href={to(`/jobs/${j.key}`)}><span><BreakableName text={j.key} /></span><small>{j.kind === 'job_group' ? 'job group' : 'job'}{j.triggerIds.length ? ` · ${plural(j.triggerIds.length, 'trigger')}` : ' · manual'}</small></a>
 				{:else}
 					<p class="muted">No jobs.</p>
 				{/each}
@@ -155,8 +163,20 @@
 	</aside>
 </div>
 
+<!-- A path or relation on a line of its own under its label, with a copy button. It wraps after a `joint`, a
+     path's `/` or a relation's `.`, before it wraps inside a part. -->
+{#snippet identifier(label: string, value: string, joint: string)}
+	{@const parts = value.split(joint)}
+	<div class="identifier">
+		<dt>{label}</dt>
+		<dd class="mono"><span>{#each parts as part, i (i)}<span class="part"><BreakableName text={i < parts.length - 1 ? part + joint : part} /></span>{/each}</span><CopyButton {value} label="Copy {label.toLowerCase()}" showValue={false} /></dd>
+	</div>
+{/snippet}
+
 <style>
-	.overview { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 100%; }
+	/* The rail grows with the window until someone drags its divider, which sets --rail-width. */
+	.overview { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-width, clamp(260px, 26vw, 460px)); min-height: 100%; }
+	.overview.resizing { user-select: none; }
 	.overview-main { min-width: 0; padding: 20px 24px 48px; }
 	.panel { padding: 16px; border: 1px solid var(--panel-border); box-shadow: var(--panel-shadow); border-radius: 2px; background: var(--card); }
 	.status-top { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
@@ -183,16 +203,21 @@
 	.deps { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 	.deps a { display: block; padding: 3px 0; color: var(--primary); font-size: 12.5px; }
 	.deps a:hover { text-decoration: underline; }
-	.overview-rail { padding: 20px; border-left: 1px solid var(--border); font-size: 12.5px; }
+	.overview-rail { position: relative; min-width: 0; padding: 20px; border-left: 1px solid var(--border); font-size: 12.5px; }
 	.overview-rail section + section { margin-top: 22px; }
 	.overview-rail dl { margin: 0; }
 	.overview-rail dl > div { display: flex; gap: 12px; padding: 5px 0; }
 	.overview-rail dt { flex: 0 0 auto; color: var(--muted-foreground); }
-	.overview-rail dd { margin: 0 0 0 auto; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+	.overview-rail dd { margin: 0 0 0 auto; min-width: 0; text-align: right; }
+	.overview-rail .identifier { flex-direction: column; gap: 2px; }
+	.overview-rail .identifier dd { display: flex; align-items: flex-start; gap: 6px; margin: 0; text-align: left; line-height: 20px; }
+	.overview-rail .identifier dd > span { min-width: 0; }
+	.overview-rail .identifier .part { display: inline-block; max-width: 100%; }
+	.overview-rail dd :global(.copy) { vertical-align: middle; }
 	.mono { font: 12px var(--font-mono); }
-	.job-row { display: flex; align-items: baseline; padding: 4px 0; }
-	.job-row span { color: var(--primary); }
-	.job-row small { margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
+	.job-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 4px 0; }
+	.job-row span { min-width: 0; color: var(--primary); }
+	.job-row small { margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 	.drift-hint { display: flex; width: 100%; align-items: center; gap: 9px; margin-top: 12px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--sb-stale) 35%, var(--border)); border-radius: 2px; background: transparent; color: var(--foreground); font-size: 12.5px; text-align: left; }
 	.drift-hint:not(:disabled):hover { background: var(--sb-hover); }
 	.drift-hint :global(svg) { flex: 0 0 auto; color: var(--sb-stale); }
@@ -205,6 +230,7 @@
 		.overview { grid-template-columns: minmax(0, 1fr); }
 		.overview-main { padding: 16px 16px 24px; }
 		.overview-rail { padding: 16px; border-top: 1px solid var(--border); border-left: 0; }
+		.overview-rail :global(.divider) { display: none; }
 		.stat-grid, .stat-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.deps { grid-template-columns: minmax(0, 1fr); }
 		.deps a { overflow-wrap: anywhere; }

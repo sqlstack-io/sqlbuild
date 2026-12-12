@@ -16,6 +16,9 @@
 	import ColCellNode from '$lib/components/lineage/col-cell-node.svelte';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { untrack } from 'svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import PanelDivider from '$lib/components/panel-divider.svelte';
+	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
 	type ColModel = { id: string; name: string; kind: string; status: 'ok' | 'fail' | 'warn' | 'stale' | 'src' | 'none'; columns: { name: string; type: string }[] };
 	type Lens = 'raw' | 'passthrough' | 'rename' | 'transform';
@@ -38,24 +41,10 @@
 
 	const nodeTypes = { colcell: ColCellNode };
 
-	// --- resizable left list width + bottom SQL panel height (transient) ---
-	let listW = $state(260);
-	let listDragging = $state(false);
-	let rootEl: HTMLDivElement;
-	function startList(e: PointerEvent) {
-		listDragging = true;
-		(e.target as HTMLElement).setPointerCapture(e.pointerId);
-	}
-	function onList(e: PointerEvent) {
-		if (!listDragging || !rootEl) return;
-		listW = Math.min(420, Math.max(180, e.clientX - rootEl.getBoundingClientRect().left));
-	}
-	function endList(e: PointerEvent) {
-		listDragging = false;
-		try {
-			(e.target as HTMLElement).releasePointerCapture(e.pointerId);
-		} catch {}
-	}
+	// The column list fits the model's longest row, a column's name, label and type, between 260px and 440px,
+	// until someone drags its divider. Its characters are about 6.6px wide; the label, gaps and padding 110px.
+	let listEl = $state<HTMLElement>();
+	const listWidth = createPanelWidth('column-list', 180, 640);
 
 
 
@@ -80,6 +69,7 @@
 	const labelOf = (cid: string) => incomingLabel.get(cid) ?? lensLabel.raw;
 
 	const focalModel = $derived(models.find((m) => m.id === focal));
+	const fittedListW = $derived(Math.min(440, Math.max(260, ...(focalModel?.columns ?? []).map((c) => (c.name.length + (c.type?.length ?? 0)) * 6.6 + 110))));
 	let colQuery = $state('');
 	const COL_LIST_CAP = 200; // render cap; search narrows past this
 	const matchedColumns = $derived(
@@ -249,9 +239,9 @@
 	const resetLayout = () => flow.relayout();
 </script>
 
-<div bind:this={rootEl} class="flex h-full min-h-0" class:select-none={listDragging}>
+<div class="flex h-full min-h-0" class:select-none={listWidth.dragging}>
 	<!-- left: searchable column list (resizable width) -->
-	<div class="relative flex shrink-0 flex-col border-r border-border" style:width="{listW}px">
+	<div bind:this={listEl} class="relative flex shrink-0 flex-col border-r border-border" style:width="{listWidth.width ?? fittedListW}px">
 		<div class="border-b border-border p-3">
 			<div class="flex h-[30px] items-center gap-2 rounded-(--radius) border border-border bg-background pr-1 pl-2.5">
 				<SearchIcon size={13} class="shrink-0 text-[var(--sb-text-faint)]" />
@@ -268,14 +258,17 @@
 				{@const lens = incomingLens.get(cid)}
 				<!-- raw-button: a row of the column list; it selects that column -->
 				<button
-					class="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px]"
+					class="col-row flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-left text-[12px]"
 					style:background={selectedCol === cid ? 'color-mix(in srgb, var(--primary) 14%, transparent)' : 'transparent'}
 					onclick={() => (selectedCol = cid)}
 				>
 					{#if selectedCol === cid}<span class="bg-primary absolute left-0 h-5 w-[2px]"></span>{/if}
-					<span class="col-name" style:color={selectedCol === cid ? 'var(--foreground)' : 'var(--muted-foreground)'}>{c.name}</span>
-					<span class="ml-auto shrink-0 text-[11.5px]" class:text-foreground={lens === 'transform'} class:text-muted-foreground={lens !== 'transform'}>{lens ? labelOf(cid) : ''}</span>
-					{#if c.type}<span class="text-[var(--sb-text-faint)] shrink-0 whitespace-nowrap text-right font-mono text-[11px]">{c.type.toLowerCase()}</span>{/if}
+					<!-- The name keeps its line; the label and type move under it when both don't fit. -->
+					<span class="col-name" style:color={selectedCol === cid ? 'var(--foreground)' : 'var(--muted-foreground)'}><BreakableName text={c.name} /></span>
+					<span class="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
+						{#if lens}<span class="text-[11.5px]" class:text-foreground={lens === 'transform'} class:text-muted-foreground={lens !== 'transform'}>{labelOf(cid)}</span>{/if}
+						{#if c.type}<span class="text-[var(--sb-text-faint)] text-right font-mono text-[11px]">{c.type.toLowerCase()}</span>{/if}
+					</span>
 				</button>
 			{:else}
 				<div class="text-[var(--sb-text-faint)] px-3 py-4 text-center text-[11.5px]">No columns match.</div>
@@ -286,16 +279,7 @@
 				</div>
 			{/if}
 		</div>
-		<!-- width resize handle -->
-		<div
-			class="sb-vhandle absolute top-0 bottom-0 right-0 z-20 w-1.5 translate-x-1/2 cursor-col-resize"
-			onpointerdown={startList}
-			onpointermove={onList}
-			onpointerup={endList}
-			role="separator"
-			aria-label="Resize column list"
-			tabindex="-1"
-		></div>
+		<PanelDivider width={listWidth} panel={() => listEl} edge="right" label="Resize column list" />
 	</div>
 
 	<!-- right: selected column's chain -->
@@ -355,7 +339,7 @@
 							<!-- raw-button: a step in the column's chain, clickable as a whole to pin it on the graph -->
 							<button onmouseenter={() => (hoverNode = st.cid)} onmouseleave={() => (hoverNode = null)} onclick={() => (pinnedNode = pinnedNode === st.cid ? null : st.cid)}>
 								<i></i>
-								<span class="dv-name" title="{st.model}.{st.col}"><span class="m">{st.model}.</span>{st.col}</span>
+								<span class="dv-name" title="{st.model}.{st.col}"><span class="m"><BreakableName text="{st.model}." /></span><span class="c"><BreakableName text={st.col} /></span></span>
 								<span class="dv-lens" class:strong={st.lens === 'transform'}>{labelOf(st.cid)}</span>
 								{#if st.expr && st.lens !== 'raw'}<code>{@html highlightSqlbuild(st.expr)}</code>{/if}
 							</button>
@@ -370,7 +354,7 @@
 								<!-- raw-button: a step in the column's chain, clickable as a whole to pin it on the graph -->
 								<button onmouseenter={() => (hoverNode = st.cid)} onmouseleave={() => (hoverNode = null)} onclick={() => (pinnedNode = pinnedNode === st.cid ? null : st.cid)}>
 									<i></i>
-									<span class="dv-name" title="{st.model}.{st.col}"><span class="m">{st.model}.</span>{st.col}</span>
+									<span class="dv-name" title="{st.model}.{st.col}"><span class="m"><BreakableName text="{st.model}." /></span><span class="c"><BreakableName text={st.col} /></span></span>
 									<span class="dv-lens" class:strong={st.lens === 'transform'}>{labelOf(st.cid)}</span>
 									{#if st.expr}<code>{@html highlightSqlbuild(st.expr)}</code>{/if}
 								</button>
@@ -391,20 +375,6 @@
 </div>
 
 <style>
-	.sb-vhandle::after {
-		content: '';
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: 50%;
-		width: 1px;
-		transform: translateX(-0.5px);
-		background: transparent;
-		transition: background 0.12s;
-	}
-	.sb-vhandle:hover::after {
-		background: var(--primary);
-	}
 	.sb-flow :global(.svelte-flow__controls-button) {
 		background: var(--card);
 		border-bottom: 1px solid var(--border);
@@ -487,12 +457,17 @@
 	}
 	/* The identifier being traced wraps rather than truncates. */
 	.dv-name {
+		min-width: 0;
 		font: 12.5px var(--font-mono);
-		overflow-wrap: anywhere;
 	}
 	.col-name {
-		min-width: 0;
-		overflow-wrap: anywhere;
+		max-width: 100%;
+	}
+	/* A step wraps between its model and its column before it wraps inside either. */
+	.dv-name .m,
+	.dv-name .c {
+		display: inline-block;
+		max-width: 100%;
 	}
 	.dv-name .m {
 		color: var(--muted-foreground);
