@@ -232,8 +232,7 @@
 					<td class="muted" title={t.lastTick ? `${tickOutcomeHelp[t.lastTick.outcome]}${t.lastTick.reason ? `\n${t.lastTick.reason}` : ''}` : undefined}>
 						{#if t.lastTick}
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />
-							{#if t.lastTick.coveredByRunId}into run <a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}
-							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}</div>
+							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}{#if t.lastTick.coveredByRunId}{' · into run '}<a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}</div>
 						{:else if t.lastSensorTick}
 							{@const e = t.lastSensorTick}
 							<span title={evaluationHelp[e.outcome]}><StatusLabel muted tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></span>
@@ -283,6 +282,7 @@
 	.last-run {
 		display: block;
 		width: fit-content;
+		max-width: 100%;
 	}
 	.warn-icon {
 		color: var(--sb-warning);
