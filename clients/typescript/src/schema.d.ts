@@ -5359,6 +5359,12 @@ export interface components {
             message: string;
             node_key: string;
         } | {
+            /** Format: int32 */
+            grace_seconds: number;
+            /** @enum {string} */
+            kind: "node_stopping";
+            node_key: string;
+        } | {
             action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
             /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
