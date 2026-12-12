@@ -19,8 +19,8 @@ use crate::runs::tests::group_filter_helpers::{
     run_group_rounds_failing_audits, stored_request,
 };
 use crate::runs::tests::test_types::{
-    GroupAuditRerunTestCase, GroupFailuresRerunTestCase, GroupFilterOrderTestCase,
-    GroupFilterTestCase, GroupRerunLinkTestCase,
+    GroupAuditRerunTestCase, GroupAuditSkipTestCase, GroupFailuresRerunTestCase,
+    GroupFilterOrderTestCase, GroupFilterTestCase, GroupRerunLinkTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
@@ -454,6 +454,7 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
             description: "SQLite: the audit reads job_c's and job_d's models and runs in job_c, which ran it",
             backend: Backend::Sqlite,
             source: (FILTER_GROUP, "job_c"),
+            failed_audit: (NodeOutcome::Success, None),
             rerun_select: GROUP_FAILURES,
             expected_members: Some(RAN_BY_JOB_C),
             expected_refusal: None,
@@ -462,6 +463,7 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
             description: "PostgreSQL: the audit reads job_c's and job_d's models and runs in job_c, which ran it",
             backend: Backend::Postgres,
             source: (FILTER_GROUP, "job_c"),
+            failed_audit: (NodeOutcome::Success, None),
             rerun_select: GROUP_FAILURES,
             expected_members: Some(RAN_BY_JOB_C),
             expected_refusal: None,
@@ -470,6 +472,7 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
             description: "SQLite: the same audit runs in job_d when the run records job_d ran it",
             backend: Backend::Sqlite,
             source: (FILTER_GROUP, "job_d"),
+            failed_audit: (NodeOutcome::Success, None),
             rerun_select: GROUP_FAILURES,
             expected_members: Some(RAN_BY_JOB_D),
             expected_refusal: None,
@@ -478,9 +481,19 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
             description: "SQLite: a job's own run records no member of the group, so the group can't place its audit",
             backend: Backend::Sqlite,
             source: ("job_c", "job_c"),
+            failed_audit: (NodeOutcome::Success, None),
             rerun_select: "failed:{failed}",
             expected_members: None,
             expected_refusal: Some(UNRECORDED),
+        },
+        GroupAuditRerunTestCase {
+            description: "SQLite: an audit that failed attached to customers reruns with customers, which a typed failed: filter selects",
+            backend: Backend::Sqlite,
+            source: (FILTER_GROUP, "job_c"),
+            failed_audit: (NodeOutcome::Failed, Some("customers")),
+            rerun_select: "failed:{failed}",
+            expected_members: Some(&[("job_c", &["customer_notes", "customers"])]),
+            expected_refusal: None,
         },
     ];
     for test_case in test_cases {
@@ -507,8 +520,11 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
                 store,
                 (&lease, location),
                 (
-                    &BTreeMap::from([(ran_it, (NodeOutcome::Success, RunOutcome::Failed))]),
-                    &BTreeMap::from([(ran_it, "customers_match_products")]),
+                    &BTreeMap::from([(ran_it, (test_case.failed_audit.0, RunOutcome::Failed))]),
+                    &BTreeMap::from([(
+                        ran_it,
+                        ("customers_match_products", test_case.failed_audit.1),
+                    )]),
                 ),
             )
             .await;
@@ -545,6 +561,16 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
                 test_case.description
             );
             let frozen = stored_request(store, rerun).await;
+            let (_, None) = test_case.failed_audit else {
+                assert_eq!(
+                    frozen.member_audits,
+                    BTreeMap::new(),
+                    "{}: an attached audit is no member audit; it reruns with its node",
+                    test_case.description
+                );
+                close_test_store(fixture).await;
+                return;
+            };
             assert_eq!(
                 (
                     frozen.selection,
@@ -584,9 +610,25 @@ fn given_a_run_that_failed_only_a_singular_audit_when_the_group_reruns_what_didn
 #[test]
 fn given_a_member_rerunning_a_failed_audit_alone_when_a_job_it_waits_for_fails_then_it_is_skipped_and_the_group_ends()
  {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        GroupAuditSkipTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_rounds: &[&["job_a", "job_d"], &["job_b"]],
+            expected_status: RunStatus::Failed,
+            expected_from_failure: (true, 0),
+        },
+        GroupAuditSkipTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_rounds: &[&["job_a", "job_d"], &["job_b"]],
+            expected_status: RunStatus::Failed,
+            expected_from_failure: (true, 0),
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let Some(fixture) = open_test_store(backend).await else {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
             };
             let store = &fixture.store;
@@ -608,7 +650,7 @@ fn given_a_member_rerunning_a_failed_audit_alone_when_a_job_it_waits_for_fails_t
                 (&lease, location),
                 (
                     &BTreeMap::from([("job_c", (NodeOutcome::Success, RunOutcome::Failed))]),
-                    &BTreeMap::from([("job_c", "customers_match_products")]),
+                    &BTreeMap::from([("job_c", ("customers_match_products", None))]),
                 ),
             )
             .await;
@@ -637,13 +679,15 @@ fn given_a_member_rerunning_a_failed_audit_alone_when_a_job_it_waits_for_fails_t
             assert_eq!(
                 (rounds, status),
                 (
-                    vec![
-                        vec!["job_a".to_owned(), "job_d".to_owned()],
-                        vec!["job_b".to_owned()]
-                    ],
-                    Some(RunStatus::Failed)
+                    test_case
+                        .expected_rounds
+                        .iter()
+                        .map(|round| round.iter().map(|job| (*job).to_owned()).collect())
+                        .collect::<Vec<Vec<String>>>(),
+                    Some(test_case.expected_status)
                 ),
-                "{backend:?}: job_c, which waits for job_b and was to rerun the audit, is skipped, and the group still ends"
+                "{}: job_c, which waits for job_b and was to rerun the audit, is skipped, and the group still ends",
+                test_case.description
             );
             let from_failure = Uuid::now_v7();
             request_rerun(
@@ -670,9 +714,13 @@ fn given_a_member_rerunning_a_failed_audit_alone_when_a_job_it_waits_for_fails_t
             .expect("rerun the group from failure");
             let frozen = stored_request(store, from_failure).await;
             assert_eq!(
-                (frozen.selection.contains("inventory"), frozen.member_audits),
-                (true, BTreeMap::new()),
-                "{backend:?}: a rerun from failure reruns the failed nodes only, not the audit the group run held for job_c"
+                (
+                    frozen.selection.contains("inventory"),
+                    frozen.member_audits.len()
+                ),
+                test_case.expected_from_failure,
+                "{}: a rerun from failure reruns the failed nodes only, not the audit the group run held for job_c",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

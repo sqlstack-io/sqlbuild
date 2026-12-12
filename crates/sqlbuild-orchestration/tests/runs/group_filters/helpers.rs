@@ -221,7 +221,7 @@ pub(crate) async fn run_group_rounds(
 pub(crate) async fn run_group_rounds_failing_audits(
     store: &ControlStore,
     (lease, location): (&SchedulerLease, Uuid),
-    (outcomes, failed_audits): (&JobOutcomes<'_>, &BTreeMap<&str, &str>),
+    (outcomes, failed_audits): (&JobOutcomes<'_>, &BTreeMap<&str, (&str, Option<&str>)>),
 ) -> Vec<Vec<String>> {
     let limits = BTreeMap::new();
     let scope = (location, "development");
@@ -246,7 +246,7 @@ pub(crate) async fn run_group_rounds_failing_audits(
                 .copied()
                 .unwrap_or((NodeOutcome::Success, RunOutcome::Success));
             for (_, audit) in failed_audits.iter().filter(|(name, _)| **name == job) {
-                fail_end_audit(store, &claim, audit).await;
+                fail_end_audit(store, &claim, *audit).await;
             }
             finish(store, &claim, outcome).await;
             claimed.push(job);

@@ -202,6 +202,12 @@ async fn run_results(
     let (transaction, mut recalls) =
         read_run_failure_recalls(transaction, (&[run_id], PAST_RUN_AUDIT_LIMIT)).await?;
     let recall = recalls.remove(&run_id).unwrap_or_default();
+    let attached: BTreeSet<String> = recall
+        .audits
+        .iter()
+        .filter(|audit| audit.node_key.is_some())
+        .map(|audit| format!("{AUDIT_KEY_PREFIX}{}", audit.name))
+        .collect();
     results.failed.extend(
         recall
             .audits
@@ -210,6 +216,10 @@ async fn run_results(
     );
     let transaction = if run["kind"].as_str() == Some(RunKind::JobGroup.as_str()) {
         let (transaction, audit_jobs) = member_audit_jobs(transaction, run_id).await?;
+        // An audit that failed attached to a node reruns with that node, which the rerun selects; only the singular ones are placed in members.
+        results
+            .failed
+            .retain(|key| audit_jobs.contains_key(key) || !attached.contains(key));
         results.selected.extend(audit_jobs.keys().cloned());
         results.audit_jobs = audit_jobs;
         transaction
