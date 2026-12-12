@@ -21,7 +21,7 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::constants::{SUPERSEDED_CHILD, UNFINISHED_NODE_STATUSES};
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, QueueCandidate, RunChange, RunChangeRequest,
     RunKind, RunNodeRecord, RunRecord, RunStatus,
@@ -67,7 +67,7 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// `origin` links the group's run failure, if advancing ends it failed.
+/// `origin` links the group's run failure, if advancing ends it failed. The group ends once every member has, and no attempt a person's retry stopped still runs, as that attempt may still write to the warehouse.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
     (parent_id, origin): (Uuid, Option<&str>),
@@ -107,7 +107,19 @@ pub(crate) async fn advance_group(
         }
     }
     if group_settled(&group) {
-        transaction = finish_group(transaction, &group, origin).await?;
+        let stopping;
+        (transaction, stopping) = query(
+            transaction,
+            &format!(
+                "SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} \
+                 AND r.status IN ('launched','running','unresponsive') LIMIT 1"
+            ),
+            vec![Parameter::Id(parent_id)],
+        )
+        .await?;
+        if stopping.is_empty() {
+            transaction = finish_group(transaction, &group, origin).await?;
+        }
     }
     Ok(transaction)
 }
