@@ -271,6 +271,18 @@ fn given_type_strings_when_normalizing_then_python_normalization_is_returned() {
             dialect: "snowflake",
             expected_normalization: Ok("QUOTED(-1) | other | - | - | - | -"),
         },
+        NormalizeTypeTestCase {
+            description: "a bare quoted Snowflake type keeps its quotes beside one its reader refuses",
+            type_sql: "MAP(\"y\"(+5), \"x\")",
+            dialect: "snowflake",
+            expected_normalization: Ok("MAP(Y(+5),\"X\") | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type's quoted arguments lose their quotes",
+            type_sql: "MAP(\"t\"(\"a\"), \"y\"(+5))",
+            dialect: "snowflake",
+            expected_normalization: Ok("MAP(T(A),Y(+5)) | other | - | - | - | -"),
+        },
     ];
 
     for test_case in test_cases {
