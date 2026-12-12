@@ -114,3 +114,11 @@ pub(crate) struct SnapshotCollectionCostTestCase {
     pub(crate) expected_most_growth_percent: u64,
     pub(crate) expected_kept: usize,
 }
+
+#[derive(Debug)]
+pub(super) struct UnchangedNodeRetentionTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// Whether the current snapshot still reads the unchanged node exactly as published.
+    pub(super) expected_unchanged_node_whole: bool,
+}

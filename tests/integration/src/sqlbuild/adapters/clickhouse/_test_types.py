@@ -174,3 +174,11 @@ class RunStatementsCancelTestCase:
     expected_cancelled_any: bool = True
     expected_statement_failed: bool = True
     expected_within_seconds: float = 60.0
+
+
+@dataclass(frozen=True)
+class ClickHouseWrittenRowsTestCase:
+    description: str
+    # The value as SQLLoad sends it, escaped once under its `param_` name.
+    sent: str
+    expected_stored: str

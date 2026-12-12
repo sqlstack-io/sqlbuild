@@ -73,6 +73,8 @@ def test_given_csv_files_when_loading_through_a_postgres_load_session_then_rows_
         "database": None,
         "opener": opener,
         "description": "the test database",
+        "supports": ["copy_in"],
+        "options": "{}",
     }
     errors: list[str | None] = []
     for file_name, text in test_case.files:

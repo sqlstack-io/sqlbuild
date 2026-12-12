@@ -42,8 +42,17 @@ schema = "my_schema"
 | `token` | Personal access token (required) |
 | `catalog` | Unity Catalog catalog the session starts in (required) |
 | `schema` | Schema the session starts in, when it exists (optional) |
+| `volume` | Unity Catalog volume loads stage their files in, as `CATALOG.SCHEMA.VOLUME` (required to load data) |
 
 By default, models build in the target's `database` (the catalog) and `schema`.
+
+## Loading data
+
+`load:` sources and `@loader` nodes stage their files in the connection's `volume`, then
+`COPY INTO` the table from there, as SQLLoad's own Databricks target does. SQLBuild `PUT`s each
+file from a temporary file on the machine running the build and removes it after its batch
+commits. The token needs `READ VOLUME` and `WRITE VOLUME` on the volume. Without a `volume`, a
+load fails with the reason.
 
 ## Session initialization
 
