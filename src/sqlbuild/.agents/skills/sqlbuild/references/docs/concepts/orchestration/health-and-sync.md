@@ -23,8 +23,10 @@ The **Locations** page and each location's page show one verdict per target nami
 problem:
 
 - **Healthy** (green): no open problems.
-- **Red (stops runs):** **Not checking in** (silent over 90s), **Can't connect** (warehouse check
-  failed), or **Deploy failed** (load failed with no earlier snapshot).
+- **Red (stops runs):** **Not checking in** (silent over 90s), **Work refused** (the server has
+  refused the location's work requests for over a minute because it doesn't know that location
+  process; clears at its next check-in), **Can't connect** (warehouse check failed), or **Deploy
+  failed** (load failed with no earlier snapshot).
 - **Amber (needs attention):** runs continue, but something needs action — for example **Running
   previous version**, **Sync failing**, **Sync stalled**, **Not tested**, an overdue schedule, a
   low calendar horizon, a failing sensor, or a lossy event sink.
