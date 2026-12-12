@@ -100,7 +100,7 @@ class CancelScope:
         while deadline is not None and monotonic() < deadline:
             with self._lock:
                 runner: threading.Thread | None = self._runner if self._calling else None
-            if runner is None:
+            if runner is None or not runner.is_alive():
                 break
             runner.join(timeout=max(0.0, deadline - monotonic()))
         with self._lock:

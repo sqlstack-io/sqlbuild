@@ -64,7 +64,7 @@ class DiscoveredItemPool:
         self._opened: list[ItemSlot] = []
         self._running: dict[Future[PythonNodeExecutionResult], RunningItem] = {}
         self._cancelled: bool = False
-        self._waited_seconds: float = CANCEL_GRACE_SECONDS
+        self._cancel_started: float = 0.0
 
     def run(self) -> None:
         """Run until no node is ready or running; only a cancel leaves a thread unjoined."""
@@ -196,9 +196,8 @@ class DiscoveredItemPool:
 
         self._cancelled = True
         cancel_running_statements()
-        started: float = monotonic()
+        self._cancel_started = monotonic()
         deadline: float = self._stopping_deadline()
-        self._waited_seconds = deadline - started
         while True:
             try:
                 self._report_until(deadline)
@@ -233,9 +232,7 @@ class DiscoveredItemPool:
             self._report_cancelled(item=item)
         while self._running:
             cancel_running_statements()
-            extended: float = max(deadline, self._callbacks_deadline())
-            self._waited_seconds += extended - deadline
-            deadline = extended
+            deadline = max(deadline, self._callbacks_deadline())
             done: set[Future[PythonNodeExecutionResult]]
             done, _ = wait(
                 self._running,
@@ -250,7 +247,9 @@ class DiscoveredItemPool:
             return
         steps: str = ", ".join(sorted(item.node.name for item in self._running.values()))
         _ = sys.stderr.write(
-            ABANDONED_STEPS_NOTICE.format(steps=steps, seconds=round(self._waited_seconds))
+            ABANDONED_STEPS_NOTICE.format(
+                steps=steps, seconds=round(deadline - self._cancel_started)
+            )
         )
         for item in self._running.values():
             self._report_cancelled(item=item)

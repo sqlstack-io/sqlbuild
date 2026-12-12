@@ -46,6 +46,12 @@ use crate::project::models::{
 use crate::project::types::{Entries, Fields, Loaded};
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
 
+/// A duration setting that is unset: no text and no seconds.
+const UNSET_DURATION: (Built, Built) = (
+    Built::Value(ConfigValue::Null),
+    Built::Value(ConfigValue::Null),
+);
+
 fn place(file: ConfigFile, label: &str) -> Place<'_> {
     Place { file, label }
 }
@@ -104,12 +110,6 @@ pub(crate) fn item_timeout(
         )
     })
 }
-
-/// A duration setting that is unset: no text and no seconds.
-const UNSET_DURATION: (Built, Built) = (
-    Built::Value(ConfigValue::Null),
-    Built::Value(ConfigValue::Null),
-);
 
 /// A positive fixed duration's text and whole seconds, or `refusal` when `text` is not one.
 fn duration_with_seconds(

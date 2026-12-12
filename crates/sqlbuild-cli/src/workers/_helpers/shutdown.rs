@@ -19,20 +19,22 @@ use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
     /// Sends a local worker SIGTERM, or kills it when that fails, so every worker's Python steps stop together rather than one worker after another; a container is left running for the next leader.
-    async fn signal_stop(&mut self) {
+    async fn signal_stop(&mut self) -> Result<(), ControlError> {
         let Some(child) = self.child.as_mut() else {
-            return;
+            return Ok(());
         };
         if matches!(child, WorkerChild::Docker(_))
             || self.exit.is_some()
             || self.relaunch.is_some()
             || self.stopping.is_some()
         {
-            return;
+            return Ok(());
         }
-        if child.terminate().await.is_ok() || child.kill().await.is_ok() {
-            self.stopping = Some(Instant::now());
+        if child.terminate().await.is_err() {
+            child.kill().await?;
         }
+        self.stopping = Some(Instant::now());
+        Ok(())
     }
 
     async fn reap(
@@ -145,7 +147,13 @@ impl Workers {
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
         let mut renewed = Instant::now();
         for worker in &mut self.active {
-            worker.signal_stop().await;
+            // A worker no signal reached keeps no stopping time, so reaping signals it again and fails the same way.
+            if let Err(error) = worker.signal_stop().await {
+                drop(writeln!(
+                    std::io::stderr().lock(),
+                    "Could not signal a worker to stop: {error}"
+                ));
+            }
         }
         while !self.active.is_empty() {
             let mut failure = None;
