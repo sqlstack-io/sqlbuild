@@ -366,6 +366,7 @@
 .sb-list .cell-name > .min-w-0 > a,
 .sb-list .cell-name > .min-w-0 > button {
 	display: block;
+	width: fit-content;
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;

@@ -101,32 +101,38 @@ function clippedCells(): string[] {
 	const problems: string[] = [];
 	const clips = (el: Element) => getComputedStyle(el).overflowX !== 'visible';
 	const ellipsis = (el: Element) => clips(el) && getComputedStyle(el).textOverflow === 'ellipsis';
+	const said = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || `a ${el.className.toString().split(' ')[0] || el.tagName.toLowerCase()} with no text`;
 	for (const td of document.querySelectorAll<HTMLElement>('table.sb-table td')) {
-		if (!clips(td) || td.scrollWidth <= td.clientWidth + 1) continue;
-		const edge = td.getBoundingClientRect().right + 1;
-		const cut = (what: string) => problems.push(`"${what.replace(/\s+/g, ' ').trim().slice(0, 40)}" is cut off in its cell`);
-		// A box such as a status or badge: an ellipsis can't shorten it, so past the edge it is cut.
-		const box = [...td.querySelectorAll<HTMLElement>('*')].find((el) => {
-			if (el.closest('svg') || getComputedStyle(el).display === 'inline' || el.getBoundingClientRect().right <= edge) return false;
-			for (let a = el.parentElement; a && a !== td; a = a.parentElement) if (clips(a)) return false;
-			return true;
-		});
-		if (box) {
-			cut(box.textContent ?? '');
-			continue;
-		}
-		// Text past the edge, in a block that doesn't end it with an ellipsis.
-		const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
-		for (let text = walk.nextNode(); text; text = walk.nextNode()) {
-			if (!text.textContent?.trim()) continue;
-			const range = document.createRange();
-			range.selectNodeContents(text);
-			if (![...range.getClientRects()].some((r) => r.width && r.right > edge)) continue;
-			let block = text.parentElement!;
-			while (block !== td && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
-			if (!ellipsis(block)) {
-				cut(text.textContent);
+		// The cell and each box in it that clips: each cuts what overflows it at its own edge.
+		const boxes = [td, ...td.querySelectorAll<HTMLElement>('*')].filter((el) => !el.closest('svg') && clips(el) && el.scrollWidth > el.clientWidth + 1);
+		for (const clip of boxes) {
+			const edge = clip.getBoundingClientRect().right + 1;
+			const owner = (el: Element) => {
+				let a = el.parentElement;
+				while (a && a !== clip && !clips(a)) a = a.parentElement;
+				return a;
+			};
+			// A box such as a status, badge or strip: an ellipsis can't shorten it, so past the edge it is cut.
+			const box = [...clip.querySelectorAll<HTMLElement>('*')].find(
+				(el) => !el.closest('svg') && getComputedStyle(el).display !== 'inline' && el.getBoundingClientRect().right > edge && owner(el) === clip
+			);
+			if (box) {
+				problems.push(`"${said(box)}" is cut off in its cell`);
 				break;
+			}
+			// Text past the edge, in a block that doesn't end it with an ellipsis.
+			const walk = document.createTreeWalker(clip, NodeFilter.SHOW_TEXT);
+			for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+				if (!text.textContent?.trim() || owner(text as unknown as Element) !== clip) continue;
+				const range = document.createRange();
+				range.selectNodeContents(text);
+				if (![...range.getClientRects()].some((r) => r.width && r.right > edge)) continue;
+				let block = text.parentElement!;
+				while (block !== clip && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
+				if (!ellipsis(block)) {
+					problems.push(`"${said(text.parentElement!)}" is cut off in its cell`);
+					break;
+				}
 			}
 		}
 	}

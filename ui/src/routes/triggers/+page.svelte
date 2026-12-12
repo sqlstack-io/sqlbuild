@@ -102,7 +102,7 @@
 		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
 		{ id: 'name', label: 'Name', minWidth: 220, truncate: false },
 		{ id: 'kind', label: 'Kind', width: '175px' },
-		{ id: 'runs', label: 'Runs', width: '160px' },
+		{ id: 'runs', label: 'Runs', width: '145px' },
 		{ id: 'status', label: 'Status', width: '120px' },
 		{ id: 'next', label: 'Next run', width: '170px' },
 		{ id: 'tick', label: 'Last tick', width: '160px', title: 'What happened the last time it was due (its last tick)' },
@@ -281,7 +281,9 @@
 		white-space: nowrap;
 	}
 	.last-run {
-		display: block;
+		display: inline-block;
+		max-width: 100%;
+		vertical-align: middle;
 	}
 	.warn-icon {
 		color: var(--sb-warning);
