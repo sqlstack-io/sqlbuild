@@ -473,4 +473,27 @@ test.describe('390px', () => {
 		await settle(page);
 		expect(await page.evaluate(triggerCellsCut)).toEqual([]);
 	});
+
+	test("a catalog node's SQL switch shows every view whole, and View in lineage stays on the meta line", async ({ page }) => {
+		await page.goto(awkward('/catalog'));
+		await settle(page);
+		await page.locator('a[href*="/catalog/"]').first().click();
+		await settle(page);
+		const lineage = page.getByRole('link', { name: 'View in lineage' }).filter({ visible: true });
+		await expect(lineage).toHaveCount(1);
+		const [link, meta] = await Promise.all([lineage.boundingBox(), page.locator('.meta-row').boundingBox()]);
+		expect(link!.y + link!.height / 2, 'the button sits on the meta line').toBeGreaterThan(meta!.y);
+		expect(link!.y + link!.height / 2).toBeLessThan(meta!.y + meta!.height);
+
+		await page.goto('/catalog/fact_orders?tab=sql&mock');
+		await settle(page);
+		const bar = (await page.locator('.sql-viewer > header').boundingBox())!;
+		for (const name of ['Raw', 'Compiled', 'Side by side']) {
+			const tab = (await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name }).boundingBox())!;
+			expect(tab.x, `${name} starts inside the toolbar`).toBeGreaterThanOrEqual(bar.x);
+			expect(tab.x + tab.width, `${name} ends inside the toolbar`).toBeLessThanOrEqual(bar.x + bar.width + 1);
+			expect(tab.y, `${name} starts inside the toolbar`).toBeGreaterThanOrEqual(bar.y);
+			expect(tab.y + tab.height, `${name} ends inside the toolbar`).toBeLessThanOrEqual(bar.y + bar.height + 1);
+		}
+	});
 });
