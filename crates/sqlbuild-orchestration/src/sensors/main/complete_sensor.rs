@@ -11,7 +11,7 @@ use crate::sensors::constants::SENSOR_RESULT_RECHECK_SECONDS;
 use crate::sensors::models::{SensorEvaluationOutcome, SensorEvaluationRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
+use crate::store::models::{ControlStore, LeaseStep};
 
 /// Apply the location's answer to the tick, if it has one yet; the runs it started.
 pub async fn complete_sensor(
@@ -26,7 +26,18 @@ pub async fn complete_sensor(
     let Some(outcome) = outcome else {
         let next = transaction.now + TimeDelta::seconds(SENSOR_RESULT_RECHECK_SECONDS);
         let transaction = defer_sensor(transaction, evaluation.trigger_id, next).await?;
-        commit(check_lease(transaction, lease).await?).await?;
+        commit(
+            check_lease(
+                transaction,
+                lease,
+                LeaseStep {
+                    name: "evaluating a sensor",
+                    run_id: None,
+                },
+            )
+            .await?,
+        )
+        .await?;
         return Ok(0);
     };
     let count = match &outcome {

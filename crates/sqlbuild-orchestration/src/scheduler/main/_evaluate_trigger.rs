@@ -13,7 +13,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// A removed or paused trigger is inert; a lost fence rolls back every write, including Recall.
 pub(crate) async fn evaluate_trigger(
@@ -21,7 +21,15 @@ pub(crate) async fn evaluate_trigger(
     lease: &SchedulerLease,
     trigger_id: Uuid,
 ) -> Result<Option<TickPlan>, ControlError> {
-    let transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "evaluating a trigger",
+            run_id: None,
+        },
+    )
+    .await?;
     let (transaction, rows) = query(transaction,
         "SELECT t.trigger_id, t.location_id, t.target, t.job_key, t.snapshot_id, s.image_id, t.definition_json, j.definition_json AS job_json, j.kind AS run_kind, \
          state.started_at, state.last_tick_for, state.status FROM sqb_triggers t \
@@ -80,7 +88,15 @@ pub(crate) async fn evaluate_trigger(
         now,
     )?;
     let transaction = persist_ticks(transaction, (&trigger, lease), &plan).await?;
-    let transaction = check_lease(transaction, lease).await?;
+    let transaction = check_lease(
+        transaction,
+        lease,
+        LeaseStep {
+            name: "evaluating a trigger",
+            run_id: None,
+        },
+    )
+    .await?;
     commit(transaction).await?;
     Ok(Some(plan))
 }

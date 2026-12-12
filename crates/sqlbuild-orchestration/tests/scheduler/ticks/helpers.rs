@@ -310,7 +310,7 @@ pub(crate) async fn transaction_contract(backend: Backend) -> Option<(usize, usi
         .expect("new leader");
     assert!(matches!(
         evaluate_trigger(store, &lease, trigger_id).await,
-        Err(ControlError::Fenced)
+        Err(ControlError::Fenced(_))
     ));
     assert!(
         evaluate_trigger(&second, &successor, trigger_id)
@@ -598,7 +598,7 @@ pub(crate) async fn fault_run(
         for lease in &stale {
             anomalies.unfenced_stale_writes += usize::from(!matches!(
                 evaluate_trigger(store, lease, trigger_id).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
         }
         *counts.entry(fault.description).or_default() += left_crashed + right_crashed;

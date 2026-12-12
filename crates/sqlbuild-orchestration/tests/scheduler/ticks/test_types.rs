@@ -2,6 +2,7 @@
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::store_test_types::Backend;
+use std::time::Duration;
 
 pub(crate) struct TickTransactionTestCase {
     pub(crate) description: &'static str,
@@ -177,11 +178,14 @@ pub(crate) struct TimedOutLoopTestCase {
     pub(crate) expected_outcome: (bool, Vec<Option<bool>>),
 }
 
+/// A scheduling cycle's result as the loop hands it on: when the next is due and whether this server led it.
+pub(crate) type CycleResult =
+    Result<(tokio::time::Instant, bool), crate::store::errors::ControlError>;
+
 pub(crate) struct TimeoutStreakTestCase {
     pub(crate) description: &'static str,
     /// Each cycle's result, in order, from within a streak of cycles stopped at the statement limit that has lasted its limit.
-    pub(crate) cycles:
-        &'static [fn() -> Result<tokio::time::Instant, crate::store::errors::ControlError>],
+    pub(crate) cycles: &'static [fn() -> CycleResult],
     /// Whether health shows the scheduler failing after each cycle.
     pub(crate) expected_failing: Vec<bool>,
 }
@@ -269,4 +273,69 @@ pub(crate) struct SchedulerWakeTestCase {
     pub(crate) expected_max_decision_delay: chrono::TimeDelta,
     /// Work after the cycle's next-due read, which must not delay the decision past its bound.
     pub(crate) launcher_poll: std::time::Duration,
+}
+
+/// What the Scheduler row of server health said when a poll began, and when it began.
+pub(crate) struct SchedulerRowAtPoll {
+    pub(crate) at: std::time::Instant,
+    pub(crate) status: crate::health::models::HealthStatus,
+    pub(crate) reason: Option<String>,
+}
+
+/// Loses the lease while renewing it on each of its first `fences` polls, then polls without trouble until it has recorded `fences + 2` polls.
+pub(crate) struct RepeatedFenceLauncher<'a> {
+    pub(crate) fences: usize,
+    pub(crate) health: crate::health::models::ServerHealth,
+    pub(crate) polls: &'a mut Vec<SchedulerRowAtPoll>,
+    pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
+}
+
+impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
+    async fn poll(
+        &mut self,
+        store: &crate::store::models::ControlStore,
+        lease: Option<&crate::scheduler::models::SchedulerLease>,
+    ) -> Result<(), crate::store::errors::ControlError> {
+        let Some(lease) = lease else {
+            return Ok(());
+        };
+        let report =
+            crate::health::main::health_report::health_report(&self.health, chrono::Utc::now());
+        let row = report
+            .components
+            .into_iter()
+            .find(|row| row.component == crate::health::models::HealthComponent::Scheduler)
+            .expect("the scheduler's row");
+        self.polls.push(SchedulerRowAtPoll {
+            at: std::time::Instant::now(),
+            status: row.status,
+            reason: row.reason,
+        });
+        if self.polls.len() >= self.fences + 2 {
+            self.stop.send_replace(true);
+        }
+        if self.polls.len() > self.fences {
+            return Ok(());
+        }
+        crate::store::tests::lease_helpers::expire_lease(store).await;
+        crate::scheduler::main::renew_lease::renew_lease(store, lease)
+            .await
+            .map(drop)
+    }
+
+    async fn shutdown(
+        &mut self,
+        _store: &crate::store::models::ControlStore,
+        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+    ) -> Result<(), crate::store::errors::ControlError> {
+        Ok(())
+    }
+}
+
+pub(crate) struct RepeatedFenceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_statuses: [crate::health::models::HealthStatus; 5],
+    pub(crate) expected_reason: &'static str,
+    pub(crate) expected_backoff: Duration,
 }

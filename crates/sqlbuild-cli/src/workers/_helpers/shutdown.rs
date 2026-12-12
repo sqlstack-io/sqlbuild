@@ -65,7 +65,7 @@ impl ClaimedWorker {
         self.reap(store, lease).await?;
         let state = observe_run(store, self.claim.request.run_id).await?;
         if !terminal(state.status) {
-            let lease = lease.ok_or(ControlError::Fenced)?;
+            let lease = lease.ok_or(ControlError::Fenced(None))?;
             let waiting = self.relaunch.is_some();
             let reason: String = if waiting {
                 "the server stopped while the run waited for the container API to launch its worker"
@@ -135,10 +135,10 @@ impl Workers {
                                 .publish_launch_failure(store, lease)
                                 .await
                         }
-                        None => Err(ControlError::Fenced),
+                        None => Err(ControlError::Fenced(None)),
                     };
                     if let Err(error) = reported {
-                        if matches!(error, ControlError::Fenced) {
+                        if matches!(error, ControlError::Fenced(_)) {
                             failure = Some(error);
                         } else {
                             failure.get_or_insert(error);
@@ -177,14 +177,14 @@ impl Workers {
                     Ok(()) => {
                         self.active.swap_remove(index);
                     }
-                    Err(ControlError::Fenced) => failure = Some(ControlError::Fenced),
+                    Err(ControlError::Fenced(step)) => failure = Some(ControlError::Fenced(step)),
                     Err(error) => {
                         failure.get_or_insert(error);
                     }
                 }
             }
-            if matches!(failure, Some(ControlError::Fenced)) {
-                return Err(ControlError::Fenced);
+            if let Some(error @ ControlError::Fenced(_)) = failure {
+                return Err(error);
             }
             if failure.is_some() {
                 if !retrying {
@@ -198,9 +198,9 @@ impl Workers {
                     _ = tokio::time::sleep(Duration::from_secs(1)) => {},
                     _ = renew.tick(), if lease.is_some() => {
                         if let Some(lease) = lease
-                            && matches!(renew_lease(store, lease).await, Err(ControlError::Fenced))
+                            && matches!(renew_lease(store, lease).await, Err(ControlError::Fenced(_)))
                         {
-                            return Err(ControlError::Fenced);
+                            return Err(ControlError::Fenced(None));
                         }
                     }
                 }

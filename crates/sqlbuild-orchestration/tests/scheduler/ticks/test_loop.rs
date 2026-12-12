@@ -7,7 +7,7 @@ use crate::health::tests::helpers::read_timed_out;
 use crate::scheduler::_helpers::cycle_outcome::next_cycle;
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::main::run_scheduler::run_scheduler;
-use crate::scheduler::models::{CycleStreak, SchedulerState};
+use crate::scheduler::models::{SchedulerRetries, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
@@ -16,8 +16,9 @@ use uuid::Uuid;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::test_types::{
-    FencedLoopTestCase, FencingLauncher, IdleLauncher, TickTransactionTestCase,
-    TimedOutLoopTestCase, TimeoutStreakTestCase, TimingOutLauncher,
+    FencedLoopTestCase, FencingLauncher, IdleLauncher, RepeatedFenceLauncher,
+    RepeatedFenceTestCase, TickTransactionTestCase, TimedOutLoopTestCase, TimeoutStreakTestCase,
+    TimingOutLauncher,
 };
 use crate::store::tests::lease_helpers::expire_lease;
 use crate::store::tests::replica_helpers::second_store;
@@ -240,19 +241,28 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             description: "a completed cycle clears the failure, and the next timeout starts a streak of its own",
             cycles: &[
                 || Err(read_timed_out()),
-                || Ok(tokio::time::Instant::now()),
+                || Ok((tokio::time::Instant::now(), true)),
                 || Err(read_timed_out()),
             ],
             expected_failing: vec![true, false, true],
         },
+        TimeoutStreakTestCase {
+            description: "a lost lease within the streak leaves the failure showing, as a launcher failure does",
+            cycles: &[
+                || Err(read_timed_out()),
+                || Err(ControlError::Fenced(None)),
+                || Err(read_timed_out()),
+            ],
+            expected_failing: vec![true, true, true],
+        },
     ];
     for test_case in test_cases {
         let health = ServerHealth::new("test", true);
-        let mut streak = CycleStreak {
+        let mut streak = SchedulerRetries {
             timeouts: 3,
             timed_out_since: Some(tokio::time::Instant::now()),
             failing_after: Duration::ZERO,
-            ..CycleStreak::default()
+            ..SchedulerRetries::default()
         };
         let failing: Vec<bool> = test_case
             .cycles
@@ -272,5 +282,78 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             "{}: whether health showed the scheduler failing after each cycle",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_the_same_step_fenced_three_times_in_a_row_when_the_loop_retries_then_the_scheduler_row_fails_naming_it_backs_off_and_clears_on_success()
+ {
+    use crate::health::models::HealthStatus::{Degraded, Healthy};
+    let test_cases = [
+        RepeatedFenceTestCase {
+            description: "SQLite scheduler loop",
+            backend: Backend::Sqlite,
+            expected_statuses: [Degraded, Healthy, Healthy, Degraded, Healthy],
+            expected_reason: "lost its lease 3 times in a row while renewing the scheduler lease; it tries again in 2 s",
+            expected_backoff: Duration::from_secs(2),
+        },
+        RepeatedFenceTestCase {
+            description: "PostgreSQL scheduler loop",
+            backend: Backend::Postgres,
+            expected_statuses: [Degraded, Healthy, Healthy, Degraded, Healthy],
+            expected_reason: "lost its lease 3 times in a row while renewing the scheduler lease; it tries again in 2 s",
+            expected_backoff: Duration::from_secs(2),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate loop store");
+            let health = crate::health::models::ServerHealth::new("test", true);
+            let mut polls = Vec::new();
+            let (stop, shutdown) = tokio::sync::watch::channel(false);
+
+            tokio::time::timeout(
+                Duration::from_secs(30),
+                run_scheduler(
+                    store,
+                    SchedulerState::new(Uuid::now_v7()).with_health(health.clone()),
+                    shutdown,
+                    RepeatedFenceLauncher {
+                        fences: 3,
+                        health,
+                        polls: &mut polls,
+                        stop: &stop,
+                    },
+                ),
+            )
+            .await
+            .expect("the scheduler stops after the polls")
+            .expect("repeated fences keep the scheduler running");
+
+            assert_eq!(
+                polls.iter().map(|poll| poll.status).collect::<Vec<_>>(),
+                test_case.expected_statuses,
+                "{}: the row fails after the third fence and clears after the next success, polled with reasons {:?}",
+                test_case.description,
+                polls.iter().map(|poll| &poll.reason).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                polls[3].reason.as_deref(),
+                Some(test_case.expected_reason),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                polls[3].at - polls[2].at >= test_case.expected_backoff,
+                "{}: waited {:?} after the third fence",
+                test_case.description,
+                polls[3].at - polls[2].at
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

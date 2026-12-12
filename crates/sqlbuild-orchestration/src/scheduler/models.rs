@@ -17,26 +17,6 @@ pub struct SchedulerLease {
     pub origin: Option<String>,
 }
 
-/// What the scheduler loop carries from cycle to cycle: worker launcher failures in a row, and cycles stopped at the control database's statement limit since the last that completed, with since when and how long such a streak may last before health says the scheduler is failing.
-#[derive(Debug)]
-pub(crate) struct CycleStreak {
-    pub(crate) launcher_failures: u32,
-    pub(crate) timeouts: u32,
-    pub(crate) timed_out_since: Option<tokio::time::Instant>,
-    pub(crate) failing_after: std::time::Duration,
-}
-
-impl Default for CycleStreak {
-    fn default() -> Self {
-        Self {
-            launcher_failures: 0,
-            timeouts: 0,
-            timed_out_since: None,
-            failing_after: crate::scheduler::constants::TIMED_OUT_FAILING_AFTER,
-        }
-    }
-}
-
 /// Process identity survives cycles; the database remains authoritative for leadership.
 #[derive(Clone, Debug)]
 pub struct SchedulerState {
@@ -218,6 +198,35 @@ impl DueKind {
         match self {
             Self::Schedule => "schedule",
             Self::Sensor => "sensor",
+        }
+    }
+}
+
+/// Failures the scheduler has retried in a row: worker launcher requests, fences of one step, and cycles stopped at the control database's statement limit since the last that completed, with since when and how long such a streak may last before health says the scheduler is failing.
+#[derive(Clone, Debug)]
+pub(crate) struct SchedulerRetries {
+    pub(crate) launcher_failures: u32,
+    /// The step the latest cycles were fenced in, when a lease check named it.
+    pub(crate) fenced_step: Option<crate::store::models::LeaseStep>,
+    /// How many cycles in a row ended fenced in `fenced_step`.
+    pub(crate) fences: u32,
+    /// The last cycle ended fenced, so the next one, which finds the lease gone, still belongs to the same run of fences.
+    pub(crate) rejoining: bool,
+    pub(crate) timeouts: u32,
+    pub(crate) timed_out_since: Option<tokio::time::Instant>,
+    pub(crate) failing_after: std::time::Duration,
+}
+
+impl Default for SchedulerRetries {
+    fn default() -> Self {
+        Self {
+            launcher_failures: 0,
+            fenced_step: None,
+            fences: 0,
+            rejoining: false,
+            timeouts: 0,
+            timed_out_since: None,
+            failing_after: crate::scheduler::constants::TIMED_OUT_FAILING_AFTER,
         }
     }
 }

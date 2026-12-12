@@ -436,7 +436,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
             );
             assert!(matches!(
                 complete_sensor(store, &lease, &stale).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
             let successor = acquire_lease(&replica, (Uuid::now_v7(), None))
                 .await
@@ -463,7 +463,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
             );
             assert!(matches!(
                 complete_sensor(&replica, &successor, &stale).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
             tokio::time::sleep(Duration::from_secs(1)).await;
             let recovered =

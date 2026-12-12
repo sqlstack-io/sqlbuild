@@ -120,7 +120,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
             assert!(
                 matches!(
                     claim_next_run(store, &lease, &limits, None).await,
-                    Err(ControlError::Fenced)
+                    Err(ControlError::Fenced(_))
                 ),
                 "{}",
                 expiry.description
@@ -159,7 +159,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
             assert!(
                 matches!(
                     change_run(store, RunAuthority::Scheduler(&lease), &launched).await,
-                    Err(ControlError::Fenced)
+                    Err(ControlError::Fenced(_))
                 ),
                 "a former leader cannot acknowledge a launch after takeover"
             );
