@@ -1100,12 +1100,30 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) expected_selection: &'static [&'static str],
 }
 
+/// A member attempt a person's retry stopped that ends after the retry did, before the dependent member is claimed.
+pub(crate) struct OutlivedRetryOutcomesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many times the person retried the member, each while the attempt before it ran; past one, the middle attempts are still stopping when the dependent is claimed.
+    pub(crate) retries: usize,
+    /// The upstream nodes the dependent member is told did not succeed.
+    pub(crate) expected_not_succeeded: &'static [&'static str],
+}
+
+/// A member attempt a person's retry stopped that is still running once every member has ended.
+pub(crate) struct OutlivedRetryGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status while the stopped attempt runs, then once it ends.
+    pub(crate) expected_statuses: (RunStatus, RunStatus),
+}
+
 /// The member retries a group run refuses along its life.
 pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
-    pub(crate) expected_refusals: [&'static str; 6],
+    /// For a member that hasn't started, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
+    pub(crate) expected_refusals: [&'static str; 5],
 }
 
 /// A person's cancel of one member of a running group run.
