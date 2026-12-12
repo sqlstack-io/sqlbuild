@@ -60,10 +60,9 @@ fn given_a_control_url_file_that_cannot_be_used_when_the_server_starts_then_it_r
             )
             .kill_on_drop(true);
 
-        let output = runtime.block_on(tokio::time::timeout(
-            Duration::from_secs(20),
-            server.output(),
-        ));
+        let output = runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(20), server.output()).await
+        });
         let (refused, stderr) = output.map_or((false, String::new()), |output| {
             let output = output.expect("server output");
             (
