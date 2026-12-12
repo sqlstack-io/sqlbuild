@@ -55,6 +55,10 @@ _PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/sales/accounts/accounts_job.toml": (
         'name = "accounts_job"\ndescription = "Customers."\nselect = "customers"\n'
     ),
+    "orchestration/jobs/sales/accounts/orders_copy_job.toml": (
+        'name = "orders_copy_job"\ndescription = "Orders."\nselect = "orders"\n'
+        'clone = { from = "prod" }\n'
+    ),
     **{
         f"orchestration/{path.relative_to(_CLONE_JANITOR_FIXTURE).as_posix()}": path.read_text()
         for path in sorted(_CLONE_JANITOR_FIXTURE.rglob("*.toml"))
@@ -151,10 +155,15 @@ _PROJECT_FILES: dict[str, str] = {
             expected_tables=frozenset({"customers"}),
         ),
         JobSelectorBuildTestCase(
-            description="a clone job selects the nodes it copies",
+            description="a clone job is refused and names the sqb clone that runs it",
             build_args=("--select", "job:refresh_customers_job"),
-            expected_exit_code=0,
-            expected_tables=frozenset({"customers"}),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment=(
+                "job 'refresh_customers_job' is a clone job, which copies its nodes from 'prod' "
+                "instead of building them; run it with "
+                "`sqb clone --from prod --to dev --select job:refresh_customers_job`"
+            ),
         ),
         JobSelectorBuildTestCase(
             description="a janitor job selects no nodes and says why",
@@ -176,7 +185,7 @@ _PROJECT_FILES: dict[str, str] = {
             expected_tables=frozenset({"stg_orders", "customers"}),
         ),
         JobSelectorBuildTestCase(
-            description="a job subfolder builds only what its own jobs select",
+            description="a job subfolder builds only what its own build jobs select",
             build_args=("--select", "jobpath:sales/accounts/"),
             expected_exit_code=0,
             expected_tables=frozenset({"customers"}),

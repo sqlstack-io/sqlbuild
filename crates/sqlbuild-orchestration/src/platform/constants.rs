@@ -152,3 +152,12 @@ pub(crate) const RELEASE_REFUSED: &str = "location.release_refused";
 pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
 /// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
 pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;
+
+/// The audit action of a work request refused because the server doesn't know the asking location process for its target.
+pub(crate) const WORK_REFUSED: &str = "location.work_refused";
+/// A target refused work is audited at most once in this many seconds until it checks in again.
+pub(crate) const WORK_REFUSAL_REPEAT_SECONDS: i64 = 30;
+/// A target refused work since its last check-in is a problem once the refusals have lasted this long and still go on.
+pub(crate) const WORK_REFUSAL_GRACE_SECONDS: i64 = 60;
+/// How far back the problem scan reads work refusals; a refusal that lasts is audited again well within it.
+pub(crate) const WORK_REFUSAL_WINDOW_SECONDS: i64 = 300;

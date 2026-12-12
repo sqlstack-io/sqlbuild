@@ -297,6 +297,8 @@ pub enum ProblemTier {
 #[serde(rename_all = "snake_case")]
 pub enum LocationFact {
     NotCheckingIn,
+    /// The server has refused the location's work requests for over a minute, because it doesn't know the asking process; it clears once the target checks in.
+    WorkRefused,
     /// The warehouse connection check after its last load failed.
     CantConnect,
     /// The latest deploy failed to load and no earlier version is published to run instead.
@@ -340,7 +342,7 @@ impl LocationFact {
     #[must_use]
     pub const fn tier(self) -> Option<ProblemTier> {
         match self {
-            Self::NotCheckingIn | Self::CantConnect | Self::DeployFailed => {
+            Self::NotCheckingIn | Self::WorkRefused | Self::CantConnect | Self::DeployFailed => {
                 Some(ProblemTier::StopsRuns)
             }
             Self::DeployFailedOnPrevious
@@ -1222,6 +1224,7 @@ pub struct DroppedCalendarTimes {
 #[derive(Debug, Default)]
 pub(crate) struct ScopedProblems {
     pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
+    pub(crate) refused_targets: std::collections::BTreeSet<(Uuid, String)>,
     pub(crate) low_calendars: Vec<LowCalendar>,
     pub(crate) triggers: TriggerProblems,
     pub(crate) sinks: Vec<FailingSink>,
@@ -1235,6 +1238,7 @@ impl ScopedProblems {
     #[must_use]
     pub(crate) fn facts(&self) -> Vec<LocationFact> {
         [
+            (!self.refused_targets.is_empty(), LocationFact::WorkRefused),
             (!self.late_targets.is_empty(), LocationFact::ScheduleOverdue),
             (
                 !self.triggers.skipped.is_empty(),
@@ -1633,8 +1637,9 @@ pub struct ServerCheckIn {
     pub version: Option<String>,
 }
 
+/// A location target a problem query found.
 #[derive(Debug, Deserialize)]
-pub(crate) struct LateTarget {
+pub(crate) struct ProblemTarget {
     pub(crate) location_id: Uuid,
     pub(crate) target: String,
 }
