@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::runs::tests::cost_budget_helpers::step_costs;
-use crate::runs::tests::test_types::{CostBudgetTestCase, StepCost};
+use crate::runs::tests::cost_budget_helpers::{batch_turn_costs, step_costs};
+use crate::runs::tests::test_types::{BatchTurnCostTestCase, CostBudgetTestCase, StepCost};
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 
@@ -93,6 +93,46 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             "{}: each step decodes the node definitions at 5,000 nodes it decodes at 50",
             test_case.description
         );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_and_a_resent_batch_is_stored_once()
+ {
+    let test_cases = [
+        BatchTurnCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            batches: (50, 500),
+            expected_stored: true,
+            expected_new_on_retry: 0,
+        },
+        BatchTurnCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            batches: (50, 500),
+            expected_stored: true,
+            expected_new_on_retry: 0,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(batch_turn_costs(test_case.backend, test_case.batches));
+        assert_eq!(
+            many.statements_per_turn, few.statements_per_turn,
+            "{}: a writer turn of a 500-change batch issues the statements one of a 50-change batch does",
+            test_case.description
+        );
+        for cost in [&few, &many] {
+            assert_eq!(
+                (cost.stored, cost.new_on_retry),
+                (test_case.expected_stored, test_case.expected_new_on_retry),
+                "{}: the batch stores every node result, and sent again stores nothing new",
+                test_case.description
+            );
+        }
         completed += 1;
     }
     assert_eq!(completed, 2, "every case runs on both backends");

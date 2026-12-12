@@ -1526,6 +1526,25 @@ pub(crate) struct CostBudgetTestCase {
     pub(crate) expected_hold_within: std::time::Duration,
 }
 
+/// A worker that reports two batches of node results, of `batches` changes each, for one member run.
+pub(crate) struct BatchTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) batches: (usize, usize),
+    /// Whether every node the batch names is stored with its result.
+    pub(crate) expected_stored: bool,
+    /// How many changes of the same batch, sent again, are new.
+    pub(crate) expected_new_on_retry: usize,
+}
+
+/// The statements each writer turn of one batch issues on average, whether its nodes are stored, and how many of its changes are new when it is sent again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct BatchTurnCost {
+    pub(crate) statements_per_turn: usize,
+    pub(crate) stored: bool,
+    pub(crate) new_on_retry: usize,
+}
+
 /// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
 pub(crate) struct GroupFinishCostTestCase {
     pub(crate) description: &'static str,

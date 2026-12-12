@@ -175,6 +175,8 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
+/// The most of a batch's changes one control-store writer turn applies; the rest take further turns, so a full batch never holds the writer for a turn that grows with its size.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 25;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
