@@ -234,12 +234,27 @@
 		};
 	}
 
-	/** Shows a cut cell's full text on hover, and a cut description's under its name. */
+	/** Shows cut text's full value on hover: the nearest cell, or line in a cell, cut with an ellipsis. */
 	function fullText(e: MouseEvent) {
-		const el = (e.target as Element | null)?.closest('td.trunc, .trunc-inline, .cell-desc') as HTMLElement | null;
-		if (!el || el.title || el.scrollWidth <= el.clientWidth) return;
-		const text = el.textContent?.replace(/\s+/g, ' ').trim();
-		if (text) el.title = text;
+		const table = e.currentTarget as HTMLElement;
+		for (let el = e.target as HTMLElement | null; el && el !== table && el.tagName !== 'TR'; el = el.parentElement) {
+			// A title set here is refreshed on each hover, so it follows live text and a wider window.
+			const ours = 'fullText' in el.dataset;
+			if (el.title && !ours) return;
+			if (el.scrollWidth <= el.clientWidth || getComputedStyle(el).textOverflow !== 'ellipsis') {
+				if (ours) {
+					el.removeAttribute('title');
+					delete el.dataset.fullText;
+				}
+				continue;
+			}
+			const text = el.textContent?.replace(/\s+/g, ' ').trim();
+			if (text) {
+				el.title = text;
+				el.dataset.fullText = '';
+			}
+			return;
+		}
 	}
 	function hoverText(el: HTMLElement) {
 		el.addEventListener('mouseover', fullText);
