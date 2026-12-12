@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 58
+lines = 66
 reason = "Python step cancel callbacks: the reporter's stopping and grace-limit hooks, the cancel_grace setting and decorator option, and external-work notes on cancelled steps."
