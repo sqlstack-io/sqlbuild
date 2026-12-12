@@ -541,7 +541,7 @@
 		font-weight: 600;
 		word-break: break-all;
 	}
-	/* Names wrap between their words only. */
+	/* Names wrap between their words, as BreakableName breaks them, not at every character. */
 	.rail h2.wrap-name {
 		word-break: normal;
 		overflow-wrap: normal;
