@@ -11,6 +11,7 @@ use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
 use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::errors::ControlError;
@@ -36,6 +37,38 @@ impl std::fmt::Display for LeaseStep {
             Some(run_id) => write!(formatter, "{} {run_id}", self.name),
             None => formatter.write_str(self.name),
         }
+    }
+}
+
+/// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails.
+#[derive(Clone, Debug)]
+pub(crate) struct DedicatedSession {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) limit: std::time::Duration,
+    pub(crate) session: Arc<tokio::sync::Mutex<Option<sqlx_postgres::PgConnection>>>,
+}
+
+impl DedicatedSession {
+    /// `statement` run on the session once no other caller uses it.
+    pub(crate) async fn run<T>(
+        &self,
+        statement: impl for<'c> FnOnce(
+            &'c mut sqlx_postgres::PgConnection,
+        ) -> futures_util::future::BoxFuture<
+            'c,
+            Result<T, sqlx_core::Error>,
+        >,
+    ) -> Result<T, ControlError> {
+        let mut session = self.session.lock().await;
+        let connection = match session.as_mut() {
+            Some(connection) => connection,
+            None => session.insert(open_dedicated_session(&self.pool, self.limit).await?),
+        };
+        let result = statement(connection).await;
+        if result.is_err() {
+            *session = None;
+        }
+        Ok(result?)
     }
 }
 
@@ -254,6 +287,18 @@ impl Connection {
 }
 
 impl ControlStore {
+    /// On PostgreSQL, this process's session for `purpose` outside the pool and the writer gate, its statements held to `limit`; a SQLite store has one writer, so it has none.
+    pub(crate) fn dedicated_session(
+        &self,
+        purpose: &'static str,
+        limit: std::time::Duration,
+    ) -> Option<DedicatedSession> {
+        match self {
+            Self::Postgres(pool) => Some(dedicated_session(pool, (purpose, limit))),
+            Self::Sqlite(_) => None,
+        }
+    }
+
     /// The operation in this process holding the store's writer lock, and for how long; `None` while no writer here has it.
     pub(crate) fn writer_holder(
         &self,

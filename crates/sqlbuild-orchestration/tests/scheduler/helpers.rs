@@ -1,13 +1,16 @@
 //! Contention and expiry exercise scheduler ownership against real databases, not fake clocks.
 
+use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 pub(crate) use crate::scheduler::main::_acquire_lease::acquire_lease;
 pub(crate) use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 pub(crate) use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
+use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::ControlStore;
+use crate::store::models::TransactionMode;
 use futures_util::{StreamExt, stream};
 use uuid::Uuid;
 
@@ -587,4 +590,81 @@ pub(crate) fn dropped_days_problem() -> String {
         crate::scheduler::tests::contracts::ticks::helpers::calendar_text(1),
         crate::scheduler::tests::contracts::ticks::helpers::calendar_text(2)
     )
+}
+
+/// A scheduler on `backend` renewing its lease every renewal interval while another transaction holds the writer lock for `hold`: whether each renewal succeeded within that interval, and whether the scheduler still leads once the writer commits; `None` without the backend.
+pub(crate) async fn renewals_while_writer_held(
+    backend: Backend,
+    hold: std::time::Duration,
+) -> Option<(Vec<bool>, bool)> {
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let interval = std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS);
+    let writer = begin(store, TransactionMode::Write)
+        .await
+        .expect("another writer takes the lock");
+    let renewals = async {
+        let mut renewed: Vec<bool> = Vec::new();
+        for _ in 0..hold.as_secs().div_ceil(RENEW_INTERVAL_SECONDS) {
+            tokio::time::sleep(interval).await;
+            renewed.push(matches!(
+                tokio::time::timeout(interval, renew_lease(store, &lease)).await,
+                Ok(Ok(_))
+            ));
+        }
+        renewed
+    };
+    let release = async {
+        tokio::time::sleep(hold).await;
+        commit(writer).await.expect("the other writer commits");
+    };
+    let (renewed, ()) = tokio::join!(Box::pin(renewals), Box::pin(release));
+    let leads = check_lease(
+        begin(store, TransactionMode::Write).await.expect("begin"),
+        &lease,
+        crate::store::models::LeaseStep {
+            name: "checking the lease",
+            run_id: None,
+        },
+    )
+    .await
+    .map(drop)
+    .is_ok();
+    close_test_store(test_store).await;
+    Some((renewed, leads))
+}
+
+/// A scheduler on `backend` renewing its lease while another session holds the lease row, as a standby's takeover attempt does until its transaction ends: whether that renewal fails as an outage the scheduler waits out rather than one that stops the server, and whether the next renewal succeeds once the row is free; `None` without the backend.
+pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bool, bool)> {
+    use crate::health::main::control_outage::control_outage;
+    use crate::store::main::query::query;
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let (holder, _) = query(
+        begin(store, TransactionMode::Write)
+            .await
+            .expect("another session begins"),
+        "SELECT holder FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",
+        vec![],
+    )
+    .await
+    .expect("another session holds the lease row");
+    let outage = renew_lease(store, &lease)
+        .await
+        .err()
+        .is_some_and(|error| control_outage(&error));
+    commit(holder).await.expect("the other session commits");
+    let renewed = renew_lease(store, &lease).await.is_ok();
+    close_test_store(test_store).await;
+    Some((outage, renewed))
 }

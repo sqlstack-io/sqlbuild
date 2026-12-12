@@ -1,8 +1,8 @@
-//! A paused or superseded scheduler cannot renew an expired fence.
+//! A paused or superseded scheduler cannot renew an expired fence, and a healthy one renews however busy the writer is.
 
-use chrono::TimeDelta;
+use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::scheduler::constants::LEASE_TTL_SECONDS;
+use crate::scheduler::constants::{LEASE_TTL_SECONDS, RENEW_INTERVAL_SECONDS};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
@@ -11,11 +11,45 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
-/// Renewal preserves the epoch; only takeover allocates a new epoch.
+/// Renewal preserves the epoch; only takeover allocates a new epoch. On PostgreSQL the renewal is one statement on the store's lease session, outside the pool and the writer lock, so ordinary writes holding the writer never make a healthy scheduler's lease lapse; the row lock alone orders it with a takeover, and it reads the database clock as `refresh_clock` does. A SQLite store has one writer, so a renewal there takes its turn.
 pub async fn renew_lease(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<SchedulerLease, ControlError> {
+    if let Some(session) = store.dedicated_session(
+        "scheduler lease",
+        std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS),
+    ) {
+        #[cfg(test)]
+        let now: Option<DateTime<Utc>> = crate::store::tests::clock_helpers::database_clock();
+        #[cfg(not(test))]
+        let now: Option<DateTime<Utc>> = None;
+        let holder = lease.holder;
+        let epoch = lease.epoch;
+        let renewed: Option<(DateTime<Utc>,)> = session
+            .run(move |connection| {
+                Box::pin(
+                    sqlx_core::query_as::query_as(
+                        "UPDATE sqb_scheduler_lease SET expires_at=COALESCE($3, clock_timestamp())+make_interval(secs => $4) \
+                         WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>COALESCE($3, clock_timestamp()) RETURNING expires_at",
+                    )
+                    .bind(holder)
+                    .bind(epoch)
+                    .bind(now)
+                    .bind(LEASE_TTL_SECONDS as f64)
+                    .fetch_optional(connection),
+                )
+            })
+            .await?;
+        let (expires_at,) = renewed.ok_or(ControlError::Fenced(Some(LeaseStep {
+            name: "renewing the scheduler lease",
+            run_id: None,
+        })))?;
+        return Ok(SchedulerLease {
+            expires_at,
+            ..lease.clone()
+        });
+    }
     let transaction = begin(store, TransactionMode::Write).await?;
     let transaction = check_lease(
         transaction,

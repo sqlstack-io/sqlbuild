@@ -163,6 +163,10 @@ impl From<&ControlError> for ApiError {
                 code: Some(ApiErrorCode::NotCheckingIn),
                 ..plain(StatusCode::CONFLICT, message.clone(), None)
             },
+            ControlError::UnregisteredInstance(message) => Self {
+                code: Some(ApiErrorCode::UnregisteredInstance),
+                ..plain(StatusCode::BAD_REQUEST, message.clone(), None)
+            },
             ControlError::Denied {
                 reason,
                 decision_id,
