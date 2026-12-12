@@ -11,8 +11,6 @@ use sqlbuild_sqltext::sql_scan::main::bounded_expansions::bounded_expansions;
 use sqlbuild_sqltext::sql_scan::main::expansion_followed_by::expansion_followed_by;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-use crate::sql_tree::main::dotted_column::dotted_column;
-use crate::sql_tree::models::DottedColumn;
 use crate::sql_macros::_helpers::parsing::captures::{output_selects, slot_captures};
 use crate::sql_macros::_helpers::parsing::header::unquoted;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, tokens};
@@ -33,6 +31,8 @@ use crate::sql_macros::models::{
     ArgumentShape, BodyExpansion, ExpandedText, ParameterKind, RenderedArgument, SlotMapping,
     SqlMacroDefinition, SqlMacroForm, SqlMacroParameter, TextSplice, TypedCall,
 };
+use crate::sql_tree::main::dotted_column::dotted_column;
+use crate::sql_tree::models::DottedColumn;
 
 const EXPRESSION_PREFIX: &str = "SELECT ";
 const TYPE_PREFIX: &str = "SELECT CAST(NULL AS ";

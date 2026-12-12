@@ -6,8 +6,8 @@ use sqlbabel_syntax::expressions::queries::models::{Join, JoinKind, Select, With
 use sqlbabel_syntax::{Expression, ExpressionWalk};
 use sqlbuild_core::text::main::python_casefold::python_casefold;
 
-use crate::sql_tree::main::dotted_column::dotted_column;
 use crate::source_drift::constants::{COUNT_FUNCTION, OPAQUE_KINDS, SHARED_SCOPE_RELATIONS};
+use crate::sql_tree::main::dotted_column::dotted_column;
 
 /// The relations that gained columns and the names they gained, casefolded.
 pub(crate) struct Drift<'a> {

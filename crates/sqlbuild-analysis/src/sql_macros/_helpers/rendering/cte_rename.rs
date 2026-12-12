@@ -7,7 +7,6 @@ use sqlbabel_syntax::{Expression, ExpressionWalk};
 use crate::analysis_route::types::NativeDialect;
 
 use crate::sql_macros::_helpers::parsing::body::parsed_statement;
-use crate::sql_tree::main::dotted_column::dotted_column;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, tokens};
 use crate::sql_macros::_helpers::parsing::parameters::{
     ParameterReference, parameter_references, placeholder, with_placeholders,
@@ -18,6 +17,7 @@ use crate::sql_macros::errors::SqlMacroError;
 use crate::sql_macros::models::{
     CallArgument, ExpandedText, SqlMacroDefinition, SqlMacroForm, TextSplice,
 };
+use crate::sql_tree::main::dotted_column::dotted_column;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// The query a CTE list is completed with to parse it.
