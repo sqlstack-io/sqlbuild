@@ -135,7 +135,7 @@
 	<header>
 		<span class="file">{name}.sql</span>
 		<span class="meta">{(mode === 'raw' ? raw : mode === 'drift' ? driftAfter : compiled).split('\n').length} lines</span>
-		<div class="ml-auto">
+		<div class="view ml-auto">
 			<SegmentedFilter label="View" bind:value={mode} options={[{ value: 'raw' as Mode, label: 'Raw' }, { value: 'compiled' as Mode, label: 'Compiled' }, { value: 'diff' as Mode, label: 'Side by side' }, ...(versions.length ? [{ value: 'drift' as Mode, label: 'Drift' }] : [])]} />
 		</div>
 		<Button variant="ghost" size="icon-bar" aria-pressed={wrap} onclick={() => (wrap = !wrap)} title="Wrap long lines" aria-label="Wrap long lines"><WrapTextIcon /></Button>
@@ -279,6 +279,7 @@
 		height: 100%;
 		flex-direction: column;
 		background: var(--card);
+		container-type: inline-size;
 	}
 	header {
 		display: flex;
@@ -497,6 +498,38 @@
 	}
 	.stats .del {
 		color: var(--sb-error);
+	}
+
+	/* A phone-width viewer: the bars wrap instead of squeezing their switches, and the outline sits above
+	   the code instead of taking a column from it. */
+	@container (max-width: 600px) {
+		header,
+		.drift-bar {
+			height: auto;
+			flex-basis: auto;
+			flex-wrap: wrap;
+			padding-block: 8px;
+		}
+		header .meta {
+			margin-right: auto;
+		}
+		header .view {
+			order: 1;
+			flex-basis: 100%;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto minmax(0, 1fr);
+		}
+		.outline-pane {
+			max-height: 180px;
+			min-width: 0;
+			border-right: 0;
+			border-bottom: 1px solid var(--border);
+		}
+		.outline-pane :global(.divider) {
+			display: none;
+		}
 	}
 	.drift-note {
 		display: flex;
