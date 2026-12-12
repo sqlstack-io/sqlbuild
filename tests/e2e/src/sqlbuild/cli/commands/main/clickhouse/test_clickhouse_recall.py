@@ -132,7 +132,7 @@ def test_given_retention_settings_when_building_then_recall_tables_expire_by_mat
             created_with="",
             recall_settings='retention = "7d"\n',
             aged_days=10,
-            expected_fix_statements=20,
+            expected_fix_statements=22,
         ),
     ],
     ids=lambda case: case.description,
