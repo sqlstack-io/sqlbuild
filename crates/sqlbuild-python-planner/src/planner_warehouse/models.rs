@@ -371,7 +371,7 @@ pub struct SnapshotRequest<'py> {
     pub(crate) deferred_locations: Bound<'py, PyAny>,
     pub(crate) cursor_scope: Bound<'py, PyAny>,
     /// Python nodes' `(database, schema)`; their fingerprints are read there too. `None` when unknown.
-    pub(crate) node_results_location: Option<(Option<String>, Option<String>)>,
+    pub(crate) node_results_locations: Option<Vec<(Option<String>, Option<String>)>>,
     /// Where SQLBuild keeps its own tables; the state fallback on a `preserve` target. `None` when unknown.
     pub(crate) own_tables_location: Option<(Option<String>, Option<String>)>,
 }

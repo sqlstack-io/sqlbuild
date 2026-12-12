@@ -72,26 +72,26 @@ _DIFF_QUERIES: tuple[str, ...] = (
     "test_case",
     [
         PreservedTargetOwnTablesE2ETestCase(
-            description="own tables go to the loader schema",
-            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            description="own tables go to the default schema",
+            target_lines='schema = "preserve"\ndefault_schema = "sqlbuild_state"\n',
             adapter_source=_COST_ADAPTER,
             expected_own_schema="sqlbuild_state",
         ),
         PreservedTargetOwnTablesE2ETestCase(
-            description="own tables go to the adapter's default schema without a loader schema",
+            description="own tables go to the adapter's default schema without a default schema",
             target_lines='schema = "preserve"\n',
             adapter_source=_COST_ADAPTER,
             expected_own_schema="main",
         ),
         PreservedTargetOwnTablesE2ETestCase(
-            description="a per-model schema uses the adapter's default schema before the loader's",
+            description="a per-model schema keeps own tables out of the loader schema",
             target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
             adapter_source=_COST_ADAPTER,
             expected_own_schema="main",
         ),
         PreservedTargetOwnTablesE2ETestCase(
-            description="a per-model schema without an adapter default uses the loader schema",
-            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            description="a per-model schema without an adapter default uses the default schema",
+            target_lines='schema = "${CTX:model.schema}"\ndefault_schema = "sqlbuild_state"\n',
             adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
             expected_own_schema="sqlbuild_state",
         ),
@@ -136,7 +136,7 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
     "test_case",
     [
         PreservedTargetOwnTablesRefusalE2ETestCase(
-            description="no loader schema and no adapter default schema refuses before running",
+            description="no default schema and no adapter default schema refuses before running",
             target_lines='schema = "preserve"\n',
             adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
             expected_error=(
@@ -145,7 +145,7 @@ def test_given_preserve_target_when_building_and_diffing_then_own_tables_avoid_a
             ),
         ),
         PreservedTargetOwnTablesRefusalE2ETestCase(
-            description="a per-model schema without loader or adapter default schema refuses",
+            description="a per-model schema without a default or adapter default schema refuses",
             target_lines='schema = "${CTX:model.schema}"\n',
             adapter_source=_NO_DEFAULT_SCHEMA_COST_ADAPTER,
             expected_error=(
@@ -340,17 +340,17 @@ def test_given_no_place_for_own_tables_when_building_with_defer_clone_then_s105_
     "test_case",
     [
         SnowflakePreservedTargetRefusalE2ETestCase(
-            description="snowflake has no default schema, so a query diff needs a loader schema",
+            description="snowflake has no default schema, so a query diff needs a default schema",
             target_lines='database = "ANALYTICS"\nschema = "preserve"\n',
             expected_error=(
                 "error[S105]: Target 'prod' sets schema = 'preserve', so each model keeps its own "
                 "schema, and the snowflake adapter has no default schema, so SQLBuild has no "
-                'schema for its query diff scratch tables. Add loader_schema = "..." to '
+                'schema for its query diff scratch tables. Add default_schema = "..." to '
                 "[targets.prod] in sqlbuild_project.toml"
             ),
         ),
         SnowflakePreservedTargetRefusalE2ETestCase(
-            description="a per-model snowflake schema needs a loader schema for a query diff",
+            description="a per-model snowflake schema needs a default schema for a query diff",
             target_lines='database = "ANALYTICS"\nschema = "${CTX:model.schema}"\n',
             expected_error=(
                 "error[S105]: Target 'prod' sets schema = '${CTX:model.schema}', which each model "
@@ -361,7 +361,7 @@ def test_given_no_place_for_own_tables_when_building_with_defer_clone_then_s105_
     ],
     ids=lambda case: case.description,
 )
-def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then_s105_names_the_fix(
+def test_given_snowflake_preserve_target_without_default_schema_when_diffing_then_s105_names_the_fix(
     tmp_path: Path,
     test_case: SnowflakePreservedTargetRefusalE2ETestCase,
 ) -> None:
@@ -393,18 +393,18 @@ def test_given_snowflake_preserve_target_without_loader_schema_when_diffing_then
     [
         OwnTablesJanitorE2ETestCase(
             description="preserve schema",
-            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            target_lines='schema = "preserve"\ndefault_schema = "sqlbuild_state"\n',
             expected_schemas_scanned=2,
         ),
         OwnTablesJanitorE2ETestCase(
             description="per-model schema",
-            target_lines='schema = "${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            target_lines='schema = "${CTX:model.schema}"\ndefault_schema = "sqlbuild_state"\n',
             expected_schemas_scanned=2,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_scans_that_schema(
+def test_given_own_tables_in_the_default_schema_when_running_the_janitor_then_it_scans_that_schema(
     tmp_path: Path, test_case: OwnTablesJanitorE2ETestCase
 ) -> None:
     project_dir: Path = prepare_preserve_own_tables_project(
@@ -431,9 +431,9 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
     "test_case",
     [
         OwnTablesPruneE2ETestCase(
-            description="an older observation of the run is pruned from the loader schema",
+            description="an older observation of the run is pruned from the default schema",
             target_lines=(
-                'schema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+                'schema = "preserve"\ndefault_schema = "sqlbuild_state"\n'
                 "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
             ),
             older_observations_sql=(
@@ -445,9 +445,9 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
             expected_observations=1,
         ),
         OwnTablesPruneE2ETestCase(
-            description="a project left without models still prunes the loader schema",
+            description="a project left without models still prunes the default schema",
             target_lines=(
-                'schema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+                'schema = "preserve"\ndefault_schema = "sqlbuild_state"\n'
                 "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
             ),
             older_observations_sql=(
@@ -462,7 +462,7 @@ def test_given_own_tables_in_the_loader_schema_when_running_the_janitor_then_it_
     ],
     ids=lambda case: case.description,
 )
-def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_it_prunes_there(
+def test_given_cost_history_in_the_default_schema_when_running_the_janitor_then_it_prunes_there(
     tmp_path: Path, test_case: OwnTablesPruneE2ETestCase
 ) -> None:
     project_dir: Path = prepare_preserve_own_tables_project(
@@ -499,8 +499,8 @@ def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_i
     "test_case",
     [
         OwnTablesPlanFallbackE2ETestCase(
-            description="a source-only plan reads state from the loader schema",
-            target_lines='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            description="a source-only plan reads state from the default schema",
+            target_lines='schema = "preserve"\ndefault_schema = "sqlbuild_state"\n',
             selection="source:raw_orders",
             expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
         ),
@@ -511,8 +511,8 @@ def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_i
             expected_listed_schemas=frozenset({"main"}),
         ),
         OwnTablesPlanFallbackE2ETestCase(
-            description="a source-only plan under a per-model schema reads state from the loader schema",
-            target_lines='schema = "dev_${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            description="a source-only plan under a per-model schema reads state from the default schema",
+            target_lines='schema = "dev_${CTX:model.schema}"\ndefault_schema = "sqlbuild_state"\n',
             selection="source:raw_orders",
             expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
         ),
