@@ -1,6 +1,5 @@
 //! Why queued runs wait, read with the admission rules the scheduler claims by; it reserves nothing.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
@@ -8,7 +7,7 @@ use uuid::Uuid;
 use crate::runs::_helpers::groups::admission::{
     earlier_waiters, limit_waiters, slot_file, slot_pool,
 };
-use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::context::held_group;
 use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::_helpers::lifecycle::unreadable::readable_rows;
 use crate::runs::models::{
@@ -56,11 +55,7 @@ pub(crate) async fn queue_states(
         let request = &candidate.request_json;
         let mut waits: Vec<QueueWait> = Vec::new();
         if let Some(parent_id) = request.parent_run_id {
-            if let Entry::Vacant(entry) = groups.entry(parent_id) {
-                let group;
-                (transaction, group) = load_group(transaction, parent_id).await?;
-                entry.insert(group);
-            }
+            (transaction, groups) = held_group(transaction, parent_id, groups).await?;
             waits = group_child_waits(&groups[&parent_id], request, transaction.now)?;
         }
         if let Some(retry) = request.retry.filter(|_| !request.due(transaction.now)) {
