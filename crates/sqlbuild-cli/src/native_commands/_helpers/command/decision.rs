@@ -46,7 +46,9 @@ use crate::native_commands::models::{
 };
 use crate::server_config::models::{ServerConfig, ServerSection};
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
-use sqlbuild_orchestration::health::models::{ServerHealth, SlowRequestLimit};
+use sqlbuild_orchestration::health::models::{
+    ServerHealth, ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
+};
 use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 
 /// Whether `sqb review --json` failed to parse, which Python reports as a JSON document.
@@ -408,6 +410,16 @@ pub(crate) fn control_api_settings(
                 .map_or_else(SlowRequestLimit::default, |millis| {
                     SlowRequestLimit(Duration::from_millis(u64::from(millis)))
                 }),
+            server_request_threshold: config
+                .server
+                .server_request_threshold_ms
+                .map_or_else(ServerRequestThreshold::default, |millis| {
+                    ServerRequestThreshold(Duration::from_millis(u64::from(millis)))
+                }),
+            server_requests: retention.server_request_days.map_or_else(
+                || Ok(ServerRequestRetention::default()),
+                ServerRequestRetention::days,
+            )?,
             snapshot_cache: bytes_setting(
                 &config.server.snapshot_cache,
                 "[server] snapshot_cache",

@@ -3309,7 +3309,7 @@ export interface components {
             conflicts: components["schemas"]["ConflictEvidence"][];
             /** @description Rows written or already present with equal content, by table. */
             delivered: [
-                "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts",
+                "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts" | "server_requests",
                 number
             ][];
             /** @description Tables whose insert failed, so their rows were not written, and the first failure. */
@@ -6824,7 +6824,7 @@ export interface components {
          * @description The tables Recall writes.
          * @enum {string}
          */
-        Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts";
+        Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts" | "server_requests";
         /** @description A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them. */
         Takeover: {
             /**

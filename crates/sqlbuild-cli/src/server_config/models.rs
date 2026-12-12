@@ -22,7 +22,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit and snapshot cache size.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit, Recall request threshold and snapshot cache size.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -39,11 +39,13 @@ pub(crate) struct ServerSection {
     pub(crate) stale_claim_timeout: Option<String>,
     /// Milliseconds an API request takes before the server logs where its time went.
     pub(crate) slow_request_ms: Option<u32>,
+    /// Milliseconds an API request takes before the server records it in Recall's `server_requests`.
+    pub(crate) server_request_threshold_ms: Option<u32>,
     /// Estimated decoded bytes of snapshots kept for page reads to share, as a number or text such as `"1GiB"`.
     pub(crate) snapshot_cache: Option<ByteCount>,
 }
 
-/// How long the server keeps statistics, audit records, snapshots, run logs, state history and snapshot file copies.
+/// How long the server keeps statistics, audit records, snapshots, run logs, state history, snapshot file copies and recorded requests.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RetentionSection {
@@ -57,6 +59,8 @@ pub(crate) struct RetentionSection {
     pub(crate) run_output_days: Option<u16>,
     /// Days a location's copy of an older snapshot's files stays after its last publish or run.
     pub(crate) snapshot_files_days: Option<u16>,
+    /// Days the control database keeps the requests the server recorded in Recall.
+    pub(crate) server_request_days: Option<u16>,
 }
 
 /// Where run output is kept and how much of one run is kept.

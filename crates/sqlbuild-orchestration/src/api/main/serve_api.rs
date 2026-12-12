@@ -2,6 +2,7 @@
 
 use axum::Json;
 use axum::routing::get;
+use sqlbuild_recall::records::models::ServerRequestFacts;
 
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::_helpers::resources::application::{application_router, development_application};
@@ -10,6 +11,7 @@ use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::health::main::probe_control_database::probe_control_database;
+use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
@@ -30,18 +32,16 @@ pub async fn serve_api(
     let address = listener.local_addr()?;
     let (development_scope, authentication_routes, group_roles) =
         configure(&store, authentication, address).await?;
-    prepare_store(&store, &group_roles).await?;
+    let health = facts.health.clone();
+    let (recorded, recording) = prepare_store(&store, &group_roles, &health).await?;
     let (sender, listener_changes) = subscribe_changes(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    let health = facts.health.clone();
-    health.attach_store(&store);
-    health.control_succeeded(chrono::Utc::now());
     let probing = (health.clone(), stopped.clone());
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
     let application = application_router(
         &store,
         (sender.clone(), stopped),
-        authentication_routes,
+        (authentication_routes, recorded),
         (node_states, (images, planner), facts),
     )
     .route(
@@ -59,7 +59,7 @@ pub async fn serve_api(
     });
     let mut roles = background_roles(
         (store.clone(), listener_changes, sender),
-        (refresh_node_states, probing),
+        (refresh_node_states, recording, probing),
     );
     ready();
     tokio::select! {
@@ -68,14 +68,15 @@ pub async fn serve_api(
     }
 }
 
-/// The change relay, the node-states refresh and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
+/// The change relay, the node-states refresh, the recorded-request writer and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
 fn background_roles(
     (store, listener_changes, sender): (
         ControlStore,
         Option<sqlx_postgres::PgListener>,
         tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
     ),
-    (refresh_node_states, (health, stopped)): (
+    (refresh_node_states, recording, (health, stopped)): (
+        impl Future<Output = ()> + Send + 'static,
         impl Future<Output = ()> + Send + 'static,
         (ServerHealth, tokio::sync::watch::Receiver<bool>),
     ),
@@ -88,16 +89,31 @@ fn background_roles(
         Ok(())
     });
     roles.spawn(async move {
+        recording.await;
+        Ok(())
+    });
+    roles.spawn(async move {
         probe.await;
         Ok(())
     });
     roles
 }
 
+/// Migrate `store` and publish the group roles, then attach it to health, which records the server's requests into it through the returned queue and writer.
 async fn prepare_store(
     store: &ControlStore,
     group_roles: &[GroupRole],
-) -> Result<(), ControlError> {
+    health: &ServerHealth,
+) -> Result<
+    (
+        tokio::sync::mpsc::Sender<ServerRequestFacts>,
+        impl Future<Output = ()> + Send + 'static,
+    ),
+    ControlError,
+> {
     migrate_store(store).await?;
-    publish_group_roles(store, group_roles).await
+    publish_group_roles(store, group_roles).await?;
+    health.attach_store(store);
+    health.control_succeeded(chrono::Utc::now());
+    Ok(record_server_requests(store.clone(), health.clone()))
 }

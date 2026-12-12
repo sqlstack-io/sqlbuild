@@ -29,6 +29,7 @@ pub struct RetentionPolicies {
     pub snapshots: SnapshotRetention,
     pub run_logs: RunLogRetention,
     pub state_history: StateHistoryRetention,
+    pub server_requests: crate::health::models::ServerRequestRetention,
     /// The output store and how many days a finished run's output stays in it; `None` keeps no output.
     pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
 }

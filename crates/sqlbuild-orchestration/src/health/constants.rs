@@ -44,3 +44,11 @@ pub(crate) const CONNECTION_CLASS: &str = "08";
 
 /// How long an API request takes before the server logs where its time went, unless the server config sets `slow_request_ms`.
 pub const DEFAULT_SLOW_REQUEST: Duration = Duration::from_secs(1);
+/// How long an API request takes before the server records it in Recall's `server_requests`, unless the server config sets `server_request_threshold_ms`; the control database also serves every page, so it keeps only slow requests.
+pub const DEFAULT_SERVER_REQUEST_THRESHOLD: Duration = Duration::from_secs(1);
+/// Recorded requests waiting for the server's Recall writer; a request recorded while it is full is dropped and counted.
+pub(crate) const SERVER_REQUEST_QUEUE: usize = 1024;
+/// Recorded requests the writer stores in one control database transaction.
+pub(crate) const SERVER_REQUEST_BATCH: usize = 256;
+/// Days the control database keeps recorded requests, unless `[retention] server_request_days` is set.
+pub(crate) const DEFAULT_SERVER_REQUEST_DAYS: u16 = 30;

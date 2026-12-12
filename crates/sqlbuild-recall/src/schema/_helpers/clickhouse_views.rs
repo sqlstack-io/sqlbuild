@@ -682,5 +682,9 @@ pub(crate) fn clickhouse_view_bodies(options: &DdlOptions) -> Vec<(&'static str,
         ("diagnostics", passthrough(Table::Diagnostics, options)),
         ("artifacts", artifacts(options)),
         ("conflicts", passthrough(Table::Conflicts, options)),
+        (
+            "server_requests",
+            passthrough(Table::ServerRequests, options),
+        ),
     ]
 }

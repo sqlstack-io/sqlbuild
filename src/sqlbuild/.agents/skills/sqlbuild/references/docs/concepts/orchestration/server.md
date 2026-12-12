@@ -50,8 +50,8 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
-| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
+| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
@@ -310,6 +310,13 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
+The server also stores each request of at least `server_request_threshold_ms` (default `1000`),
+with the same fields, its ID and the snapshot and target it read, as a row of Recall's
+[`server_requests`](../observability/recall.md#querying-history) view in its control
+database. Recording never slows or fails a request: rows the database refuses, or that arrive
+faster than it stores them, are dropped and logged as
+`server_requests_dropped records=<n> total=<n> reason=<why>`.
+
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
 least recently read snapshot is dropped, and its next reader decodes it again; the two most
@@ -395,6 +402,7 @@ a control database should use identical values):
 | Synced builds and audit results per node | `state_history_versions` | `--state-history-retention-versions` | `5` (SQLite), `20` (PostgreSQL) |
 | Finished run output | `run_output_days` | — | `run_log_days` |
 | Local launcher snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
+| Recorded API requests (`server_requests`) | `server_request_days` | — | `30` |
 | Covered/skipped schedule ticks | — | — | `30` days (fixed) |
 
 Audit records are retained past `audit_days` while pending delivery to the audit webhook or

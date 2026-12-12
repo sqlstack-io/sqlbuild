@@ -40,6 +40,8 @@ mod recall_delivery_helpers;
 mod recall_helpers;
 #[path = "republish_load/helpers.rs"]
 mod republish_load_helpers;
+#[path = "server_requests/helpers.rs"]
+mod server_requests_helpers;
 #[path = "service_accounts/helpers.rs"]
 mod service_accounts_helpers;
 #[path = "state_history/helpers.rs"]
@@ -154,6 +156,8 @@ mod test_run_check_evidence;
 mod test_run_ids;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
+#[path = "test_server_requests.rs"]
+mod test_server_requests;
 #[path = "test_service_accounts.rs"]
 mod test_service_accounts;
 #[path = "test_state_history_retention.rs"]

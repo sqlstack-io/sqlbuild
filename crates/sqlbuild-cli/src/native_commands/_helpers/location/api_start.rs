@@ -63,6 +63,7 @@ pub(crate) async fn start_api(
             snapshots: facts.snapshots,
             run_logs: facts.run_logs,
             state_history: facts.state_history,
+            server_requests: facts.server_requests,
             run_output,
         },
     )?;

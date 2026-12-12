@@ -296,6 +296,7 @@ than raw `recall_*` tables:
 | `output_transcripts` | Combined, stdout, and stderr transcripts |
 | `output_tail` | Recent output chunk |
 | `conflicts` | Record written twice with conflicting content |
+| `server_requests` | API request a server recorded, with where its time went; filled only in a server's control database (see [Find slow API requests](../orchestration/server.md#find-slow-api-requests)) |
 
 `sqb recall output` accepts any unique invocation ID prefix (for example `38ecc95e`). In SQL,
 filter by `invocation_id` or `invocation_started_at` to keep queries fast—especially on ClickHouse.

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use axum::{Extension, Router, middleware};
-use tokio::sync::{broadcast, watch};
+use sqlbuild_recall::records::models::ServerRequestFacts;
+use tokio::sync::{broadcast, mpsc, watch};
 use tower_http::compression::CompressionLayer;
 
 use crate::api::_helpers::authentication::bearer::local_request;
@@ -16,26 +17,30 @@ use crate::api::_helpers::resources::server_health::health_routes;
 use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::{UI_ASSETS, serve_ui};
 use crate::api::models::{ChangeFeed, DevelopmentScope, ServerFacts};
-use crate::health::models::ServerHealth;
+use crate::health::models::{RequestRecording, ServerHealth};
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use crate::store::models::{ChangeMessage, ControlStore};
 
-/// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit.
+/// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit and Recall threshold, and recorded through `recorded`.
 pub(crate) fn application_router(
     store: &ControlStore,
     (sender, stopped): (broadcast::Sender<ChangeMessage>, watch::Receiver<bool>),
-    authentication_routes: Router<ControlStore>,
+    (authentication_routes, recorded): (Router<ControlStore>, mpsc::Sender<ServerRequestFacts>),
     (node_states, (images, planner), facts): (NodeStateCache, RunHandoff, ServerFacts),
 ) -> Router {
     let feed = ChangeFeed { sender, stopped };
+    let recording = RequestRecording {
+        slow: facts.slow_request.0,
+        recall: facts.server_request_threshold.0,
+        server_id: facts.health.server_id,
+        queue: recorded,
+        dropped: Arc::clone(&facts.health.dropped_requests),
+    };
     router(store, feed.clone())
         .merge(health_routes())
         .merge(authentication_routes.layer(Extension(feed)))
-        .route_layer(middleware::from_fn_with_state(
-            facts.slow_request,
-            time_request,
-        ))
+        .route_layer(middleware::from_fn_with_state(recording, time_request))
         .layer(Extension(facts.health.clone()))
         .layer(Extension(node_states))
         .layer(Extension(Arc::new(images)))
