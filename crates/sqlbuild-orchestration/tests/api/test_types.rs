@@ -165,8 +165,8 @@ pub(crate) struct RepublishBurstTestCase {
     pub(crate) backend: Backend,
     /// Requests, each with its own ID, while none is claimed, then while one runs.
     pub(crate) bursts: (usize, usize),
-    /// Work queued for the target after the first burst, IDs reading back the joined republish under their own ID and reason, requests audited as joining, whether a resent joined ID queues nothing, work queued for another target, and work queued for the target after the second burst.
-    pub(crate) expected_counts: (i64, usize, i64, bool, i64, i64),
+    /// Work queued for the target after the first burst, IDs reading back the joined republish under their own ID and reason, requests audited as joining, whether a resent joined ID queues nothing and whether resending it for another target is refused, work queued for another target, and work queued for the target after the second burst.
+    pub(crate) expected_counts: (i64, usize, i64, (bool, bool), i64, i64),
 }
 
 pub(crate) struct AnonymousRepublishTestCase {

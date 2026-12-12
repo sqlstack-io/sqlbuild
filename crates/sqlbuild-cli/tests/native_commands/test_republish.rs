@@ -66,6 +66,17 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_no_k
             expected_stderr: "Republish accepted",
         },
         RepublishCliTestCase {
+            description: "an HTTPS server that is no bare origin is refused before any request",
+            key: None,
+            states: &[],
+            arguments: &["--server", "https://control.example.com:8000/path"],
+            expected_exit: 2,
+            expected_methods: &[],
+            expected_keyed: 0,
+            expected_warnings: 0,
+            expected_stderr: "requires an HTTPS origin",
+        },
+        RepublishCliTestCase {
             description: "a blank key is not a session",
             key: Some(" "),
             states: &["pending"],

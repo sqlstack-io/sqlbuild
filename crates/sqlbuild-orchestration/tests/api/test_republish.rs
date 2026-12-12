@@ -435,13 +435,13 @@ fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_i
             description: "SQLite",
             backend: Backend::Sqlite,
             bursts: (50, 3),
-            expected_counts: (1, 50, 49, true, 1, 2),
+            expected_counts: (1, 50, 49, (true, true), 1, 2),
         },
         RepublishBurstTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             bursts: (50, 3),
-            expected_counts: (1, 50, 49, true, 1, 2),
+            expected_counts: (1, 50, 49, (true, true), 1, 2),
         },
     ];
     for test_case in test_cases {
@@ -521,6 +521,16 @@ fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_i
             .expect("joins");
             commit(transaction).await.expect("commit");
             let resent_queued = ask("development", first[1]).await;
+            let resent_elsewhere = request_republish(
+                store,
+                (&context, None),
+                (location, "production"),
+                &PersonWorkRequest {
+                    request_id: first[1],
+                    reason: format!("deploy {}", first[1]),
+                },
+            )
+            .await;
             ask("production", Uuid::now_v7()).await;
             let mut poll = register_instance(store, location).await;
             poll.scope = LocationWorkScope::RepublishOnly;
@@ -536,12 +546,15 @@ fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_i
                     after_first,
                     read_back_first,
                     joins[0]["joins"].as_i64().expect("count"),
-                    !resent_queued,
+                    (
+                        !resent_queued,
+                        matches!(resent_elsewhere, Err(ControlError::Invalid(_))),
+                    ),
                     queued_republishes(store, (location, "production")).await,
                     queued_republishes(store, (location, "development")).await,
                 ),
                 test_case.expected_counts,
-                "{}: a burst joins the waiting republish, another target queues its own, and a running one has one waiting behind it",
+                "{}: a burst joins the waiting republish, a joined ID stays in its own target, another target queues its own, and a running one has one waiting behind it",
                 test_case.description
             );
             close_test_store(fixture).await;
