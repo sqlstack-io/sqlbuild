@@ -61,32 +61,6 @@ fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and
                 ip_address: None,
             };
             let (location_id, _, people) = adhoc_fixture(store, &context).await;
-            for test_case in &test_cases {
-                let query = SelectionQuery {
-                    select: test_case.select.into(),
-                    exclude: test_case.exclude.into(),
-                    offset: None,
-                    limit: test_case.limit,
-                };
-                let evaluated = evaluate_selection(
-                    store,
-                    (&ExactKeyPlanner, (&context, people.of(test_case.person))),
-                    (location_id, "development", &query),
-                    DefaultRole::None,
-                )
-                .await;
-                assert_eq!(
-                    evaluated
-                        .map(|evaluation| selection_outcome(&evaluation))
-                        .map_err(|error| launch_outcome(Err(error)).err()),
-                    test_case
-                        .expected_outcome
-                        .map(owned_selection)
-                        .map_err(Some),
-                    "{backend:?}: {}",
-                    test_case.description
-                );
-            }
             let test_case = &test_cases[0];
             let query = SelectionQuery {
                 select: test_case.select.into(),
@@ -118,6 +92,32 @@ fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and
                 "{backend:?}: {} while a writer holds the store",
                 test_case.description
             );
+            for test_case in &test_cases {
+                let query = SelectionQuery {
+                    select: test_case.select.into(),
+                    exclude: test_case.exclude.into(),
+                    offset: None,
+                    limit: test_case.limit,
+                };
+                let evaluated = evaluate_selection(
+                    store,
+                    (&ExactKeyPlanner, (&context, people.of(test_case.person))),
+                    (location_id, "development", &query),
+                    DefaultRole::None,
+                )
+                .await;
+                assert_eq!(
+                    evaluated
+                        .map(|evaluation| selection_outcome(&evaluation))
+                        .map_err(|error| launch_outcome(Err(error)).err()),
+                    test_case
+                        .expected_outcome
+                        .map(owned_selection)
+                        .map_err(Some),
+                    "{backend:?}: {}",
+                    test_case.description
+                );
+            }
         });
     }
 }
