@@ -18,8 +18,7 @@ use crate::runs::constants::{
     STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
-use crate::runs::types::{CommandPlanner, PreparedPublication};
-use crate::snapshots::models::WriterNode;
+use crate::runs::types::CommandPlanner;
 
 /// Which published version a group run's members run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1768,35 +1767,6 @@ impl Default for RunLogRetention {
             count: crate::runs::constants::DEFAULT_RUN_LOG_RETENTION_COUNT,
         }
     }
-}
-
-/// Prepared publications by snapshot ID; snapshots never change, so an entry stays valid until evicted.
-#[derive(Debug)]
-pub struct PublicationCache {
-    pub(crate) slots: std::sync::Mutex<crate::runs::types::SnapshotSlots>,
-}
-
-impl PublicationCache {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            slots: std::sync::Mutex::new(crate::runs::types::SnapshotSlots::new()),
-        }
-    }
-}
-
-impl Default for PublicationCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// What every plan of one publication shares: the planner's index, each node's write-set facts and every node key.
-#[derive(Debug)]
-pub(crate) struct CachedPublication {
-    pub(crate) prepared: std::sync::Arc<dyn PreparedPublication>,
-    pub(crate) writers: BTreeMap<String, WriterNode>,
-    pub(crate) node_keys: BTreeSet<String>,
 }
 
 /// A selection to evaluate, as typed: `select` and `exclude` each hold space-separated selectors, as `sqb build -s … --exclude …` takes them.
