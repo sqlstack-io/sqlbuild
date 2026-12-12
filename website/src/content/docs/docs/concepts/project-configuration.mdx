@@ -229,8 +229,7 @@ remediation = "Review the plan and confirm scope before raising this limit."
 | --- | --- |
 | `max_models` | Max models per `sqb build` (checked before execution; does not block `sqb plan`) |
 | `max_duration` | Max build wall time (cancels active statements at deadline; see [Limits](/docs/cli/build#limits)) |
-| `test_timeout`, `scenario_timeout` | Per-test / per-scenario timeout or `"disabled"` (overrides `[settings]`) |
-| `cancel_grace` | How long a cancelled Python node's cancel callbacks may run (overrides `[settings]`) |
+| `test_timeout`, `scenario_timeout`, `cancel_grace` | Per-test / per-scenario timeout or `"disabled"`, and the Python cancel grace (overrides `[settings]`) |
 | `remediation` | Message appended to limit errors |
 
 ### Diff limits
@@ -357,9 +356,8 @@ Global feature toggles under `[settings]`:
 | `default_audit_severity` | `"error"` | `"warn"` or `"error"` |
 | `default_audit_run_scope` | `"delta_and_final"` | `"final"` or `"delta_and_final"` |
 | `unit_test_max_real_models` | `10` | Max unmocked models per SQL unit test |
-| `test_timeout` | `"30s"` | Per-unit-test timeout or `"disabled"` |
+| `test_timeout`, `cancel_grace` | `"30s"`, `"5s"` | Per-unit-test timeout or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](/docs/concepts/python-nodes/overview#stopping-on-cancel)) |
 | `scenario_timeout` | none | Per-scenario timeout or `"disabled"` |
-| `cancel_grace` | `"5s"` | How long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](/docs/concepts/python-nodes/overview#stopping-on-cancel)) |
 | `test_run_on`, `scenario_run_on` | `"auto"` | `"auto"` (local DuckDB via SQLBabel when supported), `"local"`, or `"warehouse"` |
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](/docs/cli/compile#compiling-after-an-edit)) |
 | `allow_missing_secrets` | `false` | `sqlbuild_local.toml` only; skip missing-secret errors in static commands |

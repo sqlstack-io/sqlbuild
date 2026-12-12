@@ -199,6 +199,9 @@ and says that external work may still be running, so check that work yourself.
 
 On a server, the worker waits for its nodes' grace before stopping, up to
 [`[server] max_cancel_grace`](../orchestration/server.md#worker-outages-and-server-restarts).
+A worker that loses the server cuts the grace short so it ends before the server gives up on the
+worker, but never below 5 seconds. If the server loses the worker while callbacks run, those nodes
+fail with `R016`.
 
 ## Returns, skips, and result persistence
 

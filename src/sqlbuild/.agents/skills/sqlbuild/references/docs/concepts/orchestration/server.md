@@ -233,9 +233,7 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 - **Server unreachable:** workers keep running and buffer results for
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
-  running statements, fails the run, and leaves its logs on the worker host. Python nodes' cancel
-  callbacks then get their grace, cut short so they end before the server gives up on the worker,
-  and never under 5 seconds.
+  running statements, fails the run, and leaves its logs on the worker host.
 - **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker
   run but before the worker's container starts, the run keeps its place and launches again with a
   new run token, which locks out the earlier one. After three interrupted launches the run fails
@@ -243,19 +241,15 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
-  its in-flight nodes `cancelled`. A lost worker's Python nodes that were running cancel callbacks
-  fail with `R016`: external work they started may still be running.
+  its in-flight nodes `cancelled`; Python nodes still running cancel callbacks fail with `R016`.
 - **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
   run to write one of those nodes first cancels the lost run's statements, found by their run tag
   and warehouse user. Runs that take over no such node never look. When the warehouse can't confirm
   they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
 - **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
-  immediate exit.
-- **Stopping a worker:** a cancelled or stopping worker gets 60 seconds. When its Python nodes are
-  running [cancel callbacks](../python-nodes/overview.md#stopping-on-cancel), the run page
-  shows them stopping and the server waits for their grace instead, up to `max_cancel_grace`, then
-  kills the worker.
+  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel)
+  up to `max_cancel_grace`, before the server kills it; the run page shows the nodes stopping.
 
 ### Clear a lost run's block
 
