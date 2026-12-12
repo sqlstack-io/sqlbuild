@@ -34,8 +34,9 @@ CLI flags (such as `--host`, `--port`, `--database-env`, and retention flags) ov
 
 ## `sqb admin`
 
-`sqb admin` operates directly on the control database (read from `SQLBUILD_CONTROL_DATABASE_URL`,
-or pass `--database-env NAME` if `server.toml` uses another variable). Pass `--json` or `--verbose`
+`sqb admin` operates directly on the control database (read from `SQLBUILD_CONTROL_DATABASE_URL`
+or the file `SQLBUILD_CONTROL_DATABASE_URL_FILE` names, or pass `--database-env NAME` if
+`server.toml` uses another variable). Pass `--json` or `--verbose`
 after the subcommand name.
 
 | Command | Purpose |

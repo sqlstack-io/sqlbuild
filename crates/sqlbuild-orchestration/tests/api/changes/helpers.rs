@@ -247,7 +247,7 @@ pub(crate) async fn silencing_proxy(store: &ControlStore) -> SilencingProxy {
     let (silence, silenced) = tokio::sync::watch::channel(false);
     let task = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
-        loop {
+        for _ in 0..10_000 {
             let (mut downstream, _) = listener.accept().await.expect("accept database connection");
             let upstream = upstream.clone();
             let mut silenced = silenced.clone();
@@ -255,15 +255,13 @@ pub(crate) async fn silencing_proxy(store: &ControlStore) -> SilencingProxy {
                 let mut upstream = tokio::net::TcpStream::connect(upstream)
                     .await
                     .expect("connect real PostgreSQL");
-                let silent = tokio::select! {
-                    _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream) => false,
-                    waited = silenced.wait_for(|silent| *silent) => waited.is_ok(),
-                };
-                if silent {
-                    std::future::pending::<()>().await;
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream) => {},
+                    _ = async { silenced.wait_for(|silent| *silent).await.is_ok() } => std::future::pending::<()>().await,
                 }
             });
         }
+        panic!("silencing proxy exhausted bounded connection events");
     });
     let pool = sqlx_postgres::PgPoolOptions::new()
         .max_connections(1)

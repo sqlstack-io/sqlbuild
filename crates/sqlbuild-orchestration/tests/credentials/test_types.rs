@@ -88,4 +88,6 @@ pub(crate) struct TokenOverlapTestCase {
     /// How long the token has left when it is rotated.
     pub(crate) remaining: chrono::Duration,
     pub(crate) overlap_minutes: i64,
+    /// How long after the rotation the old token stops: the overlap, or the token's remaining life if shorter.
+    pub(crate) expected_old_token_lasts: chrono::Duration,
 }

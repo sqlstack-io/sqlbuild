@@ -38,5 +38,7 @@ mod test_run_statements;
 mod test_types;
 #[path = "recall/test_views.rs"]
 mod test_views;
+#[path = "url_file/test_contracts.rs"]
+mod url_file;
 #[path = "writer_queue/test_contracts.rs"]
 mod writer_queue;

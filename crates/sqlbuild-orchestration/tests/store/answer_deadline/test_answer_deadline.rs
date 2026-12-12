@@ -2,13 +2,13 @@
 
 use std::time::Duration;
 
-use super::test_types::{SilentProbeTestCase, SilentStatementTestCase};
 use crate::health::main::control_outage::control_outage;
 use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::models::{ControlCauseCase, ServerHealth};
-use crate::store::_helpers::answer_deadline::connection_lost;
+use crate::store::_helpers::postgres_pool::connection_lost;
 use crate::store::main::{begin::begin, query::query};
 use crate::store::models::TransactionMode;
+use crate::store::tests::answer_deadline::test_types::{SilentProbeTestCase, SilentStatementTestCase};
 use crate::store::tests::answer_deadline_helpers::{silenceable_store, with_answer_deadline};
 use crate::store::tests::store_helpers::{close_test_store, run};
 
@@ -19,12 +19,12 @@ fn given_a_control_database_that_stops_answering_mid_transaction_when_a_statemen
         SilentStatementTestCase {
             description: "a writer holding the writer lock",
             mode: TransactionMode::Write,
-            expected: Ok(Some((true, true))),
+            expected_failure: Ok(Some((true, true))),
         },
         SilentStatementTestCase {
             description: "a read",
             mode: TransactionMode::Read,
-            expected: Ok(Some((true, true))),
+            expected_failure: Ok(Some((true, true))),
         },
     ];
     for test_case in test_cases {
@@ -47,7 +47,11 @@ fn given_a_control_database_that_stops_answering_mid_transaction_when_a_statemen
             })
             .map_err(|_| ());
 
-            assert_eq!(failed, test_case.expected, "{}", test_case.description);
+            assert_eq!(
+                failed, test_case.expected_failure,
+                "{}",
+                test_case.description
+            );
             proxy.task.abort();
             close_test_store(fixture).await;
         }));

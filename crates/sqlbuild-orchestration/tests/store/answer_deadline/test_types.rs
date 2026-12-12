@@ -8,7 +8,7 @@ pub(super) struct SilentStatementTestCase {
     pub(super) description: &'static str,
     pub(super) mode: TransactionMode,
     /// Whether the statement failed in time, as a lost connection the server waits out.
-    pub(super) expected: Result<Option<(bool, bool)>, ()>,
+    pub(super) expected_failure: Result<Option<(bool, bool)>, ()>,
 }
 
 #[derive(Debug)]

@@ -1,6 +1,6 @@
 //! Raise a transaction's session limits, for the migrations and publications that legitimately run long.
 
-use crate::store::_helpers::answer_deadline::{answer_deadline, within};
+use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::constants::LONG_TRANSACTION_TIMEOUT;
 use crate::store::errors::ControlError;
 use crate::store::models::{Connection, ControlTransaction};

@@ -10,7 +10,6 @@ use crate::health::main::control_cause::control_cause;
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::health::models::{ControlCause, ServerHealth, StoredLocationReport};
-use crate::store::_helpers::answer_deadline::within;
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::main::{begin::begin, commit::commit};
@@ -26,7 +25,7 @@ pub async fn probe_control_database(
     let mut failing = false;
     while !*stopped.borrow() {
         let mut diagnosed = false;
-        let cut_off = match within(
+        let cut_off = match ControlStore::answered_within(
             HEALTH_PROBE_ANSWER_LIMIT,
             report_session_cut_offs(&store, &health),
         )
@@ -42,7 +41,9 @@ pub async fn probe_control_database(
                 true
             }
         };
-        match within(HEALTH_PROBE_ANSWER_LIMIT, active_locations(&store)).await {
+        match ControlStore::answered_within(HEALTH_PROBE_ANSWER_LIMIT, active_locations(&store))
+            .await
+        {
             Ok(locations) => {
                 health.note_pool_wait(None);
                 if !cut_off {

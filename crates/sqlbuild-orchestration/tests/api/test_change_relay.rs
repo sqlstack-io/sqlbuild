@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use tokio::sync::broadcast;
 
 use crate::api::_helpers::resources::changes::relay;
@@ -66,20 +67,25 @@ fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_the
                 test_case.description
             );
             tokio::time::sleep(Duration::from_secs(3)).await;
-            while observed.try_recv().is_ok() {}
+            let observed = observed.resubscribe();
             notify_change(
                 &fixture.store,
                 &serde_json::to_string(&ChangeMessage::CredentialsChanged).expect("payload"),
             )
             .await;
-            let later = tokio::time::timeout(Duration::from_secs(10), async {
-                loop {
-                    match observed.recv().await {
-                        Ok(ChangeMessage::Resync) => continue,
-                        other => return other.ok(),
-                    }
-                }
-            })
+            let later = tokio::time::timeout(
+                Duration::from_secs(10),
+                futures_util::stream::unfold(observed, |mut observed| async move {
+                    observed
+                        .recv()
+                        .await
+                        .ok()
+                        .map(|message| (message, observed))
+                })
+                .filter(|message| std::future::ready(*message != ChangeMessage::Resync))
+                .boxed()
+                .next(),
+            )
             .await;
             assert_eq!(
                 (later, !relaying.is_finished()),

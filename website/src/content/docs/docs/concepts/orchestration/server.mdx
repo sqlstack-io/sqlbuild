@@ -60,6 +60,59 @@ variables already in the launcher environment win.
 `https://` URL to code locations, workers, `sqb login`, and service-account clients. Connections to
 non-loopback `http://` URLs print a warning because bearer tokens and API keys travel unencrypted.
 
+### Rotate the control database password
+
+Put the control database URL in a file and set `SQLBUILD_CONTROL_DATABASE_URL_FILE` to its path,
+instead of setting `SQLBUILD_CONTROL_DATABASE_URL`. You can then rotate the password without
+restarting the server: change it in PostgreSQL and in the file. When PostgreSQL rejects the server's
+login, the server reads the file again. New connections use the new URL, and work already running
+finishes on its open connections.
+
+A Kubernetes secret mounted as a directory:
+
+```yaml
+containers:
+  - name: server
+    env:
+      - name: SQLBUILD_CONTROL_DATABASE_URL_FILE
+        value: /run/secrets/control-database/url
+    volumeMounts:
+      - name: control-database
+        mountPath: /run/secrets/control-database
+        readOnly: true
+volumes:
+  - name: control-database
+    secret:
+      secretName: sqlbuild-control-database
+```
+
+A Docker Compose secret:
+
+```yaml
+services:
+  server:
+    environment:
+      SQLBUILD_CONTROL_DATABASE_URL_FILE: /run/secrets/control_database_url
+    secrets:
+      - control_database_url
+secrets:
+  control_database_url:
+    file: ./control_database_url
+```
+
+Details:
+
+- The file holds only the URL; one trailing newline is ignored.
+- A missing, unreadable or empty file stops start-up with an error naming the file, never its contents.
+- Setting both `SQLBUILD_CONTROL_DATABASE_URL` and `SQLBUILD_CONTROL_DATABASE_URL_FILE` stops
+  start-up with an error naming both.
+- With `database_env` or `--database-env`, the file variable is that name followed by `_FILE`.
+- Mount a Kubernetes secret as a directory, not with `subPath`: Kubernetes never updates a `subPath`
+  mount. Logins rejected until the new file arrives fail as during any control database outage.
+- A server that reads its URL from `SQLBUILD_CONTROL_DATABASE_URL` reads it only at start-up, so
+  restart it after rotating the password.
+- Workers inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
+
 ## Authentication and access
 
 Choose one human sign-in method (`password_origin`, `[oidc]`, or `[trusted_proxy]`); they cannot be

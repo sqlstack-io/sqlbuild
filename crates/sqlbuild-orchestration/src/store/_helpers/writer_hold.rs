@@ -6,8 +6,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx_core::executor::Executor;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::store::_helpers::answer_deadline::{answer_deadline, within};
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
+use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_gate::postgres_writer_turn;
 use crate::store::constants::{RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;

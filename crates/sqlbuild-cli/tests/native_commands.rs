@@ -24,5 +24,7 @@ mod test_service_accounts;
 mod test_slow_requests;
 #[path = "native_commands/test_types.rs"]
 mod test_types;
+#[path = "native_commands/test_url_file.rs"]
+mod test_url_file;
 #[path = "native_commands/worker/test_worker.rs"]
 mod worker;

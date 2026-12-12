@@ -394,18 +394,21 @@ fn given_a_location_token_rotated_with_an_overlap_when_both_are_used_then_both_w
             backend: Backend::Sqlite,
             remaining: Duration::hours(2),
             overlap_minutes: 30,
+            expected_old_token_lasts: Duration::minutes(30),
         },
         TokenOverlapTestCase {
             description: "PostgreSQL: the overlap ends before the token expires",
             backend: Backend::Postgres,
             remaining: Duration::hours(2),
             overlap_minutes: 30,
+            expected_old_token_lasts: Duration::minutes(30),
         },
         TokenOverlapTestCase {
             description: "SQLite: the token expires before the overlap ends",
             backend: Backend::Sqlite,
             remaining: Duration::minutes(10),
             overlap_minutes: 30,
+            expected_old_token_lasts: Duration::minutes(10),
         },
     ];
     for test_case in test_cases {
@@ -510,9 +513,6 @@ fn given_a_location_token_rotated_with_an_overlap_when_both_are_used_then_both_w
                     .expect("new token after revocation"),
             );
 
-            let stop = |at: chrono::DateTime<Utc>| {
-                (at + Duration::minutes(test_case.overlap_minutes)).min(issued.identity.expires_at)
-            };
             assert_eq!(
                 synthetic,
                 (true, true),
@@ -535,7 +535,8 @@ fn given_a_location_token_rotated_with_an_overlap_when_both_are_used_then_both_w
                 test_case.description
             );
             assert!(
-                (stop(started - Duration::seconds(1))..=stop(finished + Duration::seconds(1)))
+                (started - Duration::seconds(1) + test_case.expected_old_token_lasts
+                    ..=finished + Duration::seconds(1) + test_case.expected_old_token_lasts)
                     .contains(&stops_at),
                 "{}: {stops_at}",
                 test_case.description

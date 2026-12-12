@@ -47,7 +47,7 @@ impl DedicatedSession {
         let connection = match session.as_mut() {
             Some(connection) => connection,
             None => session.insert(
-                crate::store::_helpers::answer_deadline::within(
+                crate::store::_helpers::postgres_pool::within(
                     deadline,
                     open_dedicated_session(&self.pool, self.limit),
                 )
@@ -55,7 +55,7 @@ impl DedicatedSession {
             ),
         };
         let result =
-            crate::store::_helpers::answer_deadline::within(deadline, statement(connection)).await;
+            crate::store::_helpers::postgres_pool::within(deadline, statement(connection)).await;
         if result.is_err() {
             *session = None;
         }
@@ -288,6 +288,26 @@ impl ControlStore {
             Self::Postgres(pool) => Some(dedicated_session(pool, (purpose, limit))),
             Self::Sqlite(_) => None,
         }
+    }
+
+    /// The control database URL in the file at `path`, such as a mounted secret, without one trailing newline; an unreadable or empty file is an error naming the file, never its contents.
+    pub fn read_url_file(path: &Path) -> Result<String, ControlError> {
+        crate::store::_helpers::postgres_pool::read_url_file(path)
+    }
+
+    /// When the database rejects this store's login, read `path` again and connect with the URL it holds if that changed; `url` is the one read there at start. A SQLite store has no login to reject.
+    pub fn follow_url_file(&self, (path, url): (&Path, &str)) {
+        if let Self::Postgres(pool) = self {
+            crate::store::_helpers::postgres_pool::watch(pool, (path, url));
+        }
+    }
+
+    /// `request`'s result, or an unreachable-database error once the database hasn't answered it within `limit`.
+    pub(crate) async fn answered_within<T, E: Into<ControlError>>(
+        limit: std::time::Duration,
+        request: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, ControlError> {
+        crate::store::_helpers::postgres_pool::within(limit, request).await
     }
 
     /// The operation in this process holding the store's writer lock, and for how long; `None` while no writer here has it.

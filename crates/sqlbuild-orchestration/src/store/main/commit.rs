@@ -1,8 +1,8 @@
 //! Commit facts and their projections together.
 
 use crate::health::main::note_session_cut_off::note_session_cut_off;
-use crate::store::_helpers::answer_deadline::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::changes::resolve_changes;
+use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
 use crate::store::errors::ControlError;
