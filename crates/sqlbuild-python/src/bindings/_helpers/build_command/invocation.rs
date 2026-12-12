@@ -191,8 +191,12 @@ pub(crate) fn resolve_build_context<'py>(
             ],
         )?),
     )?;
-    let loader_connection_config: Bound<'py, PyAny> =
-        loader_connection_config(&discovered, (&project_dir, request))?;
+    let loader_connection_config: Bound<'py, PyAny> = loader_connection_config(
+        &discovered,
+        (&project_dir, &native_field(request, "selected_target")?),
+        &native_field(request, "cli_vars")?,
+    )?
+    .unwrap_or_else(|| py.None().into_bound(py));
     let machine_output: bool = native_field(request, "json_output")?.is_truthy()?;
     let debug: bool = native_field(request, "debug")?.is_truthy()?;
     let use_color: bool = !native_field(request, "no_color")?.is_truthy()?

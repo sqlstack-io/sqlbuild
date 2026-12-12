@@ -601,8 +601,15 @@ fn plan<'py>(
     })?;
     if invocation.preview.is_none() && state.is_none() {
         let context: &Bound<'py, PyAny> = &invocation.context;
-        let loader_config =
-            loader_connection_config(&invocation.discovered, (&invocation.project_dir, request))?;
+        let loader_config: Bound<'py, PyAny> = loader_connection_config(
+            &invocation.discovered,
+            (
+                &invocation.project_dir,
+                &native_field(request, "selected_target")?,
+            ),
+            &native_field(request, "cli_vars")?,
+        )?
+        .unwrap_or_else(|| py.None().into_bound(py));
         pipeline = with_planned_loads(
             &invocation.discovered,
             &pipeline,
