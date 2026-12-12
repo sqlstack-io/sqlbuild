@@ -26,7 +26,7 @@
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import { breakable } from '$lib/lineage/discovered-labels';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
@@ -205,7 +205,8 @@
 								></button>
 							</span>
 							<div class="min-w-0">
-								<a href={to(`/triggers/${t.id}`)}><BreakableName text={t.name} /></a>
+								<!-- Long names wrap between their words, never mid-word. -->
+								<a href={to(`/triggers/${t.id}`)} class="whole-words">{#each breakable(t.name) as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</a>
 								<div class="cell-desc">{t.cadence}</div>
 							</div>
 							{#if t.warning}<span class="warn-icon" title={t.warning}><TriangleAlertIcon size={14} /></span>{/if}
@@ -279,6 +280,10 @@
 		gap: 7px;
 		color: var(--muted-foreground);
 		white-space: nowrap;
+	}
+	.whole-words {
+		overflow-wrap: normal;
+		word-break: normal;
 	}
 	.last-run {
 		display: inline-block;
