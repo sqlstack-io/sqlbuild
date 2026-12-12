@@ -4458,3 +4458,7 @@ reason = "Each is the typed entry point for one lookup kind (columns, existence,
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
 reason = "member_unfinished reads a member attempt's unfinished run nodes and keeps those its own failures stopped; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/runs/_helpers/requests/member_retry.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_keys.rs"]
+reason = "unbuilt reads a running attempt's built run nodes and keeps the selected nodes not among them; read_snapshot_keys reads a snapshot's node keys. Different tables and filters; only the query-then-collect-node-keys shape is alike."
