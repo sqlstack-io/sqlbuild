@@ -88,6 +88,7 @@ class BuildRuntimeParams:
     own_tables_location: tuple[str | None, str] | None = None
     default_database: str | None = None
     default_schema: str | None = None
+    loader_location: tuple[str | None, str | None] | None = None
     loader_connection_config: dict[str, object] | None = None
     effective_vars: dict[str, object] | None = None
     load_projects: dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -119,6 +120,16 @@ class BuildRuntimeParams:
     node_warehouses: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     node_query_tags: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     write_claims: WriteClaims | None = None
+
+    @property
+    def resolved_loader_location(self) -> tuple[str | None, str | None]:
+        """Where loaders keep their results and fingerprints; the default location when unset."""
+
+        return (
+            (self.default_database, self.default_schema)
+            if self.loader_location is None
+            else self.loader_location
+        )
 
 
 @dataclass(frozen=True)
