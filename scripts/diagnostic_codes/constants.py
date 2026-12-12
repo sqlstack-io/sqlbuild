@@ -118,6 +118,10 @@ SHARED_CODES: dict[str, SharedCode] = {
         kind=SharedCodeKind.MIRROR,
         names=frozenset({"BUILD_FINGERPRINTS_UNRECORDED_CODE", "FINGERPRINTS_UNRECORDED_CODE"}),
     ),
+    "N013": SharedCode(
+        kind=SharedCodeKind.MIRROR,
+        names=frozenset({"BUILD_RETENTION_UNRECONCILED_CODE", "RETENTION_UNRECONCILED_CODE"}),
+    ),
     "P001": SharedCode(
         kind=SharedCodeKind.CLASH, names=frozenset({"SYNTAX_ERROR_CODE", "UNKNOWN_CODE"})
     ),

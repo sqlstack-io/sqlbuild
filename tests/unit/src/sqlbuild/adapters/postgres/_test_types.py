@@ -176,3 +176,12 @@ class PostgresApplicationNameTestCase:
     config: dict[str, object]
     expected_application_name: str
     environment: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class PostgresConnectTimeoutTestCase:
+    description: str
+    config: dict[str, object]
+    environment: tuple[tuple[str, str], ...]
+    # The connect_timeout passed to psycopg; None when libpq takes it from conninfo or environment.
+    expected_connect_timeout: object

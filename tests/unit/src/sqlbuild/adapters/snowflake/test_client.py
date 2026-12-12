@@ -245,6 +245,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "user": "analytics",
                 "password": "secret",
                 "authenticator": "username_password_mfa",
@@ -262,6 +263,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "authenticator": "username_password_mfa",
                 "client_request_mfa_token": False,
                 "client_store_temporary_credential": False,
@@ -276,6 +278,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "user": "analytics",
                 "authenticator": "OAUTH_AUTHORIZATION_CODE",
                 "client_store_temporary_credential": True,
@@ -292,9 +295,25 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "authenticator": "OAUTH_AUTHORIZATION_CODE",
                 "client_store_temporary_credential": False,
                 "oauth_enable_refresh_tokens": False,
+            },
+        ),
+        SnowflakeConnectConfigTestCase(
+            description="keeps the login alive unless the project turns it off",
+            config={
+                "account": "acct",
+                "authenticator": "programmatic_access_token",
+                "token": "secret-token",
+                "client_session_keep_alive": False,
+            },
+            expected_connect_kwargs={
+                "account": "acct",
+                "client_session_keep_alive": False,
+                "authenticator": "programmatic_access_token",
+                "token": "secret-token",
             },
         ),
         SnowflakeConnectConfigTestCase(
@@ -312,6 +331,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "authenticator": "programmatic_access_token",
                 "token": "secret-token",
             },
@@ -326,6 +346,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "authenticator": "programmatic_access_token",
                 "token": "secret-token",
             },
@@ -343,6 +364,7 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
             expected_connect_kwargs={
                 "account": "acct",
+                "client_session_keep_alive": True,
                 "authenticator": "programmatic_access_token",
                 "token": "secret-token",
                 "role": "DEVELOPER",

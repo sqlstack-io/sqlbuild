@@ -226,6 +226,8 @@ class NodeOutcomesTestCase:
 @dataclass(frozen=True)
 class DroppedConnectionTestCase:
     description: str
+    # `_dispatch_model` wrapped to drop the node's connection.
+    drop: Callable[[str, Callable[..., Any]], Callable[..., Any]]
     node: str
     expected_skipped: tuple[str, ...]
     # The connection warnings logged, one per replaced connection.

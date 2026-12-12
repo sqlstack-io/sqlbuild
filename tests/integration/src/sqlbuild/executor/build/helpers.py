@@ -660,6 +660,23 @@ def dropping_connection_in(node: str, original: Callable[..., Any]) -> Callable[
     return run
 
 
+def _close_connection_then_run(context: Any, run: Callable[[], Any]) -> Any:
+    context.connection.close()
+    return run()
+
+
+def closing_connection_in(node: str, original: Callable[..., Any]) -> Callable[..., Any]:
+    """`_dispatch_model`, closing model `node`'s connection so its own statements fail on it."""
+
+    def run(**kwargs: Any) -> Any:
+        context: Any = kwargs["context"]
+        return {node: partial(_close_connection_then_run, context)}.get(
+            context.entry.name, lambda run: run()
+        )(partial(original, **kwargs))
+
+    return run
+
+
 def _drop_load_connection(kwargs: dict[str, Any]) -> None:
     kwargs["base_connection"].close()
     raise ConnectionResetError("connection reset by peer")

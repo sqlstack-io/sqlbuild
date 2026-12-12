@@ -46,8 +46,9 @@ schema = "analytics_dev"
 | `user` | Database user (default: `sa`). Also accepts `username` as an alias. |
 | `password` | Database password |
 | `database` | Database name (default: `master`). Also accepts `dbname` as an alias. |
+| `login_timeout` | Seconds a connection attempt waits before it fails (default: `30`) |
 
-Connection fields are passed to `pymssql.connect()`. See the [pymssql documentation](https://pymssql.readthedocs.io/en/stable/ref/pymssql.html) for all available options. The target remains authoritative for database and schema qualification.
+SQLBuild passes these fields to `pymssql.connect()` ([pymssql documentation](https://pymssql.readthedocs.io/en/stable/ref/pymssql.html)). The target remains authoritative for database and schema qualification.
 
 SQL Server supports schema-only, full-row, and bounded `sqb diff` comparisons.
 

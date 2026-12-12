@@ -40,6 +40,7 @@ schema = "analytics_dev"
 | `user` | Database user |
 | `password` | Database password |
 | `dbname` | Database name |
+| `connect_timeout` | Seconds a connection attempt waits before it fails (default: `30`, unless `conninfo` or `PGCONNECT_TIMEOUT` sets it) |
 | `temporary_test_functions` | `false` stops `sqb test` from creating session-temporary (`pg_temp`) copies of project SQL functions, so tests call the built functions. Use it behind a transaction-mode pooler such as PgBouncer, where later statements can run in a session without the copies (default: `true`) |
 
 Connection fields are passed to `psycopg.connect()`. See the [psycopg documentation](https://www.psycopg.org/psycopg3/docs/api/connections.html) for all available options. The target remains authoritative for database and schema qualification.

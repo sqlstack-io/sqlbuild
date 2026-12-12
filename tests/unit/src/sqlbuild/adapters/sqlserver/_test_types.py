@@ -182,3 +182,10 @@ class SqlServerProgramNameTestCase:
     description: str
     run_id: str
     expected_program_name: str
+
+
+@dataclass(frozen=True)
+class SqlServerLoginTimeoutTestCase:
+    description: str
+    config: dict[str, object]
+    expected_login_timeout: int

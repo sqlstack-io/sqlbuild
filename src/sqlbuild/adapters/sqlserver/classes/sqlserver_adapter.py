@@ -124,6 +124,7 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
+    DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
@@ -134,6 +135,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
+    LOGIN_TIMEOUT_KEY,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
@@ -267,6 +269,7 @@ class SqlServerAdapter(
             password=str(config.get("password", "")),
             database=str(config.get("database", config.get("dbname", "master"))),
             appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
+            login_timeout=int(config.get(LOGIN_TIMEOUT_KEY, DEFAULT_LOGIN_TIMEOUT_SECONDS)),
             autocommit=True,
         )
         return _SqlServerConnection(raw_connection)

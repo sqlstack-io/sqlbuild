@@ -8,6 +8,8 @@ BASE_TABLE_METADATA_TYPE: str = "BASE TABLE"
 VIEW_RELATION_TYPE_TOKEN: str = "view"
 EXTERNAL_BROWSER_AUTHENTICATOR: str = "externalbrowser"
 MFA_AUTHENTICATOR: str = "username_password_mfa"
+# Keeps a session's login alive through long statements and idle waits unless the project opts out.
+SESSION_KEEP_ALIVE_KEY: str = "client_session_keep_alive"
 OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR: str = "oauth_authorization_code"
 INTERACTIVE_AUTHENTICATORS: frozenset[str] = frozenset(
     {EXTERNAL_BROWSER_AUTHENTICATOR, MFA_AUTHENTICATOR, OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR}

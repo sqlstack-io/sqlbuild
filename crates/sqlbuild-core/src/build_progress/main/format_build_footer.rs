@@ -32,6 +32,7 @@ pub fn format_build_footer(
         (CompletionState::Warn, ignored_label(checks.ignored))
     } else if result.warning_count > 0
         || result.unrecorded_fingerprints.is_some()
+        || result.unreconciled_retention.is_some()
         || nodes.warn > 0
         || checks.warn > 0
     {

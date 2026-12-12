@@ -323,11 +323,11 @@ class BuildScheduler:
         self._failed_sources: set[str] = set()
 
         self._completion_queue: queue.Queue[NodeCompletion] = queue.Queue()
-        self._connection_recovery: ConnectionRecovery = ConnectionRecovery(
-            adapter=adapter,
-            connect=lambda: self._with_connection_functions(
-                adapter.connect(dict(connection_config))
-            ),
+        # The scheduler connection waits through the nodes, so it is checked before later use; its
+        # own recovery keeps a replacement until `close`, after the work that follows the nodes.
+        self._connection_recovery, self._scheduler_connection_recovery = (
+            self._recovery(connection_config),
+            self._recovery(connection_config),
         )
         self._connection_pool: queue.Queue[Any] = RecoveringConnectionPool(
             recovery=self._connection_recovery
@@ -353,6 +353,7 @@ class BuildScheduler:
 
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
+        self._scheduler_connection_recovery.released(self._scheduler_connection)
         if self._fail_fast and (self._unbuilt_keys or self._verdicts.held()):
             self._stop = True
         self._release_settled_claims()
@@ -389,7 +390,7 @@ class BuildScheduler:
             end_audit_results = run_end_audits(
                 end_audits=runnable_end_audits,
                 adapter=self._adapter,
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection_for_use(),
                 model_locations=self._plan.model_locations,
                 seed_locations=self._plan.seed_locations,
                 source_map=self._plan.source_map,
@@ -433,6 +434,41 @@ class BuildScheduler:
                 database=database, schema=schema
             ):
                 self._adapter.execute(connection=self._scheduler_connection, sql=index_sql)
+
+    def _recovery(self, connection_config: dict[str, object]) -> ConnectionRecovery:
+        """Recovery whose replacements carry this build's per-connection Python functions."""
+
+        return ConnectionRecovery(
+            adapter=self._adapter,
+            connect=lambda: self._with_connection_functions(
+                self._adapter.connect(dict(connection_config))
+            ),
+        )
+
+    def post_build_connection(self, *, after_error: bool = False) -> Any:
+        """The scheduler connection for the work after the nodes, replaced if it stopped responding.
+
+        It is probed after a long idle wait, or always `after_error`, when that work failed on it.
+        """
+
+        if after_error:
+            self._scheduler_connection_recovery.check_before_reuse(self._scheduler_connection)
+            self._scheduler_connection = self._scheduler_connection_recovery.usable(
+                self._scheduler_connection
+            )
+        return self._scheduler_connection_for_use()
+
+    def close(self) -> None:
+        """Close the connection opened to replace the scheduler connection, if one was."""
+
+        self._scheduler_connection_recovery.close_replacements()
+
+    def _scheduler_connection_for_use(self) -> Any:
+        self._scheduler_connection = self._scheduler_connection_recovery.reused(
+            self._scheduler_connection
+        )
+        self._scheduler_connection_recovery.released(self._scheduler_connection)
+        return self._scheduler_connection
 
     def _close_replacement_connections(self) -> None:
         """Close connections opened to replace broken ones; the originals belong to the caller."""
@@ -1187,7 +1223,7 @@ class BuildScheduler:
             executed_source_audits=frozenset(self._executed_source_audits),
             failed_sources=frozenset(self._failed_sources),
             adapter=self._adapter,
-            connection=self._scheduler_connection,
+            connection=self._scheduler_connection_for_use(),
             fail_fast=self._fail_fast,
             run_id=self._run_id,
         )
@@ -1364,14 +1400,21 @@ class BuildScheduler:
     def _at_node_boundary[ResultT](
         self, *, key: CompiledObjectKey, connection: Any, work: Callable[[], ResultT]
     ) -> ResultT:
-        """The node boundary: `work`'s result, or the node's failure when its own work raises."""
+        """The node boundary: `work`'s result, or the node's failure when its own work raises.
+
+        A failed node leaves its connection in doubt, so it is probed before its next use.
+        """
 
         try:
-            return work()
+            result: ResultT = work()
         except Exception as error:
             return cast(
                 ResultT, self._node_error_result(key=key, connection=connection, error=error)
             )
+        if _resource_result_failed(result):
+            # A materialization that caught its own warehouse error may have lost the connection.
+            self._connection_recovery.check_before_reuse(connection)
+        return result
 
     def _node_error_result(
         self, *, key: CompiledObjectKey, connection: Any, error: Exception

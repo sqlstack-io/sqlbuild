@@ -29,6 +29,7 @@ pub(crate) const LOG_CONTINUATION: &str = "         ";
 pub(crate) const PYTHON_NODE_NAME_WIDTH: usize = 50;
 pub(crate) const DELTA_SUFFIX: &str = "__delta";
 pub(crate) const FINGERPRINTS_UNRECORDED_CODE: &str = "N009";
+pub(crate) const RETENTION_UNRECONCILED_CODE: &str = "N013";
 /// The label of the footer line that counts the audits and tests a build ran.
 pub(crate) const CHECKS_LABEL: &str = "Checks";
 

@@ -1,6 +1,9 @@
 """SQL Server adapter constants."""
 
 BOOLEAN_RETURN_TYPE: str = "BIT"
+LOGIN_TIMEOUT_KEY: str = "login_timeout"
+# Seconds a connection attempt waits when the project does not set `login_timeout`.
+DEFAULT_LOGIN_TIMEOUT_SECONDS: int = 30
 TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}

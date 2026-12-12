@@ -195,6 +195,7 @@ from sqlbuild.adapters.snowflake.constants import (
     RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
+    SESSION_KEEP_ALIVE_KEY,
     SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
     SHOW_OBJECTS_TABLE_KIND,
@@ -2146,6 +2147,7 @@ class SnowflakeAdapter(
         connect_config: dict[str, Any] = dict(config)
         for routing_key in self.connection_routing_keys:
             connect_config.pop(routing_key, None)
+        connect_config.setdefault(SESSION_KEEP_ALIVE_KEY, True)
         authenticator: str = str(connect_config.get("authenticator", "")).lower()
         if authenticator == MFA_AUTHENTICATOR:
             connect_config.setdefault("client_request_mfa_token", True)

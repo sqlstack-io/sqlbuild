@@ -151,6 +151,8 @@ pub struct BuildResultText {
     pub warning_count: i64,
     /// The `N009` warning of fingerprints the build could not record, when it has one.
     pub unrecorded_fingerprints: Option<String>,
+    /// The `N013` warning of retention the build could not converge, when it has one.
+    pub unreconciled_retention: Option<String>,
     pub models: Vec<ModelResultText>,
     pub seeds: Vec<NodeResultText>,
     pub functions: Vec<NodeResultText>,

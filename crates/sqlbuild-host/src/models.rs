@@ -749,6 +749,8 @@ pub struct BuildExecutionResult<V> {
     pub unrecorded_fingerprint_count: i64,
     /// Why that write failed; none when it succeeded.
     pub unrecorded_fingerprint_error: Option<String>,
+    /// Why retention could not be converged after a successful build; none when it was.
+    pub unreconciled_retention_error: Option<String>,
     pub timings: BuildExecutionTimings,
 }
 
