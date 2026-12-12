@@ -315,3 +315,25 @@ pub(crate) fn quarantine_after(race: QuarantineRace) -> (bool, usize, bool) {
         live_store,
     )
 }
+
+/// Open a new store file for writing while another connection, as another process creating the same store, holds its write lock for `held_for`; the open's error, if it failed.
+pub(crate) fn first_open_while_another_writes(held_for: std::time::Duration) -> Result<(), String> {
+    let directory = TempDir::new().expect("store directory");
+    let path = directory.path().join("recall.sqlite3");
+    let other = rusqlite::Connection::open(&path).expect("the other connection");
+    other
+        .execute_batch("PRAGMA auto_vacuum = INCREMENTAL; BEGIN IMMEDIATE")
+        .expect("the other connection creates the file and takes its write lock");
+    std::thread::scope(|scope| {
+        let open = scope.spawn(|| {
+            open_sqlite_store(&path, OpenMode::ReadWrite)
+                .map(drop)
+                .map_err(|error| error.to_string())
+        });
+        std::thread::sleep(held_for);
+        other
+            .execute_batch("COMMIT")
+            .expect("the other connection releases the write lock");
+        open.join().expect("opener thread")
+    })
+}
