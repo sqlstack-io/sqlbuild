@@ -32,6 +32,11 @@ fn given_a_server_whose_control_url_comes_from_a_file_when_the_password_is_rotat
             };
             let (role, checked) = password_checked_role(&fixture).await;
             let Some(url) = checked else {
+                assert!(
+                    std::env::var_os("SQLBUILD_TEST_POSTGRES_CHECKS_PASSWORDS").is_none(),
+                    "{}: the native tests' PostgreSQL is marked as checking passwords, but it let any password in",
+                    test_case.description
+                );
                 eprintln!(
                     "skipped {}: this PostgreSQL lets any password in, so a rotated password can't be seen; the Native workspace checks job runs it against a server that checks passwords",
                     test_case.description

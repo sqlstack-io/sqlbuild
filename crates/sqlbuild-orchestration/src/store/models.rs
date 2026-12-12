@@ -323,11 +323,11 @@ impl ControlStore {
     }
 
     /// `request`'s result, or an unreachable-database error once the database hasn't answered it within `limit`.
-    pub(crate) async fn answered_within<T, E: Into<ControlError>>(
+    pub(crate) fn answered_within<T, E: Into<ControlError>>(
         limit: std::time::Duration,
         request: impl Future<Output = Result<T, E>>,
-    ) -> Result<T, ControlError> {
-        crate::store::_helpers::postgres_pool::within(limit, request).await
+    ) -> impl Future<Output = Result<T, ControlError>> {
+        crate::store::_helpers::postgres_pool::within(limit, request)
     }
 
     /// The operation in this process holding the store's writer lock, and for how long; `None` while no writer here has it.

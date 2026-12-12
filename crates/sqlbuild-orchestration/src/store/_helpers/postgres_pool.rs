@@ -110,24 +110,27 @@ pub(crate) async fn open_dedicated_session(
     Ok(connection)
 }
 
-/// `request`'s result, or an unreachable-database error once it hasn't answered within `limit`.
-pub(crate) async fn within<T, E: Into<ControlError>>(
+/// `request`'s result, or an unreachable-database error once it hasn't answered within `limit`. The request is boxed here, so the futures of the many store calls that wrap their statements this way stay small instead of each nesting the whole request.
+pub(crate) fn within<T, E: Into<ControlError>>(
     limit: Duration,
     request: impl Future<Output = Result<T, E>>,
-) -> Result<T, ControlError> {
+) -> impl Future<Output = Result<T, ControlError>> {
     #[cfg(test)]
     let limit = crate::store::tests::answer_deadline_helpers::answer_deadline().unwrap_or(limit);
-    match tokio::time::timeout(limit, request).await {
-        Ok(result) => result.map_err(Into::into),
-        Err(_) => Err(ControlError::Database(sqlx_core::Error::Io(
-            std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                format!(
-                    "the control database didn't answer within {}ms",
-                    limit.as_millis()
+    let request = Box::pin(request);
+    async move {
+        match tokio::time::timeout(limit, request).await {
+            Ok(result) => result.map_err(Into::into),
+            Err(_) => Err(ControlError::Database(sqlx_core::Error::Io(
+                std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!(
+                        "the control database didn't answer within {}ms",
+                        limit.as_millis()
+                    ),
                 ),
-            ),
-        ))),
+            ))),
+        }
     }
 }
 
