@@ -288,6 +288,17 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             expected_error="no external stage covers it",
         ),
         InPlaceLoadTestCase(
+            description="no load_method, and the source copies to the internal stage: SQLLoad "
+            "downloads the files unchanged and PUTs them to the user stage",
+            connection_config={},
+            in_place=True,
+            expected_plan=("uploaded unchanged to @~",),
+            expected_sent=(_PUT, "@~/"),
+            expected_unsent=(_FROM_STAGE,),
+            expected_error="",
+            source_settings="copy_to_internal_stage = true\n",
+        ),
+        InPlaceLoadTestCase(
             description="a stage SQLLoad would create: its storage integration is checked through "
             "the session, as through SQLLoad's own connection, and one that does not exist "
             "refuses the table",
@@ -338,7 +349,7 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             database="DB",
             in_place=test_case.in_place,
         )
-        project: str = _LAKE_PROJECT.format(endpoint=endpoint)
+        project: str = _LAKE_PROJECT.format(endpoint=endpoint) + test_case.source_settings
         lines: list[str] = []
         report: dict[str, Any] = {"tables": []}
         error: str = ""

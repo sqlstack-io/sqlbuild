@@ -45,6 +45,8 @@ class InPlaceLoadTestCase:
     expected_unsent: tuple[str, ...]
     # Text of the error the load fails with; empty when it loads.
     expected_error: str
+    # Settings appended to the load's source, such as `copy_to_internal_stage = true`.
+    source_settings: str = ""
 
 
 @dataclass(frozen=True)
