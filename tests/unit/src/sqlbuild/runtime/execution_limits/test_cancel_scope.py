@@ -49,7 +49,7 @@ def test_given_a_step_blocked_in_a_subprocess_when_the_run_is_cancelled_then_its
         _ = run_cancellable(scope, step)
     canceller.join()
 
-    assert [name for name, _ in called] == ["inner", "outer"]
+    assert [name for name, _ in called] == ["inner", "outer", "after"]
     assert called[0][1] - cancelled_at[0] < 1.0
     assert raised.value.external_work is None
 

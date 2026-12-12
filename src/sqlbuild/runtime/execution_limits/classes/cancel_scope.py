@@ -55,7 +55,10 @@ class CancelScope:
 
     @contextmanager
     def on_cancel(self, callback: Callable[[], object]) -> Iterator[None]:
-        """Call `callback` if the step is cancelled inside the block; never outside it."""
+        """Call `callback` if the step is cancelled inside the block, or was before it started.
+
+        A callback the cancel reached stays queued after its block ends, so it still runs.
+        """
 
         with self._lock:
             self._pending.append(callback)
@@ -65,7 +68,9 @@ class CancelScope:
             yield
         finally:
             with self._lock:
-                if any(pending is callback for pending in self._pending):
+                if self._cancelled_at is None and any(
+                    pending is callback for pending in self._pending
+                ):
                     self._pending = [
                         pending for pending in self._pending if pending is not callback
                     ]
