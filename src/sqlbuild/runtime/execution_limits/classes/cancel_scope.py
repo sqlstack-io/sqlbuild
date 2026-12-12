@@ -39,6 +39,7 @@ class CancelScope:
         self._calling: bool = False
         self._cancelled_at: float | None = None
         self._ran: bool = False
+        self._reported: bool = False
         self._failure: str | None = None
 
     @property
@@ -61,6 +62,8 @@ class CancelScope:
             self._pending.append(callback)
             if self._cancelled_at is not None:
                 self._start_runner()
+            left: float | None = self._stopping_left()
+        self._report_stopping(left)
         try:
             yield
         finally:
@@ -73,19 +76,17 @@ class CancelScope:
                     ]
 
     def cancel(self) -> None:
-        """Start the step's callbacks; the first cancel fixes the capped deadline and reports it."""
+        """Start the step's callbacks; the first cancel fixes the deadline, capped by the limit."""
 
         limit: float | None = None if self._grace_limit is None else self._grace_limit()
         with self._lock:
-            first: bool = self._cancelled_at is None
-            if first:
+            if self._cancelled_at is None:
                 self._cancelled_at = monotonic()
                 if limit is not None:
                     self.grace_seconds = min(self.grace_seconds, limit)
             self._start_runner()
-            stopping: bool = first and self._ran
-        if stopping and self._on_stopping is not None:
-            self._on_stopping(self.node, self.grace_seconds)
+            left: float | None = self._stopping_left()
+        self._report_stopping(left)
 
     def deadline(self) -> float | None:
         """When the step's grace ends, once it was cancelled."""
@@ -95,14 +96,29 @@ class CancelScope:
     def settle(self) -> str | None:
         """Wait for the callbacks up to the deadline; why external work may still run, if so."""
 
-        runner: threading.Thread | None = self._runner
         deadline: float | None = self.deadline()
-        if runner is not None and deadline is not None:
+        while deadline is not None and monotonic() < deadline:
+            with self._lock:
+                runner: threading.Thread | None = self._runner if self._calling else None
+            if runner is None:
+                break
             runner.join(timeout=max(0.0, deadline - monotonic()))
         with self._lock:
             if self._calling:
                 return CANCEL_CLEANUP_OVERRAN_NOTE.format(seconds=self.grace_seconds)
             return self._failure
+
+    def _stopping_left(self) -> float | None:
+        """The grace left to report once the cancel first starts callbacks; else `None`."""
+
+        if self._reported or not self._ran or self._cancelled_at is None:
+            return None
+        self._reported = True
+        return max(0.0, self._cancelled_at + self.grace_seconds - monotonic())
+
+    def _report_stopping(self, left: float | None) -> None:
+        if left is not None and self._on_stopping is not None:
+            self._on_stopping(self.node, left)
 
     def _start_runner(self) -> None:
         if not self._pending or self._calling:
@@ -126,7 +142,7 @@ class CancelScope:
             started: float = monotonic()
             try:
                 _ = callback()
-            except Exception as error:  # noqa: BLE001 - a failed callback is recorded on its node
+            except BaseException as error:  # noqa: BLE001 - a failed callback is recorded on its node
                 detail: str = f"{type(error).__name__}: {error}"
                 with self._lock:
                     if self._failure is None:

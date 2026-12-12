@@ -18,6 +18,23 @@ use crate::workers::constants::STOPPING_CHECK_INTERVAL;
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
+    /// Sends a local worker SIGTERM, or kills it when that fails, so every worker's Python steps stop together rather than one worker after another; a container is left running for the next leader.
+    async fn signal_stop(&mut self) {
+        let Some(child) = self.child.as_mut() else {
+            return;
+        };
+        if matches!(child, WorkerChild::Docker(_))
+            || self.exit.is_some()
+            || self.relaunch.is_some()
+            || self.stopping.is_some()
+        {
+            return;
+        }
+        if child.terminate().await.is_ok() || child.kill().await.is_ok() {
+            self.stopping = Some(Instant::now());
+        }
+    }
+
     async fn reap(
         &mut self,
         store: &ControlStore,
@@ -127,6 +144,9 @@ impl Workers {
         let mut retrying = false;
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
         let mut renewed = Instant::now();
+        for worker in &mut self.active {
+            worker.signal_stop().await;
+        }
         while !self.active.is_empty() {
             let mut failure = None;
             for index in (0..self.active.len()).rev() {

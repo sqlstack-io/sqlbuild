@@ -36,12 +36,12 @@ pub async fn observe_run(
         )
         .await?;
         state.force_cancel_requested = !forced.is_empty();
-        let (transaction, mut stopping) = stopping_until(transaction, &[run_id]).await?;
-        state.stopping_until = stopping.remove(&run_id);
         transaction
     } else {
         transaction
     };
+    let (transaction, mut stopping) = stopping_until(transaction, &[run_id]).await?;
+    state.stopping_until = stopping.remove(&run_id);
     commit(transaction).await?;
     Ok(state)
 }

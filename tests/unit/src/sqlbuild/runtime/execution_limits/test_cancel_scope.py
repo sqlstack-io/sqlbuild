@@ -19,10 +19,14 @@ from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
     CancelCleanupTestCase,
     CancelGraceCapTestCase,
     ReturnedStepTestCase,
+    StoppingReportTestCase,
 )
 from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
+    cancel_inside_callback_block,
+    cancel_without_callbacks,
     failing_callback,
     overrunning_callback,
+    register_after_cancel,
 )
 
 
@@ -163,3 +167,45 @@ def test_given_a_grace_limit_when_cancelling_then_the_grace_is_capped(
     scope.cancel()
 
     assert scope.grace_seconds == test_case.expected_grace_seconds
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StoppingReportTestCase(
+            description="a cancel inside a callback's block reports the whole grace once",
+            steps=cancel_inside_callback_block,
+            expected_nodes=("sync",),
+            expected_left_seconds=(2.0,),
+        ),
+        StoppingReportTestCase(
+            description="a callback registered after the cancel reports the grace left once",
+            steps=register_after_cancel,
+            expected_nodes=("sync",),
+            expected_left_seconds=(1.5,),
+        ),
+        StoppingReportTestCase(
+            description="a cancel that starts no callback reports nothing",
+            steps=cancel_without_callbacks,
+            expected_nodes=(),
+            expected_left_seconds=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cancelled_step_when_its_callbacks_start_then_it_reports_stopping_once(
+    test_case: StoppingReportTestCase,
+) -> None:
+    reports: list[tuple[str, float]] = []
+    scope: CancelScope = CancelScope(
+        node="sync",
+        grace_seconds=2.0,
+        on_stopping=lambda node, left: reports.append((node, left)),
+    )
+
+    test_case.steps(scope)
+
+    assert tuple(node for node, _ in reports) == test_case.expected_nodes
+    assert [left for _, left in reports] == pytest.approx(
+        list(test_case.expected_left_seconds), abs=0.15
+    )

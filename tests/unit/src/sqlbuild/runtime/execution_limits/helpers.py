@@ -6,6 +6,7 @@ import threading
 import time
 from typing import Any, ClassVar
 
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
@@ -75,3 +76,27 @@ def failing_callback() -> None:
     """A cancel callback whose remote job is already gone."""
 
     raise ValueError("no such job")
+
+
+def cancel_inside_callback_block(scope: CancelScope) -> None:
+    """Register a callback, then cancel twice while its block runs."""
+
+    with scope.on_cancel(lambda: None):
+        scope.cancel()
+        scope.cancel()
+
+
+def register_after_cancel(scope: CancelScope) -> None:
+    """Cancel before any callback exists, then register one half a second later."""
+
+    scope.cancel()
+    time.sleep(0.5)
+    with scope.on_cancel(lambda: None):
+        scope.cancel()
+
+
+def cancel_without_callbacks(scope: CancelScope) -> None:
+    """Cancel twice without registering a callback."""
+
+    scope.cancel()
+    scope.cancel()

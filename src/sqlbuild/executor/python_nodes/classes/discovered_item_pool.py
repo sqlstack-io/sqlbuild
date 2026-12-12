@@ -212,7 +212,11 @@ class DiscoveredItemPool:
     def _stopping_deadline(self) -> float:
         """The default wait, or until each running step's cancel callbacks had their grace."""
 
-        now: float = monotonic()
+        return max(monotonic() + CANCEL_GRACE_SECONDS, self._callbacks_deadline())
+
+    def _callbacks_deadline(self) -> float:
+        """When the running steps' started cancel callbacks run out of grace; never if none did."""
+
         ends: list[float] = [
             end
             for item in self._running.values()
@@ -220,9 +224,7 @@ class DiscoveredItemPool:
             and scope.ran_callbacks
             and (end := scope.deadline()) is not None
         ]
-        if not ends:
-            return now + CANCEL_GRACE_SECONDS
-        return max(now + CANCEL_GRACE_SECONDS, max(ends) + STEP_SETTLE_SECONDS)
+        return max(ends) + STEP_SETTLE_SECONDS if ends else float("-inf")
 
     def _report_until(self, deadline: float) -> None:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""
@@ -231,6 +233,9 @@ class DiscoveredItemPool:
             self._report_cancelled(item=item)
         while self._running:
             cancel_running_statements()
+            extended: float = max(deadline, self._callbacks_deadline())
+            self._waited_seconds += extended - deadline
+            deadline = extended
             done: set[Future[PythonNodeExecutionResult]]
             done, _ = wait(
                 self._running,

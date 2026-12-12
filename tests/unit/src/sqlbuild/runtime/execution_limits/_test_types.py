@@ -2,6 +2,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild.runtime.execution_limits.types import CancellationOutcome, ItemKind
 from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import FakeCancellingAdapter
@@ -145,3 +146,11 @@ class BlockedStepCancelTestCase:
 class ReturnedStepTestCase:
     description: str
     expected_result: str
+
+
+@dataclass(frozen=True)
+class StoppingReportTestCase:
+    description: str
+    steps: Callable[[CancelScope], None]
+    expected_nodes: tuple[str, ...]
+    expected_left_seconds: tuple[float, ...]
