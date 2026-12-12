@@ -2377,8 +2377,6 @@ class PostgresAdapter(
             limit=APPLICATION_NAME_BYTES,
         )
         conninfo: dict[str, Any] = conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or ""))
-        # libpq takes the timeout from conninfo, its environment or a service file, which an
-        # explicit argument would override.
         if not (
             CONNECT_TIMEOUT_KEY in conninfo
             or SERVICE_KEY in conninfo

@@ -25,5 +25,4 @@ WATCHDOG_MINIMUM_POLL_SECONDS: float = 0.02
 WATCHDOG_MAXIMUM_POLL_SECONDS: float = 0.5
 SERVER_LIMIT_TOLERANCE_SECONDS: float = 0.05
 CONNECTION_PROBE_SQL: str = "SELECT 1"
-# A connection unused this long is probed before reuse, as idle network paths drop connections.
 IDLE_CONNECTION_PROBE_SECONDS: float = 60.0

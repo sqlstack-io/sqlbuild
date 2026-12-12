@@ -3599,8 +3599,8 @@ pending_budgets = [
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
 path = "src/sqlbuild/executor/scheduling/classes/recovering_connection_pool.py"
-symbols = ["RecoveringConnectionPool.put"]
-reason = "The override keeps queue.Queue.put's positional protocol, which every pool consumer calls."
+symbols = ["RecoveringConnectionPool.put", "RecoveringConnectionPool.get"]
+reason = "The overrides keep queue.Queue.put's and get's positional protocol, which every pool consumer calls."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS201"

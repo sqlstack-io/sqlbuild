@@ -28,6 +28,24 @@ from tests.unit.src.sqlbuild.adapters.postgres._test_types import PostgresConnec
             expected_connect_timeout=5,
         ),
         PostgresConnectTimeoutTestCase(
+            description="the project's connect_timeout of 0 keeps waiting without a limit",
+            config={"host": "db", "connect_timeout": 0},
+            environment=(),
+            expected_connect_timeout=0,
+        ),
+        PostgresConnectTimeoutTestCase(
+            description="a connect_timeout of 0 in conninfo is left to libpq",
+            config={"host": "db", "conninfo": "dbname=shop connect_timeout=0"},
+            environment=(),
+            expected_connect_timeout=None,
+        ),
+        PostgresConnectTimeoutTestCase(
+            description="a PGCONNECT_TIMEOUT of 0 is left to libpq",
+            config={"host": "db"},
+            environment=(("PGCONNECT_TIMEOUT", "0"),),
+            expected_connect_timeout=None,
+        ),
+        PostgresConnectTimeoutTestCase(
             description="a connect_timeout in conninfo is left to libpq",
             config={"host": "db", "conninfo": "dbname=shop connect_timeout=90"},
             environment=(),

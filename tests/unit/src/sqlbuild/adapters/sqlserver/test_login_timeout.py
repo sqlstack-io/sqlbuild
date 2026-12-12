@@ -25,6 +25,11 @@ from tests.unit.src.sqlbuild.adapters.sqlserver._test_types import SqlServerLogi
             expected_login_timeout=30,
         ),
         SqlServerLoginTimeoutTestCase(
+            description="a login_timeout of 0 keeps the login waiting without a limit",
+            config={"host": "db", "login_timeout": 0},
+            expected_login_timeout=0,
+        ),
+        SqlServerLoginTimeoutTestCase(
             description="the project's login_timeout wins",
             config={"host": "db", "login_timeout": 120},
             expected_login_timeout=120,

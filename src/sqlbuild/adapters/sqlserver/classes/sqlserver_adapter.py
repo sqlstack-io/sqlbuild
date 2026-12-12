@@ -269,7 +269,7 @@ class SqlServerAdapter(
             password=str(config.get("password", "")),
             database=str(config.get("database", config.get("dbname", "master"))),
             appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
-            login_timeout=int(config.get(LOGIN_TIMEOUT_KEY) or DEFAULT_LOGIN_TIMEOUT_SECONDS),
+            login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
             autocommit=True,
         )
         return _SqlServerConnection(raw_connection)
@@ -3254,3 +3254,11 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     if str(row[0]).strip().upper() != USER_TABLE_OBJECT_TYPE or row[1] is None:
         return RelationRowCountEstimate(row_count=None, detail="no row count (view)")
     return RelationRowCountEstimate(row_count=int(row[1]))
+
+
+def _login_timeout(configured: Any) -> int:
+    """The project's login timeout in seconds, where 0 means no limit; 30 when unset or empty."""
+
+    if configured is None or not str(configured).strip():
+        return DEFAULT_LOGIN_TIMEOUT_SECONDS
+    return int(configured)

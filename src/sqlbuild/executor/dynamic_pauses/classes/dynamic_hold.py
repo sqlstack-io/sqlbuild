@@ -79,10 +79,7 @@ class DynamicHold:
     def holding(
         self, *, connection: Callable[[], Any], on_progress: Callable[[str], None] | None
     ) -> Iterator[None]:
-        """Hold for the build; after a failure, resume without hiding its error.
-
-        `connection` gives the connection to use at each end, as the build may replace it.
-        """
+        """Hold for the build on `connection()` at each end; after a failure, keep its error."""
 
         try:
             self.acquire(connection=connection(), on_progress=on_progress)

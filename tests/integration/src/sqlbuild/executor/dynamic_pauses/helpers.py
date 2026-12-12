@@ -278,7 +278,7 @@ def dropping_scheduler_connection_after_nodes(*, monkeypatch: pytest.MonkeyPatch
 
     def run_then_drop(scheduler: BuildScheduler) -> Any:
         results: Any = run(scheduler)
-        scheduler._scheduler_connection.close()
+        scheduler._scheduler_connection.current.close()
         return results
 
     monkeypatch.setattr(BuildScheduler, "run", run_then_drop)

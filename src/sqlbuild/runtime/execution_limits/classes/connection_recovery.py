@@ -41,11 +41,7 @@ class ConnectionRecovery:
             self._idle_since[id(connection)] = time.monotonic()
 
     def reused(self, connection: Any) -> Any:
-        """`connection` for its next use, checked as `usable` does after a long idle wait.
-
-        A network path or server can drop a connection that sends nothing for a while, so one
-        unused for `IDLE_CONNECTION_PROBE_SECONDS` is checked before it fails the work handed it.
-        """
+        """`connection` for its next use, checked as `usable` does once idle for a long while."""
 
         with self._lock:
             idle_since: float | None = self._idle_since.pop(id(connection), None)

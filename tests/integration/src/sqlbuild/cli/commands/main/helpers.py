@@ -27,7 +27,7 @@ import duckdb
 import pytest
 
 import sqlbuild._native as native_module
-import sqlbuild.executor.build.main._execute as execute_module
+import sqlbuild.executor.build._helpers.retention as retention_module
 from sqlbuild._native import (
     CompilerStage,
     CustomHostObserver,
@@ -464,7 +464,7 @@ def dropping_retention_connection(*, monkeypatch: pytest.MonkeyPatch, drops: int
     """Close the scheduler connection before each of the first `drops` end-of-build retention
     attempts, as a network path dropping it while the nodes built would."""
 
-    original: Callable[..., None] = execute_module.reconcile_retention_after_build
+    original: Callable[..., None] = retention_module.reconcile_retention_after_build
     calls: Iterator[int] = count()
 
     def dropped(**kwargs: Any) -> None:
@@ -473,7 +473,7 @@ def dropping_retention_connection(*, monkeypatch: pytest.MonkeyPatch, drops: int
 
     droppers: dict[int, Callable[..., None]] = dict.fromkeys(range(drops), dropped)
     monkeypatch.setattr(
-        execute_module,
+        retention_module,
         "reconcile_retention_after_build",
         lambda **kwargs: droppers.get(next(calls), original)(**kwargs),
     )
@@ -486,7 +486,7 @@ def refusing_retention(*, monkeypatch: pytest.MonkeyPatch, error: Exception) -> 
         del kwargs
         raise error
 
-    monkeypatch.setattr(execute_module, "reconcile_retention_after_build", refuse)
+    monkeypatch.setattr(retention_module, "reconcile_retention_after_build", refuse)
 
 
 def write_retention_policy_project(*, project_dir: Path, target_lines: tuple[str, ...]) -> None:

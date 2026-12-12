@@ -9,12 +9,10 @@ from typing import Any
 
 from sqlbuild._native import PlanOutput, RetentionPlanPhase, SourceEntry, aggregate_build_result
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.relations.main.relation_metadata_cache_scope import (
     relation_metadata_cache_scope,
 )
 from sqlbuild.compiler.auditing.types import AuditOutcome
-from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._project_results import (
     AuditResultProjection,
     project_audit_result_batch,
@@ -23,15 +21,13 @@ from sqlbuild.executor.auditing.main.audit_result_publication_scope import (
     audit_result_publication_scope,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build._helpers.node_errors import stops_build
 from sqlbuild.executor.build._helpers.retention import (
     apply_retention_phase,
-    reconcile_retention_after_build,
+    reconcile_retention_or_warn,
 )
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.constants import (
     BUILD_FINGERPRINTS_UNRECORDED_CODE,
-    BUILD_RETENTION_UNRECONCILED_CODE,
 )
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
@@ -104,8 +100,6 @@ def execute_build_plan(
         initial_state=initial_state if initial_state is not None else BuildInitialState(),
         schema_prepared=schema_prepared,
     )
-    # The hold resumes on the scheduler connection as it is then, replaced if it stopped
-    # responding, so the replacement is closed only once the hold has let go.
     held: AbstractContextManager[object] = (
         nullcontext()
         if hold is None
@@ -229,47 +223,12 @@ def _execute_build_plan(
             unrecorded_fingerprint_error=unrecorded[1],
         )
     if result.status == BuildStatus.SUCCESS:
-        unreconciled: str | None = _reconcile_retention(
-            plan=plan, adapter=adapter, scheduler=scheduler
+        unreconciled: str | None = reconcile_retention_or_warn(
+            plan=plan, adapter=adapter, connection=scheduler.post_build_connection
         )
         if unreconciled is not None:
             result = replace(result, unreconciled_retention_error=unreconciled)
     return result
-
-
-def _reconcile_retention(
-    *, plan: PlanOutput, adapter: BaseAdapter, scheduler: BuildScheduler
-) -> str | None:
-    """Converge retention after a successful build; why it could not, which only warns.
-
-    The nodes' work is done, so a warehouse failure here never fails the build: it is retried once
-    on the scheduler connection probed again, replaced if it stopped responding. A refusal of the
-    project's retention settings still fails it, as it does before the nodes run.
-    """
-
-    failure: Exception | None = None
-    after_error: bool
-    for after_error in (False, True):
-        try:
-            reconcile_retention_after_build(
-                plan=plan,
-                adapter=adapter,
-                connection=scheduler.post_build_connection(after_error=after_error),
-            )
-        except Exception as error:
-            # A refusal of the project's own settings fails the same way every time.
-            if stops_build(error) or isinstance(error, (AdapterUserError, ExecutorInputError)):
-                raise
-            failure = error
-            continue
-        return None
-    message: str = str(failure).strip() or type(failure).__name__
-    logging.getLogger(__name__).warning(
-        "%s Retention was not converged after the build: %s",
-        BUILD_RETENTION_UNRECONCILED_CODE,
-        message,
-    )
-    return message
 
 
 def _all_audit_results(
