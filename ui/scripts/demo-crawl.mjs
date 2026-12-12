@@ -30,10 +30,11 @@ export function pages(root) {
  * runs once it has loaded and again after each of its tabs is opened, and `failed(path, error)` when a page
  * can't be loaded or a tab opened. `same(path)` names the page an address shows, so two addresses of one page,
  * such as a catalog node by its key and by its bare name, are opened once. `seen` holds the pages already opened,
- * by `same`, so a later crawl opens only pages new to it. Returns each page found with the page that first linked to
- * it, null for a seed.
+ * by `same`, so a later crawl opens only pages new to it. `retried(path, tab, why)` runs each time a tab that failed
+ * to open is tried again on a fresh page, so a page that needed it stays visible. Returns each page found with the
+ * page that first linked to it, null for a seed.
  */
-export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, same = (path) => path, seen = new Set(), workers = 4, progress = false }) {
+export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, retried = (path, tab, why) => console.error(`Retried ${path} tab ${tab}: ${why}`), same = (path) => path, seen = new Set(), workers = 4, progress = false }) {
 	const { pageOf } = pages(root);
 	const linkedFrom = new Map();
 	const queue = [];
@@ -54,11 +55,14 @@ export async function crawl({ root, seeds, newPage, open, look = async () => {},
 		};
 		await read('');
 		// Each tab reads its own data, so every tab the page opens with is opened once. Opening one can add
-		// or remove other tabs, so they are found by name.
-		const names = [...new Set((await page.getByRole('tab').allInnerTexts()).map((name) => name.trim()).filter(Boolean))];
+		// or remove other tabs, so they are found by label: a tab's own text, without the count inside it, which
+		// can load or change while the page is read (the runs list's Queue view shows a pending mark until it has one).
+		const labels = await page.getByRole('tab').evaluateAll((tabs) => [
+			...new Set(tabs.map((t) => [...t.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim()).filter(Boolean))
+		]);
 		const shown = async (tab) => (await tab.count()) > 0 && (await tab.isVisible());
-		for (const name of names) {
-			const tab = page.getByRole('tab', { name, exact: true }).first();
+		for (const name of labels) {
+			const tab = page.getByRole('tab', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[\\d,.?]*$`) }).first();
 			// Opens the tab: true once clicked, null when it is disabled, false when the page no longer shows it.
 			const opened = async () => {
 				if (!(await shown(tab))) return false;
@@ -66,11 +70,16 @@ export async function crawl({ root, seeds, newPage, open, look = async () => {},
 				await tab.click({ timeout: 5_000 });
 				return true;
 			};
-			// An earlier tab can take this one away, as the runs list's Queue view takes the timeline's ranges, and the
-			// page can draw its tabs again while one is read or clicked: the page is then opened afresh and the tab tried
-			// once more, and a second failure fails the page.
-			let clicked = await opened().catch(() => false);
+			// An earlier tab can take this one away, as the runs list's Queue view takes the timeline's ranges, so the
+			// page is opened afresh for it. A tab that fails while it is opened is tried once more the same way and
+			// reported, saying whether it was taken away meanwhile; a second failure fails the page.
+			let why = null;
+			let clicked = await opened().catch(async (error) => {
+				why = `${(await shown(tab)) ? '' : 'taken away while opened: '}${String(error.message).split('\n')[0]}`;
+				return false;
+			});
 			if (clicked === false) {
+				if (why) retried(path, name, why);
 				await open(page, path);
 				clicked = await opened();
 			}
