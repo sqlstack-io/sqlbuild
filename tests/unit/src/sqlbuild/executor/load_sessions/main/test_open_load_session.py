@@ -271,17 +271,19 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             expected_error="",
         ),
         InPlaceLoadTestCase(
-            description="no load_method: SQLLoad reads the files and puts them on the user stage",
+            description="no load_method: the user stage reaches no file in S3, so the plan "
+            "refuses the table with the fix, as SQLLoad's own connection does",
             connection_config={},
             in_place=True,
-            expected_plan=("2 new of 2 files",),
-            expected_sent=(_PUT,),
-            expected_unsent=(_FROM_STAGE,),
-            expected_error="",
+            expected_plan=("no external stage covers it",),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT),
+            expected_error="no external stage covers it",
         ),
         InPlaceLoadTestCase(
-            description="a stage SQLLoad would create: refused, as a build's session only uses "
-            "an existing one",
+            description="a stage SQLLoad would create: its storage integration is checked through "
+            "the session, as through SQLLoad's own connection, and one that does not exist "
+            "refuses the table",
             connection_config={
                 "load_method": {
                     "type": "external_stage",
@@ -290,20 +292,20 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                 }
             },
             in_place=True,
-            expected_plan=(),
-            expected_sent=(),
+            expected_plan=("storage integration LAKE_INT does not exist",),
+            expected_sent=("SHOW INTEGRATIONS LIKE 'LAKE_INT'",),
             expected_unsent=(_FROM_STAGE, _PUT),
-            expected_error="only external_stage with the name of an existing stage",
+            expected_error="storage integration LAKE_INT does not exist",
         ),
         InPlaceLoadTestCase(
-            description="a loader's session leaves the load_method out: no stage is checked, and "
-            "SQLLoad puts the rows on the user stage",
+            description="a loader's session leaves the load_method out: no stage is checked, so "
+            "files in S3 are refused as with no load_method",
             connection_config={"load_method": _EXISTING_STAGE},
             in_place=False,
-            expected_plan=("2 new of 2 files",),
-            expected_sent=(_PUT,),
-            expected_unsent=(_FROM_STAGE, "SHOW STAGES"),
-            expected_error="",
+            expected_plan=("no external stage covers it",),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT, "SHOW STAGES"),
+            expected_error="no external stage covers it",
         ),
     ],
     ids=lambda case: case.description,

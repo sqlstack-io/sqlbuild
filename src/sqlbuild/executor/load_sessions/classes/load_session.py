@@ -13,6 +13,7 @@ from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.executor.load_sessions.constants import (
     BIGQUERY_ADAPTER,
     CLICKHOUSE_ADAPTER,
+    DUCKDB_BACKED_ADAPTERS,
     POSTGRES_ADAPTER,
 )
 from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError, LoadSessionError
@@ -72,8 +73,61 @@ class LoadSession:
             rows.append([_text(value=value) for value in row])
         return rows
 
+    def query_named(self, *, query: str) -> tuple[list[str], list[list[str | None]]]:
+        """`query`'s column names and rows, every value as text and `None` for NULL."""
+        with self._refusals(statement=query):
+            result: QueryResult = self._context.copy().run(
+                self._adapter.query, connection=self._connection, sql=query, limit=None
+            )
+        rows: list[list[str | None]] = []
+        row: tuple[object, ...]
+        for row in result.rows:
+            rows.append([_text(value=value) for value in row])
+        return list(result.columns), rows
+
+    def execute_bound(self, *, statement: str, parameters: list[str]) -> None:
+        """Run a DuckDB statement binding secret `parameters`, which no log or error shows."""
+        if self._adapter.adapter_name not in DUCKDB_BACKED_ADAPTERS:
+            raise LoadSessionError(f"a {self._adapter.adapter_name} session cannot bind parameters")
+        try:
+            _raw(connection=self._connection).execute(statement, parameters)
+        except Exception as error:
+            raise LoadSessionError(
+                f"a bound statement failed: {type(error).__name__}: {statement}"
+            ) from None
+
+    def write_rows(self, *, statement: str, parameters: list[tuple[str, str]]) -> int:
+        """The rows a ClickHouse `INSERT ... SELECT` wrote, its `param_<name>` values bound."""
+        if self._adapter.adapter_name != CLICKHOUSE_ADAPTER:
+            raise LoadSessionError(
+                f"a {self._adapter.adapter_name} session cannot report written rows"
+            )
+        bound: dict[str, str] = {name.removeprefix("param_"): value for name, value in parameters}
+        with self._refusals(statement=statement):
+            written: int = self._context.copy().run(
+                _raw(connection=self._connection).written_rows,
+                statement=statement,
+                parameters=bound,
+            )
+        return written
+
+    def bigquery_job(self, *, job: str) -> str:
+        """The final resource, as JSON, of the BigQuery job `job`, a `jobs.insert` body."""
+        with self._refusals(statement=job):
+            return self._context.copy().run(_bigquery_job, connection=self._connection, job=job)
+
+    def bigquery_table(self, *, table: tuple[str | None, str, str]) -> str | None:
+        """`tables.get` for `table` as JSON, or `None` when it or its dataset is missing."""
+        return self._context.copy().run(_bigquery_table, connection=self._connection, table=table)
+
     def copy_in(self, *, statement: str, data: bytes) -> None:
-        """Run a Postgres `COPY ... FROM STDIN (FORMAT binary)` with `data` as its input."""
+        """Run a Postgres `COPY ... FROM STDIN` or ClickHouse `INSERT` with `data` as input."""
+        if self._adapter.adapter_name == CLICKHOUSE_ADAPTER:
+            with self._refusals(statement=statement):
+                self._context.copy().run(
+                    _raw(connection=self._connection).insert_data, statement=statement, data=data
+                )
+            return
         if self._adapter.adapter_name != POSTGRES_ADAPTER:
             raise LoadSessionError(
                 f"a {self._adapter.adapter_name} session cannot run COPY FROM STDIN"
@@ -140,6 +194,35 @@ def _load_bigquery(*, connection: Any, table: tuple[str | None, str, str], file:
                 location=bigquery_connection.location,
             )
         )
+
+
+def _bigquery_job(*, connection: Any, job: str) -> str:
+    import json
+
+    bigquery_connection: Any = _raw(connection=connection)
+    resource: dict[str, Any] = json.loads(job)
+    resource.setdefault("configuration", {}).setdefault("labels", job_labels())
+    created: Any = bigquery_connection.client.create_job(
+        resource, location=bigquery_connection.location
+    )
+    if not resource["configuration"].get("dryRun"):
+        created.result()
+    return json.dumps(created._properties)
+
+
+def _bigquery_table(*, connection: Any, table: tuple[str | None, str, str]) -> str | None:
+    import json
+
+    from google.api_core.exceptions import NotFound
+
+    bigquery_connection: Any = _raw(connection=connection)
+    database, schema, name = table
+    project: str = database or bigquery_connection.client.project
+    try:
+        found: Any = bigquery_connection.client.get_table(f"{project}.{schema}.{name}")
+    except NotFound:
+        return None
+    return json.dumps(found.to_api_repr())
 
 
 def _load_clickhouse(*, connection: Any, table: tuple[str | None, str, str], file: Path) -> None:

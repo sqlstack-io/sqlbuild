@@ -8,8 +8,8 @@ from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
+from sqlbuild.executor.load_sessions.constants import SESSION_CALLS, SQLLOAD_OPTION_KEYS
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
-from sqlbuild.executor.loads.constants import LOAD_METHOD_KEY
 
 
 def load_sessions(
@@ -43,13 +43,21 @@ def load_sessions(
             "database": database,
             "opener": opener,
             "description": f"the project's {adapter.adapter_name} warehouse",
-            "load_method": _load_method(connection_config) if in_place else None,
+            "supports": list(SESSION_CALLS.get(adapter.adapter_name, ())),
+            "options": json.dumps(
+                _options(adapter=adapter.adapter_name, connection_config=connection_config)
+                if in_place
+                else {}
+            ),
         }
     }
 
 
-def _load_method(connection_config: dict[str, object]) -> str | None:
-    """The connection's SQLLoad `load_method` as JSON, or `None` when it has none."""
+def _options(*, adapter: str, connection_config: dict[str, object]) -> dict[str, object]:
+    """The connection's keys SQLLoad reads through `adapter`'s session, those it sets."""
 
-    load_method: object = connection_config.get(LOAD_METHOD_KEY)
-    return None if load_method is None else json.dumps(load_method)
+    return {
+        key: connection_config[key]
+        for key in SQLLOAD_OPTION_KEYS.get(adapter, ())
+        if connection_config.get(key) is not None
+    }

@@ -5,6 +5,16 @@ SNOWFLAKE_ADAPTER: str = "snowflake"
 POSTGRES_ADAPTER: str = "postgres"
 BIGQUERY_ADAPTER: str = "bigquery"
 CLICKHOUSE_ADAPTER: str = "clickhouse"
+SESSION_CALLS: dict[str, tuple[str, ...]] = {
+    "postgres": ("copy_in",),
+    "clickhouse": ("copy_in", "write_rows"),
+    "duckdb": ("execute_bound",),
+    "motherduck": ("execute_bound",),
+    "bigquery": ("load_parquet", "bigquery_api"),
+    "snowflake": ("query_named",),
+    "databricks": ("query_named",),
+}
+SQLLOAD_OPTION_KEYS: dict[str, tuple[str, ...]] = {"snowflake": ("load_method",)}
 PRIVILEGE_SQLSTATE: str = "42501"
 ROLE_KEY: str = "role"
 IDENTITY_KEYS: tuple[str, ...] = (ROLE_KEY, "user", "username")

@@ -7,11 +7,14 @@ use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBytes, PyDict, PyDictMethods};
 use sqlload::adapters::contract::models::TableName;
 use sqlload::adapters::session::errors::SessionError;
+use sqlload::adapters::session::models::Primitive;
 use sqlload::adapters::session::types::{CallerConnection, CallerSession};
+use sqlload::sql_api::models::SqlRows;
 
 use crate::sessions::_helpers::failures::session_error;
 use crate::sessions::constants::{
-    CLOSE, COPY_IN, DATA, EXECUTE, FILE, LOAD_PARQUET, QUERY, QUERY_TEXT, STATEMENT, TABLE,
+    BIGQUERY_JOB, BIGQUERY_TABLE, CLOSE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, JOB,
+    LOAD_PARQUET, PARAMETERS, QUERY, QUERY_NAMED, QUERY_TEXT, STATEMENT, TABLE, WRITE_ROWS,
 };
 
 /// A target's warehouse connection: `opener` returns a new Python `LoadSession` each time SQLLoad opens one.
@@ -20,6 +23,8 @@ pub struct PythonConnection {
     pub opener: Py<PyAny>,
     /// What the connection connects as, for SQLLoad's destination check line.
     pub description: String,
+    /// The calls beyond statements and queries its sessions implement, as the Python side declares them.
+    pub supports: Vec<Primitive>,
 }
 
 /// One Python `LoadSession`, closed on a thread of its own when SQLLoad drops it.
@@ -45,6 +50,10 @@ impl CallerConnection for PythonConnection {
 
     fn describe(&self) -> String {
         self.description.clone()
+    }
+
+    fn supports(&self, primitive: Primitive) -> bool {
+        self.supports.contains(&primitive)
     }
 }
 
@@ -84,6 +93,66 @@ impl CallerSession for PythonSession {
             |keywords| keywords.set_item(QUERY, query),
             |answer| answer.extract(),
         )
+    }
+
+    fn query_named(&self, query: &str) -> Result<SqlRows, SessionError> {
+        let (columns, rows) = self.call(
+            QUERY_NAMED,
+            |keywords| keywords.set_item(QUERY, query),
+            |answer| answer.extract::<(Vec<String>, Vec<Vec<Option<String>>>)>(),
+        )?;
+        Ok(SqlRows { columns, rows })
+    }
+
+    fn execute_bound(&self, statement: &str, parameters: &[String]) -> Result<(), SessionError> {
+        self.call(
+            EXECUTE_BOUND,
+            |keywords| {
+                keywords.set_item(STATEMENT, statement)?;
+                keywords.set_item(PARAMETERS, parameters.to_vec())
+            },
+            |_| Ok(()),
+        )
+    }
+
+    fn write_rows(
+        &self,
+        statement: &str,
+        parameters: &[(String, String)],
+    ) -> Result<u64, SessionError> {
+        self.call(
+            WRITE_ROWS,
+            |keywords| {
+                keywords.set_item(STATEMENT, statement)?;
+                keywords.set_item(PARAMETERS, parameters.to_vec())
+            },
+            |answer| answer.extract(),
+        )
+    }
+
+    fn bigquery_job(&self, job: &serde_json::Value) -> Result<serde_json::Value, SessionError> {
+        let text: String = self.call(
+            BIGQUERY_JOB,
+            |keywords| keywords.set_item(JOB, job.to_string()),
+            |answer| answer.extract(),
+        )?;
+        serde_json::from_str(&text).map_err(|error| SessionError::new(error.to_string()))
+    }
+
+    fn bigquery_table(&self, table: &TableName) -> Result<Option<serde_json::Value>, SessionError> {
+        let name = (
+            table.database.clone(),
+            table.schema.clone(),
+            table.table.clone(),
+        );
+        let text: Option<String> = self.call(
+            BIGQUERY_TABLE,
+            |keywords| keywords.set_item(TABLE, name),
+            |answer| answer.extract(),
+        )?;
+        text.map(|text| serde_json::from_str(&text))
+            .transpose()
+            .map_err(|error| SessionError::new(error.to_string()))
     }
 
     fn copy_in(&self, statement: &str, data: &[u8]) -> Result<(), SessionError> {
