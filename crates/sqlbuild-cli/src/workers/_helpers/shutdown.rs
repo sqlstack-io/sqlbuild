@@ -18,7 +18,7 @@ use crate::workers::constants::STOPPING_CHECK_INTERVAL;
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
-    /// Sends a local worker SIGTERM, or kills it when that fails, so every worker's Python steps stop together rather than one worker after another; a container is left running for the next leader.
+    /// Sends a local worker SIGTERM, or kills it when that fails, so every worker's Python steps stop together rather than one worker after another; a container is left running for the next leader. A worker no signal reached keeps no stopping time, so reaping signals it again.
     async fn signal_stop(&mut self) -> Result<(), ControlError> {
         let Some(child) = self.child.as_mut() else {
             return Ok(());
@@ -147,7 +147,6 @@ impl Workers {
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
         let mut renewed = Instant::now();
         for worker in &mut self.active {
-            // A worker no signal reached keeps no stopping time, so reaping signals it again and fails the same way.
             if let Err(error) = worker.signal_stop().await {
                 drop(writeln!(
                     std::io::stderr().lock(),
