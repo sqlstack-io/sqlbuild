@@ -10,8 +10,8 @@ use crate::runs::tests::cost_budget_helpers::{
 };
 use crate::runs::tests::test_types::{
     BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
-    InterruptedUnreadableGroupTestCase, MemberTurnCost,
-    MemberTurnCostTestCase, StepCost, UnreadableGroupCostTestCase,
+    InterruptedUnreadableGroupTestCase, MemberTurnCost, MemberTurnCostTestCase, StepCost,
+    UnreadableGroupCostTestCase,
 };
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
@@ -279,7 +279,7 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
 }
 
 #[test]
-fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_then_each_writer_turn_costs_the_same_and_one_pass_ends_every_member()
+fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_then_each_writer_turn_reads_the_same_rows_and_one_pass_ends_every_member()
  {
     let test_cases = [
         MemberTurnCostTestCase {
@@ -303,17 +303,19 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
                 member_turn_costs(test_case.backend, test_case.members.1).await,
             )
         });
-        let statements =
-            |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<&'static str, usize> {
-                costs
-                    .iter()
-                    .map(|(step, cost)| (*step, cost.statements))
-                    .collect()
-            };
+        let reads = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<
+            &'static str,
+            (usize, usize),
+        > {
+            costs
+                .iter()
+                .map(|(step, cost)| (*step, (cost.statements, cost.rows)))
+                .collect()
+        };
         assert_eq!(
-            statements(&many),
-            statements(&few),
-            "{}: a writer turn issues the statements with 100 members it issues with 10",
+            reads(&many),
+            reads(&few),
+            "{}: a writer turn issues the statements and reads the rows with 100 members it does with 10",
             test_case.description
         );
         let ended = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> Vec<(&'static str, bool)> {

@@ -12,31 +12,13 @@ use crate::group_outcomes::models::{
 };
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
-use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    JobGroupContext, JobGroupMember, NodeOutcome, RunChange, RunNodeRecord, RunOutcome,
-    RunReasonCode, RunRequest, RunStatus,
+    JobGroupContext, JobGroupMember, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord,
+    RunOutcome, RunReasonCode, RunRequest, RunStatus,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
 use crate::store::errors::ControlError;
-
-/// Each member a group cancel has yet to stop: not ended, and not already asked to cancel.
-pub(crate) fn members_to_cancel(group: &JobGroupContext) -> Vec<Uuid> {
-    group
-        .children
-        .iter()
-        .map(|child| (child.request_json.run_id, &child.state))
-        .chain(
-            group
-                .unreadable
-                .iter()
-                .map(|member| (member.run_id, &member.state)),
-        )
-        .filter(|(_, state)| !state.status.is_terminal() && state.cancel_requested_at.is_none())
-        .map(|(run_id, _)| run_id)
-        .collect()
-}
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
 pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
@@ -78,11 +60,6 @@ pub(crate) fn skip_reason(
         }
         _ => format!("skipped because {job} did not succeed"),
     }
-}
-
-/// Whether every member has ended, so the group run ends too.
-pub(crate) fn group_settled(group: &JobGroupContext) -> bool {
-    group.members().next().is_some() && group.members().all(|member| member.status.is_terminal())
 }
 
 /// The group's own node results as its members left them, in the group's selection order, with each failed node's error: the node changes to store, the statuses seen, and each node's outcome and cause for the run verdict.
@@ -284,44 +261,29 @@ fn upstream_seed(
     })
 }
 
-/// What a group run does next at its loaded state: nothing once it ended; cancel its members while a cancel is asked; skip blocked members while it runs; start once queued and due. A step cancels or skips at most `MEMBER_CHANGES_PER_TURN` members, and `more` says others are left for another turn.
-pub(crate) enum GroupStep<'a> {
+/// What a group run does next at its parent's state: nothing once it ended; cancel its members while a cancel is asked; skip blocked members while it runs; start once queued and due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupStep {
     Ended,
-    Cancel {
-        members: Vec<Uuid>,
-        more: bool,
-    },
-    Skip {
-        members: Vec<MemberSkip<'a>>,
-        more: bool,
-    },
+    Cancel,
+    Skip,
     Start,
     Wait,
 }
 
-/// The group's next step at `now`; whether it then ends is `group_settled`.
-pub(crate) fn group_step(group: &JobGroupContext, now: DateTime<Utc>) -> GroupStep<'_> {
-    let parent = &group.parent;
+/// The group's next step at `now`, from `parent` alone; whether it then ends is `member_states`.
+pub(crate) fn group_step(parent: &JobGroupRun, now: DateTime<Utc>) -> GroupStep {
     if parent.state.status.is_terminal() {
         GroupStep::Ended
     } else if parent.state.cancel_requested_at.is_some() {
-        let (members, more) = one_turn(members_to_cancel(group));
-        GroupStep::Cancel { members, more }
+        GroupStep::Cancel
     } else if parent.state.status == RunStatus::Running {
-        let (members, more) = one_turn(members_to_skip(group));
-        GroupStep::Skip { members, more }
+        GroupStep::Skip
     } else if parent.state.status == RunStatus::Queued && parent.request_json.due(now) {
         GroupStep::Start
     } else {
         GroupStep::Wait
     }
-}
-
-/// The first `MEMBER_CHANGES_PER_TURN` of `members`, and whether any are left past them.
-fn one_turn<T>(mut members: Vec<T>) -> (Vec<T>, bool) {
-    let more = members.len() > MEMBER_CHANGES_PER_TURN;
-    members.truncate(MEMBER_CHANGES_PER_TURN);
-    (members, more)
 }
 
 /// A blocked member's end: each of its nodes skipped because of `cause`, then the member skipped for `reason`.

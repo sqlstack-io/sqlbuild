@@ -6,14 +6,17 @@ use std::num::NonZeroU32;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };
-use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::context::{
+    load_group, load_parent, member_page, member_states, page_context,
+};
 use crate::runs::_helpers::groups::decisions::{
     GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
-    group_settled, group_step, group_verdict, ignored_audit_failures, member_node_rows,
-    member_skipped, skip_reason,
+    group_step, group_verdict, ignored_audit_failures, member_node_rows, member_skipped,
+    members_to_skip, skip_reason,
 };
 use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
@@ -21,6 +24,7 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
+use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, QueueCandidate, RunChange, RunChangeRequest,
@@ -67,24 +71,35 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// `origin` links the group's run failure, if advancing ends it failed.
+/// One writer turn over group run `parent_id`, reading its parent row and at most one page of its members, the page after member `after`; `origin` links the group's run failure, if advancing ends it failed. Returns the member the next turn's page starts after while members are left for another turn.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
-    (parent_id, origin): (Uuid, Option<&str>),
+    (parent_id, after, origin): (Uuid, Option<Uuid>, Option<&str>),
     limits: &BTreeMap<String, NonZeroU32>,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let (mut transaction, group) = load_group(transaction, parent_id).await?;
-    let mut more = false;
-    match group_step(&group, transaction.now) {
-        GroupStep::Ended => return Ok((transaction, false)),
-        GroupStep::Wait => {}
-        GroupStep::Cancel {
-            members,
-            more: left,
-        } => {
-            more = left;
-            for run_id in members {
+) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
+    let (mut transaction, parent) = load_parent(transaction, parent_id).await?;
+    let step = group_step(&parent, transaction.now);
+    if step == GroupStep::Ended {
+        return Ok((transaction, None));
+    }
+    // Read every turn, so a group whose snapshot can no longer be read fails rather than waits.
+    let mut frozen;
+    (transaction, frozen) =
+        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
+    let definitions = frozen.take(parent.request_json.snapshot_id)?;
+    let (settled, unsuccessful);
+    (transaction, (settled, unsuccessful)) = member_states(transaction, parent_id).await?;
+    let mut next = None;
+    match step {
+        GroupStep::Ended | GroupStep::Wait => {}
+        GroupStep::Cancel => {
+            let page;
+            (transaction, page, next) = member_page(transaction, (parent_id, after), true).await?;
+            for run_id in page
+                .iter()
+                .filter_map(|row| unreadable_run_id(row, "a group member to cancel"))
+            {
                 transaction = group_change(
                     transaction,
                     (
@@ -99,26 +114,36 @@ pub(crate) async fn advance_group(
                 .await?;
             }
         }
-        GroupStep::Skip {
-            members,
-            more: left,
-        } => {
-            more = left;
-            transaction = skip_blocked_members(transaction, members, origin).await?;
+        // Only a member that ended without success makes another skip, so until one has, no page is read.
+        GroupStep::Skip if unsuccessful => {
+            let page;
+            (transaction, page, next) = member_page(transaction, (parent_id, after), false).await?;
+            let (group, paged);
+            (transaction, group, paged) =
+                page_context(transaction, (parent, definitions), page).await?;
+            let skips = members_to_skip(&group)
+                .into_iter()
+                .filter(|(request, _)| paged.contains(&request.run_id))
+                .collect();
+            transaction = skip_blocked_members(transaction, skips, origin).await?;
         }
+        GroupStep::Skip => {}
         GroupStep::Start => {
-            let held_back;
+            let (group, held_back);
+            (transaction, group) = load_group(transaction, parent_id).await?;
             (transaction, held_back) =
                 start_group(transaction, (&group, origin), limits, eligible).await?;
             if held_back {
-                return Ok((transaction, false));
+                return Ok((transaction, None));
             }
         }
     }
-    if group_settled(&group) {
+    if settled {
+        let group;
+        (transaction, group) = load_group(transaction, parent_id).await?;
         transaction = finish_group(transaction, &group, origin).await?;
     }
-    Ok((transaction, more))
+    Ok((transaction, next))
 }
 
 /// Starts the queued group once its members' write claims are reserved; whether an earlier waiter for the same limits goes first instead, so nothing else happens to the group this time.

@@ -1611,10 +1611,11 @@ pub(crate) struct MemberTurnCostTestCase {
     pub(crate) expected_every_member_ended: bool,
 }
 
-/// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
+/// One scheduler writer turn that ends a group's members: its statements and the rows they returned, and whether the scheduler's next pass ended every member that was left.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct MemberTurnCost {
     pub(crate) statements: usize,
+    pub(crate) rows: usize,
     pub(crate) every_member_ended: bool,
 }
 

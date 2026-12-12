@@ -14,7 +14,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// A group with more members to end than one writer turn takes gets further turns in the same pass, so other writers go between them.
+/// A group with more members than one writer turn pages through gets further turns in the same pass, each starting after the last member the one before read, so other writers go between them.
 pub async fn advance_groups<'a>(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -39,6 +39,7 @@ pub async fn advance_groups<'a>(
         for row in rows {
             let run_id: uuid::Uuid = serde_json::from_value(row["run_id"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let mut members_after = None;
             loop {
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;
@@ -48,17 +49,18 @@ pub async fn advance_groups<'a>(
                     check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
                 match advance_group(
                     transaction,
-                    (run_id, lease.origin.as_deref()),
+                    (run_id, members_after, lease.origin.as_deref()),
                     limits,
                     dispatch.eligible,
                 )
                 .await
                 {
-                    Ok((transaction, more)) => {
+                    Ok((transaction, next)) => {
                         commit(check_lease(transaction, lease).await?).await?;
-                        if !more {
+                        if next.is_none() {
                             break;
                         }
+                        members_after = next;
                     }
                     Err(ControlError::UnreadableSnapshot { .. }) => {
                         fail_unreadable_group(store, lease, run_id).await?;

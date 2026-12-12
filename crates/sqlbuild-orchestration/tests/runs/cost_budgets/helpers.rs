@@ -664,20 +664,31 @@ fn seeded_member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput
 /// The group of many members' job key.
 const MEMBER_GROUP: &str = "member_job_group";
 
-/// The statements of one scheduler writer turn over the group, then the scheduler's next pass.
-async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> usize {
+/// The statements of one scheduler writer turn over the group and the rows they returned, then the scheduler's next pass.
+async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> (usize, usize) {
     renew(store, started).await;
-    let ((), cost) = measured(async {
-        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let (transaction, _) =
-            advance_group(transaction, (started.group, None), &BTreeMap::new(), None)
-                .await
-                .expect("advance the group");
-        commit(transaction).await.expect("commit");
-    })
+    let (((), rows), cost) = measured(crate::store::_helpers::statement_count::ROWS.scope(
+        Cell::new(0),
+        async {
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = advance_group(
+                transaction,
+                (started.group, None, None),
+                &BTreeMap::new(),
+                None,
+            )
+            .await
+            .expect("advance the group");
+            commit(transaction).await.expect("commit");
+            (
+                (),
+                crate::store::_helpers::statement_count::ROWS.with(Cell::get),
+            )
+        },
+    ))
     .await;
     advance(store, started).await;
-    cost.statements
+    (cost.statements, rows)
 }
 
 /// How many of the group's member runs ended `status`.
@@ -726,11 +737,12 @@ pub(crate) async fn member_turn_costs(
     )
     .await
     .expect("cancel group");
-    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    let (statements, rows) = Box::pin(one_turn_then_a_pass(store, &started)).await;
     costs.insert(
         "cancel the group's members",
         MemberTurnCost {
             statements,
+            rows,
             every_member_ended: members_ended(store, started.group, "cancelled").await
                 == members + 1,
         },
@@ -742,11 +754,12 @@ pub(crate) async fn member_turn_costs(
     renew(store, &started).await;
     let seed = claim(store, &started).await;
     finish(store, &seed, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    let (statements, rows) = Box::pin(one_turn_then_a_pass(store, &started)).await;
     costs.insert(
         "skip the members of a failed seed",
         MemberTurnCost {
             statements,
+            rows,
             every_member_ended: members_ended(store, started.group, "skipped").await == members,
         },
     );
