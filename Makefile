@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: accept-sqlbabel-snapshot verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -64,6 +64,16 @@ NATIVE_TEST_ARGS ?= --workspace --all-features --no-fail-fast
 .PHONY: test-native
 test-native:
 	uv run --no-sync python -m scripts.run_native_tests $(NATIVE_TEST_ARGS)
+
+# Links the test binaries test-native runs. Its --all-features turns on pyo3's extension-module
+# feature, which leaves libpython out, so a test in a pyo3 crate that reaches CPython links on its
+# own but not here. Clippy never links. Verify's static checks set CHECK_NATIVE_LINK= because its
+# native checks link the same binaries.
+CHECK_NATIVE_LINK ?= check-native-link
+
+.PHONY: check-native-link
+check-native-link:
+	cargo test --no-run $(NATIVE_TEST_ARGS)
 
 .PHONY: rust-lint
 rust-lint:
@@ -781,7 +791,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
+check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
@@ -802,6 +812,11 @@ check-native-layering:
 
 check-native-stub:
 	uv run python -m scripts.check_native_stub
+
+
+# A code gets one docs row and one constant name; SHARED_CODES records the names main already shares.
+check-diagnostic-codes:
+	uv run python -m scripts.check_diagnostic_codes
 
 
 check-parse-guard:

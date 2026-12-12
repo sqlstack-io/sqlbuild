@@ -202,7 +202,7 @@ def test_given_a_model_reading_a_loaded_source_when_building_then_the_load_runs_
     )
     results: list[tuple[Any, ...]] = query(
         project_dir=project_dir,
-        sql="SELECT node_name, status FROM dev._sqlbuild_node_results WHERE node_type = 'load'",
+        sql="SELECT node_name, status FROM raw._sqlbuild_node_results WHERE node_type = 'load'",
     )
 
     assert [run.exit_code for run in runs] == [0] * len(runs), [run.output for run in runs]
@@ -528,8 +528,16 @@ def test_given_a_load_depending_on_an_asset_when_building_then_the_asset_runs_fi
     land_file(root=tmp_path, name="1.csv", text="id,name\n1,first\n")
 
     run: CliRun = run_sqb(project_dir=project_dir, args=test_case.args, capsys=capsys)
+    results_schemas: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT schema_name FROM duckdb_tables() WHERE table_name = '_sqlbuild_node_results'",
+    )
     results: list[tuple[Any, ...]] = query(
-        project_dir=project_dir, sql="SELECT node_name, status FROM dev._sqlbuild_node_results"
+        project_dir=project_dir,
+        sql=" UNION ALL ".join(
+            f"SELECT node_name, status FROM {schema}._sqlbuild_node_results"
+            for (schema,) in results_schemas
+        ),
     )
     rows: list[tuple[Any, ...]] = query(project_dir=project_dir, sql=test_case.rows_sql)
 
@@ -623,7 +631,7 @@ def test_given_a_load_raising_after_rows_committed_when_building_then_it_reports
     run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
     rows: list[tuple[Any, ...]] = query(
         project_dir=project_dir,
-        sql="SELECT status, metadata_json_b64 FROM dev._sqlbuild_node_results "
+        sql="SELECT status, metadata_json_b64 FROM raw._sqlbuild_node_results "
         "WHERE node_type = 'load'",
     )
 

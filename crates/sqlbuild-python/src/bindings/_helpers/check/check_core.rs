@@ -437,11 +437,8 @@ fn read_side_references<'py>(
 fn node_runtime<'py>(inputs: &ReadSideInputs<'py>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = inputs.adapter.py();
     let project: Bound<'py, PyAny> = native_field(&inputs.pipeline_result, "project")?;
-    let (default_database, default_schema) = inputs
-        .target_config
-        .clone()
-        .unwrap_or_default()
-        .node_locations(&inputs.adapter)?;
+    let target: TargetSettingsValues = inputs.target_config.clone().unwrap_or_default();
+    let (default_database, default_schema) = target.node_locations(&inputs.adapter)?;
     call_with(
         &host_entry(py, ExecutorHost::PythonNodeRuntime)?,
         &[
@@ -461,6 +458,13 @@ fn node_runtime<'py>(inputs: &ReadSideInputs<'py>) -> PyResult<Bound<'py, PyAny>
             ),
             ("default_database", default_database),
             ("default_schema", default_schema),
+            (
+                "loader_location",
+                pyo3::IntoPyObjectExt::into_bound_py_any(
+                    target.loader_locations(&inputs.adapter)?,
+                    py,
+                )?,
+            ),
             ("relation_targets", inputs.relation_targets.clone()),
             ("project_relations", inputs.project_relations.clone()),
             ("providers", inputs.providers.clone()),

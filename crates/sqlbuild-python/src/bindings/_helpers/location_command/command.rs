@@ -234,29 +234,20 @@ pub(super) fn location_arguments<'py>(
     )
 }
 
-/// Where the target keeps SQLBuild's own tables, such as cost history, for the server to read; none when the build would refuse it.
-fn own_tables_location<'py>(
+/// Where the server reads the target's own tables, such as cost history, unless the build refuses them, and loaders' results.
+fn own_tables_locations<'py>(
     project: &ProjectAdapter<'py>,
     compiled: &Bound<'py, PyAny>,
-) -> PyResult<Option<WarehouseStateLocation>> {
-    let Ok((database, schema)) = project_target_settings(
+) -> PyResult<Vec<WarehouseStateLocation>> {
+    Ok(project_target_settings(
         &project.discovered,
         &field(compiled, "project")?,
         (&field(compiled, "connection_config")?, &project.adapter),
     )?
-    .own_table_locations_or_refusal(&project.adapter, "own tables")?
-    else {
-        return Ok(None);
-    };
-    schema
-        .extract::<Option<String>>()?
-        .map(|schema| {
-            Ok(WarehouseStateLocation {
-                database: database.extract()?,
-                schema,
-            })
-        })
-        .transpose()
+    .state_places(&project.adapter)?
+    .into_iter()
+    .map(|(database, schema)| WarehouseStateLocation { database, schema })
+    .collect())
 }
 
 /// Whether two locations name one schema regardless of case, an unnamed database being the target's.
@@ -324,12 +315,13 @@ pub(super) fn publish_location<'py>(
         .collect();
     let target_database: Option<String> =
         field(&field(&compiled, "project")?, "effective_target_database")?.extract()?;
-    if let Some(own) = own_tables_location(&project, &compiled)?
-        && !locations
+    for own in own_tables_locations(&project, &compiled)? {
+        if !locations
             .iter()
             .any(|node| same_schema(node, &own, target_database.as_deref()))
-    {
-        locations.insert(own);
+        {
+            locations.insert(own);
+        }
     }
     let triggers: BTreeMap<String, TriggerDeclaration> = serde_json::from_value(
         snapshot

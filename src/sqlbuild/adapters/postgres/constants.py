@@ -19,3 +19,11 @@ HIDDEN_BACKENDS_MESSAGE: str = (
     "this worker can't see what {count} of its sessions are running; grant pg_read_all_stats "
     "and pg_signal_backend to this worker's role, or run with the same credentials"
 )
+STATE_DDL_SQL: str = (
+    "DO $sqlbuild{n}$ BEGIN "
+    "PERFORM pg_advisory_xact_lock(hashtext('sqlbuild'), "
+    "hashtext($sqlbuild_key{n}${key}$sqlbuild_key{n}$)); "
+    "EXECUTE $sqlbuild_ddl{n}${sql}$sqlbuild_ddl{n}$; "
+    "END $sqlbuild{n}$"
+)
+STATE_DDL_TAGS: tuple[str, ...] = ("$sqlbuild{n}$", "$sqlbuild_key{n}$", "$sqlbuild_ddl{n}$")

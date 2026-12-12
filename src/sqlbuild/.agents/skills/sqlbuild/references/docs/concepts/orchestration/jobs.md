@@ -110,7 +110,7 @@ retention_days = 14
 | `[settings]`, full refresh, or backfill window | No | No |
 | `[retry]` | Yes | No |
 | `select` / `exclude` | Models, seeds, sources, and functions | Not allowed |
-| Selectable by name (`sqb build <job>`) | Yes | No |
+| Selectable by name in `sqb build` or `sqb plan` | No: run it with `sqb clone --from <from> --to <target> --select job:<job>` | No: run `sqb janitor` |
 
 ## Settings when a build names a job
 

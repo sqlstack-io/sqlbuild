@@ -125,6 +125,22 @@ fn given_each_control_database_failure_when_a_request_meets_it_then_the_response
             expected_unavailable: false,
         },
         CauseResponseTestCase {
+            description: "a write stopped at the statement limit asks the caller to retry, leaving health untouched",
+            error: || coded("57014", "canceling statement due to statement timeout"),
+            expected_status: 503,
+            expected_message: "control store is busy; retry the request",
+            expected_case: None,
+            expected_unavailable: false,
+        },
+        CauseResponseTestCase {
+            description: "a statement cancelled on request is no statement limit, so it keeps its old response",
+            error: || coded("57014", "canceling statement due to user request"),
+            expected_status: 500,
+            expected_message: "control-store operation failed",
+            expected_case: None,
+            expected_unavailable: false,
+        },
+        CauseResponseTestCase {
             description: "an unknown transient error keeps its own message",
             error: || ControlError::Database(sqlx_core::Error::WorkerCrashed),
             expected_status: 503,

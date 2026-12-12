@@ -15,7 +15,9 @@ use sqlbuild_analysis::job_settings::main::in_job_folder::in_job_folder;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_cli::native_commands::main::effective_target::effective_target;
 use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
-use sqlbuild_discovery::orchestration_files::models::{OrchestrationInventory, RunFile};
+use sqlbuild_discovery::orchestration_files::models::{
+    JobWorkFile, OrchestrationInventory, RunFile,
+};
 
 use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;
@@ -28,10 +30,12 @@ use sqlbuild_python_front::discovery::main::sources::orchestration_declarations:
 /// Each job and group's selection, and the names of those a schedule or sensor starts.
 type Catalog = (BTreeMap<String, JobSelection>, BTreeSet<String>);
 
-/// The running command's project directory, its `--target`, the jobs a frozen ad-hoc build pins and, once loaded, its jobs and their settings.
+/// The running command's project directory, its `--target`, whether it builds what it selects, the jobs a frozen ad-hoc build pins and, once loaded, its jobs and their settings, and why its selectors cannot name each job it refuses.
 struct JobScope {
     project_dir: PathBuf,
     selected_target: Option<String>,
+    builds: bool,
+    refused: BTreeMap<String, String>,
     pinned: Option<PinnedJobs>,
     catalog: Option<(Catalog, BTreeMap<String, DeclaredRun>)>,
 }
@@ -53,15 +57,17 @@ pub(crate) fn given_settings() -> BTreeSet<String> {
     GIVEN_SETTINGS.with(|current| current.borrow().clone())
 }
 
-/// Run one command with jobs selectable from `project_dir`, restoring the enclosing scope after.
+/// Run one command with jobs selectable from `project_dir`, restoring the enclosing scope after; a command that `builds` refuses clone jobs.
 pub(crate) fn with_job_scope<T>(
-    (project_dir, selected_target): (PathBuf, Option<String>),
+    (project_dir, selected_target, builds): (PathBuf, Option<String>, bool),
     run: impl FnOnce() -> T,
 ) -> T {
     within_job_scope(
         JobScope {
             project_dir,
             selected_target,
+            builds,
+            refused: BTreeMap::new(),
             pinned: None,
             catalog: None,
         },
@@ -97,6 +103,8 @@ pub(crate) fn with_frozen_job<T>(
         JobScope {
             project_dir,
             selected_target,
+            builds: false,
+            refused: BTreeMap::new(),
             pinned: None,
             catalog: Some((catalog, BTreeMap::from([(job, declared)]))),
         },
@@ -114,6 +122,8 @@ pub(crate) fn with_frozen_jobs<T>(
         JobScope {
             project_dir,
             selected_target,
+            builds: false,
+            refused: BTreeMap::new(),
             pinned: Some(pinned),
             catalog: None,
         },
@@ -215,6 +225,25 @@ pub(crate) fn job_catalog(py: Python<'_>) -> PyResult<Option<Catalog>> {
     Ok(loaded_jobs(py)?.map(|(catalog, _)| catalog))
 }
 
+/// Each job and group as the command's selectors resolve them: a command that builds cannot select a clone job, which [`job_catalog`] still lists for the jobs a schedule starts.
+pub(crate) fn selectable_catalog(
+    py: Python<'_>,
+) -> PyResult<Option<BTreeMap<String, JobSelection>>> {
+    let Some((mut catalog, _)) = job_catalog(py)? else {
+        return Ok(None);
+    };
+    JOB_SCOPE.with(|scope| {
+        for (name, reason) in scope.borrow().iter().flat_map(|scope| &scope.refused) {
+            if let Some(selection) = catalog.get_mut(name) {
+                *selection = JobSelection::Unselectable {
+                    reason: reason.clone(),
+                };
+            }
+        }
+    });
+    Ok(Some(catalog))
+}
+
 /// The project directory of the running command's job scope, if it has one.
 pub(crate) fn job_scope_project_dir() -> Option<PathBuf> {
     JOB_SCOPE.with(|scope| {
@@ -238,9 +267,17 @@ pub(crate) fn job_scope_target() -> PyResult<Option<String>> {
     effective_target(&project_dir, selected_target).map_err(PyValueError::new_err)
 }
 
-/// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target; none outside a command.
+/// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target, less the clone jobs a command that builds refuses, so a `jobpath:` folder holding one applies only its other jobs' settings; none outside a command.
 pub(crate) fn job_declarations(py: Python<'_>) -> PyResult<Option<BTreeMap<String, DeclaredRun>>> {
-    Ok(loaded_jobs(py)?.map(|(_, declared)| declared))
+    let Some((_, mut declared)) = loaded_jobs(py)? else {
+        return Ok(None);
+    };
+    JOB_SCOPE.with(|scope| {
+        for name in scope.borrow().iter().flat_map(|scope| scope.refused.keys()) {
+            declared.remove(name);
+        }
+    });
+    Ok(Some(declared))
 }
 
 fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, DeclaredRun>)>> {
@@ -250,13 +287,14 @@ fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, Dec
             None => Err((
                 scope.project_dir.clone(),
                 scope.selected_target.clone(),
+                scope.builds,
                 scope.pinned.clone(),
             )),
         })
     }) else {
         return Ok(None);
     };
-    let (project_dir, selected_target, pinned) = match scope {
+    let (project_dir, selected_target, builds, pinned) = match scope {
         Ok(loaded) => return Ok(Some(loaded)),
         Err(scope) => scope,
     };
@@ -265,6 +303,10 @@ fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, Dec
     let inventory: OrchestrationInventory =
         orchestration_declarations(project_dir.clone().into_pyobject(py)?.as_any())?;
     let catalog: Catalog = inventory_catalog(&inventory, target.as_deref());
+    let refused: BTreeMap<String, String> = match builds {
+        true => clone_refusals(&inventory, target.as_deref()),
+        false => BTreeMap::new(),
+    };
     let loaded = match &pinned {
         Some(pinned) => pinned_catalog(catalog, pinned),
         None => (catalog, declared_runs(&inventory, target.as_deref())),
@@ -272,6 +314,7 @@ fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, Dec
     JOB_SCOPE.with(|scope| {
         if let Some(scope) = scope.borrow_mut().as_mut() {
             scope.catalog = Some(loaded.clone());
+            scope.refused = refused;
         }
     });
     Ok(Some(loaded))
@@ -280,8 +323,55 @@ fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, Dec
 /// Each job's selector tokens and each group's members declared for `target`, and the names a schedule or sensor starts there.
 fn inventory_catalog(inventory: &OrchestrationInventory, target: Option<&str>) -> Catalog {
     catalog_where(inventory, |targets: &[String]| {
-        targets.is_empty() || target.is_some_and(|target| targets.iter().any(|name| name == target))
+        declared_for(targets, target)
     })
+}
+
+/// Whether a job or group declared for `targets` is declared for `target`.
+fn declared_for(targets: &[String], target: Option<&str>) -> bool {
+    targets.is_empty() || target.is_some_and(|target| targets.iter().any(|name| name == target))
+}
+
+/// Why a command that builds cannot select each clone job declared for `target`: it would build the nodes the job copies. Each names the `sqb clone` that runs the job.
+fn clone_refusals(
+    inventory: &OrchestrationInventory,
+    target: Option<&str>,
+) -> BTreeMap<String, String> {
+    inventory
+        .jobs
+        .iter()
+        .filter(|(_, job)| declared_for(&job.run.targets, target))
+        .filter_map(|(_, job)| {
+            let JobWorkFile::Clone {
+                from,
+                hard_copy,
+                concurrency,
+            } = &job.work
+            else {
+                return None;
+            };
+            let name: &str = &job.run.name.value;
+            let mut flags: Vec<String> = vec![format!("--from {}", from.value)];
+            if let Some(target) = target {
+                flags.push(format!("--to {target}"));
+            }
+            if *hard_copy {
+                flags.push("--hard-copy".to_owned());
+            }
+            if let Some(limit) = concurrency {
+                flags.push(format!("--concurrency {limit}"));
+            }
+            Some((
+                name.to_owned(),
+                format!(
+                    "is a clone job, which copies its nodes from '{}' instead of building them; \
+                     run it with `sqb clone {} --select job:{name}`",
+                    from.value,
+                    flags.join(" ")
+                ),
+            ))
+        })
+        .collect()
 }
 
 /// Each job's selector tokens and each group's members `declared_for` accepts the targets of.

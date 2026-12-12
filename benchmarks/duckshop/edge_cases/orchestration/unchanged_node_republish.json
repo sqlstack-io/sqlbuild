@@ -1,0 +1,8 @@
+{
+  "description": "Generation 1 publishes orders and customers; generation 2 changes orders and leaves customers unchanged, so its customers row points at the definition and SQL generation 1 stored. Keeping one snapshot collects generation 1, and generation 2 still reads customers whole.",
+  "unchanged_node": "customers",
+  "customers_sql": "select 1 as customer_id, 'retail' as segment",
+  "keep": 1,
+  "expected_generations": [2],
+  "expected_unreferenced_texts": 0
+}

@@ -12,23 +12,31 @@ use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome, SensorEvalu
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, LeaseStep, TransactionMode};
 
 pub(crate) async fn pending_evaluation(
     store: &ControlStore,
     lease: &SchedulerLease,
     evaluation: &SensorEvaluationRequest,
 ) -> Result<Option<ControlTransaction>, ControlError> {
-    let transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "evaluating a sensor",
+            run_id: None,
+        },
+    )
+    .await?;
     if evaluation.epoch != lease.epoch {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     }
     let (transaction, previous) = last_attempt(transaction, evaluation.trigger_id).await?;
     let Some(Ok((previous, terminal))) = previous else {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     };
     if previous.request != *evaluation {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     }
     if terminal.is_some() {
         commit(transaction).await?;
@@ -83,5 +91,16 @@ pub(crate) async fn finish_evaluation(
             ))
     };
     let transaction = defer_sensor(transaction, evaluation.trigger_id, next).await?;
-    commit(check_lease(transaction, lease).await?).await
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "evaluating a sensor",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await
 }

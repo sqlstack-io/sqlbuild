@@ -252,6 +252,36 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             )),
         },
         ProjectFailureTestCase {
+            description: "a preserved target names one default schema for SQLBuild's own tables",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\nschema = 'preserve'\n\
+                      loader_schema = 'raw'\ndefault_schema = 'ops'\n",
+            local: "",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "a default schema cannot itself be preserved",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\nschema = 'preserve'\n\
+                      default_schema = 'preserve'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.dev.default_schema must name one schema; it can't be \"preserve\" or \
+                 read ${CTX:...}",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a local default schema cannot vary by model",
+            project: PROJECT,
+            local: "[targets.dev]\ndefault_schema = 'ops_${CTX:model.name}'\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "targets.dev.default_schema must name one schema; it can't be \"preserve\" or \
+                 read ${CTX:...}",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
             description: "a path default normalizing to an existing key is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[path_defaults.staging]\n[path_defaults.' staging ']\n",
             local: "",

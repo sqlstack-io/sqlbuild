@@ -89,7 +89,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                 tables: "resource cost history",
                 schema: Some("preserve".to_owned()),
             },
-            expected_message: "Target 'prod' sets schema = 'preserve', so each model keeps its own schema, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+            expected_message: "Target 'prod' sets schema = 'preserve', so each model keeps its own schema, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add default_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
         },
         MessageTestCase {
             description: "a Snowflake target whose schema each model resolves",
@@ -99,7 +99,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                 tables: "resource cost history",
                 schema: Some("${CTX:model.domain}".to_owned()),
             },
-            expected_message: "Target 'prod' sets schema = '${CTX:model.domain}', which each model resolves for itself, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add loader_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+            expected_message: "Target 'prod' sets schema = '${CTX:model.domain}', which each model resolves for itself, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Add default_schema = \"...\" to [targets.prod] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
         },
         MessageTestCase {
             description: "a BigQuery target without a schema",
@@ -109,7 +109,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                 tables: "query diff results",
                 schema: None,
             },
-            expected_message: "Target 'dev' sets no schema, and the bigquery adapter has no default schema, so SQLBuild has no schema for its query diff results. Add loader_schema = \"...\" to [targets.dev] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
+            expected_message: "Target 'dev' sets no schema, and the bigquery adapter has no default schema, so SQLBuild has no schema for its query diff results. Add default_schema = \"...\" to [targets.dev] in sqlbuild_project.toml; SQLBuild keeps its own tables there.",
         },
         MessageTestCase {
             description: "a Snowflake project without a selected target",
@@ -119,7 +119,7 @@ fn given_target_error_when_formatting_then_matches_python_message() {
                 tables: "resource cost history",
                 schema: None,
             },
-            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Run with --target, or set default_target in sqlbuild_project.toml, naming a target with a schema or loader_schema; SQLBuild keeps its own tables there.",
+            expected_message: "No target is selected, and the snowflake adapter has no default schema, so SQLBuild has no schema for its resource cost history. Run with --target, or set default_target in sqlbuild_project.toml, naming a target with a schema or default_schema; SQLBuild keeps its own tables there.",
         },
     ];
 

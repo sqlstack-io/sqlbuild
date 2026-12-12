@@ -350,12 +350,17 @@ fn planned<'py>(
         let connection_config: Bound<'py, PyAny> = native_field(compiled, "connection_config")?;
         let project: Bound<'py, PyAny> = native_field(compiled, "project")?;
         let target = project_target_settings(discovered, &project, (&connection_config, adapter))?;
-        let node_results_location: Option<(Option<String>, Option<String>)> =
+        let node_results_locations: Vec<(Option<String>, Option<String>)> =
             if python_node_count(discovered)? == 0 {
-                None
+                Vec::new()
             } else {
-                let (database, schema) = target.node_locations(adapter)?;
-                Some((database.extract()?, schema.extract()?))
+                [
+                    target.node_locations(adapter)?,
+                    target.loader_locations(adapter)?,
+                ]
+                .into_iter()
+                .map(|(database, schema)| Ok((database.extract()?, schema.extract()?)))
+                .collect::<PyResult<_>>()?
             };
         let own_tables_location: Option<(Option<String>, Option<String>)> =
             match target.own_table_locations_or_refusal(adapter, "own tables")? {
@@ -390,7 +395,7 @@ fn planned<'py>(
                 connection: &opened,
                 reads: &reads,
                 plan_use,
-                node_results_location,
+                node_results_locations,
                 own_tables_location,
             },
             &project,

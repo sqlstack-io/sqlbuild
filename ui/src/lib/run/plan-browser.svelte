@@ -250,7 +250,8 @@
 		}
 	}
 	const href = (r: PlanRow) => (r.linked && !/^\d+$/.test(r.name) ? to(`/catalog/model:${r.name}`) : null);
-	const remaining = $derived(rowCount - visible.length);
+	// Once every page is in, the group holds all it can show: a full refresh's rows fold into one per materialization.
+	const remaining = $derived((nextPage ? rowCount : Math.min(rowCount, shownGroup?.rows.length ?? 0)) - visible.length);
 
 	// The index under Will run and Won't run, each entry counting nodes once (plan-totals.ts), warnings apart.
 	const counts = $derived(planSectionCounts(plan));

@@ -35,6 +35,7 @@ from sqlbuild.executor.janitor.types import (
     JanitorPhase,
     JanitorProgress,
 )
+from sqlbuild.executor.load_sessions.main._load_connection import load_connection
 from sqlbuild.executor.old_name_views.main._drop_old_name_views import drop_old_name_views
 from sqlbuild.executor.pipeline.main._close_worker_connection_pool import (
     close_worker_connection_pool,
@@ -51,10 +52,11 @@ def execute_janitor_plan(
     connection: Any,
     progress: JanitorProgress | None = None,
     connection_config: dict[str, object] | None = None,
+    loader_connection_config: dict[str, object] | None = None,
     concurrency: int = 1,
     connection_progress: JanitorConnectionProgress | None = None,
 ) -> JanitorExecutionResult:
-    """Apply a janitor plan phase by phase, running each phase's actions on up to `concurrency`."""
+    """Apply a janitor plan by phase on up to `concurrency`; loader_schema prunes use its role."""
 
     with OperationLifecycle(
         operation_kind="janitor",
@@ -73,6 +75,7 @@ def execute_janitor_plan(
                 adapter=adapter,
                 workers=JanitorWorkers(connections=(connection, *extra)),
                 progress=progress,
+                loader_connections=(connection_config or {}, loader_connection_config),
             )
         finally:
             _ = close_worker_connection_pool(
@@ -86,6 +89,7 @@ def _execute_janitor_plan(
     adapter: BaseAdapter,
     workers: JanitorWorkers,
     progress: JanitorProgress | None,
+    loader_connections: tuple[dict[str, object], dict[str, object] | None],
 ) -> JanitorExecutionResult:
     recorder: StatementRecorder = StatementRecorder()
 
@@ -177,13 +181,37 @@ def _execute_janitor_plan(
         workers=workers,
     )
     pruned_direct_state: tuple[JanitorDirectStatePruneCandidate, ...] = apply_janitor_deletions(
-        candidates=plan.direct_state_prune_candidates,
+        candidates=tuple(
+            candidate
+            for candidate in plan.direct_state_prune_candidates
+            if not candidate.through_loader_connection
+        ),
         delete=lambda *, candidate, connection: adapter.execute(
             connection=connection, sql=candidate.prune_sql
         ),
         workers=workers,
         progress=progress,
     )
+    loader_prunes: tuple[JanitorDirectStatePruneCandidate, ...] = tuple(
+        candidate
+        for candidate in plan.direct_state_prune_candidates
+        if candidate.through_loader_connection
+    )
+    if loader_prunes:
+        with load_connection(
+            adapter=adapter,
+            connection_config=loader_connections[0],
+            connection=workers.connections[0],
+            loader_connection_config=loader_connections[1],
+        ) as (_, loader_connection):
+            pruned_direct_state += apply_janitor_deletions(
+                candidates=loader_prunes,
+                delete=lambda *, candidate, connection: adapter.execute(
+                    connection=connection, sql=candidate.prune_sql
+                ),
+                workers=JanitorWorkers(connections=(loader_connection,)),
+                progress=progress,
+            )
     return JanitorExecutionResult(
         deleted=() if plan.direct_mode else plan.candidates,
         archived=archived,

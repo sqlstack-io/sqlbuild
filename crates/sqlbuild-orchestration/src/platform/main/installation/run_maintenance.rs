@@ -5,11 +5,13 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 use crate::health::main::control_outage::control_outage;
+use crate::health::main::log_statement_timeout::log_statement_timeout;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::{
     reclaim_sqlite_space, retain, wal_checkpoint,
 };
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
+use crate::platform::constants::MAINTENANCE_INTERVAL;
 use crate::platform::models::RetentionPolicies;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
@@ -31,7 +33,7 @@ pub async fn run_maintenance(
     while !*shutdown.borrow() {
         match scan_health(store, (server, retention.run_logs), &shutdown).await {
             Ok(()) => {}
-            Err(error) if control_outage(&error) => {}
+            Err(error) if waited_out("health_scan", &error) => {}
             Err(error) => return Err(error),
         }
         if retained_at.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
@@ -42,25 +44,37 @@ pub async fn run_maintenance(
                     }
                     reported = retained;
                 }
-                Err(error) if control_outage(&error) => {}
+                Err(error) if waited_out("retention", &error) => {}
                 Err(error) => return Err(error),
             }
             match reclaim_sqlite_space(store).await {
                 Ok(_) => {}
-                Err(error) if control_outage(&error) => {}
+                Err(error) if waited_out("space_reclaim", &error) => {}
                 Err(error) => return Err(error),
             }
             retained_at = Some(Instant::now());
         }
         match wal_checkpoint(store).await {
             Ok(()) => {}
-            Err(error) if control_outage(&error) => {}
+            Err(error) if waited_out("wal_checkpoint", &error) => {}
             Err(error) => return Err(error),
         }
         tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(30)) => {},
+            _ = tokio::time::sleep(MAINTENANCE_INTERVAL) => {},
             result = shutdown.changed() => { if result.is_err() { break; } },
         }
     }
     Ok(())
+}
+
+/// Whether maintenance waits out `error` from `step` until its next pass, as `control_outage` decides; a step stopped at the control database's statement limit says so in the log.
+fn waited_out(step: &str, error: &ControlError) -> bool {
+    if error.timed_out() {
+        log_statement_timeout(
+            &format!("maintenance/{step}"),
+            MAINTENANCE_INTERVAL,
+            (Duration::ZERO, 1),
+        );
+    }
+    control_outage(error)
 }

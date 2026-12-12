@@ -9,14 +9,15 @@ use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_repor
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
 use crate::platform::_helpers::health::servers::recent_servers;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
+use crate::platform::_helpers::health::work_refusals::refused_targets;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use std::collections::BTreeSet;
 
 use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};
 use crate::platform::models::{
-    DroppedCalendarTimes, LateTarget, LocationFact, LowCalendar, OverdueTick, PlatformEvent,
-    PlatformEventEnvelope, ProblemScan, PublishedTrigger, RecheckedSensor, RunningSchedule,
-    ScopedProblems, SkippedTrigger, TriggerProblems,
+    DroppedCalendarTimes, LocationFact, LowCalendar, OverdueTick, PlatformEvent,
+    PlatformEventEnvelope, ProblemScan, ProblemTarget, PublishedTrigger, RecheckedSensor,
+    RunningSchedule, ScopedProblems, SkippedTrigger, TriggerProblems,
 };
 use crate::runs::models::RunLogRetention;
 use crate::store::errors::ControlError;
@@ -105,6 +106,7 @@ pub(crate) async fn location_problems(
         vec![],
     )
     .await?;
+    let (transaction, refused) = refused_targets(transaction).await?;
     let (transaction, triggers) = trigger_problems(transaction).await?;
     let (transaction, sinks) = sink_reports(transaction).await?;
     let (transaction, backlogs) = recall_backlogs(transaction, retention).await?;
@@ -132,16 +134,8 @@ pub(crate) async fn location_problems(
         })
         .collect();
     let problems = ScopedProblems {
-        late_targets: late_targets
-            .into_iter()
-            .map(|row| {
-                let target: LateTarget = decode_row(row)?;
-                Ok((target.location_id, target.target))
-            })
-            .collect::<Result<BTreeSet<_>, ControlError>>()?
-            .into_iter()
-            .filter(|(location_id, target)| within(*location_id, target))
-            .collect(),
+        late_targets: problem_targets(late_targets, within)?,
+        refused_targets: problem_targets(refused, within)?,
         low_calendars,
         triggers: TriggerProblems {
             skipped: triggers
@@ -184,6 +178,23 @@ pub(crate) async fn location_problems(
             .collect(),
     };
     Ok((transaction, problems))
+}
+
+/// The distinct targets of `rows` within the scope.
+fn problem_targets(
+    rows: Vec<Row>,
+    within: impl Fn(Uuid, &str) -> bool,
+) -> Result<BTreeSet<(Uuid, String)>, ControlError> {
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let target: ProblemTarget = decode_row(row)?;
+            Ok((target.location_id, target.target))
+        })
+        .collect::<Result<BTreeSet<_>, ControlError>>()?
+        .into_iter()
+        .filter(|(location_id, target)| within(*location_id, target))
+        .collect())
 }
 
 /// `row` with the tier of an open problem of kind `fact`, which the server decides in one place.

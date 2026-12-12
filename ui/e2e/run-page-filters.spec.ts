@@ -224,3 +224,80 @@ test('a link to one node of a run opens it in the drawer', async ({ page }) => {
 	await page.goto('/runs/run-4f2a?mock&node=dim_customers');
 	await expect(page.getByRole('complementary').filter({ hasText: 'dim_customers' }).first()).toBeVisible({ timeout: 20_000 });
 });
+
+// The run's nodes in the log, by the Node column: run-4f2a builds stg_customers, stg_orders, stg_payments,
+// stg_sessions, fact_orders, fct_order_lines, dim_customers, daily_revenue and customer_status.
+const logNodes = async (page: Page) => [...new Set((await page.locator('.log tbody tr td:nth-child(2)').allTextContents()).map((t) => t.trim()).filter((t) => t !== '—'))].sort();
+
+test('the selection suggests only the run’s folders, counted over its nodes', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await selector(page).click();
+	await selector(page).pressSequentially('path:');
+	// The project also has python/nodes and other model folders; this run built 4 staging and 5 marts models.
+	await expect(page.getByRole('listbox', { name: 'Selection suggestions' }).getByRole('option')).toHaveText([/path:sql\/models\s+9\b/, /path:sql\/models\/marts\s+5\b/, /path:sql\/models\/staging\s+4\b/]);
+});
+
+test('Enter on a bare word in the log filter searches for it; only the arrows or Tab pick a node', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await logFilter(page).click();
+	await logFilter(page).pressSequentially('stg_');
+	await expect(page.getByRole('listbox', { name: 'Filter options' })).toContainText('node:stg_customers');
+	await page.keyboard.press('Enter');
+	await expect(logFilter(page)).toHaveValue('stg_');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_customers', 'stg_orders', 'stg_payments', 'stg_sessions']);
+	await page.keyboard.type('c');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(logFilter(page)).toHaveValue('node:stg_customers ');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_customers']);
+});
+
+test('node: in the log filter matches part of a name, and a whole name only that node', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await logFilter(page).fill('node:orders ');
+	await expect.poll(() => logNodes(page)).toEqual(['fact_orders', 'stg_orders']);
+	await logFilter(page).fill('node:stg_orders ');
+	await expect.poll(() => logNodes(page)).toEqual(['stg_orders']);
+});
+
+// run-4f2a: dim_customers failed and customer_status was skipped, the other 7 built; fact_orders and
+// daily_revenue carry the finance tag.
+const find = (page: Page) => page.getByRole('textbox', { name: /^Find a/ });
+
+test('Find suggests the run’s states and selectors, and finds nodes by a tag or a state', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await find(page).click();
+	const menu = page.getByRole('listbox', { name: 'Find suggestions' });
+	await expect(menu.getByRole('option')).toHaveText([/^failed\s*1$/, /^skipped\s*1$/, /^built\s*7$/, /^failed:4f2a.*1$/, /^skipped:4f2a.*1$/, /^run:4f2a.*9$/]);
+	await find(page).pressSequentially('fin');
+	await expect(menu.getByRole('option')).toHaveText([/^finance\s*2$/]);
+	await find(page).fill('finance');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+	await find(page).fill('built');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders', 'fct_order_lines', 'stg_customers', 'stg_orders', 'stg_payments', 'stg_sessions']);
+	// One of the run's own selectors joins the selection.
+	await find(page).fill('');
+	await menu.getByRole('option', { name: /^failed:4f2a/ }).click();
+	await expect(page.locator('.selection-bar .sel-chip')).toHaveText([/failed:run-4f2a/]);
+});
+
+test('the selection offers the run’s failed:, skipped: and run: with its counts', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	await selector(page).click();
+	await selector(page).pressSequentially('fail');
+	await expect(page.getByRole('listbox', { name: 'Selection suggestions' }).getByRole('option')).toHaveText([/failed:run-4f2a.*\b1\b/]);
+});
+
+test('the log filter offers the run’s states and tags for a word, and tag: filters by a node’s tag', async ({ page }) => {
+	await open(page, '/runs/run-4f2a?mock');
+	const options = page.getByRole('listbox', { name: 'Filter options' }).getByRole('option');
+	await logFilter(page).click();
+	await logFilter(page).pressSequentially('kind:audit fai');
+	await expect(options).toHaveText([/^kind:node outcome:failed\s*1$/]);
+	// Picked, the state takes the place of the kind before it, so the log shows its one node.
+	await options.first().click();
+	await expect(logFilter(page)).toHaveValue('kind:node outcome:failed ');
+	await expect.poll(() => logNodes(page)).toEqual(['dim_customers']);
+	await logFilter(page).fill('tag:finance ');
+	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+});

@@ -1,4 +1,4 @@
-"""A target's `loader_connection` writes every load; models stay on `connection`."""
+"""A target's `loader_connection` writes every load and loaders' own bookkeeping; models stay on `connection`."""
 
 from __future__ import annotations
 
@@ -28,12 +28,13 @@ _EARLIER_LOAD: str = (
     "INSERT INTO {raw}.raw_events VALUES (0, 'earlier', now());"
 )
 _NO_NEW_SCHEMAS: str = "REVOKE CREATE ON DATABASE {dbname} FROM {loader};"
-_OWNERS: dict[str, int] = {
-    r"raw\_%": 0,
-    r"shop\_\_orders": 0,
-    r"\_sqlload%": 0,
-    r"event\_notes": 1,
-    r"\_sqlbuild%": 1,
+_OWNERS: dict[tuple[int, str], int] = {
+    (1, r"raw\_%"): 0,
+    (1, r"shop\_\_orders"): 0,
+    (1, r"\_sqlload%"): 0,
+    (1, r"\_sqlbuild%"): 0,
+    (0, r"event\_notes"): 1,
+    (0, r"\_sqlbuild%"): 1,
 }
 
 
@@ -89,13 +90,13 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        owners: dict[str, set[str]] = {
-            pattern: set(
+        owners: dict[tuple[int, str], set[str]] = {
+            (index, pattern): set(
                 postgres_table_owners(
-                    schemas=schemas, config=postgres_e2e_config, pattern=pattern
+                    schemas=(schemas[index],), config=postgres_e2e_config, pattern=pattern
                 ).values()
             )
-            for pattern in test_case.expected_owner_roles
+            for index, pattern in test_case.expected_owner_roles
         }
         raw_schema_owner: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
             config=postgres_e2e_config,
@@ -117,7 +118,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
         )
 
         assert owners == {
-            pattern: {roles[role]} for pattern, role in test_case.expected_owner_roles.items()
+            place: {roles[role]} for place, role in test_case.expected_owner_roles.items()
         }
         assert raw_schema_owner == ((roles[0],),)
         assert added_columns == (("event_kind",),)
@@ -179,6 +180,7 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
         assert all(fragment in output for fragment in test_case.expected_fragments), output
         assert f"user: {roles[1]}" in output, output
         assert f"table: {schemas[1]}.raw_events" in output, output
+        assert "Its node result row was not recorded" in output, output
     finally:
         drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
 

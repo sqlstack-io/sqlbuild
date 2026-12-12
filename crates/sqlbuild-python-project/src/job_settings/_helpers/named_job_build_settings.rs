@@ -53,7 +53,7 @@ pub(crate) fn named_job_build_settings(
     (selectors, given): (&[String], &BTreeSet<String>),
     (directory, selected_target): (&Path, Option<String>),
 ) -> PyResult<BTreeMap<String, Value>> {
-    let scope = (directory.to_path_buf(), selected_target);
+    let scope = (directory.to_path_buf(), selected_target, false);
     with_job_scope(scope, || {
         scoped_job_build_settings(py, (selectors, given), directory)
     })

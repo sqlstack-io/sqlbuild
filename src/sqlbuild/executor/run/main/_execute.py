@@ -40,6 +40,7 @@ from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_rela
 from sqlbuild.executor.run._helpers.execution.staging import (
     create_staging_relation,
     finish_staging,
+    promoted_comments_failure,
 )
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
 from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table_targets
@@ -350,6 +351,10 @@ def _staged_lifecycle(
             audit_results=audit_results,
             statement_recorder=statement_recorder,
         )
+    if (
+        comments_failure := promoted_comments_failure(context=context, targets=targets, state=state)
+    ) is not None:
+        return comments_failure
 
     warnings.extend(
         apply_model_declared_keys(

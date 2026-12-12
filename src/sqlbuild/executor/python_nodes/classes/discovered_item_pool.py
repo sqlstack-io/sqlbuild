@@ -259,6 +259,7 @@ class DiscoveredItemPool:
                 database=runtime.default_database,
                 schema=runtime.default_schema,
                 target_config=runtime.target_config,
+                read_also=(runtime.resolved_loader_location,),
                 write_lock=self._write_lock,
             )
         slot: ItemSlot = ItemSlot(connection=connection, result_store=result_store)

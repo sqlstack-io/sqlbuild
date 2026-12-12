@@ -117,9 +117,12 @@ fn sharing(pool: &str, job_key: &str, all: &[DeclaredPools<'_>]) -> BTreeSet<Str
     shared
 }
 
-/// The job's settings as people see them, and its own `ignore_audit_failures` setting.
+/// The settings a run of the job executes with, as people see them, and its own `ignore_audit_failures` setting.
 pub(crate) fn declared_settings(job: &JobDefinition) -> (BTreeMap<String, Value>, Option<bool>) {
-    (shown_settings(&job.settings), ignores_audit_failures(job))
+    (
+        shown_settings(&job.run_settings()),
+        ignores_audit_failures(job),
+    )
 }
 
 /// The job's own `ignore_audit_failures` setting, when it sets one.

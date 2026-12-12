@@ -291,6 +291,37 @@ export const JOB_DEFS: JobDef[] = [
 		)
 	},
 	{
+		key: 'copy_customers',
+		kind: 'job',
+		description: 'Copy customers from production instead of building them',
+		select: 'dim_customers',
+		exclude: [],
+		members: [],
+		overlap: 'queue',
+		onFailure: null,
+		pools: {},
+		priority: 0,
+		sourceFile: 'orchestration/jobs/copy_customers.toml',
+		// As the server reads a clone job: the flags its run executes with.
+		settings: { from_target: 'prod', hard_copy: true, concurrency: '4' },
+		targets: null,
+		owner: 'analytics',
+		work: { command: 'clone', cloneFrom: 'prod' },
+		declaration: decl(
+			'orchestration/jobs/copy_customers.toml',
+			1,
+			`name = "copy_customers"
+description = "Copy customers from production instead of building them"
+select = "dim_customers"
+owner = "analytics"
+
+[clone]
+from = "prod"
+hard_copy = true
+concurrency = 4`
+		)
+	},
+	{
 		key: 'reporting_exports',
 		kind: 'job',
 		description: 'Reporting tables and the revenue export',

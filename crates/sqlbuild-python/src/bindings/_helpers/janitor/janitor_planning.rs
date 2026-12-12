@@ -35,10 +35,13 @@ use crate::bindings::_helpers::janitor::janitor_keys::SchemaKey;
 use crate::bindings::_helpers::janitor::janitor_keys::archive_timestamp;
 use crate::bindings::_helpers::janitor::janitor_keys::days;
 use crate::bindings::_helpers::janitor::janitor_keys::dedupe_schema_keys;
+use crate::bindings::_helpers::janitor::janitor_keys::folded_schema;
 use crate::bindings::_helpers::janitor::janitor_keys::integer;
 use crate::bindings::_helpers::janitor::janitor_keys::now_utc;
+use crate::bindings::_helpers::janitor::janitor_keys::optional;
 use crate::bindings::_helpers::janitor::janitor_keys::record;
 use crate::bindings::_helpers::janitor::janitor_keys::sorted_schemas;
+use crate::bindings::_helpers::janitor::janitor_keys::text;
 use crate::bindings::_helpers::janitor::janitor_keys::timestamp_fields;
 use crate::bindings::_helpers::janitor::janitor_keys::tuple;
 use crate::bindings::_helpers::janitor::janitor_keys::union_exact;
@@ -55,6 +58,11 @@ use sqlbuild_python_project::native_host::main::target_location::target_location
 use sqlbuild_python_project::relation_naming::main::shared_error::shared_error;
 
 const LIFECYCLE: ExecutorHost = ExecutorHost::OperationLifecycle;
+/// Why the janitor leaves the target's `loader_schema` alone by default.
+const LOADER_SCHEMA_SKIPPED_REASON: &str = "loader schema; set [janitor] prune_loader_schema = true to prune loaders' fingerprint history there";
+/// What the janitor does in `loader_schema` under `prune_loader_schema`.
+const LOADER_SCHEMA_PRUNED_REASON: &str =
+    "loader schema; only loaders' fingerprint history is pruned, through loader_connection";
 
 /// Settings of one janitor plan.
 pub(crate) struct JanitorSettings {
@@ -65,7 +73,14 @@ pub(crate) struct JanitorSettings {
     pub(crate) state_history_versions: i64,
     pub(crate) archive_retention_days: i64,
     pub(crate) early_old_name_view_drops: Vec<String>,
+    /// The target's own `loader_schema`, which the janitor leaves alone by default.
+    pub(crate) loader_schema: OwnTablesLocation,
+    /// Prune loaders' fingerprint history in `loader_schema`, through `loader_connection`.
+    pub(crate) prune_loader_schema: bool,
 }
+
+/// Plan records, such as candidates or skipped schemas.
+type Records<'py> = Vec<Bound<'py, PyAny>>;
 
 /// The `(database, schema)` SQLBuild keeps its own tables in for the target, when it has one.
 pub(crate) type OwnTablesLocation = Option<(Option<String>, String)>;
@@ -179,11 +194,7 @@ fn artifact_only_plan<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
     settings: &JanitorSettings,
     (artifacts, artifact_skips, scanned): (Vec<Bound<'py, PyAny>>, Vec<Bound<'py, PyAny>>, usize),
-    (review_schemas, state_prunes, now): (
-        Vec<Bound<'py, PyAny>>,
-        Vec<Bound<'py, PyAny>>,
-        &Bound<'py, PyAny>,
-    ),
+    (review_schemas, state_prunes, now): (Records<'py>, Records<'py>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = warehouse.py();
     record(
@@ -204,6 +215,10 @@ fn artifact_only_plan<'py>(
             ("direct_state_prune_candidates", tuple(py, state_prunes)?),
             ("review_schema_candidates", tuple(py, review_schemas)?),
             ("skipped_relations", tuple(py, artifact_skips)?),
+            (
+                "skipped_schemas",
+                tuple(py, loader_schema_skips(py, settings)?)?,
+            ),
             ("scanned_schema_count", int_field(py, scanned)?),
             (
                 "age_metadata_supported",
@@ -223,7 +238,27 @@ pub(crate) fn build_plan<'py>(
     let py: Python<'py> = warehouse.py();
     let started: Instant = Instant::now();
     let managed: Vec<SchemaKey> = collect_target_schemas(project)?;
-    let target_schemas: Vec<SchemaKey> = scan_schemas(&managed, scope);
+    let loader_schema: Option<SchemaKey> = settings
+        .loader_schema
+        .clone()
+        .map(|(database, schema)| (database, Some(schema)));
+    let target_schemas: Vec<SchemaKey> = scan_schemas(&managed, scope)
+        .into_iter()
+        .filter(|key| {
+            loader_schema
+                .as_ref()
+                .is_none_or(|loader| folded_schema(loader) != folded_schema(key))
+        })
+        .collect();
+    let loader_prunes: Vec<Bound<'py, PyAny>> = match (&loader_schema, settings.prune_loader_schema)
+    {
+        (Some(loader), true) => direct_state_prune_candidates(
+            warehouse,
+            (std::slice::from_ref(loader), true),
+            settings.state_history_versions,
+        )?,
+        _ => Vec::new(),
+    };
     let mut artifact_schemas: Vec<(Option<String>, String)> = Vec::new();
     let mut push_artifact_schema = |database: Option<String>, schema: String| {
         if !artifact_schemas.contains(&(database.clone(), schema.clone())) {
@@ -253,11 +288,12 @@ pub(crate) fn build_plan<'py>(
         review_schema_candidates((project, own_schema), warehouse, &now)?;
     if target_schemas.is_empty() {
         let scanned: usize = artifact_schemas.len();
-        let state_prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
+        let mut state_prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
             warehouse,
-            &prune_schemas,
+            (&prune_schemas, false),
             settings.state_history_versions,
         )?;
+        state_prunes.extend(loader_prunes);
         publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
         let inspected: Instant = Instant::now();
         return Ok((
@@ -281,11 +317,12 @@ pub(crate) fn build_plan<'py>(
                 &target_schemas,
                 settings.delete_tracked_only,
             )?;
-            let prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
+            let mut prunes: Vec<Bound<'py, PyAny>> = direct_state_prune_candidates(
                 warehouse,
-                &prune_schemas,
+                (&prune_schemas, false),
                 settings.state_history_versions,
             )?;
+            prunes.extend(loader_prunes);
             completed(inspection, target_schemas.len())?;
             Ok((facts, prunes))
         })?;
@@ -375,7 +412,16 @@ pub(crate) fn build_plan<'py>(
             ("direct_state_prune_candidates", tuple(py, state_prunes)?),
             ("review_schema_candidates", tuple(py, review_schemas)?),
             ("skipped_relations", tuple(py, skipped)?),
-            ("skipped_schemas", tuple(py, schemas.skipped_schemas)?),
+            (
+                "skipped_schemas",
+                tuple(
+                    py,
+                    schemas
+                        .skipped_schemas
+                        .into_iter()
+                        .chain(loader_schema_skips(py, settings)?),
+                )?,
+            ),
             ("blocked_schemas", tuple(py, archives.blocked_schemas)?),
             ("old_name_views", old_names.planning),
             ("scanned_schema_count", int_field(py, scanned.len())?),
@@ -455,6 +501,8 @@ pub(crate) fn build_janitor_plan_binding<'py>(
         state_history_versions: value_or(&arguments, "state_history_versions", 20)?,
         archive_retention_days: value_or(&arguments, "archive_retention_days", 14)?,
         early_old_name_view_drops: value_or(&arguments, "early_old_name_view_drops", Vec::new())?,
+        loader_schema: None,
+        prune_loader_schema: false,
     };
     let warehouse = Warehouse {
         adapter: arguments.value("adapter")?,
@@ -470,6 +518,31 @@ pub(crate) fn build_janitor_plan_binding<'py>(
         })
         .transpose()?;
     build_plan((&project, &warehouse, own_tables), &settings, &scope).map(|(plan, _)| plan)
+}
+
+/// The target's `loader_schema` as a skipped schema, saying whether loaders' fingerprint history is pruned there.
+fn loader_schema_skips<'py>(
+    py: Python<'py>,
+    settings: &JanitorSettings,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let Some((database, schema)) = &settings.loader_schema else {
+        return Ok(Vec::new());
+    };
+    let reason: &str = if settings.prune_loader_schema {
+        LOADER_SCHEMA_PRUNED_REASON
+    } else {
+        LOADER_SCHEMA_SKIPPED_REASON
+    };
+    Ok(vec![record(
+        py,
+        ExecutorHost::JanitorSkippedSchema,
+        &[
+            ("database", optional(py, database.as_deref())?),
+            ("schema", text(py, schema)),
+            ("source_names", tuple(py, Vec::<Bound<'py, PyAny>>::new())?),
+            ("reason", text(py, reason)),
+        ],
+    )?])
 }
 
 /// A strict archive name the janitor expires by its embedded UTC timestamp.

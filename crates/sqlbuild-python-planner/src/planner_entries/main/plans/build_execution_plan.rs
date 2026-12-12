@@ -40,7 +40,7 @@ pub fn build_execution_plan<'py>(
                 "on_progress",
                 "project_config",
                 "local_config",
-                "node_results_location",
+                "node_results_locations",
                 "own_tables_location",
             ],
         ),
@@ -58,7 +58,7 @@ pub fn build_execution_plan<'py>(
             local_config: args.value("local_config")?.unbind(),
             on_progress: args.value("on_progress")?.unbind(),
             invocation_time: utc_now(py)?.unbind(),
-            node_results_location: args.value("node_results_location")?.extract()?,
+            node_results_locations: args.value("node_results_locations")?.extract()?,
             own_tables_location: args.value("own_tables_location")?.extract()?,
         },
     )?

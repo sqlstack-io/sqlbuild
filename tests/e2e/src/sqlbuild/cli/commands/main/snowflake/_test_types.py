@@ -185,7 +185,7 @@ class SnowflakeLayoutChangeE2ETestCase:
 
 @dataclass(frozen=True)
 class SnowflakePreservedOwnTablesE2ETestCase:
-    """A `preserve` target with a loader schema, and the query a diff compares against its model."""
+    """A `preserve` target with a default schema, and the query a diff compares with its model."""
 
     description: str
     right_query_template: str

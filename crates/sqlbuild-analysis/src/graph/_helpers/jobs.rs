@@ -51,7 +51,7 @@ pub(crate) fn attach_with(
             JobSelection::Resolved { keys, .. } => Ok(keys.iter().cloned().collect()),
             JobSelection::Unselectable { reason } => Err(SelectorError {
                 code: UNMAPPED_KIND_CODE,
-                message: format!("job '{name}' selects no nodes: {reason}"),
+                message: format!("job '{name}' {reason}"),
                 help: None,
             }),
             JobSelection::JobGroup { .. } => continue,

@@ -69,11 +69,13 @@ pub struct OldNameViewText {
     pub claimed_by: Option<String>,
 }
 
-/// A schema skipped or blocked by active sources.
+/// A schema skipped or blocked by active sources, or skipped for `reason`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourceSchemaText {
     pub name: String,
     pub source_names: Vec<String>,
+    /// Why the schema was skipped, when not for its active sources.
+    pub reason: Option<String>,
     pub suppressed_candidates: Vec<String>,
     pub suppressed_archive_deletions: Vec<String>,
 }

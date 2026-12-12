@@ -94,7 +94,7 @@ Each run executes in order:
 6. Prune state history (`_sqlbuild_fingerprints`, `_sqlbuild_source_freshness`,
    `_sqlbuild_consumption`, `_sqlbuild_audit_results`, `_sqlbuild_resource_costs`) to the latest
    `direct_state_history_versions` (default `20`) in each schema the project writes to and in the
-   schema holding SQLBuild's own tables (such as `loader_schema` when `schema = "preserve"`).
+   schema holding SQLBuild's own tables (such as `default_schema` when `schema = "preserve"`).
 
 ### Review schemas
 
@@ -109,8 +109,17 @@ ownership marker are dropped automatically; active reviews and unmarked schemas 
 - **Pending `migrate_from` origins** are preserved until the new model builds.
 - **Source schemas** are skipped. In direct mode, a source schema that is also a build schema
   blocks the janitor, which fails with `C504` naming each blocked schema and its sources.
+- **Loader schema** is skipped (see below).
 - **Version match:** Run the same SQLBuild version as your builds so compatibility views are
   recognized.
+
+### Loader schema
+
+A target's `loader_schema` that is neither its `schema` nor its `default_schema` belongs to the
+loaders, and often to the role behind `loader_connection`. The janitor runs no `DELETE`, `DROP` or
+rename there and lists it under skipped schemas, models placed in it included. Set
+`prune_loader_schema = true` under `[janitor]` to prune loaders' fingerprint history there to
+`direct_state_history_versions`, through `loader_connection` when the target sets one.
 
 ### Relations in use
 

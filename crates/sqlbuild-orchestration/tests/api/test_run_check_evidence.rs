@@ -9,7 +9,7 @@ use sqlbuild_recall::settings::models::AuditEvidence;
 use sqlbuild_recall::writer::main::start_recall_session::start_recall_session;
 use sqlbuild_recall::writer::models::SessionConfig;
 
-use crate::api::tests::helpers::{audit_completed_event, start_api, stop_api};
+use crate::api::tests::helpers::{audit_completed_event, ignored_audit_event, start_api, stop_api};
 use crate::api::tests::test_types::RunCheckEvidenceTestCase;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::credentials::main::identities::create_principal::create_principal;
@@ -37,6 +37,11 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
                 ("orders_positive", 3, "failing rows", None),
                 ("unique(order_id)", 600, "duplicated values", Some(2)),
             ],
+            expected_ignored: vec![
+                ("not_null(order_id)", Some(true)),
+                ("orders_positive", None),
+                ("unique(order_id)", None),
+            ],
             expected_columns: vec!["duplicate_count", "note", "order_id"],
             expected_rows: json!([[2, null, 7], [3, "two refunds", 9]]),
         },
@@ -47,6 +52,11 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
                 ("not_null(order_id)", 1, "row with a null", Some(1)),
                 ("orders_positive", 3, "failing rows", None),
                 ("unique(order_id)", 600, "duplicated values", Some(2)),
+            ],
+            expected_ignored: vec![
+                ("not_null(order_id)", Some(true)),
+                ("orders_positive", None),
+                ("unique(order_id)", None),
             ],
             expected_columns: vec!["duplicate_count", "note", "order_id"],
             expected_rows: json!([[2, null, 7], [3, "two refunds", 9]]),
@@ -113,11 +123,11 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
                             {"order_id": 9, "duplicate_count": 3, "note": "two refunds"},
                         ]),
                     ),
-                    audit_completed_event(
+                    ignored_audit_event(&audit_completed_event(
                         ("not_null(order_id)", "not_null", "r-null"),
                         ("error", 1),
                         json!([{"order_id": null}]),
-                    ),
+                    )),
                     audit_completed_event(
                         ("orders_positive", "orders_positive", "r-positive"),
                         ("warn", 3),
@@ -157,6 +167,22 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
             assert_eq!(
                 checks, test_case.expected_checks,
                 "{}: each count says what it counts, agreeing with it, and how many rows were kept",
+                test_case.description
+            );
+
+            let mut ignored_checks: Vec<(&str, Option<bool>)> = events
+                .iter()
+                .map(|event| {
+                    (
+                        event.check_name.as_deref().unwrap_or_default(),
+                        event.check_ignored,
+                    )
+                })
+                .collect();
+            ignored_checks.sort();
+            assert_eq!(
+                ignored_checks, test_case.expected_ignored,
+                "{}: a failure its build let through says so, on either backend",
                 test_case.description
             );
 

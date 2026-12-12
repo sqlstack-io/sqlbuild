@@ -10,9 +10,9 @@ from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 def persist_load_result(
     *, result_store: DirectNodeResultStore | None, result: LoadExecutionResult, run_id: str
-) -> None:
+) -> LoadExecutionResult:
     """Write `result` to the store's location as a `load` node; do nothing without a live store."""
-    _ = persist_node_result(
+    return persist_node_result(
         result_store=result_store,
         node=(ExecutionResourceKind.LOAD.value, result.source_name),
         result=result,
