@@ -38,7 +38,7 @@ pub(crate) async fn begin_fenced(
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(generation)],
     ).await?;
     if rows.is_empty() {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     }
     Ok(transaction)
 }

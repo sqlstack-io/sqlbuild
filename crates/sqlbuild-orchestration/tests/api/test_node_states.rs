@@ -527,7 +527,7 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             assert!(
                 matches!(
                     refused,
-                    [Err(ControlError::Fenced), Err(ControlError::Invalid(_))]
+                    [Err(ControlError::Fenced(_)), Err(ControlError::Invalid(_))]
                 ),
                 "{}: an older generation is fenced and nodes must be keys: {refused:?}",
                 test_case.description

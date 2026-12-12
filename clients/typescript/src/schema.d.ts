@@ -5329,6 +5329,13 @@ export interface components {
             max_attempts: number;
             reason: string;
         } | {
+            /** Format: int32 */
+            attempt: number;
+            /** @enum {string} */
+            kind: "launch_interrupted";
+            /** Format: int32 */
+            max_attempts: number;
+        } | {
             /** @enum {string} */
             kind: "started";
         } | {
