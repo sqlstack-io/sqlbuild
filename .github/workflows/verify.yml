@@ -571,8 +571,9 @@ jobs:
         run: git fetch --no-tags --depth=1 origin "$BASE_REF"
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '+main:refs/remotes/origin/main' }}
+      # Native workspace checks link the test binaries, so this job leaves that step to them.
       - name: Run static checks
-        run: make check-ci
+        run: make check-ci CHECK_NATIVE_LINK=
         env:
           DUPES_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
 
@@ -1490,7 +1491,8 @@ jobs:
       - name: Install Python dependencies without rebuilding the packages
         run: |
           uv python install 3.12
-          uv sync --locked --no-install-package sqlbuild --no-install-package sqlbuild-cli
+          # The postgres extra: a spec builds into a schema on the control database's PostgreSQL server.
+          uv sync --locked --extra postgres --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - uses: actions/download-artifact@v4
         with:
           name: dist-wheel-linux-x86_64

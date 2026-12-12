@@ -25,7 +25,9 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
@@ -71,7 +73,10 @@
 		note,
 		terms = [],
 		tagsOf,
-		onselector
+		onselector,
+		retriable = new Set(),
+		retrying = false,
+		onretryjob
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -121,6 +126,11 @@
 		tagsOf?: (nodeKey: string) => readonly string[];
 		/** Adds one of the run's selectors, such as `failed:<id>`, to the selection; without it Find doesn't offer them. */
 		onselector?: (text: string) => void;
+		/** The jobs whose row offers a retry of their own, by the run ID of their latest attempt. */
+		retriable?: ReadonlySet<string>;
+		/** A retry or cancel is being sent: the row's retry waits for it. */
+		retrying?: boolean;
+		onretryjob?: (runId: string) => void;
 	} = $props();
 
 	const ROW = 27;
@@ -599,6 +609,15 @@
 									{#if q?.retry}<span class="retry" data-testid="retry-mark" title="Retries attempt {q.retry.prior.memberAttempt ?? 1}: {queueNote(q, r.run!, now)}"><RotateCwIcon size={11} />retry</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
+								{#if r.kind === 'job' && retriable.has(r.runId)}
+									<!-- A job that built nothing retries on its own here; the Rerun menu retries every failed job at once. -->
+									<DropdownMenu.Root>
+										<DropdownMenu.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-xs' })} aria-label="Actions for {r.label}" data-testid="job-menu"><EllipsisIcon /></DropdownMenu.Trigger>
+										<DropdownMenu.Content align="end" class="w-36">
+											<DropdownMenu.Item disabled={retrying} onSelect={() => onretryjob?.(r.runId)}>Retry job</DropdownMenu.Item>
+										</DropdownMenu.Content>
+									</DropdownMenu.Root>
+								{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">

@@ -42,6 +42,9 @@ For a change confined to one Rust crate, run its focused tests before rebuilding
 cargo test -p sqlbuild-sqltext given_model_files_when_matching_headers_then_offsets_follow_the_python_pattern
 ```
 
+Tests in the `sqlbuild-python*` crates must not reach CPython: they link on their own, but not in
+the workspace build that `make check-ci` and CI run, where libpython is left out.
+
 Control-plane integration tests require Docker and run both SQLite and PostgreSQL:
 
 ```bash

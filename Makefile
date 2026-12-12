@@ -65,6 +65,16 @@ NATIVE_TEST_ARGS ?= --workspace --all-features --no-fail-fast
 test-native:
 	uv run --no-sync python -m scripts.run_native_tests $(NATIVE_TEST_ARGS)
 
+# Links the test binaries test-native runs. Its --all-features turns on pyo3's extension-module
+# feature, which leaves libpython out, so a test in a pyo3 crate that reaches CPython links on its
+# own but not here. Clippy never links. Verify's static checks set CHECK_NATIVE_LINK= because its
+# native checks link the same binaries.
+CHECK_NATIVE_LINK ?= check-native-link
+
+.PHONY: check-native-link
+check-native-link:
+	cargo test --no-run $(NATIVE_TEST_ARGS)
+
 .PHONY: rust-lint
 rust-lint:
 	cargo fmt --all --check
@@ -781,7 +791,7 @@ verify-quick:
 	exit $$status
 
 
-check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint
+check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shards check-native-layering check-parse-guard check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client rust-lint $(CHECK_NATIVE_LINK)
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run ty check src tests
