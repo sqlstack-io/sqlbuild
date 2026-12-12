@@ -25,6 +25,7 @@ import { ancestors, snapshotNode, sortTopologically } from './operate-graph';
 import { NODE_SPECS } from './build-fixtures';
 import { BIG_NODE, OUTPUT_SOURCES, V2_NODE, V2_TRACEBACK, bigAvailable } from './big-output';
 import { groupedCount } from '$lib/format/plural';
+import { shellQuote } from '$lib/run/command';
 
 /** The prototype runs (CHI-1591), run by a local worker process and printing sqb's own lines. */
 const PROTO = /^run-p(f31|r02|s07|g40)/;
@@ -407,7 +408,7 @@ export function commandOf(record: RunRecord): string {
 	const parts = [`sqb ${script.verb}`];
 	if (script.select.length) parts.push(`--select ${script.select.join(' ')}`);
 	if (script.exclude.length) parts.push(`--exclude ${script.exclude.join(' ')}`);
-	for (const [flag, value] of Object.entries(script.flags)) parts.push(value === true ? flag : `${flag} ${value}`);
+	for (const [flag, value] of Object.entries(script.flags)) parts.push(value === true ? flag : `${flag} ${shellQuote(value)}`);
 	parts.push(`--target ${run.target}`);
 	return parts.join(' ');
 }

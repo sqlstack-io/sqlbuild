@@ -13,6 +13,17 @@ class UnreplaceableConnectionTestCase:
 
 
 @dataclass(frozen=True)
+class IdleConnectionTestCase:
+    """A pooled connection dropped while idle, taken after `idle_probe_seconds` is or isn't up."""
+
+    description: str
+    idle_probe_seconds: float
+    expected_replaced: bool
+    expected_probes: int
+    expected_reconnect_attempts: int
+
+
+@dataclass(frozen=True)
 class SessionWarehousesTestCase:
     """Nodes taking connections in turn, each on its job's warehouse or the build's (None)."""
 

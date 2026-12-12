@@ -13,6 +13,10 @@ ad-hoc `sqb` commands, and rerun failed nodes from the [Web UI](/docs/concepts/u
 Anyone with `view` on every node of a target can preview a `build` command on the Web UI's **Plan**
 page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`).
 
+The Plan page splits a command as a POSIX shell does, so a command pastes unchanged between a terminal
+and the page. Quote `--vars` JSON as one word (`--vars '{"day": 7}'`), or set variables one at a time
+with `--vars day=7`.
+
 <ThemedScreenshot
   dark="/assets/ui/plan-dark.webp"
   light="/assets/ui/plan-light.webp"

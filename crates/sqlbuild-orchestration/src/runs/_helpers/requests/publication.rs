@@ -66,13 +66,15 @@ pub(crate) async fn record_authored(
     Ok(transaction)
 }
 
+/// Publishes `request` once. Refused without an actor, without a selection, or with a write set outside it; a janitor selects nothing, and a group run whose members rerun failed audits alone may select no node of its own.
 pub(crate) async fn publish_request(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let janitor: bool = request.command == RunCommand::Janitor;
+    let selects_nothing = request.selection.is_empty() && request.member_audits.is_empty();
     if request.requested_by.trim().is_empty()
-        || request.selection.is_empty() != janitor
+        || selects_nothing != janitor
         || (!janitor
             && request
                 .write_set

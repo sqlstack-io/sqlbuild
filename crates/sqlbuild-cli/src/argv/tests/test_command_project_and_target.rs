@@ -29,7 +29,7 @@ fn given_a_command_line_when_reading_its_project_and_target_then_typed_options_s
                 "shop",
                 "build",
                 "--vars",
-                "region: north",
+                "region=north",
                 "--target",
                 "dev",
             ],
