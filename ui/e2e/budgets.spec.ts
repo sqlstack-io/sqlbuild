@@ -591,8 +591,7 @@ test('Overview and folder view on a 10,000-node project', async ({ page, browser
 // run, at either rate. A few counts still move a little: forced updates on the 10K tree scroll (21–24),
 // as a frame may land between a write and the read that would force it, and the elements an animation
 // restyled on a few 10K steps (one or two of them can finish before the trace ends). Each budget is the
-// highest count seen plus 2. The Checks second visit reports its restyles and relayouts and budgets the
-// rest. A regression that costs
+// highest count seen plus 2, except the Checks second visit's relayouts (see its budget). A regression that costs
 // one more render per frame adds 35 to 45 DOM changes to every gesture; a style write per card on each
 // zoom step restyles every card on every step; a whole-page restyle touches thousands of elements in one
 // recalculation; an animation left running raises `animated`; windowing switched off draws 5,000 rows
@@ -651,9 +650,10 @@ const BUDGETS: Record<string, Budget> = {
 	// cell's classes written once, the rest the navigation, which takes down an Overview whose replies have
 	// all landed and drawn. Measured the same at 1× and 6×: restyles 63, relayouts 2,249, forced 3,
 	// widest 991, animated 0, mutations 240, 3,663 nodes (as garbage collection finds them) and calls
-	// 301,363, 12 Dec. The shell's problem banner picks its lead in one pass over the thousands of open
-	// problems, where sorting them cost 880,000.
-	'Checks second visit': { forced: 5, widest: 993, animations: 2, animated: 5, mutations: 242, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 304_500 },
+	// 301,363, 12 Dec; on CI, relayouts 2,242 and calls 301,337. Relayouts spread over 11 across 61 CI
+	// runs before then, so their budget is the highest seen plus 13. The shell's problem banner picks its
+	// lead in one pass over the thousands of open problems, where sorting them cost 880,000.
+	'Checks second visit': { restyles: 65, relayouts: 2_262, forced: 5, widest: 993, animations: 2, animated: 5, mutations: 242, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 304_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
