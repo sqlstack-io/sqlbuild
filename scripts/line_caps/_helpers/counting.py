@@ -13,10 +13,13 @@ from pathlib import Path
 
 from scripts.line_caps._helpers.config import with_caps
 from scripts.line_caps.constants import COUNT_FAULT, FAULT_LOCATION, FENSU_FILE
+from scripts.line_caps.exceptions import LineCapsError
 
-# The native fensu command beside this interpreter, as `uv run` installs it, else the one on PATH.
-_BESIDE: Path = Path(sys.executable).with_name("fensu")
-_FENSU: tuple[str, ...] = (str(_BESIDE) if _BESIDE.exists() else "fensu", "check")
+_FENSU_BESIDE_INTERPRETER: Path = Path(sys.executable).with_name("fensu")
+_FENSU: tuple[str, ...] = (
+    str(_FENSU_BESIDE_INTERPRETER) if _FENSU_BESIDE_INTERPRETER.exists() else "fensu",
+    "check",
+)
 
 
 def run_fensu(*, root: Path, caps: dict[str, int], arguments: tuple[str, ...]) -> int:
@@ -47,7 +50,7 @@ def crate_counts(*, root: Path, caps: tuple[str, ...]) -> dict[str, int]:
             pending = None
     missing: tuple[str, ...] = tuple(cap for cap in caps if cap not in counts)
     if missing:
-        raise RuntimeError(f"fensu reported no code-line count for {', '.join(missing)}")
+        raise LineCapsError(f"fensu reported no code-line count for {', '.join(missing)}")
     return counts
 
 

@@ -4,19 +4,15 @@ from pathlib import Path
 import pytest
 
 from scripts.verify_focus._helpers.shards import focused_shards, shard_paths
+from scripts.verify_focus.exceptions import VerifyFocusError
 from scripts.verify_focus.main.select import run_verify_focus
-from tests.unit.scripts.verify_focus._helpers._test_types import FocusTestCase
-
-_MAKEFILE: str = """\
-E2E_DUCKDB_BUILD_CORE_PATHS := \\
-\ttests/e2e/build/no_tests_no_audits \\
-\ttests/e2e/build/test_audit_gates.py
-E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := tests/e2e/build/incremental $(E2E_EXTRA)
-E2E_DUCKDB_CLI_DATA_PATHS := tests/e2e/cli/data
-E2E_DUCKDB_CLI_PATHS := tests/e2e/cli/commands
-E2E_DUCKDB_INSPECTION_PATHS := tests/e2e/cli/inspection
-E2E_DUCKDB_INTEGRATIONS_PATHS := tests/e2e/integrations
-"""
+from tests.unit.scripts.verify_focus._helpers._test_types import (
+    FocusTestCase,
+    MissingShardTestCase,
+    SelectTestCase,
+    ShardPathsTestCase,
+)
+from tests.unit.scripts.verify_focus._helpers.helpers import ALL_TARGETS, MAKEFILE
 
 
 @pytest.mark.parametrize(
@@ -57,58 +53,97 @@ E2E_DUCKDB_INTEGRATIONS_PATHS := tests/e2e/integrations
             expected_shards=(),
         ),
     ],
-    ids=lambda test_case: test_case.description,
+    ids=lambda case: case.description,
 )
 def test_given_changed_paths_when_focusing_then_only_touched_shards_run(
     test_case: FocusTestCase,
 ) -> None:
-    assert (
-        focused_shards(changed=test_case.changed, paths=shard_paths(_MAKEFILE))
-        == test_case.expected_shards
-    )
+    shards: tuple[str, ...] = focused_shards(changed=test_case.changed, paths=shard_paths(MAKEFILE))
 
-
-def test_given_a_makefile_when_reading_shards_then_continuations_join_and_variables_drop() -> None:
-    paths: dict[str, tuple[str, ...]] = shard_paths(_MAKEFILE)
-    assert paths["build core"] == (
-        "tests/e2e/build/no_tests_no_audits",
-        "tests/e2e/build/test_audit_gates.py",
-    )
-    assert paths["build incremental"] == ("tests/e2e/build/incremental",)
-
-
-def test_given_a_makefile_without_a_shard_when_reading_shards_then_it_refuses() -> None:
-    with pytest.raises(ValueError, match="E2E_DUCKDB_INTEGRATIONS_PATHS"):
-        shard_paths(_MAKEFILE.replace("E2E_DUCKDB_INTEGRATIONS_PATHS", "OTHER_PATHS"))
+    assert shards == test_case.expected_shards
 
 
 @pytest.mark.parametrize(
-    ("full", "expected_targets"),
+    "test_case",
     [
-        (False, ["test-e2e-duckdb-cli"]),
-        (
-            True,
-            [
-                "test-e2e-duckdb-build-core",
-                "test-e2e-duckdb-build-incremental",
-                "test-e2e-duckdb-cli-data",
-                "test-e2e-duckdb-cli",
-                "test-e2e-duckdb-inspection",
-                "test-e2e-duckdb-integrations",
-            ],
+        ShardPathsTestCase(
+            description="continued lines join into one shard's paths",
+            makefile=MAKEFILE,
+            expected_paths={
+                "build core": (
+                    "tests/e2e/build/no_tests_no_audits",
+                    "tests/e2e/build/test_audit_gates.py",
+                ),
+                "build incremental": ("tests/e2e/build/incremental",),
+                "CLI data": ("tests/e2e/cli/data",),
+                "CLI commands": ("tests/e2e/cli/commands",),
+                "CLI inspection": ("tests/e2e/cli/inspection",),
+                "integrations": ("tests/e2e/integrations",),
+            },
         ),
     ],
-    ids=["focused", "full"],
+    ids=lambda case: case.description,
+)
+def test_given_a_makefile_when_reading_shards_then_variables_are_dropped(
+    test_case: ShardPathsTestCase,
+) -> None:
+    paths: dict[str, tuple[str, ...]] = shard_paths(test_case.makefile)
+
+    assert paths == test_case.expected_paths
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MissingShardTestCase(
+            description="a shard variable the Makefile does not define",
+            makefile=MAKEFILE.replace("E2E_DUCKDB_INTEGRATIONS_PATHS", "OTHER_PATHS"),
+            expected_message="E2E_DUCKDB_INTEGRATIONS_PATHS",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_makefile_without_a_shard_when_reading_shards_then_it_refuses(
+    test_case: MissingShardTestCase,
+) -> None:
+    with pytest.raises(VerifyFocusError, match=test_case.expected_message):
+        shard_paths(test_case.makefile)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectTestCase(
+            description="a pull request runs only the shards it touches",
+            changed_paths="tests/e2e/cli/commands/test_run.py\0docs/guide.md\0",
+            extra_arguments=(),
+            expected_targets=["test-e2e-duckdb-cli"],
+        ),
+        SelectTestCase(
+            description="a full run runs every shard",
+            changed_paths="tests/e2e/cli/commands/test_run.py\0",
+            extra_arguments=("--full",),
+            expected_targets=ALL_TARGETS,
+        ),
+        SelectTestCase(
+            description="a docs-only pull request runs no shard",
+            changed_paths="docs/guide.md\0",
+            extra_arguments=(),
+            expected_targets=[],
+        ),
+    ],
+    ids=lambda case: case.description,
 )
 def test_given_a_change_when_selecting_then_it_prints_the_matrix(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    full: bool,
-    expected_targets: list[str],
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: SelectTestCase
 ) -> None:
-    (tmp_path / "Makefile").write_text(_MAKEFILE)
+    (tmp_path / "Makefile").write_text(MAKEFILE)
     changed: Path = tmp_path / "changed"
-    changed.write_text("tests/e2e/cli/commands/test_run.py\0docs/guide.md\0")
-    arguments: list[str] = ["--root", str(tmp_path), "--changed-paths", str(changed)]
-    assert run_verify_focus([*arguments, "--full"] if full else arguments) == 0
-    assert [shard["target"] for shard in json.loads(capsys.readouterr().out)] == expected_targets
+    changed.write_text(test_case.changed_paths)
+
+    run_verify_focus(
+        ["--root", str(tmp_path), "--changed-paths", str(changed), *test_case.extra_arguments]
+    )
+    matrix: list[dict[str, str]] = json.loads(capsys.readouterr().out)
+
+    assert [shard["target"] for shard in matrix] == test_case.expected_targets

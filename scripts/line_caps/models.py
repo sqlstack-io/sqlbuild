@@ -17,8 +17,7 @@ class Allowance:
 
 @dataclass(frozen=True)
 class CapChange:
-    """What one change does to the capped crates: the caps and allowances before and after it, and
-    each measured crate's code lines before and after it."""
+    """One change's caps, allowances and measured crate code lines, before and after it."""
 
     base_caps: dict[str, int]
     head_caps: dict[str, int]

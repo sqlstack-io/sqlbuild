@@ -14,16 +14,18 @@ from scripts.line_caps._helpers.config import (
     with_caps,
 )
 from scripts.line_caps._helpers.counting import base_checkout, crate_counts, run_fensu
-from scripts.line_caps._helpers.growth import growth_errors
-from scripts.line_caps._helpers.revisions import changed_since, commit_files, tree_files
-from scripts.line_caps.constants import BASE_ENVIRONMENT_VARIABLE, FENSU_FILE
+from scripts.line_caps._helpers.growth import growth_errors, measured_caps
+from scripts.line_caps._helpers.revisions import commit_files, tree_files
+from scripts.line_caps.constants import (
+    BASE_ENVIRONMENT_VARIABLE,
+    FENSU_ARGUMENTS_SEPARATOR,
+    FENSU_FILE,
+)
 from scripts.line_caps.models import Allowance, CapChange
 
 
 def run_line_caps_check(argv: list[str] | None = None) -> int:
-    """Run fensu with every crate cap raised by its allowances; with a base, also require each
-    allowance this change adds to equal the code lines it adds to that crate, and fail a cap
-    raised other than by folding allowances. `--fold` folds every allowance into its cap."""
+    """Run fensu with caps raised by allowances, check exact growth against a base, or fold."""
     parser: argparse.ArgumentParser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--base", default=os.environ.get(BASE_ENVIRONMENT_VARIABLE, ""))
@@ -33,15 +35,20 @@ def run_line_caps_check(argv: list[str] | None = None) -> int:
     root: Path = arguments.root
     fensu_text, files = tree_files(root)
     caps: dict[str, int] = tracked_caps(fensu_text)
-    allowances, errors = parse_allowances(files=files, caps=caps)
+    allowances: tuple[Allowance, ...]
+    parse_errors: tuple[str, ...]
+    allowances, parse_errors = parse_allowances(files=files, caps=caps)
     if arguments.fold:
         return _fold(root=root, fensu_text=fensu_text, caps=caps, allowances=allowances)
-    if arguments.base and not errors:
-        errors = _growth(root=root, base=arguments.base, caps=caps, head=(files, allowances))
+    errors: tuple[str, ...] = (
+        _growth(root=root, base=arguments.base, caps=caps, head=(files, allowances))
+        if arguments.base and not parse_errors
+        else parse_errors
+    )
     for error in errors:
         print(f"line cap: {error}", file=sys.stderr)
     fensu_arguments: tuple[str, ...] = tuple(
-        argument for argument in arguments.fensu_arguments if argument != "--"
+        argument for argument in arguments.fensu_arguments if argument != FENSU_ARGUMENTS_SEPARATOR
     )
     status: int = run_fensu(
         root=root,
@@ -71,12 +78,7 @@ def _growth(
     base_names: set[str] = {allowance.file for allowance in base_allowances}
     added: tuple[Allowance, ...] = tuple(a for a in allowances if a.file not in base_names)
     folded: tuple[Allowance, ...] = tuple(a for a in base_allowances if a.file not in head_files)
-    measured: tuple[str, ...] = tuple(
-        cap
-        for cap in caps
-        if any(a.cap == cap for a in added)
-        or changed_since(root=root, commit=base, paths=(str(Path(cap).parent),))
-    )
+    measured: tuple[str, ...] = measured_caps(root=root, base=base, caps=caps, added=added)
     base_counts: dict[str, int] = {}
     head_counts: dict[str, int] = {}
     if measured:

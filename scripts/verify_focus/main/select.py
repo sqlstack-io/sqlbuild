@@ -11,8 +11,7 @@ from scripts.verify_focus.constants import MAKEFILE, SHARDS
 
 
 def run_verify_focus(argv: list[str] | None = None) -> int:
-    """Print the DuckDB E2E matrix as JSON: every shard with --full, else the shards whose tests or
-    guarded product code the NUL-separated changed paths touch."""
+    """Print the DuckDB E2E matrix as JSON: every shard with --full, else the focused shards."""
     parser: argparse.ArgumentParser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--changed-paths", type=Path, required=True)

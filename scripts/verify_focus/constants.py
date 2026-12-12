@@ -13,8 +13,6 @@ SHARDS: tuple[tuple[str, str, str], ...] = (
     ("CLI inspection", "test-e2e-duckdb-inspection", "E2E_DUCKDB_INSPECTION_PATHS"),
     ("integrations", "test-e2e-duckdb-integrations", "E2E_DUCKDB_INTEGRATIONS_PATHS"),
 )
-# Product code whose behaviour one shard's tests pin down: a change to it runs that shard on the
-# pull request, as a change to the shard's own tests does.
 GUARDED_CODE: dict[str, tuple[str, ...]] = {
     "build core": (
         "src/sqlbuild/executor/build/",

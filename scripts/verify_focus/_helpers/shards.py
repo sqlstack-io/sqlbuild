@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from scripts.verify_focus.constants import GUARDED_CODE, SHARDS
+from scripts.verify_focus.exceptions import VerifyFocusError
 
 
 def shard_paths(makefile_text: str) -> dict[str, tuple[str, ...]]:
@@ -12,9 +13,9 @@ def shard_paths(makefile_text: str) -> dict[str, tuple[str, ...]]:
     joined: str = re.sub(r"\\\n", " ", makefile_text)
     paths: dict[str, tuple[str, ...]] = {}
     for name, _target, variable in SHARDS:
-        match = re.search(rf"^{variable} :=(.*)$", joined, flags=re.MULTILINE)
+        match: re.Match[str] | None = re.search(rf"^{variable} :=(.*)$", joined, flags=re.MULTILINE)
         if match is None:
-            raise ValueError(f"the Makefile defines no {variable}")
+            raise VerifyFocusError(f"the Makefile defines no {variable}")
         paths[name] = tuple(part for part in match.group(1).split() if not part.startswith("$"))
     return paths
 
@@ -23,16 +24,22 @@ def focused_shards(
     *, changed: tuple[str, ...], paths: dict[str, tuple[str, ...]]
 ) -> tuple[str, ...]:
     """The shards whose own tests or guarded product code the change touches, in shard order."""
-    return tuple(
-        name
-        for name, _target, _variable in SHARDS
-        if any(
-            _under(path, prefix)
-            for path in changed
-            for prefix in (*paths[name], *GUARDED_CODE.get(name, ()))
-        )
-    )
+    focused: list[str] = []
+    for name, _target, _variable in SHARDS:
+        prefixes: tuple[str, ...] = (*paths[name], *GUARDED_CODE.get(name, ()))
+        if _touches(changed=changed, prefixes=prefixes):
+            focused.append(name)
+    return tuple(focused)
 
 
-def _under(path: str, prefix: str) -> bool:
-    return path == prefix.rstrip("/") or path.startswith(f"{prefix.rstrip('/')}/")
+def _touches(*, changed: tuple[str, ...], prefixes: tuple[str, ...]) -> bool:
+    for path in changed:
+        for prefix in prefixes:
+            if _under(path=path, prefix=prefix):
+                return True
+    return False
+
+
+def _under(*, path: str, prefix: str) -> bool:
+    directory: str = prefix.rstrip("/")
+    return path == directory or path.startswith(f"{directory}/")

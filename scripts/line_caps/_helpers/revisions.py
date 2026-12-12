@@ -20,21 +20,23 @@ def tree_files(root: Path) -> tuple[str, dict[str, str]]:
 
 def commit_files(*, root: Path, commit: str) -> tuple[str, dict[str, str]]:
     """fensu.toml and every allowance file at `commit`, by repository path."""
-    listed: str = _git(root, "ls-tree", "--name-only", commit, f"{ALLOWANCE_DIRECTORY}/")
+    listed: str = _git(
+        root=root, arguments=("ls-tree", "--name-only", commit, f"{ALLOWANCE_DIRECTORY}/")
+    )
     files: dict[str, str] = {
-        path: _git(root, "show", f"{commit}:{path}")
+        path: _git(root=root, arguments=("show", f"{commit}:{path}"))
         for path in listed.splitlines()
         if path.endswith(ALLOWANCE_SUFFIX)
     }
-    return _git(root, "show", f"{commit}:{FENSU_FILE}"), files
+    return _git(root=root, arguments=("show", f"{commit}:{FENSU_FILE}")), files
 
 
 def changed_since(*, root: Path, commit: str, paths: tuple[str, ...]) -> bool:
     """Whether the working tree changes any of `paths` since `commit`."""
-    return bool(_git(root, "diff", "--name-only", commit, "--", *paths).strip())
+    return bool(_git(root=root, arguments=("diff", "--name-only", commit, "--", *paths)).strip())
 
 
-def _git(root: Path, *arguments: str) -> str:
+def _git(*, root: Path, arguments: tuple[str, ...]) -> str:
     return subprocess.run(
         ("git", *arguments), cwd=root, capture_output=True, text=True, check=True
     ).stdout

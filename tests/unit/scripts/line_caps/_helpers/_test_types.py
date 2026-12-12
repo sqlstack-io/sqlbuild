@@ -16,3 +16,17 @@ class AllowanceFilesTestCase:
     files: dict[str, str]
     expected_lines: tuple[int, ...]
     expected_errors: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CapsTestCase:
+    description: str
+    fensu_text: str
+    expected_caps: dict[str, int]
+
+
+@dataclass(frozen=True)
+class RewriteTestCase:
+    description: str
+    caps: dict[str, int]
+    expected_text: str
