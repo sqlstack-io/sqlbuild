@@ -219,3 +219,78 @@ pub(crate) fn flush_node(sender: &crate::run_output::models::NodeLogSender, node
 pub(crate) fn close_sender(sender: &crate::run_output::models::NodeLogSender, _node: &str) {
     sender.close();
 }
+
+/// The statements storing one batch of `segments` segments takes, two to each node, each a line and an error line; then the first node's stdout segments' first node lines, its marked node lines, and its stream's lines and marks.
+pub(crate) async fn batch_statements(
+    store: &ControlStore,
+    output: &OutputStore,
+    segments: usize,
+) -> (usize, (Vec<i64>, Vec<i64>, (i64, i64))) {
+    let (_, claim) = claimed_run(store).await;
+    let run_id = claim.request.run_id;
+    let parts: Vec<OutputSegment> = (0..segments)
+        .map(|index| {
+            let node = format!("model:node_{:03}", index % (segments / 2));
+            segment(
+                Some(&node),
+                OutputStream::Stdout,
+                "loaded rows\nerror: one row was rejected\n",
+            )
+        })
+        .collect();
+    let (stored, statements) = crate::store::_helpers::statement_count::STATEMENTS
+        .scope(std::cell::Cell::new(0), async {
+            let stored = crate::run_output::main::publish_output_batch::publish_output_batch(
+                store,
+                output,
+                (run_id, claim.claim_id),
+                batch(0, parts),
+            )
+            .await;
+            (
+                stored,
+                crate::store::_helpers::statement_count::STATEMENTS.with(std::cell::Cell::get),
+            )
+        })
+        .await;
+    stored.expect("batch");
+    let read = |sql: &'static str| async move {
+        let transaction =
+            crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Read)
+                .await
+                .expect("begin");
+        let (transaction, rows) = crate::store::main::query::query(
+            transaction,
+            sql,
+            vec![crate::store::models::Parameter::Id(run_id)],
+        )
+        .await
+        .expect("read");
+        crate::store::main::commit::commit(transaction)
+            .await
+            .expect("commit");
+        rows
+    };
+    let numbers = |rows: Vec<crate::store::types::Row>, column: &str| -> Vec<i64> {
+        rows.iter().filter_map(|row| row[column].as_i64()).collect()
+    };
+    let lines = numbers(
+        read("SELECT node_line FROM sqb_run_output_segments WHERE run_id=$1 AND node_key='model:node_000' ORDER BY run_line").await,
+        "node_line",
+    );
+    let marks = numbers(
+        read("SELECT node_line FROM sqb_run_output_marks WHERE run_id=$1 AND node_key='model:node_000' ORDER BY node_line").await,
+        "node_line",
+    );
+    let totals = read("SELECT line_count, mark_count FROM sqb_run_output_streams WHERE run_id=$1 AND node_key='model:node_000'").await;
+    let totals = totals
+        .first()
+        .map(|row| {
+            (
+                row["line_count"].as_i64().unwrap_or_default(),
+                row["mark_count"].as_i64().unwrap_or_default(),
+            )
+        })
+        .unwrap_or_default();
+    (statements, (lines, marks, totals))
+}

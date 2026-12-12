@@ -103,6 +103,15 @@ pub(crate) struct NodeLogTestCase {
     pub(crate) expected_logs: Vec<(&'static str, &'static str, &'static str)>,
 }
 
+/// A batch of `segments` segments, two to each node, each a line and an error line.
+pub(crate) struct OutputBatchStatementsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) segments: (usize, usize),
+    /// The first node's stdout segments' first node lines, its marked node lines, and its stream's lines and marks.
+    pub(crate) expected_first_node: (Vec<i64>, Vec<i64>, (i64, i64)),
+}
+
 pub(crate) struct OutputLargeTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
