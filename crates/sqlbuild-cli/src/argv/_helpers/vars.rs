@@ -95,11 +95,13 @@ pub(crate) fn merged_vars(args: &[String]) -> Result<Vec<String>, String> {
 
 /// The key and value text of one `--var KEY=VALUE`.
 fn var_entry(text: &str) -> Result<(String, String), String> {
+    if text.starts_with('{') {
+        return Err(format!(
+            "argument --var: expected KEY=VALUE; for a JSON object of variables use --vars, not --var {text:?}"
+        ));
+    }
     match text.split_once('=') {
         Some((key, value)) if !key.is_empty() => Ok((key.to_owned(), value.to_owned())),
-        _ if text.starts_with('{') => Err(format!(
-            "argument --var: expected KEY=VALUE; for a JSON object of variables use --vars, not --var {text:?}"
-        )),
         _ => Err(format!(
             "argument --var: expected KEY=VALUE, such as --var source_schema=STAGING, not {text:?}"
         )),
