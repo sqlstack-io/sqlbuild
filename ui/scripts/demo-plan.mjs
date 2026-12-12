@@ -32,8 +32,9 @@ async function openSections(page) {
 		}
 		// Each click shows 50 more rows, so a section of a few thousand stops well before this.
 		for (let more = 0; more < 200; more++) {
-			// The button is disabled, reading "Loading…", until the last page it asked for arrives.
-			await page.waitForFunction(() => !document.querySelector('.show-more[disabled]'));
+			// The button is disabled, reading "Loading…", until the last page it asked for arrives or fails; a page
+			// of a large full-refresh plan can take well over Playwright's default 30 s, so it gets the page load's budget.
+			await page.waitForFunction(() => !document.querySelector('.show-more[disabled]'), undefined, { timeout: 120_000 });
 			const button = page.locator('.show-more');
 			if (!(await button.count()) || (await page.getByText("Couldn't load more rows").count())) break;
 			await button.first().click();

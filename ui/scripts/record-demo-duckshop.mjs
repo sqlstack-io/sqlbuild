@@ -11,17 +11,18 @@
 // a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (demo/project/), serves it with
 // `sqb dev` and runs the nightly group, moves a mart with `sqb mv` and runs the group again, so the
 // move is migrated. Then it turns the sensor on, which posts each group run to the team chat
-// provider. Last it opens every page in a browser and records what the pages read with
-// record-demo.mjs.
+// provider. Last it opens every page a visitor can reach, each with its tabs (demo-crawl.mjs), and
+// records what the pages read with record-demo.mjs.
 
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crawl, pages } from './demo-crawl.mjs';
 import { openEveryPlanSection } from './demo-plan.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -114,8 +115,10 @@ try {
 	const location = await until('sqb dev', async () => (await api('/api/control/bootstrap')).access.locations[0]);
 	const base = `/api/control/locations/${location.location_id}/targets/${location.target}`;
 	const snapshots = async () => (await api(`${base}/snapshots`)).length;
+	// The runs listing holds its rows under `runs`, beside the ones it couldn't read.
+	const listRuns = async () => (await api(`${base}/runs?limit=100`)).runs;
 	const ended = (test) => async () => {
-		const found = (await api(`${base}/runs?limit=100`)).find(test);
+		const found = (await listRuns()).find(test);
 		return found && found.ended_at ? found : null;
 	};
 	async function runJob(runId, job) {
@@ -137,11 +140,11 @@ try {
 	console.log('Running the nightly group again, which migrates the move...');
 	await runJob(RUNS[1], 'nightly_job_group');
 
-	// Turned on, the sensor reads the retained events, so it posts both group runs.
+	// Turned on to catch up, the sensor reads the events from while it was off, so it posts both group runs.
 	console.log(`Turning ${SENSOR} on...`);
 	const sensor = (await api(`${base}/triggers`)).find((t) => t.name === SENSOR);
 	if (!sensor) throw new Error(`${SENSOR} is not published.`);
-	await api('/api/control/triggers', { trigger_id: sensor.trigger_id, event_id: randomUUID(), actor: '', reason: 'Turned on for the demo', change: { kind: 'enable' } });
+	await api('/api/control/triggers', { trigger_id: sensor.trigger_id, event_id: randomUUID(), actor: '', reason: 'Turned on for the demo', change: { kind: 'enable', resume: 'catch_up' } });
 	const ticks = await until(`${SENSOR} to post both group runs`, async () => {
 		const read = await api(`${base}/triggers/${sensor.trigger_id}/sensor?limit=100`);
 		return read.failing || read.evaluations.length >= RUNS.length ? read : null;
@@ -152,42 +155,74 @@ try {
 	console.log('Opening every page...');
 	const har = join(work, 'session.har');
 	const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordHar: { path: har } });
-	const page = await context.newPage();
-	const jobs = (await api(`${base}/jobs`)).map((j) => `jobs/${j.job_key}`);
-	const triggers = (await api(`${base}/triggers`)).map((t) => `triggers/${t.trigger_id}`);
-	const runs = (await api(`${base}/runs?limit=100`)).map((r) => `runs/${r.run_id}`);
-	const nodes = ['stg_orders', 'int_orders_enriched', 'fct_orders', 'dim_customers'].map((n) => `catalog/${n}`);
-	const plans = ['sqb build', 'sqb build --select fct_orders+', 'sqb build --select tag:marts', ...jobs.map((j) => `sqb build --select job:${j.slice(5)}`)];
-	const pages = [
-		'', 'lineage', 'lineage?node=model:fct_orders', 'catalog', ...nodes, 'checks', 'changes', 'runs', ...runs, 'jobs', ...jobs,
-		'triggers', ...triggers, 'locations', 'connections', 'providers', 'maintenance', 'cost', 'status', 'settings',
-		'settings/people', 'settings/roles', 'settings/audit', ...plans.map((cmd) => `plan?cmd=${encodeURIComponent(cmd)}`)
+	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+	// record-demo.mjs asks the server again for every read, so it needs each API request once, not the
+	// browser's whole HAR: the pages repeat their reads about 15 times over, and a HAR of every page runs
+	// out of memory. A plan request is the exception: asking again only says the plan started, so its
+	// answer is kept. The requests are written below in the HAR's shape, which record-demo.mjs reads.
+	const requests = new Map();
+	const entryOf = (request) => {
+		const postData = request.postData();
+		const key = `${request.method()} ${request.url()} ${postData ?? ''}`;
+		if (!requests.has(key)) requests.set(key, { request: { method: request.method(), url: request.url(), ...(postData === null ? {} : { postData: { text: postData } }) }, response: { status: 0, content: {} } });
+		return requests.get(key);
+	};
+	context.on('request', (request) => {
+		if (new URL(request.url()).pathname.startsWith('/api/')) entryOf(request);
+	});
+	context.on('response', async (response) => {
+		const request = response.request();
+		if (request.method() !== 'POST' || !/\/plans$/.test(new URL(response.url()).pathname)) return;
+		const text = await response.text().catch(() => '');
+		entryOf(request).response = { status: response.status(), content: { mimeType: response.headers()['content-type'] ?? 'application/json', text } };
+	});
+	// The crawl starts from every page without a parameter, every item each list holds, every check that
+	// didn't pass and a plan of each job as its page opens it (a group by `job_group:`), and opens everything they link to.
+	const items = async (list, page, key) => (await api(`${base}/${list}`)).map((item) => `${page}/${item[key]}`);
+	const nodes = await api(`${base}/nodes`);
+	const jobs = await api(`${base}/jobs`);
+	const plans = ['sqb build', 'sqb build --select fct_orders+', 'sqb build --select tag:marts', ...jobs.map((j) => `sqb build --select ${j.kind === 'job_group' ? 'job_group' : 'job'}:${j.job_key}`)];
+	const seeds = [
+		'', 'lineage', 'catalog', 'checks', 'changes', 'runs', 'jobs', 'triggers', 'locations', 'connections', 'providers', 'maintenance', 'cost', 'status', 'settings', 'settings/people', 'settings/roles', 'settings/audit',
+		...nodes.map((n) => `catalog/${n.node_key}`),
+		...(await listRuns()).map((r) => `runs/${r.run_id}`),
+		...jobs.map((j) => `jobs/${j.job_key}`),
+		...(await items('triggers', 'triggers', 'trigger_id')),
+		...(await api(`${base}/checks`)).filter((c) => c.outcome !== 'pass').map((c) => `checks/${c.binding_key}`),
+		...plans.map((cmd) => `plan?cmd=${encodeURIComponent(cmd)}`)
 	];
-	// A plan is ready once its summary has an outcome; leaving sooner records half a plan.
-	const planned = () =>
-		page.waitForResponse(async (response) => /\/plans\/[^/]+\/summary$/.test(new URL(response.url()).pathname) && !!(await response.json().catch(() => ({}))).outcome, { timeout: 300_000 });
-	for (const path of pages) {
-		const plan = path.startsWith('plan?') ? planned() : null;
-		await page.goto(`${server}/${path}`, { waitUntil: 'networkidle' });
-		if (plan) {
-			await plan;
-			await page.waitForLoadState('networkidle');
-			await openEveryPlanSection(page);
-		}
-		// Each tab reads its own data, so every tab is opened once.
-		for (const tab of await page.getByRole('tab').all()) {
-			if (!(await tab.isVisible())) continue;
-			await tab.click();
-			await page.waitForLoadState('networkidle');
-		}
-	}
-	// Every check that didn't pass, so the Checks page has them to open.
-	for (const check of (await api(`${base}/checks`)).filter((c) => c.outcome !== 'pass')) {
-		await page.goto(`${server}/checks/${check.binding_key}`, { waitUntil: 'networkidle' });
-	}
+	const { address } = pages(server);
+	const unopened = [];
+	// A catalog node opened by its bare name settles on its key and reads the same, so it is opened once.
+	const keyOf = new Map(nodes.map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
+	await crawl({
+		root: server,
+		seeds,
+		same: (path) => keyOf.get(path) ?? path,
+		workers: 2,
+		progress: true,
+		newPage: () => context.newPage(),
+		async open(page, path) {
+			// A plan is ready once its summary has an outcome; leaving sooner records half a plan.
+			const planned = path.startsWith('plan?')
+				? page.waitForResponse(async (response) => /\/plans\/[^/]+\/summary$/.test(new URL(response.url()).pathname) && !!(await response.json().catch(() => ({}))).outcome, { timeout: 300_000 })
+				: null;
+			// Read below once the page has loaded; until then a failed load mustn't leave it unhandled.
+			planned?.catch(() => {});
+			await page.goto(address(path), { waitUntil: 'networkidle', timeout: 120_000 });
+			if (planned) {
+				await planned;
+				await page.waitForLoadState('networkidle');
+				await openEveryPlanSection(page);
+			}
+		},
+		failed: (path, error) => unopened.push(`${path}: ${String(error.message).split('\n')[0]}`)
+	});
 	await context.close();
 	await browser.close();
+	if (unopened.length) throw new Error(`These pages couldn't be opened, so the recording would lack them:\n${unopened.join('\n')}`);
+	writeFileSync(har, JSON.stringify({ log: { entries: [...requests.values()] } }));
+	console.log(`${requests.size} distinct API requests.`);
 
 	// The moved mart takes its new file's name, and had its old one on the sample days before the recording.
 	const renamed = `${MOVE[0]}=${MOVE[1].split('/').pop().replace(/\.sql$/, '')}`;
