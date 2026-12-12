@@ -65,15 +65,15 @@ NATIVE_TEST_ARGS ?= --workspace --all-features --no-fail-fast
 test-native:
 	uv run --no-sync python -m scripts.run_native_tests $(NATIVE_TEST_ARGS)
 
-# Linking every test binary with the workspace's features turns on pyo3's extension-module feature,
-# which leaves libpython out, so a test in a pyo3 crate that reaches CPython links on its own but
-# not here. Clippy never links. Verify's static checks set CHECK_NATIVE_LINK= because its native
-# checks link the same binaries.
+# Links the test binaries test-native runs. Its --all-features turns on pyo3's extension-module
+# feature, which leaves libpython out, so a test in a pyo3 crate that reaches CPython links on its
+# own but not here. Clippy never links. Verify's static checks set CHECK_NATIVE_LINK= because its
+# native checks link the same binaries.
 CHECK_NATIVE_LINK ?= check-native-link
 
 .PHONY: check-native-link
 check-native-link:
-	cargo test $(NATIVE_TEST_ARGS) --no-run
+	cargo test --no-run $(NATIVE_TEST_ARGS)
 
 .PHONY: rust-lint
 rust-lint:
