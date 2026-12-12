@@ -715,7 +715,7 @@ pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize
         idle: std::sync::Mutex::default(),
         returned: tokio::sync::Notify::new(),
     };
-    hold_runtimes(
+    let _held = hold_runtimes(
         &pool,
         (0..runtimes)
             .map(|_| tokio::sync::mpsc::channel(1).0)
@@ -758,7 +758,9 @@ pub(super) fn planned_across(
             idle: std::sync::Mutex::default(),
             returned: tokio::sync::Notify::new(),
         };
-        crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(&pool, runtimes);
+        let held = crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(
+            &pool, runtimes,
+        );
         let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
         let members: Vec<serde_json::Value> = jobs
             .iter()
@@ -783,6 +785,7 @@ pub(super) fn planned_across(
             })
             .collect();
         let left: usize = pool.idle.lock().expect("pool").len();
+        drop(held);
         (
             (planned_jobs, steps.into_inner()),
             (counts.1.load(std::sync::atomic::Ordering::SeqCst), left),
@@ -826,4 +829,28 @@ async fn fake_group_runtime(
     let _ = request
         .reply
         .send(Ok(serde_json::json!({"members": replies})));
+}
+
+/// Hold `runtimes` plan runtimes in a pool, let a slot take one and give it back, as serving does before it ends, then end the hold: whether each runtime's channel is still open before the hold ends and after.
+pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{borrow_idle, hold_runtimes};
+    use crate::native_commands::models::LocationRuntimeRequest;
+    use tokio::sync::mpsc::{Receiver, channel, error::TryRecvError};
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let (senders, mut receivers): (Vec<_>, Vec<Receiver<LocationRuntimeRequest>>) =
+        (0..runtimes).map(|_| channel(1)).unzip();
+    let held = hold_runtimes(&pool, senders);
+    drop(borrow_idle(&pool, 1));
+    let open = |receivers: &mut Vec<Receiver<LocationRuntimeRequest>>| -> Vec<bool> {
+        receivers
+            .iter_mut()
+            .map(|receiver| !matches!(receiver.try_recv(), Err(TryRecvError::Disconnected)))
+            .collect()
+    };
+    let before = open(&mut receivers);
+    drop(held);
+    (before, open(&mut receivers))
 }

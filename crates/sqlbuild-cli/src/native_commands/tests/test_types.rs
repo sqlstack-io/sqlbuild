@@ -642,6 +642,14 @@ pub(super) struct GroupStepsTestCase {
     pub(super) expected_steps: Vec<&'static str>,
 }
 
+/// A location holding `runtimes` plan runtimes stops serving after one of its slots planned.
+pub(super) struct HeldRuntimesTestCase {
+    pub(super) description: &'static str,
+    pub(super) runtimes: usize,
+    /// Whether each runtime's channel is open while the location serves, then after it stops.
+    pub(super) expected_open: (&'static [bool], &'static [bool]),
+}
+
 /// A plan slot taking a runtime from a location's plan runtimes, then taking one again after runtimes come back.
 pub(super) struct LendOrderTestCase {
     pub(super) description: &'static str,

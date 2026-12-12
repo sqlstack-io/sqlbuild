@@ -68,7 +68,7 @@ pub(super) async fn run_location(
         runtimes.push(runtime);
         planned.push(requested);
     }
-    hold_runtimes(&PLAN_RUNTIMES, runtimes);
+    let held = hold_runtimes(&PLAN_RUNTIMES, runtimes);
     let claims = PlanSlotClaims::default();
     let slot_poll = LocationWorkPoll {
         scope: LocationWorkScope::Plans,
@@ -76,6 +76,7 @@ pub(super) async fn run_location(
     };
     let (republisher, controls) = dev_controls(&options);
     let serving = async {
+        let _held = held;
         tokio::select! {
             result = watch_location(&options, script, (bearer, &client, &poll), ((requests, &inputs), controls, &republisher)) => result,
             result = try_join_all((0..options.plan_slots).map(|_| run_plan_slot(

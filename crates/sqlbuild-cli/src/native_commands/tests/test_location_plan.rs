@@ -26,11 +26,13 @@ use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
-use crate::native_commands::tests::helpers::{lent_slots, planned_across};
+use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
-use crate::native_commands::tests::test_types::{LendOrderTestCase, SplitGroupPlanTestCase};
+use crate::native_commands::tests::test_types::{
+    HeldRuntimesTestCase, LendOrderTestCase, SplitGroupPlanTestCase,
+};
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
     SelectedNamesTestCase, WorkCheckTestCase,
@@ -675,6 +677,32 @@ fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_lowest_idle_s
             lent_slots(3, test_case.group_borrows),
             test_case.expected_slots,
             "{}: a plan slot takes the compiler's runtime, which holds the published project, whenever it is idle",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_serving_location_when_it_stops_then_each_plan_runtime_channel_closes_so_its_interpreter_stops()
+ {
+    let test_cases = [
+        HeldRuntimesTestCase {
+            description: "one plan slot",
+            runtimes: 1,
+            expected_open: (&[true], &[false]),
+        },
+        HeldRuntimesTestCase {
+            description: "four plan slots, one of which planned",
+            runtimes: 4,
+            expected_open: (&[true, true, true, true], &[false, false, false, false]),
+        },
+    ];
+    for test_case in test_cases {
+        let (before, after) = runtimes_after_the_hold(test_case.runtimes);
+        assert_eq!(
+            (before.as_slice(), after.as_slice()),
+            test_case.expected_open,
+            "{}: the runtimes stay open while the location serves and close once it stops",
             test_case.description
         );
     }

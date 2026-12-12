@@ -399,6 +399,22 @@ impl Drop for LentRuntimes<'_> {
     }
 }
 
+/// A location's hold on its [`PlanRuntimes`]: when it ends, the pool lets go of every runtime, so each runtime's channel closes once no slot or group plan has it out, and its interpreter stops.
+#[derive(Debug)]
+pub(crate) struct HeldRuntimes<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+}
+
+impl Drop for HeldRuntimes<'_> {
+    fn drop(&mut self) {
+        self.pool
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+}
+
 /// What one compile published, for the watcher and any republish it owes.
 #[derive(Debug)]
 pub(crate) struct LoadedGeneration {

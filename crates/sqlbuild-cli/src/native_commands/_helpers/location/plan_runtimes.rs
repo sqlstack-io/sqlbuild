@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use tokio::sync::{Notify, mpsc};
 
 use crate::native_commands::models::{
-    LentRuntimes, LocationRuntimeRequest, PlanRuntime, PlanRuntimes,
+    HeldRuntimes, LentRuntimes, LocationRuntimeRequest, PlanRuntime, PlanRuntimes,
 };
 
 /// The serving location's plan runtimes; one location serves one target.
@@ -14,17 +14,18 @@ pub(crate) static PLAN_RUNTIMES: PlanRuntimes = PlanRuntimes {
     returned: Notify::const_new(),
 };
 
-/// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first, the compiler's runtime, is lent first.
+/// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first, the compiler's runtime, is lent first; the pool lets them go when the returned hold ends.
 pub(crate) fn hold_runtimes(
     pool: &PlanRuntimes,
     runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>>,
-) {
+) -> HeldRuntimes<'_> {
     *pool.idle.lock().unwrap_or_else(PoisonError::into_inner) = runtimes
         .into_iter()
         .enumerate()
         .map(|(slot, requests)| PlanRuntime { slot, requests })
         .rev()
         .collect();
+    HeldRuntimes { pool }
 }
 
 /// The lowest-slot runtime of `pool`, once one is idle.
