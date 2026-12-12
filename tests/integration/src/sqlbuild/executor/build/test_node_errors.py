@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 import sqlbuild.executor.build._helpers.load_node as load_node_module
+import sqlbuild.executor.build._helpers.scheduler as scheduler_helpers_module
 import sqlbuild.executor.build.classes.build_scheduler as build_scheduler_module
 import sqlbuild.executor.load.main._execute as load_execute_module
 from tests.integration.src.sqlbuild.executor.build._test_types import (
@@ -50,7 +51,7 @@ _KINDS: tuple[tuple[Any, str, str, tuple[str, ...], str, str], ...] = (
     ),
     (load_node_module, "run_load", "shop", ("order_count",), "{type}: {error}", "N001"),
     (
-        build_scheduler_module,
+        scheduler_helpers_module,
         "execute_function",
         "udf__doubled",
         ("doubled",),
@@ -58,7 +59,7 @@ _KINDS: tuple[tuple[Any, str, str, tuple[str, ...], str, str], ...] = (
         "N001",
     ),
     (
-        build_scheduler_module,
+        scheduler_helpers_module,
         "execute_sql_test",
         "test_revenue",
         ("revenue_share",),

@@ -28,7 +28,12 @@ from sqlbuild.adapter.contract.models import LifeCycleEvent, RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildStatus
+from sqlbuild.executor.build.types import (
+    BeforeNodeWriteCallback,
+    BuildNodeResult,
+    BuildStatus,
+    ScheduledPythonNodes,
+)
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
 from sqlbuild.executor.load.models import LoadExecutionResult
@@ -158,6 +163,8 @@ class BuildCustomizations:
 
     custom_materializations: Mapping[str, Callable[..., MaterializationResult]] | None = None
     loader_functions: tuple[DiscoveredLoaderFunction, ...] = ()
+    python_nodes: ScheduledPythonNodes | None = None
+    """Runs the plan's Python nodes; `None` when the plan has none."""
 
 
 @dataclass(frozen=True)
@@ -240,14 +247,7 @@ class NodeCompletion:
     """A node's result, or the error that escaped it, passed back from a worker."""
 
     key: CompiledObjectKey
-    result: (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-        | None
-    ) = None
+    result: BuildNodeResult | None = None
     error: BaseException | None = None
 
 

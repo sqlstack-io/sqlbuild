@@ -1,9 +1,8 @@
-//! Ingress Python before the build and read-side assets dispatched as SQL completes.
+//! Ingress Python before the build and read-side assets as nodes of the build's plan.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{pyclass, pymethods};
@@ -22,6 +21,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
+use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -154,9 +154,8 @@ impl PythonNodeReporter {
 pub(crate) struct DirectPythonLifecycle {
     plan: Py<PyAny>,
     discovered: Py<PyAny>,
-    adapter: Py<PyAny>,
     reporter: Py<PythonNodeReporter>,
-    read_side_connection: Mutex<Option<Py<PyAny>>>,
+    /// Runs the read-side Python nodes the build scheduler dispatches, `None` when the build has none.
     read_side_tracker: Option<Py<PyAny>>,
     ingress_python_results: Py<PyAny>,
     ingress_load_results: Py<PyAny>,
@@ -167,14 +166,14 @@ pub(crate) struct DirectPythonLifecycle {
 
 #[pymethods]
 impl DirectPythonLifecycle {
-    /// Report a finished SQL node, then dispatch newly ready Python nodes, each reported as it finishes.
+    /// Report a finished SQL node.
     fn on_node_complete(&self, py: Python<'_>, node_result: Bound<'_, PyAny>) -> PyResult<()> {
         self.reporter
             .get()
             .on_node_complete
             .bind(py)
-            .call1((&node_result,))?;
-        self.dispatch_ready(py)
+            .call1((&node_result,))
+            .map(drop)
     }
 }
 
@@ -223,7 +222,7 @@ impl DirectPythonLifecycle {
         tuple(py, &handoff)
     }
 
-    /// Record the SQL nodes `done` as already ended, then dispatch the Python nodes that waited on them.
+    /// Record the SQL nodes `done` as already ended.
     pub(crate) fn record_done<'py>(
         &self,
         py: Python<'py>,
@@ -233,16 +232,14 @@ impl DirectPythonLifecycle {
         for (key, outcome) in done {
             verdicts.get().record_key(key, *outcome)?;
         }
-        self.dispatch_ready(py)
+        Ok(())
     }
 
-    fn dispatch_ready(&self, py: Python<'_>) -> PyResult<()> {
-        if let Some(tracker) = &self.read_side_tracker {
-            tracker
-                .bind(py)
-                .call_method0("dispatch_ready_python_nodes")?;
-        }
-        Ok(())
+    /// What runs the plan's Python nodes, `None` when it has none.
+    pub(crate) fn python_nodes<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        self.read_side_tracker
+            .as_ref()
+            .map_or_else(|| none(py), |tracker| tracker.bind(py).clone())
     }
 
     pub(crate) fn ingress_load_results<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
@@ -254,7 +251,7 @@ impl DirectPythonLifecycle {
         self.read_side_tracker.is_some()
     }
 
-    /// The plan the build runs, each round-trip loader's source load waiting for the SQL its upstream reads.
+    /// The plan the build runs, with each read-side Python asset a node of it.
     pub(crate) fn plan<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
         self.plan.bind(py).clone()
     }
@@ -264,16 +261,8 @@ impl DirectPythonLifecycle {
         self.verdicts.bind(py).clone()
     }
 
-    /// Close the read-side connection and report Python nodes that never ran.
+    /// Report Python nodes that never ran.
     pub(crate) fn finalize(&self, py: Python<'_>) -> PyResult<()> {
-        let connection: Option<Py<PyAny>> = self
-            .read_side_connection
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("read-side connection lock poisoned"))?
-            .take();
-        if let Some(connection) = connection {
-            self.adapter.bind(py).call_method1("close", (connection,))?;
-        }
         let Some(tracker) = &self.read_side_tracker else {
             return Ok(());
         };
@@ -463,14 +452,13 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         Vec::new()
     };
     let lifecycle: LifecyclePlan<'py> = lifecycle_plan(&discovered, pipeline)?;
-    let (mut loader_gates, waits) = round_trip_ordering(&lifecycle, &plan_output)?;
+    let mut loader_gates: LoaderGates = round_trip_gates(&lifecycle);
     if !include_python {
         drop_read_side_frontiers(
             &mut loader_gates,
             &native_field(&lifecycle.plan, "ingress_python_node_names")?,
         )?;
     }
-    let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
     let worker: Option<&WorkerBuild> = context.worker.as_deref();
     let upstream = worker.map_or(&[][..], WorkerBuild::upstream_outcomes);
     let target: Option<String> = context.get("effective_target_name")?.extract()?;
@@ -637,12 +625,8 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         .into_iter()
         .filter(|name| !ingress_set.contains(name) && !ran.contains(name))
         .collect();
-    let mut read_side_connection: Option<Py<PyAny>> = None;
     let mut read_side_tracker: Option<Py<PyAny>> = None;
     if !read_side.is_empty() {
-        let connection: Bound<'py, PyAny> =
-            adapter.call_method1("connect", (connection_config.clone(),))?;
-        read_side_connection = Some(connection.clone().unbind());
         let tracker: Bound<'py, PyAny> = call_with(
             &host_entry(py, ExecutorHost::CreateReadSidePythonExecutionTracker)?,
             &[
@@ -650,7 +634,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("selected_python_names", names_set(py, &read_side)?),
                 (
                     "runtime",
-                    node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
+                    node_runtime(&parts, (&none(py), &on_log), &loader_projects)?,
                 ),
                 ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),
@@ -658,17 +642,14 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("on_node_cancelled", on_node_cancelled.clone()),
             ],
         )?;
-        tracker.call_method0("dispatch_ready_python_nodes")?;
         read_side_tracker = Some(tracker.unbind());
     }
     let prepared = Bound::new(
         py,
         DirectPythonLifecycle {
-            plan: plan_output.unbind(),
+            plan: scheduler_plan(&plan_output, &lifecycle, &read_side)?.unbind(),
             discovered: discovered.unbind(),
-            adapter: adapter.clone().unbind(),
             reporter: reporter.unbind(),
-            read_side_connection: Mutex::new(read_side_connection),
             read_side_tracker,
             ingress_python_results: ingress_python.unbind(),
             ingress_load_results: ingress_loads.unbind(),
@@ -679,94 +660,140 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     Ok(prepared)
 }
 
-/// `plan` with each round-trip loader's source load waiting for the SQL its upstream reads.
-fn ordered_plan<'py>(
+/// `plan` with each read-side Python asset as a node of it, after the planned SQL it reads and its read-side upstream, and before the source loads it gates.
+fn scheduler_plan<'py>(
     plan: &Bound<'py, PyAny>,
-    waits: &RoundTripWaits,
+    lifecycle: &LifecyclePlan<'py>,
+    read_side: &[String],
 ) -> PyResult<Bound<'py, PyAny>> {
-    if waits.is_empty() {
+    if read_side.is_empty() {
         return Ok(plan.clone());
     }
     let py: Python<'py> = plan.py();
+    let python_type: Bound<'py, PyAny> = enum_member(py, RecordId::CompiledResourceType, "PYTHON")?;
+    let mut python_keys: HashMap<&str, Bound<'py, PyAny>> = HashMap::new();
+    for name in read_side {
+        let key: Bound<'py, PyAny> = new_record_with(
+            py,
+            RecordId::CompiledObjectKey,
+            &[
+                ("name", text(py, name)),
+                ("resource_type", python_type.clone()),
+            ],
+        )?;
+        python_keys.insert(name, key);
+    }
+    let mut order: Vec<Bound<'py, PyAny>> = Vec::new();
+    let mut planned: HashMap<ObjectKey, Bound<'py, PyAny>> = HashMap::new();
+    for key in native_field(plan, "execution_order")?.try_iter()? {
+        let key: Bound<'py, PyAny> = key?;
+        planned.insert(object_key(&key, "resource_type")?, key.clone());
+        order.push(key);
+    }
+    let mut edges: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = Vec::new();
+    let nodes: Bound<'py, PyDict> = native_field(&lifecycle.graph, "nodes_by_name")?.cast_into()?;
+    let upstream_nodes: Bound<'py, PyDict> =
+        native_field(&lifecycle.graph, "upstream_deps")?.cast_into()?;
+    for name in read_side {
+        let key: &Bound<'py, PyAny> = &python_keys[name.as_str()];
+        if let Some(node) = nodes.get_item(name)? {
+            for reference in native_field(&node, "sql_deps")?.try_iter()? {
+                if let Some(read) = planned.get(&object_key(&reference?, "kind")?) {
+                    edges.push((read.clone(), key.clone()));
+                }
+            }
+        }
+        if let Some(upstreams) = upstream_nodes.get_item(name)? {
+            for upstream in upstreams.try_iter()? {
+                if let Some(upstream) = python_keys.get(upstream?.extract::<String>()?.as_str()) {
+                    edges.push((upstream.clone(), key.clone()));
+                }
+            }
+        }
+    }
+    for entry in native_field(plan, "source_load_entries")?.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        let loader: String = native_field(&entry, "loader")?.extract()?;
+        let Some(round_trip) = lifecycle
+            .round_trips
+            .iter()
+            .find(|trip| trip.name == loader)
+        else {
+            continue;
+        };
+        let Some(load) = planned.get(&object_key(&native_field(&entry, "key")?, "resource_type")?)
+        else {
+            continue;
+        };
+        for gate in &round_trip.gates {
+            if let Some(gate) = python_keys.get(gate.as_str()) {
+                edges.push((gate.clone(), load.clone()));
+            }
+        }
+    }
     let upstream: Bound<'py, PyDict> = native_field(plan, "upstream_deps")?
         .cast_into::<PyDict>()?
         .copy()?;
     let downstream: Bound<'py, PyDict> = native_field(plan, "downstream_deps")?
         .cast_into::<PyDict>()?
         .copy()?;
-    let mut planned: HashMap<ObjectKey, Bound<'py, PyAny>> = HashMap::new();
-    for key in native_field(plan, "execution_order")?.try_iter()? {
-        let key: Bound<'py, PyAny> = key?;
-        planned.insert(
-            (
-                native_field(&key, "resource_type")?.extract()?,
-                native_field(&key, "name")?.extract()?,
-            ),
-            key,
-        );
+    for (from, to) in &edges {
+        add_dependency(&upstream, to, from)?;
+        add_dependency(&downstream, from, to)?;
     }
-    for (source, waits) in waits {
-        let Some(source) = planned.get(source) else {
-            continue;
-        };
-        let waits: Vec<&Bound<'py, PyAny>> =
-            waits.iter().filter_map(|wait| planned.get(wait)).collect();
-        let mut deps: Vec<Bound<'py, PyAny>> = match upstream.get_item(source)? {
-            Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
-            None => Vec::new(),
-        };
-        for wait in waits {
-            if !deps.iter().any(|dep| dep.eq(wait).unwrap_or(false)) {
-                deps.push(wait.clone());
-            }
-            let mut dependents: Vec<Bound<'py, PyAny>> = match downstream.get_item(wait)? {
-                Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
-                None => Vec::new(),
-            };
-            if !dependents.iter().any(|dep| dep.eq(source).unwrap_or(false)) {
-                dependents.push(source.clone());
-            }
-            downstream.set_item(wait, tuple(py, &dependents)?)?;
-        }
-        upstream.set_item(source, tuple(py, &deps)?)?;
-    }
+    let mut names: Vec<&String> = read_side.iter().collect();
+    names.sort();
+    order.extend(
+        names
+            .into_iter()
+            .map(|name| python_keys[name.as_str()].clone()),
+    );
     let changes: Bound<'py, PyDict> = PyDict::new(py);
+    changes.set_item("execution_order", tuple(py, &order)?)?;
     changes.set_item("upstream_deps", upstream)?;
     changes.set_item("downstream_deps", downstream)?;
     replaced_keywords(plan, &changes)
 }
 
-type RoundTripWaits = Vec<(ObjectKey, Vec<ObjectKey>)>;
+/// The `(kind, name)` of a plan key or SQL reference, its kind read from the field `kind_field`.
+fn object_key(key: &Bound<'_, PyAny>, kind_field: &str) -> PyResult<ObjectKey> {
+    Ok((
+        native_field(key, kind_field)?.str()?.extract()?,
+        native_field(key, "name")?.str()?.extract()?,
+    ))
+}
 
-/// Each round-trip loader's gating upstreams, and its source load key with the SQL it waits for.
-fn round_trip_ordering(
-    lifecycle: &LifecyclePlan<'_>,
-    plan_output: &Bound<'_, PyAny>,
-) -> PyResult<(LoaderGates, RoundTripWaits)> {
+/// Add `dependency` to `key`'s entry in `dependencies`, once.
+fn add_dependency<'py>(
+    dependencies: &Bound<'py, PyDict>,
+    key: &Bound<'py, PyAny>,
+    dependency: &Bound<'py, PyAny>,
+) -> PyResult<()> {
+    let mut listed: Vec<Bound<'py, PyAny>> = match dependencies.get_item(key)? {
+        Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
+        None => Vec::new(),
+    };
+    for existing in &listed {
+        if existing.eq(dependency)? {
+            return Ok(());
+        }
+    }
+    listed.push(dependency.clone());
+    dependencies.set_item(key, tuple(key.py(), &listed)?)
+}
+
+/// Each round-trip loader's gating upstreams, each marked when it is on the frontier.
+fn round_trip_gates(lifecycle: &LifecyclePlan<'_>) -> LoaderGates {
     let mut gates: LoaderGates = HashMap::new();
-    let mut waits: RoundTripWaits = Vec::new();
     for loader in &lifecycle.round_trips {
-        let loader_gates: Vec<(String, bool)> = loader
+        let marked: Vec<(String, bool)> = loader
             .gates
             .iter()
             .map(|name| (name.clone(), loader.frontier.contains(name)))
             .collect();
-        gates.insert(loader.name.clone(), loader_gates);
-        for entry in native_field(plan_output, "source_load_entries")?.try_iter()? {
-            let entry: Bound<'_, PyAny> = entry?;
-            if native_field(&entry, "loader")?.extract::<String>()? == loader.name {
-                let key: Bound<'_, PyAny> = native_field(&entry, "key")?;
-                waits.push((
-                    (
-                        native_field(&key, "resource_type")?.extract()?,
-                        native_field(&key, "name")?.extract()?,
-                    ),
-                    loader.waits_for.clone(),
-                ));
-            }
-        }
+        gates.insert(loader.name.clone(), marked);
     }
-    Ok((gates, waits))
+    gates
 }
 
 /// Without Python a read-side gate never runs, so no other gate's success may run its loader's load.

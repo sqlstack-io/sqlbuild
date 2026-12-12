@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from textwrap import dedent
@@ -1221,7 +1222,7 @@ def test_given_independent_python_and_sql_selectors_when_running_run_then_all_br
     "test_case",
     [
         RunE2ETestCase(
-            description="run executes SQL-ready Python before downstream SQL",
+            description="run executes SQL-ready Python once its model is built, within the build",
             expected_exit_code=0,
             expected_table_names=("stg_orders", "fact_orders"),
             expected_view_names=(),
@@ -1229,7 +1230,7 @@ def test_given_independent_python_and_sql_selectors_when_running_run_then_all_br
     ],
     ids=lambda case: case.description,
 )
-def test_given_task_depends_on_model_when_running_run_then_task_runs_before_downstream_sql(
+def test_given_task_depends_on_model_when_running_run_then_task_runs_once_its_model_is_built(
     test_case: RunE2ETestCase,
     tmp_path: Path,
 ) -> None:
@@ -1288,8 +1289,13 @@ def test_given_task_depends_on_model_when_running_run_then_task_runs_before_down
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     execution_output: str = result.stdout[result.stdout.index("Execution  sqb build") :]
-    assert execution_output.index("stg_orders") < execution_output.index("profile_stg_orders")
-    assert execution_output.index("profile_stg_orders") < execution_output.index("fact_orders")
+    # The asset and fact_orders both read only stg_orders, so either may start first.
+    model_built: re.Match[str] | None = re.search(r"\bstg_orders\s+OK", execution_output)
+    asset_started: re.Match[str] | None = re.search(r"profile_stg_orders\s+START", execution_output)
+    asset_done: re.Match[str] | None = re.search(r"profile_stg_orders\s+OK", execution_output)
+    assert model_built and asset_started and asset_done, execution_output
+    assert model_built.start() < asset_started.start() < asset_done.start()
+    assert asset_done.start() < execution_output.index("Completed successfully")
     db_path: Path = project_dir / "python_read_side_run_project.duckdb"
     for table_name in test_case.expected_table_names:
         assert table_exists(db_path=db_path, table_name=table_name)

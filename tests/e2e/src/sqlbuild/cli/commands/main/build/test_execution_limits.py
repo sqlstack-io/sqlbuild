@@ -3,18 +3,35 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ExecutionLimitBuildE2ETestCase,
+    StuckAssetDeadlineE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
     run_sqb,
     table_exists,
 )
+
+_BUILD_LIMIT: str = "5s"
+# The limit, the five seconds a stopping build waits for running assets, and process start-up.
+_FAILS_WITHIN_SECONDS: float = 30.0
+_STUCK_EXPORT: str = """\
+import time
+
+from sqlbuild.assets import asset
+from sqlbuild.refs import model
+
+
+@asset(description="Exports orders, far slower than the build allows.", depends_on=model("orders"))
+def export_orders(ctx):
+    time.sleep(300)
+"""
 
 
 @pytest.mark.parametrize(
@@ -128,3 +145,57 @@ max_models = 2
     assert (
         table_exists(db_path=database_path, table_name="order_items") is test_case.expected_tables
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StuckAssetDeadlineE2ETestCase(
+            description="one node at a time", concurrency=1, expected_error_code="C414"
+        ),
+        StuckAssetDeadlineE2ETestCase(
+            description="two nodes at once", concurrency=2, expected_error_code="C414"
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_asset_that_outlasts_the_build_limit_when_building_then_the_build_fails_at_the_limit(
+    tmp_path: Path,
+    test_case: StuckAssetDeadlineE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="stuck_asset_limit",
+        repo_files={
+            "sqlbuild_project.toml": f"""
+name = "stuck_asset_limit"
+adapter = "duckdb"
+default_target = "dev"
+
+[connection]
+database = "warehouse.duckdb"
+
+[targets.dev]
+schema = "main"
+
+[targets.dev.execution_limits]
+max_duration = "{_BUILD_LIMIT}"
+""".strip(),
+            "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
+            "python/nodes/assets/export_orders/asset.py": _STUCK_EXPORT,
+        },
+    )
+
+    started: float = time.monotonic()
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", str(test_case.concurrency)),
+        project_dir=project_dir,
+    )
+    elapsed: float = time.monotonic() - started
+    output: str = result.stdout + result.stderr
+
+    # The asset sleeps far past the limit, so only the limit can end the build this soon.
+    assert (result.returncode, test_case.expected_error_code in output) == (1, True), output
+    assert elapsed < _FAILS_WITHIN_SECONDS, (elapsed, output)
+    assert "Stopped waiting for export_orders" in output, output
+    assert table_exists(db_path=project_dir / "warehouse.duckdb", table_name="orders"), output
