@@ -43,7 +43,12 @@
 	const active = $derived(moved >= 0 && moved < suggestions.length ? moved : word.includes(':') ? 0 : -1);
 
 	function choose(s: MenuItem) {
-		const head = /\s$/.test(value) ? value : value.slice(0, value.length - word.length);
+		let head = /\s$/.test(value) ? value : value.slice(0, value.length - word.length);
+		// A pick of several words, such as a state's `kind:node outcome:failed`, takes the place of earlier words
+		// with the same keys, as a quick filter does: the filter's words all hold, so two kinds would show nothing.
+		const keyOf = (w: string) => /^([a-z]+):/i.exec(w)?.[1].toLowerCase();
+		const keys = new Set(s.text.split(/\s+/).map(keyOf).filter(Boolean));
+		if (s.text.includes(' ')) head = head.split(/\s+/).filter((w) => w && !keys.has(keyOf(w))).map((w) => `${w} `).join('');
 		// A key alone (`node:`) waits for its value; anything else is a whole word.
 		value = `${head}${s.text}${s.text.endsWith(':') ? '' : ' '}`;
 		moved = -1;

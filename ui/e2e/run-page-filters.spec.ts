@@ -290,9 +290,14 @@ test('the selection offers the run’s failed:, skipped: and run: with its count
 
 test('the log filter offers the run’s states and tags for a word, and tag: filters by a node’s tag', async ({ page }) => {
 	await open(page, '/runs/run-4f2a?mock');
+	const options = page.getByRole('listbox', { name: 'Filter options' }).getByRole('option');
 	await logFilter(page).click();
-	await logFilter(page).pressSequentially('fai');
-	await expect(page.getByRole('listbox', { name: 'Filter options' }).getByRole('option')).toHaveText([/^kind:node outcome:failed\s*1$/]);
+	await logFilter(page).pressSequentially('kind:audit fai');
+	await expect(options).toHaveText([/^kind:node outcome:failed\s*1$/]);
+	// Picked, the state takes the place of the kind before it, so the log shows its one node.
+	await options.first().click();
+	await expect(logFilter(page)).toHaveValue('kind:node outcome:failed ');
+	await expect.poll(() => logNodes(page)).toEqual(['dim_customers']);
 	await logFilter(page).fill('tag:finance ');
 	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
 });

@@ -205,7 +205,7 @@
 		];
 	});
 	/** A bare word's suggestions from the run, written in the filter's words: a state is what its header figure writes, so it shows only its nodes. */
-	const STATE_TEXT: Record<string, string> = { failed: QUICK.failed.text, built: QUICK.built.text, skipped: QUICK.skipped.text, 'not run': 'kind:node outcome:not-run,cancelled', running: QUICK.running.text, waiting: QUICK.waiting.text };
+	const STATE_TEXT: Record<string, string> = { failed: QUICK.failed.text, built: QUICK.built.text, skipped: QUICK.skipped.text, 'not run': QUICK.notRun.text, running: QUICK.running.text, waiting: QUICK.waiting.text };
 	const KEY_OF: Partial<Record<TermKind, string>> = { job: 'job', node: 'node', tag: 'tag' };
 	function bare(word: string): MenuGroup[] {
 		const outcomes = new Set(valuesOf((f) => f.outcomes));

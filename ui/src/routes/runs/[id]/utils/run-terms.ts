@@ -45,8 +45,11 @@ export function runTerms(nodes: readonly RunNode[], counted: readonly RunNode[],
 		add(states, stateOfNode(n));
 		for (const tag of new Set(catalogOf(n.nodeKey)?.tags ?? [])) add(tags, tag);
 	}
+	// A group run's tree shows its member jobs, not the group's own rows for nodes no job has reached.
+	const grouped = jobs.some((r) => r.kind === 'job');
 	const byJob = new Map<string, RunNode[]>();
 	for (const n of nodes) {
+		if (grouped && n.runId === runId) continue;
 		const job = n.jobKey ?? n.runId;
 		const own = byJob.get(job);
 		if (own) own.push(n);
