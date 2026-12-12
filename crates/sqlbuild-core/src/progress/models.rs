@@ -301,9 +301,9 @@ pub struct HeldAudit {
 }
 
 impl HeldAudit {
-    /// The audit name, seed and column of an `audit:<name>:seed:<seed>[:<column>]` identifier. The name and
-    /// seed are snake_case, so everything after the seed is the column, which may itself contain `:`.
+    /// The audit name, seed and column of an `audit:<name>:seed:<seed>[:<column>]` identifier.
     pub(crate) fn seed_target(resource_id: &str) -> Option<(&str, &str, Option<&str>)> {
+        // The name and seed are snake_case, so everything after the seed is the column, which may contain `:`.
         let mut parts = resource_id
             .strip_prefix(AUDIT_RESOURCE_PREFIX)?
             .splitn(4, ':');
