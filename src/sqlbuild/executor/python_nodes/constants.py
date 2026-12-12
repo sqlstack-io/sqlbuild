@@ -13,10 +13,12 @@ TRACEBACK_ELIDED: str = "  ... {count} earlier lines\n"
 CANCEL_REPEAT_SECONDS: float = 1.0
 STOP_CHECK_SECONDS: float = 0.25
 CANCEL_GRACE_SECONDS: float = 5.0
+STEP_SETTLE_SECONDS: float = 1.0
 ABANDONABLE_THREAD_PREFIX: str = "sqlbuild-item"
 ABANDONED_STEPS_NOTICE: str = (
     "Stopped waiting for {steps} after {seconds:g} seconds; providers are left without teardown.\n"
 )
+STEP_CANCELLED_MESSAGE: str = "run cancellation requested"
 MIN_PARALLEL_ITEMS: int = 2
 PLAIN_NODES_LIMIT_KEY: str = ""
 MEMORY_DATABASE: str = ":memory:"

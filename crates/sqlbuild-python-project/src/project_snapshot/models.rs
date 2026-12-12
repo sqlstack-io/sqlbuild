@@ -53,6 +53,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::EXTERNAL_WORK_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::LOST_RUN_STATEMENTS_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
@@ -861,6 +862,30 @@ impl WorkerBuild {
         self.finish_key(py, &format!("asset:{name}"), NodeOutcome::Cancelled)
     }
 
+    /// The asset `name` ended cancelled, but `note` says why external work it started may still be running: its cleanup failed or overran its grace.
+    pub fn cancel_asset_unconfirmed(&self, py: Python<'_>, name: &str, note: &str) -> PyResult<()> {
+        let mut completion = Completion::of(NodeOutcome::Cancelled);
+        completion.error_code = Some(EXTERNAL_WORK_ERROR_CODE.into());
+        completion.error_message = Some(format!("external work may still be running: {note}"));
+        self.complete(py, &format!("asset:{name}"), completion)
+    }
+
+    /// The asset `name` is running its cancel callbacks and may take `grace_seconds` to stop; the supervisor waits that long, within the server's cap, before it kills the worker.
+    pub fn asset_stopping(&self, py: Python<'_>, name: &str, grace_seconds: u32) -> PyResult<()> {
+        let key: String = format!("asset:{name}");
+        if !self.in_run(&key)? {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            &format!("node-stopping/{key}"),
+            RunChange::NodeStopping {
+                node_key: key.clone(),
+                grace_seconds,
+            },
+        )
+    }
+
     /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes, though a lost run may still be writing it.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         if self
@@ -1667,6 +1692,16 @@ impl NativeOrchestrationWorker {
         py.detach(|| {
             let owner = self.owner.lock().map_err(|_| unavailable())?;
             work(owner.as_ref().ok_or_else(unavailable)?)
+        })
+    }
+
+    /// The most cancel grace, in seconds, a Python step gets once the worker lost its server; `None` while the server hears from it.
+    pub fn lost_control_grace(&self, py: Python<'_>) -> PyResult<Option<f64>> {
+        self.with_owner(py, |owner| {
+            Ok(owner
+                .session
+                .lost_control_grace()
+                .map(|grace| grace.as_secs_f64()))
         })
     }
 

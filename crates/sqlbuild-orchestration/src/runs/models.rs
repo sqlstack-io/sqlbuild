@@ -14,6 +14,7 @@ use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
+    NODE_STOPPING_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
     STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
@@ -1136,6 +1137,11 @@ pub enum RunChange {
         level: NodeLogLevel,
         message: String,
     },
+    /// A Python step's run was cancelled, or its worker lost the server, and its cancel callbacks are running; the worker may take `grace_seconds` to stop it, within the server's `max_cancel_grace`.
+    NodeStopping {
+        node_key: String,
+        grace_seconds: u32,
+    },
     NodeFinished {
         node_key: String,
         outcome: NodeOutcome,
@@ -1290,6 +1296,7 @@ impl RunChange {
             Self::NodeStarted { .. }
                 | Self::NodeProgress { .. }
                 | Self::NodeLog { .. }
+                | Self::NodeStopping { .. }
                 | Self::NodeFinished { .. }
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
@@ -1316,6 +1323,7 @@ impl RunChange {
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",
             Self::NodeLog { .. } => "run_node_log",
+            Self::NodeStopping { .. } => NODE_STOPPING_EVENT,
             Self::NodeFinished { .. } => "run_node_finished",
             Self::CheckStarted { .. } => "run_check_started",
             Self::CheckFinished { .. } => "run_check_finished",
@@ -1606,6 +1614,9 @@ pub struct RunObservation {
     pub launch_interrupted_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,
+    /// When the last Python step its worker reported stopping reaches the end of its cancel grace; read from the steps' stopping events.
+    #[serde(default)]
+    pub stopping_until: Option<DateTime<Utc>>,
 }
 
 /// A person's command as argument tokens after `sqb`, never shell text; selectors resolve on the server.

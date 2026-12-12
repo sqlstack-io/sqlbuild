@@ -191,4 +191,6 @@ pub(crate) struct Workers {
     pub(super) recovered_epoch: Option<i64>,
     /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
     pub(super) snapshot_files: (u16, Option<std::time::Instant>),
+    /// `[server] max_cancel_grace`: the latest a stopping worker is killed, whatever grace its steps report.
+    pub(super) max_cancel_grace: std::time::Duration,
 }

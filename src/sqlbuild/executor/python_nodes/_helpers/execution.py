@@ -37,6 +37,7 @@ from sqlbuild.executor.python_nodes._helpers.results import (
     build_python_node_failure_result,
     normalize_python_node_return,
 )
+from sqlbuild.executor.python_nodes._helpers.step_cancel import cancel_scope, run_cancellable
 from sqlbuild.executor.python_nodes.constants import NODE_LOG_LINES_KEPT, RESULT_UNRECORDED_REASON
 from sqlbuild.executor.python_nodes.models import (
     AssetContext,
@@ -52,11 +53,13 @@ from sqlbuild.provider.main.runtime import (
     invoke_with_providers,
 )
 from sqlbuild.python_nodes.main.calculate_retry_delay import calculate_retry_delay
+from sqlbuild.python_nodes.main.read_asset_definition import read_asset_definition
 from sqlbuild.python_nodes.models import (
     NodeSetRef,
     RetryPolicy,
     SqlResourceRef,
 )
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
@@ -257,6 +260,12 @@ def _execute_ready_node_in_cost_scope(
         )
         return result, None
     warnings: list[str] = []
+    scope: CancelScope = cancel_scope(
+        name=node.name,
+        declared=read_asset_definition(node.function),
+        runtime=runtime,
+        recorder=statement_recorder,
+    )
     context: AssetContext = _build_context(
         node=node,
         node_kind=node_kind,
@@ -266,6 +275,7 @@ def _execute_ready_node_in_cost_scope(
         run_state=run_state,
         result_store=result_store,
         warnings=warnings,
+        scope=scope,
     )
     missing: str | None = _missing_upstream_result(
         node=node, node_kind=node_kind, context=context, upstream_results=upstream_results
@@ -285,13 +295,16 @@ def _execute_ready_node_in_cost_scope(
     if runtime.on_start is not None:
         runtime.on_start(node.name)
     try:
-        result: PythonNodeExecutionResult = _call_node_with_retry(
-            node=node,
-            context=context,
-            providers=providers,
-            retry_policy=node.retry,
-            sleep=sleep,
-            monotonic=monotonic,
+        result: PythonNodeExecutionResult = run_cancellable(
+            scope,
+            lambda: _call_node_with_retry(
+                node=node,
+                context=context,
+                providers=providers,
+                retry_policy=node.retry,
+                sleep=sleep,
+                monotonic=monotonic,
+            ),
         )
     except Exception as error:
         result = build_python_node_failure_result(
@@ -432,7 +445,7 @@ def _call_node_with_retry(
                 except retry_policy.retry_on as error:
                     retry_error = error
                     operation.failed(error=error)
-                    if attempt >= retry_policy.max_attempts:
+                    if attempt >= retry_policy.max_attempts or context.cancelled:
                         raise
                     delay_seconds = calculate_retry_delay(
                         retry_policy=retry_policy,
@@ -506,6 +519,7 @@ def _build_context(
     run_state: PythonNodeRunState,
     result_store: Any | None,
     warnings: list[str],
+    scope: CancelScope,
 ) -> AssetContext:
     context_logger: logging.Logger = logger or logging.getLogger(
         f"sqlbuild.{node_kind.value}.{node.name}"
@@ -543,4 +557,5 @@ def _build_context(
         end_cursor_int=runtime.end_cursor_int,
         discovered=discovered_context(node),
         chain_run_id=runtime.chain_run_id,
+        cancel_scope=scope,
     )

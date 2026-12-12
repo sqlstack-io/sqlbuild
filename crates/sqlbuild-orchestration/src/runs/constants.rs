@@ -88,6 +88,8 @@ pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// A person forced a cancel already in progress.
 pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requested";
+/// A Python step whose cancel callbacks are running, with the grace its worker may take to stop it.
+pub(crate) const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
@@ -151,6 +153,8 @@ pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration:
 
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
+pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 

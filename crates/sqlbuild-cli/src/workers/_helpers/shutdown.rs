@@ -11,15 +11,17 @@ use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::worker::main::cancel_grace::kill_due;
 
 use crate::workers::_helpers::supervisor::{publish_end, terminal, unreported_exit};
+use crate::workers::constants::STOPPING_CHECK_INTERVAL;
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
 
 impl ClaimedWorker {
     async fn reap(
         &mut self,
         store: &ControlStore,
-        lease: Option<&SchedulerLease>,
+        (lease, max_cancel_grace): (Option<&SchedulerLease>, Duration),
     ) -> Result<(), ControlError> {
         let Some(child) = self.child.as_mut() else {
             return Ok(());
@@ -35,14 +37,22 @@ impl ClaimedWorker {
             }
             self.stopping = Some(Instant::now());
         }
-        let deadline = self.stopping.unwrap_or_else(Instant::now) + Duration::from_secs(60);
+        let stopping = self.stopping.unwrap_or_else(Instant::now);
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
+        let mut check = tokio::time::interval(STOPPING_CHECK_INTERVAL);
         let exit = loop {
             tokio::select! {
                 exit = child.wait() => break exit?,
-                _ = tokio::time::sleep_until(deadline.into()), if !killed => {
-                    child.kill().await?;
-                    killed = true;
+                _ = check.tick(), if !killed => {
+                    let stopping_left: Duration = observe_run(store, self.claim.request.run_id)
+                        .await
+                        .ok()
+                        .and_then(|state| (state.stopping_until? - state.observed_at).to_std().ok())
+                        .unwrap_or_default();
+                    if kill_due(stopping.elapsed(), stopping_left, max_cancel_grace) {
+                        child.kill().await?;
+                        killed = true;
+                    }
                 }
                 _ = renew.tick(), if lease.is_some() => {
                     if let Some(lease) = lease
@@ -60,9 +70,9 @@ impl ClaimedWorker {
     async fn finish_shutdown(
         &mut self,
         store: &ControlStore,
-        lease: Option<&SchedulerLease>,
+        (lease, max_cancel_grace): (Option<&SchedulerLease>, Duration),
     ) -> Result<(), ControlError> {
-        self.reap(store, lease).await?;
+        self.reap(store, (lease, max_cancel_grace)).await?;
         let state = observe_run(store, self.claim.request.run_id).await?;
         if !terminal(state.status) {
             let lease = lease.ok_or(ControlError::Fenced(None))?;
@@ -173,7 +183,7 @@ impl Workers {
                         }
                     }
                 }
-                match self.active[index].finish_shutdown(store, lease).await {
+                match self.active[index].finish_shutdown(store, (lease, self.max_cancel_grace)).await {
                     Ok(()) => {
                         self.active.swap_remove(index);
                     }

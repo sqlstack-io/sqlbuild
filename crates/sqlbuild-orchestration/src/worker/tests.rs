@@ -4,3 +4,5 @@ mod helpers;
 mod test_outbox;
 #[path = "tests/test_types.rs"]
 mod test_types;
+#[path = "tests/test_cancel_grace.rs"]
+mod test_cancel_grace;

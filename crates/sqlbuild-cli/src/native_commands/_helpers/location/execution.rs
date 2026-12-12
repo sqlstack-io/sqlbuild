@@ -1,5 +1,7 @@
 //! Running a Python-free command: its checks, then its output with the observed services.
 
+use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
+use sqlbuild_orchestration::worker::main::cancel_grace::parse_max_cancel_grace;
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::argv::models::{Namespace, Stream, Value};
 use crate::compute_logs::constants::DEFAULT_RETENTION_COUNT;
@@ -1240,6 +1242,14 @@ pub(crate) async fn open_control_workers(
         store,
         launchers,
         (variable, scheduler_enabled, snapshot_files_days),
+        server
+            .max_cancel_grace
+            .as_deref()
+            .map_or(Ok(DEFAULT_MAX_CANCEL_GRACE), parse_max_cancel_grace)
+            .map_err(|error| match error {
+                ControlError::Invalid(message) => ControlError::Invalid(format!("[server] {message}")),
+                other => other,
+            })?,
     )
     .await?;
     let images = docker_image_sources(&workers);

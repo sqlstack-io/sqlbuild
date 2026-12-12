@@ -89,6 +89,8 @@ const R_EXECUTION_LIMITS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_timeout_seconds", FieldDefault::None),
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("scenario_timeout_seconds", FieldDefault::None),
+        FieldSpec::new("cancel_grace", FieldDefault::None),
+        FieldSpec::new("cancel_grace_seconds", FieldDefault::None),
     ],
 };
 const R_TARGET_DIFF_CONFIG: RecordSpec = RecordSpec {
@@ -245,6 +247,8 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_timeout_seconds", FieldDefault::Int(30)),
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("scenario_timeout_seconds", FieldDefault::None),
+        FieldSpec::new("cancel_grace", FieldDefault::None),
+        FieldSpec::new("cancel_grace_seconds", FieldDefault::None),
         FieldSpec::new("delta_compile", FieldDefault::True),
         FieldSpec::new("allow_missing_secrets", FieldDefault::False),
         FieldSpec::new("allow_warehouse_round_trips", FieldDefault::False),

@@ -45,6 +45,7 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
+use crate::bindings::_helpers::sql_test_command::timeouts::resolve_cancel_grace;
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
 
 /// The cursor window and output settings the Python lifecycle runs with.
@@ -113,11 +114,32 @@ impl PythonNodeReporter {
             .map_or(Ok(()), |worker| worker.start_asset(py, name))
     }
 
-    /// A worker records an item that was running when the run was cancelled as cancelled.
-    fn cancelled(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+    /// A worker records an item that was running when the run was cancelled as cancelled, and with `external_work` why work it started may still be running.
+    #[pyo3(signature = (name, external_work=None))]
+    fn cancelled(&self, py: Python<'_>, name: &str, external_work: Option<&str>) -> PyResult<()> {
+        self.worker.as_ref().map_or(Ok(()), |worker| match external_work {
+            Some(note) => worker.cancel_asset_unconfirmed(py, name, note),
+            None => worker.cancel_asset(py, name),
+        })
+    }
+
+    /// A worker records that the running steps `names` are running their cancel callbacks for up to `grace_seconds`.
+    fn stopping(&self, py: Python<'_>, names: Vec<String>, grace_seconds: f64) -> PyResult<()> {
+        let Some(worker) = &self.worker else {
+            return Ok(());
+        };
+        let seconds: u32 = grace_seconds.ceil().clamp(0.0, f64::from(u32::MAX)) as u32;
+        for name in names {
+            worker.asset_stopping(py, &name, seconds)?;
+        }
+        Ok(())
+    }
+
+    /// The most grace a step gets once the worker lost its server; `None` otherwise, and outside a worker.
+    fn grace_limit(&self, py: Python<'_>) -> PyResult<Option<f64>> {
         self.worker
             .as_ref()
-            .map_or(Ok(()), |worker| worker.cancel_asset(py, name))
+            .map_or(Ok(None), |worker| worker.worker.bind(py).get().lost_control_grace(py))
     }
 
     /// A line the running asset `name` logged with `ctx.log`: printed now, and queued for a worker's server.
@@ -303,15 +325,28 @@ struct RuntimeParts<'a, 'py> {
     root_run_id: Option<String>,
     /// The most nodes the build runs at once, which ingress loaders run within.
     concurrency: i64,
+    /// The run's default `cancel_grace` in seconds, when the project or target sets one.
+    cancel_grace: Option<u64>,
 }
 
 fn node_runtime<'py>(
     parts: &RuntimeParts<'_, 'py>,
-    (connection, on_log): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (connection, reports): (&Bound<'py, PyAny>, &StepReports<'py>),
     loader_projects: &Bound<'py, PyDict>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = connection.py();
     let [start_ts, end_ts, start_int, end_int] = &parts.inputs.cursors;
+    let (on_log, on_stopping, grace_limit) = reports;
+    let mut grace: Vec<(&str, Bound<'py, PyAny>)> = vec![
+        ("on_stopping", on_stopping.clone()),
+        ("cancel_grace_limit", grace_limit.clone()),
+    ];
+    if let Some(seconds) = parts.cancel_grace {
+        grace.push((
+            "cancel_grace_seconds",
+            pyo3::IntoPyObjectExt::into_bound_py_any(seconds as f64, py)?,
+        ));
+    }
     call_with(
         &host_entry(py, ExecutorHost::PythonNodeRuntime)?,
         &[
@@ -360,9 +395,15 @@ fn node_runtime<'py>(
                 pyo3::IntoPyObject::into_pyobject(parts.concurrency, py)?.into_any(),
             ),
             ("on_log", on_log.clone()),
-        ],
+        ]
+        .into_iter()
+        .chain(grace)
+        .collect::<Vec<_>>(),
     )
 }
+
+/// The reporter's `logged`, `stopping` and `grace_limit`, which every Python step's runtime takes.
+type StepReports<'py> = (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>);
 
 /// Lifecycle plan, graph and source map shared by ingress and read-side execution.
 struct LifecyclePlan<'py> {
@@ -556,6 +597,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             .as_ref()
             .map(|worker| worker.root_run_id().to_string()),
         concurrency: context.concurrency()?.limit,
+        cancel_grace: resolve_cancel_grace((&project, &discovered))?,
     };
     let reporter: Bound<'py, PythonNodeReporter> = Bound::new(
         py,
@@ -569,7 +611,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     )?;
     let report = |method: &str| reporter.getattr(method);
     let (on_asset_start, on_node_cancelled) = (report("started")?, report("cancelled")?);
-    let on_log: Bound<'py, PyAny> = report("logged")?;
+    let reports: StepReports<'py> = (report("logged")?, report("stopping")?, report("grace_limit")?);
     let mut ingress_python: Bound<'py, PyAny> = tuple(py, &[])?;
     let mut ingress_loads: Bound<'py, PyAny> = tuple(py, &[])?;
     if ingress_names.is_truthy()? {
@@ -611,7 +653,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                     ("sql_stage_sources", tuple(py, &sql_stage_sources)?),
                     (
                         "runtime",
-                        node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
+                        node_runtime(&parts, (&connection, &reports), &loader_projects)?,
                     ),
                     ("verdicts", verdicts.clone().into_any()),
                     ("callbacks", callbacks),
@@ -650,7 +692,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("selected_python_names", names_set(py, &read_side)?),
                 (
                     "runtime",
-                    node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
+                    node_runtime(&parts, (&connection, &reports), &loader_projects)?,
                 ),
                 ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),

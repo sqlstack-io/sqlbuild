@@ -246,11 +246,11 @@ def _item_concurrency(
             )
 
         def python_only(
-            report: Callable[[str], None] | None,
-        ) -> Callable[[str], None] | None:
+            report: Callable[..., None] | None,
+        ) -> Callable[..., None] | None:
             if report is None:
                 return None
-            return lambda name: None if name in loader_names else report(name)
+            return lambda name, *note: None if name in loader_names else report(name, *note)
 
         DiscoveredItemPool(
             limits=parallel,

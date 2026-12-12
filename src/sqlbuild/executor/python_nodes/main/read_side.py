@@ -21,7 +21,7 @@ def create_read_side_python_execution_tracker(
     identity_recorder: PythonIdentityRecorder | None = None,
     on_node_complete: Callable[[object], None] | None = None,
     on_asset_start: Callable[[str], None] | None = None,
-    on_node_cancelled: Callable[[str], None] | None = None,
+    on_node_cancelled: Callable[..., None] | None = None,
 ) -> ReadSidePythonExecutionTracker:
     """Create a read-side Python execution tracker."""
 

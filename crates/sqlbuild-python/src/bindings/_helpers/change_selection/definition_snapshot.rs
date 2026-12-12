@@ -63,7 +63,7 @@ const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
 ];
 const LOCAL_CONFIG_ELSEWHERE: [&str; 4] = ["settings", "setting_overrides", "vars", "scenario"];
 /// Settings that tune how a run executes or validates, not what a node computes.
-const RUNTIME_SETTINGS: [&str; 17] = [
+const RUNTIME_SETTINGS: [&str; 19] = [
     "sql_analysis",
     "require_sql_analysis",
     "allow_warehouse_round_trips",
@@ -73,6 +73,8 @@ const RUNTIME_SETTINGS: [&str; 17] = [
     "test_timeout_seconds",
     "scenario_timeout",
     "scenario_timeout_seconds",
+    "cancel_grace",
+    "cancel_grace_seconds",
     "delta_compile",
     "ignore_audit_failures",
     "run_tests",

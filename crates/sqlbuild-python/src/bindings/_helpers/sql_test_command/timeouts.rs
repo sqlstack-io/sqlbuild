@@ -153,6 +153,29 @@ pub(crate) fn resolve_run_timeout(
     })
 }
 
+/// The run's default `cancel_grace` in seconds: the target's `execution_limits`, else `[settings]`, else `None` for the built-in 5 seconds.
+pub(crate) fn resolve_cancel_grace(
+    (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+) -> PyResult<Option<u64>> {
+    let py: Python<'_> = project.py();
+    let target_name: Bound<'_, PyAny> = native_field(project, "effective_target_name")?;
+    if !target_name.is_none() {
+        let target: Bound<'_, PyAny> = resolve_target_config(
+            py,
+            &native_field(discovered, "project_config")?,
+            &native_field(discovered, "local_config")?,
+            &target_name,
+        )?;
+        let seconds: Option<u64> =
+            native_field(&native_field(&target, "execution_limits")?, "cancel_grace_seconds")?
+                .extract()?;
+        if seconds.is_some() {
+            return Ok(seconds);
+        }
+    }
+    native_field(&native_field(project, "settings")?, "cancel_grace_seconds")?.extract()
+}
+
 /// Whole seconds of an execution limit such as `30s`, or `None` for `disabled`.
 #[pyfunction]
 fn execution_limit_seconds(text: &str) -> PyResult<Option<u64>> {

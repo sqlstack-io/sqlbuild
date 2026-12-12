@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from sqlbuild.runtime.execution_limits._helpers.cancellation import cancel_connection
-from sqlbuild.runtime.execution_limits._helpers.running import running_statements
+from sqlbuild.runtime.execution_limits._helpers.running import running_statements, running_steps
 
 
 def cancel_running_statements() -> None:
-    """Ask each connection with a statement in flight to cancel it."""
+    """Start each running Python step's cancel callbacks, then cancel each statement in flight."""
 
+    running_steps.cancel()
     _ = running_statements.cancel_running(
         cancel=lambda adapter, connection: cancel_connection(adapter=adapter, connection=connection)
     )

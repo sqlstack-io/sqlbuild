@@ -80,6 +80,7 @@ pub(crate) fn validate_authority(
                 | RunChange::NodeStarted { .. }
                 | RunChange::NodeProgress { .. }
                 | RunChange::NodeLog { .. }
+                | RunChange::NodeStopping { .. }
                 | RunChange::NodeFinished { .. }
                 | RunChange::CheckStarted { .. }
                 | RunChange::CheckFinished { .. }
@@ -101,6 +102,7 @@ pub(crate) fn validate_authority(
                         | RunChange::NodeStarted { .. }
                         | RunChange::NodeProgress { .. }
                         | RunChange::NodeLog { .. }
+                        | RunChange::NodeStopping { .. }
                         | RunChange::NodeFinished { .. }
                         | RunChange::CheckStarted { .. }
                         | RunChange::CheckFinished { .. }
@@ -187,6 +189,7 @@ pub(crate) fn validate_change(
         RunChange::NodeStarted { .. }
         | RunChange::NodeProgress { .. }
         | RunChange::NodeLog { .. }
+        | RunChange::NodeStopping { .. }
         | RunChange::NodeFinished { .. }
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }

@@ -7,6 +7,7 @@ use crate::lost_runs::models::Takeover;
 use crate::runs::models::HeartbeatResponse;
 use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
+use crate::worker::main::cancel_grace::lost_control_grace;
 use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
@@ -32,6 +33,14 @@ impl WorkerSession {
                 spoken(&self.grace)
             )
         })
+    }
+
+    /// The most cancel grace a Python step gets once the worker lost its server: enough to stop before the server's silence limit releases the run's claims. `None` while the server hears from it.
+    #[must_use]
+    pub fn lost_control_grace(&self) -> Option<std::time::Duration> {
+        self.lost_contact
+            .get()
+            .map(|contact| lost_control_grace(contact.elapsed()))
     }
 
     /// The nodes other runs held at the latest heartbeat.

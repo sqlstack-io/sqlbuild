@@ -49,7 +49,7 @@ class ReadSidePythonExecutionTracker:
         identity_recorder: PythonIdentityRecorder | None = None,
         on_node_complete: Callable[[object], None] | None = None,
         on_asset_start: Callable[[str], None] | None = None,
-        on_node_cancelled: Callable[[str], None] | None = None,
+        on_node_cancelled: Callable[..., None] | None = None,
     ) -> None:
         self._python_graph: PythonNodeGraph = python_graph
         self._selected_python_names: frozenset[str] = selected_python_names
@@ -58,7 +58,7 @@ class ReadSidePythonExecutionTracker:
         self._identity_recorder: PythonIdentityRecorder | None = identity_recorder
         self._on_node_complete: Callable[[object], None] | None = on_node_complete
         self._on_asset_start: Callable[[str], None] | None = on_asset_start
-        self._on_node_cancelled: Callable[[str], None] | None = on_node_cancelled
+        self._on_node_cancelled: Callable[..., None] | None = on_node_cancelled
         self._parallel: dict[str, tuple[str, int]] = pool_limits(
             nodes=(python_graph.nodes_by_name[name] for name in selected_python_names),
             runtime=runtime,

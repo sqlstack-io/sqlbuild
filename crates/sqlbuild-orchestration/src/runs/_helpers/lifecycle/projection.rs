@@ -69,6 +69,7 @@ pub(crate) async fn project_run_state(
         | RunChange::LaunchRetrying { .. }
         | RunChange::LaunchInterrupted { .. }
         | RunChange::ForceCancelRequested { .. }
+        | RunChange::NodeStopping { .. }
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
         | RunChange::Compiled { .. }

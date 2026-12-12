@@ -57,6 +57,8 @@ pub(crate) const TEST_TIMEOUT_KEY: &str = "test_timeout";
 pub(crate) const DELTA_COMPILE_KEY: &str = "delta_compile";
 pub(crate) const ALLOW_MISSING_SECRETS_KEY: &str = "allow_missing_secrets";
 pub(crate) const SCENARIO_TIMEOUT_KEY: &str = "scenario_timeout";
+/// How long a cancelled Python step's `ctx.on_cancel` callbacks may run, unless the step sets its own; `[settings]` and each target's `execution_limits` may set it.
+pub(crate) const CANCEL_GRACE_KEY: &str = "cancel_grace";
 /// Whether a failing audit holds nothing back; `[settings]` and each target may set it.
 pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
 /// Whether a build runs SQL unit tests before their models; `[settings]` and each target may set it.
@@ -81,7 +83,7 @@ pub(crate) const SCENARIO_RUN_ON_KEY: &str = "scenario_run_on";
 /// The places a test or scenario may run; `auto` picks per test.
 pub(crate) const RUN_ON_CHOICES: [&str; 3] = ["auto", "local", "warehouse"];
 pub(crate) const DEFAULT_RUN_ON: &str = "auto";
-pub(crate) const SETTINGS_KEYS: [&str; 24] = [
+pub(crate) const SETTINGS_KEYS: [&str; 25] = [
     "sql_analysis",
     "require_sql_analysis",
     "query_change_tracking",
@@ -96,6 +98,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 24] = [
     "unit_test_max_real_models",
     "test_timeout",
     "scenario_timeout",
+    CANCEL_GRACE_KEY,
     "delta_compile",
     "allow_missing_secrets",
     "allow_warehouse_round_trips",
@@ -298,12 +301,13 @@ pub(crate) const TESTING_KEYS: [&str; 1] = ["local"];
 pub(crate) const TESTING_LOCAL_KEYS: [&str; 1] = ["allow"];
 pub(crate) const REVIEW_DOWNSTREAM_POLICIES: [&str; 3] = ["critical", "all", "none"];
 pub(crate) const CLONE_KEYS: [&str; 2] = ["allow_as_clone_origin", "allow_as_clone_destination"];
-pub(crate) const EXECUTION_LIMIT_KEYS: [&str; 5] = [
+pub(crate) const EXECUTION_LIMIT_KEYS: [&str; 6] = [
     "max_models",
     "max_duration",
     "remediation",
     "test_timeout",
     "scenario_timeout",
+    CANCEL_GRACE_KEY,
 ];
 pub(crate) const SNAPSHOT_KEYS: [&str; 4] = [
     "current_state_full_refresh",

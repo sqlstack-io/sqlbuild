@@ -39,8 +39,13 @@ def asset(  # noqa: PLR0913
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
+    cancel_grace: str | None = None,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Mark a function as an asset; `for_each` makes one per item, `targets` limits its targets."""
+    """Mark a function as an asset; `for_each` makes one per item, `targets` limits its targets.
+
+    `cancel_grace`, such as `"60s"`, is how long the asset's `ctx.on_cancel` callbacks may run
+    once its run is cancelled; it defaults to the project's or target's, else 5 seconds.
+    """
 
     return apply_asset(
         function=function,
@@ -55,6 +60,7 @@ def asset(  # noqa: PLR0913
         retry=retry,
         for_each=for_each,
         targets=targets,
+        cancel_grace=cancel_grace,
     )
 
 

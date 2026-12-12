@@ -34,3 +34,9 @@ pub(crate) const OUTBOX_QUEUED_CHANGES: usize = 10_000;
 
 /// How much of a conflicting change's content the outbox quotes in its anomaly.
 pub(crate) const CHANGE_OPENING_CHARS: usize = 400;
+/// How long a supervisor waits after SIGTERM before it kills a worker with no Python step reported stopping.
+pub const STOP_WAIT: Duration = Duration::from_secs(60);
+/// `[server] max_cancel_grace` when unset: the longest a supervisor waits for a worker's stopping Python steps, whatever grace they report.
+pub const DEFAULT_MAX_CANCEL_GRACE: Duration = Duration::from_secs(600);
+/// The shortest grace a worker gives Python steps it stops after losing its server.
+pub const MIN_LOST_CONTROL_GRACE: Duration = Duration::from_secs(5);

@@ -16,7 +16,7 @@ use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
     DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
     DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
-    SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
+    CANCEL_GRACE_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
     UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
@@ -57,6 +57,26 @@ pub(crate) fn fixed_duration_seconds(value: &str, allow_zero: bool) -> Loaded<Op
     Ok(parse_duration(value)?
         .filter(|duration| !duration.has_calendar_component())
         .map(|duration| duration.fixed_seconds().decimal()))
+}
+
+/// `cancel_grace`: its text and whole seconds, both `None` when unset; only a positive fixed duration.
+pub(crate) fn cancel_grace(mapping: &Entries, (label, file): (&str, ConfigFile)) -> Loaded<(Built, Built)> {
+    let Some(text) = optional_str(mapping, CANCEL_GRACE_KEY)? else {
+        return Ok((
+            Built::Value(ConfigValue::Null),
+            Built::Value(ConfigValue::Null),
+        ));
+    };
+    match fixed_duration_seconds(&text, false)? {
+        Some(seconds) => Ok((
+            Built::Value(ConfigValue::String(text)),
+            Built::Value(seconds_value(&seconds)),
+        )),
+        None => Err(ConfigFailure::at(
+            file,
+            format!("{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"),
+        )),
+    }
 }
 
 /// A per-item execution timeout: its text and whole seconds, `None` seconds when disabled.
@@ -367,6 +387,9 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         fields.push((key, text));
         fields.push((seconds_key, seconds));
     }
+    let (text, seconds) = cancel_grace(mapping, ("settings", file))?;
+    fields.push((CANCEL_GRACE_KEY, text));
+    fields.push(("cancel_grace_seconds", seconds));
     Ok(object("SettingsConfig", fields))
 }
 

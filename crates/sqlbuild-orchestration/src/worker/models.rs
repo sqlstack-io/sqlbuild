@@ -28,6 +28,8 @@ pub struct WorkerSession {
     pub(crate) takeovers: Arc<KnownTakeovers>,
     /// Set once no heartbeat has reached the server for the grace period; the session is then also cancelled.
     pub(crate) control_lost: Arc<AtomicBool>,
+    /// When the server last heard from the worker, once control is lost.
+    pub(crate) lost_contact: Arc<crate::worker::types::LostContact>,
     /// How long the worker keeps going without its server.
     pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,

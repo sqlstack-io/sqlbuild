@@ -22,7 +22,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit and snapshot cache size.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, cancel grace cap, slow-request limit and snapshot cache size.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -37,6 +37,8 @@ pub(crate) struct ServerSection {
     pub(crate) attention_snooze: Option<String>,
     /// How long a lost run blocks the nodes it may still write, such as `30m`.
     pub(crate) stale_claim_timeout: Option<String>,
+    /// The longest a stopping worker's Python steps get to run their cancel callbacks, whatever grace they report, such as `10m`.
+    pub(crate) max_cancel_grace: Option<String>,
     /// Milliseconds an API request takes before the server logs where its time went.
     pub(crate) slow_request_ms: Option<u32>,
     /// Estimated decoded bytes of snapshots kept for page reads to share, as a number or text such as `"1GiB"`.
