@@ -2444,6 +2444,17 @@ class ModelKeyAuditNamesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class UndescribedModelE2ETestCase:
+    """A project's settings and extra files, and a text in the output of the build that refuses
+    it."""
+
+    description: str
+    settings: str
+    extra_files: dict[str, str]
+    expected_output: str
+
+
+@dataclass(frozen=True)
 class WarehouseCommentsE2ETestCase:
     """A project's settings and the comments its relations carry after one build."""
 

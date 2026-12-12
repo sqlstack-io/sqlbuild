@@ -91,6 +91,7 @@ impl Default for LintSettings {
             header_rules: HeaderRulesConfig {
                 line_width: 100,
                 max_description_lines: 10,
+                require_descriptions: true,
             },
             sql: LintSqlOptions {
                 dialect: "generic".to_owned(),
@@ -120,6 +121,7 @@ impl LintSettings {
             header_rules: HeaderRulesConfig {
                 line_width: record_field(config, "line_width")?.extract()?,
                 max_description_lines: record_field(config, "max_description_lines")?.extract()?,
+                require_descriptions: record_field(config, "require_descriptions")?.is_truthy()?,
             },
             sql: LintSqlOptions {
                 dialect: record_field(config, "dialect")?.extract()?,

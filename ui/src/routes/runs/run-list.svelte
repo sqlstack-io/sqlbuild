@@ -14,7 +14,7 @@
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
 	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
-	import { parseCommand } from '$lib/run/command';
+	import { parseCommand, shellQuote } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
 	import type { RunsState } from './state.svelte';
@@ -47,7 +47,7 @@
 	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
 	/** An ad-hoc run's selectors in one line, or how many when they are many; the row's tooltip has the whole command. */
 	const adhocWhat = (command: string[]) => {
-		const select = parseCommand(command.join(' ')).select;
+		const select = parseCommand(command.map(shellQuote).join(' ')).select;
 		return select.length ? selectionSummary(select, 'selector').text : command.slice(1).join(' ') || 'whole project';
 	};
 </script>

@@ -492,6 +492,25 @@ def test_given_conflicting_or_unknown_arguments_when_parsing_then_exits_with_usa
             expected_value={"region": "emea", "limits": [1, 2]},
         ),
         TypedValueTestCase(
+            description="a lone --vars object reaches the converter as written",
+            argv=("build", "--vars", '{"limit": Infinity}'),
+            attribute="vars",
+            expected_value={"limit": float("inf")},
+        ),
+        TypedValueTestCase(
+            description="repeated --vars merge key by key, a later value winning",
+            argv=(
+                "dag",
+                "--vars",
+                '{"region": "emea", "limits": [1, 2]}',
+                "--vars=region=apac",
+                "--vars",
+                "note=late run",
+            ),
+            attribute="vars",
+            expected_value={"region": "apac", "limits": [1, 2], "note": "late run"},
+        ),
+        TypedValueTestCase(
             description="integer option",
             argv=("build", "--concurrency", "3"),
             attribute="concurrency",
@@ -590,9 +609,9 @@ def test_given_unknown_choice_when_parsing_then_error_lists_the_python_enum_valu
             expected_message="argument --vars: --vars must be valid JSON: Expecting property name",
         ),
         VarsRejectionTestCase(
-            description="json array",
+            description="neither a json object nor KEY=VALUE",
             vars_value="[1]",
-            expected_message="argument --vars: --vars must be a JSON object",
+            expected_message="argument --vars: --vars must be a JSON object or KEY=VALUE",
         ),
     ],
     ids=lambda case: case.description,

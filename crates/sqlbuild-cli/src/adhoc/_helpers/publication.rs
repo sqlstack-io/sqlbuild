@@ -53,8 +53,10 @@ pub(crate) struct PythonIndex {
 
 impl IndexedPublication {
     pub(crate) fn new(resources: Vec<PlannerResource>, jobs: PublishedJobs) -> Self {
-        let (tests, others): (Vec<&PlannerResource>, Vec<&PlannerResource>) =
-            resources.iter().partition(|resource| is_sql_test(resource));
+        let (tests, others): (Vec<&PlannerResource>, Vec<&PlannerResource>) = resources
+            .iter()
+            .filter(|resource| !is_audit(resource))
+            .partition(|resource| is_sql_test(resource));
         let names = UnitTestSelectorNames {
             tests: tests
                 .iter()
@@ -147,7 +149,7 @@ impl IndexedPublication {
 }
 
 /// An audit node, singular (`audit:<name>`) or attached (`audit:<name>:<kind>:<target>`).
-fn is_audit(resource: &PlannerResource) -> bool {
+pub(crate) fn is_audit(resource: &PlannerResource) -> bool {
     resource.key.split_once(':').map(|(kind, _)| kind) == Some(AUDIT_KIND)
 }
 

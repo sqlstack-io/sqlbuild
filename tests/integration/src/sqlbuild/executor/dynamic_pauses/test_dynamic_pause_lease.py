@@ -27,6 +27,7 @@ from sqlbuild.executor.dynamic_pauses.types import DynamicPauseEventType, StateL
 from tests.integration.src.sqlbuild.executor.dynamic_pauses._test_types import (
     ConcurrentHoldTestCase,
     CreatedModelHoldTestCase,
+    DroppedSchedulerConnectionTestCase,
     FirstBuildTestCase,
     HeartbeatTestCase,
     HoldRefusalTestCase,
@@ -42,6 +43,7 @@ from tests.integration.src.sqlbuild.executor.dynamic_pauses.helpers import (
     LeaseProject,
     PausingDuckDbAdapter,
     build_lease_project,
+    dropping_scheduler_connection_after_nodes,
     lease_project_case,
     lease_runtime,
     pause_events,
@@ -105,6 +107,41 @@ def test_given_first_build_when_creating_dynamic_model_then_pauses_it_until_the_
     assert tuple(adapter.operations) == test_case.expected_operations
     assert adapter.states == test_case.expected_states
     assert pause_events(connection=connection) == sorted(_FIRST_HOLD)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DroppedSchedulerConnectionTestCase(
+            description="the hold resumes on the connection that replaced a dropped one",
+            expected_states={"daily_totals": "ACTIVE"},
+            expected_events=_FIRST_HOLD,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_scheduler_connection_dropped_after_the_nodes_when_releasing_then_resumes(
+    test_case: DroppedSchedulerConnectionTestCase,
+    adapter: PausingDuckDbAdapter,
+    connection: Any,
+    database_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dropping_scheduler_connection_after_nodes(monkeypatch=monkeypatch)
+
+    result: BuildExecutionResult = build_lease_project(
+        adapter=adapter,
+        connection=connection,
+        case=lease_project_case(orders_query=_ORDERS, report_locations={}, refresh_on_build=False),
+        runtime=lease_runtime(run_id="first_run", pause_dynamic=False),
+        database_path=database_path,
+    )
+    reader: Any = adapter.connect({"database": str(database_path)})
+
+    assert result.status == BuildStatus.SUCCESS
+    assert adapter.states == test_case.expected_states
+    assert pause_events(connection=reader) == sorted(test_case.expected_events)
+    adapter.close(reader)
 
 
 @pytest.mark.parametrize(
@@ -634,7 +671,7 @@ def test_given_two_builds_pausing_together_when_both_record_a_pause_then_only_th
     late._state = state_then_rival_acquires  # ty: ignore[invalid-assignment]
 
     with pytest.raises(AdapterUserError) as raised:
-        with late.holding(connection=connection, on_progress=None):
+        with late.holding(connection=lambda: connection, on_progress=None):
             pass
 
     assert raised.value.code == test_case.expected_code
