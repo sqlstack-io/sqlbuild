@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use uuid::Uuid;
 
 use crate::runs::_helpers::requests::permissions::rewrites_history;
 use crate::runs::constants::AUDIT_KEY_PREFIX;
@@ -16,7 +17,6 @@ use crate::snapshots::types::SnapshotNodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
-use uuid::Uuid;
 
 /// The stored columns of a queued run's row, in the order `queued_row` holds them, with each one's PostgreSQL type.
 const QUEUED_COLUMNS: [(&str, &str); 23] = [
