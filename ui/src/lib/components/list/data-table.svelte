@@ -234,9 +234,9 @@
 		};
 	}
 
-	/** Shows a cut cell's full text on hover. */
+	/** Shows a cut cell's full text on hover, and a cut description's under its name. */
 	function fullText(e: MouseEvent) {
-		const el = (e.target as Element | null)?.closest('td.trunc, .trunc-inline') as HTMLElement | null;
+		const el = (e.target as Element | null)?.closest('td.trunc, .trunc-inline, .cell-desc') as HTMLElement | null;
 		if (!el || el.title || el.scrollWidth <= el.clientWidth) return;
 		const text = el.textContent?.replace(/\s+/g, ' ').trim();
 		if (text) el.title = text;
@@ -245,11 +245,32 @@
 		el.addEventListener('mouseover', fullText);
 		return () => el.removeEventListener('mouseover', fullText);
 	}
+	// A list wider than its panel fades at the edge it hides columns past, as an overlay scrollbar may not show until
+	// scrolled. A scrollbar that takes room shows the hidden columns itself, and a fade would dim it, so it has none.
+	function edges(el: HTMLElement) {
+		let frame = 0;
+		const mark = () => {
+			frame = 0;
+			const overlay = el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight;
+			el.classList.toggle('more-left', overlay && el.scrollLeft > 1);
+			el.classList.toggle('more-right', overlay && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+		};
+		const soon = () => (frame ||= requestAnimationFrame(mark));
+		const ro = new ResizeObserver(soon);
+		ro.observe(el);
+		if (el.firstElementChild) ro.observe(el.firstElementChild);
+		el.addEventListener('scroll', soon, { passive: true });
+		return () => {
+			cancelAnimationFrame(frame);
+			ro.disconnect();
+			el.removeEventListener('scroll', soon);
+		};
+	}
 	// A list inside a panel scrolls with its page, so its window follows the page's scroller.
 	const scroller = (el: HTMLElement) => (embedded ? win.attachWithin(el) : win.attach(el));
 </script>
 
-<div class="sb-table-scroll" class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller}>
+<div class="sb-table-scroll" class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller} {@attach edges}>
 	<table bind:this={tableEl} class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
 		<colgroup>
 			{#each sized as c (c.id)}<col style:width={c.width} />{/each}
@@ -309,6 +330,15 @@
 		min-height: 0;
 		flex: 1;
 		overflow: auto;
+	}
+	.sb-table-scroll:global(.more-right) {
+		mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+	}
+	.sb-table-scroll:global(.more-left) {
+		mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+	}
+	.sb-table-scroll:global(.more-left.more-right) {
+		mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
 	}
 	.sb-table-scroll.embedded {
 		flex: none;

@@ -72,6 +72,9 @@ def build_table_plan_entry(
     type_enforcement: bool = False,
     pre_hooks: object = None,
     post_hooks: object = None,
+    table_comment: str | None = None,
+    column_comments: tuple[tuple[str, str | None], ...] = (),
+    comments_changed: bool = False,
 ) -> ModelPlanEntry:
     """Build a minimal ModelPlanEntry for table execution tests."""
 
@@ -97,6 +100,9 @@ def build_table_plan_entry(
         type_enforcement=type_enforcement,
         pre_hooks=pre_hooks,
         post_hooks=post_hooks,
+        table_comment=table_comment,
+        column_comments=column_comments,
+        comments_changed=comments_changed,
     )
 
 
@@ -267,6 +273,9 @@ def _execute_test(
         type_enforcement=test_case.type_enforcement,
         pre_hooks=test_case.pre_hook,
         post_hooks=test_case.post_hook,
+        table_comment=getattr(test_case, "table_comment", None),
+        column_comments=getattr(test_case, "column_comments", ()),
+        comments_changed=getattr(test_case, "comments_changed", False),
     )
 
     declared_columns: tuple[ColumnInfo, ...] = build_declared_columns(test_case.declared_columns)
@@ -457,3 +466,16 @@ def unreadable_rows(**_: object) -> int:
     """A row count read that fails, as when table metadata is unavailable."""
 
     raise RuntimeError("table metadata is unavailable")
+
+
+def replace_in_place(*, connection: Any, destination: str, origin: str, **_: object) -> None:
+    """Overwrite the destination's rows and keep the table, as BigQuery and Databricks do."""
+
+    connection.execute(f"DELETE FROM {destination}")
+    connection.execute(f"INSERT INTO {destination} SELECT * FROM {origin}")
+
+
+def unwritable_comments(**_: object) -> None:
+    """A comment write the warehouse refuses."""
+
+    raise RuntimeError("comment refused")

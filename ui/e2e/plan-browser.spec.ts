@@ -78,6 +78,20 @@ test('a large section loads only its first page when opened, and Show more loads
 	]);
 });
 
+test('a full refresh reads its section to the end and folds it by materialization, with nothing left to show', async ({ page }) => {
+	await openPlan(page, `/plan?mock&large&cmd=${encodeURIComponent('sqb build --full-refresh')}`);
+	await select(page, 'full_refresh');
+	// Its rows fold into one per materialization, so the pane reads every page of the section once, then stops.
+	await expect(rows(page)).toHaveCount(2, { timeout: 30_000 });
+	await expect.poll(async () => (await calls(page)).filter((c) => c.section === 'full_refresh').length, { timeout: 30_000 }).toBe(46);
+	await page.waitForTimeout(1000);
+	const reads = (await calls(page)).filter((c) => c.section === 'full_refresh');
+	expect(reads.map((c) => c.offset)).toEqual(Array.from({ length: 46 }, (_, k) => k * 50));
+	await expect(pane(page).getByRole('button', { name: /^Show more/ })).toHaveCount(0);
+	await expect(pane(page).getByText('Loading…')).toHaveCount(0);
+	if (shots) await page.screenshot({ path: `${shots}/plan-b-full-refresh.png` });
+});
+
 test('a changed row shows its kind and line counts, and opens its diff a few lines at a time', async ({ page }) => {
 	await openPlan(page);
 	await expect(pane(page).locator('.subtitle')).toHaveText('87 query · 6 config · 1 function');

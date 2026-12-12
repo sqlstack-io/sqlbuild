@@ -7,7 +7,7 @@ use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 use crate::schema::constants::MINIMUM_SQLITE_VERSION;
-use crate::store::_helpers::sqlite::{checked, store_error};
+use crate::store::_helpers::sqlite::{checked, store_error, switch_to_wal};
 use crate::store::constants::{BUSY_TIMEOUT_MS, JOURNAL_SIZE_LIMIT_BYTES};
 use crate::store::errors::{StoreError, StoreErrorKind};
 use crate::store::models::{OpenMode, SqliteStore};
@@ -97,8 +97,7 @@ pub fn open_sqlite_store(path: &Path, mode: OpenMode) -> Result<SqliteStore, Sto
                 "enable incremental vacuum",
             )?;
         }
-        let journal: String = connection
-            .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))
+        let journal: String = switch_to_wal(&connection, Duration::from_millis(BUSY_TIMEOUT_MS))
             .map_err(|error| store_error(&error, &format!("cannot write {}", path.display())))?;
         if !journal.eq_ignore_ascii_case("wal") {
             return Err(StoreError::new(

@@ -39,6 +39,24 @@ export function retriableJobs(children: readonly Run[]): Run[] {
 	});
 }
 
+/**
+ * The failed latest attempts that built nothing, by run ID: every node they had didn't run, as when their worker
+ * couldn't start. Each is retried on its own from its row or its panel; the Rerun menu retries every failed job at once.
+ */
+export function unstartedAttempts(children: readonly Run[], nodes: readonly RunNode[]): Set<string> {
+	const ended = latestAttempts(children).filter((c) => c.status === 'failed');
+	if (!ended.length) return new Set();
+	const ids = new Set(ended.map((c) => c.id));
+	const had = new Set<string>();
+	const ran = new Set<string>();
+	for (const n of nodes) {
+		if (!ids.has(n.runId)) continue;
+		had.add(n.runId);
+		if (n.status !== 'not_run') ran.add(n.runId);
+	}
+	return new Set(ended.filter((c) => had.has(c.id) && !ran.has(c.id)).map((c) => c.id));
+}
+
 /** The failed nodes and what they held back, then the failed jobs whole; none while no job can be retried. */
 export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): GroupRetryRow[] {
 	const failedJobs = retriableJobs(children);

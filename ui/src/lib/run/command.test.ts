@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -54,6 +54,30 @@ describe('the plan page command line', () => {
 		expect(job('sqb build --select job:nightly job:nightly,orders')?.narrowing.select).toEqual([]);
 		// A selector beyond the job, a second job, another verb or an option a job run doesn't take: an ad-hoc build.
 		for (const text of ['sqb build --select job:nightly orders', 'sqb build --select job:nightly job:hourly', 'sqb build --select job_group:daily job:daily', 'sqb build --select job:nightly_extra,orders job:nightly', 'sqb test --select job:nightly', 'sqb build --select job:nightly --warehouse WH_S', 'sqb build --select job:nightly+', 'sqb build --select job:nightly,', 'sqb build']) {
+			expect(job(text), text).toBeNull();
+		}
+	});
+
+	it("spells a clone job's run as the sqb clone its run executes, and reads that command back as a run of the job", () => {
+		const clone = { command: 'clone', settings: { from_target: 'prod', hard_copy: true, concurrency: '4' } };
+		expect(jobCommandTokens('copy', parseCommand('sqb build'), clone)).toEqual(['clone', '--from', 'prod', '--hard-copy', '--concurrency', '4', '--select', 'job:copy']);
+		// Narrowed within the job; a setting left unset or off gives no flag.
+		const narrowed = jobCommandTokens('copy', parseCommand('sqb build orders --exclude customers'), { command: 'clone', settings: { from_target: 'prod', hard_copy: false } });
+		expect(narrowed).toEqual(['clone', '--from', 'prod', '--select', 'job:copy,orders', '--exclude', 'customers']);
+		// A build job, and a job whose kind isn't known yet, run sqb build.
+		expect(jobCommandTokens('nightly', parseCommand('sqb build --full-refresh'), { command: 'build', settings: { concurrency: '4' } })).toEqual(['build', '--select', 'job:nightly', '--full-refresh']);
+		expect(jobCommandTokens('nightly', parseCommand('sqb build'), null)).toEqual(['build', '--select', 'job:nightly']);
+
+		const job = (text: string) => commandJob(parseCommand(text));
+		expect(job('sqb clone --from prod --hard-copy --concurrency 4 --select job:copy,orders')).toEqual({ job: 'copy', jobGroup: false, narrowing: parseCommand('sqb build --select orders') });
+		// A clone is a run of the job only with exactly the job's own clone flags.
+		expect(isJobClone(parseCommand('sqb clone --from prod --hard-copy --concurrency 4 --select job:copy'), clone)).toBe(true);
+		for (const text of ['sqb clone --from staging --hard-copy --concurrency 4 --select job:copy', 'sqb clone --from prod --select job:copy', 'sqb clone --select job:copy']) {
+			expect(isJobClone(parseCommand(text), clone), text).toBe(false);
+		}
+		expect(isJobClone(parseCommand('sqb clone --select job:nightly'), { command: 'build', settings: {} })).toBe(false);
+		// A clone of anything but one job, of a job group, or with a flag no clone job sets: an ad-hoc clone.
+		for (const text of ['sqb clone --from prod --select orders', 'sqb clone --from prod --select job:copy orders', 'sqb clone --from prod --select job_group:daily', 'sqb clone --from prod --select job:copy --warehouse WH_S']) {
 			expect(job(text), text).toBeNull();
 		}
 	});

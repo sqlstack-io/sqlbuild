@@ -555,9 +555,9 @@ pub(crate) async fn cache_lookup(
 }
 
 /// An empty publication whose only node key is `mark`, so a lookup shows which build it got.
-pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
+pub(crate) fn marked(mark: u8) -> crate::snapshots::models::CachedPublication {
     use crate::runs::types::CommandPlanner;
-    crate::runs::models::CachedPublication {
+    crate::snapshots::models::CachedPublication {
         prepared: crate::runs::tests::test_types::ExactKeyPlanner
             .prepare(Vec::new(), Default::default()),
         writers: std::collections::BTreeMap::new(),
@@ -566,7 +566,7 @@ pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
 }
 
 /// The mark `marked` gave a publication.
-pub(crate) fn mark(publication: &crate::runs::models::CachedPublication) -> u8 {
+pub(crate) fn mark(publication: &crate::snapshots::models::CachedPublication) -> u8 {
     publication
         .node_keys
         .first()
@@ -812,14 +812,19 @@ pub(crate) async fn republish_customers(
     publish_snapshot(store, input).await.expect("republish");
 }
 
-/// The orders snapshot with one job per `(job, node, upstream jobs)`, in a group whose downstream members skip when an upstream one fails.
+/// The orders snapshot with one job per `(job, node, upstream jobs)`, a node it lacks added as a model like orders, in a group whose downstream members skip when an upstream one fails.
 pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) -> SnapshotInput {
     let mut input = snapshot(location);
     let node_of: BTreeMap<&str, &str> =
         members.iter().map(|(job, node, _)| (*job, *node)).collect();
+    let model: SnapshotNode = input.nodes["orders"].clone();
     for (_, node, upstream) in members {
         let deps: BTreeSet<&str> = upstream.iter().map(|job| node_of[job]).collect();
-        input.nodes.get_mut(*node).expect("node").definition["deps"] = json!(deps);
+        input
+            .nodes
+            .entry((*node).to_owned())
+            .or_insert_with(|| model.clone())
+            .definition["deps"] = json!(deps);
     }
     let jobs: serde_json::Map<String, serde_json::Value> = members
         .iter()

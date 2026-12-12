@@ -346,19 +346,28 @@ pub(crate) async fn end_reporting(
     group_summary(store, (location, group)).await
 }
 
-/// What the group stores once the operator cancels it while its wide member runs, having reported `reports`, the member ends cancelled and the scheduler ends the group.
+/// What the group stores once the operator cancels it while its wide member runs, having reported `reports`, the member ends cancelled and the scheduler ends the group; and whether the scheduler's pass after the cancel asked the running member to cancel, before it ended.
 pub(crate) async fn end_cancelling(
     store: &ControlStore,
     reports: Vec<RunChange>,
-) -> GroupFinishSummary {
+) -> (GroupFinishSummary, bool) {
     let (location, group, lease, wide) = running_wide_member(store, reports).await;
     cancel_group(store, group).await;
     advance(store, &lease, location).await;
+    let asked = rows(
+        store,
+        "SELECT run_id FROM sqb_runs WHERE run_id=$1 AND cancel_requested_at IS NOT NULL",
+        vec![Parameter::Id(wide.request.run_id)],
+    )
+    .await;
     report(store, &wide, member_finished(RunOutcome::Cancelled)).await;
     for _ in 0..2 {
         advance(store, &lease, location).await;
     }
-    group_summary(store, (location, group)).await
+    (
+        group_summary(store, (location, group)).await,
+        !asked.is_empty(),
+    )
 }
 
 /// What ended group run `group` stores of its nodes.

@@ -177,7 +177,7 @@ async fn poll_location(
             };
             let Some(turn) = run_location_work(
                 (options, script, (runtime, connected)),
-                (client, &poll, &watch),
+                (client, &poll, &mut watch),
                 generation,
                 stopped.as_mut(),
             )

@@ -160,6 +160,17 @@ pub(crate) struct RepublishTestCase {
     pub(crate) expected_error: Option<&'static str>,
 }
 
+pub(crate) struct WorkRefusalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Recorded refusals and whether the target is a problem after retries within the grace.
+    pub(crate) expected_within_grace: (usize, bool),
+    /// The same once refusals started past the grace and still go on.
+    pub(crate) expected_past_grace: (usize, bool),
+    /// Whether the next poll claims nothing, recorded refusals, and the problem after the check-in.
+    pub(crate) expected_after_check_in: (Option<bool>, usize, bool),
+}
+
 pub(crate) struct LocationWorkTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1018,4 +1029,11 @@ pub(crate) struct RecordedRequest {
     pub(crate) names_server_and_snapshot: bool,
     /// Its breakdown counts store statements and response bytes.
     pub(crate) counted: bool,
+}
+
+pub(crate) struct ReissuedCredentialTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a report on the earlier launch's credential is refused as unauthenticated, whether the same report on the relaunch's credential is applied, and whether the run's observation shows the interruption while the run waits to start and once it started.
+    pub(crate) expected_outcome: (bool, bool, bool, bool),
 }
