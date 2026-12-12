@@ -14,13 +14,13 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
+/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for. A heartbeat takes the writer ahead of queued ordinary writers, so a busy writer never makes a live worker look silent.
 pub async fn heartbeat_run(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
-    let transaction = begin(store, TransactionMode::Write).await?;
+    let transaction = ControlStore::urgent(begin(store, TransactionMode::Write)).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
         "UPDATE sqb_runs SET last_heartbeat_at=$1 WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",

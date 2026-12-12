@@ -585,3 +585,38 @@ pub(crate) fn dropped_days_problem() -> String {
         crate::scheduler::tests::contracts::ticks::helpers::calendar_text(2)
     )
 }
+
+/// A scheduler on `backend` renewing its lease while `writers` ordinary writers queue for the writer, each holding it for `hold`: how many holds the renewal waited, rounded down; `None` without the backend.
+pub(crate) async fn renewal_behind_queued_writers(
+    backend: Backend,
+    (writers, hold): (usize, std::time::Duration),
+) -> Option<u32> {
+    use crate::store::main::{begin::begin, commit::commit};
+    use crate::store::models::TransactionMode;
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let queue: Vec<tokio::task::JoinHandle<()>> = (0..writers)
+        .map(|_| {
+            let store = store.clone();
+            tokio::spawn(async move {
+                let writer = begin(&store, TransactionMode::Write)
+                    .await
+                    .expect("an ordinary writer takes its turn");
+                tokio::time::sleep(hold).await;
+                commit(writer).await.expect("the ordinary writer commits");
+            })
+        })
+        .collect();
+    tokio::time::sleep(hold / 2).await;
+    let waiting = std::time::Instant::now();
+    renew_lease(store, &lease).await.expect("the renewal");
+    let waited = waiting.elapsed();
+    futures_util::future::join_all(queue).await;
+    close_test_store(test_store).await;
+    Some(u32::try_from(waited.as_millis() / hold.as_millis()).unwrap_or(u32::MAX))
+}

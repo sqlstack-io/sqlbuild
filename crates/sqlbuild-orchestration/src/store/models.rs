@@ -244,6 +244,11 @@ impl ControlStore {
         crate::store::_helpers::writer_gate::current_writer(self)
     }
 
+    /// `work`, whose writes take this process's writer turn ahead of queued ordinary writers: for work that keeps the scheduler or a worker alive, or that a person waits on.
+    pub(crate) async fn urgent<F: std::future::Future>(work: F) -> F::Output {
+        crate::store::_helpers::writer_gate::urgent(work).await
+    }
+
     /// A PostgreSQL store's host, port, database and options (such as its schema), or a SQLite store's file.
     pub(crate) fn identity(&self) -> String {
         match self {

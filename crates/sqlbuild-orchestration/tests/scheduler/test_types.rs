@@ -183,3 +183,12 @@ pub(crate) struct FailedAttemptsTestCase {
     /// The characters it holds after the sensor's name and the fixed wording.
     pub(crate) expected_error_chars: usize,
 }
+
+pub(crate) struct QueuedWritersLeaseTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Ordinary writers queued for the writer when the scheduler renews, and how long each holds it.
+    pub(crate) queue: (usize, std::time::Duration),
+    /// The most holds the renewal may wait: the writer holding it and one queued writer.
+    pub(crate) expected_holds_at_most: u32,
+}

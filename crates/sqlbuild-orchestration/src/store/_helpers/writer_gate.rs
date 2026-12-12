@@ -1,4 +1,4 @@
-//! One process's writers to a control store take turns in arrival order before they take a connection: a SQLite store's instead of SQLite's busy backoff, and a PostgreSQL database's instead of each holding a pooled connection while it waits for the writer lock.
+//! One process's writers to a control store take turns in arrival order before they take a connection: a SQLite store's instead of SQLite's busy backoff, and a PostgreSQL database's instead of each holding a pooled connection while it waits for the writer lock. An urgent writer, such as a lease renewal, a worker heartbeat or a person's retry or cancel, waits behind at most the writer holding the turn and one ordinary writer.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,11 +20,22 @@ enum GateKey {
     Postgres(String),
 }
 
-/// One store's turn and who holds it since when; the holder lives only as long as the turn.
+/// One store's turn and who holds it since when; the holder lives only as long as the turn. Ordinary writers queue for `queue` before they queue for the turn, so only one of them waits for the turn at a time, and an urgent writer, which queues for the turn directly, goes ahead of the rest.
 #[derive(Clone, Default)]
 struct Gate {
     turn: Arc<tokio::sync::Mutex<()>>,
+    queue: Arc<tokio::sync::Mutex<()>>,
     holder: Arc<Mutex<Weak<WriterHolder>>>,
+}
+
+tokio::task_local! {
+    /// Set while the current task's writes are urgent.
+    static URGENT: ();
+}
+
+/// `work`, whose writes take this process's writer turn ahead of queued ordinary writers.
+pub(crate) async fn urgent<F: std::future::Future>(work: F) -> F::Output {
+    URGENT.scope((), work).await
 }
 
 /// Wait for this process's turn to write `path`; the turn ends when it drops.
@@ -63,9 +74,24 @@ fn postgres_key(pool: &sqlx_postgres::PgPool) -> GateKey {
     ))
 }
 
-/// `gate`'s turn once the writers before it have had theirs, held for the operation the current task serves; after `wait`, the writer that still held it, if any.
+/// `gate`'s turn once the writers before it have had theirs, or for an urgent writer once the writer holding it and the one ordinary writer next in line have had theirs, held for the operation the current task serves; after `wait`, the writer that still held it, if any. The wait counts toward the current request's writer turns.
 async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
-    let turn = match tokio::time::timeout(wait, Arc::clone(&gate.turn).lock_owned()).await {
+    let waiting = Instant::now();
+    let urgent: bool = URGENT.try_with(|()| ()).is_ok();
+    let queued = async {
+        let line = if urgent {
+            None
+        } else {
+            Some(Arc::clone(&gate.queue).lock_owned().await)
+        };
+        let turn = Arc::clone(&gate.turn).lock_owned().await;
+        drop(line);
+        turn
+    };
+    let taken = tokio::time::timeout(wait, queued).await;
+    let waited: Duration = waiting.elapsed();
+    note_request(|timings| timings.note_writer_wait(waited));
+    let turn = match taken {
         Ok(turn) => turn,
         Err(tokio::time::error::Elapsed { .. }) => return Err(current(&gate)),
     };

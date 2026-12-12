@@ -152,11 +152,11 @@ pub(crate) async fn cancel_run(
     Json(request): Json<CancelRunRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: request_person_run(
+        applied: ControlStore::urgent(request_person_run(
             &store,
             (&context, principal),
             PersonRunRequest::Cancel(&request),
-        )
+        ))
         .await?,
     }))
 }
@@ -188,7 +188,8 @@ pub(crate) async fn retry_member(
     Json(request): Json<RetryMemberRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: request_member_retry(&store, (&context, principal), &request).await?,
+        applied: ControlStore::urgent(request_member_retry(&store, (&context, principal), &request))
+            .await?,
     }))
 }
 
@@ -204,7 +205,12 @@ pub(crate) async fn cancel_member(
     Json(request): Json<CancelMemberRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: request_member_cancel(&store, (&context, principal), &request).await?,
+        applied: ControlStore::urgent(request_member_cancel(
+            &store,
+            (&context, principal),
+            &request,
+        ))
+        .await?,
     }))
 }
 

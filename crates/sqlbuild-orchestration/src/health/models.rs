@@ -535,6 +535,23 @@ pub(crate) struct RequestTimings {
     pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
     /// Snapshot nodes decoded, and their compressed bytes.
     pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// Turns the request took on this process's writer gate, the microseconds it waited for them, and its longest single wait.
+    pub(crate) writer: (
+        std::sync::atomic::AtomicU64,
+        std::sync::atomic::AtomicU64,
+        std::sync::atomic::AtomicU64,
+    ),
+}
+
+impl RequestTimings {
+    /// Count one writer turn the request waited `waited` for.
+    pub(crate) fn note_writer_wait(&self, waited: std::time::Duration) {
+        use std::sync::atomic::Ordering;
+        let micros: u64 = u64::try_from(waited.as_micros()).unwrap_or(u64::MAX);
+        self.writer.0.fetch_add(1, Ordering::Relaxed);
+        self.writer.1.fetch_add(micros, Ordering::Relaxed);
+        self.writer.2.fetch_max(micros, Ordering::Relaxed);
+    }
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.

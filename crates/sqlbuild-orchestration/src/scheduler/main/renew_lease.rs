@@ -11,12 +11,12 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// Renewal preserves the epoch; only takeover allocates a new epoch.
+/// Renewal preserves the epoch; only takeover allocates a new epoch. It takes the writer ahead of queued ordinary writers, so a queue of them never makes a healthy scheduler's lease lapse.
 pub async fn renew_lease(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<SchedulerLease, ControlError> {
-    let transaction = begin(store, TransactionMode::Write).await?;
+    let transaction = ControlStore::urgent(begin(store, TransactionMode::Write)).await?;
     let transaction = check_lease(transaction, lease).await?;
     let expires_at = transaction.now + TimeDelta::seconds(LEASE_TTL_SECONDS);
     let (transaction, _) = query(transaction,
