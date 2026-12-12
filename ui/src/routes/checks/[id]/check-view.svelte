@@ -206,7 +206,9 @@
 		font-size: 13px;
 	}
 	.title {
+		min-width: 0;
 		font: 600 14px var(--font-mono);
+		overflow-wrap: anywhere;
 	}
 	.faint {
 		color: var(--muted-foreground);

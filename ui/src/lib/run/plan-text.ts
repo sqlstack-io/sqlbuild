@@ -153,10 +153,13 @@ function changedEntry(m: PlanModel, reason: string, windowStart?: string): PlanE
 	};
 }
 
-/** Whether the plan reads as one full refresh: every model being built is one, as in the CLI. */
+/**
+ * Whether the plan reads as one full refresh: every model being built is one, as in the CLI. A plan the
+ * server pages lists its models instead, as its counts by materialization would stop matching the rows read.
+ */
 export function isFullRefresh(plan: PlanDocument): boolean {
 	const active = builtModels(plan);
-	return active.length > 0 && !plan.pages?.routine_models && active.every((m) => m.reason === 'full_refresh');
+	return active.length > 0 && !plan.pages && active.every((m) => m.reason === 'full_refresh');
 }
 
 /** The plan's sections in the order `sqb plan` prints them. Skipped models are left out, as there. */
