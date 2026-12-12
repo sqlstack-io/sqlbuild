@@ -34,7 +34,8 @@ pub async fn serve_api(
     let (development_scope, authentication_routes, group_roles) =
         configure(&store, authentication, address).await?;
     let health = facts.health.clone();
-    let (recorded, recording) = prepare_store(&store, &group_roles, &health).await?;
+    let (recorded, (recording, stop_recording)) =
+        prepare_store(&store, &group_roles, &health).await?;
     let (sender, listener_changes) = subscribe_changes(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let probing = (health.clone(), stopped.clone());
@@ -58,7 +59,7 @@ pub async fn serve_api(
         shutdown.await;
         stop.send_replace(true);
     });
-    let recording = tokio::spawn(recording);
+    let recording = (tokio::spawn(recording), stop_recording);
     let mut roles = background_roles(
         (store.clone(), listener_changes, sender),
         (refresh_node_states, probing),
@@ -101,7 +102,7 @@ fn background_roles(
     roles
 }
 
-/// Migrate `store` and publish the group roles, then attach it to health, which records the server's requests into it through the returned queue and writer.
+/// Migrate `store` and publish the group roles, then attach it to health, which records the server's requests into it through the returned queue, writer and the writer's stop switch.
 async fn prepare_store(
     store: &ControlStore,
     group_roles: &[GroupRole],
@@ -109,7 +110,10 @@ async fn prepare_store(
 ) -> Result<
     (
         tokio::sync::mpsc::Sender<ServerRequestFacts>,
-        impl Future<Output = ()> + Send + 'static,
+        (
+            impl Future<Output = ()> + Send + 'static,
+            tokio::sync::watch::Sender<bool>,
+        ),
     ),
     ControlError,
 > {

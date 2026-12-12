@@ -4,10 +4,11 @@ use std::sync::atomic::Ordering;
 
 use chrono::SecondsFormat;
 use sqlbuild_recall::records::models::{RowEnvelope, ServerRequestFacts};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
-use crate::health::constants::{SERVER_REQUEST_BATCH, SERVER_REQUEST_QUEUE};
+use crate::health::_helpers::dropped_requests::log_dropped_requests;
+use crate::health::constants::{SERVER_REQUEST_BATCH, SERVER_REQUEST_QUEUE, SERVER_STOPPED_REASON};
 use crate::health::models::ServerHealth;
 use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
@@ -16,22 +17,33 @@ use crate::store::main::query::query;
 use crate::store::main::write::write;
 use crate::store::models::{ControlStore, Parameter};
 
-/// The queue timed requests are recorded through, and the writer that drains it: until every sender is gone, it stores each batch under this server's `server/<id>` invocation, naming each read snapshot's target. A batch the store refuses is dropped; drops, those the full queue refused included, are logged once per batch with the reason.
+/// The queue timed requests are recorded through, the writer that drains it, and the switch that stops it: until every sender is gone, or until the switch is set, it stores each batch under this server's `server/<id>` invocation, naming each read snapshot's target. A batch the store refuses is dropped, and once stopped, the batch it was storing and every request still queued are dropped too; drops, those the full queue refused included, are logged once per batch with the reason.
 pub(crate) fn record_server_requests(
     store: ControlStore,
     health: ServerHealth,
 ) -> (
     mpsc::Sender<ServerRequestFacts>,
-    impl Future<Output = ()> + Send + 'static,
+    (
+        impl Future<Output = ()> + Send + 'static,
+        watch::Sender<bool>,
+    ),
 ) {
     let (queue, recorded) = mpsc::channel(SERVER_REQUEST_QUEUE);
-    (queue, write_server_requests(store, health, recorded))
+    let (stop, stopping) = watch::channel(false);
+    (
+        queue,
+        (
+            write_server_requests(store, health, recorded, stopping),
+            stop,
+        ),
+    )
 }
 
 async fn write_server_requests(
     store: ControlStore,
     health: ServerHealth,
     mut recorded: mpsc::Receiver<ServerRequestFacts>,
+    mut stopping: watch::Receiver<bool>,
 ) {
     let envelope = RowEnvelope {
         invocation_id: format!("server/{}", health.server_id),
@@ -42,25 +54,44 @@ async fn write_server_requests(
     };
     let mut logged: u64 = 0;
     let mut batch: Vec<ServerRequestFacts> = Vec::with_capacity(SERVER_REQUEST_BATCH);
-    while recorded.recv_many(&mut batch, SERVER_REQUEST_BATCH).await > 0 {
+    let mut stopped = false;
+    while !stopped {
+        let received = tokio::select! {
+            received = recorded.recv_many(&mut batch, SERVER_REQUEST_BATCH) => received,
+            Ok(_) = stopping.wait_for(|stop| *stop) => 0,
+        };
+        if received == 0 {
+            stopped = *stopping.borrow();
+            break;
+        }
         let requests = std::mem::take(&mut batch);
         let count = requests.len() as u64;
-        let reason = match store_requests(&store, &envelope, requests).await {
-            Ok(()) => "the queue was full".to_owned(),
-            Err(error) => {
-                health.dropped_requests.fetch_add(count, Ordering::Relaxed);
-                format!("the control database refused them: {error}")
+        let refused = tokio::select! {
+            stored = store_requests(&store, &envelope, requests) => stored
+                .err()
+                .map(|error| format!("the control database refused them: {error}")),
+            Ok(_) = stopping.wait_for(|stop| *stop) => {
+                stopped = true;
+                Some(SERVER_STOPPED_REASON.to_owned())
             }
         };
-        let dropped = health.dropped_requests.load(Ordering::Relaxed);
-        if dropped > logged {
-            eprintln!(
-                "server_requests_dropped records={} total={dropped} reason={reason:?}",
-                dropped - logged
-            );
-            logged = dropped;
+        if refused.is_some() {
+            health.dropped_requests.fetch_add(count, Ordering::Relaxed);
         }
+        let reason = refused.unwrap_or_else(|| "the queue was full".to_owned());
+        logged = log_dropped_requests(&health, logged, &reason);
     }
+    if stopped {
+        health
+            .dropped_requests
+            .fetch_add(recorded.len() as u64, Ordering::Relaxed);
+    }
+    let reason = if stopped {
+        SERVER_STOPPED_REASON
+    } else {
+        "the queue was full"
+    };
+    log_dropped_requests(&health, logged, reason);
 }
 
 async fn store_requests(

@@ -1017,6 +1017,13 @@ pub(crate) struct ServerRequestTestCase {
     pub(crate) expected_observed: (reqwest::StatusCode, Vec<RecordedRequest>, u64),
 }
 
+/// A Recall writer stopped while it stores one request and two more wait in its queue.
+pub(crate) struct StoppedWriterTestCase {
+    pub(crate) description: &'static str,
+    /// The requests it counted as dropped, the `server_requests` rows it left, and whether it finished at once.
+    pub(crate) expected_observed: (u64, usize, bool),
+}
+
 /// One `server_requests` row, with the location's ID in its path written `{location_id}`.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct RecordedRequest {

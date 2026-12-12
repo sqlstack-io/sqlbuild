@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use reqwest::StatusCode;
+use sqlbuild_recall::records::models::ServerRequestFacts;
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, ServerFacts};
@@ -11,6 +12,7 @@ use crate::api::tests::test_types::RecordedRequest;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::{ServerHealth, ServerRequestThreshold};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -123,6 +125,60 @@ pub(super) async fn server_request_rows(
     let dropped = health.dropped_requests.load(Ordering::Relaxed);
     close_test_store(fixture).await;
     Some((status, rows, dropped))
+}
+
+/// A Recall writer over PostgreSQL that is stopped while a slowed insert stores one request and two more wait in its queue. Returns the requests it counted as dropped, the `server_requests` rows it left, and whether it finished within half a second of the stop.
+pub(super) async fn stopped_writer() -> Option<(u64, usize, bool)> {
+    let fixture = open_test_store(Backend::Postgres).await?;
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    for statement in SLOW_ROWS {
+        write(store, |transaction| async {
+            let (transaction, _) = query(transaction, statement, vec![]).await?;
+            Ok((transaction, ()))
+        })
+        .await
+        .expect("store setup");
+    }
+    let health = ServerHealth::new(crate::releases::constants::TEST_RELEASE, false);
+    let (queue, (writer, stop)) = record_server_requests(store.clone(), health.clone());
+    let writer = tokio::spawn(writer);
+    let request = ServerRequestFacts {
+        request_id: Uuid::now_v7().to_string(),
+        requested_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+        server_id: health.server_id.to_string(),
+        method: "GET".into(),
+        route: ROUTE.into(),
+        path: "/api/locations/orders/targets/development/snapshots".into(),
+        status: Some(200),
+        duration_ms: 1.0,
+        response_bytes: Some(1),
+        person_id: None,
+        decode_wait_ms: 0.0,
+        decoded_nodes: 0,
+        decoded_mib: 0.0,
+        store_statements: 1,
+        store_ms: 1.0,
+        snapshot_id: None,
+        target: None,
+    };
+    queue.send(request.clone()).await.expect("queued");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for _ in 0..2 {
+        queue.send(request.clone()).await.expect("queued");
+    }
+    let stopped_at = std::time::Instant::now();
+    stop.send_replace(true);
+    writer.await.expect("writer");
+    let prompt = stopped_at.elapsed() < Duration::from_millis(500);
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(transaction, "SELECT 1 FROM server_requests", vec![])
+        .await
+        .expect("server_requests");
+    commit(transaction).await.expect("commit");
+    let dropped = health.dropped_requests.load(Ordering::Relaxed);
+    close_test_store(fixture).await;
+    Some((dropped, rows.len(), prompt))
 }
 
 /// The `server_requests` rows of the snapshot route, against the location, server and snapshot `ids`.
