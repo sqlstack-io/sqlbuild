@@ -1576,8 +1576,8 @@ pub(crate) async fn settle_publication(
             ),
         );
         sync.retry_seconds = options.sync_retry_seconds;
-        sync.dynamic_quiet_tokens = metadata
-            .map(|previous| previous.dynamic_quiet_tokens)
+        (sync.dynamic_quiet_tokens, sync.last_taken) = metadata
+            .map(|previous| (previous.dynamic_quiet_tokens, previous.last_taken))
             .unwrap_or_default();
         (Some(sync), None)
     } else {

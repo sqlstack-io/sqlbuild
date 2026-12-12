@@ -422,8 +422,10 @@ pub(super) struct FastClockScanTestCase {
 /// The token a quiet sync left before the location published again, and the token kept.
 pub(super) struct RepublishTokenTestCase {
     pub(super) description: &'static str,
-    pub(super) previous_token: Option<&'static str>,
-    pub(super) expected_token: Option<&'static str>,
+    /// The pause table's token and the last page the server took, as the previous sync left them.
+    pub(super) previous: (Option<&'static str>, Option<&'static str>),
+    /// The token and the last page taken the new sync starts with.
+    pub(super) expected_outcome: (Option<&'static str>, Option<&'static str>),
 }
 
 pub(super) struct DynamicResumeTestCase {

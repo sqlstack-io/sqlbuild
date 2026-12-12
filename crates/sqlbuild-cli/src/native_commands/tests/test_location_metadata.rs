@@ -1679,17 +1679,18 @@ fn given_a_completed_sync_when_finishing_then_its_reader_resumes_expired_holds_o
 }
 
 #[test]
-fn given_a_quiet_pause_table_when_the_location_publishes_again_then_the_new_sync_keeps_its_token() {
+fn given_a_quiet_pause_table_or_a_taken_page_when_the_location_publishes_again_then_the_new_sync_keeps_them()
+ {
     let test_cases = [
         RepublishTokenTestCase {
-            description: "a publication after a quiet sync keeps the pause table's token",
-            previous_token: Some("7/12:00"),
-            expected_token: Some("7/12:00"),
+            description: "a publication after a quiet sync keeps the pause table's token and the last page the server took",
+            previous: (Some("7/12:00"), Some("fingerprints page of 20 records")),
+            expected_outcome: (Some("7/12:00"), Some("fingerprints page of 20 records")),
         },
         RepublishTokenTestCase {
-            description: "the first publication has no token yet",
-            previous_token: None,
-            expected_token: None,
+            description: "the first publication has no token and no page taken yet",
+            previous: (None, None),
+            expected_outcome: (None, None),
         },
     ];
     for test_case in test_cases {
@@ -1697,16 +1698,24 @@ fn given_a_quiet_pause_table_when_the_location_publishes_again_then_the_new_sync
         let mut previous = metadata_sync((one_location(), 1), (3600, 1800));
         previous.dynamic_quiet_tokens.extend(
             test_case
-                .previous_token
+                .previous
+                .0
                 .map(|token| (one_location().remove(0), token.to_owned())),
         );
+        previous.last_taken = test_case
+            .previous
+            .1
+            .map(|page| (page.to_owned(), chrono::Utc::now()));
         let (_, _, state) = republished_location(directory.path(), false, Some(previous));
         assert_eq!(
-            state
-                .dynamic_quiet_tokens
-                .get(&one_location().remove(0))
-                .map(String::as_str),
-            test_case.expected_token,
+            (
+                state
+                    .dynamic_quiet_tokens
+                    .get(&one_location().remove(0))
+                    .map(String::as_str),
+                state.last_taken.as_ref().map(|(page, _)| page.as_str()),
+            ),
+            test_case.expected_outcome,
             "{}",
             test_case.description
         );
