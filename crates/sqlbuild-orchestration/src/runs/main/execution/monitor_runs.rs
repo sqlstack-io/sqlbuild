@@ -4,7 +4,7 @@ use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::{HEARTBEAT_TIMEOUT_SECONDS, MONITOR_BATCH_SIZE};
+use crate::runs::constants::{HEARTBEAT_TIMEOUT_SECONDS, MONITOR_BATCH_SIZE, STALE_RUNS_PER_TURN};
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
@@ -15,26 +15,47 @@ use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// Serialized writers make heartbeat inspection and the resulting fact one atomic observation.
+/// Mark up to `MONITOR_BATCH_SIZE` silent runs unresponsive, `STALE_RUNS_PER_TURN` to a writer turn; serialized writers make each turn's heartbeat inspection and the facts it records one atomic observation.
 pub async fn monitor_runs(
     store: &ControlStore,
     lease: &SchedulerLease,
 ) -> Result<usize, ControlError> {
+    let mut observed = 0;
+    while observed < MONITOR_BATCH_SIZE {
+        let turn = STALE_RUNS_PER_TURN.min(MONITOR_BATCH_SIZE - observed);
+        let (marked, more) = monitor_turn(store, lease, turn).await?;
+        observed += marked;
+        if !more {
+            break;
+        }
+    }
+    Ok(observed)
+}
+
+/// One writer turn marking up to `turn` silent runs; whether more were silent when it looked.
+async fn monitor_turn(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    turn: usize,
+) -> Result<(usize, bool), ControlError> {
     let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
     let cutoff = transaction.now - TimeDelta::seconds(HEARTBEAT_TIMEOUT_SECONDS);
-    let rows;
+    let mut rows;
     (transaction, rows) = query(
         transaction,
         &format!(
             "SELECT r.run_id, r.status, r.cancel_requested_at, r.node_counts_json, \
          r.last_event_storage_id, r.worker_instance FROM sqb_runs r \
          WHERE r.status='running' AND r.last_heartbeat_at<$1 \
-         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {MONITOR_BATCH_SIZE}"
+         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {}",
+            turn + 1
         ),
         vec![Parameter::Time(cutoff)],
     )
     .await?;
-    let observed = rows.len();
+    let more = rows.len() > turn;
+    rows.truncate(turn);
+    let marked = rows.len();
     for row in rows {
         let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -51,5 +72,5 @@ pub async fn monitor_runs(
             publish_change(transaction, (&request, &state), lease.origin.as_deref()).await?;
     }
     commit(check_lease(transaction, lease).await?).await?;
-    Ok(observed)
+    Ok((marked, more))
 }

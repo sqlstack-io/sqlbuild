@@ -66,3 +66,62 @@ pub(crate) async fn age_heartbeat(store: &ControlStore, run_id: Uuid, seconds: i
         .await
         .expect("age PostgreSQL heartbeat");
 }
+
+/// On a fresh `backend` store, `stale` running workers fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued.
+pub(crate) async fn monitor_turn_cost(
+    backend: crate::store::tests::store_test_types::Backend,
+    stale: usize,
+) -> (usize, usize) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+        .await
+        .expect("required backend");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let published = crate::snapshots::main::publication::publish_snapshot::publish_snapshot(
+        store,
+        &crate::runs::tests::helpers::snapshot(location),
+    )
+    .await
+    .expect("snapshot");
+    let elected =
+        crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+    let lease = crate::store::tests::lease_helpers::extend_lease_through_test(store, elected).await;
+    for index in 0..stale {
+        let mut input = crate::runs::tests::helpers::request(
+            (location, published.snapshot_id),
+            index as u128 + 1,
+            0,
+            &["orders"],
+        );
+        input.write_set.clear();
+        start_run(store, &lease, &input).await;
+        age_heartbeat(store, input.run_id, 50).await;
+    }
+    let ((marked, turns), statements) = crate::store::_helpers::statement_count::STATEMENTS
+        .scope(std::cell::Cell::new(0), async {
+            let observed = crate::api::tests::helpers::begun(
+                crate::runs::main::execution::monitor_runs::monitor_runs(store, &lease),
+            )
+            .await;
+            (
+                observed,
+                crate::store::_helpers::statement_count::STATEMENTS.with(std::cell::Cell::get),
+            )
+        })
+        .await;
+    let writes = turns
+        .iter()
+        .filter(|mode| matches!(mode, crate::store::models::TransactionMode::Write))
+        .count();
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    (marked.expect("monitor pass"), statements / writes)
+}

@@ -25,9 +25,9 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::monitor_helpers::{age_heartbeat, start_run};
+use crate::runs::tests::monitor_helpers::{age_heartbeat, monitor_turn_cost, start_run};
 use crate::runs::tests::test_types::{
-    MonitorBacklogTestCase, RunMonitorTestCase, TransactionFault,
+    MonitorBacklogTestCase, MonitorTurnTestCase, RunMonitorTestCase, TransactionFault,
 };
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
@@ -412,4 +412,45 @@ fn given_a_silent_worker_backlog_when_monitoring_then_bounded_transactions_conti
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_10_or_100_silent_workers_when_monitoring_then_each_writer_turn_issues_the_same_statements()
+{
+    let test_cases = [
+        MonitorTurnTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            stale: (10, 100),
+            expected_marked: (10, 100),
+        },
+        MonitorTurnTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            stale: (10, 100),
+            expected_marked: (10, 100),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let ((few, few_per_turn), (many, many_per_turn)) = run(async {
+            (
+                monitor_turn_cost(test_case.backend, test_case.stale.0).await,
+                monitor_turn_cost(test_case.backend, test_case.stale.1).await,
+            )
+        });
+        assert_eq!(
+            (few, many),
+            test_case.expected_marked,
+            "{}: one pass marks every silent worker up to its batch",
+            test_case.description
+        );
+        assert_eq!(
+            many_per_turn, few_per_turn,
+            "{}: a writer turn marking 100 silent workers' runs issues the statements one marking 10 does",
+            test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
 }
