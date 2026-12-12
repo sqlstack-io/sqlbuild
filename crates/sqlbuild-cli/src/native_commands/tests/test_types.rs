@@ -710,3 +710,20 @@ pub(super) struct FakeControl {
     pub(super) tokens: serde_json::Value,
     pub(super) requests: Vec<(String, serde_json::Value)>,
 }
+
+/// A plan slot told its held copy is unchanged, after another slot replaced it or not.
+pub(super) struct UnchangedCopyTestCase {
+    pub(super) description: &'static str,
+    /// The copies other slots held after it.
+    pub(super) replaced_by: &'static [&'static str],
+    /// The version the pinned copy reports and the version its file holds, or `None` when the slot reads the copy again.
+    pub(super) expected_pinned: Option<(&'static str, &'static str)>,
+}
+
+/// Plan slots holding copies in turn while each one's plan still runs.
+pub(super) struct CopiesReadTestCase {
+    pub(super) description: &'static str,
+    pub(super) versions: &'static [&'static str],
+    /// The version each slot reports and the version its plan's file holds.
+    pub(super) expected_read: &'static [(&'static str, &'static str)],
+}

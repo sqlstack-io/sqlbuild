@@ -854,3 +854,77 @@ pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>)
     drop(held);
     (before, open(&mut receivers))
 }
+
+/// Plan slots of one location holding each of `versions` in turn, each slot's plan still running as the next slot replaces the held copy: the version each slot reports with the version in the file its runtime reads, then how many of those files remain once the plans end.
+pub(super) fn copies_read_by_slots(versions: &[&str]) -> (Vec<(String, String)>, usize) {
+    use crate::native_commands::_helpers::location::held_copy::hold_copy;
+    let held = Mutex::new(None);
+    let mut options: LocationServe = location_options(Path::new("."));
+    options.location_id = Uuid::now_v7();
+    let plans: Vec<_> = versions
+        .iter()
+        .map(|version| {
+            hold_copy(&held, &options, 1, (preview_copy(version), false)).expect("hold the copy")
+        })
+        .collect();
+    let read: Vec<(String, String)> = plans
+        .iter()
+        .map(|plan| (plan.version.clone(), copy_version(&plan.path)))
+        .collect();
+    let paths: Vec<std::path::PathBuf> = plans.iter().map(|plan| plan.path.clone()).collect();
+    drop(plans);
+    let left: usize = paths.iter().filter(|path| path.exists()).count();
+    forget_held_copy(held);
+    (read, left)
+}
+
+/// A location holding `copy-1` whose plan slot is told it is unchanged, after other slots held each of `replaced_by`: the version the slot's pinned copy reports with the version in its file, or `None` when the slot must read the copy again.
+pub(super) fn pinned_when_unchanged(replaced_by: &[&str]) -> Option<(String, String)> {
+    use crate::native_commands::_helpers::location::held_copy::{held_copy, hold_copy, pin_held};
+    let held = Mutex::new(None);
+    let mut options: LocationServe = location_options(Path::new("."));
+    options.location_id = Uuid::now_v7();
+    let hold = |version: &str| {
+        drop(hold_copy(&held, &options, 1, (preview_copy(version), false)).expect("hold the copy"));
+    };
+    hold("copy-1");
+    let known = held_copy(&held, (&options.target, 1), false).expect("copy-1 is held");
+    for version in replaced_by {
+        hold(version);
+    }
+    let pinned = pin_held(&held, &known)
+        .expect("pin the copy")
+        .map(|pinned| (pinned.version.clone(), copy_version(&pinned.path)));
+    forget_held_copy(held);
+    pinned
+}
+
+/// A synced copy at `version` with no records.
+fn preview_copy(version: &str) -> sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {
+    sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {
+        synced_at: None,
+        relations: Vec::new(),
+        fingerprints: Vec::new(),
+        latest_runs: Vec::new(),
+        observations: Vec::new(),
+        consumption: Vec::new(),
+        version: version.into(),
+        unchanged: false,
+    }
+}
+
+/// The version of the copy in the file at `path`, as a plan runtime reads it.
+fn copy_version(path: &Path) -> String {
+    let text: String = std::fs::read_to_string(path).expect("read the copy file");
+    serde_json::from_str::<sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy>(&text)
+        .expect("parse the copy file")
+        .version
+}
+
+/// Remove the held copy file a test left.
+fn forget_held_copy(held: Mutex<Option<crate::native_commands::models::HeldCopy>>) {
+    held.into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .into_iter()
+        .for_each(|held| drop(std::fs::remove_file(held.path)));
+}

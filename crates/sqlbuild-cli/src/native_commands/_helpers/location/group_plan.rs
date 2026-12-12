@@ -18,7 +18,9 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
-use crate::native_commands::_helpers::location::held_copy::{HELD_COPY, held_copy, hold_copy};
+use crate::native_commands::_helpers::location::held_copy::{
+    HELD_COPY, held_copy, hold_copy, pin_held,
+};
 use crate::native_commands::_helpers::location::plan_document::bounded_plan;
 use crate::native_commands::_helpers::location::plan_request::{
     given_and_changes, plan_arguments, run_group_plan, selected_names,
@@ -27,7 +29,8 @@ use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, borrow_idle};
 use crate::native_commands::constants::{PLAN_NOT_PRODUCED, PLANNING_STEP};
 use crate::native_commands::models::{
-    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PlanKey, PlanRuntimes, PlanToKeep,
+    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey,
+    PlanRuntimes, PlanToKeep,
 };
 use crate::native_commands::types::{LocationPlan, LocationPlanDiffs, MemberRequests};
 use crate::native_commands::types::{PlanSelection, PlanSettings};
@@ -63,7 +66,7 @@ pub(crate) async fn plan_group(
     let consumption: bool = inputs
         .iter()
         .any(|input| input.as_ref().is_ok_and(|input| input.consumption));
-    let held: HeldCopy =
+    let held: PinnedCopy =
         match read_copy(options, (client, session_id, generation), consumption).await? {
             Ok(held) => held,
             Err(message) => return Ok(Some((group_plan(members, plans, &message), None))),
@@ -187,7 +190,7 @@ async fn plan_share(
 /// The members whose plan of this copy can be reused, with their plans, and each other member as its runtime request, both by place in the group.
 fn member_requests(
     (members, inputs): (&[PlanMember], &[Result<MemberInput, String>]),
-    (generation, held, fresh): (i64, &HeldCopy, bool),
+    (generation, held, fresh): (i64, &PinnedCopy, bool),
 ) -> MemberRequests {
     let planned_at: DateTime<Utc> = Utc::now();
     let mut reused_plans: Vec<(usize, LocationPlan)> = Vec::new();
@@ -282,30 +285,45 @@ pub(crate) fn member_input(
     })
 }
 
-/// The synced warehouse copy held for this generation, read again unless unchanged, or why it is unavailable.
+/// The synced warehouse copy held for this generation, read again unless unchanged, pinned for the plan that reads it, or why it is unavailable. A copy the server says is unchanged but that another plan replaced meanwhile is read again in full.
 pub(crate) async fn read_copy(
     options: &LocationServe,
     (client, session_id, generation): (&LocationWorkClient, Uuid, i64),
     consumption: bool,
-) -> Result<Result<HeldCopy, String>, ControlError> {
-    let held: Option<HeldCopy> = held_copy(&HELD_COPY, (&options.target, generation), consumption);
-    let read_consumption: bool = consumption || held.as_ref().is_some_and(|held| held.consumption);
-    let read = PreviewCopyRead {
-        session_id,
-        generation,
-        consumption: read_consumption,
-        known_version: held.as_ref().map(|held| held.version.clone()),
-    };
-    let copy = match client.preview_copy(&options.target, &read).await {
-        Ok(copy) => copy,
-        Err(error) => {
-            return Ok(Err(format!(
-                "the synced warehouse copy is unavailable: {error}"
-            )));
+) -> Result<Result<PinnedCopy, String>, ControlError> {
+    let mut known: Option<HeldCopy> =
+        held_copy(&HELD_COPY, (&options.target, generation), consumption);
+    loop {
+        let read_consumption: bool =
+            consumption || known.as_ref().is_some_and(|held| held.consumption);
+        let read = PreviewCopyRead {
+            session_id,
+            generation,
+            consumption: read_consumption,
+            known_version: known.as_ref().map(|held| held.version.clone()),
+        };
+        let copy = match client.preview_copy(&options.target, &read).await {
+            Ok(copy) => copy,
+            Err(error) => {
+                return Ok(Err(format!(
+                    "the synced warehouse copy is unavailable: {error}"
+                )));
+            }
+        };
+        match known.take() {
+            Some(held) if copy.unchanged => {
+                if let Some(pinned) = pin_held(&HELD_COPY, &held)? {
+                    return Ok(Ok(pinned));
+                }
+            }
+            _ => {
+                return Ok(Ok(hold_copy(
+                    &HELD_COPY,
+                    options,
+                    generation,
+                    (copy, read_consumption),
+                )?));
+            }
         }
-    };
-    Ok(Ok(match held {
-        Some(held) if copy.unchanged => held,
-        _ => hold_copy(&HELD_COPY, options, generation, (copy, read_consumption))?,
-    }))
+    }
 }

@@ -22,11 +22,13 @@ use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
+use crate::native_commands::tests::helpers::{copies_read_by_slots, pinned_when_unchanged};
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
 use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
+use crate::native_commands::tests::test_types::{CopiesReadTestCase, UnchangedCopyTestCase};
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
@@ -703,6 +705,68 @@ fn given_a_serving_location_when_it_stops_then_each_plan_runtime_channel_closes_
             (before.as_slice(), after.as_slice()),
             test_case.expected_open,
             "{}: the runtimes stay open while the location serves and close once it stops",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_plan_slots_when_one_holds_a_newer_copy_while_another_plans_then_each_plans_from_the_copy_it_reports()
+ {
+    let test_cases = [
+        CopiesReadTestCase {
+            description: "a second slot replaces the copy the first slot's plan holds",
+            versions: &["copy-1", "copy-2"],
+            expected_read: &[("copy-1", "copy-1"), ("copy-2", "copy-2")],
+        },
+        CopiesReadTestCase {
+            description: "three slots replace the copy in turn",
+            versions: &["copy-1", "copy-2", "copy-3"],
+            expected_read: &[
+                ("copy-1", "copy-1"),
+                ("copy-2", "copy-2"),
+                ("copy-3", "copy-3"),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        let (read, left) = copies_read_by_slots(test_case.versions);
+        let read: Vec<(&str, &str)> = read
+            .iter()
+            .map(|(reported, read)| (reported.as_str(), read.as_str()))
+            .collect();
+        assert_eq!(
+            (read.as_slice(), left),
+            (test_case.expected_read, 0),
+            "{}: each plan's runtime reads the copy its slot reports, and each plan's file goes when it ends",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_unchanged_held_copy_when_a_plan_slot_pins_it_then_it_pins_only_a_copy_no_other_slot_replaced()
+ {
+    let test_cases = [
+        UnchangedCopyTestCase {
+            description: "the copy is still held",
+            replaced_by: &[],
+            expected_pinned: Some(("copy-1", "copy-1")),
+        },
+        UnchangedCopyTestCase {
+            description: "another slot replaced it with a newer copy",
+            replaced_by: &["copy-2"],
+            expected_pinned: None,
+        },
+    ];
+    for test_case in test_cases {
+        let pinned: Option<(String, String)> = pinned_when_unchanged(test_case.replaced_by);
+        assert_eq!(
+            pinned
+                .as_ref()
+                .map(|(reported, read)| (reported.as_str(), read.as_str())),
+            test_case.expected_pinned,
+            "{}: a slot pins the copy the server called unchanged only while that copy is held",
             test_case.description
         );
     }

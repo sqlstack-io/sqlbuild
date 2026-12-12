@@ -978,6 +978,20 @@ pub(crate) struct HeldCopy {
     pub(crate) path: PathBuf,
 }
 
+/// A plan's own link to the copy file it plans from, so every runtime planning for it reads that copy even after a newer one replaces the held file; the link goes when the plan ends.
+#[derive(Debug)]
+pub(crate) struct PinnedCopy {
+    pub(crate) version: String,
+    pub(crate) consumption: bool,
+    pub(crate) path: PathBuf,
+}
+
+impl Drop for PinnedCopy {
+    fn drop(&mut self) {
+        drop(std::fs::remove_file(&self.path));
+    }
+}
+
 /// SIGINT, SIGTERM and SIGHUP, listened for from the first request to stop until the process ends, so a second is never missed.
 #[derive(Debug)]
 pub(crate) struct ShutdownSignals {
