@@ -219,6 +219,58 @@ fn given_type_strings_when_normalizing_then_python_normalization_is_returned() {
                  line: 1, column: 30, start: 28, end: 29 })",
             ),
         },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: " \"quoted\"(+5)\t",
+            dialect: "snowflake",
+            expected_normalization: Ok("QUOTED(+5) | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "\"quoted\"(-1)\n",
+            dialect: "snowflake",
+            expected_normalization: Ok("QUOTED(-1) | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "MAP(\tVARCHAR(MAX),  \n\"quoted\"(+5)\n)[]",
+            dialect: "snowflake",
+            expected_normalization: Ok(
+                "ARRAY(MAP(VARCHAR(MAX),QUOTED(+5))) | other | - | - | - | -",
+            ),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "ARRAY<\"Mixed  Case\"(1_000)\n>",
+            dialect: "snowflake",
+            expected_normalization: Ok("ARRAY(MIXEDCASE(1_000)) | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "MAP( \"Mixed  Case\"(10,  2), ARRAY< float64(+5)\n>)",
+            dialect: "snowflake",
+            expected_normalization: Ok(
+                "MAP(MIXEDCASE(10,2),ARRAY(FLOAT64(+5))) | other | - | - | - | -",
+            ),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "\t\"Mixed  Case\"(1_000)\n",
+            dialect: "snowflake",
+            expected_normalization: Ok("MIXEDCASE(1_000) | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: "\"Mixed Case\"(+5)\n[]",
+            dialect: "snowflake",
+            expected_normalization: Ok("ARRAY(MIXEDCASE(+5)) | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a quoted Snowflake type with arguments its reader refuses drops its quotes",
+            type_sql: " \"quoted\"(-1) \n",
+            dialect: "snowflake",
+            expected_normalization: Ok("QUOTED(-1) | other | - | - | - | -"),
+        },
     ];
 
     for test_case in test_cases {
