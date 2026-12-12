@@ -1,11 +1,13 @@
 //! Snapshot inputs are data only: no executable user objects cross into the control plane.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
+
+use crate::runs::types::{PreparedPublication, SnapshotSlots};
 
 /// A compiled node and its display-only source. SQL and Python are never run by the server.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -98,6 +100,35 @@ impl SnapshotNodeCache {
             counts: [const { std::sync::atomic::AtomicU64::new(0) }; 4],
         }
     }
+}
+
+/// Prepared publications by snapshot ID; snapshots never change, so an entry stays valid until evicted.
+#[derive(Debug)]
+pub struct PublicationCache {
+    pub(crate) slots: std::sync::Mutex<SnapshotSlots>,
+}
+
+impl PublicationCache {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            slots: std::sync::Mutex::new(SnapshotSlots::new()),
+        }
+    }
+}
+
+impl Default for PublicationCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What every plan of one publication shares: the planner's index, each node's write-set facts and every node key.
+#[derive(Debug)]
+pub(crate) struct CachedPublication {
+    pub(crate) prepared: std::sync::Arc<dyn PreparedPublication>,
+    pub(crate) writers: BTreeMap<String, WriterNode>,
+    pub(crate) node_keys: BTreeSet<String>,
 }
 
 /// SQL inspection never returns Python source, execution artifacts or unrelated node metadata.

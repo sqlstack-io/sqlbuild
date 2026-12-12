@@ -18,8 +18,7 @@ use crate::runs::constants::{
     STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
-use crate::runs::types::{CommandPlanner, PreparedPublication};
-use crate::snapshots::models::WriterNode;
+use crate::runs::types::CommandPlanner;
 
 /// Which published version a group run's members run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1117,6 +1116,11 @@ pub enum RunChange {
         max_attempts: u32,
         reason: String,
     },
+    /// The worker's launch stopped before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch, so the run keeps its claim and launches again under a new credential: `attempt` of `max_attempts` comes next.
+    LaunchInterrupted {
+        attempt: u32,
+        max_attempts: u32,
+    },
     Started,
     NodeStarted {
         node_key: String,
@@ -1307,6 +1311,7 @@ impl RunChange {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
             Self::LaunchRetrying { .. } => "run_launch_retrying",
+            Self::LaunchInterrupted { .. } => "run_launch_interrupted",
             Self::Started => "run_started",
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",
@@ -1596,6 +1601,9 @@ pub struct RunObservation {
     #[serde(default)]
     pub force_cancel_requested: bool,
     pub claimed_at: Option<DateTime<Utc>>,
+    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
+    #[serde(default)]
+    pub launch_interrupted_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,
 }
@@ -1759,35 +1767,6 @@ impl Default for RunLogRetention {
             count: crate::runs::constants::DEFAULT_RUN_LOG_RETENTION_COUNT,
         }
     }
-}
-
-/// Prepared publications by snapshot ID; snapshots never change, so an entry stays valid until evicted.
-#[derive(Debug)]
-pub struct PublicationCache {
-    pub(crate) slots: std::sync::Mutex<crate::runs::types::SnapshotSlots>,
-}
-
-impl PublicationCache {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            slots: std::sync::Mutex::new(crate::runs::types::SnapshotSlots::new()),
-        }
-    }
-}
-
-impl Default for PublicationCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// What every plan of one publication shares: the planner's index, each node's write-set facts and every node key.
-#[derive(Debug)]
-pub(crate) struct CachedPublication {
-    pub(crate) prepared: std::sync::Arc<dyn PreparedPublication>,
-    pub(crate) writers: BTreeMap<String, WriterNode>,
-    pub(crate) node_keys: BTreeSet<String>,
 }
 
 /// A selection to evaluate, as typed: `select` and `exclude` each hold space-separated selectors, as `sqb build -s … --exclude …` takes them.

@@ -1,4 +1,4 @@
-//! Keep leadership alive while reaping children, then release only successfully reported claims.
+//! Keep leadership alive while reaping children, then release only successfully reported claims; a running container's claim, and that of a launch interrupted before its container started, stay for the next leader.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -151,6 +151,20 @@ impl Workers {
                         Ok(None) => {
                             self.active.swap_remove(index);
                             continue;
+                        }
+                        Ok(exit @ Some(WorkerExit::Absent)) => {
+                            let run_id = self.active[index].claim.request.run_id;
+                            match observe_run(store, run_id).await {
+                                Ok(state) if self.active[index].interrupted(exit, &state) => {
+                                    self.active.swap_remove(index);
+                                    continue;
+                                }
+                                Ok(_) => self.active[index].record_exit(exit),
+                                Err(error) => {
+                                    failure.get_or_insert(error);
+                                    continue;
+                                }
+                            }
                         }
                         Ok(exit) => self.active[index].record_exit(exit),
                         Err(error) => {

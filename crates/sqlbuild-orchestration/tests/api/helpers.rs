@@ -304,3 +304,120 @@ pub(crate) async fn begun<T>(
         })
         .await
 }
+
+/// A run on `backend` claimed under a credential, then given a new one as a relaunch is: whether a report from a worker holding the earlier credential is refused as unauthenticated, and whether the same report on the new credential is applied; `None` without the backend.
+pub(crate) async fn reports_after_reissue(
+    backend: crate::store::tests::store_test_types::Backend,
+) -> Option<(bool, bool, bool, bool)> {
+    use crate::credentials::main::tokens::issue_token::issue_token;
+    use crate::credentials::main::tokens::reissue_run_token::reissue_run_token;
+    use crate::credentials::models::{AuditContext, CredentialScope};
+    use crate::runs::main::execution::change_run::change_run;
+    use crate::runs::main::execution::claim_next_run::claim_next_run;
+    use crate::runs::main::execution::observe_run::observe_run;
+    use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+    use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
+    use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+    use crate::store::main::migrate_store::migrate_store;
+    use crate::worker::errors::WorkerError;
+    use crate::worker::main::connect_worker::connect_worker;
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend).await?;
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let publication = publish_snapshot(store, &crate::runs::tests::helpers::snapshot(location))
+        .await
+        .expect("publish");
+    crate::runs::tests::helpers::queue(
+        store,
+        &crate::runs::tests::helpers::request(
+            (location, publication.snapshot_id),
+            1,
+            0,
+            &["orders"],
+        ),
+    )
+    .await;
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("acquire")
+        .expect("leader");
+    let holder = hold_lease(store, &lease);
+    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
+        .await
+        .expect("claim")
+        .expect("work");
+    let identity = (claim.request.run_id, claim.claim_id);
+    let context = AuditContext {
+        actor: "scheduler/test".into(),
+        granting_role: "scheduler".into(),
+        request_id: claim.claim_id,
+        ip_address: None,
+    };
+    let expires_at = Utc::now() + chrono::Duration::hours(1);
+    let earlier = issue_token(
+        store,
+        &context,
+        CredentialScope::Run {
+            run_id: identity.0,
+            claim_id: identity.1,
+        },
+        expires_at,
+    )
+    .await
+    .expect("first launch's credential");
+    change_run(
+        store,
+        RunAuthority::Scheduler(&lease),
+        &RunChangeRequest {
+            event_id: Uuid::new_v5(&identity.1, b"launch-interrupted-2"),
+            run_id: identity.0,
+            claim_id: Some(identity.1),
+            change: RunChange::LaunchInterrupted {
+                attempt: 2,
+                max_attempts: 3,
+            },
+        },
+    )
+    .await
+    .expect("the first launch's interruption");
+    let interrupted_while_waiting = observe_run(store, identity.0)
+        .await
+        .expect("observe the waiting run")
+        .launch_interrupted_at
+        .is_some();
+    let relaunched = reissue_run_token(store, &context, identity, expires_at)
+        .await
+        .expect("relaunch's credential");
+    let api = start_api(store).await;
+    let started = Uuid::new_v5(&identity.1, b"worker-started");
+    let refused = matches!(
+        connect_worker(&api.url, &earlier.bearer, identity)
+            .expect("earlier worker client")
+            .report(started, RunChange::Started)
+            .await,
+        Err(WorkerError::Rejected(reqwest::StatusCode::UNAUTHORIZED))
+    );
+    let applied = connect_worker(&api.url, &relaunched.bearer, identity)
+        .expect("relaunched worker client")
+        .report(started, RunChange::Started)
+        .await
+        .expect("the relaunched worker reports");
+    let interrupted_once_started = observe_run(store, identity.0)
+        .await
+        .expect("observe the started run")
+        .launch_interrupted_at
+        .is_some();
+    stop_api(api).await;
+    holder.abort();
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    Some((
+        refused,
+        applied,
+        interrupted_while_waiting,
+        interrupted_once_started,
+    ))
+}

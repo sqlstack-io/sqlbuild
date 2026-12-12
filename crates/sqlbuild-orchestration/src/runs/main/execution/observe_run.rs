@@ -14,7 +14,11 @@ pub async fn observe_run(
 ) -> Result<RunObservation, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let now = transaction.now;
-    let (transaction, rows) = query(transaction, "SELECT r.status, r.cancel_requested_at, r.claimed_at, r.last_heartbeat_at, $2 AS observed_at FROM sqb_runs r WHERE r.run_id=$1", vec![Parameter::Id(run_id), Parameter::Time(now)]).await?;
+    let (transaction, rows) = query(transaction, "SELECT r.status, r.cancel_requested_at, r.claimed_at, r.last_heartbeat_at, \
+         CASE WHEN r.status IN ('queued','launched') THEN (SELECT MAX(e.occurred_at) FROM recall_events e \
+         WHERE e.invocation_id=$3 AND e.event_type='run_launch_interrupted') END AS launch_interrupted_at, \
+         $2 AS observed_at FROM sqb_runs r WHERE r.run_id=$1",
+        vec![Parameter::Id(run_id), Parameter::Time(now), Parameter::Text(format!("scheduler/{run_id}"))]).await?;
     let mut state: RunObservation = decode_row(
         rows.into_iter()
             .next()

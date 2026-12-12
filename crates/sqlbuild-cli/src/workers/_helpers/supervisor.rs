@@ -85,11 +85,32 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 }
                 continue;
             }
-            let worker = &mut self.active[index];
-            if let Some(child) = worker.child.as_mut() {
-                let exit = child.try_wait().await?;
-                worker.record_exit(exit);
+            let exit = match self.active[index].child.as_mut() {
+                Some(child) => child.try_wait().await?,
+                None => None,
+            };
+            if self.active[index].interrupted(exit, &state) {
+                let Some(lease) = lease else {
+                    self.active.swap_remove(index);
+                    continue;
+                };
+                if self.resume_launch((store, lease), index).await? {
+                    self.active.swap_remove(index);
+                }
+                continue;
             }
+            let worker = &mut self.active[index];
+            if worker.exit.is_none()
+                && let Some(exit) = exit
+            {
+                drop(writeln!(
+                    std::io::stderr().lock(),
+                    "Worker for run {} {}",
+                    worker.claim.request.run_id,
+                    exited(exit)
+                ));
+            }
+            worker.record_exit(exit);
             if worker.exit.is_none()
                 && let Some(child) = worker.child.as_mut()
             {
@@ -99,7 +120,8 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         || {
                             state
                                 .claimed_at
-                                .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2))
+                                .max(state.launch_interrupted_at)
+                                .is_some_and(|launched| now - launched > TimeDelta::minutes(2))
                         },
                         |launched| launched.elapsed() > Duration::from_secs(120),
                     );
@@ -273,6 +295,11 @@ impl Workers {
                 else {
                     break;
                 };
+                drop(writeln!(
+                    std::io::stderr().lock(),
+                    "Run {} claimed",
+                    claim.request.run_id
+                ));
                 let index = self.active.len();
                 self.active.push(ClaimedWorker {
                     claim,
@@ -353,6 +380,11 @@ impl Workers {
                     }
                     Launcher::Docker(_) => None,
                 };
+                drop(writeln!(
+                    std::io::stderr().lock(),
+                    "Worker launch for run {} starting",
+                    claim.request.run_id
+                ));
                 publish(
                     store,
                     lease,
@@ -395,6 +427,7 @@ impl Workers {
                                     break;
                                 }
                                 LaunchFailure::Failed(error) => {
+                                    worker.record_exit(Some(WorkerExit::Absent));
                                     worker.launch_failure = Some("docker_launch_failed");
                                     worker.publish_launch_failure(store, lease).await?;
                                     return Err(error);
@@ -566,17 +599,14 @@ pub(in crate::workers) async fn publish(
     claim: &RunClaim,
     (event, change): (&str, RunChange),
 ) -> Result<(), ControlError> {
-    change_run(
-        store,
-        RunAuthority::Scheduler(lease),
-        &RunChangeRequest {
-            event_id: Uuid::new_v5(&claim.claim_id, event.as_bytes()),
-            run_id: claim.request.run_id,
-            claim_id: Some(claim.claim_id),
-            change,
-        },
-    )
-    .await?;
+    let request = RunChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id, event.as_bytes()),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id),
+        change,
+    };
+    change_run(store, RunAuthority::Scheduler(lease), &request).await?;
+    log_end(&request);
     Ok(())
 }
 
@@ -607,7 +637,41 @@ pub(in crate::workers) async fn publish_end(
     }
     requests.push(request(event, finished));
     change_run_batch(store, (RunAuthority::Scheduler(lease), &requests), None).await?;
+    requests.iter().for_each(log_end);
     Ok(())
+}
+
+/// The server log line for a run the scheduler ended, naming the run, its outcome and why; other changes log nothing.
+fn log_end(request: &RunChangeRequest) {
+    if let RunChange::Finished {
+        outcome,
+        reason,
+        reason_code,
+        ..
+    } = &request.change
+    {
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Run {} ended {}{}: {reason}",
+            request.run_id,
+            outcome.as_str(),
+            reason_code
+                .and_then(|code| serde_json::to_value(code).ok())
+                .and_then(|code| code.as_str().map(|code| format!(" ({code})")))
+                .unwrap_or_default(),
+        ));
+    }
+}
+
+/// How a worker's exit reads in the server log, after "Worker for run <id>".
+fn exited(exit: WorkerExit) -> String {
+    match exit {
+        WorkerExit::Code(code) => format!("exited with code {code}"),
+        WorkerExit::Absent => {
+            "is gone: its container or process no longer exists, or its container never started"
+                .into()
+        }
+    }
 }
 
 /// Why a worker's run ended when the worker stopped without reporting its result.
