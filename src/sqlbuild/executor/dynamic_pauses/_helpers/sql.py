@@ -48,12 +48,16 @@ def setup_statements(*, adapter: BaseAdapter, location: StateLocation) -> tuple[
 
     return (
         *adapter.render_create_schema(database=location[0], schema=location[1]),
-        render_state_table_create_sql(
-            qualified_name=pause_table_name(adapter=adapter, location=location),
-            columns=DYNAMIC_PAUSE_COLUMNS,
-            column_types=DYNAMIC_PAUSE_COLUMN_TYPES,
-            required_columns=DYNAMIC_PAUSE_REQUIRED_COLUMNS,
-            render_framework_type=adapter.render_framework_type,
+        adapter.render_state_ddl(
+            schema=location[1],
+            table=DYNAMIC_PAUSES_TABLE_NAME,
+            sql=render_state_table_create_sql(
+                qualified_name=pause_table_name(adapter=adapter, location=location),
+                columns=DYNAMIC_PAUSE_COLUMNS,
+                column_types=DYNAMIC_PAUSE_COLUMN_TYPES,
+                required_columns=DYNAMIC_PAUSE_REQUIRED_COLUMNS,
+                render_framework_type=adapter.render_framework_type,
+            ),
         ),
     )
 

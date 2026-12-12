@@ -2,6 +2,13 @@ use crate::records::models::{RecallRow, RecallValue};
 use crate::store::errors::StoreErrorKind;
 use crate::store::models::{MaintenanceOutcome, StoreObservation};
 
+pub(crate) struct FirstOpenTestCase {
+    pub(crate) description: &'static str,
+    /// How long another connection holds the new file's write lock while the store opens.
+    pub(crate) held_for: std::time::Duration,
+    pub(crate) expected_open: Result<(), String>,
+}
+
 pub(crate) struct ProjectionTestCase {
     pub(crate) description: &'static str,
     pub(crate) batches: Vec<Vec<RecallRow>>,

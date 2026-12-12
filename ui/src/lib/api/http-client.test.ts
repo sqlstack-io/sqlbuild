@@ -139,6 +139,36 @@ describe('HttpChangeFeed', () => {
 		expect(latest()).not.toBe(reopened);
 	});
 
+	it('keeps a stream that keeps talking, and opens a new one once it has been silent for 35 s', async () => {
+		const { changes, states } = feed(async () => true);
+		changes.follow(ORDERS);
+		const first = latest();
+		first.open();
+		for (let i = 0; i < 4; i++) {
+			await vi.advanceTimersByTimeAsync(15_000);
+			first.listeners.get(i % 2 ? 'keepalive' : 'changed')!(new MessageEvent('x', { data: i % 2 ? '{}' : JSON.stringify({ topic: 'runs' }) }));
+		}
+		expect(FakeSource.opened).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(34_999);
+		expect(FakeSource.opened).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(first.closed).toBe(true);
+		expect(FakeSource.opened).toHaveLength(2);
+		expect(states.at(-1)).toBe('connecting');
+		latest().open();
+		expect(states.at(-1)).toBe('live');
+	});
+
+	it('leaves a stream the browser gave up on to the access-checked retry, not the silence', async () => {
+		const stillAllowed = vi.fn(async () => false);
+		const { changes } = feed(stillAllowed);
+		changes.follow(ORDERS);
+		latest().open();
+		latest().fail();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(FakeSource.opened).toHaveLength(1);
+	});
+
 	it('goes offline and stops when access is refused', async () => {
 		const { changes, states } = feed(async () => false);
 		changes.follow(ORDERS);

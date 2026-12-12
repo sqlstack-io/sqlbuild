@@ -46,6 +46,7 @@
 		onshownfailures,
 		attemptOf = () => null,
 		earlier = () => [],
+		nodeNames = new Set(),
 		query = $bindable('')
 	}: {
 		/**
@@ -81,6 +82,8 @@
 		attemptOf?: (runId: string) => Attempt | null;
 		/** A failed node's earlier attempts in its job, oldest first. */
 		earlier?: (node: RunNode) => RunNode[];
+		/** The run's node names, lower case: `node:` with one of them is that node alone, logged yet or not. */
+		nodeNames?: ReadonlySet<string>;
 	} = $props();
 
 	// The levels, each its own button: one level at a time, pressed again for every level. Errors and
@@ -157,7 +160,8 @@
 	);
 	const holds = (e: LogEntry, t: Term) => {
 		if (!t.value) return true;
-		if (t.key === 'node') return !!e.nodeKey && nodeLabel(e.nodeKey).toLowerCase() === t.value;
+		// A whole node name, as a node's link writes it, is that node; part of a name is every node holding it, as Find reads it.
+		if (t.key === 'node') return !!e.nodeKey && (nodeNames.has(t.value) ? nodeLabel(e.nodeKey).toLowerCase() === t.value : nodeLabel(e.nodeKey).toLowerCase().includes(t.value));
 		if (t.key === 'kind') return t.value.split(',').includes(kindOf(e));
 		// `outcome:failed,cancelled` is any of them.
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
@@ -286,14 +290,14 @@
 	}
 	let nodeFit: string[] = [];
 	let jobFit: string[] = [];
-	const nodeNames = $derived((nodeFit = sameList(nodeFit, [...new Set(facets.flatMap((f) => longest(f.nodes)))])));
+	const nodeFitNames = $derived((nodeFit = sameList(nodeFit, [...new Set(facets.flatMap((f) => longest(f.nodes)))])));
 	// Job names are few, and not monospaced: the column fits them all, not only the longest.
 	const jobNames = $derived((jobFit = sameList(jobFit, grouped ? valuesOf((f) => f.jobs) : [])));
 	const logColumns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
 		{ id: 'time', label: 'Time', width: '206px' },
 		// Names fit the column up to a cap, cut in the middle past it; the reader can drag either column wider.
-		{ id: 'node', label: 'Node', resize: { key: 'sqlbuild.log.node', fit: nodeNames, min: 120, cap: 420, max: 900 } },
+		{ id: 'node', label: 'Node', resize: { key: 'sqlbuild.log.node', fit: nodeFitNames, min: 120, cap: 420, max: 900 } },
 		// A group run's member job, its own column: a link to that job's run.
 		...(grouped ? [{ id: 'job', label: 'Job', resize: { key: 'sqlbuild.log.job', fit: jobNames, min: 100, cap: 280, max: 600 } }] : []),
 		...(printed ? [] : [{ id: 'tag', label: '', width: '78px' }]),

@@ -97,7 +97,7 @@
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
-		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group' })));
+		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group', work: def && { command: def.work.command, settings: def.settings } })));
 	}
 	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
 	let tab = $state<'overview' | 'runs' | 'code' | 'history'>(page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview');

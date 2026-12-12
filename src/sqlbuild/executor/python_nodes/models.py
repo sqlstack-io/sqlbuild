@@ -153,6 +153,7 @@ class PythonNodeRuntime:
     loader_connection_config: dict[str, object] | None = None
     default_database: str | None = None
     default_schema: str | None = None
+    loader_location: tuple[str | None, str | None] | None = None
     relation_targets: dict[SqlResourceRef, str] | None = None
     project_relations: dict[SqlResourceRef, str] | None = None
     start_cursor_ts: datetime | None = None
@@ -186,6 +187,16 @@ class PythonNodeRuntime:
         """Return relation targets, defaulting to an empty mapping."""
 
         return {} if self.relation_targets is None else self.relation_targets
+
+    @property
+    def resolved_loader_location(self) -> tuple[str | None, str | None]:
+        """Where loaders keep their results and fingerprints; the default location when unset."""
+
+        return (
+            (self.default_database, self.default_schema)
+            if self.loader_location is None
+            else self.loader_location
+        )
 
 
 @dataclass(frozen=True)

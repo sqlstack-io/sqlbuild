@@ -2,6 +2,7 @@
 
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 
+use crate::bindings::_helpers::command_runtime::connection::loader_connection_config;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::invocation_phases::constants::PLANNED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
@@ -11,6 +12,7 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use std::time::Instant;
 
 use pyo3::IntoPyObject;
@@ -247,19 +249,19 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     let janitor: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?
         .getattr("project_config")?
         .getattr("janitor")?;
-    let own_tables: OwnTablesLocation = match project_target_settings(
+    let target: TargetSettingsValues = project_target_settings(
         &native_field(invocation, "discovered_inputs")?,
         &compiled.project,
         (&compiled.connection_config, &compiled.adapter),
-    )?
-    .own_table_locations_or_refusal(&compiled.adapter, "own tables")?
-    {
-        Ok((own_database, own_schema)) => own_schema
-            .extract::<Option<String>>()?
-            .map(|schema| Ok::<_, PyErr>((own_database.extract()?, schema)))
-            .transpose()?,
-        Err(_) => None,
-    };
+    )?;
+    let own_tables: OwnTablesLocation =
+        match target.own_table_locations_or_refusal(&compiled.adapter, "own tables")? {
+            Ok((own_database, own_schema)) => own_schema
+                .extract::<Option<String>>()?
+                .map(|schema| Ok::<_, PyErr>((own_database.extract()?, schema)))
+                .transpose()?,
+            Err(_) => None,
+        };
     let plan: Bound<'py, PyAny> = within(
         &lifecycle(py, ("janitor", "janitor_candidate_planning"))?,
         |lifecycle| {
@@ -293,6 +295,12 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                         .extract()?,
                         archive_retention_days: native_field(settings, "archive_retention_days")?
                             .extract()?,
+                        loader_schema: target.separate_loader_place(
+                            &compiled.adapter,
+                            own_tables.as_ref().map(|(_, schema)| schema.as_str()),
+                        )?,
+                        prune_loader_schema: native_field(&janitor, "prune_loader_schema")?
+                            .is_truthy()?,
                         early_old_name_view_drops: native_field(settings, "drop_old_name_views")?
                             .extract()?,
                     },
@@ -402,6 +410,18 @@ pub(crate) fn execute_janitor_cleanup<'py>(
             ("connection", connection.clone()),
             ("progress", progress.clone()),
             ("connection_config", compiled.connection_config.clone()),
+            (
+                "loader_connection_config",
+                loader_connection_config(
+                    &native_field(invocation, "discovered_inputs")?,
+                    (
+                        &native_field(invocation, "effective_project_dir")?,
+                        &native_field(invocation, "selected_target")?,
+                    ),
+                    &py.None().into_bound(py),
+                )?
+                .unwrap_or_else(|| py.None().into_bound(py)),
+            ),
             ("concurrency", concurrency.into_pyobject(py)?.into_any()),
             ("connection_progress", connection_progress),
         ],

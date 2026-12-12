@@ -40,6 +40,20 @@ struct MemberAttemptRow {
     request_json: MemberAttemptLink,
 }
 
+/// `groups` holding group run `parent_id`, loaded the first time a caller asks for it, so one transaction reads each group once however many of its members it looks at.
+pub(crate) async fn held_group(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+    mut groups: BTreeMap<Uuid, JobGroupContext>,
+) -> Result<(ControlTransaction, BTreeMap<Uuid, JobGroupContext>), ControlError> {
+    if groups.contains_key(&parent_id) {
+        return Ok((transaction, groups));
+    }
+    let (transaction, group) = load_group(transaction, parent_id).await?;
+    groups.insert(parent_id, group);
+    Ok((transaction, groups))
+}
+
 pub(crate) async fn load_group(
     transaction: ControlTransaction,
     parent_id: Uuid,

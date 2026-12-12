@@ -109,6 +109,28 @@ class _ClickHouseConnection:
             fmt="Parquet",
         )
 
+    def insert_data(self, *, statement: str, data: bytes) -> None:
+        """Run an `INSERT ... FORMAT <format>` with `data` as its input."""
+
+        self.client.command(
+            statement, data=data, settings=self._tag_settings(query_id=self._query_id())
+        )
+
+    def written_rows(self, *, statement: str, parameters: dict[str, str]) -> int:
+        """The rows an `INSERT ... SELECT` wrote, its placeholders bound as form fields, not URL."""
+
+        self.client.form_encode_query_params = True
+        response: Any = self.client.raw_stream(
+            statement,
+            parameters=parameters,
+            settings={**self._tag_settings(query_id=self._query_id()), "wait_end_of_query": 1},
+        )
+        try:
+            summary: dict[str, Any] = json.loads(response.headers["X-ClickHouse-Summary"])
+        finally:
+            response.close()
+        return int(summary["written_rows"])
+
     def cancel_active_statements(self) -> bool:
         """Kill this connection's running queries from a separate client."""
 

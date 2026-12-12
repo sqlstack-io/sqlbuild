@@ -354,6 +354,7 @@ export function problemPhrase(event: Pick<PlatformEvent, 'kind' | 'severity' | '
 
 const verdictLabel: Record<LocationVerdictFact['fact'], string> = {
 	not_checking_in: 'Not checking in',
+	work_refused: 'Work refused',
 	cant_connect: 'Can’t connect',
 	deploy_failed: 'Deploy failed',
 	deploy_failed_on_previous: 'Running previous version',

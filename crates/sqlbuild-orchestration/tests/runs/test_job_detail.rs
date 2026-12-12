@@ -75,6 +75,8 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                     "resolved_concurrency": {"limit": 4},
                     "on_failure": {"retries": 2, "retry_delay_seconds": 300}},
                 "customers": {"description": "Build customers", "selection": ["customers"]},
+                "mirror_customers": {"description": "Copy customers", "selection": ["customers"],
+                    "work": {"clone": {"from": "production", "hard_copy": true, "concurrency": 6}}},
             }));
             input.documents.insert(
                 "groups".into(),
@@ -148,6 +150,16 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 "{}: the selector as written, its targets, where it is declared and its nodes' cursor type",
                 test_case.description
             );
+            let clone = read(administrator, "mirror_customers")
+                .await
+                .expect("administrator")
+                .expect("published clone job");
+            assert_eq!(
+                json!(clone.settings),
+                json!({"from_target": "production", "hard_copy": true, "concurrency": 6}),
+                "{}: a clone job's settings are the flags its run executes with",
+                test_case.description
+            );
             let listed = list_person_jobs(
                 store,
                 administrator,
@@ -177,6 +189,7 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                             "daily_orders",
                             json!(["Orders team", "skip", {"retries": 2, "retry_delay_seconds": 300}])
                         ),
+                        ("mirror_customers", json!([null, "queue", null])),
                         ("orders_group", json!([null, "queue", null]))
                     ]
                 ),

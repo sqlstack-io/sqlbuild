@@ -292,8 +292,17 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
             source_by_loader_name={"load_ingress_orders": source_map["raw_orders"]},
             callbacks=IngressCallbacks(on_node_complete=completed.append),
             results=accumulator,
-            result_store=result_store,
-            run_id="run-scheduler-skips",
+            runtime=PythonNodeRuntime(
+                adapter=PythonNodeContextTestAdapter(),
+                connection_config={},
+                connection=object(),
+                run_id="run-scheduler-skips",
+                target="dev",
+                vars={},
+                is_reload=False,
+                result_store=result_store,
+            ),
+            owns_store=False,
         )
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
@@ -390,8 +399,17 @@ def test_given_scheduler_bypassed_loader_when_persistence_fails_then_attempt_fai
             source_by_loader_name={"load_ingress_orders": source_map["raw_orders"]},
             callbacks=IngressCallbacks(),
             results=accumulator,
-            result_store=result_store,
-            run_id="run-scheduler-persist-failure",
+            runtime=PythonNodeRuntime(
+                adapter=PythonNodeContextTestAdapter(),
+                connection_config={},
+                connection=object(),
+                run_id="run-scheduler-persist-failure",
+                target="dev",
+                vars={},
+                is_reload=False,
+                result_store=result_store,
+            ),
+            owns_store=False,
         )
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types

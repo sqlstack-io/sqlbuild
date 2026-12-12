@@ -76,6 +76,7 @@ struct Prepared<'py> {
     relation_targets: Bound<'py, PyAny>,
     relation_refs: Bound<'py, PyAny>,
     defaults: (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    loader_location: (Option<String>, Option<String>),
     target_config: TargetSettingsValues,
     project_relations: Bound<'py, PyAny>,
 }
@@ -350,6 +351,10 @@ fn prepare<'py>(
         relation_targets,
         relation_refs,
         defaults: target_config.node_locations(&adapter)?,
+        loader_location: {
+            let (database, schema) = target_config.loader_locations(&adapter)?;
+            (database.extract()?, schema.extract()?)
+        },
         target_config,
         project_relations: object(
             py,
@@ -388,6 +393,10 @@ fn node_runtime<'py>(
         ("target_config", prepared.target_config.record(py)?),
         ("default_database", prepared.defaults.0.clone()),
         ("default_schema", prepared.defaults.1.clone()),
+        (
+            "loader_location",
+            pyo3::IntoPyObjectExt::into_bound_py_any(prepared.loader_location.clone(), py)?,
+        ),
         ("relation_targets", prepared.relation_targets.clone()),
     ];
     if with_project_relations {

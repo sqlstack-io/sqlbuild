@@ -26,6 +26,7 @@ from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.load.main._cursor_window import refuse_unusable_windows
 from sqlbuild.executor.load.main._execute import execute_source_load
+from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
@@ -138,11 +139,13 @@ def execute_ingress_python_loader_nodes(
                 database=runtime.default_database,
                 schema=runtime.default_schema,
                 target_config=runtime.target_config,
+                read_also=(runtime.resolved_loader_location,),
             )
             if runtime.persist_node_results
             else None
         )
     )
+    owns_store: bool = runtime.result_store is None and runtime.persist_node_results
     node_runtime: PythonNodeRuntime = replace(runtime, result_store=resolved_result_store)
 
     def execute(
@@ -158,6 +161,7 @@ def execute_ingress_python_loader_nodes(
             callbacks=resolved_callbacks,
             run_state=run_state,
             results=results,
+            owns_store=owns_store,
         )
 
     scheduler_result: LifecycleSchedulerResult = run_lifecycle_scheduler(
@@ -180,8 +184,8 @@ def execute_ingress_python_loader_nodes(
         source_by_loader_name=source_by_loader_name,
         callbacks=resolved_callbacks,
         results=results,
-        result_store=resolved_result_store,
-        run_id=runtime.run_id,
+        runtime=node_runtime,
+        owns_store=owns_store,
     )
     return PythonIngressLoaderExecutorResult(
         python_results=tuple(results.python_results_by_name.values()),
@@ -320,6 +324,7 @@ def _execute_ingress_lifecycle_node(
     callbacks: IngressCallbacks,
     run_state: PythonNodeRunState,
     results: IngressResultAccumulator,
+    owns_store: bool,
 ) -> LifecycleNodeResult:
     discovered_node: DiscoveredPythonNode = python_graph.nodes_by_name[node.name]
     if discovered_node.kind == PythonNodeKind.LOADER:
@@ -331,6 +336,7 @@ def _execute_ingress_lifecycle_node(
             runtime=runtime,
             callbacks=callbacks,
             results=results,
+            owns_store=owns_store,
         )
     return _execute_ingress_python_node(
         node=discovered_node,
@@ -421,6 +427,7 @@ def _execute_ingress_loader(
     runtime: PythonNodeRuntime,
     callbacks: IngressCallbacks,
     results: IngressResultAccumulator,
+    owns_store: bool,
 ) -> LifecycleNodeResult:
     loader: DiscoveredLoaderFunction | None = loader_by_name.get(node.name)
     if loader is None:
@@ -476,8 +483,8 @@ def _execute_ingress_loader(
                         run_id=runtime.run_id,
                         target=runtime.target,
                         target_config=runtime.target_config,
-                        default_database=runtime.default_database,
-                        default_schema=runtime.default_schema,
+                        default_database=runtime.resolved_loader_location[0],
+                        default_schema=runtime.resolved_loader_location[1],
                         vars=runtime.vars,
                         is_reload=runtime.is_reload,
                         start_cursor_ts=runtime.start_cursor_ts,
@@ -500,28 +507,34 @@ def _execute_ingress_loader(
                     source_ref_entries=source_map,
                 )
             )
-            results.record_load_result(name=node.name, result=result)
-            persist_loader_result(
-                result_store=runtime.result_store,
-                loader_name=loader.name,
-                result=result,
-                run_id=runtime.run_id,
-            )
-            if result.status == ExecutionStatus.SUCCESS:
-                if callbacks.identity_recorder is not None:
-                    callbacks.identity_recorder(
-                        identity=node.identity, _target_name=source_entry.name
-                    )
-                else:
-                    try_write_python_node_identity_fingerprint(
-                        identity=node.identity,
-                        adapter=runtime.adapter,
-                        connection=runtime.connection,
+            try:
+                with _loader_bookkeeping(runtime=runtime, owns_store=owns_store) as (
+                    bookkeeping_connection,
+                    result_store,
+                ):
+                    result = persist_loader_result(
+                        result_store=result_store,
+                        loader_name=loader.name,
+                        result=result,
                         run_id=runtime.run_id,
-                        database=runtime.default_database,
-                        schema=runtime.default_schema,
-                        target_name=source_entry.name,
                     )
+                    if result.status == ExecutionStatus.SUCCESS:
+                        if callbacks.identity_recorder is not None:
+                            callbacks.identity_recorder(
+                                identity=node.identity, _target_name=source_entry.name
+                            )
+                        else:
+                            try_write_python_node_identity_fingerprint(
+                                identity=node.identity,
+                                adapter=runtime.adapter,
+                                connection=bookkeeping_connection,
+                                run_id=runtime.run_id,
+                                database=runtime.resolved_loader_location[0],
+                                schema=runtime.resolved_loader_location[1],
+                                target_name=source_entry.name,
+                            )
+            finally:
+                results.record_load_result(name=node.name, result=result)
         if attempt is not None and result.status == ExecutionStatus.FAILED:
             attempt.failed(error_code=None if result.failure is None else result.failure.code)
         elif attempt is not None and result.status == ExecutionStatus.SKIPPED:
@@ -541,9 +554,10 @@ def _record_scheduler_skips(
     source_by_loader_name: dict[str, SourceEntry],
     callbacks: IngressCallbacks,
     results: IngressResultAccumulator,
-    result_store: Any | None,
-    run_id: str,
+    runtime: PythonNodeRuntime,
+    owns_store: bool,
 ) -> None:
+    run_id: str = runtime.run_id
     result: LifecycleNodeResult
     for result in scheduler_result.results:
         if result.status != LifecycleNodeStatus.SKIPPED:
@@ -573,8 +587,12 @@ def _record_scheduler_skips(
                             resource_name=result.name,
                             phase="finalize",
                         ),
+                        _loader_bookkeeping(runtime=runtime, owns_store=owns_store) as (
+                            _,
+                            result_store,
+                        ),
                     ):
-                        persist_loader_result(
+                        _ = persist_loader_result(
                             result_store=result_store,
                             loader_name=result.name,
                             result=skipped_result,
@@ -695,3 +713,24 @@ def _loader_ref_entries(
         for loader_name, source_entry in source_by_loader_name.items()
         if (loader := loader_by_name.get(loader_name)) is not None
     }
+
+
+def _loader_bookkeeping(
+    *, runtime: PythonNodeRuntime, owns_store: bool
+) -> AbstractContextManager[tuple[Any, Any | None]]:
+    """The connection and store a loader's results go through; a caller's store, or none, stays."""
+
+    if not owns_store:
+        return nullcontext((runtime.connection, runtime.result_store))
+    return loader_bookkeeping(
+        adapter=runtime.adapter,
+        connections=(
+            runtime.connection_config,
+            runtime.connection,
+            runtime.loader_connection_config,
+        ),
+        location=runtime.resolved_loader_location,
+        default_location=(runtime.default_database, runtime.default_schema),
+        target_config=runtime.target_config,
+        write_lock=getattr(runtime.result_store, "write_lock", None),
+    )

@@ -91,7 +91,14 @@ pub(crate) async fn next_notice(stream: &mut SseConnection) -> Option<serde_json
                 let Some(data) = frame.lines().find_map(|line| line.strip_prefix("data: ")) else {
                     continue;
                 };
-                assert!(frame.lines().any(|line| line == "event: changed"));
+                let event = frame
+                    .lines()
+                    .find_map(|line| line.strip_prefix("event: "))
+                    .unwrap_or_default();
+                let Some(event) = Some(event).filter(|event| *event != "keepalive") else {
+                    continue;
+                };
+                assert_eq!(event, "changed");
                 return Some(serde_json::from_str(data).expect("typed change notice"));
             }
             let chunk = stream

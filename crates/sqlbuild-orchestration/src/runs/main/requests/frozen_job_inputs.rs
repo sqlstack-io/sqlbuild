@@ -18,11 +18,7 @@ pub(crate) async fn frozen_job_inputs(
     job: &JobDefinition,
 ) -> Result<(ControlTransaction, FrozenJobInputs), ControlError> {
     let command: RunCommand = job.work.command();
-    let settings: BTreeMap<String, serde_json::Value> = if job.work.is_build() {
-        job.settings.clone()
-    } else {
-        job.work.settings()
-    };
+    let settings: BTreeMap<String, serde_json::Value> = job.run_settings();
     let (transaction, write_set) = if command == RunCommand::Janitor {
         target_write_set(transaction, snapshot_id).await?
     } else {

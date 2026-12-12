@@ -9,7 +9,8 @@ use crate::runs::tests::group_finish_helpers::{
     node_finished, summary, wide_node,
 };
 use crate::runs::tests::test_types::{
-    FinishedGroupNodeTestCase, GroupFinishCostTestCase, GroupFinishRowsTestCase,
+    FinishedGroupNodeTestCase, GroupCancelTestCase, GroupFinishCostTestCase,
+    GroupFinishRowsTestCase,
 };
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run, run_alone};
@@ -223,17 +224,19 @@ fn given_a_group_cancelled_while_a_member_runs_when_it_ends_then_its_nodes_and_c
         )
     };
     let test_cases = [
-        GroupFinishRowsTestCase {
+        GroupCancelTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
             reports: reports(),
             expected_summary: expected(),
+            expected_member_asked: true,
         },
-        GroupFinishRowsTestCase {
+        GroupCancelTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             reports: reports(),
             expected_summary: expected(),
+            expected_member_asked: true,
         },
     ];
     let mut completed = 0;
@@ -243,10 +246,11 @@ fn given_a_group_cancelled_while_a_member_runs_when_it_ends_then_its_nodes_and_c
                 .await
                 .expect("required backend");
             migrate_store(&fixture.store).await.expect("migrate");
-            let ended = end_cancelling(&fixture.store, test_case.reports).await;
+            let (ended, asked) = end_cancelling(&fixture.store, test_case.reports).await;
             assert_eq!(
-                ended, test_case.expected_summary,
-                "{}",
+                (asked, ended),
+                (test_case.expected_member_asked, test_case.expected_summary),
+                "{}: the cancelled group asks its running member to cancel, then ends as its members left it",
                 test_case.description
             );
             completed += 1;

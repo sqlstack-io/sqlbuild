@@ -1,6 +1,8 @@
 //! SQLite store pragmas and maintenance budgets.
 
 pub const BUSY_TIMEOUT_MS: u64 = 5_000;
+/// The pause between attempts to make a new SQLite file a WAL database while another connection is doing the same.
+pub const WAL_SWITCH_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
 /// `journal_size_limit`: the WAL is truncated to this size after checkpoints.
 pub const JOURNAL_SIZE_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
 /// Maintenance runs at most once per this many seconds.
