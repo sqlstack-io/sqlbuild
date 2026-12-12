@@ -127,6 +127,8 @@ if arguments[:2] == ["run", "view"]:
     reply = {"status": status, "conclusion": conclusion or None}
 elif arguments[:2] == ["api", "graphql"] and "dequeuePullRequest" in command:
     reply = {"data": {"dequeuePullRequest": {"clientMutationId": None}}}
+elif arguments[:2] == ["api", "graphql"] and "node(id: $id)" in command:
+    reply = {"data": {"node": {"isInMergeQueue": False}}}
 elif arguments[:2] == ["api", "graphql"] and "enqueuePullRequest" in command:
     reply = {"data": {"enqueuePullRequest": {"clientMutationId": None}}}
 elif arguments[:2] == ["api", "graphql"] and "position" in command:

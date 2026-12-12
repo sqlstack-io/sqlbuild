@@ -55,6 +55,14 @@ front() {
     gh api graphql -f id="${id}" \
       -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
       > /dev/null
+    # An enqueue before the dequeue settles lands back at the old place, with no error.
+    for _ in {1..12}; do
+      # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+      [[ "$(gh api graphql -f id="${id}" -f query='query($id: ID!) {
+        node(id: $id) { ... on PullRequest { isInMergeQueue } } }' \
+        --jq '.data.node.isInMergeQueue')" == "false" ]] && break
+      sleep 5
+    done
   fi
   # The head that passed the checks is the one queued: a newer head fails the jump.
   # shellcheck disable=SC2016 # GraphQL variables, not shell ones
