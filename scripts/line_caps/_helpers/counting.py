@@ -29,7 +29,8 @@ def crate_counts(*, root: Path, caps: tuple[str, ...]) -> dict[str, int]:
         output: str = subprocess.run(
             (*_FENSU, "--no-color", "--no-cache", "--target", "rust"),
             cwd=root,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             text=True,
             check=False,
         ).stdout
