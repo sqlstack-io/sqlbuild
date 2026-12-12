@@ -14,7 +14,7 @@
 	let { node }: { node: CatalogNodeDetail } = $props();
 	const checkColumns: TableColumn[] = [
 		{ id: 'check', label: 'Check', minWidth: 200 },
-		{ id: 'outcome', label: 'Outcome', width: '120px' },
+		{ id: 'outcome', label: 'Outcome', width: '150px' },
 		{ id: 'severity', label: 'Severity', width: '100px' },
 		{ id: 'phase', label: 'Scope', width: '150px' },
 		{ id: 'mode', label: 'Result type', width: '130px' },
