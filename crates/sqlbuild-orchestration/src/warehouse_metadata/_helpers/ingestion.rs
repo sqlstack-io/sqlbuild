@@ -1,12 +1,14 @@
 //! A metadata page shares one registered session, snapshot fence and physical identity scope.
 
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::platform::main::installation::require_instance::require_instance;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::types::Row;
 use crate::warehouse_metadata::constants::{
     CATALOG_EVENT_TABLE, CATALOG_MIRROR, IGNORED_KEY, MAX_HISTORY_PAGE_RECORDS, MAX_HISTORY_RECORDS,
 };
@@ -66,25 +68,62 @@ pub(crate) fn scoped_event_id(
     Ok(Uuid::new_v5(&location_id, &identity))
 }
 
-/// Commit the records a page applied so far and open its next transaction behind the same fence.
-pub(crate) async fn next_ingestion_chunk(
+/// Write `rows` through `statement`, whose `$1` is a JSON array of rows as `json_rows` reads them and whose later parameters are `parameters`, in as few statements as their size allows, however many rows there are; every row the statements return.
+pub(crate) async fn write_rows(
     mut transaction: ControlTransaction,
-    (store, location_id, target): (&ControlStore, Uuid, &str),
-    batch: &MetadataBatch,
-    applied: bool,
-) -> Result<ControlTransaction, ControlError> {
-    if applied {
-        transaction
-            .changes
-            .insert(Change::NodeStatus(location_id, target.into()));
+    statement: &str,
+    (rows, parameters): (Vec<Value>, &[Parameter]),
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let mut returned: Vec<Row> = Vec::new();
+    for chunk in ControlTransaction::json_chunks(rows) {
+        let mut bound: Vec<Parameter> = vec![Parameter::Json(Value::Array(chunk))];
+        bound.extend_from_slice(parameters);
+        let written;
+        (transaction, written) = query(transaction, statement, bound).await?;
+        returned.extend(written);
     }
-    commit(transaction).await?;
-    begin_ingestion(
-        store,
-        (location_id, target),
-        (batch.session_id, batch.generation),
+    Ok((transaction, returned))
+}
+
+/// One row of `cells` as `json_rows` reads it back, each cell the value its parameter binds as.
+pub(crate) fn json_row(transaction: &ControlTransaction, cells: Vec<(&str, Parameter)>) -> Value {
+    Value::Object(
+        cells
+            .into_iter()
+            .map(|(column, value)| (column.to_owned(), transaction.json_cell(value)))
+            .collect(),
     )
-    .await
+}
+
+/// Give each of `hashes`' stored rows in `table`, by event ID, the record hash its location computed, where it has none or another: rows stored before record hashes, or kept over a page's own record.
+pub(crate) async fn fill_record_hashes(
+    transaction: ControlTransaction,
+    table: &str,
+    hashes: Vec<(Uuid, String)>,
+) -> Result<ControlTransaction, ControlError> {
+    let rows: Vec<Value> = hashes
+        .into_iter()
+        .map(|(event_id, hash)| {
+            json_row(
+                &transaction,
+                vec![
+                    ("event_id", Parameter::Id(event_id)),
+                    ("record_hash", Parameter::Text(hash)),
+                ],
+            )
+        })
+        .collect();
+    let source = transaction.json_rows("$1", &[("event_id", "UUID"), ("record_hash", "TEXT")]);
+    let (transaction, _) = write_rows(
+        transaction,
+        &format!(
+            "UPDATE {table} SET record_hash=j.record_hash FROM {source} WHERE {table}.event_id=j.event_id \
+             AND ({table}.record_hash IS NULL OR {table}.record_hash<>j.record_hash)"
+        ),
+        (rows, &[]),
+    )
+    .await?;
+    Ok(transaction)
 }
 
 /// Delivered rows take the scan's id and catalog rows their receipt time; a complete scan deletes the rest except catalog rows it skipped as unreadable, and a last page counts `table`'s mirror.
@@ -185,24 +224,6 @@ pub(crate) async fn commit_ingestion(
         applied,
         mirrored_records,
     })
-}
-
-/// Give a mirrored row the hash of the record its location just sent for the same source row when it has none or another one, as a row from before record hashes or hashed by another release has, so the next reconcile finds it held; its record is not rewritten.
-pub(crate) async fn fill_record_hash(
-    transaction: ControlTransaction,
-    table: &str,
-    (event_id, hash): (Uuid, &str),
-) -> Result<ControlTransaction, ControlError> {
-    let (transaction, _) = query(
-        transaction,
-        &format!(
-            "UPDATE {table} SET record_hash=$2 WHERE event_id=$1 \
-             AND (record_hash IS NULL OR record_hash<>$2)"
-        ),
-        vec![Parameter::Id(event_id), Parameter::Text(hash.into())],
-    )
-    .await?;
-    Ok(transaction)
 }
 
 /// Every record of a scan page must come from the scanned physical namespace.

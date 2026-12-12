@@ -202,11 +202,14 @@ pub(crate) const UNREACHED_WAREHOUSE_MESSAGES: [&str; 9] = [
 
 /// Failed reads in a row, waiting twice as long after each, that stop a sync until one is requested.
 pub(crate) const METADATA_FAILURE_LIMIT: u32 = 5;
-/// The first wait before a page the server answered busy is sent again; each busy answer in a row doubles it.
+/// The first wait before a page the server answered busy, or didn't answer in time, is sent again; each slow answer in a row doubles it.
 pub(crate) const METADATA_BUSY_FIRST_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
-/// The longest wait between busy answers to the same page.
+/// The longest wait between slow answers to the same page.
 pub(crate) const METADATA_BUSY_LONGEST_WAIT: std::time::Duration =
     std::time::Duration::from_secs(60);
+/// How long deliveries may meet a slow control server in a row, by server time, before the sync reports failing; any delivered page starts it again.
+pub(crate) const METADATA_SLOW_SERVER_FAILING_AFTER: chrono::TimeDelta =
+    chrono::TimeDelta::minutes(10);
 
 /// Characters of a failed read's error that its health report carries.
 pub(crate) const METADATA_ERROR_CHARS: usize = 500;

@@ -11,8 +11,8 @@ use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-    store_source_text::store_source_text, subscribe_changes::subscribe_changes,
+    begin::begin, commit::commit, insert_bodies::insert_bodies, migrate_store::migrate_store,
+    query::query, subscribe_changes::subscribe_changes,
 };
 use crate::store::models::{Change, ChangeMessage, ChangeTopic, Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, shared};
@@ -65,11 +65,15 @@ fn given_sqlite_commit_cancellation_when_blocking_work_finishes_then_persisted_c
                     let (sender, _) = subscribe_changes(store).await.expect("change subscription");
                     let mut receiver = sender.subscribe();
                     let hash = sha256_hex(test_case.expected_body);
-                    let mut transaction = store_source_text(
+                    let mut transaction = insert_bodies(
                         begin(store, TransactionMode::Write)
                             .await
                             .expect("write transaction"),
-                        (hash.clone(), test_case.expected_body.to_vec()),
+                        ("sqb_source_texts", "text_hash"),
+                        std::collections::BTreeMap::from([(
+                            hash.clone(),
+                            test_case.expected_body.to_vec(),
+                        )]),
                     )
                     .await
                     .expect("insert source");

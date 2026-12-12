@@ -1532,6 +1532,18 @@ pub(crate) struct Started {
     pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
 }
 
+/// Two publications of the same models, with short and with long SQL, on one backend.
+pub(crate) struct PublicationBytesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Models in each publication.
+    pub(crate) nodes: usize,
+    /// Each model's SQL length in the small and the bulky publication.
+    pub(crate) sql_bytes: (usize, usize),
+    /// Whether each publication reads back whole, and whether the bulky one issues more statements.
+    pub(crate) expected_whole_and_split: (bool, bool, bool),
+}
+
 /// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
 pub(crate) struct CostBudgetTestCase {
     pub(crate) description: &'static str,

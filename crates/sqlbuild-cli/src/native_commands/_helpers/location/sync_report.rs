@@ -154,7 +154,13 @@ pub(crate) fn metadata_health_of(
         read_failure,
         error: read
             .filter(|(read, _)| read.cause().is_some())
-            .map(|(read, _)| read.reason().chars().take(METADATA_ERROR_CHARS).collect()),
+            .map(|(read, _)| read.reason())
+            .or_else(|| {
+                (failure == Some(WarehouseSyncFailure::Delivery))
+                    .then(|| state.slow_server_reason(now))
+                    .flatten()
+            })
+            .map(|reason| reason.chars().take(METADATA_ERROR_CHARS).collect()),
         progress: Some(WarehouseSyncProgress {
             halted,
             ..sync_progress(state, clean)
