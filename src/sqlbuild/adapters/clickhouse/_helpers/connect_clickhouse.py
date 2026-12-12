@@ -55,6 +55,7 @@ def connect_clickhouse(
         "secure": secure,
         "settings": settings,
         "autogenerate_session_id": False,
+        "form_encode_query_params": True,
     }
     if VERIFY_OPTION in config:
         client_options[VERIFY_OPTION] = bool(config[VERIFY_OPTION])

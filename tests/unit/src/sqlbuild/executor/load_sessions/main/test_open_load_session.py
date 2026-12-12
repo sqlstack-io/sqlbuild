@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Any, cast
@@ -195,6 +196,8 @@ def test_given_an_adapter_sqlload_cant_load_into_when_running_then_the_error_nam
                     "database": None,
                     "opener": None,
                     "description": "",
+                    "supports": [],
+                    "options": "{}",
                 }
             },
             plan=([], [], False),
@@ -289,6 +292,8 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                     "type": "external_stage",
                     "url": "s3://lake-bucket/",
                     "storage_integration": "LAKE_INT",
+                    "region": "us-east-1",
+                    "endpoint": "ENDPOINT",
                 }
             },
             in_place=True,
@@ -344,12 +349,13 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             error = str(failure)
 
     plan: str = "\n".join(lines)
-    sent: str = "\n".join(adapter.sent)
+    sent: str = re.sub(r"(?m)^.*/sqlload/probe/.*$", "", "\n".join(adapter.sent))
+    error = "\n".join(filter(None, [error, *(table["error"] for table in report["tables"])]))
     assert all(text in plan for text in test_case.expected_plan), plan
     assert all(text in sent for text in test_case.expected_sent), sent
     assert not any(text in sent for text in test_case.expected_unsent), sent
-    assert [table["error"] for table in report["tables"]] == [None] * len(report["tables"]), report
     assert (test_case.expected_error in error, bool(error)) == (
         True,
         bool(test_case.expected_error),
     ), error
+

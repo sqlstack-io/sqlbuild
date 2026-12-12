@@ -45,3 +45,4 @@ class InPlaceLoadTestCase:
     expected_unsent: tuple[str, ...]
     # Text of the error the load fails with; empty when it loads.
     expected_error: str
+

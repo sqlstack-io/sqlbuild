@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import Context, copy_context
@@ -19,6 +20,8 @@ from sqlbuild.executor.load_sessions.constants import (
 from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError, LoadSessionError
 from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
+
+_ESCAPES: dict[str, str] = {"t": "\t", "n": "\n"}
 
 
 class LoadSession:
@@ -102,7 +105,9 @@ class LoadSession:
             raise LoadSessionError(
                 f"a {self._adapter.adapter_name} session cannot report written rows"
             )
-        bound: dict[str, str] = {name.removeprefix("param_"): value for name, value in parameters}
+        bound: dict[str, str] = {
+            name.removeprefix("param_"): _unescaped(value) for name, value in parameters
+        }
         with self._refusals(statement=statement):
             written: int = self._context.copy().run(
                 _raw(connection=self._connection).written_rows,
@@ -196,17 +201,39 @@ def _load_bigquery(*, connection: Any, table: tuple[str | None, str, str], file:
         )
 
 
+def _unescaped(value: str) -> str:
+    """`value` as it was before SQLLoad escaped it; the client escapes it again, once."""
+
+    return re.sub(r"\\(.)", lambda found: _ESCAPES.get(found[1], found[1]), value, flags=re.DOTALL)
+
+
 def _bigquery_job(*, connection: Any, job: str) -> str:
+    """The final resource of query job `job` (a `jobs.insert` body), errorResult kept."""
     import json
+
+    from google.api_core.exceptions import GoogleAPICallError
+    from google.cloud import bigquery
 
     bigquery_connection: Any = _raw(connection=connection)
     resource: dict[str, Any] = json.loads(job)
-    resource.setdefault("configuration", {}).setdefault("labels", job_labels())
-    created: Any = bigquery_connection.client.create_job(
-        resource, location=bigquery_connection.location
+    configuration: dict[str, Any] = resource.get("configuration", {})
+    configuration.setdefault("labels", job_labels())
+    dry_run: bool = bool(configuration.get("dryRun"))
+    config: Any = bigquery.QueryJobConfig.from_api_repr(configuration)
+    if not dry_run:
+        config = bigquery_connection.bounded_by_build_deadline(config)
+    created: Any = bigquery_connection.client.query(
+        configuration["query"]["query"],
+        job_config=config,
+        job_id=resource.get("jobReference", {}).get("jobId"),
+        location=bigquery_connection.location,
     )
-    if not resource["configuration"].get("dryRun"):
-        created.result()
+    if not dry_run:
+        try:
+            created.result()
+        except GoogleAPICallError:
+            if not (created._properties.get("status") or {}).get("errorResult"):
+                raise
     return json.dumps(created._properties)
 
 
