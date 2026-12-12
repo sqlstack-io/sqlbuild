@@ -205,3 +205,11 @@ pub(crate) struct BatchResumeTestCase {
     /// The sensor the refusal names as needing a choice.
     pub(crate) expected_needed: &'static str,
 }
+
+/// Sensors on the four-job group's success, one without `scopes` and one on filtered runs only, on one store.
+pub(crate) struct GroupScopeSensorTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// How often each sensor (the default one, the one asking for filtered runs, the one asking for full runs only) has fired after each step: the failures rerun, a hand-picked filter, a rerun-API rerun of the failed full run, and a full run that succeeds.
+    pub(crate) expected_fired: [(usize, usize, usize); 4],
+}

@@ -4,9 +4,9 @@ import { RealServer } from './server';
 // The Plan page planning a job group on a real server, member by member as its run builds them: two members on
 // different warehouses reach one seed, which planning the group as one build refuses with S027, and a third reads
 // one of them a stage later. Each stage is headed with its jobs and what they run, no member is picked until one
-// is, and the Graph view draws the members with their waits, each opening onto its nodes. A member the narrowing
-// leaves nothing of isn't shown, members that can't be planned say why in their place and hold Run back, and a
-// plan of no group is shown as it always was.
+// is, and the Graph view draws the members with their waits, each opening onto its nodes. A filter of the group
+// runs as one run of it, without the members it keeps nothing of; members that can't be planned say why in their
+// place and hold Run back, and a plan of no group is shown as it always was.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -121,17 +121,25 @@ test("a group plan's Graph view draws its members with their waits, and a member
 	await page.screenshot({ path: test.info().outputPath('group-plan-graph.png') });
 });
 
-test('a member the narrowing leaves nothing of is not shown, and the narrowed group keeps Run off', async ({ page }) => {
-	test.setTimeout(180_000);
-	// The order count reads nothing the narrowing keeps, so its job is left out; the seed both others read stays.
+test('a filter of the group runs as one run of it: each job builds only what the filter keeps, and a job it keeps nothing of is left out', async ({ page }) => {
+	test.setTimeout(300_000);
+	// The order count reads nothing the filter keeps, so its job is left out; the seed both others read stays.
 	await openPlan(page, 'sqb build --select job_group:plan_job_group,+plan_orders');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	expect(await stages(page)).toEqual([['Stage 1', ['plan_orders_job', 'plan_refunds_job']]]);
 	await members(page).filter({ hasText: 'plan_orders_job' }).click();
 	await expect(page.getByRole('link', { name: 'plan_orders' })).toBeVisible();
-	// A group run always runs the whole group, so the server refuses this one.
-	await expect(run(page)).toBeDisabled();
-	await expect(page.locator('.foot .why')).toHaveText('A job group cannot be narrowed; run the whole group, or narrow one of its jobs');
+	// What the plan shows is what Run starts.
+	await expect(run(page)).toBeEnabled();
+	await run(page).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the filtered group run to end', async () => ['success', 'warn', 'failed', 'cancelled'].includes((await server.status(runId)) ?? ''));
+	expect(await server.status(runId), server.tail()).toBe('success');
+	const built = await Promise.all(
+		(await server.members(runId)).map(async (member) => [member.job_key, (await server.nodes(member.run_id)).filter((n) => n.status === 'success').map((n) => n.node_key.replace(/^\w+:/, '')).sort()])
+	);
+	expect(Object.fromEntries(built)).toEqual({ plan_orders_job: ['plan_lines', 'plan_orders'], plan_refunds_job: ['plan_lines'] });
 });
 
 test("members that can't be planned say why in their place and hold Run back, naming them", async ({ page }) => {

@@ -19,6 +19,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.main._execute import execute_source_load
+from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.load_privileges.main._refused_load import refused_load
@@ -68,12 +69,26 @@ def execute_build_source_node(
             resource_kind=resource_kind,
         )
     start: float = time.monotonic()
+    loader_database, loader_schema = runtime.resolved_loader_location
+    default_location: tuple[str | None, str | None] = (
+        runtime.default_database,
+        runtime.default_schema,
+    )
+    loader_connection_config: dict[str, object] | None = (
+        None
+        if runtime.loader_connection_config is None
+        else with_session_warehouse(
+            connection_config=runtime.loader_connection_config,
+            warehouse=runtime.node_warehouses.get(key),
+        )
+    )
     result_store: DirectNodeResultStore = build_direct_node_result_store(
         adapter=adapter,
         connection=connection,
-        database=runtime.default_database,
-        schema=runtime.default_schema,
+        database=loader_database,
+        schema=loader_schema,
         target_config=runtime.target_config,
+        read_also=(default_location,),
     )
     result: LoadExecutionResult = execute_source_load(
         source_entry=source_entry,
@@ -85,8 +100,8 @@ def execute_build_source_node(
             run_id=runtime.run_id,
             target=runtime.target,
             target_config=runtime.target_config,
-            default_database=runtime.default_database,
-            default_schema=runtime.default_schema,
+            default_database=loader_database,
+            default_schema=loader_schema,
             vars=runtime.effective_vars or {},
             is_reload=runtime.loader_is_reload,
             runtime_dir=runtime.runtime_dir,
@@ -100,14 +115,7 @@ def execute_build_source_node(
             schema_prepared=schema_prepared and runtime.loader_connection_config is None,
             project_relations=runtime.project_relations,
             loader_projects=runtime.loader_projects,
-            loader_connection_config=(
-                None
-                if runtime.loader_connection_config is None
-                else with_session_warehouse(
-                    connection_config=runtime.loader_connection_config,
-                    warehouse=runtime.node_warehouses.get(key),
-                )
-            ),
+            loader_connection_config=loader_connection_config,
             on_rows_written=callbacks.on_rows_written,
         ),
         statement_recorder=StatementRecorder(),
@@ -117,15 +125,23 @@ def execute_build_source_node(
     )
     duration: int = int((time.monotonic() - start) * 1000)
     timed_result: LoadExecutionResult = dataclasses.replace(result, duration_ms=duration)
-    with CostContext.resource_scope(
-        resource_type="loader",
-        resource_name=loader_name,
-        phase="finalize",
+    with (
+        CostContext.resource_scope(
+            resource_type="loader",
+            resource_name=loader_name,
+            phase="finalize",
+        ),
+        loader_bookkeeping(
+            adapter=adapter,
+            connections=(connection_config, connection, loader_connection_config),
+            location=(loader_database, loader_schema),
+            default_location=default_location,
+            target_config=runtime.target_config,
+        ) as (_, bookkeeping_store),
     ):
-        persist_loader_result(
+        return persist_loader_result(
             loader_name=loader_name,
             result=timed_result,
             run_id=runtime.run_id,
-            result_store=result_store,
+            result_store=bookkeeping_store,
         )
-    return timed_result

@@ -929,6 +929,7 @@ pub(crate) fn load_janitor(payload: Option<&ConfigValue>, file: ConfigFile) -> L
         place(file, "janitor.exclude_patterns"),
     )?;
     let keep_in_use = optional_bool(mapping, "keep_in_use", false)?;
+    let prune_loader_schema = optional_bool(mapping, "prune_loader_schema", false)?;
     let in_use_window = match get(mapping, "in_use_window") {
         None => DEFAULT_IN_USE_WINDOW.to_owned(),
         Some(ConfigValue::String(window)) if fixed_duration_seconds(window, false)?.is_some() => {
@@ -972,6 +973,10 @@ pub(crate) fn load_janitor(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                 Built::Value(ConfigValue::String(in_use_window)),
             ),
             ("keep_in_use", Built::Value(ConfigValue::Bool(keep_in_use))),
+            (
+                "prune_loader_schema",
+                Built::Value(ConfigValue::Bool(prune_loader_schema)),
+            ),
         ],
     ))
 }

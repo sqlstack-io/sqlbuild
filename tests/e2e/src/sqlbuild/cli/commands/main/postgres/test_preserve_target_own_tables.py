@@ -43,12 +43,12 @@ _COST_ADAPTER: str = (
     "test_case",
     [
         PostgresPreservedOwnTablesE2ETestCase(
-            description="own tables and diff scratch tables go to the loader schema",
-            loader_line_template='loader_schema = "{state_schema}"\n',
+            description="own tables and diff scratch tables go to the default schema",
+            loader_line_template='default_schema = "{state_schema}"\n',
             expected_own_schema_template="{state_schema}",
         ),
         PostgresPreservedOwnTablesE2ETestCase(
-            description="own tables and diff scratch tables go to public without a loader schema",
+            description="own tables and diff scratch tables go to public without a default schema",
             loader_line_template="",
             expected_own_schema_template="public",
         ),
@@ -117,9 +117,9 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
     "test_case",
     [
         PostgresPreservedOwnTablesPruneE2ETestCase(
-            description="an older observation of the run is pruned from the loader schema",
+            description="an older observation of the run is pruned from the default schema",
             target_lines_template=(
-                'loader_schema = "{state_schema}"\n'
+                'default_schema = "{state_schema}"\n'
                 "\n[janitor]\nenabled = true\ndirect_state_history_versions = 1\n"
             ),
             older_observation_sql_template=(
@@ -135,7 +135,7 @@ def test_given_preserve_target_when_building_and_diffing_on_postgres_then_no_pre
     ],
     ids=lambda case: case.description,
 )
-def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_on_postgres_then_it_prunes_there(
+def test_given_cost_history_in_the_default_schema_when_running_the_janitor_on_postgres_then_it_prunes_there(
     tmp_path: Path,
     test_case: PostgresPreservedOwnTablesPruneE2ETestCase,
     postgres_e2e_config: dict[str, object],

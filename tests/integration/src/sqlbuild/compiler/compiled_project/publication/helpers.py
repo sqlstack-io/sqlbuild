@@ -3748,6 +3748,7 @@ def on_marts_root_sensor(ctx):
     root = ctx.event.root_failures[0]
     key = [root.job_key, root.node_key, ",".join(root.blocked_jobs)]
     key.append(str(ctx.event.upstream_skipped_node_count))
+    key.append(ctx.event.scope.value)
     return RunRequest(job="after_root_job", run_key="run:" + ":".join(key))
 """
 
@@ -4493,7 +4494,7 @@ def preserve_project_toml(adapter: str, connection_lines: str) -> str:
     return (
         f'name = "orders"\nadapter = "{adapter}"\ndefault_target = "development"\n'
         f"[connections.local]\n{connection_lines}"
-        '[targets.development]\nschema = "preserve"\nloader_schema = "sqlbuild_state"\n'
+        '[targets.development]\nschema = "preserve"\ndefault_schema = "sqlbuild_state"\n'
         '[defaults]\nmaterialized = "table"\nschema = "marts"\n'
         "[rules]\nselect = []\n"
     )

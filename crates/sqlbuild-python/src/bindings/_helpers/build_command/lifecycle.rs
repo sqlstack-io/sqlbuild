@@ -333,6 +333,13 @@ fn node_runtime<'py>(
             ("target_config", parts.target_config.record(py)?),
             ("default_database", parts.defaults.0.clone()),
             ("default_schema", parts.defaults.1.clone()),
+            (
+                "loader_location",
+                pyo3::IntoPyObjectExt::into_bound_py_any(
+                    parts.target_config.loader_locations(parts.adapter)?,
+                    py,
+                )?,
+            ),
             ("start_cursor_ts", start_ts.clone()),
             ("end_cursor_ts", end_ts.clone()),
             ("start_cursor_int", start_int.clone()),
@@ -529,7 +536,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             native_field(&project, "effective_target_name")?
                 .extract::<Option<String>>()?
                 .as_deref(),
-            defaults.1.extract::<Option<String>>()?.as_deref(),
+            target_config
+                .loader_locations(&adapter)?
+                .1
+                .extract::<Option<String>>()?
+                .as_deref(),
         ),
     )?;
     let refusals: Bound<'py, PyDict> = load_refusals(&plan_output)?;

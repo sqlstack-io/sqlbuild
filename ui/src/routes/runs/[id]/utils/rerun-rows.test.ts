@@ -46,6 +46,11 @@ describe('the Rerun menu', () => {
 		expect(rows.map((r) => presetText(r, 'run-1'))).toEqual(['failed:run-1+,run:run-1', 'failed:run-1,audit:orders_match_payments', 'run:run-1']);
 	});
 
+	it('reruns an ended job group as a run of the group: what didn’t succeed as its filter, the whole run as a full run', () => {
+		const rows = rerunRows({ failures: [check, node], unfinished: at('failed', 1), total: 93 });
+		expect(rows.map((r) => presetText(r, 'run-1', 'nightly'))).toEqual(['job_group:nightly,failed:run-1+,run:run-1', 'failed:run-1,audit:orders_match_payments', 'job_group:nightly']);
+	});
+
 	it('selects a column’s audit by its declared name, not the name the page shows with its column', () => {
 		const unique: RunFailure = { ...check, name: 'unique (order_id)', audit: 'unique', where: 'model:orders' };
 		const rows = rerunRows({ failures: [unique, node], unfinished: at('failed', 1), total: 93 });

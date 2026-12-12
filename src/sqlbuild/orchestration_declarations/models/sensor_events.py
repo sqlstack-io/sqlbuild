@@ -9,6 +9,7 @@ from sqlbuild.orchestration_declarations.types import (
     NodeEventKind,
     PlatformEventKind,
     RunEventKind,
+    RunScope,
 )
 
 
@@ -41,6 +42,7 @@ class RunEvent:
     failed_node_count: int = 0
     skipped_node_count: int = 0
     upstream_skipped_node_count: int = 0
+    scope: RunScope = RunScope.FULL
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -25,10 +25,9 @@ pub fn render_janitor_plan(plan: &JanitorPlanText, verbose: bool, style: CliStyl
         .map(|schema| {
             (
                 schema.name.clone(),
-                Some(format!(
-                    "contains active source {}",
-                    schema.source_names.join(", ")
-                )),
+                Some(schema.reason.clone().unwrap_or_else(|| {
+                    format!("contains active source {}", schema.source_names.join(", "))
+                })),
             )
         })
         .collect();

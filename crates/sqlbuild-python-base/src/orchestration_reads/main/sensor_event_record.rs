@@ -21,7 +21,10 @@ pub fn sensor_event_record<'py>(
     let mut fields: Value =
         serde_json::to_value(event).map_err(|error| PyValueError::new_err(error.to_string()))?;
     let (class, kinds): (&str, &[(&str, &str)]) = match event {
-        SensorEvent::Run { .. } => ("RunEvent", &[("status", "RunEventKind")]),
+        SensorEvent::Run { .. } => (
+            "RunEvent",
+            &[("status", "RunEventKind"), ("scope", "RunScope")],
+        ),
         SensorEvent::Node { .. } => ("NodeEvent", &[("event", "NodeEventKind")]),
         SensorEvent::Check { .. } => ("CheckEvent", &[("status", "CheckEventKind")]),
         SensorEvent::SourceNewData { .. } => ("SourceNewDataEvent", &[]),
