@@ -1,9 +1,10 @@
-//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again, a launch that gives up without stopping its container keeps watching it, and a worker that finishes while the scheduler gives up or cancels its launch never stops the scheduler.
+//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again, a launch that gives up without stopping its container keeps watching it, and a worker that finishes while the scheduler gives up or cancels its launch never stops the scheduler, and a container that already ran is never started again.
 
 use crate::worker::helpers::{
-    UNHELD, cancel_waiting_launch, finish_before_start_answers, finish_launched_run,
-    finish_while_cancel_ends_launch, finish_while_inspection_fails, finish_while_launch_gives_up,
-    give_up_while_stop_fails, launched_run, leave_launch,
+    UNHELD, arrange_nothing, cancel_waiting_launch, finish_before_start_answers,
+    finish_launched_run, finish_while_cancel_ends_launch, finish_while_inspection_fails,
+    finish_while_launch_gives_up, give_up_while_stop_fails, launched_run, leave_launch,
+    leave_ran_container,
 };
 use crate::worker::test_types::LaunchRetryTestCase;
 
@@ -23,6 +24,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: "",
+            arrange: arrange_nothing,
             drive: finish_launched_run,
             expected_outcome: ("success", None, 1, 1, false),
         },
@@ -34,6 +36,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: QUICK,
+            arrange: arrange_nothing,
             drive: leave_launch,
             expected_outcome: ("failed", Some("launcher_unavailable"), 2, 0, false),
         },
@@ -45,6 +48,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: SLOW,
+            arrange: arrange_nothing,
             drive: cancel_waiting_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 0, false),
         },
@@ -56,6 +60,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: QUICK,
+            arrange: arrange_nothing,
             drive: finish_launched_run,
             expected_outcome: ("success", None, 1, 1, false),
         },
@@ -67,6 +72,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: SLOW,
+            arrange: arrange_nothing,
             drive: cancel_waiting_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 1, false),
         },
@@ -78,6 +84,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 0,
             prompt_inspects: UNHELD,
             retry: SLOW,
+            arrange: arrange_nothing,
             drive: finish_before_start_answers,
             expected_outcome: ("success", None, 0, 1, false),
         },
@@ -89,6 +96,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: 0,
             retry: ONCE,
+            arrange: arrange_nothing,
             drive: finish_while_launch_gives_up,
             expected_outcome: ("success", None, 0, 1, false),
         },
@@ -100,6 +108,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: 0,
             retry: SLOW,
+            arrange: arrange_nothing,
             drive: finish_while_cancel_ends_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 0, false),
         },
@@ -111,6 +120,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 9,
             prompt_inspects: UNHELD,
             retry: SLOW,
+            arrange: arrange_nothing,
             drive: finish_while_inspection_fails,
             expected_outcome: ("success", None, 1, 1, false),
         },
@@ -122,12 +132,25 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             prompt_starts: 0,
             prompt_inspects: UNHELD,
             retry: ONCE,
+            arrange: arrange_nothing,
             drive: give_up_while_stop_fails,
             expected_outcome: ("failed", Some("launcher_unavailable"), 0, 1, false),
         },
+        LaunchRetryTestCase {
+            description: "a create that finds the run's container already ran, as an earlier attempt's would, watches it rather than starting it again",
+            inspect: &[],
+            create: &[409],
+            start: &[],
+            prompt_starts: 9,
+            prompt_inspects: UNHELD,
+            retry: "",
+            arrange: leave_ran_container,
+            drive: leave_launch,
+            expected_outcome: ("failed", Some("worker_lost"), 0, 1, false),
+        },
     ];
     for test_case in test_cases {
-        let (status, reason_code, retries, starts, left_running) = launched_run(&test_case);
+        let (status, reason_code, retries, starts, left_running) = launched_run(&test_case).0;
         assert_eq!(
             (
                 status.as_str(),

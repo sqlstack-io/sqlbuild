@@ -179,7 +179,9 @@ pub(crate) fn validate_change(
     let valid = match request.change {
         RunChange::LaunchFailed { .. } | RunChange::StatementsConfirmedStopped { .. } => false,
         RunChange::Launched { .. } => state.worker_instance.is_some(),
-        RunChange::LaunchRetrying { .. } | RunChange::Started => {
+        RunChange::LaunchRetrying { .. }
+        | RunChange::LaunchInterrupted { .. }
+        | RunChange::Started => {
             state.worker_instance.is_some() && matches!(state.status, Queued | Launched)
         }
         RunChange::NodeStarted { .. }

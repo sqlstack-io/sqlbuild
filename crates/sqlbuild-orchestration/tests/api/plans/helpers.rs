@@ -190,7 +190,10 @@ pub(crate) async fn late_reports_fenced(
     };
     let result = complete_location_work(store, (location, request_id), &late).await;
     let ping = report_work_progress(store, (location, request_id), progress).await;
-    Some(matches!(result, Err(ControlError::Fenced)) && matches!(ping, Err(ControlError::Fenced)))
+    Some(
+        matches!(result, Err(ControlError::Fenced(_)))
+            && matches!(ping, Err(ControlError::Fenced(_))),
+    )
 }
 
 /// The error message of a finished plan; `None` while it waits.

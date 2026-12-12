@@ -21,7 +21,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, LeaseStep, TransactionMode,
+};
 
 /// Limits come from one installation configuration, never from competing per-job declarations. A run whose snapshot another SQLBuild release published fails before launch. A queued run whose own stored record doesn't decode fails with its decode error in the claim's transaction, and the claim moves on past it. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
@@ -49,7 +51,15 @@ async fn claim_once(
     dispatch: RunDispatch<'_>,
 ) -> Result<(Option<RunClaim>, Vec<(Uuid, String)>), ControlError> {
     let (mut transaction, waiters) = limit_waiters(
-        check_lease(begin(store, TransactionMode::Write).await?, lease).await?,
+        check_lease(
+            begin(store, TransactionMode::Write).await?,
+            lease,
+            LeaseStep {
+                name: "claiming the next run",
+                run_id: None,
+            },
+        )
+        .await?,
         dispatch.eligible,
     )
     .await?;
@@ -70,7 +80,18 @@ async fn claim_once(
         )
         .await?;
         if page.is_empty() {
-            commit(check_lease(transaction, lease).await?).await?;
+            commit(
+                check_lease(
+                    transaction,
+                    lease,
+                    LeaseStep {
+                        name: "claiming the next run",
+                        run_id: None,
+                    },
+                )
+                .await?,
+            )
+            .await?;
             return Ok((None, failed));
         }
         for (candidate, file) in page {

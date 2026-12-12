@@ -254,8 +254,8 @@ pub(crate) struct RerunAuditTestCase {
 pub(crate) struct ExactKeyPlanner;
 
 /// Every test's publications share one cache; snapshot IDs and scopes are unique per test.
-static EXACT_KEY_PUBLICATIONS: crate::runs::models::PublicationCache =
-    crate::runs::models::PublicationCache::new();
+static EXACT_KEY_PUBLICATIONS: crate::snapshots::models::PublicationCache =
+    crate::snapshots::models::PublicationCache::new();
 
 impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
     fn preparer(&self) -> crate::runs::types::Preparer {
@@ -266,7 +266,7 @@ impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
         }
     }
 
-    fn publications(&self) -> &crate::runs::models::PublicationCache {
+    fn publications(&self) -> &crate::snapshots::models::PublicationCache {
         &EXACT_KEY_PUBLICATIONS
     }
 }
