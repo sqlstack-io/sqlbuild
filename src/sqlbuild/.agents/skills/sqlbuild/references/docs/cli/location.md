@@ -127,7 +127,9 @@ env_file = "/etc/opt/sqlbuild/sqlbuild.env"
 The location stops at start-up with an error naming the file when it doesn't exist. For the keys
 the file sets, its values win over the container or service environment, so a rotated secret only
 needs a change to the file: the next compile, plan preview and run use it without a restart. Each
-[worker](server.md) reads the file when its run starts.
+[worker](server.md) reads the file when its run starts. When the warehouse refuses the
+credentials or the login expires while the location reads warehouse history, it reads the file
+again and reconnects once.
 
 ## Republish
 

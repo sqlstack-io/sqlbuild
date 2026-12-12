@@ -178,14 +178,23 @@ pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
 
 /// Read timeout, and the delay before retrying a failed page of an unfinished synchronization.
 pub(crate) const METADATA_POLL_SECONDS: u64 = 30;
-/// Fragments of connector messages for credentials the warehouse refused, lowercase.
-pub(crate) const AUTHENTICATION_FAILURE_MESSAGES: [&str; 6] = [
+/// Fragments of connector messages for credentials the warehouse refused or a login that expired,
+/// lowercase.
+pub(crate) const AUTHENTICATION_FAILURE_MESSAGES: [&str; 11] = [
     "password authentication failed",
     "incorrect username or password",
     "authentication failed",
     "invalid credentials",
     "login failed for user",
     "390100",
+    // Snowflake: "Authentication token has expired. The user must authenticate again."
+    "390114",
+    "authentication token has expired",
+    // Google auth, for BigQuery: an expired or revoked refresh token.
+    "token has been expired or revoked",
+    "reauthentication is needed",
+    // Databricks: an expired or revoked personal access token.
+    "invalid access token",
 ];
 /// Fragments of connector and resolver messages for a warehouse the reader never reached, lowercase.
 pub(crate) const UNREACHED_WAREHOUSE_MESSAGES: [&str; 9] = [
