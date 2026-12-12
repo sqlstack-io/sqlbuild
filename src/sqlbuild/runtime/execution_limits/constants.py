@@ -30,3 +30,4 @@ CANCEL_CALLBACK_RAN: str = "cancel callback ran in {seconds:.1f}s"
 CANCEL_CALLBACK_FAILED: str = "cancel callback failed: {error}"
 CANCEL_CALLBACK_FAILED_NOTE: str = "its cancel callback failed ({error})"
 CANCEL_CLEANUP_OVERRAN_NOTE: str = "it was still stopping after its {seconds:g}s cancel grace"
+IDLE_CONNECTION_PROBE_SECONDS: float = 60.0

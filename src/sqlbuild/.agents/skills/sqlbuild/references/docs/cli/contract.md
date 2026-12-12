@@ -50,7 +50,7 @@ are atomic, and SQLBuild recompiles the project afterwards and restores the old 
 | `--select`, `-s` | both | Inspect selected models or sources |
 | `--select-file` | both | Read selectors from a file |
 | `--exclude` | both | Exclude resources from the selected scope |
-| `--vars` | both | Override project variables |
+| `--vars` | both | Override project variables with a JSON object or `KEY=VALUE`; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |
 | `--write` | generate | Apply generated repository changes |
 | `--overwrite` | generate | Replace conflicting declarations; requires `--write` |
 | `--warehouse <name>` | both | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |

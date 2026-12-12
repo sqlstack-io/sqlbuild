@@ -1679,6 +1679,22 @@ pub(crate) struct GroupFailuresRerunTestCase {
     ),
 }
 
+/// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
+pub(crate) struct GroupAuditRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The job or group the source run runs, and its member that fails the audit.
+    pub(crate) source: (&'static str, &'static str),
+    /// How that member's nodes end, and the model the audit failed attached to, if any.
+    pub(crate) failed_audit: (crate::runs::models::NodeOutcome, Option<&'static str>),
+    /// The rerun's filter, `{failed}` standing for the source run's ID.
+    pub(crate) rerun_select: &'static str,
+    /// The members the rerun holds and the keys each runs; none when it is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// Why the rerun is refused, `{failed}` standing for the source run's ID.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,
@@ -1691,4 +1707,14 @@ pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) also_select: &'static [&'static str],
     /// The new run's origin and the run it reruns, `true` for the source.
     pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
+}
+
+pub(crate) struct GroupAuditSkipTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The members each round of the rerun starts, in order.
+    pub(crate) expected_rounds: &'static [&'static [&'static str]],
+    pub(crate) expected_status: RunStatus,
+    /// Whether the rerun from failure selects the failed node, and how many member audits it holds.
+    pub(crate) expected_from_failure: (bool, usize),
 }

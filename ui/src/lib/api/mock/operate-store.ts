@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand, type CommandParts } from '$lib/run/command';
+import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -851,7 +851,7 @@ export class MockOperate {
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
 		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		const rec = this.#create(scope, {
 			id: this.#newId(),
@@ -860,7 +860,7 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: parts.flags,
+			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
@@ -1405,7 +1405,7 @@ export class MockOperate {
 		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
 		if (adhoc.length) return { beyond: `run ${adhoc.join(', ')} was an ad-hoc run, and rerunning one needs run.adhoc` };
 		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
-		const options = Object.keys(parts.flags);
+		const options = [...Object.keys(parts.flags), ...(parts.vars?.length ? ['--vars'] : [])];
 		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
 		const unnamed = parts.select.filter((t) => !t.split(',').some(namedRun));
 		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
@@ -1423,7 +1423,7 @@ export class MockOperate {
 		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
 		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
@@ -1467,7 +1467,10 @@ export class MockOperate {
 		if ('no_load' in settings) settings.load_sources = false;
 		delete settings.load;
 		delete settings.no_load;
-		if (typeof settings.vars === 'string' && /^\{\s*\}$/.test(settings.vars)) delete settings.vars;
+		const merged = mergeVars(parts.vars ?? []);
+		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
+		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
+		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];

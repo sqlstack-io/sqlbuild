@@ -186,6 +186,8 @@ pub(crate) struct RepublishCliTestCase {
     pub(crate) arguments: &'static [&'static str],
     pub(crate) expected_exit: i32,
     pub(crate) expected_methods: &'static [&'static str],
+    /// Requests carrying the key; the rest carry no credentials at all.
+    pub(crate) expected_keyed: usize,
     pub(crate) expected_warnings: usize,
     pub(crate) expected_stderr: &'static str,
 }

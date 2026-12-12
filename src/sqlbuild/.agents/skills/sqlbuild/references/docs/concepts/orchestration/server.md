@@ -50,7 +50,8 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -248,8 +249,7 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
   they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
 - **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
-  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel)
-  up to `max_cancel_grace`, before the server kills it; the run page shows the nodes stopping.
+  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
 
 ### Clear a lost run's block
 
