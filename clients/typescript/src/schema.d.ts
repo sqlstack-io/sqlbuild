@@ -5565,6 +5565,8 @@ export interface components {
              * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
              */
             check_evidence_rows?: number | null;
+            /** @description Present, and true, when the result failed and its build let the failure through (`ignore_audit_failures`). */
+            check_ignored?: boolean | null;
             /** @description For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;
@@ -8597,7 +8599,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>. runs: a run was queued, started, ended or otherwise changed state; run:<id>: anything about that one run changed, its nodes and output included; a group run's members each have their own. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
+            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. runs: a run was queued, started, ended or otherwise changed state; run:<id>: anything about that one run changed, its nodes and output included; a group run's members each have their own. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12708,7 +12710,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
+            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
             200: {
                 headers: {
                     [name: string]: unknown;

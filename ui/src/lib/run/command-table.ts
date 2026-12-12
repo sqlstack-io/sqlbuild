@@ -9,6 +9,8 @@ export type FlagType = 'bool' | 'attached' | 'string' | 'int' | 'timestamp' | 's
 
 export type FlagSpec = {
 	flag: string;
+	/** The setting the flag sets, as a frozen run's settings name it. */
+	dest: string;
 	aliases: string[];
 	type: FlagType;
 	choices: string[] | null;

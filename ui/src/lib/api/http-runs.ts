@@ -585,7 +585,8 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		producer: wire.invocation_id.startsWith('scheduler/') ? 'scheduler' : 'sqb',
 		type,
 		occurredAt: wire.occurred_at,
-		level: levelOf(wire.severity),
+		// An event's severity is fixed by its type, so a check's result takes its level from its outcome; a failure its build ignored reads as a warning.
+		level: type === 'audit_completed' ? checkLevelOf(wire) : levelOf(wire.severity),
 		invocationId: wire.invocation_id,
 		// A scheduler fact about one of a group's jobs names the job, not a node.
 		nodeKey: wire.resource_kind === 'job' ? null : recallNodeKey(wire),
@@ -600,6 +601,11 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 }
 
 const CHECK_OUTCOMES: Record<string, RunEventCheck['outcome']> = { pass: 'passed', warn: 'warned', error: 'failed', not_run: 'not-run' };
+
+function checkLevelOf(wire: Wire['RunEventRecord']): RunEventLevel {
+	if (wire.outcome === 'error') return wire.check_ignored ? 'warn' : 'error';
+	return wire.outcome === 'warn' ? 'warn' : 'info';
+}
 
 /** A check result's name, outcome and rows from its event; a column's check is named with its column as the CLI writes it, `unique (order_id)`, and a result with no name recorded is named by its outcome. */
 export function checkOf(wire: Wire['RunEventRecord']): RunEventCheck {

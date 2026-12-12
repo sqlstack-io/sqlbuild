@@ -160,3 +160,12 @@ pub(crate) const SP_RENAME: &str = "sp_rename";
 pub(crate) const SP_RENAME_OBJECT_TYPE: &str = "OBJECT";
 /// The `sp_rename` object type that renames one column of a table.
 pub(crate) const SP_RENAME_COLUMN_TYPE: &str = "COLUMN";
+/// What precedes the body of SQLBuild's PostgreSQL state DDL block.
+pub(crate) const LOCKED_DDL_DO: &str = "DO ";
+/// The state DDL block's lock before the dollar-quoted lock key.
+pub(crate) const LOCKED_DDL_LOCK: &str =
+    " BEGIN PERFORM pg_advisory_xact_lock(hashtext('sqlbuild'), hashtext(";
+/// The state DDL block's text between the lock key and the dollar-quoted DDL.
+pub(crate) const LOCKED_DDL_EXECUTE: &str = ")); EXECUTE ";
+/// The state DDL block's body after the dollar-quoted DDL.
+pub(crate) const LOCKED_DDL_END: &str = "; END ";
