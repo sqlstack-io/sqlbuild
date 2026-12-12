@@ -518,7 +518,8 @@ def relation_comments(
     return fetch_rows(
         adapter=adapter,
         connection=connection,
-        sql=f"SELECT '', comment FROM system.tables WHERE database = '{schema}' "
-        f"AND name = '{name}' UNION ALL SELECT name, comment FROM system.columns "
-        f"WHERE database = '{schema}' AND table = '{name}' AND comment != '' ORDER BY 1",
+        sql=f"SELECT * FROM (SELECT '', comment FROM system.tables "
+        f"WHERE database = '{schema}' AND name = '{name}' UNION ALL SELECT name, comment "
+        f"FROM system.columns WHERE database = '{schema}' AND table = '{name}' "
+        f"AND comment != '') ORDER BY 1",
     )
