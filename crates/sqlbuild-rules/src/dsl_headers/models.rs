@@ -26,11 +26,12 @@ pub struct HeaderViolation {
     pub remediation: String,
 }
 
-/// The line width and description length the header rules enforce.
+/// The line width, description length and required descriptions the header rules enforce.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HeaderRulesConfig {
     pub line_width: i64,
     pub max_description_lines: usize,
+    pub require_descriptions: bool,
 }
 
 /// Why a header failed to parse: the error's text and help.

@@ -255,6 +255,7 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_run_on", FieldDefault::Text("auto")),
         FieldSpec::new("scenario_run_on", FieldDefault::Text("auto")),
         FieldSpec::new("warehouse_comments", FieldDefault::True),
+        FieldSpec::new("require_descriptions", FieldDefault::True),
     ],
 };
 const R_SCOPES_CONFIG: RecordSpec = RecordSpec {

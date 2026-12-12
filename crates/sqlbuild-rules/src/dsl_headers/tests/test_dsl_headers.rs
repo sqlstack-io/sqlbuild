@@ -8,7 +8,7 @@ use crate::dsl_headers::models::HeaderRulesConfig;
 use crate::dsl_headers::tests::helpers::{chars, lint_codes, stored_descriptions};
 use crate::dsl_headers::tests::test_types::{
     CompactParser, FormatTestCase, LengthTestCase, NativeParser, ProseTestCase, QuoteFixTestCase,
-    ScanTestCase,
+    RequiredDescriptionTestCase, ScanTestCase,
 };
 
 const MODEL_FILE: &str = "-- leading note\n-- second line\nMODEL (\n  name orders,   \n  audits [not_null(column 'order_id'), unique(column 'order_id'), accepted_values(column 'status', values ['a', 'b'])]\n);\nSELECT 1 /* MODEL ( */ , 'MODEL (x)'\n  TEST (\"a\\\")\" ) ;\nSELECT 2\n";
@@ -69,6 +69,7 @@ fn given_model_header_when_formatting_then_matches_python_rewrite() {
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let Ok((formatted, _faults)) =
             format_headers(&chars(test_case.text), config, &CompactParser);
@@ -109,6 +110,7 @@ fn given_sql_macro_headers_when_formatting_then_each_is_laid_out_canonically_and
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let Ok((formatted, _)) = format_headers(&chars(test_case.text), config, &CompactParser);
         let Ok((again, _)) = format_headers(&formatted, config, &CompactParser);
@@ -255,6 +257,7 @@ fn given_descriptions_when_formatting_then_layout_is_canonical_idempotent_and_te
         let config = HeaderRulesConfig {
             line_width: test_case.line_width,
             max_description_lines: 10,
+            require_descriptions: true,
         };
         let text: Vec<char> = chars(test_case.text);
         let Ok((formatted, _)) = format_headers(&text, config, &NativeParser);
@@ -375,8 +378,50 @@ fn given_description_near_the_line_limit_when_linting_then_block_layout_counts_a
 
     for test_case in test_cases {
         assert_eq!(
-            lint_codes(&test_case.text, (40, 3)).contains(&"description-length"),
+            lint_codes(&test_case.text, (40, 3, true)).contains(&"description-length"),
             test_case.expected_too_long,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_undescribed_model_header_when_linting_then_only_required_descriptions_fault() {
+    let missing: &str = "MODEL (materialized table);\n\nSELECT 1 AS id\n";
+    let empty: &str = "MODEL (description \"\", materialized table);\n\nSELECT 1 AS id\n";
+    let test_cases = [
+        RequiredDescriptionTestCase {
+            description: "a missing description faults when descriptions are required",
+            text: missing,
+            require_descriptions: true,
+            expected_present_fault: true,
+        },
+        RequiredDescriptionTestCase {
+            description: "a missing description passes when descriptions are not required",
+            text: missing,
+            require_descriptions: false,
+            expected_present_fault: false,
+        },
+        RequiredDescriptionTestCase {
+            description: "an empty description faults when descriptions are required",
+            text: empty,
+            require_descriptions: true,
+            expected_present_fault: true,
+        },
+        RequiredDescriptionTestCase {
+            description: "an empty description still faults when descriptions are not required",
+            text: empty,
+            require_descriptions: false,
+            expected_present_fault: true,
+        },
+    ];
+
+    for test_case in test_cases {
+        assert_eq!(
+            lint_codes(test_case.text, (100, 10, test_case.require_descriptions))
+                .contains(&"description-present"),
+            test_case.expected_present_fault,
             "{}",
             test_case.description
         );

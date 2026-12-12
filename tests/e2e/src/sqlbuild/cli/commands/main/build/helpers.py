@@ -3167,6 +3167,24 @@ def comments_project(
     )
 
 
+def undescribed_model_project(tmp_path: Path, settings: str, extra_files: dict[str, str]) -> Path:
+    """A DuckDB project with a described table `named`, an undescribed table `bare` and
+    `extra_files`."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="comments_project",
+        repo_files={
+            **extra_files,
+            "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
+            "sql/models/named.sql": (
+                'MODEL (description "Named.", materialized table);\n\nSELECT 1 AS id\n'
+            ),
+            "sql/models/bare.sql": "MODEL (materialized table);\n\nSELECT 2 AS id\n",
+        },
+    )
+
+
 def duckdb_relation_comments(project_dir: Path) -> dict[str, object]:
     """Each commented relation and `relation.column` in `main`, with its comment."""
 

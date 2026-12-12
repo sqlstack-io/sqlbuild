@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import duckdb
@@ -9,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     KeptCommentsE2ETestCase,
+    UndescribedModelE2ETestCase,
     WarehouseCommentsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -16,7 +18,70 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     commented_incremental_sql,
     comments_project,
     duckdb_relation_comments,
+    undescribed_model_project,
 )
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UndescribedModelE2ETestCase(
+            description="descriptions required by default fail the undescribed model with P010",
+            settings="",
+            extra_files={},
+            expected_output="model 'bare' has no description",
+        ),
+        UndescribedModelE2ETestCase(
+            description="descriptions not required still refuse an empty one with P010",
+            settings="\n[settings]\nrequire_descriptions = false\n",
+            extra_files={
+                "sql/functions/sql/plus_one.sql": (
+                    'FUNCTION (description "", arguments (x BIGINT), returns BIGINT);\n\nx + 1\n'
+                )
+            },
+            expected_output="function 'plus_one' has an empty description",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_missing_or_empty_description_when_building_then_p010_refuses_it(
+    test_case: UndescribedModelE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = undescribed_model_project(
+        tmp_path, test_case.settings, test_case.extra_files
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert test_case.expected_output in output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseCommentsE2ETestCase(
+            description="descriptions not required build the undescribed model with no comment",
+            settings="\n[settings]\nrequire_descriptions = false\n",
+            expected_comments={"named": "Named."},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_descriptions_not_required_when_building_then_undescribed_model_gets_no_comment(
+    test_case: WarehouseCommentsE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = undescribed_model_project(tmp_path, test_case.settings, {})
+
+    build_succeeds(project_dir)
+
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments
 
 
 @pytest.mark.parametrize(

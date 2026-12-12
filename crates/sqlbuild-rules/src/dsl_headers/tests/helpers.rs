@@ -38,15 +38,16 @@ fn description_text(value: &AuthoredValue) -> Option<String> {
     Some(text.clone())
 }
 
-/// The codes of the header violations of `text` at `(line_width, max_description_lines)`.
+/// The codes of `text`'s header violations at `(width, description lines, required)`.
 pub(crate) fn lint_codes(
     text: &str,
-    (line_width, max_description_lines): (i64, usize),
+    (line_width, max_description_lines, require_descriptions): (i64, usize, bool),
 ) -> Vec<&'static str> {
     let characters: Vec<char> = chars(text);
     let config = HeaderRulesConfig {
         line_width,
         max_description_lines,
+        require_descriptions,
     };
     let Ok(violations) = lint_headers(
         &characters,

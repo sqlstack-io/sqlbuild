@@ -397,6 +397,7 @@ Global feature toggles under `[settings]`:
 | `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |
 | `record_run_host` | `true` | Store hostname in `_sqlbuild_runs` ([Run records](../cli/build.md#run-records)) |
 | `warehouse_comments` | `true` | Project file only; write model, seed and snapshot descriptions to the warehouse as table and column comments. `false` writes none, for teams whose catalog tool owns comments ([Descriptions](models/configuration.md#descriptions)) |
+| `require_descriptions` | `true` | Project file only; every named resource must have a description (`P010`). `false` lets undescribed resources compile, for projects being migrated ([Descriptions](models/configuration.md#descriptions)) |
 
 ### Unit test and scenario limits
 
@@ -437,8 +438,7 @@ enforce_explicit = false   # default true
 
 By default, macros emitting raw `__ref()`/`__source()`/`__seed()` fail with `P006`, and hard-coded
 project relation names in Python SQL fail (`P008` at compile time, warning at runtime). Set
-`enforce_explicit = false` project-wide while migrating; see
-[Hard-coded relation names](python-nodes/sql-references.md#hard-coded-relation-names).
+`enforce_explicit = false` project-wide while migrating; see [Hard-coded relation names](python-nodes/sql-references.md#hard-coded-relation-names).
 
 ## Project variables
 
