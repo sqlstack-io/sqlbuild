@@ -1,15 +1,23 @@
-//! Republish, its status and the discovered sets take requests without credentials only where the server's configuration opens them; credentials are still checked, and every other route still signs in.
+//! Republish, its status and the discovered sets take requests without credentials only where the server's configuration opens them and the request names the server; credentials, a trusted proxy's user included, are still checked, and every other route still signs in.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::api::models::{
+    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
+};
 use crate::api::tests::anonymous_republish_helpers::{
     anonymous_statuses, facts, republish_calls, served_location,
 };
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+use crate::api::tests::plans_helpers::person;
 use crate::api::tests::test_types::{
-    AnonymousRepublishCredentialsTestCase, AnonymousRepublishTestCase, AnonymousRouteTestCase,
+    AnonymousAddressTestCase, AnonymousProxyTestCase, AnonymousRepublishCredentialsTestCase,
+    AnonymousRepublishTestCase, AnonymousRouteTestCase,
 };
-use crate::credentials::models::AnonymousRepublish;
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::credentials::models::{AnonymousRepublish, AuditContext, BuiltinRole};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -70,7 +78,7 @@ fn given_the_server_setting_and_a_location_override_when_republishing_without_cr
             };
             let (authentication, facts) = facts(settings);
             let api = start_api_with_facts(store, authentication, facts).await;
-            let (requested, status, discovered, requested_by) =
+            let (requested, status, discovered, requested_by, _) =
                 republish_calls(&api.url, location, &[]).await;
             assert_eq!(
                 (requested, status, discovered, requested_by.as_deref()),
@@ -189,6 +197,171 @@ fn given_anonymous_republish_is_on_when_any_documented_route_is_called_without_c
                 test_case.description,
                 closed.len()
             );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_anonymous_republish_is_on_when_a_request_without_credentials_names_another_host_or_origin_then_it_is_refused_and_no_answer_is_stored()
+ {
+    let test_cases = [
+        AnonymousAddressTestCase {
+            description: "the server's own host and origin",
+            host_and_origin: ("control.example.com", "https://control.example.com"),
+            expected_responses: (
+                200,
+                200,
+                200,
+                Some("anonymous from 127.0.0.1"),
+                Some("no-store"),
+            ),
+        },
+        AnonymousAddressTestCase {
+            description: "an IP address, as a script on the network sends",
+            host_and_origin: ("127.0.0.1", ""),
+            expected_responses: (
+                200,
+                200,
+                200,
+                Some("anonymous from 127.0.0.1"),
+                Some("no-store"),
+            ),
+        },
+        AnonymousAddressTestCase {
+            description: "an IP address from a client naming that address as its origin, as the CLI does",
+            host_and_origin: ("127.0.0.1:8000", "http://127.0.0.1:8000"),
+            expected_responses: (
+                200,
+                200,
+                200,
+                Some("anonymous from 127.0.0.1"),
+                Some("no-store"),
+            ),
+        },
+        AnonymousAddressTestCase {
+            description: "another host, as a page that renamed the server through DNS sends",
+            host_and_origin: ("orders.example.net", ""),
+            expected_responses: (401, 401, 401, None, Some("no-store")),
+        },
+        AnonymousAddressTestCase {
+            description: "the server's host from another site's page",
+            host_and_origin: ("control.example.com", "https://orders.example.net"),
+            expected_responses: (401, 401, 401, None, Some("no-store")),
+        },
+        AnonymousAddressTestCase {
+            description: "an IP address from another site's page",
+            host_and_origin: ("127.0.0.1", "https://orders.example.net"),
+            expected_responses: (401, 401, 401, None, Some("no-store")),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(Backend::Sqlite).await.expect("store");
+            let store = &fixture.store;
+            let location = served_location(store).await;
+            let (authentication, facts) = facts(AnonymousRepublish {
+                allowed: true,
+                ..AnonymousRepublish::default()
+            });
+            let api = start_api_with_facts(store, authentication, facts).await;
+            let (host, origin) = test_case.host_and_origin;
+            let (requested, status, discovered, requested_by, caching) =
+                republish_calls(&api.url, location, &[("host", host), ("origin", origin)]).await;
+            assert_eq!(
+                (
+                    requested,
+                    status,
+                    discovered,
+                    requested_by.as_deref(),
+                    caching.as_deref()
+                ),
+                test_case.expected_responses,
+                "{}",
+                test_case.description
+            );
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_anonymous_republish_is_on_behind_a_trusted_proxy_when_the_proxy_names_its_user_then_the_request_signs_in_as_that_person()
+ {
+    let test_cases = [
+        AnonymousProxyTestCase {
+            description: "a bound user republishes as their person",
+            username: Some("orders-deploy"),
+            expected_republish: (200, Some("orders-deploy")),
+        },
+        AnonymousProxyTestCase {
+            description: "an unbound user is refused, not let in without credentials",
+            username: Some("orders-guest"),
+            expected_republish: (401, None),
+        },
+        AnonymousProxyTestCase {
+            description: "no username header goes without credentials",
+            username: None,
+            expected_republish: (200, Some("anonymous from 127.0.0.1")),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(Backend::Sqlite).await.expect("store");
+            let store = &fixture.store;
+            let location = served_location(store).await;
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("admin");
+            let deployer = person(
+                store,
+                (&context, admin),
+                ("orders-deploy", location),
+                &[BuiltinRole::Operator],
+            )
+            .await;
+            let login = HumanLogin::TrustedProxy(TrustedProxyAuthentication {
+                origin: "http://control.example.com".into(),
+                allowed_hosts: Vec::new(),
+                trusted_peers: BTreeSet::from(["127.0.0.1".parse().expect("proxy IP")]),
+                identities: BTreeMap::from([("orders-deploy".into(), deployer)]),
+                username_header: "X-Example-User".into(),
+                display_name_header: None,
+                email_header: None,
+                unknown_users: UnknownProxyUsers::Reject,
+                proxy_logout_url: None,
+            });
+            let (_, facts) = facts(AnonymousRepublish {
+                allowed: true,
+                ..AnonymousRepublish::default()
+            });
+            let api = start_api_with_facts(
+                store,
+                ApiAuthentication {
+                    login,
+                    ..ApiAuthentication::default()
+                },
+                facts,
+            )
+            .await;
+            let mut headers = vec![("origin", "http://control.example.com")];
+            headers.extend(test_case.username.map(|name| ("x-example-user", name)));
+            let (requested, _, _, requested_by, _) =
+                republish_calls(&api.url, location, &headers).await;
+            assert_eq!(
+                (requested, requested_by.as_deref()),
+                test_case.expected_republish,
+                "{}",
+                test_case.description
+            );
+            stop_api(api).await;
             close_test_store(fixture).await;
         });
     }

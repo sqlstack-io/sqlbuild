@@ -187,6 +187,22 @@ pub(crate) struct AnonymousRepublishCredentialsTestCase {
     pub(crate) expected_statuses: (u16, u16),
 }
 
+pub(crate) struct AnonymousAddressTestCase {
+    pub(crate) description: &'static str,
+    /// The `Host` and `Origin` headers a request without credentials carries; an empty one is left out.
+    pub(crate) host_and_origin: (&'static str, &'static str),
+    /// The statuses of the republish request, its status read and the discovered sets read, who the request was recorded as, and the republish answer's `Cache-Control`.
+    pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>, Option<&'static str>),
+}
+
+pub(crate) struct AnonymousProxyTestCase {
+    pub(crate) description: &'static str,
+    /// The proxy's username header, when the request carries one.
+    pub(crate) username: Option<&'static str>,
+    /// The republish request's status, and who it was recorded as.
+    pub(crate) expected_republish: (u16, Option<&'static str>),
+}
+
 pub(crate) struct AnonymousRouteTestCase {
     pub(crate) description: &'static str,
     /// The documented routes, by method and path, that answer a request without credentials differently once anonymous republish is on.

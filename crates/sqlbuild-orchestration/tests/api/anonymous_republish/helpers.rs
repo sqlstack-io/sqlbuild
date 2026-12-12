@@ -62,22 +62,32 @@ pub(crate) async fn queued_republishes(
     rows[0]["queued"].as_i64().expect("count")
 }
 
-/// `request` as a browser or script sends it to the server's address, with `extra` headers.
+/// `request` as a browser or script sends it to the server's address, with `extra` headers; an `extra` `host` or `origin` replaces the server's own, and an empty one drops it.
 fn addressed(request: reqwest::RequestBuilder, extra: &[(&str, &str)]) -> reqwest::RequestBuilder {
-    extra.iter().fold(
-        request
-            .header(header::HOST, "control.example.com")
-            .header(header::ORIGIN, "https://control.example.com"),
-        |request, (name, value)| request.header(*name, *value),
-    )
+    let replaced = |name: &str| {
+        extra
+            .iter()
+            .any(|(other, _)| other.eq_ignore_ascii_case(name))
+    };
+    [
+        ("host", "control.example.com"),
+        ("origin", "https://control.example.com"),
+    ]
+    .iter()
+    .filter(|(name, _)| !replaced(name))
+    .chain(extra)
+    .filter(|(_, value)| !value.is_empty())
+    .fold(request, |request, (name, value)| {
+        request.header(*name, *value)
+    })
 }
 
-/// The statuses of a republish request, its status read and the discovered sets read, each with `extra` headers, and who the request was recorded as.
+/// The statuses of a republish request, its status read and the discovered sets read, each with `extra` headers, who the request was recorded as, and whether the republish answer may be stored.
 pub(crate) async fn republish_calls(
     url: &str,
     location: Uuid,
     extra: &[(&str, &str)],
-) -> (u16, u16, u16, Option<String>) {
+) -> (u16, u16, u16, Option<String>, Option<String>) {
     let client = client_builder().build().expect("HTTP client");
     let base = format!("{url}/api/control/locations/{location}/targets/development");
     let request_id = Uuid::now_v7();
@@ -87,6 +97,11 @@ pub(crate) async fn republish_calls(
         .await
         .expect("republish");
     let requested_status = requested.status().as_u16();
+    let caching = requested
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let body: Value = requested.json().await.unwrap_or(Value::Null);
     let status = addressed(client.get(format!("{base}/republish/{request_id}")), extra)
         .send()
@@ -101,6 +116,7 @@ pub(crate) async fn republish_calls(
         status.status().as_u16(),
         discovered.status().as_u16(),
         body["requested_by"].as_str().map(str::to_owned),
+        caching,
     )
 }
 

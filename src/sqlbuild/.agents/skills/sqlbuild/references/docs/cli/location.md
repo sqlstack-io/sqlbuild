@@ -147,9 +147,8 @@ sqb location republish --server http://control.internal.example.com:8000 --locat
 A key sent over plain HTTP to another host prints one warning, because anyone on the network path
 can read it. Without `SQLBUILD_API_KEY` the command uses your [`sqb login`](login.md) session,
 which needs `https://`; `--ca-cert` trusts a private CA for it. Without either, it sends the request
-without credentials, which a server that
-[allows anonymous republish](../concepts/orchestration/server.md#republish-without-credentials)
-accepts for the locations it opens.
+without credentials, which a server
+[open to republish without credentials](#republish-without-credentials) accepts.
 
 | Outcome | Exit code |
 | --- | --- |
@@ -179,11 +178,11 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 
 - `wait` holds a response open for at most 60 seconds. Reusing a `request_id` queues nothing new.
 - A request made while another republish of the target waits for the location joins it, so a burst
-  of requests compiles once. Its `request_id` reads back the republish it joined, and its reason and
-  caller still go to the audit log. While one republish runs, at most one more waits behind it.
+  of requests compiles once. Its `request_id` reads back the shared republish's state with its own
+  reason and caller, which also go to the audit log. While one republish runs, at most one more
+  waits behind it.
 - Republishing needs `location.republish`, which the operator, developer and admin roles have.
-  Reading `discovered` needs `view`. A server can open both without credentials with
-  [`allow_anonymous_republish`](../concepts/orchestration/server.md#republish-without-credentials).
+  Reading `discovered` needs `view`.
 - A failed discover function doesn't fail the publish, as its set keeps its last good items. Check
   the set's `status` and `tags` in `discovered` to confirm a deploy.
 - The audit log records who asked and why, and the location prints both.
@@ -193,3 +192,28 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
   retries build their pinned snapshot.
 - A location that [`sqb dev`](dev.md#republish-from-a-script) serves takes the same
   request at its UI address, with any `SQLBUILD_API_KEY`, as it has no sign-in.
+
+### Republish without credentials
+
+A server can let deploy scripts republish, read the request's status and read the discovered sets
+without an API key or `sqb login` session, over HTTP or HTTPS. Set it in the server's `server.toml`:
+
+```toml
+[server]
+allow_anonymous_republish = true
+
+# Optional: each listed location's own answer, overriding the setting above
+[server.anonymous_republish_locations]
+"0193f3a4-7c1e-7b2a-9d4e-5f6a7b8c9d0e" = false
+```
+
+- Only the server's `server.toml` sets either key, so projects and locations can't open themselves.
+  Every other route and UI action keeps its sign-in and permissions.
+- A request with a key, a session, a cookie or a trusted proxy's username header is checked as
+  usual, and a bad one is refused.
+- A request without credentials must address the server by its browser sign-in origin's host, a
+  trusted proxy's allowed host or an IP address, and a browser `Origin` must name the same server. Any
+  other request is refused as unsigned, so a web page can't reach the server under its own domain
+  name. A server without browser sign-in takes these requests at an IP address only.
+- The audit log and the location record each request's reason and the caller's address as
+  `anonymous from <address>`.

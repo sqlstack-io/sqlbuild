@@ -6,7 +6,6 @@ use axum::{Extension, Router, middleware};
 use tokio::sync::{broadcast, watch};
 use tower_http::compression::CompressionLayer;
 
-use crate::api::_helpers::authentication::anonymous_republish::admit;
 use crate::api::_helpers::authentication::bearer::local_request;
 use crate::api::_helpers::authentication::development_hosts::development_authorities;
 use crate::api::_helpers::resources::compression::compress_reads_only;
@@ -32,14 +31,7 @@ pub(crate) fn application_router(
     let feed = ChangeFeed { sender, stopped };
     router(store, feed.clone())
         .merge(health_routes())
-        .merge(
-            admit(
-                store,
-                facts.anonymous_republish.clone(),
-                authentication_routes,
-            )
-            .layer(Extension(feed)),
-        )
+        .merge(authentication_routes.layer(Extension(feed)))
         .route_layer(middleware::from_fn_with_state(
             facts.slow_request,
             time_request,
