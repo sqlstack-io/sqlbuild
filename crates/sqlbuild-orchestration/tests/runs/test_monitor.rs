@@ -25,9 +25,12 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::monitor_helpers::{age_heartbeat, monitor_turn_cost, start_run};
+use crate::runs::tests::monitor_helpers::{
+    age_heartbeat, heartbeat_during_monitoring, monitor_turn_cost, start_run,
+};
 use crate::runs::tests::test_types::{
-    MonitorBacklogTestCase, MonitorTurnTestCase, RunMonitorTestCase, TransactionFault,
+    MonitorBacklogTestCase, MonitorRaceTestCase, MonitorTurnTestCase, RunMonitorTestCase,
+    TransactionFault,
 };
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
@@ -448,6 +451,35 @@ fn given_10_or_100_silent_workers_when_monitoring_then_each_writer_turn_issues_t
         assert_eq!(
             many_per_turn, few_per_turn,
             "{}: a writer turn marking 100 silent workers' runs issues the statements one marking 10 does",
+            test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_silent_run_when_its_worker_beats_while_a_monitor_pass_marks_it_then_it_stays_running()
+ {
+    let test_cases = [
+        MonitorRaceTestCase {
+            description: "SQLite serializes the heartbeat and the pass",
+            backend: Backend::Sqlite,
+            expected: (0, "running"),
+        },
+        MonitorRaceTestCase {
+            description: "PostgreSQL rechecks the run's heartbeat after waiting for it",
+            backend: Backend::Postgres,
+            expected: (0, "running"),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let observed = run(heartbeat_during_monitoring(test_case.backend));
+        assert_eq!(
+            (observed.0, observed.1.as_str()),
+            test_case.expected,
+            "{}: a heartbeat that lands while a pass inspects its run keeps the run running",
             test_case.description
         );
         completed += 1;

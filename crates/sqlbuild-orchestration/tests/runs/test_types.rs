@@ -114,6 +114,14 @@ pub(crate) struct MonitorBacklogTestCase {
 }
 
 /// One monitor pass over each of `stale` silent running workers, on a fresh store each.
+/// A silent run's worker beats while a monitor pass is marking it unresponsive.
+pub(crate) struct MonitorRaceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many runs the pass marks, and the run's status after the pass and the heartbeat.
+    pub(crate) expected: (usize, &'static str),
+}
+
 pub(crate) struct MonitorTurnTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1555,6 +1563,8 @@ pub(crate) struct BatchTurnCostTestCase {
     pub(crate) expected_new_on_retry: usize,
     /// Whether a batch longer than one writer turn stores its changes with strictly later times in order while the store's clock stands still.
     pub(crate) expected_ordered: bool,
+    /// The most statements a writer turn of node changes may issue, however many changes it applies.
+    pub(crate) expected_most_statements_per_turn: usize,
 }
 
 /// The statements each writer turn of one batch issues on average, whether its nodes are stored, and how many of its changes are new when it is sent again.

@@ -125,3 +125,91 @@ pub(crate) async fn monitor_turn_cost(
     crate::store::tests::store_helpers::close_test_store(fixture).await;
     (marked.expect("monitor pass"), statements / writes)
 }
+
+/// On a fresh `backend` store, a running worker falls silent, then beats while a monitor pass inspects it: its heartbeat's transaction writes the run's row and commits only once the monitor waits on it, or, on SQLite, a moment after the monitor starts. How many runs the pass marked, and the run's status after both.
+pub(crate) async fn heartbeat_during_monitoring(
+    backend: crate::store::tests::store_test_types::Backend,
+) -> (usize, String) {
+    use crate::store::main::{begin::begin, commit::commit, query::query};
+    use crate::store::models::{Parameter, TransactionMode};
+
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+        .await
+        .expect("required backend");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let published = crate::snapshots::main::publication::publish_snapshot::publish_snapshot(
+        store,
+        &crate::runs::tests::helpers::snapshot(location),
+    )
+    .await
+    .expect("snapshot");
+    let elected =
+        crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+    let lease = crate::store::tests::lease_helpers::extend_lease_through_test(store, elected).await;
+    let input = crate::runs::tests::helpers::request(
+        (location, published.snapshot_id),
+        1,
+        0,
+        &["orders"],
+    );
+    let claim = start_run(store, &lease, &input).await;
+    age_heartbeat(store, input.run_id, 50).await;
+    let beating = begin(store, TransactionMode::RowWrite).await.expect("beat");
+    let now = beating.now;
+    let (beating, beat) = query(
+        beating,
+        "UPDATE sqb_runs SET last_heartbeat_at=$1 WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",
+        vec![
+            Parameter::Time(now),
+            Parameter::Id(input.run_id),
+            Parameter::Id(claim.claim_id),
+        ],
+    )
+    .await
+    .expect("beat the run");
+    assert_eq!(beat.len(), 1, "the heartbeat belongs to the run's claim");
+    let monitoring = crate::runs::main::execution::monitor_runs::monitor_runs(store, &lease);
+    let landing = async {
+        match store {
+            ControlStore::Postgres(pool) => {
+                let waits = "SELECT COUNT(*) FROM pg_stat_activity \
+                             WHERE datname=current_database() AND wait_event_type='Lock'";
+                let mut blocked: i64 = 0;
+                while blocked == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    blocked = sqlx_core::query_scalar::query_scalar(waits)
+                        .fetch_one(pool)
+                        .await
+                        .expect("read lock waits");
+                }
+            }
+            ControlStore::Sqlite(_) => {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        }
+        commit(beating).await.expect("commit the heartbeat");
+    };
+    let (marked, ()) = tokio::join!(monitoring, landing);
+    let reading = begin(store, TransactionMode::Read).await.expect("read");
+    let (reading, rows) = query(
+        reading,
+        "SELECT status FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(input.run_id)],
+    )
+    .await
+    .expect("read the run");
+    commit(reading).await.expect("commit the read");
+    let status = rows[0]["status"].as_str().expect("a status").to_owned();
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    (marked.expect("monitor pass"), status)
+}

@@ -98,6 +98,9 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
     assert_eq!(completed, 2, "every case runs on both backends");
 }
 
+/// A writer turn of node changes reads the run, the events already stored and the nodes it touches once each, then writes the events, node rows, log lines and run once each; the per-change path issues about ten statements for each change.
+const MOST_STATEMENTS_PER_TURN: usize = 16;
+
 #[test]
 fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_keeps_their_order_and_a_resent_batch_is_stored_once()
  {
@@ -109,6 +112,7 @@ fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_the
             expected_stored: true,
             expected_new_on_retry: 0,
             expected_ordered: true,
+            expected_most_statements_per_turn: MOST_STATEMENTS_PER_TURN,
         },
         BatchTurnCostTestCase {
             description: "PostgreSQL",
@@ -117,6 +121,7 @@ fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_the
             expected_stored: true,
             expected_new_on_retry: 0,
             expected_ordered: true,
+            expected_most_statements_per_turn: MOST_STATEMENTS_PER_TURN,
         },
     ];
     let mut completed = 0;
@@ -131,6 +136,12 @@ fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_the
             many.statements_per_turn, few.statements_per_turn,
             "{}: a writer turn of a 500-change batch issues the statements one of a 50-change batch does",
             test_case.description
+        );
+        assert!(
+            many.statements_per_turn <= test_case.expected_most_statements_per_turn,
+            "{}: a writer turn applies its node changes in {} statements, not one or more per change",
+            test_case.description,
+            many.statements_per_turn
         );
         for cost in [&few, &many] {
             assert_eq!(

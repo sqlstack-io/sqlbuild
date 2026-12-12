@@ -20,7 +20,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope,
+    CancelMemberRequest, JobRunRequest, NodeLogLevel, NodeOutcome, RetryMemberRequest, RetryMemberScope,
     RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
 };
 use crate::runs::tests::claim_helpers::finish;
@@ -328,28 +328,47 @@ async fn successful_nodes(store: &ControlStore, run: Uuid) -> usize {
         .expect("a count")
 }
 
-/// The worker running `wide` reports the nodes `from..from + count` as built, one change each.
+/// The worker running `wide` reports the nodes `from..from + count` as a real worker does: each starts, logs a line, reports its rows so far and finishes.
 fn node_results(wide: &RunClaim, (from, count): (usize, usize)) -> Vec<RunChangeRequest> {
+    let request = |change: RunChange| RunChangeRequest {
+        event_id: Uuid::now_v7(),
+        run_id: wide.request.run_id,
+        claim_id: Some(wide.claim_id),
+        change,
+    };
     (from..from + count)
-        .map(|index| RunChangeRequest {
-            event_id: Uuid::now_v7(),
-            run_id: wide.request.run_id,
-            claim_id: Some(wide.claim_id),
-            change: RunChange::NodeFinished {
-                node_key: format!("wide_{index:04}"),
-                outcome: NodeOutcome::Success,
-                rows_affected: Some(1),
-                table_rows: None,
-                no_change_reason: None,
-                error_code: None,
-                skipped_because_of: None,
-                error_message: None,
-                phase: None,
-                action: None,
-                warnings: Vec::new(),
-                soft_skip: false,
-            },
+        .flat_map(|index| {
+            let node_key = format!("wide_{index:04}");
+            [
+                RunChange::NodeStarted {
+                    node_key: node_key.clone(),
+                },
+                RunChange::NodeLog {
+                    node_key: node_key.clone(),
+                    level: NodeLogLevel::Info,
+                    message: format!("built {node_key}"),
+                },
+                RunChange::NodeProgress {
+                    node_key: node_key.clone(),
+                    rows_so_far: 1,
+                },
+                RunChange::NodeFinished {
+                    node_key,
+                    outcome: NodeOutcome::Success,
+                    rows_affected: Some(1),
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: None,
+                    error_message: None,
+                    phase: None,
+                    action: None,
+                    warnings: Vec::new(),
+                    soft_skip: false,
+                },
+            ]
         })
+        .map(request)
         .collect()
 }
 
