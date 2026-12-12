@@ -73,6 +73,7 @@ class ReadSidePythonExecutionTracker:
                     database=runtime.default_database,
                     schema=runtime.default_schema,
                     target_config=runtime.target_config,
+                    read_also=(runtime.resolved_loader_location,),
                 )
                 if runtime.persist_node_results
                 else None

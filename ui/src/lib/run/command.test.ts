@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, jobBuildTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -58,6 +58,30 @@ describe('the plan page command line', () => {
 		}
 	});
 
+	it("spells a clone job's run as the sqb clone its run executes, and reads that command back as a run of the job", () => {
+		const clone = { command: 'clone', settings: { from_target: 'prod', hard_copy: true, concurrency: '4' } };
+		expect(jobCommandTokens('copy', parseCommand('sqb build'), clone)).toEqual(['clone', '--from', 'prod', '--hard-copy', '--concurrency', '4', '--select', 'job:copy']);
+		// Narrowed within the job; a setting left unset or off gives no flag.
+		const narrowed = jobCommandTokens('copy', parseCommand('sqb build orders --exclude customers'), { command: 'clone', settings: { from_target: 'prod', hard_copy: false } });
+		expect(narrowed).toEqual(['clone', '--from', 'prod', '--select', 'job:copy,orders', '--exclude', 'customers']);
+		// A build job, and a job whose kind isn't known yet, run sqb build.
+		expect(jobCommandTokens('nightly', parseCommand('sqb build --full-refresh'), { command: 'build', settings: { concurrency: '4' } })).toEqual(['build', '--select', 'job:nightly', '--full-refresh']);
+		expect(jobCommandTokens('nightly', parseCommand('sqb build'), null)).toEqual(['build', '--select', 'job:nightly']);
+
+		const job = (text: string) => commandJob(parseCommand(text));
+		expect(job('sqb clone --from prod --hard-copy --concurrency 4 --select job:copy,orders')).toEqual({ job: 'copy', jobGroup: false, narrowing: parseCommand('sqb build --select orders') });
+		// A clone is a run of the job only with exactly the job's own clone flags.
+		expect(isJobClone(parseCommand('sqb clone --from prod --hard-copy --concurrency 4 --select job:copy'), clone)).toBe(true);
+		for (const text of ['sqb clone --from staging --hard-copy --concurrency 4 --select job:copy', 'sqb clone --from prod --select job:copy', 'sqb clone --select job:copy']) {
+			expect(isJobClone(parseCommand(text), clone), text).toBe(false);
+		}
+		expect(isJobClone(parseCommand('sqb clone --select job:nightly'), { command: 'build', settings: {} })).toBe(false);
+		// A clone of anything but one job, of a job group, or with a flag no clone job sets: an ad-hoc clone.
+		for (const text of ['sqb clone --from prod --select orders', 'sqb clone --from prod --select job:copy orders', 'sqb clone --from prod --select job_group:daily', 'sqb clone --from prod --select job:copy --warehouse WH_S']) {
+			expect(job(text), text).toBeNull();
+		}
+	});
+
 	it("refuses a job run's rebuild and date range together, and a range without both bounds", () => {
 		expect(jobRunProblem(parseCommand('sqb build --select job:nightly --exclude orders --full-refresh'))).toBeNull();
 		expect(jobRunProblem(parseCommand('sqb build --select job:nightly --full-refresh --start-cursor-int 1 --end-cursor-int 2'))).toMatch(/not both/);
@@ -108,21 +132,11 @@ describe('the plan page command line', () => {
 		expect(planHref(['model:orders'])).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select orders')}`);
 	});
 
-	it('refuses a narrowed job group as the server does, naming the job only when the narrowing is exactly one job', () => {
-		const refusal = (text: string) => {
-			const run = commandJob(parseCommand(text))!;
-			return narrowedGroupRefusal(run.narrowing.select, run.narrowing.exclude);
-		};
-		const whole = 'a job group cannot be narrowed; run the whole group, or narrow one of its jobs';
-		expect(refusal('sqb build --select job_group:nightly')).toBeNull();
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders')).toEqual({
-			reason: 'a job group cannot be narrowed; to run job daily_orders on its own, run sqb build --select job:daily_orders',
-			job: 'daily_orders'
-		});
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders --exclude inventory')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly,job:daily_*')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly,job:daily_orders,orders')).toEqual({ reason: whole, job: null });
-		expect(refusal('sqb build --select job_group:nightly --exclude orders')).toEqual({ reason: whole, job: null });
+	it('runs a filtered job group as a run of the group, its filter what each member narrows by', () => {
+		const run = (text: string) => commandJob(parseCommand(text));
+		expect(run('sqb build --select job_group:nightly,failed:run-1+,run:run-1')).toMatchObject({ job: 'nightly', jobGroup: true, narrowing: { select: ['failed:run-1+,run:run-1'] } });
+		expect(run('sqb build --select job_group:nightly,tag:finance+ --exclude orders')).toMatchObject({ job: 'nightly', jobGroup: true, narrowing: { select: ['tag:finance+'], exclude: ['orders'] } });
+		expect(run('sqb build --select job_group:nightly+')).toBeNull();
 	});
 });
 

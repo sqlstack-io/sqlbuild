@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.346.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.345.0...v0.346.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222))
+
+### Features
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222)) ([40b10c1](https://github.com/sqlstack-io/sqlbuild/commit/40b10c10101d34e15823f458fdb70a7ad104af6c))
+
+
+### Bug Fixes
+
+* a failed audit reads as a failure on the run page ([#2228](https://github.com/sqlstack-io/sqlbuild/issues/2228)) ([59ae929](https://github.com/sqlstack-io/sqlbuild/commit/59ae929bac7e46b32575ed02ea06c60d3f2039c2))
+* let concurrent first runs create PostgreSQL state tables without failing ([#2241](https://github.com/sqlstack-io/sqlbuild/issues/2241)) ([0c564df](https://github.com/sqlstack-io/sqlbuild/commit/0c564df79ef977c37a47b175bd515fe9d440c6bf))
+* show a clone job's run on the Plan page as the sqb clone it executes ([#2240](https://github.com/sqlstack-io/sqlbuild/issues/2240)) ([c5aca21](https://github.com/sqlstack-io/sqlbuild/commit/c5aca21828c3901b2b8b008eef7aea73c2cdd81f))
+* **ui:** a live page follows its change feed again when the stream falls silent ([#2202](https://github.com/sqlstack-io/sqlbuild/issues/2202)) ([0bb035a](https://github.com/sqlstack-io/sqlbuild/commit/0bb035aad1c72c530ee7711b5aa53c142365ff83))
+* **ui:** limit run-page suggestions to the run, and keep a typed log search ([#2227](https://github.com/sqlstack-io/sqlbuild/issues/2227)) ([584133f](https://github.com/sqlstack-io/sqlbuild/commit/584133fd3d25b28ed41f2f2dc3fc249f3a1a9822))
+
+## [0.345.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.344.0...v0.345.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* write descriptions as comments on Snowflake, BigQuery and Databricks ([#2209](https://github.com/sqlstack-io/sqlbuild/issues/2209))
+
+### Features
+
+* run a job group filtered by node as one run of the group ([#2220](https://github.com/sqlstack-io/sqlbuild/issues/2220)) ([e883c60](https://github.com/sqlstack-io/sqlbuild/commit/e883c60f2db844bf890769e880c99f9aa9085fae))
+* **ui:** fit, resize and middle-truncate the run log's Node and Job columns ([#2216](https://github.com/sqlstack-io/sqlbuild/issues/2216)) ([aaf4ce9](https://github.com/sqlstack-io/sqlbuild/commit/aaf4ce9ba34d9b187c723475954248dce6646b4f))
+* write descriptions as comments on Snowflake, BigQuery and Databricks ([#2209](https://github.com/sqlstack-io/sqlbuild/issues/2209)) ([8b3a420](https://github.com/sqlstack-io/sqlbuild/commit/8b3a420eab5f248bbc473a8d27e61141ae7d46fc))
+
+
+### Bug Fixes
+
+* keep decoded snapshots up to a size limit instead of two, and log what the cache did ([#2218](https://github.com/sqlstack-io/sqlbuild/issues/2218)) ([b9c1833](https://github.com/sqlstack-io/sqlbuild/commit/b9c1833166b202d62788574c948c8d1970028ca2))
+* keep watching the container of a launch that gives up without stopping it ([#2224](https://github.com/sqlstack-io/sqlbuild/issues/2224)) ([bb5ba5c](https://github.com/sqlstack-io/sqlbuild/commit/bb5ba5c39835f4cccf82c0340b7e32f82d088fcb))
+* open a new SQLite control store when another process opens it at the same moment ([#2226](https://github.com/sqlstack-io/sqlbuild/issues/2226)) ([88b62f8](https://github.com/sqlstack-io/sqlbuild/commit/88b62f8e7e92ab1f94144056cf3f8bad229f9443))
+* **orchestration:** start a large job group run without re-decoding its nodes ([#2219](https://github.com/sqlstack-io/sqlbuild/issues/2219)) ([437dd45](https://github.com/sqlstack-io/sqlbuild/commit/437dd4579e9c4b88dd4c1992a35a8862446aea58))
+* **ui:** narrow a run's graph and log to what its tree shows ([#2223](https://github.com/sqlstack-io/sqlbuild/issues/2223)) ([f59eebf](https://github.com/sqlstack-io/sqlbuild/commit/f59eebf46beb5e6215215bb2283014aeafd0d0c8))
+
 ## [0.344.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.343.0...v0.344.0) (2026-12-11)
 
 

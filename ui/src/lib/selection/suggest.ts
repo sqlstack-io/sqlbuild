@@ -70,6 +70,59 @@ export function popularTags(tags: readonly VocabularyEntry[], limit = 4): Vocabu
 	return [...tags].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)).slice(0, limit);
 }
 
+/** A node a page's suggestions are limited to: its key (`kind:name`), its job, and the catalog's tags and file when known. */
+export type ScopedNode = { key: string; jobKey: string | null; tags: readonly string[]; path: string | null };
+
+/** Selector kinds that also count under `kind:function`, as the server's vocabulary counts them. */
+const FUNCTION_KINDS = ['udf', 'table_fn'];
+
+/**
+ * The vocabulary limited to `nodes`, such as a run's: only the values they hold, each counted over them.
+ * Job groups, job folders and audits, which the nodes alone do not tell, drop out.
+ */
+export function vocabularyOver(vocabulary: SelectionVocabulary, nodes: readonly ScopedNode[]): SelectionVocabulary {
+	const tags = new Map<string, number>();
+	const paths = new Map<string, number>();
+	const jobs = new Map<string, number>();
+	const kinds = new Map<string, number>();
+	const sources = new Map<string, number>();
+	const seeds = new Map<string, number>();
+	const add = (counts: Map<string, number>, value: string) => counts.set(value, (counts.get(value) ?? 0) + 1);
+	const seen = new Set<string>();
+	const inJob = new Set<string>();
+	for (const n of nodes) {
+		if (n.jobKey && !inJob.has(`${n.jobKey}\n${n.key}`)) {
+			inJob.add(`${n.jobKey}\n${n.key}`);
+			add(jobs, n.jobKey);
+		}
+		if (seen.has(n.key)) continue;
+		seen.add(n.key);
+		const colon = n.key.indexOf(':');
+		const kind = colon > 0 ? n.key.slice(0, colon) : '';
+		add(kinds, kind);
+		if (FUNCTION_KINDS.includes(kind)) add(kinds, 'function');
+		if (kind === 'source') add(sources, n.key.slice(colon + 1));
+		if (kind === 'seed') add(seeds, n.key.slice(colon + 1));
+		for (const tag of new Set(n.tags)) add(tags, tag);
+		// Every folder above the node's file.
+		const parts = n.path?.split('/') ?? [];
+		for (let i = 1; i < parts.length; i++) add(paths, parts.slice(0, i).join('/'));
+	}
+	const held = (list: readonly VocabularyEntry[], counts: Map<string, number>) => list.flatMap((e) => (counts.get(e.value) ? [{ value: e.value, count: counts.get(e.value)! }] : []));
+	return {
+		snapshotId: vocabulary.snapshotId,
+		tags: held(vocabulary.tags, tags),
+		paths: held(vocabulary.paths, paths),
+		jobs: held(vocabulary.jobs, jobs),
+		jobGroups: [],
+		jobPaths: [],
+		sources: held(vocabulary.sources, sources),
+		seeds: held(vocabulary.seeds, seeds),
+		kinds: held(vocabulary.kinds, kinds),
+		audits: []
+	};
+}
+
 /**
  * Suggestions for `typed`, the part in the input. A leading `+` stays on what is inserted. With
  * nothing typed: recent selections, the selector types and the popular tags; after `type:`, that

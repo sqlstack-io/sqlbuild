@@ -1536,6 +1536,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                         "job_key": "edge_snapshot_job_group",
                         "kinds": ["completed"],
                         "executed_successfully": ["model:orders"],
+                        "scopes": ["full", "rerun_of_failures", "filtered"],
                     },
                     "minimum_interval_seconds": 30,
                     "default_status": "paused",

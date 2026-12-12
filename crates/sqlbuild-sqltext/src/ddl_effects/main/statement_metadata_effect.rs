@@ -1,6 +1,7 @@
 //! Classify executed SQL by its effect on cached relation existence and columns.
 
 use crate::ddl_effects::_helpers::code_text::{LexicalMode, code_text};
+use crate::ddl_effects::_helpers::locked_ddl::advisory_locked_ddl;
 use crate::ddl_effects::_helpers::relations::{all_relations, code_effect};
 use crate::ddl_effects::_helpers::sp_rename::sp_rename_effect;
 use crate::ddl_effects::models::StatementMetadataEffect;
@@ -10,6 +11,9 @@ use crate::ddl_effects::models::StatementMetadataEffect;
 pub fn statement_metadata_effect(sql: &str) -> StatementMetadataEffect {
     if let Some(effect) = sp_rename_effect(sql) {
         return effect;
+    }
+    if let Some(ddl) = advisory_locked_ddl(sql) {
+        return statement_metadata_effect(ddl);
     }
     let backslash_modes: &[bool] = if sql.contains('\\') {
         &[false, true]

@@ -15,6 +15,7 @@
 	import type { Attempt } from './types';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
+	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 
 	let { view, narrowed = null, narrowedBy = '', selectionOnly = true }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null; narrowedBy?: string; selectionOnly?: boolean } = $props();
@@ -50,6 +51,7 @@
 	 * failed, its first line in the row and the rest when opened; a read that failed says so.
 	 */
 	const logNodes = $derived(view.nodes.map(withError));
+	const nodeNames = $derived(new Set(view.nodes.map((n) => nodeLabel(n.nodeKey).toLowerCase())));
 	/** A node with its error and warnings read, kept while the node and the read are the same, so its run's log part is kept too. */
 	const withErrorOf = new WeakMap<RunNode, { read: unknown; failure: string | null; node: RunNode }>();
 	function withError(n: RunNode): RunNode {
@@ -295,7 +297,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

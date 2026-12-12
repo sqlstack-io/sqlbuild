@@ -394,3 +394,24 @@ pub(crate) fn migration_names(migrations: &[StoreMigration], from: i64) -> Vec<S
         .map(|(migration, number)| format!("{number:04}_{}", migration.name))
         .collect()
 }
+
+/// Open each of `rounds` new SQLite store files from `openers` connections at once, as a server and `sqb admin` started together do; the errors of the opens that failed.
+pub(crate) fn concurrent_first_opens((openers, rounds): (usize, usize)) -> Vec<String> {
+    run(async {
+        let mut failed = Vec::new();
+        for _ in 0..rounds {
+            let directory = tempfile::tempdir().expect("store directory");
+            let path = directory.path().join("control.sqlite3");
+            let address = path.to_str().expect("UTF-8 path");
+            let opened =
+                futures_util::future::join_all((0..openers).map(|_| open_store(address))).await;
+            failed.extend(
+                opened
+                    .into_iter()
+                    .filter_map(Result::err)
+                    .map(|error| error.to_string()),
+            );
+        }
+        failed
+    })
+}

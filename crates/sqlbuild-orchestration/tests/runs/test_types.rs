@@ -321,6 +321,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
     fn grouped_build(
         &self,
         command: &[String],
+        _past: &crate::runs::types::PastRuns,
     ) -> Result<Option<crate::runs::types::JobGroupBuild>, String> {
         let named = match command {
             [verb, token] if verb == "build" => token.strip_prefix("job_group:"),
@@ -1576,10 +1577,72 @@ pub(crate) struct FinishedGroupNodeTestCase {
     pub(crate) expected_statuses: Vec<(String, String)>,
 }
 
-/// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+/// A group cancelled while its wide member runs, having reported `reports`: whether the scheduler asks that member to cancel, and what the group stores once it ends.
+pub(crate) struct GroupCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+    /// Whether the scheduler asks the running member to cancel once its group is cancelled.
+    pub(crate) expected_member_asked: bool,
+}
+
+/// A group whose wide member reports `reports` before it ends, and what the group stores once it ends.
 pub(crate) struct GroupFinishRowsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) reports: Vec<RunChange>,
     pub(crate) expected_summary: GroupFinishSummary,
+}
+
+/// One filter of the four-job group and what its run holds.
+pub(crate) struct GroupFilterTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) select: &'static [&'static str],
+    pub(crate) exclude: &'static [&'static str],
+    /// Each member run, by job, with the nodes it runs; `None` when the request is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// The refusal's message; `None` when the request is accepted.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
+/// A filtered run of the four-job group on one store, and the jobs each round of it claims.
+pub(crate) struct GroupFilterOrderTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) select: &'static [&'static str],
+    /// The jobs each round claims together, in order.
+    pub(crate) expected_rounds: &'static [&'static [&'static str]],
+    pub(crate) expected_status: crate::runs::models::RunStatus,
+}
+
+/// The four-job group failing at job_b on one store, then its failures rerun as a filter of the group.
+pub(crate) struct GroupFailuresRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The jobs each round of the full run claims, job_b failing.
+    pub(crate) expected_failed_rounds: &'static [&'static [&'static str]],
+    /// Each member of the rerun, with the nodes it runs.
+    pub(crate) expected_members: &'static [(&'static str, &'static [&'static str])],
+    /// The jobs each round of the rerun claims.
+    pub(crate) expected_rerun_rounds: &'static [&'static [&'static str]],
+    /// The failed run's status and the rerun's.
+    pub(crate) expected_statuses: (
+        crate::runs::models::RunStatus,
+        crate::runs::models::RunStatus,
+    ),
+}
+
+/// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
+pub(crate) struct GroupRerunLinkTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The source run's own filter.
+    pub(crate) source_select: &'static [&'static str],
+    /// Whether the source run runs to its end before the new run is requested.
+    pub(crate) source_ended: bool,
+    /// The selectors besides `run:<source>` the new run adds.
+    pub(crate) also_select: &'static [&'static str],
+    /// The new run's origin and the run it reruns, `true` for the source.
+    pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
 }

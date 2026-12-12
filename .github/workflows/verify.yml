@@ -55,6 +55,7 @@ jobs:
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
+      website: ${{ steps.website.outputs.website }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
       cache_models: ${{ steps.tiers.outputs.cache_models }}
@@ -173,8 +174,8 @@ jobs:
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
           # skill pages generated from the website docs skips the Python checks and test suites.
-          # The website builds in its own workflow, and the Docs skill pages job still checks that
-          # the skill pages match the website docs.
+          # The website builds in its own workflow, and in a merge group in the website job below; the
+          # Docs skill pages job still checks that the skill pages match the website docs.
           docs_only=true
           # A change that only touches the web UI (and documentation) runs the UI checks and the
           # wheels that embed its build, but not the Python and native checks it cannot affect.
@@ -349,6 +350,28 @@ jobs:
             "${podman}" \
             "${ui_real}" \
             "${ui_faults}"
+
+      # The Website workflow builds and checks the site on pull requests, but path filters do not
+      # apply to merge groups, so a group that changes the site, its docs or the UI builds it here,
+      # where Verify gates the merge: two pull requests can each pass on their own and together
+      # break the site. Keep the paths in sync with the Website workflow's; a change to this workflow
+      # builds the site too, so the job that gates it runs in its own group.
+      - name: Select the website build
+        id: website
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          website=true
+          # Without rename detection a file moved out of the site or the UI lists its old path too.
+          if paths="$(git -c core.quotePath=false diff --name-only --no-renames "${BASE_SHA}...${HEAD_SHA}")"; then
+            grep -qE '^(website/|ui/|\.github/workflows/(website|verify)\.yml$|\.github/actions/(setup-playwright|build-website)/)' \
+              <<< "${paths}" || website=false
+          else
+            echo "Could not diff ${BASE_SHA}...${HEAD_SHA}; building the website" >&2
+          fi
+          echo "website=${website}" | tee -a "${GITHUB_OUTPUT}"
 
       # Pull requests and merge groups run the 3k-model compile jobs and the 1k dense job; the
       # nightly run and manual runs add 5k and 10k. Budgets and ratio gates are the same in both.
@@ -556,7 +579,8 @@ jobs:
   # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
   # check-docs-skill, yet a website docs edit can leave the skill pages generated from it out of
   # date. This runs that check alone, with no dependencies. It leaves out the investigation guide's
-  # Recall schema section, which needs the built package and only a code change can move.
+  # Recall schema section, which needs the built package and only a code change can move. A docs
+  # edit can also document a code twice, so the diagnostic code check runs here too.
   docs_skill:
     name: Docs skill pages
     needs: changes
@@ -567,6 +591,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the skill pages against the website docs
         run: python3 -m scripts.check_docs_skill --investigation-guide ''
+      - name: Check each diagnostic code has one meaning
+        run: python3 -m scripts.check_diagnostic_codes
 
   tests:
     # check-test-shards, part of the static checks, proves that the TEST_SHARD_*_PATHS lists in
@@ -1640,6 +1666,16 @@ jobs:
       - name: Open every demo page
         run: node scripts/check-demo.mjs "${RUNNER_TEMP}/demo"
 
+  website:
+    name: Website build
+    needs: changes
+    if: github.event_name == 'merge_group' && needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-website
+
   ui_timings:
     # The timing guards in ui/e2e/perf.spec.ts, with the CPU slowed 6x. They go red over budget and
     # report their numbers, but stay out of Verify's needs: a slow hosted runner must not block a merge.
@@ -1790,6 +1826,7 @@ jobs:
         ui,
         ui_real,
         ui_faults,
+        website,
       ]
     runs-on: ubuntu-24.04
     steps:
@@ -1838,6 +1875,8 @@ jobs:
           PODMAN_SELECTED: ${{ needs.changes.outputs.podman }}
           UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
           UI_FAULTS_SELECTED: ${{ needs.changes.outputs.ui_faults }}
+          WEBSITE_SELECTED: ${{ needs.changes.outputs.website }}
+          WEBSITE_RESULT: ${{ needs.website.result }}
         run: |
           if [[ "${LABEL_ONLY}" == "true" ]]; then
             if [[ "${CARRIED}" == "true" ]]; then
@@ -1898,6 +1937,12 @@ jobs:
           if [[ "${UI_RESULT}" != "success" ]] && \
              ! [[ "${UI_SELECTED}" != "true" && "${UI_RESULT}" == "skipped" ]]; then
             echo "Required UI checks did not pass: ${UI_RESULT}" >&2
+            exit 1
+          fi
+          # Only a merge group selects the website build; a skip there is never a pass.
+          if [[ "${WEBSITE_RESULT}" != "success" ]] && \
+             ! [[ "${WEBSITE_SELECTED}" != "true" && "${WEBSITE_RESULT}" == "skipped" ]]; then
+            echo "The website build and docs checks did not pass: ${WEBSITE_RESULT}" >&2
             exit 1
           fi
           # The UI's flows on a real server run whenever the change selects them, fast core or full;

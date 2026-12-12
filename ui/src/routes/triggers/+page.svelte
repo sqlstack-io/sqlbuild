@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -97,15 +98,17 @@
 		if (Date.parse(t.nextDueAt) < app.now) return `Late: was due ${formatAgo(t.nextDueAt, app.now)}`;
 		return formatIn(t.nextDueAt, app.now);
 	}
+	// The columns fit a 1440px window's panel. Kind fits "Calendar schedule"; Name and Runs share what is left; the
+	// times sit under their outcome, and the longer values ("Late: was due 12m ago") wrap between words.
 	const tableColumns = $derived<TableColumn[]>([
 		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
-		{ id: 'name', label: 'Name', minWidth: 220, truncate: false },
-		{ id: 'kind', label: 'Kind', width: '150px' },
-		{ id: 'runs', label: 'Runs', width: '170px' },
+		{ id: 'name', label: 'Name', minWidth: 200, truncate: false },
+		{ id: 'kind', label: 'Kind', width: '190px' },
+		{ id: 'runs', label: 'Runs', minWidth: 150 },
 		{ id: 'status', label: 'Status', width: '120px' },
-		{ id: 'next', label: 'Next run', width: '170px' },
-		{ id: 'tick', label: 'Last tick', width: '160px', title: 'What happened the last time it was due (its last tick)' },
-		{ id: 'last', label: 'Last run', width: '160px' }
+		{ id: 'next', label: 'Next run', width: '190px', truncate: false },
+		{ id: 'tick', label: 'Last tick', width: '170px', truncate: false, title: 'What happened the last time it was due (its last tick)' },
+		{ id: 'last', label: 'Last run', width: '140px' }
 	]);
 </script>
 
@@ -204,7 +207,7 @@
 								></button>
 							</span>
 							<div class="min-w-0">
-								<a href={to(`/triggers/${t.id}`)}>{t.name}</a>
+								<a href={to(`/triggers/${t.id}`)}><BreakableName text={t.name} /></a>
 								<div class="cell-desc">{t.cadence}</div>
 							</div>
 							{#if t.warning}<span class="warn-icon" title={t.warning}><TriangleAlertIcon size={14} /></span>{/if}
@@ -225,7 +228,7 @@
 							{#if setInUi(t)}<SetInUiPin trigger={t} canReset={canToggle} onreset={() => resetDefault(t)} />{/if}
 						</span>
 					</td>
-					<td class="muted next-col" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>{nextDue(t)}</td>
+					<td class="muted" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>{nextDue(t)}</td>
 					<td class="muted" title={t.lastTick ? `${tickOutcomeHelp[t.lastTick.outcome]}${t.lastTick.reason ? `\n${t.lastTick.reason}` : ''}` : undefined}>
 						{#if t.lastTick}
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />
@@ -243,7 +246,7 @@
 						{#if t.lastRun}
 							<a href={to(`/runs/${t.lastRun.id}`)} class="last-run">
 								<StatusLabel tone={runStatusTone[t.lastRun.status]} label={runStatusLabel[t.lastRun.status]} />
-								{#if t.lastRun.startedAt}<RelativeTime value={formatAgo(t.lastRun.startedAt, app.now)} exact={formatStamp(t.lastRun.startedAt)} />{/if}
+								{#if t.lastRun.startedAt}<div class="cell-desc"><RelativeTime value={formatAgo(t.lastRun.startedAt, app.now)} exact={formatStamp(t.lastRun.startedAt)} /></div>{/if}
 							</a>
 						{:else}
 							<span class="muted">—</span>
@@ -254,8 +257,8 @@
 </DataTable>
 
 <style>
-	/* Switching a trigger changes what these two cells say. Their widths fit every variant and they never
-	   wrap, so a switch can't resize the columns or change the row's height and move the page. */
+	/* Switching a trigger changes what this cell says. Its width fits every variant and it never wraps, so a
+	   switch can't resize the columns or change the row's height and move the page. */
 	.status-col {
 		white-space: nowrap;
 	}
@@ -264,9 +267,6 @@
 		display: inline-flex;
 		height: 20px;
 		align-items: center;
-	}
-	.next-col {
-		white-space: nowrap;
 	}
 	/* Room for the checkbox itself in a narrow column, as the runs list has. */
 	:global(.sb-table .check-col) {
@@ -281,9 +281,8 @@
 		white-space: nowrap;
 	}
 	.last-run {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
+		display: block;
+		width: fit-content;
 	}
 	.warn-icon {
 		color: var(--sb-warning);

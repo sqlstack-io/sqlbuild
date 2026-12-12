@@ -30,7 +30,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, narrowedGroupRefusal, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
@@ -68,15 +68,23 @@
 	const typed = $derived(parseCommand(cmd));
 	/** For a job run, an option still being typed is left out until it is finished. */
 	const settled = $derived(settledJobCommand(typed));
-	/** The job the command runs, and what it selects within it; null for an ad-hoc command. */
-	const jobRun = $derived(commandJob(settled.parts));
+	/** The job the command names, whose kind decides whether a clone naming it is its run. */
+	const namedJob = $derived(commandJob(settled.parts));
+	const jobDetail = createResource((client, scope) => (namedJob ? client.getJob(scope, namedJob.job) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
+	/**
+	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
+	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc.
+	 */
+	const jobRun = $derived(
+		namedJob && settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings })) ? null : namedJob
+	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
 	const typing = $derived(!!jobRun && settled.typing);
 	const verb = $derived(parts.verb);
 	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
-	const groupRefusal = $derived(jobRun?.jobGroup ? narrowedGroupRefusal(jobRun.narrowing.select, jobRun.narrowing.exclude) : null);
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(cmd), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
 	/** In the demo, the commands its recording planned; any other command has no plan to show. */
@@ -86,11 +94,20 @@
 	const fullRefresh = $derived(parts.flags['--full-refresh'] === true);
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
-	const jobDetail = createResource((client, scope) => (job ? client.getJob(scope, job) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	/** A clone or janitor job's work, which its own plan previews instead of a build's; null for a build job, a group and an ad-hoc command. */
 	const jobWork = $derived(job && jobDetail.data?.key === job && jobDetail.data.work.command !== 'build' ? (jobDetail.data.work.command as 'clone' | 'janitor') : null);
+	/** The command a run of the job executes, once its kind is known: what the command line shows, so copying it does what Run does. */
+	const jobCommand = $derived(
+		jobRun && !jobRun.jobGroup && jobDetail.data?.key === jobRun.job
+			? `sqb ${jobCommandTokens(jobRun.job, jobRun.narrowing, { command: jobDetail.data.work.command, settings: jobDetail.data.settings }).join(' ')}`
+			: null
+	);
+	$effect(() => {
+		// Only the build spelling is rewritten: once it reads as a clone, what the reader types stays as typed.
+		if (jobCommand && jobWork === 'clone' && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+	});
 	/** A job command waits for its job's kind before it is checked as a build. */
-	const kindPending = $derived(!!job && jobDetail.data?.key !== job && !jobDetail.error);
+	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);
 	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */
 	const memberJobs = createResource(async (client, scope) => {
 		if (!jobDetail.data?.groupMembers) return null;
@@ -493,10 +510,9 @@
 	/** Why Run waits on a group's members that couldn't be planned, naming them. */
 	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
 	const canLaunch = $derived(
-		!groupRefusal &&
-			(jobWork
-				? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
-				: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure)
+		jobWork
+			? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
+			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure
 	);
 	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
 	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
@@ -513,14 +529,12 @@
 	const shownProgress = $derived(jobWork ? workProgress : planProgress);
 	/** While the location still plans, Run can start the run anyway: it plans for itself when it starts, as a scheduled run does. */
 	const runsUnplanned = $derived(
-		!groupRefusal && waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
+		waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
 	);
 	/** Run was pressed before the plan arrived; the question stays until it is answered, and follows the plan when it arrives. */
 	let confirmingRun = $state(false);
 	const blockedReason = $derived(
-		groupRefusal && mayRun
-			? groupRefusal.reason[0].toUpperCase() + groupRefusal.reason.slice(1)
-			: jobWork && mayRun
+		jobWork && mayRun
 				? typing
 					? 'Finish the option you are typing'
 					: replacedBy
@@ -874,12 +888,8 @@
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
-		{#if groupRefusal?.job}
-			{@const alone = `sqb build --select job:${groupRefusal.job}`}
-			<Button variant="outline" size="sm" data-testid="plan-job-alone" title={alone} onclick={() => (cmd = alone)}>Plan {groupRefusal.job} on its own</Button>
-		{/if}
 		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
-		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed && !groupRefusal ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 	{#if confirmingRun}
 		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->
