@@ -433,6 +433,13 @@ impl RunLauncher for LoadLauncher {
     }
 }
 
+/// Returns once a simulated worker has stopped on an error.
+async fn a_worker_failed(problems: &Mutex<LoadProblems>) {
+    while lock(problems).workers.is_empty() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
 fn lock(problems: &Mutex<LoadProblems>) -> std::sync::MutexGuard<'_, LoadProblems> {
     problems.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -745,12 +752,20 @@ pub(crate) async fn group_runs_under_load(
     let scenario = async {
         let members = request_group(&location, MEMBER_GROUP).await;
         let jobs = request_group(&location, JOB_GROUP).await;
-        let (pages, ()) = tokio::join!(
-            Box::pin(deliver_fingerprints(&location, fingerprints)),
-            Box::pin(person(&location, (members, jobs), 10)),
-        );
-        let ended = group_ended(store, members, Duration::from_secs(900)).await;
-        group_ended(store, jobs, Duration::from_secs(60)).await;
+        let runs = async {
+            let (pages, ()) = tokio::join!(
+                Box::pin(deliver_fingerprints(&location, fingerprints)),
+                Box::pin(person(&location, (members, jobs), 10)),
+            );
+            let ended = group_ended(store, members, Duration::from_secs(900)).await;
+            group_ended(store, jobs, Duration::from_secs(60)).await;
+            (pages, ended)
+        };
+        // A worker that stops on an error leaves its run active, so waiting for the groups would only time out; the outcome reports the worker's error instead.
+        let (pages, ended) = tokio::select! {
+            ran = Box::pin(runs) => ran,
+            () = Box::pin(a_worker_failed(&problems)) => (Vec::new(), (Instant::now(), Instant::now())),
+        };
         done.store(true, Ordering::SeqCst);
         (members, jobs, pages, ended)
     };
