@@ -9,7 +9,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::write::write;
 use crate::store::models::ControlStore;
 
-/// Apply `requests` in order, `RUN_CHANGES_PER_TURN` to a writer turn, so other writers go between turns; each answer says whether its change was new, so a retried batch, including one a failure cut short after some turns, is stored once. Each change is stamped with its own, strictly later time than the one before, at the store's microsecond precision, so what is read back by time, such as `ctx.log` lines, keeps the worker's order. A failure links under `origin`, the address people reach the UI at.
+/// Apply `requests` in order, `RUN_CHANGES_PER_TURN` to a writer turn, so other writers go between turns; a batch of at most that many is one transaction, all or none, which the scheduler relies on to end a run together with its lost worker's nodes; each answer says whether its change was new, so a retried batch, including one a failure cut short after some turns, is stored once. Each change is stamped with its own, strictly later time than the one before, at the store's microsecond precision, so what is read back by time, such as `ctx.log` lines, keeps the worker's order. A failure links under `origin`, the address people reach the UI at.
 pub async fn change_run_batch(
     store: &ControlStore,
     (authority, requests): (RunAuthority<'_>, &[RunChangeRequest]),

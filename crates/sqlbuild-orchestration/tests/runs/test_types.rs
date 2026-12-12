@@ -1535,6 +1535,8 @@ pub(crate) struct BatchTurnCostTestCase {
     pub(crate) expected_stored: bool,
     /// How many changes of the same batch, sent again, are new.
     pub(crate) expected_new_on_retry: usize,
+    /// Whether a batch longer than one writer turn stores its changes with strictly later times in order while the store's clock stands still.
+    pub(crate) expected_ordered: bool,
 }
 
 /// The statements each writer turn of one batch issues on average, whether its nodes are stored, and how many of its changes are new when it is sent again.

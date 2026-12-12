@@ -99,7 +99,7 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
 }
 
 #[test]
-fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_and_a_resent_batch_is_stored_once()
+fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_keeps_their_order_and_a_resent_batch_is_stored_once()
  {
     let test_cases = [
         BatchTurnCostTestCase {
@@ -108,6 +108,7 @@ fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_the
             batches: (50, 500),
             expected_stored: true,
             expected_new_on_retry: 0,
+            expected_ordered: true,
         },
         BatchTurnCostTestCase {
             description: "PostgreSQL",
@@ -115,11 +116,17 @@ fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_the
             batches: (50, 500),
             expected_stored: true,
             expected_new_on_retry: 0,
+            expected_ordered: true,
         },
     ];
     let mut completed = 0;
     for test_case in test_cases {
-        let (few, many) = run(batch_turn_costs(test_case.backend, test_case.batches));
+        let (few, many, ordered) = run(batch_turn_costs(test_case.backend, test_case.batches));
+        assert_eq!(
+            ordered, test_case.expected_ordered,
+            "{}: a batch longer than a writer turn keeps its changes' times in order",
+            test_case.description
+        );
         assert_eq!(
             many.statements_per_turn, few.statements_per_turn,
             "{}: a writer turn of a 500-change batch issues the statements one of a 50-change batch does",
