@@ -29,13 +29,13 @@ export function pages(root) {
  * tab reused for every page grows past a gigabyte). `open(page, path)` loads a page; `look(page, path, tab)`
  * runs once it has loaded and again after each of its tabs is opened, and `failed(path, error)` when a page
  * can't be loaded or a tab opened. `same(path)` names the page an address shows, so two addresses of one page,
- * such as a catalog node by its key and by its bare name, are opened once. Returns each page found with the page that first linked to it, null for a
- * seed.
+ * such as a catalog node by its key and by its bare name, are opened once. `seen` holds the pages already opened,
+ * by `same`, so a later crawl opens only pages new to it. Returns each page found with the page that first linked to
+ * it, null for a seed.
  */
-export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, same = (path) => path, workers = 4, progress = false }) {
+export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, same = (path) => path, seen = new Set(), workers = 4, progress = false }) {
 	const { pageOf } = pages(root);
 	const linkedFrom = new Map();
-	const seen = new Set();
 	const queue = [];
 	const add = (path, from) => {
 		if (seen.has(same(path))) return;

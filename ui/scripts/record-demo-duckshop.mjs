@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crawl, pages } from './demo-crawl.mjs';
-import { openEveryPlanSection } from './demo-plan.mjs';
+import { openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -170,11 +170,48 @@ try {
 	context.on('request', (request) => {
 		if (new URL(request.url()).pathname.startsWith('/api/')) entryOf(request);
 	});
+	// The server keeps one unfinished plan per person and replaces it when the person plans another command, so
+	// two pages planning at once leave one plan recorded as "Replaced by a newer plan". Plans are made one at a
+	// time: a page's plan request waits until the plan before it has an answer, its page has closed, or the
+	// page's own wait for it has run out.
+	let planBefore = Promise.resolve();
+	const unfinished = new Map();
+	await context.route(
+		(url) => url.pathname.endsWith('/plans'),
+		async (route) => {
+			const request = route.request();
+			if (request.method() !== 'POST') return route.fallback();
+			let release;
+			const finished = new Promise((resolve) => (release = resolve));
+			const before = planBefore;
+			planBefore = before.then(() => finished);
+			await before;
+			const timer = setTimeout(release, 300_000);
+			const done = () => (clearTimeout(timer), release());
+			unfinished.set(JSON.parse(request.postData() ?? '{}').request_id, done);
+			request.frame().page().once('close', done);
+			await route.continue().catch(done);
+		}
+	);
+	/** Each plan's answer, by its id, once it has one. */
+	const answers = new Map();
 	context.on('response', async (response) => {
 		const request = response.request();
-		if (request.method() !== 'POST' || !/\/plans$/.test(new URL(response.url()).pathname)) return;
+		const path = new URL(response.url()).pathname;
+		const summary = /\/plans\/([^/]+)\/summary$/.exec(path);
+		if (summary) {
+			const outcome = (await response.json().catch(() => null))?.outcome;
+			if (outcome) answers.set(summary[1], outcome);
+			if (outcome) unfinished.get(summary[1])?.();
+			return;
+		}
+		if (request.method() !== 'POST' || !path.endsWith('/plans')) return;
 		const text = await response.text().catch(() => '');
 		entryOf(request).response = { status: response.status(), content: { mimeType: response.headers()['content-type'] ?? 'application/json', text } };
+		// A request for a plan already being made follows that plan, whose answer then finishes this one.
+		const asked = JSON.parse(request.postData() ?? '{}').request_id;
+		const answered = JSON.parse(text || '{}').request_id;
+		if (answered && answered !== asked && unfinished.has(asked)) unfinished.set(answered, unfinished.get(asked));
 	});
 	// The crawl starts from every page without a parameter, every item each list holds, every check that
 	// didn't pass and a plan of each job as its page opens it (a group by `job_group:`), and opens everything they link to.
@@ -189,35 +226,91 @@ try {
 		...jobs.map((j) => `jobs/${j.job_key}`),
 		...(await items('triggers', 'triggers', 'trigger_id')),
 		...(await api(`${base}/checks`)).filter((c) => c.outcome !== 'pass').map((c) => `checks/${c.binding_key}`),
-		...plans.map((cmd) => `plan?cmd=${encodeURIComponent(cmd)}`)
+		...plans.map((cmd) => planPage(cmd.split(' ').slice(1)))
 	];
 	const { address } = pages(server);
 	const unopened = [];
-	// A catalog node opened by its bare name settles on its key and reads the same, so it is opened once.
+	// A catalog node opened by its bare name settles on its key and reads the same, so it is opened once, as is a
+	// plan page however its link encodes the command.
 	const keyOf = new Map(nodes.map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
-	await crawl({
-		root: server,
-		seeds,
-		same: (path) => keyOf.get(path) ?? path,
-		workers: 2,
-		progress: true,
-		newPage: () => context.newPage(),
-		async open(page, path) {
-			// A plan is ready once its summary has an outcome; leaving sooner records half a plan.
-			const planned = path.startsWith('plan?')
-				? page.waitForResponse(async (response) => /\/plans\/[^/]+\/summary$/.test(new URL(response.url()).pathname) && !!(await response.json().catch(() => ({}))).outcome, { timeout: 300_000 })
-				: null;
-			// Read below once the page has loaded; until then a failed load mustn't leave it unhandled.
-			planned?.catch(() => {});
-			await page.goto(address(path), { waitUntil: 'networkidle', timeout: 120_000 });
-			if (planned) {
-				await planned;
-				await page.waitForLoadState('networkidle');
-				await openEveryPlanSection(page);
-			}
-		},
-		failed: (path, error) => unopened.push(`${path}: ${String(error.message).split('\n')[0]}`)
-	});
+	const same = (path) => keyOf.get(path) ?? samePlanPage(path);
+	const seen = new Set();
+	const visit = (seeds) =>
+		crawl({
+			root: server,
+			seeds,
+			same,
+			seen,
+			workers: 2,
+			progress: true,
+			newPage: () => context.newPage(),
+			async open(page, path) {
+				// A plan is ready once its summary has an outcome; leaving sooner records half a plan.
+				const planned = path.startsWith('plan?')
+					? page.waitForResponse(async (response) => /\/plans\/[^/]+\/summary$/.test(new URL(response.url()).pathname) && !!(await response.json().catch(() => ({}))).outcome, { timeout: 300_000 })
+					: null;
+				// Read below once the page has loaded; until then a failed load mustn't leave it unhandled.
+				planned?.catch(() => {});
+				await page.goto(address(path), { waitUntil: 'networkidle', timeout: 120_000 });
+				if (planned) {
+					await planned;
+					await page.waitForLoadState('networkidle');
+					await openEveryPlanSection(page);
+				}
+			},
+			failed: (path, error) => unopened.push(`${path}: ${String(error.message).split('\n')[0]}`)
+		});
+	await visit(seeds);
+
+	// The demo has a plan page for every command the recording planned, as check-demo.mjs opens them, including
+	// plans a page asked for without being one. Each is opened as a page, so its sections are read, until none is new.
+	const isPlan = (entry) => entry.request.method === 'POST' && new URL(entry.request.url).pathname.endsWith('/plans');
+	const commandOf = (entry) => JSON.parse(entry.request.postData?.text ?? '{}').command;
+	const planPages = () => [...new Set([...requests.values()].filter(isPlan).map((entry) => planPage(commandOf(entry))))];
+	for (let fresh = planPages().filter((p) => !seen.has(same(p))); fresh.length; fresh = planPages().filter((p) => !seen.has(same(p)))) await visit(fresh);
+
+	// The replay answers a command with the first plan recorded for it, so each command keeps one plan: the last
+	// whose answer is a plan with every row of every section read. A plan replaced by another, or opened without
+	// its sections, is planned again on its page once; one still incomplete fails the recording.
+	const rowsRead = () => {
+		// Offsets read of each section, by plan, member and section, with the page size it was read in.
+		const read = new Map();
+		for (const { request } of requests.values()) {
+			const url = new URL(request.url);
+			const id = /\/plans\/([^/]+)\/rows$/.exec(url.pathname)?.[1];
+			if (!id || url.searchParams.has('name')) continue;
+			const key = `${id}|${url.searchParams.get('member') ?? ''}|${url.searchParams.get('section')}`;
+			if (!read.has(key)) read.set(key, { size: Number(url.searchParams.get('limit')), offsets: new Set() });
+			read.get(key).offsets.add(Number(url.searchParams.get('offset')));
+		}
+		return read;
+	};
+	const complete = (entry, read) => {
+		const id = JSON.parse(entry.response.content.text || '{}').request_id;
+		const document = answers.get(id)?.document;
+		if (answers.get(id)?.kind !== 'plan' || !document || document.error) return false;
+		const parts = document.members ? document.members.filter((m) => !m.error).map((m) => [m.job, m.summary?.pages]) : [['', document.pages]];
+		return parts.every(([member, pages]) =>
+			Object.entries(pages ?? {}).every(([section, total]) => {
+				const rows = read.get(`${id}|${member}|${section}`);
+				if (!rows?.size) return false;
+				for (let offset = 0; offset < total; offset += rows.size) if (!rows.offsets.has(offset)) return false;
+				return true;
+			})
+		);
+	};
+	for (const command of new Set([...requests.values()].filter(isPlan).map((entry) => JSON.stringify(commandOf(entry))))) {
+		const page = planPage(JSON.parse(command));
+		const ofCommand = () => [...requests.entries()].filter(([, entry]) => isPlan(entry) && JSON.stringify(commandOf(entry)) === command);
+		let kept = ofCommand().findLast(([, entry]) => complete(entry, rowsRead()));
+		if (!kept) {
+			seen.delete(same(page));
+			await visit([page]);
+			kept = ofCommand().findLast(([, entry]) => complete(entry, rowsRead()));
+		}
+		if (!kept) unopened.push(`${page}: its plan, or a section of it, wasn't recorded`);
+		else for (const [key] of ofCommand()) if (key !== kept[0]) requests.delete(key);
+	}
 	await context.close();
 	await browser.close();
 	if (unopened.length) throw new Error(`These pages couldn't be opened, so the recording would lack them:\n${unopened.join('\n')}`);

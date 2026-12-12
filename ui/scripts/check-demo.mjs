@@ -21,7 +21,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { crawl, pages } from './demo-crawl.mjs';
-import { PLAN_SHOWN, openEveryPlanSection } from './demo-plan.mjs';
+import { PLAN_SHOWN, openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
 const directory = process.argv[2];
 if (!directory) {
@@ -62,7 +62,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const recording = JSON.parse(gunzipSync(readFileSync(join(directory, 'demo-recording.json.gz'))));
 const plans = recording.responses
 	.filter((r) => r.method === 'POST' && /\/plans$/.test(r.url))
-	.map((r) => `plan?cmd=${encodeURIComponent(['sqb', ...r.body.command].join(' '))}`);
+	.map((r) => planPage(r.body.command));
 
 /** A catalog node by its bare name is the same page as by its key, so the check opens it once. */
 const listing = recording.responses.find((r) => r.method === 'GET' && /\/targets\/[^/]+\/nodes$/.test(r.url));
@@ -86,7 +86,7 @@ const started = Date.now();
 const linkedFrom = await crawl({
 	root: `${origin}/demo`,
 	seeds: ['', ...written(directory), ...new Set(plans)],
-	same: (path) => keyOf.get(path) ?? path,
+	same: (path) => keyOf.get(path) ?? samePlanPage(path),
 	workers: WORKERS,
 	progress: !!process.env.DEMO_CHECK_PROGRESS,
 	async newPage() {
