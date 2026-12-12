@@ -74,8 +74,7 @@ non-loopback `http://` URLs print a warning because bearer tokens and API keys t
 
 ## Authentication and access
 
-Choose one human sign-in method (`password_origin`, `[oidc]`, or `[trusted_proxy]`); they cannot be
-combined.
+Choose one human sign-in method: `password_origin`, `[oidc]`, or `[trusted_proxy]`.
 
 ### Passwords
 
@@ -298,11 +297,13 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 
 ### Find slow API requests
 
-The server writes one line to its log for each API request that takes `slow_request_ms` (default
-`1000`) or longer, with where the time went, including a request that ended unanswered. Set it to
-`0` to log every request. A write that holds the control database's writer lock for over 5 s, which
-makes every other write wait, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
-when it ends, and a write that gave up waiting names the operation that held the lock.
+The server logs each API request that takes `slow_request_ms` (default `1000`; `0` logs every
+request) or longer, with where the time went, including requests that ended unanswered, and stores
+each of at least `server_request_threshold_ms` (default `1000`) in Recall's
+[`server_requests`](../observability/recall.md#querying-history) view. A write that holds
+the control database's writer lock for over 5 s, which makes every other write wait, logs
+`long_writer_hold operation=<route or background work> held_ms=<ms>` when it ends, and a write that
+gave up waiting names the operation that held the lock.
 
 ```text
 slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
@@ -318,26 +319,18 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
-The server also stores each request of at least `server_request_threshold_ms` (default `1000`),
-with the same fields, its ID and the snapshot and target it read, as a row of Recall's
-[`server_requests`](../observability/recall.md#querying-history) view in its control
-database. Recording never slows or fails a request: rows the database refuses, or that arrive
-faster than it stores them, are dropped and logged as
-`server_requests_dropped records=<n> total=<n> reason=<why>`.
-
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
-least recently read snapshot is dropped, and its next reader decodes it again; the two most
-recently read snapshots are always kept, however large. Raise it when the server serves many
-targets or development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes
-in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary line:
+least recently read snapshot is dropped, and its next reader decodes it again; the two most recently
+read snapshots are always kept, however large. Raise it when the server serves many targets or
+development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes in which
+`sqb server` or `sqb scheduler` read snapshots, it logs one summary line, where `misses` counts
+decodes, including each new publication's background decode, and `evictions` counts snapshots
+dropped for room:
 
 ```text
 snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
 ```
-
-`misses` counts decodes, including each new publication's background decode; `evictions` counts
-snapshots dropped for room, and `decode_wait_ms` is the time reads waited for the decode budget.
 
 ### Receive platform events
 
