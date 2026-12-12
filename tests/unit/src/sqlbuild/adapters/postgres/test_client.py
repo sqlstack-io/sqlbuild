@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from sqlbuild._native import FunctionArgument
+from sqlbuild._native import (
+    FINGERPRINT_TABLE_NAME,
+    NODE_RESULTS_TABLE_NAME,
+    SOURCE_FRESHNESS_TABLE_NAME,
+    FunctionArgument,
+)
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo, RelationComments, SchemaDiffResult
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
@@ -170,7 +175,13 @@ def test_given_fingerprint_table_when_rendering_indexes_then_postgres_uses_lates
         schema=test_case.schema,
     )
 
-    assert statements == test_case.expected_statements
+    # Each index is created once at a time, keyed on its table, like the table itself.
+    assert statements == tuple(
+        adapter.render_state_ddl(
+            schema=test_case.schema, table=FINGERPRINT_TABLE_NAME, sql=statement
+        )
+        for statement in test_case.expected_statements
+    )
 
 
 @pytest.mark.parametrize(
@@ -200,7 +211,13 @@ def test_given_source_freshness_table_when_rendering_indexes_then_postgres_uses_
         schema=test_case.schema,
     )
 
-    assert statements == test_case.expected_statements
+    # Each index is created once at a time, keyed on its table, like the table itself.
+    assert statements == tuple(
+        adapter.render_state_ddl(
+            schema=test_case.schema, table=SOURCE_FRESHNESS_TABLE_NAME, sql=statement
+        )
+        for statement in test_case.expected_statements
+    )
 
 
 @pytest.mark.parametrize(
@@ -233,7 +250,13 @@ def test_given_node_result_table_when_rendering_indexes_then_postgres_uses_looku
         schema=test_case.schema,
     )
 
-    assert statements == test_case.expected_statements
+    # Each index is created once at a time, keyed on its table, like the table itself.
+    assert statements == tuple(
+        adapter.render_state_ddl(
+            schema=test_case.schema, table=NODE_RESULTS_TABLE_NAME, sql=statement
+        )
+        for statement in test_case.expected_statements
+    )
 
 
 @pytest.mark.parametrize(

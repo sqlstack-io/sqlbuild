@@ -699,8 +699,9 @@ const BUDGETS: Record<string, Budget> = {
 	// listing, and the Overview's answer is kept as it came rather than made reactive node by node. The
 	// timeline's scale takes its width from one resize observer callback (about 320 calls, the same at any size).
 	// Measured restyles 88, relayouts 1,498, forced 1, widest 358, animations 5, mutations 103, calls 105,268.
-	// Mutations 114: the filter help icon, +11, 11 Dec.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 114, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 106_300 },
+	// Mutations 114: the filter help icon, +11, 11 Dec. Calls 106,340: the mock's clone job copy_customers, one
+	// more job for the Overview to read, +137, 11 Dec.
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 114, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 107_400 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
 	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.

@@ -11,7 +11,10 @@ from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.run._helpers.execution.results import build_failed_result
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
-from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
+from sqlbuild.executor.run._helpers.materializations.comments import (
+    write_model_comments,
+    write_promoted_model_comments,
+)
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.models import (
     ModelExecutionResult,
@@ -133,5 +136,28 @@ def finish_staging(
             warnings=state.warnings,
             audit_results=state.audit_results,
             statement_recorder=state.statement_recorder,
+        )
+    return None
+
+
+def promoted_comments_failure(
+    *, context: ModelMaterializationContext, targets: TableTargets, state: TableLifecycleState
+) -> ModelExecutionResult | None:
+    """Comment the promoted table again where promotion kept its comments, or the failure."""
+
+    try:
+        write_promoted_model_comments(
+            context=context, name=targets.target_table, statement_recorder=state.statement_recorder
+        )
+    except Exception as exc:
+        return build_failed_result(
+            entry=context.entry,
+            phase=ExecutionPhase.PROMOTION,
+            error=exc,
+            promoted_relation=targets.target_qualified,
+            warnings=state.warnings,
+            audit_results=state.audit_results,
+            statement_recorder=state.statement_recorder,
+            hook_results=state.hook_results,
         )
     return None

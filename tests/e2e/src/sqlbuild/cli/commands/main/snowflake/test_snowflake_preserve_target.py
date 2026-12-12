@@ -1,4 +1,4 @@
-"""Snowflake e2e coverage: a `preserve` target keeps SQLBuild's own tables in its loader schema."""
+"""Snowflake e2e coverage: a `preserve` target keeps SQLBuild's own tables in its default schema."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from tests.integration.src.sqlbuild.adapters.snowflake.helpers import (
     "test_case",
     [
         SnowflakePreservedOwnTablesE2ETestCase(
-            description="own tables and diff scratch tables go to the loader schema",
+            description="own tables and diff scratch tables go to the default schema",
             right_query_template=(
                 "SELECT order_id, amount_cents FROM {model_schema}.orders WHERE order_id = 1"
             ),
@@ -54,7 +54,7 @@ def test_given_preserve_target_when_building_and_diffing_on_snowflake_then_no_pr
             "sqlbuild_project.toml": (
                 f"{connection_toml}[targets.dev]\n"
                 f'database = "{database}"\nschema = "preserve"\n'
-                f'loader_schema = "{state_schema}"\n\n'
+                f'default_schema = "{state_schema}"\n\n'
                 f'[defaults]\nmaterialized = "table"\nschema = "{model_schema}"\n\n'
                 "[rules]\nselect = []\n"
             ),

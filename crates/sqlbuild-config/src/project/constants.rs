@@ -228,7 +228,7 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 35] = [
+pub(crate) const TARGET_KEYS: [&str; 36] = [
     "connection",
     "catalog_connection",
     "loader_connection",
@@ -236,6 +236,7 @@ pub(crate) const TARGET_KEYS: [&str; 35] = [
     "database",
     "schema",
     "loader_schema",
+    "default_schema",
     "defer_sources_to",
     "defer_clone_from",
     "compile_cache",
@@ -381,3 +382,9 @@ pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
     ("sinks", "was renamed event_sinks"),
 ];
+/// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.
+pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
+/// The `schema` value that keeps each node's own schema.
+pub(crate) const PRESERVE_VALUE: &str = "preserve";
+/// The start of a placeholder that resolves only inside a node.
+pub(crate) const CONTEXT_PLACEHOLDER: &str = "${CTX:";

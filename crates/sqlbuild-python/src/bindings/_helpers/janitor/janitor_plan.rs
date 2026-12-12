@@ -124,8 +124,14 @@ fn source_schemas(schemas: &Bound<'_, PyAny>, blocked: bool) -> PyResult<Vec<Sou
         } else {
             (Vec::new(), Vec::new())
         };
+        let reason: Option<String> = if blocked {
+            None
+        } else {
+            native_field(&schema, "reason")?.extract()?
+        };
         read.push(SourceSchemaText {
             name: display_name(&schema)?,
+            reason,
             source_names: native_field(&schema, "source_names")?
                 .try_iter()?
                 .map(|name| name?.str()?.extract())

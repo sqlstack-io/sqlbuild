@@ -36,7 +36,7 @@ use crate::store::models::{ChangeMessage, ChangeTopic, ControlStore, Transaction
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/changes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ChangeNotice, content_type = "text/event-stream",
-        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
+        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
         (status = 401, description = "Invalid credential"),
         (status = 403, description = "Location not authorized")), security(("bearer" = [])))]
 pub(crate) async fn subscribe(
@@ -62,7 +62,7 @@ pub(crate) async fn subscribe(
     operation_id = "subscribeChanges",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ChangeNotice, content_type = "text/event-stream",
-        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>. runs: a run was queued, started, ended or otherwise changed state; run:<id>: anything about that one run changed, its nodes and output included; a group run's members each have their own. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
+        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. runs: a run was queued, started, ended or otherwise changed state; run:<id>: anything about that one run changed, its nodes and output included; a group run's members each have their own. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
         (status = 401, description = "Session rejected or person disabled"),
         (status = 403, description = "View does not cover every node of this target")),
     security(("session" = []), ("cliSession" = [])))]
@@ -261,7 +261,10 @@ async fn next_event(
             return Ok(Some((event, state)));
         }
         if keepalive {
-            return Ok(Some((Event::default().comment("keep-alive"), state)));
+            return Ok(Some((
+                Event::default().event("keepalive").data("{}"),
+                state,
+            )));
         }
     }
 }
