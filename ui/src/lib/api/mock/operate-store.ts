@@ -750,6 +750,7 @@ export class MockOperate {
 				requestedBy: this.#ctx.user(),
 				sigtermAt: null,
 				graceSeconds: 60,
+				stoppingUntil: null,
 				sigkillAt: null,
 				exitCode: null,
 				terminatedAt: null
@@ -786,7 +787,7 @@ export class MockOperate {
 			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
 		} else if (!cancel) {
 			const requestedAt = new Date(now).toISOString();
-			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null };
 			if (!member.run.startedAt) {
 				member.script.cancel.terminatedAt = requestedAt;
 				this.#finish(member, now, 'cancelled', `Cancelled by ${this.#ctx.user().displayName} before it started`);

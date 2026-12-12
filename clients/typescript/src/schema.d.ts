@@ -5963,6 +5963,11 @@ export interface components {
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
             status_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+             */
+            stopping_until?: string | null;
             target: string;
             /** Format: uuid */
             tick_id?: string | null;

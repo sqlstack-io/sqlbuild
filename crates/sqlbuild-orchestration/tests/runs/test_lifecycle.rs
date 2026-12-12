@@ -6,6 +6,7 @@ use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
+use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -401,6 +402,42 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             change_run(store, RunAuthority::Operator(&operator), &cancel)
                 .await
                 .expect("record cancellation");
+            for (node_key, grace_seconds) in [("orders", 600), ("customers", 30)] {
+                let stopping = RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    change: RunChange::NodeStopping {
+                        node_key: node_key.into(),
+                        grace_seconds,
+                    },
+                    ..started.clone()
+                };
+                change_run(store, worker, &stopping)
+                    .await
+                    .expect("worker reports a stopping step");
+            }
+            let reported_at = chrono::Utc::now();
+            let stopping_until = list_runs(store, (location, "development"), 100)
+                .await
+                .expect("cancelled run")
+                .runs
+                .into_iter()
+                .find(|run| run.run_id == started.run_id)
+                .expect("cancelled run")
+                .stopping_until
+                .expect("a cancelled run reports when its stopping steps run out of grace");
+            let left = (stopping_until - reported_at).num_seconds();
+            assert!(
+                (590..=600).contains(&left),
+                "the longest grace decides, not the latest report: {left}s left"
+            );
+            assert_eq!(
+                observe_run(store, started.run_id)
+                    .await
+                    .expect("observe the cancelled run")
+                    .stopping_until,
+                Some(stopping_until),
+                "the supervisor waits for the deadline the run page shows"
+            );
             assert!(
                 heartbeat_run(
                     store,

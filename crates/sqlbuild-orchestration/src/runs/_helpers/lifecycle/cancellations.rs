@@ -2,15 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_PER_STATEMENT,
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODE_STOPPING_EVENT, NODES_PER_STATEMENT,
 };
 use crate::runs::models::{RunChange, RunChangeRequest, RunRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
 
 /// A run's cancel request: the stored actor, the person's display name when a person asked, and the reason given.
 pub(crate) struct Cancellation {
@@ -143,7 +145,9 @@ pub(crate) async fn with_cancellations(
         return Ok(transaction);
     }
     let (transaction, mut found) = cancellations(transaction, &asked).await?;
+    let (transaction, mut stopping) = stopping_until(transaction, &asked).await?;
     for run in runs.iter_mut() {
+        run.stopping_until = stopping.remove(&run.run_id);
         if let Some(cancellation) = found.remove(&run.run_id) {
             run.cancelled_by = Some(cancellation.actor);
             run.canceller_name = cancellation.name;
@@ -152,4 +156,56 @@ pub(crate) async fn with_cancellations(
         }
     }
     Ok(transaction)
+}
+
+/// When the last Python step each of `run_ids` reported stopping reaches the end of its cancel grace, by run.
+pub(crate) async fn stopping_until(
+    mut transaction: ControlTransaction,
+    run_ids: &[Uuid],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, DateTime<Utc>>), ControlError> {
+    let invocations: Vec<String> = run_ids
+        .iter()
+        .map(|run_id| format!("scheduler/{run_id}"))
+        .collect();
+    let mut until: BTreeMap<Uuid, DateTime<Utc>> = BTreeMap::new();
+    for chunk in invocations.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT invocation_id, occurred_at, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Text(NODE_STOPPING_EVENT.into()))
+                .chain(chunk.iter().cloned().map(Parameter::Text))
+                .collect(),
+        )
+        .await?;
+        for row in &rows {
+            let run_id = row
+                .get("invocation_id")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| id.strip_prefix("scheduler/"))
+                .and_then(|id| Uuid::parse_str(id).ok());
+            if let (Some(run_id), Some(at)) = (run_id, step_stopping_until(row)) {
+                let latest = until.entry(run_id).or_insert(at);
+                *latest = (*latest).max(at);
+            }
+        }
+    }
+    Ok((transaction, until))
+}
+
+/// When one stopping event's step reaches the end of its grace.
+fn step_stopping_until(row: &Row) -> Option<DateTime<Utc>> {
+    let at: DateTime<Utc> = serde_json::from_value(row.get("occurred_at")?.clone()).ok()?;
+    let payload: serde_json::Value = match row.get("payload")? {
+        serde_json::Value::String(text) => serde_json::from_str(text).ok()?,
+        other => other.clone(),
+    };
+    let Ok(Some(RunChange::NodeStopping { grace_seconds, .. })) = RunChange::stored(&payload)
+    else {
+        return None;
+    };
+    at.checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))
 }

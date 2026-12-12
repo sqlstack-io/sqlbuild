@@ -1,14 +1,13 @@
 //! Observe one run and its current claim using the same database-clock snapshot.
 
-use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::runs::constants::{FORCE_CANCEL_REQUESTED_EVENT, NODE_STOPPING_EVENT};
-use crate::runs::models::{RunChange, RunObservation};
+use crate::runs::_helpers::lifecycle::cancellations::stopping_until;
+use crate::runs::constants::FORCE_CANCEL_REQUESTED_EVENT;
+use crate::runs::models::RunObservation;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::types::Row;
 
 pub async fn observe_run(
     store: &ControlStore,
@@ -37,33 +36,12 @@ pub async fn observe_run(
         )
         .await?;
         state.force_cancel_requested = !forced.is_empty();
-        let (transaction, stopping) = query(
-            transaction,
-            "SELECT occurred_at, payload FROM recall_events WHERE invocation_id=$1 AND event_type=$2",
-            vec![
-                Parameter::Text(format!("scheduler/{run_id}")),
-                Parameter::Text(NODE_STOPPING_EVENT.into()),
-            ],
-        )
-        .await?;
-        state.stopping_until = stopping.iter().filter_map(stopping_until).max();
+        let (transaction, mut stopping) = stopping_until(transaction, &[run_id]).await?;
+        state.stopping_until = stopping.remove(&run_id);
         transaction
     } else {
         transaction
     };
     commit(transaction).await?;
     Ok(state)
-}
-
-/// When one stopping event's step reaches the end of its grace.
-fn stopping_until(row: &Row) -> Option<DateTime<Utc>> {
-    let at: DateTime<Utc> = serde_json::from_value(row.get("occurred_at")?.clone()).ok()?;
-    let payload: serde_json::Value = match row.get("payload")? {
-        serde_json::Value::String(text) => serde_json::from_str(text).ok()?,
-        other => other.clone(),
-    };
-    let Ok(Some(RunChange::NodeStopping { grace_seconds, .. })) = RunChange::stored(&payload) else {
-        return None;
-    };
-    at.checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))
 }

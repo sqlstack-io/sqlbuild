@@ -464,7 +464,7 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		nodes,
 		invocations: [],
 		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, stoppingUntil: wire.stopping_until ?? null, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {

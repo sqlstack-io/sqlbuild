@@ -932,6 +932,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				requestedBy: seed.cancel.by,
 				sigtermAt: sigterm ? new Date(sigterm).toISOString() : null,
 				graceSeconds: 60,
+				stoppingUntil: null,
 				sigkillAt: null,
 				exitCode: seed.cancel.done ? 143 : null,
 				terminatedAt: seed.cancel.done && ended ? new Date(ended).toISOString() : null

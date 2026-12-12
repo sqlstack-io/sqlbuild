@@ -259,8 +259,11 @@ describe('run detail', () => {
 		const live = wire('live', { status: 'running', cancel_requested_at: at });
 		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
 		const [running, cancelled] = toRuns([live, ended], LOCATION);
-		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null });
 		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
+		const stopping = wire('stopping', { status: 'running', cancel_requested_at: at, stopping_until: '2026-11-29T21:02:00Z' });
+		const [stoppingRun] = toRuns([stopping], LOCATION);
+		expect(runDetailOf(stoppingRun, stopping, [stoppingRun], []).cancel?.stoppingUntil).toBe('2026-11-29T21:02:00Z');
 	});
 });
 

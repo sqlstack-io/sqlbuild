@@ -723,6 +723,8 @@ export type CancelProgress = {
 	requestedBy: Principal | null;
 	sigtermAt: Iso | null;
 	graceSeconds: number;
+	/** When the last Python step reported stopping runs out of time for its cancel callbacks; null when none reported stopping. */
+	stoppingUntil: Iso | null;
 	sigkillAt: Iso | null;
 	exitCode: number | null;
 	terminatedAt: Iso | null;
