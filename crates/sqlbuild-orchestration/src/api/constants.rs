@@ -91,3 +91,7 @@ pub(crate) const UI_DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub(crate) const UI_DOUBLE_SLASH: &str = "//";
 /// The header naming the SQLBuild release of a location or worker; the server refuses every machine request whose release differs from its own.
 pub(crate) const VERSION_HEADER: &str = "x-sqlbuild-version";
+/// How long an outbound API request may take, from sending it to the end of its answer.
+pub const API_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long an outbound API request may take to connect.
+pub const API_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);

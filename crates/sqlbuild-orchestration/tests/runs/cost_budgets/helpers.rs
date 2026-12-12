@@ -6,6 +6,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use serde_json::json;
+use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
@@ -25,6 +26,7 @@ use crate::runs::tests::test_types::{Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::_helpers::statement_count::{DECODED, LONGEST_HOLD, STATEMENTS};
@@ -94,16 +96,20 @@ async fn measured<T>(step: impl Future<Output = T>) -> (T, StepCost) {
         .await
 }
 
-/// Publish the group with `width` wide nodes for a fresh location, plan it, and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
+/// Publish the group with `width` wide nodes for a fresh location, measured as `publish the group`, plan it, and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
 async fn start(
     store: &ControlStore,
     width: usize,
     costs: &mut BTreeMap<&'static str, StepCost>,
 ) -> Started {
     let roles = role_fixture(store).await;
-    let published = publish_snapshot(store, &wide_group_snapshot(roles.location_id, width))
-        .await
-        .expect("publish");
+    let (published, cost) = measured(publish_snapshot(
+        store,
+        &wide_group_snapshot(roles.location_id, width),
+    ))
+    .await;
+    let published = published.expect("publish");
+    costs.insert("publish the group", cost);
     let group = Uuid::now_v7();
     let request = JobRunRequest {
         run_id: group,
@@ -304,4 +310,48 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     Box::pin(retrying(&fixture.store, width, &mut costs)).await;
     close_test_store(fixture).await;
     costs
+}
+
+/// The statements publishing `nodes` models issues when each model's raw and compiled SQL are `sql_bytes` of text no other model shares, and whether the published snapshot reads every model back unchanged.
+pub(crate) async fn publication_statements(
+    backend: Backend,
+    (nodes, sql_bytes): (usize, usize),
+) -> (usize, bool) {
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let roles = role_fixture(store).await;
+    let mut input = snapshot(roles.location_id);
+    // The role fixture published the location's first generation.
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    for index in 0..nodes {
+        let mut node = model.clone();
+        let payload = distinct_text(index, sql_bytes);
+        node.raw_sql = Some(format!("select '{payload}' as payload"));
+        node.compiled_sql = Some(format!("select '{payload}' as payload -- compiled"));
+        input.nodes.insert(format!("bulky_{index:02}"), node);
+    }
+    let (published, cost) = measured(publish_snapshot(store, &input)).await;
+    published.expect("publish");
+    let current = current_snapshot(store, roles.location_id, "development")
+        .await
+        .expect("read")
+        .expect("current snapshot");
+    let whole = input
+        .nodes
+        .iter()
+        .all(|(key, node)| current.nodes.get(key) == Some(node));
+    close_test_store(fixture).await;
+    (cost.statements, whole)
+}
+
+/// `bytes` of hexadecimal text without repeats, different for each `seed`, so gzip shrinks it by half at most.
+fn distinct_text(seed: usize, bytes: usize) -> String {
+    std::iter::successors(Some(sha256_hex(seed.to_string().as_bytes())), |link| {
+        Some(sha256_hex(link.as_bytes()))
+    })
+    .flat_map(String::into_bytes)
+    .take(bytes)
+    .map(char::from)
+    .collect()
 }

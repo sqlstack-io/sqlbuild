@@ -25,6 +25,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::argv::models::Namespace;
 use crate::native_commands::constants::{
     METADATA_BUSY_FIRST_WAIT, METADATA_BUSY_LONGEST_WAIT, METADATA_FAILURE_LIMIT,
+    METADATA_SLOW_SERVER_FAILING_AFTER,
 };
 
 /// Privileged local operations require direct ownership of the control database.
@@ -411,6 +412,8 @@ pub(crate) struct SinkTally {
 pub(crate) struct LocationMetadataPage {
     pub(crate) batch: MetadataBatch,
     pub(crate) next_source_after: Option<Vec<Option<String>>>,
+    /// Times this page was sent to the control server.
+    pub(crate) deliveries: u32,
 }
 
 /// Only local retry and navigation state; the control store keeps no scan progress.
@@ -480,6 +483,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) replan: bool,
     /// Per state location, the pause table's change token after a resume pass left no hold open.
     pub(crate) dynamic_quiet_tokens: std::collections::BTreeMap<WarehouseStateLocation, String>,
+    /// The last page the control server took, and when by server time; `None` until one since the location started.
+    pub(crate) last_taken: Option<(String, DateTime<Utc>)>,
 }
 
 /// Rows delivered and time taken by the current synchronization and its current table.
@@ -705,17 +710,51 @@ impl LocationMetadataSync {
         }
         self.streak.unreached_reads = 0;
         self.streak.smaller_pages = 0;
-        self.streak.busy_deliveries = 0;
+        self.streak.slow_server = None;
     }
 
-    /// How long to wait before sending the same page again after the server answered that its control database is busy: 5 seconds, doubling to a minute, until busy answers reach the failure limit and the delivery fails as any other.
-    pub(crate) fn wait_out_busy(&mut self) -> Option<std::time::Duration> {
-        (self.streak.busy_deliveries < METADATA_FAILURE_LIMIT).then(|| {
-            let wait = METADATA_BUSY_FIRST_WAIT
-                .saturating_mul(1 << self.streak.busy_deliveries)
-                .min(METADATA_BUSY_LONGEST_WAIT);
-            self.streak.busy_deliveries += 1;
-            wait
+    /// How long to wait before sending the same page again after the control server answered `reason` at `now` instead of taking it: 5 seconds, doubling to a minute, until slow answers have gone on for `METADATA_SLOW_SERVER_FAILING_AFTER`; then `None`, the sync fails from when they began, and the delivery fails as any other.
+    pub(crate) fn wait_out_slow_server(
+        &mut self,
+        reason: String,
+        now: DateTime<Utc>,
+    ) -> Option<std::time::Duration> {
+        let now = now + self.server_offset;
+        let slow = self.streak.slow_server.get_or_insert(SlowServer {
+            since: now,
+            deliveries: 0,
+            reason: String::new(),
+        });
+        slow.reason = reason;
+        if now - slow.since >= METADATA_SLOW_SERVER_FAILING_AFTER {
+            self.streak.failing_since.get_or_insert(slow.since);
+            self.streak.recovering = None;
+            return None;
+        }
+        let wait = METADATA_BUSY_FIRST_WAIT
+            .saturating_mul(1 << slow.deliveries.min(6))
+            .min(METADATA_BUSY_LONGEST_WAIT);
+        slow.deliveries += 1;
+        Some(wait)
+    }
+
+    /// While deliveries meet a slow control server, at `now`: for how long, what it last answered, and the last page it took and when.
+    pub(crate) fn slow_server_reason(&self, now: DateTime<Utc>) -> Option<String> {
+        self.streak.slow_server.as_ref().map(|slow| {
+            let taken: String = self.last_taken.as_ref().map_or_else(
+                || "it has taken no page since this location started".to_owned(),
+                |(page, at)| {
+                    format!(
+                        "the last page it took was the {page}, at {}",
+                        at.format("%Y-%m-%d %H:%M:%S UTC")
+                    )
+                },
+            );
+            format!(
+                "the control server was too slow to answer for {} min: {}; {taken}",
+                (now + self.server_offset - slow.since).num_minutes(),
+                slow.reason
+            )
         })
     }
 
@@ -1020,6 +1059,14 @@ pub(crate) struct ApiStandby {
     pub(crate) end: tokio::sync::oneshot::Sender<()>,
 }
 
+/// Deliveries in a row the control server was too slow to answer: since when by server time, how many, and the last answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SlowServer {
+    pub(crate) since: DateTime<Utc>,
+    pub(crate) deliveries: u32,
+    pub(crate) reason: String,
+}
+
 /// A run-history sync's failing streak: since when, unreached reads, and the pages caught up after it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SyncStreak {
@@ -1027,8 +1074,8 @@ pub(crate) struct SyncStreak {
     pub(crate) unreached_reads: u32,
     /// Reads in a row retried on a smaller page; the sync is slow, not failing, until they reach the failure limit.
     pub(crate) smaller_pages: u32,
-    /// Deliveries in a row the server answered with a busy control database; the sync waits, not failing, until they reach the failure limit.
-    pub(crate) busy_deliveries: u32,
+    /// Deliveries in a row the control server answered busy or not in time; the sync waits, not failing, until they have gone on for `METADATA_SLOW_SERVER_FAILING_AFTER`.
+    pub(crate) slow_server: Option<SlowServer>,
     /// The first failure of the streak, by server time; `None` while the sync works.
     pub(crate) failing_since: Option<DateTime<Utc>>,
     /// After a streak: when it began and the pages delivered since it ended, for the recovery line.

@@ -71,6 +71,7 @@ pub(super) fn acknowledge_complete_pages(
 ) -> LocationMetadataSync {
     (0..pages).fold(state, |mut state, _| {
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch: MetadataBatch {
                 kind: state.kind(),
                 session_id: Uuid::nil(),
@@ -352,6 +353,90 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
+/// The client error of a request to a local server that takes the connection and never answers, so the request times out after 100 ms.
+pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::ClientError {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("local port");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        let server = tokio::spawn(async move {
+            let (_connection, _) = listener.accept().await.expect("connection");
+            std::future::pending::<()>().await;
+        });
+        let error = sqlbuild_orchestration::tls::main::client_builder::client_builder()
+            .timeout(std::time::Duration::from_millis(100))
+            .build()
+            .expect("client")
+            .get(&url)
+            .send()
+            .await
+            .expect_err("no answer")
+            .into();
+        server.abort();
+        error
+    })
+}
+
+/// The client error of a request to a local port nothing listens on.
+pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::ClientError {
+    let port: u16 = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("free local port")
+        .port();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(
+            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client")
+                .get(format!("http://127.0.0.1:{port}"))
+                .send(),
+        )
+        .expect_err("no listener")
+        .into()
+}
+
+/// The client error of a request a local server answered 200 with an HTML page instead of JSON.
+pub(super) fn unreadable_answer() -> sqlbuild_orchestration::api::errors::ClientError {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("local port");
+            let url = format!("http://{}", listener.local_addr().expect("address"));
+            let application = axum::Router::new().fallback(|| async { "<html>signed out</html>" });
+            drop(tokio::spawn(async move {
+                axum::serve(listener, application).await
+            }));
+            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client")
+                .get(url)
+                .send()
+                .await
+                .expect("an answer")
+                .json::<Value>()
+                .await
+                .expect_err("not JSON")
+                .into()
+        })
+}
+
+/// The client error of a request a gateway refused with 502.
+pub(super) fn gateway_refused_request() -> sqlbuild_orchestration::api::errors::ClientError {
+    sqlbuild_orchestration::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)
+}
+
 /// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.
 pub(super) async fn answering_server(
     (answers, applied): (&'static [(u16, Option<&'static str>)], bool),
@@ -535,12 +620,35 @@ async fn accept_request(
     >,
     uri: axum::http::Uri,
     body: axum::body::Bytes,
-) -> axum::Json<Value> {
-    control.lock().expect("fake control").requests.push((
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    let mut control = control.lock().expect("fake control");
+    control.requests.push((
         uri.path().to_owned(),
         serde_json::from_slice(&body).unwrap_or(Value::Null),
     ));
-    axum::Json(json!({"applied": true}))
+    let scripted: usize =
+        usize::from(uri.path().ends_with("/metadata")).min(control.page_answers.len());
+    let status: u16 = control.page_answers.drain(..scripted).next().unwrap_or(200);
+    let body: Value = [
+        (200, json!({"applied": true})),
+        (
+            503,
+            json!({
+                "error": "All 10 control database connections were busy for 30 s",
+                "cause": { "case": "pool_exhausted", "since": "2026-12-10T00:00:00Z" },
+            }),
+        ),
+    ]
+    .into_iter()
+    .find(|(answer, _)| *answer == status)
+    .map_or_else(
+        || json!({"error": "the server failed partway through the page"}),
+        |(_, body)| body,
+    );
+    (
+        axum::http::StatusCode::from_u16(status).expect("status"),
+        axum::Json(body),
+    )
 }
 
 /// A published location whose reader answers its reads with `pages` in turn, and its sink checks with no sinks, synced `reads` times against `server` holding `control`, from its janitor events: the sync, what the server was sent, and the reads the reader got.
@@ -562,9 +670,9 @@ pub(super) fn reconciling_sync(
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\nn=0\nwhile read line; do case \"$line\" in *sink_deliveries*) \
-             echo '{{\"sinks\":[]}}';; *) printf '%s\\n' \"$line\" >> '{0}/reads'; \
-             cat \"{0}/page-$n.json\"; n=$((n+1));; esac; done\n",
+            "#!/bin/sh\nwhile read line; do case \"$line\" in *sink_deliveries*) \
+             echo '{{\"sinks\":[]}}';; *) n=$(cat '{0}/reads' 2>/dev/null | wc -l); \
+             printf '%s\\n' \"$line\" >> '{0}/reads'; cat \"{0}/page-$n.json\";; esac; done\n",
             reader.path().display()
         ),
     )
@@ -622,10 +730,10 @@ pub(super) fn reconciling_sync(
     (state, requests, read_lines)
 }
 
-/// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`: the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
+/// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`, with its slow-server streak set back by the failing period before attempt `aged_before` (from 0): the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
 pub(super) fn delivered_page(
     server: (&'static [(u16, Option<&'static str>)], bool),
-    attempts: usize,
+    (attempts, aged_before): (usize, Option<usize>),
 ) -> (
     crate::native_commands::models::LocationMetadataSync,
     Vec<(u64, bool)>,
@@ -641,6 +749,7 @@ pub(super) fn delivered_page(
     let (url, _) = runtime.block_on(answering_server(server));
     let client = connect_location_work((&url, "token"), options.location_id).expect("work client");
     state.pending = Some(crate::native_commands::models::LocationMetadataPage {
+        deliveries: 0,
         batch: MetadataBatch {
             kind: sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind::ALL
                 [state.index],
@@ -653,7 +762,12 @@ pub(super) fn delivered_page(
         next_source_after: None,
     });
     let mut waits: Vec<(u64, bool)> = Vec::new();
-    for _ in 0..attempts {
+    for attempt in 0..attempts {
+        let aged: i32 = i32::from(aged_before == Some(attempt));
+        state.streak.slow_server.iter_mut().for_each(|slow| {
+            slow.since -=
+                crate::native_commands::constants::METADATA_SLOW_SERVER_FAILING_AFTER * aged;
+        });
         state = runtime
             .block_on(
                 crate::native_commands::_helpers::location::sync_outcomes::deliver_metadata_page(

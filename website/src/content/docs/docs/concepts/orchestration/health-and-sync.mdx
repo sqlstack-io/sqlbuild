@@ -102,6 +102,11 @@ previews, history, and costs show **Syncing warehouse history** until the first 
   failing** while it keeps retrying smaller pages. The log has one line per page with its rows,
   size, and read time, for example `Warehouse history page: fingerprints, 2,000 rows, 1,840 KB in
   3.2 s`.
+- When the control server is too busy to take a page or doesn't answer in time, the location sends
+  the same page again after 5 seconds, doubling to a minute, with a **control server slow** warning
+  in its log. The sync is flagged **Sync failing** only once this has gone on for 10 minutes without
+  a page delivered, and its error names the last page the server took and when. A page the server
+  didn't confirm is sent again, never skipped, so the history never has a gap.
 - On Snowflake, a completed sync also resumes [dynamic models](/docs/concepts/models/dynamic#when-a-build-dies)
   whose pausing build has been silent past `[dynamic] heartbeat_grace`.
 

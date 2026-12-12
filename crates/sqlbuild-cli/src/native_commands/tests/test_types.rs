@@ -422,8 +422,10 @@ pub(super) struct FastClockScanTestCase {
 /// The token a quiet sync left before the location published again, and the token kept.
 pub(super) struct RepublishTokenTestCase {
     pub(super) description: &'static str,
-    pub(super) previous_token: Option<&'static str>,
-    pub(super) expected_token: Option<&'static str>,
+    /// The pause table's token and the last page the server took, as the previous sync left them.
+    pub(super) previous: (Option<&'static str>, Option<&'static str>),
+    /// The token and the last page taken the new sync starts with.
+    pub(super) expected_outcome: (Option<&'static str>, Option<&'static str>),
 }
 
 pub(super) struct DynamicResumeTestCase {
@@ -571,6 +573,26 @@ pub(super) struct ServerRecoveryTestCase {
     pub(super) expected_outcome: (bool, Option<&'static str>),
 }
 
+pub(super) struct SlowServerTestCase {
+    pub(super) description: &'static str,
+    /// What the server answers in turn before it answers 200: a status, and the control database cause case its error body names. A failed delivery takes two answers, the page's and its health report's.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
+    /// The deliveries, and the one before which the slow streak is set back by the failing period.
+    pub(super) attempts: (usize, Option<usize>),
+    /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
+    pub(super) expected_attempts: Vec<(u64, bool)>,
+    /// How often the page still pending was sent, `None` once delivered, and the error a failed delivery's health report then carries.
+    pub(super) expected_outcome: (Option<u32>, Option<&'static str>),
+}
+
+/// A delivery's failure: no answer before the request timed out, no connection, or this HTTP status.
+pub(super) struct SlowAnswerTestCase {
+    pub(super) description: &'static str,
+    pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
+    /// Whether it is a slow server, and how the reason the location logs begins.
+    pub(super) expected_outcome: (bool, &'static str),
+}
+
 pub(super) struct RetriedReplanTestCase {
     pub(super) description: &'static str,
     /// What the server answers in turn before it answers 200 with nothing applied: a status, and the control database cause case its error body names. A failed delivery that is not busy takes two answers, the page's and its health report's.
@@ -662,4 +684,14 @@ pub(super) struct FakeControl {
     pub(super) held: Vec<String>,
     pub(super) tokens: serde_json::Value,
     pub(super) requests: Vec<(String, serde_json::Value)>,
+    /// The statuses it answers the history pages posted to it, in turn, before it takes them with 200; a 503 carries a busy control database.
+    pub(super) page_answers: Vec<u16>,
+}
+
+pub(super) struct AcknowledgedPageTestCase {
+    pub(super) description: &'static str,
+    /// The statuses the server answers the first page's posts with before it takes it.
+    pub(super) page_answers: &'static [u16],
+    /// The history pages posted, as indexes of the pages read; whether every post of a page sent the same body; the reads' cursors, as the event each read starts after; and what a slow answer afterwards reports, with the time of the last page taken as `now` when it is within a minute.
+    pub(super) expected_outcome: (Vec<usize>, bool, Vec<Option<String>>, &'static str),
 }
