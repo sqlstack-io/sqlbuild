@@ -17,6 +17,8 @@
 	import { attemptFailure, failureLine } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { memberReach } from '$lib/lineage/member-graph';
 	import { latestAttempts } from './utils/members';
 
@@ -33,7 +35,8 @@
 		retriable,
 		restartable,
 		onretry,
-		onclose
+		onclose,
+		onrerun
 	}: {
 		view: RunDetailState;
 		job: TreeRow;
@@ -51,6 +54,8 @@
 		restartable: boolean;
 		onretry: () => void;
 		onclose: () => void;
+		/** Opens the run page's menu for this job under the element: its retries in the run, or its nodes' reruns. */
+		onrerun?: (el: HTMLElement) => void;
 	} = $props();
 
 	const run = $derived(job.run);
@@ -176,6 +181,8 @@
 				{/if}
 			</div>
 			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+		{:else if run && !live && onrerun}
+			<div class="cancel"><Button size="sm" variant="outline" aria-haspopup="menu" onclick={(e) => onrerun(e.currentTarget as HTMLElement)} data-testid="job-rerun"><RotateCcwIcon />Rerun<ChevronDownIcon /></Button></div>
 		{/if}
 		{#if retriable}
 			<!-- It built nothing, so a retry runs its nodes again in this run. -->

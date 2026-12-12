@@ -39,8 +39,11 @@
 	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
+	import { runTerms } from './utils/run-terms';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
+	import SelectionActions from './selection-actions.svelte';
+	import NodeMenu from './node-menu.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
@@ -89,7 +92,6 @@
 		const n = nodeByKey.get(key);
 		return n ? skipCause(n) : null;
 	};
-	const planCount = $derived(view.selection.evaluation?.count ?? 0);
 	const hasBottom = $derived(bottomTabs(app.client, (c) => app.can(c)).length > 0);
 
 	/** The worker's preparation before its first node; a group run's members each have their own, so it has none. */
@@ -118,6 +120,15 @@
 	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
 	// A single job's run is the same tree without the job level: its folders, then nodes.
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, catalogByKey) : jobTree(runId, view.currentNodes, catalogByKey));
+	const tagsOf = (key: string): readonly string[] => catalogByKey.get(key)?.tags ?? [];
+	/** One of the run's selectors picked from Find joins the selection; one it holds already stays. */
+	const addSelector = (text: string) => {
+		const select = view.selection.select.trim();
+		if (!select.split(/\s+/).includes(text)) view.selection.select = select ? `${select} ${text}` : text;
+	};
+	// What the run holds, counted over its nodes, for the Find box, the selection and the log filter to suggest.
+	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
+	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
 	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
 	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
 	const excludedKeys = $derived(new Set(view.excluded));
@@ -182,6 +193,7 @@
 		}
 		return out;
 	});
+	let nodeMenu = $state<ReturnType<typeof NodeMenu>>();
 	/**
 	 * The jobs that built nothing, by the run ID of their latest attempt, which a person retries one at a time from
 	 * the job's row or its panel while the group run is under way.
@@ -203,7 +215,7 @@
 		const search = treeState.search.trim().toLowerCase();
 		const selected = view.selection.keys;
 		if (!stateFilter && !search && !selected && !view.jobFilter) return null;
-		return narrowedKeys(shownTree, { state: stateFilter, search, selected }).sort().join(',');
+		return narrowedKeys(shownTree, { state: stateFilter, search, selected, tagsOf }).sort().join(',');
 	});
 	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
 	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
@@ -277,6 +289,13 @@
 		const r = splitEl.getBoundingClientRect();
 		topFrac = Math.min(0.85, Math.max(0.15, (e.clientY - r.top) / r.height));
 	}
+	/** Escape clears the selection, once a drawer, menu or field that takes Escape has had it. */
+	function onEscape(e: KeyboardEvent) {
+		// A drawer open beside the page takes Escape for itself.
+		if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('aside.drawer') || !view.selection.select.trim()) return;
+		if ((e.target as Element | null)?.closest('input:not([type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]')) return;
+		view.clearSelection();
+	}
 	function onKey(e: KeyboardEvent) {
 		if (e.key === 'ArrowUp') topFrac = Math.max(0.15, topFrac - 0.05);
 		if (e.key === 'ArrowDown') topFrac = Math.min(0.85, topFrac + 0.05);
@@ -284,9 +303,11 @@
 	}
 </script>
 
+<svelte:window onkeydown={onEscape} />
+
 <AppTopbar title="Runs" subject={`Run ${shortRunId(runId)} · ${view.run ? (view.run.jobKey ?? 'ad hoc') : ''}`.replace(/ · $/, '')} />
 
-<!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
+<!-- The drawer sits beside the page and pushes it aside, so the toolbar and its actions stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
@@ -308,23 +329,19 @@
 
 		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
-				<!-- One toolbar row above the chart: the view, the selection to plan, and Plan these. -->
+				<!-- One toolbar row above the chart: the view, the selection, and what to do with it. -->
 				<div class="pick">
-					<SelectionBar selection={view.selection} {names} vocabulary={runVocabulary} total={view.currentNodes.length} build={false} copy={false}>
+					<SelectionBar selection={view.selection} {names} vocabulary={runVocabulary} runs={DEMO ? [] : runSelectors} total={view.currentNodes.length} build={false} copy={false}>
 						{#snippet leading()}
 							{#if isGroup}<Button variant={treeColumn ? 'accent' : 'ghost'} size="icon-sm" aria-pressed={treeColumn} aria-label="Tree beside the view and the log" title={treeColumn ? 'Put the tree back above the log' : 'Show the tree as a column beside the view and the log'} data-testid="tree-column-toggle" onclick={toggleTreeColumn}><PanelLeftIcon /></Button>{/if}
 							<SegmentedFilter label="View" bind:value={topView} options={[{ value: 'timeline', label: 'Timeline' }, { value: 'graph', label: 'Graph' }]} />
 						{/snippet}
 						{#snippet trailing()}
-							{#if view.planLink && planCount}
-								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'job_group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
-							{:else}
-								<span class="plan off" title="Select nodes first">Plan these →</span>
-							{/if}
+							<SelectionActions {view} onrerun={(el) => nodeMenu?.openSelection(el)} />
 						{/snippet}
 					</SelectionBar>
 				</div>
@@ -344,14 +361,14 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
+								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else}
 								<GraphBoundary><RunLineage {view} /></GraphBoundary>
 							{/if}
@@ -382,7 +399,7 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" class:log-pane={graphShown} style:flex={1 - topFrac}>
-					{#if tabsShown}<RunTabs {view} {narrowed} {narrowedBy} {selectionOnly} />{/if}
+					{#if tabsShown}<RunTabs {view} {narrowed} {narrowedBy} {selectionOnly} {terms} {tagsOf} />{/if}
 				</div>
 				{/if}
 			</div>
@@ -398,8 +415,9 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => retryJob(jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => retryJob(jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
+{#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
 
 <style>
@@ -442,22 +460,6 @@
 	.pick :global(.sb-row > .sel-field) {
 		min-width: 260px;
 		flex: 1;
-	}
-	.plan {
-		flex: none;
-	}
-	.plan {
-		padding: 3px 10px;
-		border-radius: 2px;
-		background: var(--primary);
-		color: var(--primary-foreground);
-		font-size: 12.5px;
-		font-weight: 500;
-	}
-	.plan.off {
-		background: var(--muted);
-		color: var(--sb-text-faint);
-		cursor: default;
 	}
 	.splitter {
 		position: relative;

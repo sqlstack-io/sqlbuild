@@ -9,7 +9,7 @@
 </script>
 
 <div class="active-filter" role="status" data-testid={testid}>
-	<span>Showing {#if typed}<code>{what}</code>{:else}{what}{/if} · {groupedCount(shown)} of {plural(total, noun)}</span>
+	<span class="line">Showing <span class="what" title={what}>{#if typed}<code>{what}</code>{:else}{what}{/if}</span> · {groupedCount(shown)} of {plural(total, noun)}</span>
 	<Button variant="ghost" size="icon-xs" onclick={onclear} aria-label="Clear the filter" title="Show everything"><XIcon /></Button>
 </div>
 
@@ -24,6 +24,19 @@
 		background: color-mix(in srgb, var(--primary) 6%, var(--background));
 		color: var(--muted-foreground);
 		font-size: 12px;
+	}
+	/* One line, as the slot it sits in keeps the log still: a long node or filter ends in an ellipsis, and the count stays. */
+	.line {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3em;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.what {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	code {
 		color: var(--foreground);

@@ -32,7 +32,9 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
+	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
+	import { stateNamed, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
@@ -69,6 +71,9 @@
 		preparing: prep = null,
 		excluded = new Set(),
 		note,
+		terms = [],
+		tagsOf,
+		onselector,
 		retriable = new Set(),
 		retrying = false,
 		onretryjob,
@@ -117,6 +122,12 @@
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
 		note?: (n: RunNode) => string;
+		/** The run's jobs, folders, nodes, tags, states and own selectors with their counts, which the Find box suggests. */
+		terms?: readonly RunTerm[];
+		/** A node's tags: Find also finds a node by one. */
+		tagsOf?: (nodeKey: string) => readonly string[];
+		/** Adds one of the run's selectors, such as `failed:<id>`, to the selection; without it Find doesn't offer them. */
+		onselector?: (text: string) => void;
 		/** The jobs whose row offers a retry of their own, by the run ID of their latest attempt. */
 		retriable?: ReadonlySet<string>;
 		/** A retry or cancel is being sent: the row's retry waits for it. */
@@ -167,9 +178,35 @@
 		ui.closed = closed;
 	}
 	/** A click on a line, outside its own buttons and tick box, does the line's action. */
-	function onrow(e: MouseEvent, act: () => void) {
-		if ((e.target as Element).closest('button, input, a')) return;
+	function onrow(e: MouseEvent, act: () => void, row?: TreeRow) {
+		if ((e.target as Element).closest('button, input, a, label')) return;
+		if (row && ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, row);
 		act();
+	}
+
+	// ---- picking rows with the keyboard's modifiers: Ctrl/⌘-click adds or takes out a row, Shift-click the rows from the last one picked ----
+	let anchor: string | null = null;
+	function pick(e: MouseEvent, row: TreeRow) {
+		e.preventDefault();
+		const at = anchor === null ? -1 : lines.findIndex((l) => l.kind === 'row' && l.row.id === anchor);
+		const to = lines.findIndex((l) => l.kind === 'row' && l.row.id === row.id);
+		if (!e.shiftKey || at < 0 || to < 0) {
+			ontick!(row, tickOf.get(row.id) === 'all');
+			anchor = row.id;
+			return;
+		}
+		// The range adds its nodes, and the closed jobs and folders whose nodes it doesn't list; an open one's nodes are in the range already.
+		for (const l of lines.slice(Math.min(at, to), Math.max(at, to) + 1)) {
+			if (l.kind !== 'row' || (l.open && l.row.kind !== 'node') || tickOf.get(l.row.id) === 'all') continue;
+			// A half-ticked one already holds its words, which a tick would take out: its unticked nodes go in instead.
+			if (tickOf.get(l.row.id) === 'some') unticked(l.row).forEach((n) => ontick!(n, false));
+			else ontick!(l.row, false);
+		}
+	}
+	/** The nodes under `row` not yet ticked. */
+	function unticked(row: TreeRow): TreeRow[] {
+		if (row.kind === 'node') return tickOf.get(row.id) === 'all' ? [] : [row];
+		return row.children.flatMap(unticked);
 	}
 	/** Back to the default: every branch closed, no search or state filter, the whole run in view. */
 	export function resetView() {
@@ -214,7 +251,7 @@
 		const at = new Map(held.map((id, i) => [id, i]));
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
-	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys, queued, picked }));
+	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked }));
 	// A new state or search opens everything it matches again, rows closed under the last one too.
 	// svelte-ignore state_referenced_locally
 	let narrowing = `${stateFilter}|${ui.search.trim()}`;
@@ -224,6 +261,63 @@
 		narrowing = now;
 		if (ui.closed.size) untrack(() => (ui.closed = new Set()));
 	});
+
+	// ---- Find's suggestions: the run's terms holding what is typed; with nothing typed, its states and own selectors ----
+	let finding = $state(false);
+	let findAt = $state({ x: 0, y: 0 });
+	/** The option the arrows moved to; -1 until they move, so Enter keeps what is typed as the search. */
+	let findMoved = $state(-1);
+	const findKinds = $derived<TermKind[]>([...(hasJobs ? (['job'] as const) : []), 'folder', 'node', 'tag', 'state', ...(onselector ? (['run'] as const) : [])]);
+	const findGroups = $derived(finding ? suggestTerms(terms, ui.search, findKinds, { whenEmpty: ['state', 'run'] }) : []);
+	/** What each group shows: a run selector by its run's short ID; picking writes the term itself. */
+	const findMenu = $derived<MenuGroup[]>(findGroups.map((g) => ({ name: g.name, items: g.items.map((t) => ({ text: t.kind === 'run' ? t.value.replace(/:.*/, `:${shortRunId(t.value.slice(t.value.indexOf(':') + 1))}`) : t.value, hint: t.hint, count: t.count })) })));
+	const findTerms = $derived(findGroups.flatMap((g) => g.items));
+	const findActive = $derived(findMoved >= 0 && findMoved < findTerms.length ? findMoved : -1);
+	function openFind(e: FocusEvent) {
+		const r = (e.currentTarget as HTMLElement).closest('label')!.getBoundingClientRect();
+		findAt = { x: r.left, y: r.bottom + 4 };
+		findMoved = -1;
+		finding = true;
+	}
+	/** A name or tag becomes the search; a state narrows to it, and one of the run's selectors joins the selection. */
+	function pickFind(t: RunTerm) {
+		findMoved = -1;
+		if (t.kind === 'state') {
+			ui.search = '';
+			onstate(stateNamed(t.value));
+		} else if (t.kind === 'run') {
+			ui.search = '';
+			onselector?.(t.value);
+		} else ui.search = t.value;
+		finding = false;
+	}
+	const pickFindItem = (item: MenuItem) => pickFind(findTerms[menuItems(findMenu).indexOf(item)]);
+	function onfindkey(e: KeyboardEvent) {
+		// Esc closes the suggestions only, not a drawer open beside the tree.
+		if (e.key === 'Escape') {
+			if (finding && findTerms.length) e.preventDefault();
+			findMoved = -1;
+			finding = false;
+			return;
+		}
+		if (!findTerms.length) {
+			if (e.key === 'ArrowDown') finding = true;
+			return;
+		}
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			finding = true;
+			const n = findTerms.length;
+			findMoved = findActive < 0 && e.key === 'ArrowUp' ? n - 1 : (findActive + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+		} else if (e.key === 'Tab' && ui.search.trim()) {
+			e.preventDefault();
+			pickFind(findTerms[Math.max(findActive, 0)]);
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			if (findActive >= 0) pickFind(findTerms[findActive]);
+			else finding = false;
+		}
+	}
 
 	// ---- tick boxes: from the selection's keys, counted once per selection ----
 	const tickOf = $derived.by(() => {
@@ -373,8 +467,22 @@
 	<div class="bar">
 		<label class="search">
 			<SearchIcon size={13} aria-hidden="true" />
-			<input placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} bind:value={ui.search} aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} />
+			<input
+				placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'}
+				bind:value={ui.search}
+				aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'}
+				autocomplete="off"
+				spellcheck="false"
+				onfocus={openFind}
+				oninput={() => ((finding = true), (findMoved = -1))}
+				onblur={() => setTimeout(() => (finding = false), 120)}
+				onkeydown={onfindkey}
+			/>
 		</label>
+		{#if finding && findTerms.length}
+			<!-- Fixed, so the tree's own scrolling box never clips it. -->
+			<SuggestMenu groups={findMenu} active={findActive} onpick={pickFindItem} label="Find suggestions" testid="find-suggestions" style="position: fixed; left: {findAt.x}px; top: {findAt.y}px; min-width: 260px; max-height: min(320px, calc(100vh - {findAt.y}px - 12px))" />
+		{/if}
 		{#if stateFilter}
 			<span class="chip" data-testid="tree-state-filter">Only {stateFilter}
 				<!-- raw-button: clears the header figure's filter -->
@@ -424,6 +532,7 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
 		class="rows"
+		class:picking={tickOf.size > 0}
 		bind:this={scroller}
 		bind:contentRect={rowsBox}
 		{onscroll}
@@ -507,19 +616,24 @@
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
 						     detail; the caret and the name are the keyboard's way. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-						<div class="line {r.kind} s-{r.worst}" class:warn={r.node?.status === 'warn'} class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
+						<div class="line {r.kind} s-{r.worst}" class:warn={r.node?.status === 'warn'} class:focus={focus === r.id} class:ticked={tickOf.get(r.id) === 'all'} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onmousedown={(e) => e.shiftKey && ontick && e.preventDefault()} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)), r)}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
 									<button class="caret" aria-label={line.open ? `Close ${r.label}` : `Open ${r.label}`} onclick={() => toggleOpen(r.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								{:else}<span class="caret"></span>{/if}
-								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out' : 'Add to the selection, or take it out'} onchange={() => ontick!(r, tick === 'all')} />{/if}
-								<span class="sb-mark" data-state={r.worst}></span>
+								{#if ticking}{@const tick = tickOf.get(r.id)}
+									<!-- The status mark, and in its place the tick box on hover, focus, or once anything is ticked; the
+									     whole 24 px square ticks, so a tap on the mark works without hover. -->
+									<label class="pick" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out (Ctrl/⌘-click a row; Shift-click for a range)' : 'Add to the selection, or take it out (Ctrl/⌘-click a row; Shift-click for a range)'}
+										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={r.worst}></span></label>
+								{:else}<span class="sb-mark" data-state={r.worst}></span>{/if}
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}
 									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
-									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={() => {
+									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={(e) => {
+											if (ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, r);
 											if (r.kind === 'node') return onopennode(r.node!.nodeKey);
 											const showing = focus === r.id;
 											if (!showing && !line.open) toggleOpen(r.id, false);
@@ -971,5 +1085,43 @@
 	.line.focus .label {
 		color: var(--foreground);
 		font-weight: 600;
+	}
+	/* A ticked row: a lighter tint and a thin edge in the accent, under the row open in the panel. */
+	.line.ticked:not(.focus) {
+		background: color-mix(in srgb, var(--primary) 9%, transparent);
+		box-shadow: inset 2px 0 0 var(--primary);
+	}
+	/* The status mark's square, 24 px to click or tap, laid out as 16 px so the names keep their place. The tick box
+	   stays in the page (only unseen) at rest, so screen readers and the keyboard always reach it. */
+	.pick {
+		position: relative;
+		display: inline-grid;
+		width: 24px;
+		height: 24px;
+		flex: none;
+		margin: 0 -4px;
+		cursor: pointer;
+		place-items: center;
+	}
+	.pick .sb-check {
+		position: absolute;
+		top: 5px;
+		left: 5px;
+		margin: 0;
+		opacity: 0;
+	}
+	.line:hover .pick .sb-check,
+	.line:focus-within .pick .sb-check,
+	.picking .pick .sb-check {
+		opacity: 1;
+	}
+	.line:hover .pick .sb-mark,
+	.line:focus-within .pick .sb-mark,
+	.picking .pick .sb-mark {
+		visibility: hidden;
+	}
+	.pick .sb-check:focus-visible {
+		outline: 2px solid var(--ring, var(--primary));
+		outline-offset: 1px;
 	}
 </style>
