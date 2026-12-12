@@ -267,9 +267,17 @@ pub(crate) fn job_scope_target() -> PyResult<Option<String>> {
     effective_target(&project_dir, selected_target).map_err(PyValueError::new_err)
 }
 
-/// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target; none outside a command.
+/// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target, less the clone jobs a command that builds refuses, so a `jobpath:` folder holding one applies only its other jobs' settings; none outside a command.
 pub(crate) fn job_declarations(py: Python<'_>) -> PyResult<Option<BTreeMap<String, DeclaredRun>>> {
-    Ok(loaded_jobs(py)?.map(|(_, declared)| declared))
+    let Some((_, mut declared)) = loaded_jobs(py)? else {
+        return Ok(None);
+    };
+    JOB_SCOPE.with(|scope| {
+        for name in scope.borrow().iter().flat_map(|scope| scope.refused.keys()) {
+            declared.remove(name);
+        }
+    });
+    Ok(Some(declared))
 }
 
 fn loaded_jobs(py: Python<'_>) -> PyResult<Option<(Catalog, BTreeMap<String, DeclaredRun>)>> {
