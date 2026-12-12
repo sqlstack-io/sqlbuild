@@ -1345,6 +1345,18 @@ class KeyedRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class AnonymousRepublishTestCase:
+    description: str
+    # The server.toml `[server] allow_anonymous_republish` value.
+    allowed: bool
+    expected_exit_code: int
+    expected_stderr: str
+    expected_generation: int
+    # The status of the discovered-sets read without credentials.
+    expected_readback_status: int
+
+
+@dataclass(frozen=True)
 class CancelledWriteTestCase:
     description: str
     job_select: str

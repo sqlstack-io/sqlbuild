@@ -14,6 +14,7 @@ use crate::api::models::{
 };
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
+use crate::credentials::models::AnonymousRepublish;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
@@ -60,10 +61,13 @@ pub(crate) async fn send_from_peer(
 ) -> axum::response::Response {
     let (_, routes, _) = configure(
         store,
-        ApiAuthentication {
-            login,
-            ..ApiAuthentication::default()
-        },
+        (
+            ApiAuthentication {
+                login,
+                ..ApiAuthentication::default()
+            },
+            AnonymousRepublish::default(),
+        ),
         "127.0.0.1:8080".parse().expect("listener"),
     )
     .await

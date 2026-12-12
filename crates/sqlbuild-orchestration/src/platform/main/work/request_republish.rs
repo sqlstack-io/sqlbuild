@@ -1,4 +1,4 @@
-//! A person asks a location to compile and publish again; the request names them for the location.
+//! A person asks a location to compile and publish again; the request names them for the location, and joins a republish of the target still waiting to be claimed.
 
 use chrono::Duration;
 use uuid::Uuid;
@@ -6,6 +6,9 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::platform::_helpers::location::liveness::require_checking_in;
+use crate::platform::_helpers::location::republish_joins::{
+    join_republish, joined_republish, waiting_republish,
+};
 use crate::platform::constants::REPUBLISH_EXPIRY_SECONDS;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
@@ -16,7 +19,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Queue a republish of `target`; `false` when this request ID was already queued by the same caller.
+/// Queue a republish of `target`, or join the one still waiting for a location to claim it; `false` when this request ID was already queued or joined by the same caller.
 pub async fn request_republish(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Option<Uuid>),
@@ -48,7 +51,25 @@ pub async fn request_republish(
         commit(transaction).await?;
         return Ok(false);
     }
+    let (transaction, joined) = joined_republish(transaction, request.request_id).await?;
+    if let Some(joined) = joined {
+        if joined.actor != context.actor
+            || joined.reason != request.reason
+            || joined.scope != (location_id, target.to_owned())
+        {
+            return Err(ControlError::Invalid(
+                "location work ID already has different content or actor".into(),
+            ));
+        }
+        commit(transaction).await?;
+        return Ok(false);
+    }
     let transaction = require_checking_in(transaction, (location_id, target), "publish").await?;
+    let (transaction, waiting) = waiting_republish(transaction, (location_id, target)).await?;
+    if let Some(waiting) = waiting {
+        commit(join_republish(transaction, &context, (&work, waiting)).await?).await?;
+        return Ok(true);
+    }
     commit(
         enqueue_location_work(
             transaction,
