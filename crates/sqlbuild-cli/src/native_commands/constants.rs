@@ -282,6 +282,8 @@ pub(crate) const CLEAR_TERMINAL_LINE: &str = "\r\u{1b}[K";
 pub(crate) const CHANGED_SETTING: &str = "changed";
 /// A load's node kind; a plan request selects a load by its key, since its bare name selects nothing.
 pub(crate) const LOAD_KIND: &str = "load";
+/// An audit's node kind; a plan selects a frozen audit back with `audit:<name>`.
+pub(crate) const AUDIT_KIND: &str = "audit";
 
 /// What a second signal during worker shutdown prints before it kills the workers.
 pub(crate) const FORCED_WORKER_STOP: &str =

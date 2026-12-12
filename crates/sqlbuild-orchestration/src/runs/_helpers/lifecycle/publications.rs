@@ -30,7 +30,9 @@ use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 const PYTHON_NODE_KINDS: [&str; 3] = ["asset", "loader", "check"];
 /// SQL unit tests, which `test:` selects; each lists the models it tests.
 const SQL_TEST_KIND: &str = "sql_test";
-/// Every kind planning reads a definition of; audits, macros and scenarios are neither selected nor written.
+/// Audits, which only `audit:` and the run selectors select, never a node's upstream or downstream.
+const AUDIT_KIND: &str = "audit";
+/// Every kind planning reads a definition of; macros and scenarios are neither selected nor written, and audits are selected but write nothing.
 const PLANNED_KINDS: [&str; 10] = [
     "model", "source", "seed", "udf", "table_fn", "load", "asset", "loader", "check", "sql_test",
 ];
@@ -217,7 +219,7 @@ async fn read_publication(
     ))
 }
 
-/// The selector graph rebuilt from published definitions, in the CLI's kind order; sources intermediate loaders write are selected through their loader.
+/// The selector graph rebuilt from published definitions, in the CLI's kind order, then audits and SQL unit tests; sources intermediate loaders write are selected through their loader.
 fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResource> {
     let mut resources: Vec<PlannerResource> = Vec::new();
     for kind in GRAPH_KINDS.iter().chain(&PYTHON_NODE_KINDS) {
@@ -249,6 +251,18 @@ fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResou
             });
         }
     }
+    resources.extend(
+        nodes
+            .iter()
+            .filter(|(_, node)| node.kind == AUDIT_KIND)
+            .map(|(key, _)| PlannerResource {
+                key: key.clone(),
+                deps: Vec::new(),
+                tags: Vec::new(),
+                folder: None,
+                loader: None,
+            }),
+    );
     resources.extend(
         nodes
             .iter()

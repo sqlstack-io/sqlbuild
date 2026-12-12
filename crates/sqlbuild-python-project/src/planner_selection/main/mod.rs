@@ -15,3 +15,4 @@ pub mod split_project_unit_test_selectors;
 pub mod split_selector_expansion;
 pub mod split_unit_test_selectors;
 pub mod with_command_scope;
+pub mod with_frozen_selection;

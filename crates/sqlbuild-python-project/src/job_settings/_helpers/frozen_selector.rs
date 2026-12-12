@@ -6,9 +6,11 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyResult;
 use sqlbuild_analysis::definition_changes::constants::PYTHON_NODE_KINDS;
 
-use crate::job_settings::constants::{FUNCTION_NODE_KINDS, LOAD_NODE_KIND, SQL_TEST_NODE_KIND};
+use crate::job_settings::constants::{
+    AUDIT_NODE_KIND, FUNCTION_NODE_KINDS, LOAD_NODE_KIND, SQL_TEST_NODE_KIND,
+};
 
-/// A Python node or load by its key, a SQL unit test by `test:`, any other node by name, so a source also selects its loader.
+/// A Python node or load by its key, a SQL unit test by `test:`, an audit by `audit:` and its name, any other node by name, so a source also selects its loader.
 pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
     let (kind, name) = key
         .split_once(':')
@@ -18,6 +20,11 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
             key.to_owned()
         } else if kind == SQL_TEST_NODE_KIND {
             format!("test:{name}")
+        } else if kind == AUDIT_NODE_KIND {
+            format!(
+                "{AUDIT_NODE_KIND}:{}",
+                name.split(':').next().unwrap_or(name)
+            )
         } else {
             name.to_owned()
         },
