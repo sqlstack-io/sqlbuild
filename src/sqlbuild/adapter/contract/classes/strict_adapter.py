@@ -364,6 +364,12 @@ class StrictAdapter(
         """Render SQL statements that create a schema if missing."""
         ...
 
+    def render_state_ddl(self, *, schema: str, table: str | None, sql: str) -> str:
+        """Optional: state DDL `sql` for `table` (None for `schema` itself), safe to run at once."""
+
+        del schema, table
+        return sql
+
     def render_drop_schema(
         self,
         *,

@@ -12,7 +12,19 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from sqlbuild._native import (
+    AUDIT_RESULTS_TABLE_NAME,
+    COLUMN_MIGRATION_TABLE_NAME,
+    CONSUMPTION_TABLE_NAME,
     DELETE_INSERT_RELATION_SUFFIX,
+    FINGERPRINT_TABLE_NAME,
+    JANITOR_EVENTS_TABLE_NAME,
+    MICROBATCH_TABLE_NAME,
+    MIGRATION_TABLE_NAME,
+    NODE_RESULTS_TABLE_NAME,
+    OBSERVATIONS_TABLE_NAME,
+    OLD_NAME_VIEW_TABLE_NAME,
+    RUNS_TABLE_NAME,
+    SOURCE_FRESHNESS_TABLE_NAME,
     SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
@@ -139,6 +151,8 @@ from sqlbuild.adapters.postgres.constants import (
     RUN_BACKENDS_SQL,
     RUN_SESSION_PREFIX,
     RUNNING_BACKEND_STATE,
+    STATE_DDL_SQL,
+    STATE_DDL_TAGS,
     TABLE_FUNCTION_RETURN_TYPE,
     TEMPORARY_TEST_FUNCTIONS_KEY,
 )
@@ -599,7 +613,11 @@ class PostgresAdapter(
         schema: str,
     ) -> tuple[str, ...]:
         del database
-        return (f"CREATE SCHEMA IF NOT EXISTS {schema}",)
+        return (
+            self.render_state_ddl(
+                schema=schema, table=None, sql=f"CREATE SCHEMA IF NOT EXISTS {schema}"
+            ),
+        )
 
     def check_load_privileges(
         self, *, connection: Any, destinations: tuple[LoadDestination, ...]
@@ -1712,6 +1730,46 @@ class PostgresAdapter(
 
         return "EXCEPT"
 
+    def render_state_ddl(self, *, schema: str, table: str | None, sql: str) -> str:
+        """`sql` behind an advisory lock on its schema-qualified table, or schema, name."""
+
+        if not sql:
+            return sql
+        key: str = schema if table is None else f"{schema}.{table}"
+        suffix: int = 0
+        dollar_quoted: str = f"${key}${sql}$"
+        while any(tag.format(n=suffix or "") in dollar_quoted for tag in STATE_DDL_TAGS):
+            suffix += 1
+        return STATE_DDL_SQL.format(n=suffix or "", key=key, sql=sql)
+
+    def render_create_microbatch_state_table_sql(self, *, database: str | None, schema: str) -> str:
+        return self.render_state_ddl(
+            schema=schema,
+            table=MICROBATCH_TABLE_NAME,
+            sql=super().render_create_microbatch_state_table_sql(database=database, schema=schema),
+        )
+
+    def render_create_consumption_table_sql(self, *, database: str | None, schema: str) -> str:
+        return self.render_state_ddl(
+            schema=schema,
+            table=CONSUMPTION_TABLE_NAME,
+            sql=super().render_create_consumption_table_sql(database=database, schema=schema),
+        )
+
+    def render_create_observations_table_sql(self, *, database: str | None, schema: str) -> str:
+        return self.render_state_ddl(
+            schema=schema,
+            table=OBSERVATIONS_TABLE_NAME,
+            sql=super().render_create_observations_table_sql(database=database, schema=schema),
+        )
+
+    def render_create_runs_table_sql(self, *, database: str | None, schema: str) -> str:
+        return self.render_state_ddl(
+            schema=schema,
+            table=RUNS_TABLE_NAME,
+            sql=super().render_create_runs_table_sql(database=database, schema=schema),
+        )
+
     def render_create_fingerprint_table_sql(
         self,
         *,
@@ -1722,11 +1780,15 @@ class PostgresAdapter(
             build_create_table_sql,
         )
 
-        return build_create_table_sql(
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=FINGERPRINT_TABLE_NAME,
+            sql=build_create_table_sql(
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_fingerprint_index_sqls(
@@ -1746,8 +1808,12 @@ class PostgresAdapter(
             return ()
         index_name: str = "_sqlbuild_fingerprints_latest_idx"
         return (
-            "CREATE INDEX IF NOT EXISTS "
-            f"{index_name} ON {table_name} (node_type, node_name, ts DESC, run_id DESC)",
+            self.render_state_ddl(
+                schema=schema,
+                table=FINGERPRINT_TABLE_NAME,
+                sql="CREATE INDEX IF NOT EXISTS "
+                f"{index_name} ON {table_name} (node_type, node_name, ts DESC, run_id DESC)",
+            ),
         )
 
     def render_create_microbatch_state_index_sqls(
@@ -1755,11 +1821,14 @@ class PostgresAdapter(
     ) -> tuple[str, ...]:
         from sqlbuild._native import build_microbatch_create_index_sqls
 
-        return build_microbatch_create_index_sqls(
-            database=database,
-            schema=schema,
-            render_identifier=self.render_identifier,
-            render_qualified_name=self.render_qualified_name,
+        return tuple(
+            self.render_state_ddl(schema=schema, table=MICROBATCH_TABLE_NAME, sql=statement)
+            for statement in build_microbatch_create_index_sqls(
+                database=database,
+                schema=schema,
+                render_identifier=self.render_identifier,
+                render_qualified_name=self.render_qualified_name,
+            )
         )
 
     def render_read_latest_fingerprints_sql(
@@ -1809,11 +1878,15 @@ class PostgresAdapter(
     def render_create_source_freshness_table_sql(self, *, database: str | None, schema: str) -> str:
         from sqlbuild._native import build_source_freshness_create_table_sql
 
-        return build_source_freshness_create_table_sql(
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=SOURCE_FRESHNESS_TABLE_NAME,
+            sql=build_source_freshness_create_table_sql(
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_source_freshness_index_sqls(
@@ -1833,10 +1906,14 @@ class PostgresAdapter(
             return ()
         index_name: str = "_sqlbuild_source_freshness_latest_idx"
         return (
-            "CREATE INDEX IF NOT EXISTS "
-            f"{index_name} ON {table_name} ("
-            "source_name, target_database, target_schema, target_name, "
-            "observed_at DESC, run_id DESC)",
+            self.render_state_ddl(
+                schema=schema,
+                table=SOURCE_FRESHNESS_TABLE_NAME,
+                sql="CREATE INDEX IF NOT EXISTS "
+                f"{index_name} ON {table_name} ("
+                "source_name, target_database, target_schema, target_name, "
+                "observed_at DESC, run_id DESC)",
+            ),
         )
 
     def render_create_consumption_index_sqls(
@@ -1875,11 +1952,15 @@ class PostgresAdapter(
             build_node_results_create_table_sql,
         )
 
-        return build_node_results_create_table_sql(
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=NODE_RESULTS_TABLE_NAME,
+            sql=build_node_results_create_table_sql(
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_node_result_index_sqls(
@@ -1899,14 +1980,17 @@ class PostgresAdapter(
         run_id_index_name: str = "_sqlbuild_node_results_run_id_idx"
         if table_name is None:
             return ()
-        return (
-            "CREATE INDEX IF NOT EXISTS "
-            f"{latest_index_name} ON {table_name} ("
-            "node_type, node_name, target_database, target_schema, target_name, status, "
-            "ts DESC, run_id DESC)",
-            "CREATE INDEX IF NOT EXISTS "
-            f"{run_id_index_name} ON {table_name} ("
-            "run_id, node_type, node_name, target_database, target_schema, target_name)",
+        return tuple(
+            self.render_state_ddl(schema=schema, table=NODE_RESULTS_TABLE_NAME, sql=statement)
+            for statement in (
+                "CREATE INDEX IF NOT EXISTS "
+                f"{latest_index_name} ON {table_name} ("
+                "node_type, node_name, target_database, target_schema, target_name, status, "
+                "ts DESC, run_id DESC)",
+                "CREATE INDEX IF NOT EXISTS "
+                f"{run_id_index_name} ON {table_name} ("
+                "run_id, node_type, node_name, target_database, target_schema, target_name)",
+            )
         )
 
     def render_create_audit_result_table_sql(self, *, database: str | None, schema: str) -> str:
@@ -1914,11 +1998,15 @@ class PostgresAdapter(
             build_audit_results_create_table_sql,
         )
 
-        return build_audit_results_create_table_sql(
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=AUDIT_RESULTS_TABLE_NAME,
+            sql=build_audit_results_create_table_sql(
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_audit_result_index_sqls(
@@ -1950,7 +2038,11 @@ class PostgresAdapter(
         if table_name is None:
             return ()
         return tuple(
-            f"CREATE INDEX IF NOT EXISTS {index_name} ON {table_name} ({columns})"
+            self.render_state_ddl(
+                schema=schema,
+                table=name,
+                sql=f"CREATE INDEX IF NOT EXISTS {index_name} ON {table_name} ({columns})",
+            )
             for index_name, columns in indexes
         )
 
@@ -1959,22 +2051,30 @@ class PostgresAdapter(
             build_janitor_events_create_table_sql,
         )
 
-        return build_janitor_events_create_table_sql(
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=JANITOR_EVENTS_TABLE_NAME,
+            sql=build_janitor_events_create_table_sql(
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_migration_state_table_sql(self, *, database: str | None, schema: str) -> str:
         from sqlbuild._native import render_migration_state_create_sql
 
-        return render_migration_state_create_sql(
-            kind="model",
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=MIGRATION_TABLE_NAME,
+            sql=render_migration_state_create_sql(
+                kind="model",
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_old_name_view_state_table_sql(
@@ -1982,12 +2082,16 @@ class PostgresAdapter(
     ) -> str:
         from sqlbuild._native import render_migration_state_create_sql
 
-        return render_migration_state_create_sql(
-            kind="old_name",
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=OLD_NAME_VIEW_TABLE_NAME,
+            sql=render_migration_state_create_sql(
+                kind="old_name",
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_create_column_migration_state_table_sql(
@@ -1995,12 +2099,16 @@ class PostgresAdapter(
     ) -> str:
         from sqlbuild._native import render_migration_state_create_sql
 
-        return render_migration_state_create_sql(
-            kind="column",
-            database=database,
+        return self.render_state_ddl(
             schema=schema,
-            render_qualified_name=self.render_qualified_name,
-            render_framework_type=self.render_framework_type,
+            table=COLUMN_MIGRATION_TABLE_NAME,
+            sql=render_migration_state_create_sql(
+                kind="column",
+                database=database,
+                schema=schema,
+                render_qualified_name=self.render_qualified_name,
+                render_framework_type=self.render_framework_type,
+            ),
         )
 
     def render_read_latest_source_freshness_sql(

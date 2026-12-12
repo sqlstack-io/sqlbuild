@@ -58,7 +58,9 @@ export function largeProject(client: ApiClient, { summary = false }: { summary?:
 					const result = await target.planBuild(...args);
 					if (!result.plan) return result;
 					const changed = args[1].some((t) => t === '--changed' || t.startsWith('--changed='));
-					const doc = summary ? summaryPlanDocument(changed) : largePlanDocument(changed);
+					const planned = summary ? summaryPlanDocument(changed) : largePlanDocument(changed);
+					// `--full-refresh` rebuilds every model in full, as the server plans it.
+					const doc = args[1].includes('--full-refresh') ? { ...planned, models: planned.models.map((m) => ({ ...m, reason: 'full_refresh' })) } : planned;
 					const requestId = newRequestId();
 					plans.set(requestId, doc);
 					return { plan: { ...planSummary(doc), timings: result.plan.timings }, error: null, requestId };

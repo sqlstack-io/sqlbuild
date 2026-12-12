@@ -356,7 +356,9 @@ export function planGroups(plan: PlanDocument, refresh: (job: string) => string 
 		let complete = true;
 		for (const c of mine) {
 			const entries = textOf.get(c.section)?.entries ?? [];
-			const loaded = key === 'warnings' ? loadedRows(plan, 'warnings') : entries.length;
+			// The server's count of rows sent, which is the next page's offset: a full refresh folds its rows into one per
+			// materialization, so the rows shown say nothing of how many have arrived.
+			const loaded = loadedRows(plan, c.section);
 			if (!whole) pages.push({ section: c.section, loaded, total: c.total });
 			// A section's rows follow the one before only once that one is all loaded, so rows read in order.
 			if (key === 'warnings' || !complete) continue;
@@ -370,7 +372,7 @@ export function planGroups(plan: PlanDocument, refresh: (job: string) => string 
 			const off = typeof note === 'string' ? note : note?.all ? note.row : null;
 			if (off) sectionRows = sectionRows.map((r) => withoutNote(r, off));
 			rows.push(...sectionRows);
-			complete = whole || entries.length >= c.total;
+			complete = whole || loaded >= c.total;
 		}
 		const kinds = new Map<string, number>();
 		if (key === 'changed') for (const c of mine) kinds.set(CHANGE_KIND[c.section] ?? sectionWord(c.section), (kinds.get(CHANGE_KIND[c.section] ?? sectionWord(c.section)) ?? 0) + c.total);
