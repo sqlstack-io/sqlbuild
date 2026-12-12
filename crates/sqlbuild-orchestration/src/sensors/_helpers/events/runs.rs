@@ -298,7 +298,7 @@ async fn group_scopes(
     Ok((transaction, scopes))
 }
 
-/// Whether a group run's filter is the one its run page's "Rerun what didn't succeed" writes: `failed:<run>+,run:<run>`.
+/// Whether a group run's filter is the one its run page's "Rerun what didn't succeed + downstream" writes: `failed:<run>+,run:<run>`.
 fn reruns_failures(narrowing: &RunNarrowing) -> bool {
     let ([only], true) = (narrowing.select.as_slice(), narrowing.exclude.is_empty()) else {
         return false;
