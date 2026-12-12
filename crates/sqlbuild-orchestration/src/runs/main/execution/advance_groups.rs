@@ -14,6 +14,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
+/// A group with more members to end than one writer turn takes gets further turns in the same pass, so other writers go between them.
 pub async fn advance_groups<'a>(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -38,7 +39,6 @@ pub async fn advance_groups<'a>(
         for row in rows {
             let run_id: uuid::Uuid = serde_json::from_value(row["run_id"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            // A group with more members to end than one turn takes gets another turn, so other writers go between them.
             loop {
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;

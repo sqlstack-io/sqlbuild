@@ -108,11 +108,13 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
             description: "SQLite",
             backend: Backend::Sqlite,
             members: (10, 100),
+            expected_every_member_ended: true,
         },
         MemberTurnCostTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             members: (10, 100),
+            expected_every_member_ended: true,
         },
     ];
     let mut completed = 0;
@@ -146,8 +148,14 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
             assert_eq!(
                 ended(costs),
                 vec![
-                    ("cancel the group's members", true),
-                    ("skip the members of a failed seed", true)
+                    (
+                        "cancel the group's members",
+                        test_case.expected_every_member_ended
+                    ),
+                    (
+                        "skip the members of a failed seed",
+                        test_case.expected_every_member_ended
+                    )
                 ],
                 "{}: the scheduler's next pass ends every member the turn left",
                 test_case.description

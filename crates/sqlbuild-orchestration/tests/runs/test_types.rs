@@ -1531,6 +1531,8 @@ pub(crate) struct MemberTurnCostTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) members: (usize, usize),
+    /// Whether the scheduler's next pass ends every member the measured turn left, after each step.
+    pub(crate) expected_every_member_ended: bool,
 }
 
 /// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
