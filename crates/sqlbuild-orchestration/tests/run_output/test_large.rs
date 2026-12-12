@@ -106,50 +106,69 @@ fn given_a_node_printing_a_gigabyte_when_it_is_stored_then_the_control_store_hol
 }
 
 #[test]
-fn given_a_batch_of_10_or_100_segments_when_it_is_stored_then_it_takes_the_same_statements_and_numbers_each_node_s_lines_and_marks_in_order()
+fn given_output_batches_when_they_are_stored_then_their_statements_do_not_grow_with_them_and_each_node_s_lines_and_marks_number_in_order()
  {
     let test_cases = [
         OutputBatchStatementsTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            segments: (10, 100),
-            expected_first_node: (vec![1, 3], vec![2, 4], (4, 2)),
+            segments: &[10, 100],
+            error_lines: 1,
+            expected_first_node: (vec![1, 3, 4], (3, 2, 5), (4, 2)),
+        },
+        OutputBatchStatementsTestCase {
+            description: "SQLite, with a stream's marks capped partway through a batch",
+            backend: Backend::Sqlite,
+            segments: &[2],
+            error_lines: 6_000,
+            expected_first_node: (vec![1, 6_002, 6_003], (10_001, 2, 10_003), (12_002, 10_000)),
         },
         OutputBatchStatementsTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            segments: (10, 100),
-            expected_first_node: (vec![1, 3], vec![2, 4], (4, 2)),
+            segments: &[10, 100],
+            error_lines: 1,
+            expected_first_node: (vec![1, 3, 4], (3, 2, 5), (4, 2)),
+        },
+        OutputBatchStatementsTestCase {
+            description: "PostgreSQL, with a stream's marks capped partway through a batch",
+            backend: Backend::Postgres,
+            segments: &[2],
+            error_lines: 6_000,
+            expected_first_node: (vec![1, 6_002, 6_003], (10_001, 2, 10_003), (12_002, 10_000)),
         },
     ];
     let mut completed = 0;
     for test_case in test_cases {
-        let (few, many) = run(async {
+        let measured = run(async {
             let mut measured = Vec::new();
-            for segments in [test_case.segments.0, test_case.segments.1] {
+            for segments in test_case.segments {
                 let fixture = open_test_store(test_case.backend)
                     .await
                     .expect("required backend");
                 let folder = tempfile::tempdir().expect("output folder");
                 let output = output_store(&fixture.store, folder.path(), None);
-                measured.push(batch_statements(&fixture.store, &output, segments).await);
+                measured.push(
+                    batch_statements(&fixture.store, &output, (*segments, test_case.error_lines))
+                        .await,
+                );
                 close_test_store(fixture).await;
             }
-            (measured.remove(0), measured.remove(0))
+            measured
         });
-        assert_eq!(
-            many.0, few.0,
-            "{}: a batch of 100 segments takes the statements one of 10 does",
-            test_case.description
-        );
-        for (_, first_node) in [&few, &many] {
+        for (statements, first_node) in &measured {
+            assert_eq!(
+                statements, &measured[0].0,
+                "{}: a batch of {:?} segments takes the same statements whatever its size",
+                test_case.description, test_case.segments
+            );
             assert_eq!(
                 first_node, &test_case.expected_first_node,
-                "{}: a node's two segments in one batch number its lines and marks after each other",
+                "{}: a node's segments in one batch number its lines after each other across streams, and each stream keeps its first marks",
                 test_case.description
             );
         }
         completed += 1;
     }
-    assert_eq!(completed, 2, "every case runs on both backends");
+    assert_eq!(completed, 4, "every case runs on both backends");
 }

@@ -6,9 +6,9 @@ use chrono::SecondsFormat;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::run_output::constants::{HEAD_PART, MARKED_LINES, TAIL_PART};
+use crate::run_output::constants::{HEAD_PART, MARKED_LINES, MARKS_PER_STATEMENT, TAIL_PART};
 use crate::run_output::models::{
-    PreparedChunk, PreparedSegment, StoredStream, StoredTotals, TailChunk,
+    OutputLevel, PreparedChunk, PreparedSegment, StoredStream, StoredTotals, TailChunk,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -179,7 +179,7 @@ async fn record_segments(
         stream_marks.insert((row.node_key, row.stream), row.mark_count);
     }
     let mut segment_rows: Vec<Value> = Vec::with_capacity(segments.len());
-    let mut mark_rows: Vec<Value> = Vec::new();
+    let mut mark_rows: Vec<(&PreparedSegment, i64, &(i64, OutputLevel, String))> = Vec::new();
     for segment in segments {
         let stream: &str = segment.stream.as_str();
         let key = (segment.node_key.clone(), stream.to_owned());
@@ -196,10 +196,7 @@ async fn record_segments(
             "text_bytes": segment.text_bytes,
             "read_at": segment.read_at.to_rfc3339_opts(SecondsFormat::Micros, true),
         }));
-        mark_rows.extend(marks.iter().map(|(offset, level, text)| {
-            json!({"node_key": segment.node_key, "node_line": node_line + offset, "stream": stream,
-                "level": level.as_str(), "text": text})
-        }));
+        mark_rows.extend(marks.iter().map(|mark| (segment, node_line, mark)));
         let total = streams.entry(key).or_default();
         *total = (
             total.0 + segment.line_count,
@@ -224,15 +221,21 @@ async fn record_segments(
          SELECT $1, $2, j.node_key, j.stream, j.run_line, j.node_line, j.line_count, j.text_offset, j.text_bytes, j.read_at FROM {}",
         json_rows(postgres, 3, SEGMENT_COLUMNS)),
         vec![Parameter::Id(run_id), Parameter::Integer(chunk), Parameter::Json(Value::Array(segment_rows))]).await?;
-    let (transaction, _) = if mark_rows.is_empty() {
-        (transaction, Vec::new())
-    } else {
-        query(transaction, &format!(
+    let mut transaction = transaction;
+    for slice in mark_rows.chunks(MARKS_PER_STATEMENT) {
+        let rows: Vec<Value> = slice
+            .iter()
+            .map(|(segment, node_line, (offset, level, text))| {
+                json!({"node_key": segment.node_key, "node_line": node_line + offset,
+                    "stream": segment.stream.as_str(), "level": level.as_str(), "text": text})
+            })
+            .collect();
+        (transaction, _) = query(transaction, &format!(
             "INSERT INTO sqb_run_output_marks (run_id, node_key, node_line, stream, level, text) \
              SELECT $1, j.node_key, j.node_line, j.stream, j.level, j.text FROM {}",
             json_rows(postgres, 2, MARK_COLUMNS)),
-            vec![Parameter::Id(run_id), Parameter::Json(Value::Array(mark_rows))]).await?
-    };
+            vec![Parameter::Id(run_id), Parameter::Json(Value::Array(rows))]).await?;
+    }
     let (transaction, _) = query(transaction, &format!(
         "INSERT INTO sqb_run_output_streams (run_id, node_key, stream, line_count, text_bytes, mark_count) \
          SELECT $1, j.node_key, j.stream, j.line_count, j.text_bytes, j.mark_count FROM {} \

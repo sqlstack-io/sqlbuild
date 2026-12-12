@@ -220,24 +220,32 @@ pub(crate) fn close_sender(sender: &crate::run_output::models::NodeLogSender, _n
     sender.close();
 }
 
-/// The statements storing one batch of `segments` segments takes, two to each node, each a line and an error line; then the first node's stdout segments' first node lines, its marked node lines, and its stream's lines and marks.
+/// The statements storing one batch takes: `segments` stdout segments, two to each node, each a line then `error_lines` error lines, and one error line on the first node's stderr after its first segment. Then the first node's segments' first node lines, its marked lines' count, first and last node lines, and its stdout lines and marks.
 pub(crate) async fn batch_statements(
     store: &ControlStore,
     output: &OutputStore,
-    segments: usize,
-) -> (usize, (Vec<i64>, Vec<i64>, (i64, i64))) {
+    (segments, error_lines): (usize, usize),
+) -> (usize, (Vec<i64>, (usize, i64, i64), (i64, i64))) {
     let (_, claim) = claimed_run(store).await;
     let run_id = claim.request.run_id;
-    let parts: Vec<OutputSegment> = (0..segments)
+    let text = format!(
+        "loaded rows\n{}",
+        "error: one row was rejected\n".repeat(error_lines)
+    );
+    let mut parts: Vec<OutputSegment> = (0..segments)
         .map(|index| {
             let node = format!("model:node_{:03}", index % (segments / 2));
-            segment(
-                Some(&node),
-                OutputStream::Stdout,
-                "loaded rows\nerror: one row was rejected\n",
-            )
+            segment(Some(&node), OutputStream::Stdout, &text)
         })
         .collect();
+    parts.insert(
+        1,
+        segment(
+            Some("model:node_000"),
+            OutputStream::Stderr,
+            "error: one row was rejected\n",
+        ),
+    );
     let (stored, statements) = crate::store::_helpers::statement_count::STATEMENTS
         .scope(std::cell::Cell::new(0), async {
             let stored = crate::run_output::main::publish_output_batch::publish_output_batch(
@@ -282,7 +290,12 @@ pub(crate) async fn batch_statements(
         read("SELECT node_line FROM sqb_run_output_marks WHERE run_id=$1 AND node_key='model:node_000' ORDER BY node_line").await,
         "node_line",
     );
-    let totals = read("SELECT line_count, mark_count FROM sqb_run_output_streams WHERE run_id=$1 AND node_key='model:node_000'").await;
+    let marks = (
+        marks.len(),
+        marks.first().copied().unwrap_or_default(),
+        marks.last().copied().unwrap_or_default(),
+    );
+    let totals = read("SELECT line_count, mark_count FROM sqb_run_output_streams WHERE run_id=$1 AND node_key='model:node_000' AND stream='stdout'").await;
     let totals = totals
         .first()
         .map(|row| {
