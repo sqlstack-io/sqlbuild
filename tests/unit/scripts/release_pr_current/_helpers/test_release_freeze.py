@@ -9,10 +9,12 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     DequeueTestCase,
     DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
+    GroupQueueTimeTestCase,
     HeldGroupTestCase,
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
     RefreshedReleaseTestCase,
+    RequeueOrderTestCase,
     RequeueTestCase,
     VerifyConcurrencyTestCase,
     WatchRunTestCase,
@@ -199,8 +201,19 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_ea
     assert "mergeQueueEntry" not in harness.log.read_text()
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        GroupQueueTimeTestCase(
+            description="a group whose pull requests were all queued before the release is held",
+            enqueued=((1769, -5), (1770, -1)),
+            expected_labelled=("1769", "1770"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_group_queued_before_the_release_opened_when_holding_then_it_is_held_without_reading_queue_times(
-    tmp_path: Path,
+    tmp_path: Path, test_case: GroupQueueTimeTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
     head: str = commit_on(
@@ -211,18 +224,29 @@ def test_given_a_group_queued_before_the_release_opened_when_holding_then_it_is_
         state=freeze_state(
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
-            enqueued=((1769, -5), (1770, -1)),
+            enqueued=test_case.enqueued,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("hold", history_sha(harness, "HEAD^"), head),
     )
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert tuple(logged(harness, _LABELLED)) == ("1769", "1770")
+    assert result.returncode == 1, test_case.description + result.stdout + result.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled, test_case.description
     assert "mergeQueueEntry" not in harness.log.read_text()
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RequeueOrderTestCase(
+            description="held pull requests return oldest first",
+            held=(1769, 1985, 1771),
+            expected_requeued=("1769", "1771", "1985"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_several_held_pull_requests_when_requeueing_then_the_oldest_returns_first(
-    tmp_path: Path,
+    tmp_path: Path, test_case: RequeueOrderTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
     result: subprocess.CompletedProcess[str] = run_freeze(
@@ -230,13 +254,14 @@ def test_given_several_held_pull_requests_when_requeueing_then_the_oldest_return
         state=freeze_state(
             verify="failure",
             release_please_runs=((_REQUEUEING_RUN, "in_progress"),),
-            held=(1769, 1985, 1771),
+            held=test_case.held,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("requeue",),
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert tuple(number for number, _ in logged(harness, _REQUEUED)) == ("1769", "1771", "1985")
+    assert result.returncode == 0, test_case.description + result.stdout + result.stderr
+    requeued: tuple[str, ...] = tuple(number for number, _ in logged(harness, _REQUEUED))
+    assert requeued == test_case.expected_requeued, test_case.description
 
 
 @pytest.mark.parametrize(
