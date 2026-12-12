@@ -135,6 +135,17 @@ pub(crate) fn lost_worker(claim: &RunClaim) -> (Vec<RunChange>, Vec<(&'static st
     )
 }
 
+/// Its worker vanished while `orders` ran its cancel callbacks; the scheduler failed it as lost and ended the run.
+pub(crate) fn lost_while_stopping(
+    claim: &RunClaim,
+) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    let stopping = RunChange::NodeStopping {
+        node_key: "orders".into(),
+        grace_seconds: 60,
+    };
+    (vec![stopping], lost_worker(claim).1)
+}
+
 /// Its cancelled worker was killed for not stopping; the scheduler ended it cancelled.
 pub(crate) fn killed_after_cancel(
     _: &RunClaim,

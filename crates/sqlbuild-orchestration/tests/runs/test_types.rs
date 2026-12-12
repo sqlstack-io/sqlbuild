@@ -1489,6 +1489,8 @@ pub(crate) struct TakeoverTestCase {
     pub(crate) rebuilt: &'static [&'static str],
     /// The takeover's warehouse user and untagged statements; `None` when there is none.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
+    /// The code the ended run's `orders` failed with, if any.
+    pub(crate) expected_error_code: Option<&'static str>,
 }
 
 /// A lost run whose worker reported a warehouse deadline this many seconds from now, or none, and the server's `stale_claim_timeout`.

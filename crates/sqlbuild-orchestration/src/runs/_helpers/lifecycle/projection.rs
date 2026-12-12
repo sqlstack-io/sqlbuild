@@ -6,11 +6,14 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
+use crate::runs::_helpers::lifecycle::cancellations::stopping_steps;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::claims::release_nodes;
 use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
-use crate::runs::constants::WORKER_LOST_ERROR_CODE;
+use crate::runs::constants::{
+    EXTERNAL_WORK_ERROR_CODE, NODES_PER_STATEMENT, WORKER_LOST_ERROR_CODE,
+};
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -187,6 +190,33 @@ pub(crate) async fn project_run_state(
             .await?;
         }
         RunChange::WorkerLost { .. } => {
+            // Python steps running cancel callbacks may have left external work behind.
+            let mut stopping;
+            (transaction, stopping) = stopping_steps(transaction, &[request.run_id]).await?;
+            let stopping: Vec<String> = stopping
+                .remove(&request.run_id)
+                .map(|steps| steps.into_keys().collect())
+                .unwrap_or_default();
+            for chunk in stopping.chunks(NODES_PER_STATEMENT) {
+                (transaction, _) = query(
+                    transaction,
+                    &format!(
+                        "UPDATE sqb_run_nodes SET status='failed', error_code=$1, ended_at=$2, changed_storage_id=$4 \
+                         WHERE run_id=$3 AND kind='node' AND status='running' AND node_key IN ({})",
+                        Parameter::placeholders(5..=chunk.len() + 4)
+                    ),
+                    [
+                        Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
+                        Parameter::Time(now),
+                        Parameter::Id(request.run_id),
+                        Parameter::Integer(cursor),
+                    ]
+                    .into_iter()
+                    .chain(chunk.iter().cloned().map(Parameter::Text))
+                    .collect(),
+                )
+                .await?;
+            }
             (transaction, _) = query(
                 transaction,
                 "UPDATE sqb_run_nodes SET status='failed', error_code=$1, ended_at=$2, changed_storage_id=$4 \

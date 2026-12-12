@@ -10,18 +10,18 @@ use crate::lost_runs::models::Takeover;
 use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
-    LOST_RUN_STATEMENTS_ERROR_CODE, NODE_WAITS_EVENT, NODES_PER_STATEMENT,
-    STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
-    WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
+    EXTERNAL_WORK_ERROR_CODE, LOST_RUN_STATEMENTS_ERROR_CODE, NODE_WAITS_EVENT,
+    NODES_PER_STATEMENT, STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS,
+    UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
 };
 use crate::runs::models::{NodeWait, RunChange, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// A node row `n` its run started and wrote, and never finished itself: unfinished, failed as lost (`$3`), or only reported cancelled.
+/// A node row `n` its run started and wrote, and never finished itself: unfinished, failed as lost (`$3`) or lost while stopping (`$4`), or only reported cancelled.
 const UNFINISHED_WRITE: &str = "n.kind='node' AND n.writes AND n.started_at IS NOT NULL \
-     AND (n.finished_storage_id IS NULL OR n.error_code=$3 OR n.status='cancelled')";
+     AND (n.finished_storage_id IS NULL OR n.error_code IN ($3,$4) OR n.status='cancelled')";
 
 /// The takeovers of the nodes `request`'s run holds when its claim is read: those it writes and isn't waiting for.
 pub(crate) async fn held_takeovers(
@@ -261,6 +261,7 @@ async fn left_running(
             Parameter::Text(target.to_owned()),
             Parameter::Id(run_id),
             Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+            Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
         ];
         parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
         let rows;
@@ -273,7 +274,7 @@ async fn left_running(
                  SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
                  WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$2 \
                  AND q.target=r.target AND m.started_at>n.started_at)",
-                Parameter::placeholders(4..=chunk.len() + 3),
+                Parameter::placeholders(5..=chunk.len() + 4),
             ),
             parameters,
         )
@@ -310,6 +311,7 @@ pub(crate) async fn blocked_nodes(
             Parameter::Id(run),
             Parameter::Text(target.to_owned()),
             Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+            Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
         ],
     )
     .await?;

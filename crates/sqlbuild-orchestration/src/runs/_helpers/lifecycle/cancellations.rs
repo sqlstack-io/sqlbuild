@@ -160,14 +160,33 @@ pub(crate) async fn with_cancellations(
 
 /// When the last Python step each of `run_ids` reported stopping reaches the end of its cancel grace, by run.
 pub(crate) async fn stopping_until(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     run_ids: &[Uuid],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, DateTime<Utc>>), ControlError> {
+    let (transaction, steps) = stopping_steps(transaction, run_ids).await?;
+    let until = steps
+        .into_iter()
+        .filter_map(|(run_id, steps)| Some((run_id, steps.into_values().max()?)))
+        .collect();
+    Ok((transaction, until))
+}
+
+/// The Python steps each of `run_ids` reported stopping, by run, each with when its cancel grace ends.
+pub(crate) async fn stopping_steps(
+    mut transaction: ControlTransaction,
+    run_ids: &[Uuid],
+) -> Result<
+    (
+        ControlTransaction,
+        BTreeMap<Uuid, BTreeMap<String, DateTime<Utc>>>,
+    ),
+    ControlError,
+> {
     let invocations: Vec<String> = run_ids
         .iter()
         .map(|run_id| format!("scheduler/{run_id}"))
         .collect();
-    let mut until: BTreeMap<Uuid, DateTime<Utc>> = BTreeMap::new();
+    let mut steps: BTreeMap<Uuid, BTreeMap<String, DateTime<Utc>>> = BTreeMap::new();
     for chunk in invocations.chunks(NODES_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(
@@ -187,25 +206,35 @@ pub(crate) async fn stopping_until(
                 .and_then(serde_json::Value::as_str)
                 .and_then(|id| id.strip_prefix("scheduler/"))
                 .and_then(|id| Uuid::parse_str(id).ok());
-            if let (Some(run_id), Some(at)) = (run_id, step_stopping_until(row)) {
-                let latest = until.entry(run_id).or_insert(at);
+            if let (Some(run_id), Some((node_key, at))) = (run_id, stopping_step(row)) {
+                let latest = steps
+                    .entry(run_id)
+                    .or_default()
+                    .entry(node_key)
+                    .or_insert(at);
                 *latest = (*latest).max(at);
             }
         }
     }
-    Ok((transaction, until))
+    Ok((transaction, steps))
 }
 
-/// When one stopping event's step reaches the end of its grace.
-fn step_stopping_until(row: &Row) -> Option<DateTime<Utc>> {
+/// One stopping event's step, and when it reaches the end of its grace.
+fn stopping_step(row: &Row) -> Option<(String, DateTime<Utc>)> {
     let at: DateTime<Utc> = serde_json::from_value(row.get("occurred_at")?.clone()).ok()?;
     let payload: serde_json::Value = match row.get("payload")? {
         serde_json::Value::String(text) => serde_json::from_str(text).ok()?,
         other => other.clone(),
     };
-    let Ok(Some(RunChange::NodeStopping { grace_seconds, .. })) = RunChange::stored(&payload)
+    let Ok(Some(RunChange::NodeStopping {
+        node_key,
+        grace_seconds,
+    })) = RunChange::stored(&payload)
     else {
         return None;
     };
-    at.checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))
+    Some((
+        node_key,
+        at.checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))?,
+    ))
 }

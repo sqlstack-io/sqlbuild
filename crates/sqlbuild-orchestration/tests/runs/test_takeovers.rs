@@ -14,17 +14,18 @@ use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_r
 use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::tests::claim_helpers::keys;
-use crate::runs::tests::helpers::request;
+use crate::runs::tests::helpers::{request, rows};
 use crate::runs::tests::monitor_helpers::start_run;
 use crate::runs::tests::takeover_helpers::{
     abandoned_then_killed, administrator, confirmation, end, ended_at, expected,
-    failed_for_lost_run, killed_after_cancel, lost_worker, rebuild, role_setup, setup,
-    started_orders, viewer, warehouse_deadline, worker_cancelled,
+    failed_for_lost_run, killed_after_cancel, lost_while_stopping, lost_worker, rebuild,
+    role_setup, setup, started_orders, viewer, warehouse_deadline, worker_cancelled,
 };
 use crate::runs::tests::test_types::{
     ClearsAtTestCase, ConfirmStoppedTestCase, GrantedTakeoverTestCase, RefusedConfirmationTestCase,
     TakeoverTestCase,
 };
+use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -38,6 +39,15 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: lost_worker,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: Some("R013"),
+        },
+        TakeoverTestCase {
+            description: "Sqlite: a lost worker's run is taken over, its stopping Python step failed as external work",
+            backend: Backend::Sqlite,
+            ending: lost_while_stopping,
+            rebuilt: &[],
+            expected_takeover: Some(("ETL", 2)),
+            expected_error_code: Some("R016"),
         },
         TakeoverTestCase {
             description: "Sqlite: a cancelled run whose worker was killed is taken over",
@@ -45,6 +55,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: killed_after_cancel,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Sqlite: a run killed after its worker gave up on a running node is taken over",
@@ -52,6 +63,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: abandoned_then_killed,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Sqlite: a run whose worker reported its own cancellation is not",
@@ -59,6 +71,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: worker_cancelled,
             rebuilt: &[],
             expected_takeover: None,
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Sqlite: a lost run is not once another run built the node since",
@@ -66,6 +79,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: lost_worker,
             rebuilt: &["orders"],
             expected_takeover: None,
+            expected_error_code: Some("R013"),
         },
         TakeoverTestCase {
             description: "Postgres: a lost worker's run is taken over",
@@ -73,6 +87,15 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: lost_worker,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: Some("R013"),
+        },
+        TakeoverTestCase {
+            description: "Postgres: a lost worker's run is taken over, its stopping Python step failed as external work",
+            backend: Backend::Postgres,
+            ending: lost_while_stopping,
+            rebuilt: &[],
+            expected_takeover: Some(("ETL", 2)),
+            expected_error_code: Some("R016"),
         },
         TakeoverTestCase {
             description: "Postgres: a cancelled run whose worker was killed is taken over",
@@ -80,6 +103,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: killed_after_cancel,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Postgres: a run killed after its worker gave up on a running node is taken over",
@@ -87,6 +111,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: abandoned_then_killed,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Postgres: a run whose worker reported its own cancellation is not",
@@ -94,6 +119,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: worker_cancelled,
             rebuilt: &[],
             expected_takeover: None,
+            expected_error_code: None,
         },
         TakeoverTestCase {
             description: "Postgres: a lost run is not once another run built the node since",
@@ -101,6 +127,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             ending: lost_worker,
             rebuilt: &["orders"],
             expected_takeover: None,
+            expected_error_code: Some("R013"),
         },
     ];
     for test_case in test_cases {
@@ -118,6 +145,18 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             .await;
             started_orders(store, &first).await;
             end(store, (&lease, &first), test_case.ending).await;
+            let ended = rows(
+                store,
+                "SELECT error_code FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND node_key='orders'",
+                vec![Parameter::Id(first.request.run_id)],
+            )
+            .await;
+            assert_eq!(
+                ended[0]["error_code"].as_str(),
+                test_case.expected_error_code,
+                "{}: the code the ended run's orders failed with",
+                test_case.description
+            );
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
             let claims_tab: Vec<(uuid::Uuid, BTreeSet<String>)> =
                 read_person_target_lost_run_blocks(
