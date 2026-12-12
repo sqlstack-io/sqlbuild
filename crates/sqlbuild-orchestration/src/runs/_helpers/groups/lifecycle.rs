@@ -11,8 +11,9 @@ use crate::runs::_helpers::groups::admission::{
 };
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::decisions::{
-    cancelled_members, group_finished, group_node_results, group_settled, group_verdict,
-    ignored_audit_failures, members_to_cancel, members_to_skip, skip_reason,
+    GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
+    group_settled, group_step, group_verdict, ignored_audit_failures, member_node_rows,
+    member_skipped, skip_reason,
 };
 use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
@@ -20,11 +21,12 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::{MEMBER_CHANGES_PER_TURN, UNFINISHED_NODE_STATUSES};
+use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{
-    ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
-    RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
+    ChangingRun, JobGroupContext, JobGroupMember, QueueCandidate, RunChange, RunChangeRequest,
+    RunKind, RunNodeRecord, RunRecord, RunStatus,
 };
+use crate::runs::types::MemberSkip;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -65,7 +67,7 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// `origin` links the group's run failure, if advancing ends it failed. It cancels or skips at most `MEMBER_CHANGES_PER_TURN` members, and says whether more are left for another turn.
+/// `origin` links the group's run failure, if advancing ends it failed.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
     (parent_id, origin): (Uuid, Option<&str>),
@@ -73,70 +75,45 @@ pub(crate) async fn advance_group(
     eligible: Option<&BTreeSet<(Uuid, String)>>,
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let (mut transaction, group) = load_group(transaction, parent_id).await?;
-    let parent = &group.parent;
-    let children = &group.children;
-    if parent.state.status.is_terminal() {
-        return Ok((transaction, false));
-    }
     let mut more = false;
-    if parent.state.cancel_requested_at.is_some() {
-        let cancels = members_to_cancel(&group);
-        more = cancels.len() > MEMBER_CHANGES_PER_TURN;
-        for run_id in cancels.into_iter().take(MEMBER_CHANGES_PER_TURN) {
-            transaction = group_change(
-                transaction,
-                (
-                    run_id,
-                    RunChange::CancelRequested {
-                        actor: "system:group".into(),
-                        reason: "parent group cancellation requested".into(),
-                    },
-                ),
-                origin,
-            )
-            .await?;
+    match group_step(&group, transaction.now) {
+        GroupStep::Ended => return Ok((transaction, false)),
+        GroupStep::Wait => {}
+        GroupStep::Cancel {
+            members,
+            more: left,
+        } => {
+            more = left;
+            for run_id in members {
+                transaction = group_change(
+                    transaction,
+                    (
+                        run_id,
+                        RunChange::CancelRequested {
+                            actor: "system:group".into(),
+                            reason: "parent group cancellation requested".into(),
+                        },
+                    ),
+                    origin,
+                )
+                .await?;
+            }
         }
-    } else if parent.state.status == RunStatus::Running {
-        (transaction, more) = skip_blocked_members(transaction, &group, origin).await?;
-    } else if parent.state.status == RunStatus::Queued && parent.request_json.due(transaction.now) {
-        let admission = admitted(
-            &parent.request_json,
-            children.iter().map(|child| &child.request_json),
-        );
-        let files;
-        (transaction, files) = snapshot_database_files(
-            transaction,
-            &BTreeSet::from([parent.request_json.snapshot_id]),
-        )
-        .await?;
-        let file: Option<&str> = files
-            .get(&parent.request_json.snapshot_id)
-            .map(String::as_str);
-        let wanted = admission_limits(
-            &parent.request_json,
-            children.iter().map(|child| &child.request_json),
-            file,
-        );
-        let waiters;
-        (transaction, waiters) = limit_waiters(transaction, eligible).await?;
-        let candidate = QueueCandidate {
-            request_json: parent.request_json.clone(),
-            queued_at: parent.queued_at,
-        };
-        if earlier_waiter_blocks(&waiters, &candidate, &wanted) {
-            return Ok((transaction, false));
+        GroupStep::Skip {
+            members,
+            more: left,
+        } => {
+            more = left;
+            transaction = skip_blocked_members(transaction, members, origin).await?;
         }
-        (transaction, _) = query(transaction, "SAVEPOINT group_claim", vec![]).await?;
-        let reserved;
-        (transaction, reserved) = reserve_claims(transaction, &admission, limits, file).await?;
-        if !reserved {
-            (transaction, _) =
-                query(transaction, "ROLLBACK TO SAVEPOINT group_claim", vec![]).await?;
-        } else {
-            transaction =
-                group_change(transaction, (parent_id, RunChange::Started), origin).await?;
+        GroupStep::Start => {
+            let held_back;
+            (transaction, held_back) =
+                start_group(transaction, (&group, origin), limits, eligible).await?;
+            if held_back {
+                return Ok((transaction, false));
+            }
         }
-        (transaction, _) = query(transaction, "RELEASE SAVEPOINT group_claim", vec![]).await?;
     }
     if group_settled(&group) {
         transaction = finish_group(transaction, &group, origin).await?;
@@ -144,15 +121,56 @@ pub(crate) async fn advance_group(
     Ok((transaction, more))
 }
 
-/// End up to `MEMBER_CHANGES_PER_TURN` queued members whose policy is `skip` once a job they depend on ended without success, naming who cancelled that job when someone did, and say whether more are left. A member's nodes end skipped together, in statements that do not grow with their number.
+/// Starts the queued group once its members' write claims are reserved; whether an earlier waiter for the same limits goes first instead, so nothing else happens to the group this time.
+async fn start_group(
+    transaction: ControlTransaction,
+    (group, origin): (&JobGroupContext, Option<&str>),
+    limits: &BTreeMap<String, NonZeroU32>,
+    eligible: Option<&BTreeSet<(Uuid, String)>>,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let parent = &group.parent;
+    let members = || group.children.iter().map(|child| &child.request_json);
+    let admission = admitted(&parent.request_json, members());
+    let (transaction, files) = snapshot_database_files(
+        transaction,
+        &BTreeSet::from([parent.request_json.snapshot_id]),
+    )
+    .await?;
+    let file: Option<&str> = files
+        .get(&parent.request_json.snapshot_id)
+        .map(String::as_str);
+    let wanted = admission_limits(&parent.request_json, members(), file);
+    let (transaction, waiters) = limit_waiters(transaction, eligible).await?;
+    let candidate = QueueCandidate {
+        request_json: parent.request_json.clone(),
+        queued_at: parent.queued_at,
+    };
+    if earlier_waiter_blocks(&waiters, &candidate, &wanted) {
+        return Ok((transaction, true));
+    }
+    let (transaction, _) = query(transaction, "SAVEPOINT group_claim", vec![]).await?;
+    let (mut transaction, reserved) = reserve_claims(transaction, &admission, limits, file).await?;
+    if reserved {
+        transaction = group_change(
+            transaction,
+            (parent.request_json.run_id, RunChange::Started),
+            origin,
+        )
+        .await?;
+    } else {
+        (transaction, _) = query(transaction, "ROLLBACK TO SAVEPOINT group_claim", vec![]).await?;
+    }
+    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT group_claim", vec![]).await?;
+    Ok((transaction, false))
+}
+
+/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
-    group: &JobGroupContext,
+    skips: Vec<MemberSkip<'_>>,
     origin: Option<&str>,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let skips = members_to_skip(group);
-    let more = skips.len() > MEMBER_CHANGES_PER_TURN;
-    for (request, upstream) in skips.into_iter().take(MEMBER_CHANGES_PER_TURN) {
+) -> Result<ControlTransaction, ControlError> {
+    for (request, upstream) in skips {
         let cancellation;
         (transaction, cancellation) = cancellations(transaction, &[upstream.run_id]).await?;
         let reason = skip_reason(&upstream, cancellation.get(&upstream.run_id));
@@ -168,41 +186,11 @@ async fn skip_blocked_members(
                 .or_else(|| row["node_key"].as_str())
                 .map(str::to_owned)
         });
-        let skips: Vec<RunChange> = request
-            .selection
-            .iter()
-            .map(|node_key| RunChange::NodeFinished {
-                node_key: node_key.clone(),
-                outcome: NodeOutcome::Skipped,
-                rows_affected: None,
-                table_rows: None,
-                no_change_reason: None,
-                error_code: None,
-                skipped_because_of: cause.clone(),
-                error_message: None,
-                phase: None,
-                action: None,
-                warnings: Vec::new(),
-                soft_skip: false,
-            })
-            .collect();
-        transaction = publish_node_finishes(transaction, request.run_id, skips).await?;
-        transaction = group_change(
-            transaction,
-            (
-                request.run_id,
-                RunChange::Finished {
-                    outcome: RunOutcome::Skipped,
-                    reason,
-                    reason_code: Some(RunReasonCode::UpstreamNotSucceeded),
-                    exit_code: None,
-                },
-            ),
-            origin,
-        )
-        .await?;
+        let (nodes, finished) = member_skipped(request, cause.as_deref(), reason);
+        transaction = publish_node_finishes(transaction, request.run_id, nodes).await?;
+        transaction = group_change(transaction, (request.run_id, finished), origin).await?;
     }
-    Ok((transaction, more))
+    Ok(transaction)
 }
 
 /// Store the group's node results from its members, in statements that do not grow with their number, then end it with the verdict `group_verdict` gives.
@@ -266,19 +254,7 @@ async fn failed_before_cancel(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         attempts.insert(stored_id(&row["run_id"])?, (earlier, status));
     }
-    let failed = cancelled.iter().any(|member| {
-        let mut earlier = attempts
-            .remove(&member.run_id)
-            .and_then(|(before, _)| before);
-        while let Some((before, status)) = earlier.and_then(|run_id| attempts.remove(&run_id)) {
-            if status != RunStatus::Cancelled {
-                return status == RunStatus::Failed;
-            }
-            earlier = before;
-        }
-        false
-    });
-    Ok((transaction, failed))
+    Ok((transaction, cancelled_after_failure(attempts, cancelled)))
 }
 
 /// Each member node's record from the member's latest attempt that ran it, keyed by the member's first attempt in the group run and the node.
@@ -293,7 +269,7 @@ pub(crate) async fn latest_member_nodes(
     Ok((transaction, latest_attempts(rows)?))
 }
 
-/// Each of these group runs' own nodes as its members ran them, in one read whatever their number: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
+/// Each of these group runs' own nodes as its members ran them (`member_node_rows`), in one read whatever their number. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
 async fn group_node_rows(
     transaction: ControlTransaction,
     parent_ids: &[Uuid],
@@ -323,34 +299,10 @@ async fn group_node_rows(
             members.entry(group_id).or_default().push(row);
         }
     }
-    let rank = |status: &str| match status {
-        "failed" => 6,
-        "cancelled" => 5,
-        "skipped" | "not_run" => 4,
-        "warn" => 3,
-        "success" => 2,
-        "running" => 1,
-        _ => 0,
-    };
     let mut groups: BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>> = BTreeMap::new();
     for (group_id, own) in own {
-        let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
-        for node in latest_attempts(members.remove(&group_id).unwrap_or_default())?.into_values() {
-            if ran
-                .get(&node.node_key)
-                .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
-            {
-                ran.insert(node.node_key.clone(), node);
-            }
-        }
-        let nodes: BTreeMap<String, (RunNodeRecord, bool)> = own
-            .into_iter()
-            .map(|node| match ran.remove(&node.node_key) {
-                Some(member) => (node.node_key, (member, true)),
-                None => (node.node_key.clone(), (node, false)),
-            })
-            .collect();
-        groups.insert(group_id, nodes);
+        let latest = latest_attempts(members.remove(&group_id).unwrap_or_default())?;
+        groups.insert(group_id, member_node_rows(own, latest.into_values()));
     }
     Ok((transaction, groups))
 }

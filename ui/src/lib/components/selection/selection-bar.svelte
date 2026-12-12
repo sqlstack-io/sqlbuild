@@ -14,7 +14,7 @@
 	import { cn } from '$lib/utils';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import { DEMO } from '$lib/api';
+	import { DEMO, type SelectionVocabulary } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { groupedCount, noun } from '$lib/format/plural';
@@ -31,6 +31,7 @@
 	let {
 		selection,
 		names,
+		vocabulary,
 		runs = [],
 		total,
 		build = true,
@@ -42,6 +43,8 @@
 		selection: SelectionState;
 		/** Node names to suggest and pick. */
 		names: NameEntry[];
+		/** The values to suggest, when the page holds fewer nodes than the project, such as a run's. */
+		vocabulary?: SelectionVocabulary | null;
 		/** Run selectors the field offers first, such as the rerun plan's `failed:<id>+`. */
 		runs?: SuggestionItem[];
 		/** Every node, for the count when nothing narrows. */
@@ -55,6 +58,7 @@
 		trailing?: Snippet;
 		view?: Snippet;
 	} = $props();
+	const values = $derived(vocabulary === undefined ? selection.vocabulary : vocabulary);
 
 	let exceptOpen = $state(false);
 	const copier = createCopyState();
@@ -130,7 +134,7 @@
 			bind:value={selection.select}
 			label="Selection"
 			placeholder="Select nodes (sqb syntax)"
-			vocabulary={selection.vocabulary}
+			vocabulary={values}
 			{names}
 			{runs}
 			recent={selection.recent}
@@ -185,7 +189,7 @@
 		<div class="sb-row second">
 			{#if showExcept}
 				<span class="sb-lead">Except</span>
-				<SelectionField bind:value={selection.exclude} tone="except" label="Except" placeholder="Leave out: same syntax" vocabulary={selection.vocabulary} {names} problem={exceptProblem} />
+				<SelectionField bind:value={selection.exclude} tone="except" label="Except" placeholder="Leave out: same syntax" vocabulary={values} {names} problem={exceptProblem} />
 				<Button variant="ghost" size="icon-sm" onclick={clearExcept} aria-label="Remove the except row" title="Remove the except row"><XIcon /></Button>
 			{/if}
 		</div>

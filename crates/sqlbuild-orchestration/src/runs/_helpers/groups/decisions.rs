@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
@@ -11,10 +12,11 @@ use crate::group_outcomes::models::{
 };
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
+use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     JobGroupContext, JobGroupMember, NodeOutcome, RunChange, RunNodeRecord, RunOutcome,
-    RunReasonCode, RunStatus,
+    RunReasonCode, RunRequest, RunStatus,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
 use crate::store::errors::ControlError;
@@ -280,4 +282,127 @@ fn upstream_seed(
             },
         }),
     })
+}
+
+/// What a group run does next at its loaded state: nothing once it ended; cancel its members while a cancel is asked; skip blocked members while it runs; start once queued and due. A step cancels or skips at most `MEMBER_CHANGES_PER_TURN` members, and `more` says others are left for another turn.
+pub(crate) enum GroupStep<'a> {
+    Ended,
+    Cancel {
+        members: Vec<Uuid>,
+        more: bool,
+    },
+    Skip {
+        members: Vec<MemberSkip<'a>>,
+        more: bool,
+    },
+    Start,
+    Wait,
+}
+
+/// The group's next step at `now`; whether it then ends is `group_settled`.
+pub(crate) fn group_step(group: &JobGroupContext, now: DateTime<Utc>) -> GroupStep<'_> {
+    let parent = &group.parent;
+    if parent.state.status.is_terminal() {
+        GroupStep::Ended
+    } else if parent.state.cancel_requested_at.is_some() {
+        let (members, more) = one_turn(members_to_cancel(group));
+        GroupStep::Cancel { members, more }
+    } else if parent.state.status == RunStatus::Running {
+        let (members, more) = one_turn(members_to_skip(group));
+        GroupStep::Skip { members, more }
+    } else if parent.state.status == RunStatus::Queued && parent.request_json.due(now) {
+        GroupStep::Start
+    } else {
+        GroupStep::Wait
+    }
+}
+
+/// The first `MEMBER_CHANGES_PER_TURN` of `members`, and whether any are left past them.
+fn one_turn<T>(mut members: Vec<T>) -> (Vec<T>, bool) {
+    let more = members.len() > MEMBER_CHANGES_PER_TURN;
+    members.truncate(MEMBER_CHANGES_PER_TURN);
+    (members, more)
+}
+
+/// A blocked member's end: each of its nodes skipped because of `cause`, then the member skipped for `reason`.
+pub(crate) fn member_skipped(
+    request: &RunRequest,
+    cause: Option<&str>,
+    reason: String,
+) -> (Vec<RunChange>, RunChange) {
+    let nodes: Vec<RunChange> = request
+        .selection
+        .iter()
+        .map(|node_key| RunChange::NodeFinished {
+            node_key: node_key.clone(),
+            outcome: NodeOutcome::Skipped,
+            rows_affected: None,
+            table_rows: None,
+            no_change_reason: None,
+            error_code: None,
+            skipped_because_of: cause.map(str::to_owned),
+            error_message: None,
+            phase: None,
+            action: None,
+            warnings: Vec::new(),
+            soft_skip: false,
+        })
+        .collect();
+    let finished = RunChange::Finished {
+        outcome: RunOutcome::Skipped,
+        reason,
+        reason_code: Some(RunReasonCode::UpstreamNotSucceeded),
+        exit_code: None,
+    };
+    (nodes, finished)
+}
+
+/// Whether a `cancelled` member was cancelled after a failure it never recovered from: following each one's earlier `attempts` (its earlier attempt and status, by run) back past cancelled ones, the first that ran to an end failed.
+pub(crate) fn cancelled_after_failure(
+    mut attempts: BTreeMap<Uuid, (Option<Uuid>, RunStatus)>,
+    cancelled: &[JobGroupMember<'_>],
+) -> bool {
+    cancelled.iter().any(|member| {
+        let mut earlier = attempts
+            .remove(&member.run_id)
+            .and_then(|(before, _)| before);
+        while let Some((before, status)) = earlier.and_then(|run_id| attempts.remove(&run_id)) {
+            if status != RunStatus::Cancelled {
+                return status == RunStatus::Failed;
+            }
+            earlier = before;
+        }
+        false
+    })
+}
+
+/// A group's `own` nodes as its members ran them: each node's record from the member whose `latest` attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own record.
+pub(crate) fn member_node_rows(
+    own: Vec<RunNodeRecord>,
+    latest: impl IntoIterator<Item = RunNodeRecord>,
+) -> BTreeMap<String, (RunNodeRecord, bool)> {
+    let rank = |status: &str| match status {
+        "failed" => 6,
+        "cancelled" => 5,
+        "skipped" | "not_run" => 4,
+        "warn" => 3,
+        "success" => 2,
+        "running" => 1,
+        _ => 0,
+    };
+    let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
+    for node in latest {
+        if ran
+            .get(&node.node_key)
+            .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
+        {
+            ran.insert(node.node_key.clone(), node);
+        }
+    }
+    own.into_iter()
+        .map(|node| match ran.remove(&node.node_key) {
+            Some(member) => (node.node_key, (member, true)),
+            None => (node.node_key.clone(), (node, false)),
+        })
+        .collect()
 }
