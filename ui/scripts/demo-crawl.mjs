@@ -59,20 +59,22 @@ export async function crawl({ root, seeds, newPage, open, look = async () => {},
 		const shown = async (tab) => (await tab.count()) > 0 && (await tab.isVisible());
 		for (const name of names) {
 			const tab = page.getByRole('tab', { name, exact: true }).first();
-			// An earlier tab can take this one away, as the runs list's Queue view takes the timeline's ranges, even
-			// while it is clicked: the page is then opened afresh for it.
-			if (!(await shown(tab))) {
-				await open(page, path);
-				if (!(await shown(tab))) continue;
-			}
-			if (!(await tab.isEnabled())) continue;
-			try {
+			// Opens the tab: true once clicked, null when it is disabled, false when the page no longer shows it.
+			const opened = async () => {
+				if (!(await shown(tab))) return false;
+				if (!(await tab.isEnabled({ timeout: 5_000 }))) return null;
 				await tab.click({ timeout: 5_000 });
-			} catch (error) {
-				if (await shown(tab)) throw error;
+				return true;
+			};
+			// An earlier tab can take this one away, as the runs list's Queue view takes the timeline's ranges, and the
+			// page can draw its tabs again while one is read or clicked: the page is then opened afresh and the tab tried
+			// once more, and a second failure fails the page.
+			let clicked = await opened().catch(() => false);
+			if (clicked === false) {
 				await open(page, path);
-				await tab.click({ timeout: 5_000 });
+				clicked = await opened();
 			}
+			if (!clicked) continue;
 			await page.waitForLoadState('networkidle');
 			await read(name);
 		}
