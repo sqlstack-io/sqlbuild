@@ -73,13 +73,13 @@ pub(crate) fn hold_copy(
     };
     let mut current = held_copies.lock().unwrap_or_else(PoisonError::into_inner);
     std::fs::rename(&written, &held.path)?;
-    let pinned: PinnedCopy = pinned(&held)?;
     let previous: Option<HeldCopy> = current.replace(held.clone());
+    let pinned: std::io::Result<PinnedCopy> = pinned(&held);
     drop(current);
     if let Some(previous) = previous.filter(|previous| previous.path != held.path) {
         drop(std::fs::remove_file(previous.path));
     }
-    Ok(pinned)
+    Ok(pinned?)
 }
 
 /// The held copy pinned for a plan while it is still `known`, the copy the server said is unchanged; `None` once another copy replaced it.
@@ -101,14 +101,15 @@ pub(crate) fn pin_held(
     }
 }
 
-/// A link of the plan's own to `held`'s file, which a newer copy replacing the held file leaves as it was.
+/// A link of the plan's own to `held`'s file, which a newer copy replacing the held file leaves as it was; a copy of the file where the file system has no hard links.
 fn pinned(held: &HeldCopy) -> std::io::Result<PinnedCopy> {
     let path: PathBuf = held.path.with_extension(format!(
         "{}.{}.pin",
         std::process::id(),
         uuid::Uuid::now_v7()
     ));
-    std::fs::hard_link(&held.path, &path)?;
+    std::fs::hard_link(&held.path, &path)
+        .or_else(|_| std::fs::copy(&held.path, &path).map(drop))?;
     Ok(PinnedCopy {
         version: held.version.clone(),
         consumption: held.consumption,

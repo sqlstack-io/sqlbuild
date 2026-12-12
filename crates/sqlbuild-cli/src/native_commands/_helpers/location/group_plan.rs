@@ -293,9 +293,8 @@ pub(crate) async fn read_copy(
 ) -> Result<Result<PinnedCopy, String>, ControlError> {
     let mut known: Option<HeldCopy> =
         held_copy(&HELD_COPY, (&options.target, generation), consumption);
+    let read_consumption: bool = consumption || known.as_ref().is_some_and(|held| held.consumption);
     loop {
-        let read_consumption: bool =
-            consumption || known.as_ref().is_some_and(|held| held.consumption);
         let read = PreviewCopyRead {
             session_id,
             generation,
