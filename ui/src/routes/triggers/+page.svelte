@@ -26,6 +26,7 @@
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
@@ -100,8 +101,8 @@
 	const tableColumns = $derived<TableColumn[]>([
 		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
 		{ id: 'name', label: 'Name', minWidth: 220, truncate: false },
-		{ id: 'kind', label: 'Kind', width: '150px' },
-		{ id: 'runs', label: 'Runs', width: '170px' },
+		{ id: 'kind', label: 'Kind', width: '175px' },
+		{ id: 'runs', label: 'Runs', width: '160px' },
 		{ id: 'status', label: 'Status', width: '120px' },
 		{ id: 'next', label: 'Next run', width: '170px' },
 		{ id: 'tick', label: 'Last tick', width: '160px', title: 'What happened the last time it was due (its last tick)' },
@@ -204,7 +205,7 @@
 								></button>
 							</span>
 							<div class="min-w-0">
-								<a href={to(`/triggers/${t.id}`)}>{t.name}</a>
+								<a href={to(`/triggers/${t.id}`)}><BreakableName text={t.name} /></a>
 								<div class="cell-desc">{t.cadence}</div>
 							</div>
 							{#if t.warning}<span class="warn-icon" title={t.warning}><TriangleAlertIcon size={14} /></span>{/if}
@@ -229,8 +230,7 @@
 					<td class="muted" title={t.lastTick ? `${tickOutcomeHelp[t.lastTick.outcome]}${t.lastTick.reason ? `\n${t.lastTick.reason}` : ''}` : undefined}>
 						{#if t.lastTick}
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />
-							{#if t.lastTick.coveredByRunId}into run <a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}
-							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}</div>
+							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}{#if t.lastTick.coveredByRunId}{' · into run '}<a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}</div>
 						{:else if t.lastSensorTick}
 							{@const e = t.lastSensorTick}
 							<span title={evaluationHelp[e.outcome]}><StatusLabel muted tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></span>
@@ -243,7 +243,7 @@
 						{#if t.lastRun}
 							<a href={to(`/runs/${t.lastRun.id}`)} class="last-run">
 								<StatusLabel tone={runStatusTone[t.lastRun.status]} label={runStatusLabel[t.lastRun.status]} />
-								{#if t.lastRun.startedAt}<RelativeTime value={formatAgo(t.lastRun.startedAt, app.now)} exact={formatStamp(t.lastRun.startedAt)} />{/if}
+								{#if t.lastRun.startedAt}<div class="cell-desc"><RelativeTime value={formatAgo(t.lastRun.startedAt, app.now)} exact={formatStamp(t.lastRun.startedAt)} /></div>{/if}
 							</a>
 						{:else}
 							<span class="muted">—</span>
@@ -281,9 +281,7 @@
 		white-space: nowrap;
 	}
 	.last-run {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
+		display: block;
 	}
 	.warn-icon {
 		color: var(--sb-warning);

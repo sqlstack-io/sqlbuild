@@ -362,6 +362,14 @@
 .sb-list .cell-name a:hover {
 	color: var(--primary);
 }
+/* A name too long for its column ends in an ellipsis, with its full text on hover, instead of being cut. */
+.sb-list .cell-name > .min-w-0 > a,
+.sb-list .cell-name > .min-w-0 > button {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 /* Descriptions don't wrap; the width limit stops one long description widening its column and
    pushing the rest of the table off-screen. */
 .sb-list .cell-desc {

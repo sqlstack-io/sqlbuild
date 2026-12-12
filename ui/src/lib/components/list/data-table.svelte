@@ -234,12 +234,15 @@
 		};
 	}
 
-	/** Shows a cut cell's full text on hover. */
+	/** Shows cut text's full value on hover: the nearest cell, or line in a cell, cut with an ellipsis. */
 	function fullText(e: MouseEvent) {
-		const el = (e.target as Element | null)?.closest('td.trunc, .trunc-inline') as HTMLElement | null;
-		if (!el || el.title || el.scrollWidth <= el.clientWidth) return;
-		const text = el.textContent?.replace(/\s+/g, ' ').trim();
-		if (text) el.title = text;
+		for (let el = e.target as HTMLElement | null; el && el.tagName !== 'TR'; el = el.parentElement) {
+			if (el.title) return;
+			if (el.scrollWidth <= el.clientWidth || getComputedStyle(el).textOverflow !== 'ellipsis') continue;
+			const text = el.textContent?.replace(/\s+/g, ' ').trim();
+			if (text) el.title = text;
+			return;
+		}
 	}
 	function hoverText(el: HTMLElement) {
 		el.addEventListener('mouseover', fullText);

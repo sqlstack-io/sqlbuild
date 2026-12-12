@@ -121,7 +121,7 @@
 	const tableColumns = $derived<TableColumn[]>([
 		{ id: 'name', label: 'Name', minWidth: 240 },
 		{ id: 'kind', label: 'Kind', width: '170px' },
-		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }, { id: 'stale', label: 'Stale', width: '170px' }] : []),
+		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }, { id: 'stale', label: 'Stale', width: '200px' }] : []),
 		...(showChecks ? [{ id: 'checks', label: 'Checks', width: '90px', align: 'right' as const }] : []),
 		{ id: 'built', label: 'Last built', width: '130px' }
 	]);
@@ -219,7 +219,14 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* One line, as the rows have a fixed height: when every badge can't fit, each gives up room and ends in an ellipsis. */
 	:global(.catalog .stale-badges) {
+		max-width: 100%;
 		flex-wrap: nowrap;
+	}
+	:global(.catalog .stale-badges .badge) {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 </style>

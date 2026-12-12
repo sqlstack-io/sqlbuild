@@ -174,17 +174,20 @@
 	}
 	.summary.rows .slots {
 		display: inline-flex;
-		gap: 12px;
+		gap: 4px 12px;
 	}
+	/* In a narrow window the figures wrap onto another line, each whole, rather than running off the page. */
 	.slots {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px;
+		gap: 4px 12px;
 	}
 	.group-figs {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px;
+		gap: 4px 12px;
 		white-space: nowrap;
 	}
 	.unit {
