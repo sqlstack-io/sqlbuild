@@ -23,6 +23,9 @@ pub(crate) const LOCATION_RETENTION_DAYS: i64 = 7;
 /// Sensor evaluations older than this are pruned, except each sensor's latest attempt.
 pub(crate) const SENSOR_EVALUATION_RETENTION_DAYS: i64 = 7;
 
+/// Live location targets one watchdog writer turn checks for failures; the watchdog takes another turn for the rest, so a turn never grows with the locations.
+pub(crate) const FAILING_LOCATIONS_PER_TURN: usize = 10;
+
 /// Bounded retention deletions per transaction.
 pub(crate) const HEARTBEAT_PAGE: usize = 1000;
 

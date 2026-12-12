@@ -122,6 +122,14 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
+/// Test-only counts of writer turns: `now` for the turn running, `most` for the costliest so far, each as statements and SQLite VM steps.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WriterTurnCount {
+    pub(crate) now: (usize, u64),
+    pub(crate) most: (usize, u64),
+}
+
 /// This process's turn to write one control store, and the holder its gate reports until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {

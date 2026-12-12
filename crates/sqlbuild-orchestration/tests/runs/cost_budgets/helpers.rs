@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::begun;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -27,7 +28,8 @@ use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{BatchTurnCost, Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::scheduler::models::SchedulerLease;
+use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
@@ -37,8 +39,10 @@ use crate::store::main::{
 };
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::clock_helpers::with_database_clock;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
+use crate::store::tests::store_helpers::{
+    close_test_store, costliest_writer_turn, open_test_store,
+};
+use crate::store::tests::store_test_types::{Backend, TestStore};
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";
@@ -445,4 +449,153 @@ pub(crate) async fn batch_turn_costs(
     let ordered = Box::pin(stamped_in_order(store, &wide, batches.0 + batches.1)).await;
     close_test_store(fixture).await;
     (few, many, ordered)
+}
+
+/// The group's snapshot with `members` member jobs, each building one node of its own.
+fn member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput {
+    let mut input = snapshot(location);
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    let mut jobs = serde_json::Map::new();
+    let mut group_jobs = serde_json::Map::new();
+    let mut selection = Vec::new();
+    for index in 0..members {
+        let key = format!("member_{index:04}");
+        input.nodes.insert(key.clone(), model.clone());
+        jobs.insert(
+            format!("{key}_job"),
+            json!({"description": "Build one product", "selection": [key]}),
+        );
+        group_jobs.insert(format!("{key}_job"), json!([]));
+        selection.push(key);
+    }
+    input
+        .documents
+        .insert("jobs".into(), serde_json::Value::Object(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({WIDE_GROUP: {
+            "description": "Every product",
+            "selection": selection,
+            "jobs": group_jobs,
+        }}),
+    );
+    input
+}
+
+/// On a fresh `backend` store, a group of `members` member jobs requested and admitted under a scheduler lease, whose snapshot has since become unreadable: the store, the lease, the group and its location.
+async fn unreadable_group(
+    backend: Backend,
+    members: usize,
+) -> (TestStore, SchedulerLease, Uuid, Uuid) {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
+        .await
+        .expect("publish");
+    let group = Uuid::now_v7();
+    let request = JobRunRequest {
+        run_id: group,
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    request_job_run(store, (&roles.context, None), &request)
+        .await
+        .expect("request group");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    advance_groups(
+        store,
+        &lease,
+        (&BTreeMap::new(), (roles.location_id, "development")),
+    )
+    .await
+    .expect("admit the group");
+    store_old_documents(store, "project").await;
+    (fixture, lease, group, roles.location_id)
+}
+
+/// How many of group `group` and its members hold each status, as `kind status`, with ` cancelling` after an unfinished run asked to cancel.
+async fn group_statuses(store: &ControlStore, group: Uuid) -> BTreeMap<String, usize> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT kind, status, CASE WHEN cancel_requested_at IS NOT NULL \
+         AND status IN ('queued','launched','running','unresponsive') THEN ' cancelling' ELSE '' END AS cancelling, \
+         COUNT(*) AS runs FROM sqb_runs WHERE run_id=$1 OR parent_run_id=$1 GROUP BY 1, 2, 3",
+        vec![Parameter::Id(group)],
+    )
+    .await
+    .expect("read statuses");
+    commit(transaction).await.expect("commit");
+    rows.iter()
+        .map(|row| {
+            let kind = row["kind"].as_str().expect("a kind");
+            let status = row["status"].as_str().expect("a status");
+            let cancelling = row["cancelling"].as_str().expect("a marker");
+            let runs = row["runs"]
+                .as_u64()
+                .and_then(|runs| usize::try_from(runs).ok());
+            (
+                format!("{kind} {status}{cancelling}"),
+                runs.expect("a count"),
+            )
+        })
+        .collect()
+}
+
+/// On a fresh `backend` store, a group of `members` member jobs is requested and admitted, then its snapshot becomes unreadable and the scheduler passes over it once: the statements of that pass's costliest writer turn, and the statuses its members and the group then hold.
+pub(crate) async fn unreadable_group_turn(
+    backend: Backend,
+    members: usize,
+) -> (usize, BTreeMap<String, usize>) {
+    let (fixture, lease, group, location) = unreadable_group(backend, members).await;
+    let store = &fixture.store;
+    let ((), (statements, _)) = costliest_writer_turn(async {
+        advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
+            .await
+            .expect("fail the group");
+    })
+    .await;
+    let statuses = group_statuses(store, group).await;
+    close_test_store(fixture).await;
+    (statements, statuses)
+}
+
+/// On a fresh `backend` store, a group of `members` member jobs whose snapshot became unreadable: the statuses after the scheduler fails one page of it and stops, whether that page left members for another turn, and the statuses after the next scheduler pass, together with whether that pass's claim then launched anything.
+pub(crate) async fn interrupted_unreadable_group(
+    backend: Backend,
+    members: usize,
+) -> (
+    (BTreeMap<String, usize>, bool),
+    (BTreeMap<String, usize>, bool),
+) {
+    let (fixture, lease, group, location) = unreadable_group(backend, members).await;
+    let store = &fixture.store;
+    let more = fail_unreadable_group_page(store, &lease, group)
+        .await
+        .expect("fail one page");
+    let stopped = group_statuses(store, group).await;
+    let scope = (location, "development");
+    advance_groups(store, &lease, (&BTreeMap::new(), scope))
+        .await
+        .expect("resume the group");
+    let claimed = claim_next_run(store, &lease, &BTreeMap::new(), scope)
+        .await
+        .expect("claim")
+        .is_some();
+    let resumed = group_statuses(store, group).await;
+    close_test_store(fixture).await;
+    ((stopped, more), (resumed, claimed))
 }

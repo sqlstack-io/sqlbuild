@@ -131,6 +131,27 @@ pub(crate) struct TriggerQueueReadTestCase {
     pub(crate) expected_requested: (bool, bool),
 }
 
+/// A group of each of `members` queued member jobs whose snapshot becomes unreadable, on a fresh store each: the larger group's costliest writer turn issues `expected_added_statements` more than the smaller's, counting none when it issues fewer, and afterwards every member holds `expected_member_status` and the group `expected_group_status`, each as `kind status`.
+pub(crate) struct UnreadableGroupCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+    pub(crate) expected_member_status: &'static str,
+    pub(crate) expected_group_status: &'static str,
+}
+
+/// A group of `members` queued member jobs whose snapshot becomes unreadable, where the scheduler fails one page of it and stops: whether that page leaves `expected_more`, the statuses then, `expected_stopped`, and after the next scheduler pass, `expected_resumed`, each as `kind status` counts, and whether that pass's claim launches anything, `expected_claimed`.
+pub(crate) struct InterruptedUnreadableGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: usize,
+    pub(crate) expected_more: bool,
+    pub(crate) expected_stopped: &'static [(&'static str, usize)],
+    pub(crate) expected_resumed: &'static [(&'static str, usize)],
+    pub(crate) expected_claimed: bool,
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],
@@ -658,6 +679,14 @@ pub(crate) struct RetryChainTestCase {
     pub(crate) expected_attempts: Vec<u8>,
     /// The wait a one-hour retry delay shows while the retry is queued.
     pub(crate) expected_delayed_attempt: u8,
+}
+
+/// On SQLite, `history.0` and then `history.1` finished runs of one target with worker logs, whose logs are pruned to the newest 25 and then to the newest 20: the larger store's costliest writer turn of the second pruning takes at most `expected_most_growth_percent` percent of the smaller's VM steps, and each prunes `expected_pruned` logs.
+pub(crate) struct RunLogCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) history: (i64, i64),
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_pruned: usize,
 }
 
 pub(crate) struct RunLogRetentionTestCase {

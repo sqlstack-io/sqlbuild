@@ -602,6 +602,32 @@ pub(crate) struct StateHistoryRetentionTestCase {
     pub(crate) expected_versions: u16,
 }
 
+/// One node with 100 builds past a limit of one, beside `kept_nodes.0` and then `kept_nodes.1` other nodes with one build each, on SQLite: the costliest pruning writer turn of the larger store takes at most `expected_most_growth_percent` percent of the smaller's VM steps.
+pub(crate) struct StateHistoryCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) kept_nodes: (usize, usize),
+    pub(crate) expected_most_growth_percent: u64,
+}
+
+/// Builds of one node and results of one check, each stored both in a state namespace with no database and in one with a database, pruned to `versions`: every namespace keeps `expected_kept` rows, named `database node` or `database check` with `(none)` for no database, in name order.
+pub(crate) struct StateHistoryNamespaceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) versions: u16,
+    pub(crate) expected_kept: &'static [(&'static str, usize)],
+}
+
+/// One node with `builds.0` builds pruned to `versions`, with `builds.1` newer builds stored after the first page: once that pass ends the node keeps every build in `expected_kept_through_pass` and none older than `expected_oldest_after_pass`, and after the next pass exactly `expected_after_next_pass`, each named by its build number.
+pub(crate) struct InterruptedPruneTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) versions: u16,
+    pub(crate) builds: (i64, i64),
+    pub(crate) expected_kept_through_pass: &'static [i64],
+    pub(crate) expected_oldest_after_pass: i64,
+    pub(crate) expected_after_next_pass: &'static [i64],
+}
+
 /// A SQLite store in one auto-vacuum mode whose pruning frees most of its pages.
 pub(crate) struct SqliteReclaimTestCase {
     pub(crate) description: &'static str,
