@@ -152,6 +152,14 @@ pub(crate) struct InterruptedUnreadableGroupTestCase {
     pub(crate) expected_claimed: bool,
 }
 
+/// A person requests a run of a group of each of `members` member jobs, on a fresh store each; the larger group issues `expected_added_statements` more than the smaller.
+pub(crate) struct GroupQueueCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],

@@ -753,3 +753,34 @@ pub(crate) async fn member_turn_costs(
     close_test_store(fixture).await;
     costs
 }
+
+/// On a fresh `backend` store, the statements a person's request for a run of a group of `members` member jobs issues.
+pub(crate) async fn group_request_statements(backend: Backend, members: usize) -> usize {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let published = publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
+        .await
+        .expect("publish");
+    snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode");
+    let request = JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    let (requested, cost) =
+        measured(request_job_run(store, (&roles.context, None), &request)).await;
+    requested.expect("request group");
+    close_test_store(fixture).await;
+    cost.statements
+}

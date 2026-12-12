@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::runs::tests::cost_budget_helpers::{
-    batch_turn_costs, interrupted_unreadable_group, member_turn_costs, step_costs,
-    unreadable_group_turn,
+    batch_turn_costs, group_request_statements, interrupted_unreadable_group, member_turn_costs,
+    step_costs, unreadable_group_turn,
 };
 use crate::runs::tests::test_types::{
-    BatchTurnCostTestCase, CostBudgetTestCase, InterruptedUnreadableGroupTestCase, MemberTurnCost,
+    BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
+    InterruptedUnreadableGroupTestCase, MemberTurnCost,
     MemberTurnCostTestCase, StepCost, UnreadableGroupCostTestCase,
 };
 use crate::store::tests::store_helpers::run;
@@ -338,6 +339,44 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
                 test_case.description
             );
         }
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_queuing_it_issues_the_same_statements()
+ {
+    let test_cases = [
+        GroupQueueCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+        GroupQueueCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                group_request_statements(test_case.backend, test_case.members.0).await,
+                group_request_statements(test_case.backend, test_case.members.1).await,
+            )
+        });
+        assert_eq!(
+            many,
+            few + test_case.expected_added_statements,
+            "{}: queuing a group of {} members issues the statements one of {} does",
+            test_case.description,
+            test_case.members.1,
+            test_case.members.0
+        );
         completed += 1;
     }
     assert_eq!(completed, 2, "every case runs on both backends");
