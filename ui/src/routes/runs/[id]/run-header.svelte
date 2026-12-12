@@ -85,7 +85,7 @@
 			<div class="title-row">
 				<div class="title">
 					<h2>
-						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else if what.full}<span class="adhoc" data-testid="adhoc-selection">ad hoc · <span title={what.full}>{what.text}</span><CopyButton value={what.full} label="Copy selection" /></span>{:else}<span class="adhoc" data-testid="adhoc-selection">ad hoc: <code>{what.text}</code></span>{/if}
+						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else if run.adhocJobs.length}<span class="adhoc" data-testid="adhoc-jobs">ad hoc · {#each run.adhocJobs as job, i (job)}{#if i}{' + '}{/if}<a href={to(`/jobs/${job}`)}>{job}</a>{/each}</span>{:else if what.full}<span class="adhoc" data-testid="adhoc-selection">ad hoc · <span title={what.full}>{what.text}</span><CopyButton value={what.full} label="Copy selection" /></span>{:else}<span class="adhoc" data-testid="adhoc-selection">ad hoc: <code>{what.text}</code></span>{/if}
 					</h2>
 					<RunStatusPill status={run.status} size="md" ignored={run.ignoredAuditFailures} notStarted={notStarted} />
 					<span class="meta">

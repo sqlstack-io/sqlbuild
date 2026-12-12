@@ -5876,6 +5876,8 @@ export interface components {
          */
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
+            /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
+            adhoc_jobs?: string[];
             /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
             cancel_forced?: boolean;
             /** @description The reason given with the cancel; null until a cancel is requested. */

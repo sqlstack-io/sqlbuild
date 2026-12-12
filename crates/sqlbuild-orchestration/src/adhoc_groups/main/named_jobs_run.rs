@@ -4,16 +4,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
+use crate::adhoc_groups::models::{AdhocGroup, AdhocMember, NamedJob};
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{JobDefinition, JobGroupDefinition};
 use crate::runs::constants::ADHOC_GROUP_LABEL;
-use crate::runs::models::{AdhocGroup, RunKind, RunRequest};
-use crate::runs::types::NamedJob;
+use crate::runs::models::{RunKind, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, with the job's settings under the command's, its pools and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, in the order and with the waits `named` gives.
-pub(in crate::runs) async fn named_jobs_run(
+/// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, frozen as the ad hoc build of it with the job's pools and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, each frozen the same way, in the order and with the waits `named` gives.
+pub(crate) async fn named_jobs_run(
     transaction: ControlTransaction,
     (together, named, members): (&RunRequest, &[NamedJob], &[(String, RunRequest)]),
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
@@ -26,16 +26,11 @@ pub(in crate::runs) async fn named_jobs_run(
                 only.job
             ))
         })?;
-        let mut settings = job.settings.clone();
-        settings.extend(member.settings.clone());
         let run = RunRequest {
             kind: RunKind::Job,
             job_key: Some(only.job.clone()),
-            settings,
             pools: job.pools.clone(),
             narrowing: only.narrowing.clone(),
-            jobs: BTreeMap::new(),
-            job_settings: BTreeMap::new(),
             ..member.clone()
         };
         return Ok((transaction, run));
@@ -61,15 +56,18 @@ pub(in crate::runs) async fn named_jobs_run(
         start_by: BTreeMap::new(),
         pin_version: true,
     };
+    let frozen: BTreeMap<&str, &RunRequest> = members
+        .iter()
+        .map(|(job, member)| (job.as_str(), member))
+        .collect();
     let group = AdhocGroup {
         declaration,
-        selections: named
+        members: named
             .iter()
-            .map(|job| (job.job.clone(), job.selection.clone()))
-            .collect(),
-        narrowings: named
-            .iter()
-            .filter_map(|job| Some((job.job.clone(), job.narrowing.clone()?)))
+            .map(|job| {
+                let member = adhoc_member(job, frozen.get(job.job.as_str()).copied());
+                (job.job.clone(), member)
+            })
             .collect(),
     };
     let run = RunRequest {
@@ -85,4 +83,16 @@ pub(in crate::runs) async fn named_jobs_run(
         ..together.clone()
     };
     Ok((transaction, run))
+}
+
+/// The member `job` runs as: its nodes and narrowing, with the jobs and build-wide settings its own build, `frozen`, pins.
+fn adhoc_member(job: &NamedJob, frozen: Option<&RunRequest>) -> AdhocMember {
+    AdhocMember {
+        selection: job.selection.clone(),
+        narrowing: job.narrowing.clone(),
+        jobs: frozen.map(|member| member.jobs.clone()).unwrap_or_default(),
+        job_settings: frozen
+            .map(|member| member.job_settings.clone())
+            .unwrap_or_default(),
+    }
 }

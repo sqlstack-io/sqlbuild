@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::platform::models::PlanMember;
@@ -18,7 +19,7 @@ use crate::runs::models::{
     AdhocCheckRequest, FrozenAdhoc, FrozenPlan, JobRunRequest, RerunFit, RunKind, RunRequest,
 };
 use crate::runs::models::{PlanJob, PlanRequest};
-use crate::runs::types::{CommandPlanner, FrozenCommand, FrozenGroup, JobGroupBuild};
+use crate::runs::types::{CommandPlanner, FrozenCommand, JobGroupBuild};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
@@ -61,7 +62,7 @@ pub(in crate::runs) async fn frozen_command(
         }
         Ok(Some(JobGroupBuild::Members(group, commands))) => (Some(group), commands, Vec::new()),
         Ok(Some(JobGroupBuild::Jobs(named))) => {
-            let commands = named
+            let commands: Vec<(String, Vec<String>)> = named
                 .iter()
                 .map(|job| (job.job.clone(), job.command.clone()))
                 .collect();
@@ -149,7 +150,7 @@ fn joined(together: Option<FrozenAdhoc>, member: FrozenAdhoc) -> FrozenAdhoc {
     all
 }
 
-/// The frozen command; for a command naming one group, its members in the group's order, each with the nodes the members it waits for build before it.
+/// The frozen command; for a command naming one group or several jobs, its members in the order they run, each with the nodes the members it waits for build before it; a command naming one job plans as one build.
 pub(in crate::runs) async fn frozen_plan(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
@@ -187,7 +188,7 @@ pub(in crate::runs) async fn frozen_plan(
         group,
         members: frozen_members,
         named,
-    }) = group
+    }) = group.filter(|group| group.group.is_some() || group.members.len() > 1)
     else {
         let plan = FrozenPlan {
             verb,

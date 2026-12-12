@@ -101,3 +101,15 @@ class AdhocGroupRefusalTestCase:
     expected_permission_code: str
     # The ad-hoc launch's HTTP status; a refusal's body repeats the dry run's text exactly.
     expected_launch_status: int
+
+
+@dataclass(frozen=True)
+class AdhocJobGroupTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_kind: str
+    expected_job_key: str | None
+    expected_narrowing: dict[str, list[str]] | None
+    # Each member run's job and outcome, in the order they started.
+    expected_members: list[tuple[str, str]]
+    expected_status: str

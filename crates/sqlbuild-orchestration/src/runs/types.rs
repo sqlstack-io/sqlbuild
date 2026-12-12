@@ -70,35 +70,11 @@ pub enum JobGroupBuild {
     /// Groups built together with other groups or nodes, which no group's run builds.
     Merged(Vec<String>),
     /// Jobs named with no group, whole or narrowed, in the order they run: a build of them runs as an ad hoc group of them, or as one job's run.
-    Jobs(Vec<NamedJob>),
-}
-
-/// A job a build names with no group: a member of the ad hoc group the build runs as.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NamedJob {
-    pub job: String,
-    /// The command building the job alone, narrowed as typed.
-    pub command: Vec<String>,
-    /// The nodes it builds: its own, less those an earlier member builds.
-    pub selection: BTreeSet<String>,
-    /// The members it waits for, as a declared group's member would: those that build a node its nodes read.
-    pub waits: BTreeSet<String>,
-    /// The selectors typed after its name, and the command's excludes; `None` when the build names it whole.
-    pub narrowing: Option<crate::runs::models::RunNarrowing>,
-}
-
-/// A frozen command's group: each member with its own frozen request.
-#[derive(Clone, Debug)]
-pub(crate) struct FrozenGroup {
-    /// The declared group it names; `None` for jobs a build names with no group.
-    pub(crate) group: Option<String>,
-    pub(crate) members: Vec<(String, crate::runs::models::RunRequest)>,
-    /// The jobs a build names with no group, in the order they run; empty for a declared group.
-    pub(crate) named: Vec<NamedJob>,
+    Jobs(Vec<crate::adhoc_groups::models::NamedJob>),
 }
 
 /// When a frozen command names one group or jobs with no group: their members.
-pub(crate) type FrozenJobGroup = Option<FrozenGroup>;
+pub(crate) type FrozenJobGroup = Option<crate::adhoc_groups::models::FrozenGroup>;
 
 /// A frozen command and, when it names one group, the group with each member's own frozen request.
 pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenJobGroup);

@@ -89,7 +89,7 @@
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
 								{#if r.narrowing}{@const tag = narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: sqb ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
 							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>

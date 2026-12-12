@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
+use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
 use sqlbuild_orchestration::runs::models::RunNarrowing;
 use sqlbuild_orchestration::runs::types::JobGroupBuild;
-use sqlbuild_orchestration::runs::types::NamedJob;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 /// A published node as the planner receives it from the control plane.

@@ -7,9 +7,10 @@ use sqlbuild_analysis::graph::constants::JOB_GROUP_KIND;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::text::main::glob_match::glob_match;
+use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
 use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
 use sqlbuild_orchestration::runs::models::RunNarrowing;
-use sqlbuild_orchestration::runs::types::{JobGroupBuild, NamedJob};
+use sqlbuild_orchestration::runs::types::JobGroupBuild;
 
 use crate::adhoc::_helpers::planner::{command_parts, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;
@@ -293,38 +294,44 @@ fn wait_order(
         return None;
     }
     let mut order: Vec<usize> = Vec::new();
+    let mut done: BTreeSet<String> = BTreeSet::new();
     while order.len() < members.len() {
         let next = (0..members.len()).find(|index| {
-            !order.contains(index)
-                && waits.edges[&members[*index].job]
-                    .iter()
-                    .all(|upstream| order.iter().any(|done| members[*done].job == *upstream))
+            !order.contains(index) && waits.edges[&members[*index].job].is_subset(&done)
         })?;
         order.push(next);
+        done.insert(members[next].job.clone());
     }
     Some(order)
 }
 
 /// `command` without its select tokens and select flags, so one member's own selection can follow.
 fn without_selection(command: &[String], select: &[String]) -> Vec<String> {
-    let selected = |text: &str| {
-        let mut parts = text.split_whitespace().peekable();
-        parts.peek().is_some() && parts.all(|part| select.iter().any(|token| token == part))
-    };
+    let select: BTreeSet<&str> = select.iter().map(String::as_str).collect();
     command
         .iter()
         .enumerate()
         .filter(|(index, argument)| {
-            let value: &str = argument
-                .strip_prefix(&format!("{SELECT_FLAG}="))
-                .or_else(|| argument.strip_prefix(SHORT_SELECT_FLAG))
-                .filter(|value| !value.is_empty())
-                .unwrap_or(argument);
             *index == 0
                 || !(argument.as_str() == SELECT_FLAG
                     || argument.as_str() == SHORT_SELECT_FLAG
-                    || selected(value))
+                    || selects(flag_value(argument), &select))
         })
         .map(|(_, argument)| argument.clone())
         .collect()
+}
+
+/// A select flag's value when written `--select=<value>` or `-s<value>`; the argument itself otherwise.
+fn flag_value(argument: &str) -> &str {
+    argument
+        .strip_prefix(&format!("{SELECT_FLAG}="))
+        .or_else(|| argument.strip_prefix(SHORT_SELECT_FLAG))
+        .filter(|value| !value.is_empty())
+        .unwrap_or(argument)
+}
+
+/// Whether `text` holds one or more tokens, each of them one of the `select` tokens.
+fn selects(text: &str, select: &BTreeSet<&str>) -> bool {
+    let mut parts = text.split_whitespace().peekable();
+    parts.peek().is_some() && parts.all(|part| select.contains(part))
 }

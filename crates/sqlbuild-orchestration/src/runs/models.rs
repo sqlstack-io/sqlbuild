@@ -261,20 +261,7 @@ pub struct RunRequest {
     /// The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
-    pub adhoc_group: Option<AdhocGroup>,
-}
-
-/// A build that names jobs, run as a group of them: the group as a declaration would give it, and what each member builds.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AdhocGroup {
-    /// Each member with the members it waits for; every member runs the version the run started on.
-    pub declaration: crate::declarations::models::JobGroupDefinition,
-    /// Each member's nodes; a node two named jobs select belongs to the first in wait order.
-    pub selections: BTreeMap<String, BTreeSet<String>>,
-    /// The selectors each member was narrowed with as typed, as in `job:<name>,<selector>`; members named whole are left out.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub narrowings: BTreeMap<String, RunNarrowing>,
+    pub adhoc_group: Option<crate::adhoc_groups::models::AdhocGroup>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -292,20 +279,10 @@ impl RunRequest {
         self.retry.is_none_or(|retry| retry.not_before <= now)
     }
 
-    /// The group this group run runs: an ad hoc group's own, otherwise its job's declaration in `definitions`.
+    /// Whether a person's command froze this run: an ad-hoc run, or the run of a job a build naming it froze, which pins the job as an ad-hoc build does; a published job's run pins none.
     #[must_use]
-    pub fn group_declaration<'a>(
-        &'a self,
-        definitions: &'a crate::declarations::models::Definitions,
-    ) -> Option<&'a crate::declarations::models::JobGroupDefinition> {
-        self.adhoc_group
-            .as_ref()
-            .map(|group| &group.declaration)
-            .or_else(|| {
-                self.job_key
-                    .as_ref()
-                    .and_then(|name| definitions.groups.get(name))
-            })
+    pub fn person_build(&self) -> bool {
+        self.kind == RunKind::Adhoc || (self.kind == RunKind::Job && !self.jobs.is_empty())
     }
 }
 
@@ -503,6 +480,13 @@ pub struct RunRecord {
     /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
     #[serde(default, deserialize_with = "narrowing::frozen_stale_reads")]
     pub stale_reads: Vec<StaleRead>,
+    /// The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "narrowing::frozen_adhoc_jobs"
+    )]
+    pub adhoc_jobs: Vec<String>,
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]
     pub skipped_versions: Vec<SkippedVersion>,

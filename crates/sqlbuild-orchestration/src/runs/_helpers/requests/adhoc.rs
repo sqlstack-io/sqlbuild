@@ -1,11 +1,13 @@
 //! Resolve a command against the current publication and freeze it as an ad-hoc run request.
 
-use crate::runs::_helpers::requests::prepared_calls::{off_worker, plan_off_worker};
+use crate::runs::_helpers::requests::prepared_calls::plan_off_worker;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::adhoc_groups::main::named_jobs_run::named_jobs_run;
+use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::credentials::main::audit::append_audit::append_audit;
@@ -16,7 +18,6 @@ use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
 use crate::runs::_helpers::requests::job_rerun::keep_source_job;
-use crate::runs::_helpers::requests::named_jobs::named_jobs_run;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::_helpers::requests::permissions::{
     authorize_execution, beyond_rerun_denial, execution_scopes, job_denial,
@@ -31,7 +32,7 @@ use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc, RerunFit,
     RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
-use crate::runs::types::{CommandPlanner, FrozenCommand, FrozenGroup, PastRuns};
+use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;

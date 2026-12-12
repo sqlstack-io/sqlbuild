@@ -128,3 +128,11 @@ pub(crate) struct MigrationFilesTestCase {
     /// Each number whose files don't name exactly the migration at that version.
     pub(crate) expected_mismatches: &'static [&'static str],
 }
+
+pub(crate) struct ShippedMigrationFilesTestCase {
+    pub(crate) description: &'static str,
+    /// The directory of shipped migration files, under the crate.
+    pub(crate) directory: &'static str,
+    /// Each number whose files don't name exactly the migration at that version.
+    pub(crate) expected_mismatches: &'static [&'static str],
+}

@@ -18,9 +18,7 @@ use pyo3::types::PyString;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_orchestration::runs::models::{
-    RunChange, RunCommand, RunKind, RunOutcome, RunRequest,
-};
+use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunOutcome, RunRequest};
 use sqlbuild_orchestration::snapshots::main::reads::node_hashes::node_hashes;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
@@ -209,12 +207,12 @@ fn run_command<'py>(
     Ok(code)
 }
 
-/// Why an ad-hoc run's `--warehouse` is refused: it names no warehouse the target defines. Published jobs keep their authored warehouse.
+/// Why a person's run's `--warehouse` is refused: it names no warehouse the target defines. Published jobs keep their authored warehouse.
 fn unconfigured_warehouse(
     discovered: &Bound<'_, PyAny>,
     frozen: &RunRequest,
 ) -> PyResult<Option<&'static str>> {
-    if frozen.kind != RunKind::Adhoc {
+    if !frozen.person_build() {
         return Ok(None);
     }
     let Some(warehouse) = frozen.settings.get("warehouse") else {
@@ -269,7 +267,7 @@ fn run_cancellable<'py>(
     result
 }
 
-/// Compile the verified project again with an ad-hoc run's variables and record its nodes' hashes on the run.
+/// Compile the verified project again with a person's run's variables and record its nodes' hashes on the run.
 fn record_compiled_vars<'py>(
     py: Python<'py>,
     (owner, frozen): (&Bound<'py, NativeOrchestrationWorker>, &RunRequest),
@@ -278,7 +276,7 @@ fn record_compiled_vars<'py>(
     let Some(vars) = frozen
         .settings
         .get("vars")
-        .filter(|_| frozen.kind == RunKind::Adhoc)
+        .filter(|_| frozen.person_build())
     else {
         return Ok(());
     };

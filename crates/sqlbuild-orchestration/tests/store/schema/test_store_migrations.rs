@@ -12,7 +12,8 @@ use crate::store::tests::schema::helpers::{
 use crate::store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
     MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
-    ServiceAccountUpgradeTestCase, StoreMigrationPlanTestCase, TableRebuildTestCase,
+    ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase, StoreMigrationPlanTestCase,
+    TableRebuildTestCase,
 };
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_migrations::_helpers::migration::{
@@ -863,13 +864,20 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
 #[test]
 fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_migration_at_that_version()
  {
-    let directory =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store_migrations/sql");
-    assert_eq!(
-        migration_file_mismatches(&directory, MIGRATIONS),
-        Vec::<String>::new(),
-        "every migration number has exactly the SQLite and PostgreSQL files of the migration at that version"
-    );
+    let test_cases = [ShippedMigrationFilesTestCase {
+        description: "every migration number has exactly the SQLite and PostgreSQL files of the migration at that version",
+        directory: "src/store_migrations/sql",
+        expected_mismatches: &[],
+    }];
+    for test_case in test_cases {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
+        assert_eq!(
+            migration_file_mismatches(&directory, MIGRATIONS),
+            test_case.expected_mismatches,
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]
