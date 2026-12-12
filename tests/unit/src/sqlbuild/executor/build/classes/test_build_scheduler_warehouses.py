@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -12,8 +13,11 @@ from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutio
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import BatchWindow
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
+from sqlbuild.runtime.execution_limits._helpers.interrupted import interrupted_connections
+from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     NodeWarehouseFailureTestCase,
+    SubworkerFailureTestCase,
     SubworkerWarehouseTestCase,
 )
 from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
@@ -62,9 +66,11 @@ def test_given_a_coordinator_warehouse_when_a_subworker_runs_a_batch_then_its_co
     scheduler._connection_pool.put(pooled)
     executed_on: list[object] = []
 
+    done: SimpleNamespace = SimpleNamespace(failure=None)
+
     def execute(_batch: BatchWindow, connection: object) -> Any:
         executed_on.append(connection)
-        return "done"
+        return done
 
     outcome: Any = BuildScheduler._run_microbatch_batch_worker(
         scheduler,
@@ -75,11 +81,50 @@ def test_given_a_coordinator_warehouse_when_a_subworker_runs_a_batch_then_its_co
     )
 
     assert (
-        outcome,
+        outcome is done,
         executed_on == [pooled],
         tuple(warehouse for _, warehouse in adapter.statements),
         scheduler._connection_pool.get_nowait() is pooled,
-    ) == ("done", True, test_case.expected_statements, True)
+    ) == (True, True, test_case.expected_statements, True)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SubworkerFailureTestCase(
+            description="a batch that returns its failure leaves its connection to be checked",
+            batch_failure="the batch's warehouse error",
+            expected_checked=True,
+        ),
+        SubworkerFailureTestCase(
+            description="a batch that succeeds leaves its connection unchecked",
+            batch_failure=None,
+            expected_checked=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_subworker_batch_outcome_when_returned_then_a_failure_checks_the_connection(
+    test_case: SubworkerFailureTestCase,
+) -> None:
+    adapter: RecordingWarehouseAdapter = RecordingWarehouseAdapter(session_warehouse=None)
+    scheduler: Any = warehouse_scheduler(adapter)
+    scheduler._connection_recovery = ConnectionRecovery(adapter=adapter, connect=object)
+    pooled: object = object()
+    scheduler._connection_pool.put(pooled)
+
+    def execute(_batch: BatchWindow, _connection: object) -> Any:
+        return SimpleNamespace(failure=test_case.batch_failure)
+
+    _ = BuildScheduler._run_microbatch_batch_worker(
+        scheduler,
+        jobs=(),
+        warehouse=None,
+        batch=BatchWindow(start="0", end="1", index=0),
+        execute=execute,
+    )
+
+    assert interrupted_connections.take(pooled) == test_case.expected_checked
 
 
 @pytest.mark.parametrize(

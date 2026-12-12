@@ -125,6 +125,7 @@ from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerC
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
     CREATE_RACE_CONFLICTS,
+    DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
@@ -135,6 +136,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
+    LOGIN_TIMEOUT_KEY,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
@@ -268,6 +270,7 @@ class SqlServerAdapter(
             password=str(config.get("password", "")),
             database=str(config.get("database", config.get("dbname", "master"))),
             appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
+            login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
             autocommit=True,
         )
         return _SqlServerConnection(raw_connection)
@@ -3254,3 +3257,11 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     if str(row[0]).strip().upper() != USER_TABLE_OBJECT_TYPE or row[1] is None:
         return RelationRowCountEstimate(row_count=None, detail="no row count (view)")
     return RelationRowCountEstimate(row_count=int(row[1]))
+
+
+def _login_timeout(configured: Any) -> int:
+    """The project's login timeout in seconds, where 0 means no limit; 30 when unset or empty."""
+
+    if configured is None or not str(configured).strip():
+        return DEFAULT_LOGIN_TIMEOUT_SECONDS
+    return int(configured)
