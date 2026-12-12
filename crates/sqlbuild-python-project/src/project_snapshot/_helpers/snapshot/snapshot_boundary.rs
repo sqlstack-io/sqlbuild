@@ -44,7 +44,7 @@ pub(crate) fn columns(value: &Bound<'_, PyAny>) -> PyResult<Vec<Value>> {
         .collect()
 }
 
-/// The node keys a SQL test reads, as the CLI selects it by: each of its `scope_deps`, sorted.
+/// The node keys a SQL test reads, each of its `scope_deps`, sorted. They are published as `reads`, not `deps`: a test is no execution dependent of what it reads, so the server's graph walks must not follow them.
 fn scope_keys(test: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let mut keys: Vec<String> = Vec::new();
     for dep in field(test, "scope_deps")?.try_iter()? {
@@ -109,7 +109,7 @@ pub(crate) fn boundary_nodes(
             },
         )?;
     }
-    for (kind, objects, names, publishes_deps) in [
+    for (kind, objects, names, publishes_reads) in [
         (
             "sql_test",
             project.sql_tests(py),
@@ -129,8 +129,8 @@ pub(crate) fn boundary_nodes(
             let name: String = field(&key, "name")?.extract()?;
             let resource_type: String = field(&key, "resource_type")?.str()?.extract()?;
             let mut definition = json!({"name": name, "test": metadata(&item, names)?});
-            if publishes_deps {
-                definition["deps"] = json!(scope_keys(&item)?);
+            if publishes_reads {
+                definition["reads"] = json!(scope_keys(&item)?);
             }
             nodes = insert_node(
                 nodes,
