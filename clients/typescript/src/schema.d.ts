@@ -3759,6 +3759,8 @@ export interface components {
             kind: "superseded";
         };
         LocationWorkPoll: {
+            /** @description Plans this session's other plan slots are working on, which this poll leaves to them. */
+            held?: string[];
             /** @description Which work this poll takes. */
             scope: components["schemas"]["LocationWorkScope"];
             /** Format: uuid */
