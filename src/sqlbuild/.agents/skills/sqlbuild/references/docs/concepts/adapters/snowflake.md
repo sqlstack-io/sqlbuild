@@ -71,7 +71,9 @@ role, warehouse, database and schema, runs the statement once more and records a
 
 When raw tables belong to a loading role and models to a transforming one, give the target both
 connections. Loads then write as `LOADER_ROLE` and models build as `TRANSFORM_ROLE`
-([Loader and transformer roles](../python-nodes/loaders.md#loader-and-transformer-roles)):
+([Loader and transformer roles](../python-nodes/loaders.md#loader-and-transformer-roles)).
+Before the run, a load `LOADER_ROLE` definitely can't write is refused with `N011`
+([Checked before the run](../python-nodes/loaders.md#checked-before-the-run)):
 
 ```toml
 [connections.loader]

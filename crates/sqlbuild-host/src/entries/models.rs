@@ -383,6 +383,7 @@ pub enum ExecutorHost {
     PlanLoads,
     HeldDynamicNames,
     LostRunStatements,
+    RefuseUnwritableLoads,
 }
 
 impl ExecutorHost {

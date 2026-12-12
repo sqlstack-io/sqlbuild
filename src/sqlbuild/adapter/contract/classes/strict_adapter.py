@@ -25,6 +25,8 @@ from sqlbuild.adapter.contract.models import (
     DeclaredTableKeys,
     ExpressionInferenceProfile,
     FunctionDefinition,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     RelationComments,
     RelationGrant,
@@ -456,6 +458,17 @@ class StrictAdapter(
 
         del connection, destination, keys, statement_recorder
         return ()
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """Optional: what the connection's identity lacks to load each destination."""
+
+        del connection
+        return tuple(
+            LoadPrivilegeVerdict(destination=destination, checked=False)
+            for destination in destinations
+        )
 
     def supports_warehouse_comments(self) -> bool:
         """Optional: whether built relations carry model, snapshot and seed descriptions."""

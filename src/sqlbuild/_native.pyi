@@ -14516,6 +14516,7 @@ class LoadPlanEntry(NativeRecord):
     is_reload: bool
     plan_lines: tuple[str, ...]
     python_deps: tuple[str, ...]
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14526,6 +14527,7 @@ class LoadPlanEntry(NativeRecord):
         is_reload: bool = ...,
         plan_lines: tuple[str, ...] = ...,
         python_deps: tuple[str, ...] = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):
@@ -14540,6 +14542,7 @@ class SourceLoadPlanEntry(NativeRecord):
     cursor_column: str | None
     unique_key: tuple[str, ...]
     is_reload: bool
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14551,6 +14554,7 @@ class SourceLoadPlanEntry(NativeRecord):
         cursor_column: str | None = ...,
         unique_key: tuple[str, ...] = ...,
         is_reload: bool = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class FunctionPlanEntry(NativeRecord):
