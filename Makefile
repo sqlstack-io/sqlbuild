@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: accept-sqlbabel-snapshot verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -55,7 +55,7 @@ test-compose-packaged:
 	SQLBUILD_REQUIRE_COMPOSE_TESTS=1 uv run --no-sync pytest tests/integration/src/sqlbuild/compiler/compiled_project/publication/test_compose.py -n auto --dist loadfile -vv
 
 rust-check: rust-lint
-	uv run fensu check
+	uv run python -m scripts.check_line_caps
 	$(MAKE) test-native
 
 # Every test binary runs, so one failing crate never hides another crate's failures.
@@ -653,7 +653,7 @@ test-e2e-real-databricks:
 
 
 check-fensu:
-	uv run fensu check
+	uv run python -m scripts.check_line_caps
 
 
 dupes:
@@ -663,6 +663,12 @@ dupes:
 # Fails on duplicated code new since DUPES_BASE. A missing base fails too, so the check cannot
 # silently disappear.
 DUPES_BASE ?= origin/main
+# Crate code-line caps grow only through files in fensu-allowances/, each equal to the code lines
+# its change adds against this base; fold-line-caps folds them into fensu.toml.
+LINE_CAP_BASE ?= $(DUPES_BASE)
+
+fold-line-caps:
+	uv run python -m scripts.check_line_caps --fold
 
 check-dupes-new:
 	@if ! git rev-parse --verify --quiet "$(DUPES_BASE)^{commit}" >/dev/null; then \
@@ -677,7 +683,7 @@ check:
 	uv run ruff check --fix .
 	uv run ty check src tests
 	uv run pytest tests/unit/src/sqlbuild/adapter/contract/classes/strict_adapter/test_strict_adapter.py -q
-	uv run fensu check
+	uv run python -m scripts.check_line_caps
 
 
 verify-pg:
@@ -702,7 +708,7 @@ verify-pg:
 		run_verify_step "type check" uv run ty check src tests; \
 		run_verify_step "tests" env PYTHONUNBUFFERED=1 TESTCONTAINERS_RYUK_DISABLED=true SQLBUILD_CONCURRENCY=$(SQLBUILD_CONCURRENCY) uv run pytest tests/unit tests/integration tests/e2e -m "((not real_warehouse and not dbt) or (dbt and not real_warehouse) or (real_warehouse and postgres)) and not performance" -vv --color=yes -n auto --dist loadfile; \
 		run_verify_step "performance tests" env PYTHONUNBUFFERED=1 SQLBUILD_CONCURRENCY=$(SQLBUILD_CONCURRENCY) uv run pytest tests/e2e -m "performance and not real_warehouse and not dbt" -vv --color=yes; \
-		run_verify_step "fensu" uv run fensu check; \
+		run_verify_step "fensu" uv run python -m scripts.check_line_caps; \
 		exit $$status; \
 	} 2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \
@@ -744,7 +750,7 @@ verify:
 		run_verify_step "type check" uv run ty check src tests; \
 		run_verify_step "tests" env PYTHONUNBUFFERED=1 TESTCONTAINERS_RYUK_DISABLED=true SQLBUILD_CONCURRENCY=$(SQLBUILD_CONCURRENCY) uv run pytest tests/unit tests/integration tests/e2e -m "((not real_warehouse and not dbt) or (dbt and not real_warehouse)) and not performance" -vv --color=yes -n auto --dist loadfile; \
 		run_verify_step "performance tests" env PYTHONUNBUFFERED=1 SQLBUILD_CONCURRENCY=$(SQLBUILD_CONCURRENCY) uv run pytest tests/e2e -m "performance and not real_warehouse and not dbt" -vv --color=yes; \
-		run_verify_step "fensu" uv run fensu check; \
+		run_verify_step "fensu" uv run python -m scripts.check_line_caps; \
 		exit $$status; \
 	} 2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \
@@ -773,7 +779,7 @@ verify-quick:
 		run_verify_step "ruff check" uv run ruff check --fix .; \
 		run_verify_step "type check" uv run ty check src tests; \
 		run_verify_step "tests" env PYTHONUNBUFFERED=1 TESTCONTAINERS_RYUK_DISABLED=true SQLBUILD_CONCURRENCY=$(SQLBUILD_CONCURRENCY) uv run pytest tests/unit tests/integration -m "((not real_warehouse and not dbt) or (dbt and not real_warehouse)) and not performance" -vv --color=yes -n auto --dist loadfile; \
-		run_verify_step "fensu" uv run fensu check; \
+		run_verify_step "fensu" uv run python -m scripts.check_line_caps; \
 		exit $$status; \
 	} 2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \
@@ -786,7 +792,7 @@ check-ci: check-config-hygiene check-dupes-new check-e2e-shards check-test-shard
 	uv run ruff check .
 	uv run ty check src tests
 	uv run pytest tests/unit/src/sqlbuild/adapter/contract/classes/strict_adapter/test_strict_adapter.py -q
-	uv run fensu check
+	uv run python -m scripts.check_line_caps --base "$(LINE_CAP_BASE)"
 
 
 # The generated TypeScript control client must match the OpenAPI document of the installed sqb.
@@ -862,4 +868,4 @@ verify-ci:
 	uv run pytest tests/unit tests/integration -m "not real_warehouse and not dbt" -vv -n auto --dist loadfile
 	uv run pytest tests/e2e -m "not real_warehouse and not dbt and not performance" -vv -n auto --dist loadfile
 	uv run pytest tests/e2e -m "performance and not real_warehouse and not dbt" -vv
-	uv run fensu check
+	uv run python -m scripts.check_line_caps

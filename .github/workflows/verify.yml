@@ -55,6 +55,7 @@ jobs:
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
+      e2e_matrix: ${{ steps.focus.outputs.e2e_matrix }}
       website: ${{ steps.website.outputs.website }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
@@ -433,6 +434,23 @@ jobs:
             echo "partial=${partial}"
           } >> "${GITHUB_OUTPUT}"
 
+      # A full run runs every DuckDB E2E shard. A fast-core pull request runs the shards whose own
+      # tests, or the product code those tests guard, it changes, so a pull request that breaks
+      # them fails on its head instead of in every merge group queued behind it.
+      - name: Choose the DuckDB E2E shards
+        id: focus
+        env:
+          FULL: ${{ steps.depth.outputs.full }}
+        run: |
+          changed_paths="${RUNNER_TEMP}/changed-paths"
+          arguments=(--changed-paths "${changed_paths}")
+          if [[ "${FULL}" == "true" || ! -f "${changed_paths}" ]]; then
+            touch "${changed_paths}"
+            arguments+=(--full)
+          fi
+          echo "e2e_matrix=$(python3 -m scripts.select_verify_focus "${arguments[@]}")" \
+            >> "${GITHUB_OUTPUT}"
+
   lockfile:
     name: Lockfile consistency
     if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify') }}
@@ -678,25 +696,15 @@ jobs:
   e2e_shards:
     name: DuckDB E2E (${{ matrix.name }})
     needs: [changes, lockfile, native_build]
-    if: needs.changes.outputs.duckdb == 'true' && needs.changes.outputs.full == 'true'
+    # Every shard on a full run; on a fast-core pull request, the shards its change focuses
+    # (scripts/verify_focus).
+    if: needs.changes.outputs.duckdb == 'true' && needs.changes.outputs.e2e_matrix != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: build core
-            target: test-e2e-duckdb-build-core
-          - name: build incremental
-            target: test-e2e-duckdb-build-incremental
-          - name: CLI data
-            target: test-e2e-duckdb-cli-data
-          - name: CLI commands
-            target: test-e2e-duckdb-cli
-          - name: CLI inspection
-            target: test-e2e-duckdb-inspection
-          - name: integrations
-            target: test-e2e-duckdb-integrations
+        include: ${{ fromJSON(needs.changes.outputs.e2e_matrix) }}
     env:
       UV_NO_SYNC: "1"
       PYTEST_XDIST_AUTO_NUM_WORKERS: "4"
@@ -1411,8 +1419,8 @@ jobs:
   wheels:
     name: Wheels
     needs: [changes]
-    # A full run, or a pull request whose UI flows on a real server need the wheel.
-    if: needs.changes.outputs.wheels == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ui_real == 'true')
+    # A full run, or a pull request whose UI flows on a real server or real outages need the wheel.
+    if: needs.changes.outputs.wheels == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ui_real == 'true' || needs.changes.outputs.ui_faults == 'true')
     uses: ./.github/workflows/build-distributions.yml
     with:
       sdist: false
@@ -1523,10 +1531,10 @@ jobs:
     # Real outages against a real `sqb server`, location and PostgreSQL, using the wheel built from
     # this commit: the control database unreachable or refusing the login, a location that stops
     # reporting, the server stopped and started. Minutes of waiting each, so beside ui_real rather
-    # than in it, nightly and when the code they cover changes.
+    # than in it, nightly and when the code they cover changes, on the pull request as in the queue.
     name: UI through real outages
     needs: [changes, lockfile, wheels]
-    if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -1951,12 +1959,13 @@ jobs:
             echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
             exit 1
           fi
+          # The real outages run whenever the change selects them, fast core or full.
+          if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
+            echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
+            exit 1
+          fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then
-            if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
-              echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
-              exit 1
-            fi
             for pair in \
               "${DUCKDB_SELECTED}:${E2E_SHARDS_RESULT}" \
               "${COMPILER_DIFFERENTIAL_SELECTED}:${COMPILER_DIFFERENTIAL_RESULT}" \
