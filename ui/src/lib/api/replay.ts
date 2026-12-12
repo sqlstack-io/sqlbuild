@@ -28,6 +28,7 @@ export const READ_ONLY_MESSAGE = 'This demo is read-only. Run sqb dev on your ow
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const isTime = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value);
 
+const NIL_EVENT = '00000000-0000-0000-0000-000000000000';
 const DAY = 86_400_000;
 const shiftTimes = (text: string, by: number) => text.replace(ISO, (iso) => new Date(Date.parse(iso) + by).toISOString());
 /** The days a cost read is bucketed by are plain dates, so they move by whole days, ending on the visitor's day as the server's would. */
@@ -111,6 +112,10 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
+		// A refresh asks only for statistics newer than the newest sample the page holds, and the recording has none newer.
+		// A first read, from the nil cursor, still needs its recording.
+		const after = url.searchParams.get('after_event_id');
+		if (/\/statistics$/.test(path) && after && after !== NIL_EVENT) return json(200, { records: [], next_after: null });
 		console.warn(`${NO_RECORDING_WARNING} GET ${path}${url.search}`);
 		return json(404, { message: 'This demo has no recording of this page.' });
 	};

@@ -363,9 +363,10 @@
 	const trackWidth = $derived(axisBox?.width ?? 800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	/** A label is centred on its tick, so one within half a label of either end would be cut in half there;
-	 * only 0 is drawn from its tick rightwards. */
+	 * only 0 is drawn from its tick rightwards. None are drawn until the axis is measured: ticks placed for the
+	 * assumed width would run past a narrower axis, such as a phone's. */
 	const ticks = $derived(
-		axisTicks(ui.v0 + span, step).filter((t) => {
+		!axisBox ? [] : axisTicks(ui.v0 + span, step).filter((t) => {
 			const x = ((t - ui.v0) / span) * trackWidth;
 			return t === 0 ? t >= ui.v0 : x >= 20 && x <= trackWidth - 20;
 		})
