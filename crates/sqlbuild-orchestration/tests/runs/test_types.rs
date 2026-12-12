@@ -113,7 +113,6 @@ pub(crate) struct MonitorBacklogTestCase {
     pub(crate) expected_batches: [usize; 3],
 }
 
-/// One monitor pass over each of `stale` silent running workers, on a fresh store each.
 /// A silent run's worker beats while a monitor pass is marking it unresponsive.
 pub(crate) struct MonitorRaceTestCase {
     pub(crate) description: &'static str,
@@ -122,6 +121,7 @@ pub(crate) struct MonitorRaceTestCase {
     pub(crate) expected: (usize, &'static str),
 }
 
+/// One monitor pass over each of `stale` silent running workers, on a fresh store each.
 pub(crate) struct MonitorTurnTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1066,6 +1066,16 @@ pub(crate) struct RunEdgesTestCase {
     pub(crate) run_id: fn(Uuid) -> Uuid,
     pub(crate) expected_edges: Option<&'static [(&'static str, &'static str)]>,
     pub(crate) expected_denied: bool,
+}
+
+/// A worker sends a node failing in one batch with its other node changes, then the run ending in another.
+pub(crate) struct BatchBoundaryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The source run's automatic retries, as status and selection, after the first batch.
+    pub(crate) expected_retries: Vec<(String, Vec<String>)>,
+    /// The run's retries, its status and the write claims it still holds after the second.
+    pub(crate) expected_end: (Vec<(String, Vec<String>)>, &'static str, i64),
 }
 
 /// A job retrying a node that fails while the rest of its run goes on.

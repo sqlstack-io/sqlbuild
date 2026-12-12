@@ -11,6 +11,7 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
+    execution::change_run_batch::change_run_batch,
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
@@ -26,7 +27,7 @@ use crate::runs::tests::retry_helpers::{
     HeldNodes, apply_node_changes, messages_of, node_changes, node_finished, report, retries_of,
 };
 use crate::runs::tests::test_types::{
-    MidRunRetryTestCase, RetryBoundaryTestCase, RetryChainTestCase,
+    BatchBoundaryTestCase, MidRunRetryTestCase, RetryBoundaryTestCase, RetryChainTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -961,4 +962,147 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_worker_batches_with_a_failed_node_then_the_run_ending_when_the_server_applies_them_then_the_node_is_retried_at_once_and_the_run_ends_releasing_its_claims()
+ {
+    let retried = || vec![("queued".to_owned(), vec!["orders".to_owned()])];
+    let test_cases = [
+        BatchBoundaryTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_retries: retried(),
+            expected_end: (retried(), "failed", 0),
+        },
+        BatchBoundaryTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_retries: retried(),
+            expected_end: (retried(), "failed", 0),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let mut input = snapshot(location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"orders": {"description": "Build orders", "selection": ["orders", "customers"],
+                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}}}),
+            );
+            publish_snapshot(store, &input).await.expect("publish");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let source = JobRunRequest {
+                run_id: Uuid::now_v7(),
+                location_id: location,
+                target: "development".into(),
+                job_key: "orders".into(),
+                reason: "Build".into(),
+                priority: 0,
+                window: None,
+                full_refresh: false,
+                select: Vec::new(),
+                exclude: Vec::new(),
+            };
+            request_job_run(store, (&context, None), &source)
+                .await
+                .expect("request orders");
+            let claim = claim_next_run(
+                store,
+                &lease,
+                &BTreeMap::new(),
+                Some((location, "development")),
+            )
+            .await
+            .expect("claim")
+            .expect("source run");
+            report(store, &claim, RunChange::Started).await;
+            let authority = RunAuthority::Worker {
+                run_id: source.run_id,
+                claim_id: claim.claim_id,
+            };
+            let batch = |changes: Vec<RunChange>| -> Vec<RunChangeRequest> {
+                changes
+                    .into_iter()
+                    .map(|change| RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id: source.run_id,
+                        claim_id: Some(claim.claim_id),
+                        change,
+                    })
+                    .collect()
+            };
+            let nodes = batch(vec![
+                RunChange::NodeStarted {
+                    node_key: "orders".into(),
+                },
+                RunChange::NodeStarted {
+                    node_key: "customers".into(),
+                },
+                node_finished("orders", NodeOutcome::Failed),
+                node_finished("customers", NodeOutcome::Success),
+            ]);
+            let applied = change_run_batch(store, (authority, &nodes), None)
+                .await
+                .expect("node batch");
+            assert!(applied.iter().all(|new| *new), "every node change is new");
+            assert_eq!(
+                retries_of(store, source.run_id).await,
+                test_case.expected_retries,
+                "{}: a failed node in a batch queues its retry at once, as it does alone",
+                test_case.description
+            );
+            let end = batch(vec![RunChange::Finished {
+                outcome: RunOutcome::Failed,
+                reason: "orders failed".into(),
+                reason_code: None,
+                exit_code: Some(1),
+            }]);
+            change_run_batch(store, (authority, &end), None)
+                .await
+                .expect("end batch");
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, runs) = query(
+                transaction,
+                "SELECT status, (SELECT COUNT(*) FROM sqb_write_claims c WHERE c.run_id=r.run_id) AS claims \
+                 FROM sqb_runs r WHERE r.run_id=$1",
+                vec![Parameter::Id(source.run_id)],
+            )
+            .await
+            .expect("read the run");
+            commit(transaction).await.expect("commit");
+            let observed = (
+                retries_of(store, source.run_id).await,
+                runs[0]["status"].as_str().expect("a status").to_owned(),
+                runs[0]["claims"].as_i64().expect("a count"),
+            );
+            assert_eq!(
+                (observed.0, observed.1.as_str(), observed.2),
+                test_case.expected_end,
+                "{}: the run's end adds no second retry and releases its claims, as it does alone",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
 }

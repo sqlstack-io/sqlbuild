@@ -311,12 +311,15 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     costs
 }
 
-/// How many of `run`'s nodes ended successfully.
-async fn successful_nodes(store: &ControlStore, run: Uuid) -> usize {
+/// How many of `run`'s nodes are stored as their worker built them, as the per-change path stores them: ended successfully after starting, with their rows, their progress, their finish as the last change and their log line.
+async fn built_nodes(store: &ControlStore, run: Uuid) -> usize {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
     let (transaction, rows) = query(
         transaction,
-        "SELECT COUNT(*) AS ended FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='success'",
+        "SELECT COUNT(*) AS ended FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' AND n.status='success' \
+         AND n.ended_at > n.started_at AND n.rows_affected=1 AND n.rows_so_far=1 \
+         AND n.finished_storage_id = n.changed_storage_id \
+         AND EXISTS (SELECT 1 FROM sqb_run_node_logs l WHERE l.run_id=n.run_id AND l.node_key=n.node_key)",
         vec![Parameter::Id(run)],
     )
     .await
@@ -398,7 +401,7 @@ async fn report_batch(
         .expect("batch again");
     BatchTurnCost {
         statements_per_turn: cost.statements / writes,
-        stored: successful_nodes(store, wide.request.run_id).await == from + count,
+        stored: built_nodes(store, wide.request.run_id).await == from + count,
         new_on_retry: again.into_iter().filter(|new| *new).count(),
     }
 }
