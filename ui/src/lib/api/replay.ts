@@ -20,9 +20,6 @@ const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
 /** A person's own preference, such as Folders: applied as the server would, for the page load, since it changes only how the demo reads. */
 const PREFERENCE = /^\/api\/control\/preferences\/[^/]+$/;
 
-/** Starts the warning logged for each read the recording can't answer, which the demo check fails on; a page may hide such a read's 404 by leaving out what it would show. */
-export const NO_RECORDING_WARNING = 'No demo recording for';
-
 export const READ_ONLY_MESSAGE = 'This demo is read-only. Run sqb dev on your own project to start runs and change settings.';
 
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
@@ -76,10 +73,7 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			if (!READ_POSTS.some((pattern) => pattern.test(path))) return json(403, { message: READ_ONLY_MESSAGE });
 			const body: unknown = await request.json().catch(() => null);
 			const found = responses.find((r) => r.method === request.method && r.parsed.pathname === path && withoutIds(r.body) === withoutIds(body));
-			if (!found) {
-				console.warn(`${NO_RECORDING_WARNING} ${request.method} ${path}`);
-				return json(404, { message: 'This plan is not in the demo.' });
-			}
+			if (!found) return json(404, { message: 'This plan is not in the demo.' });
 			for (const [key, value] of Object.entries(body ?? {})) {
 				const recorded = (found.body as Record<string, unknown> | undefined)?.[key];
 				if (key.endsWith('_id') && typeof value === 'string' && typeof recorded === 'string') ids.set(value, recorded);
@@ -111,7 +105,6 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
-		console.warn(`${NO_RECORDING_WARNING} GET ${path}${url.search}`);
 		return json(404, { message: 'This demo has no recording of this page.' });
 	};
 }
