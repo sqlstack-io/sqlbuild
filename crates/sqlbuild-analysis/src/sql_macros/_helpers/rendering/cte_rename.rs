@@ -217,6 +217,8 @@ impl<'a> CteReferences<'a> {
         match node {
             Expression::Table(table) if self.is_body_cte(table) => self.found.push(&table.name),
             Expression::Column(column) => self.qualifier(column.table.as_ref()),
+            // DuckDB keeps `t.c.f` as one path; its first part is a qualifier when it reads a body CTE.
+            Expression::NamePath(path) => self.qualifier(path.parts.first()),
             Expression::Star(star) => self.qualifier(star.table.as_ref()),
             _ => {}
         }
