@@ -74,7 +74,7 @@
 	const listing = $derived(catalog.listing);
 	const gone = $derived(!!key && !!listing && !listing.some((x) => x.key === key));
 	const moves = createResource((client, scope) => (gone && client.supports('maintenanceHistory') ? client.maintenanceHistory(scope).then((h) => h.migrations) : Promise.resolve(null)), ['warehouse_sync']);
-	const current = $derived(!gone ? key : listing && key && moves.data ? renamedTo(key, listing, moves.data) : null);
+	const current = $derived(!gone ? key : listing && key && n && moves.data ? renamedTo(key, n.startedAt ?? view.run?.queuedAt ?? '', listing, moves.data) : null);
 	// The SQL as it ran: the statement's own text when it was recorded, else the compiled definition.
 	const ran = createResource((client, scope) => {
 		const st = statements[0];

@@ -175,6 +175,14 @@ try {
 	// time: a page's plan request waits until the plan before it has an answer, its page has closed, or the
 	// page's own wait for it has run out.
 	let planBefore = Promise.resolve();
+	/** A request or answer body as JSON, or an empty object when it isn't JSON, such as an error page. */
+	const parsed = (text) => {
+		try {
+			return JSON.parse(text || '{}') ?? {};
+		} catch {
+			return {};
+		}
+	};
 	const unfinished = new Map();
 	await context.route(
 		(url) => url.pathname.endsWith('/plans'),
@@ -186,9 +194,11 @@ try {
 			const before = planBefore;
 			planBefore = before.then(() => finished);
 			await before;
+			// A page that closed while its request waited, as one whose load timed out does, holds nothing up.
+			if (request.frame().page().isClosed()) return release();
 			const timer = setTimeout(release, 300_000);
 			const done = () => (clearTimeout(timer), release());
-			unfinished.set(JSON.parse(request.postData() ?? '{}').request_id, done);
+			unfinished.set(parsed(request.postData()).request_id, done);
 			request.frame().page().once('close', done);
 			await route.continue().catch(done);
 		}
@@ -208,9 +218,11 @@ try {
 		if (request.method() !== 'POST' || !path.endsWith('/plans')) return;
 		const text = await response.text().catch(() => '');
 		entryOf(request).response = { status: response.status(), content: { mimeType: response.headers()['content-type'] ?? 'application/json', text } };
+		const asked = parsed(request.postData()).request_id;
+		// A refused request gets no plan, so nothing would finish it.
+		if (!response.ok()) return unfinished.get(asked)?.();
 		// A request for a plan already being made follows that plan, whose answer then finishes this one.
-		const asked = JSON.parse(request.postData() ?? '{}').request_id;
-		const answered = JSON.parse(text || '{}').request_id;
+		const answered = parsed(text).request_id;
 		if (answered && answered !== asked && unfinished.has(asked)) unfinished.set(answered, unfinished.get(asked));
 	});
 	// The crawl starts from every page without a parameter, every item each list holds, every check that
@@ -229,7 +241,8 @@ try {
 		...plans.map((cmd) => planPage(cmd.split(' ').slice(1)))
 	];
 	const { address } = pages(server);
-	const unopened = [];
+	/** Pages that couldn't be opened, by `same`, and why. */
+	const unopened = new Map();
 	// A catalog node opened by its bare name settles on its key and reads the same, so it is opened once, as is a
 	// plan page however its link encodes the command.
 	const keyOf = new Map(nodes.map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
@@ -251,27 +264,34 @@ try {
 					: null;
 				// Read below once the page has loaded; until then a failed load mustn't leave it unhandled.
 				planned?.catch(() => {});
-				await page.goto(address(path), { waitUntil: 'networkidle', timeout: 120_000 });
+				// A plan page's request can wait its turn for minutes, so the page is loaded once its document is and the
+				// plan is waited for below.
+				await page.goto(address(path), { waitUntil: planned ? 'domcontentloaded' : 'networkidle', timeout: 120_000 });
 				if (planned) {
 					await planned;
 					await page.waitForLoadState('networkidle');
 					await openEveryPlanSection(page);
 				}
 			},
-			failed: (path, error) => unopened.push(`${path}: ${String(error.message).split('\n')[0]}`)
+			failed: (path, error) => unopened.set(same(path), `${path}: ${String(error.message).split('\n')[0]}`)
 		});
 	await visit(seeds);
 
 	// The demo has a plan page for every command the recording planned, as check-demo.mjs opens them, including
 	// plans a page asked for without being one. Each is opened as a page, so its sections are read, until none is new.
 	const isPlan = (entry) => entry.request.method === 'POST' && new URL(entry.request.url).pathname.endsWith('/plans');
-	const commandOf = (entry) => JSON.parse(entry.request.postData?.text ?? '{}').command;
+	const bodyOf = (entry) => parsed(entry.request.postData?.text);
+	const commandOf = (entry) => bodyOf(entry).command ?? [];
+	// The replay answers a plan request by its body apart from ids, so plans are told apart the same way: a job's
+	// plan by its job, a fresh plan from another.
+	const askedFor = (entry) => JSON.stringify(Object.entries(bodyOf(entry)).filter(([key]) => !key.endsWith('_id')).sort(([a], [b]) => a.localeCompare(b)));
 	const planPages = () => [...new Set([...requests.values()].filter(isPlan).map((entry) => planPage(commandOf(entry))))];
 	for (let fresh = planPages().filter((p) => !seen.has(same(p))); fresh.length; fresh = planPages().filter((p) => !seen.has(same(p)))) await visit(fresh);
 
-	// The replay answers a command with the first plan recorded for it, so each command keeps one plan: the last
+	// The replay answers a request with the first plan recorded for it, so each request keeps one plan: the last
 	// whose answer is a plan with every row of every section read. A plan replaced by another, or opened without
-	// its sections, is planned again on its page once; one still incomplete fails the recording.
+	// its sections, is planned again on its page once; one still incomplete fails the recording. Warnings are read
+	// a group at a time as a person opens one, not paged, so they aren't counted.
 	const rowsRead = () => {
 		// Offsets read of each section, by plan, member and section, with the page size it was read in.
 		const read = new Map();
@@ -286,12 +306,13 @@ try {
 		return read;
 	};
 	const complete = (entry, read) => {
-		const id = JSON.parse(entry.response.content.text || '{}').request_id;
+		const id = parsed(entry.response.content.text).request_id;
 		const document = answers.get(id)?.document;
 		if (answers.get(id)?.kind !== 'plan' || !document || document.error) return false;
 		const parts = document.members ? document.members.filter((m) => !m.error).map((m) => [m.job, m.summary?.pages]) : [['', document.pages]];
 		return parts.every(([member, pages]) =>
 			Object.entries(pages ?? {}).every(([section, total]) => {
+				if (section === 'warnings') return true;
 				const rows = read.get(`${id}|${member}|${section}`);
 				if (!rows?.size) return false;
 				for (let offset = 0; offset < total; offset += rows.size) if (!rows.offsets.has(offset)) return false;
@@ -299,21 +320,32 @@ try {
 			})
 		);
 	};
-	for (const command of new Set([...requests.values()].filter(isPlan).map((entry) => JSON.stringify(commandOf(entry))))) {
-		const page = planPage(JSON.parse(command));
-		const ofCommand = () => [...requests.entries()].filter(([, entry]) => isPlan(entry) && JSON.stringify(commandOf(entry)) === command);
-		let kept = ofCommand().findLast(([, entry]) => complete(entry, rowsRead()));
+	for (const asked of new Set([...requests.values()].filter(isPlan).map(askedFor))) {
+		const ofRequest = () => [...requests.entries()].filter(([, entry]) => isPlan(entry) && askedFor(entry) === asked);
+		const page = planPage(commandOf(ofRequest()[0][1]));
+		const keep = () => {
+			const read = rowsRead();
+			return ofRequest().findLast(([, entry]) => complete(entry, read));
+		};
+		let kept = keep();
+		// A job's own plan, such as a clone job's, asks for no command and has no plan page of its own to open again.
+		if (!commandOf(ofRequest()[0][1]).length) kept ??= ofRequest().at(-1);
 		if (!kept) {
 			seen.delete(same(page));
+			unopened.delete(same(page));
 			await visit([page]);
-			kept = ofCommand().findLast(([, entry]) => complete(entry, rowsRead()));
+			kept = keep();
 		}
-		if (!kept) unopened.push(`${page}: its plan, or a section of it, wasn't recorded`);
-		else for (const [key] of ofCommand()) if (key !== kept[0]) requests.delete(key);
+		if (!kept) unopened.set(same(page), unopened.get(same(page)) ?? `${page}: its plan, or a section of it, wasn't recorded`);
+		else {
+			// The page's plan is whole, so an earlier failure to open it no longer matters.
+			if (commandOf(kept[1]).length) unopened.delete(same(page));
+			for (const [key] of ofRequest()) if (key !== kept[0]) requests.delete(key);
+		}
 	}
 	await context.close();
 	await browser.close();
-	if (unopened.length) throw new Error(`These pages couldn't be opened, so the recording would lack them:\n${unopened.join('\n')}`);
+	if (unopened.size) throw new Error(`These pages couldn't be opened, so the recording would lack them:\n${[...unopened.values()].join('\n')}`);
 	writeFileSync(har, JSON.stringify({ log: { entries: [...requests.values()] } }));
 	console.log(`${requests.size} distinct API requests.`);
 
