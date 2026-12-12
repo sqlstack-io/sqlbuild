@@ -24,13 +24,13 @@ use axum::routing::get;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::helpers::{reports_after_reissue, start_api, stop_api};
 use crate::api::tests::output_helpers::{chunk, output_contract};
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{
     ApiContractTestCase, DriftedWorkerTestCase, NodeFactsFinishTestCase, OlderNodeReport,
-    OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase, TestApi,
-    WorkerDeadlineTestCase, WorkerRedirectTestCase,
+    OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase,
+    ReissuedCredentialTestCase, TestApi, WorkerDeadlineTestCase, WorkerRedirectTestCase,
 };
 use crate::api::tests::worker_outcomes_helpers::{
     finish_member_pairs_on, finish_standalone_pairs_on,
@@ -1140,6 +1140,32 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
             (accepted, failures),
             (test_case.expected_pairs, Vec::<String>::new()),
             "{}: every outcome the worker derives is accepted",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_relaunched_run_when_a_worker_of_its_earlier_launch_reports_then_it_is_refused() {
+    let test_cases = [
+        ReissuedCredentialTestCase {
+            description: "SQLite, the earlier launch's credential after a relaunch",
+            backend: Backend::Sqlite,
+            expected_outcome: (true, true),
+        },
+        ReissuedCredentialTestCase {
+            description: "PostgreSQL, the earlier launch's credential after a relaunch",
+            backend: Backend::Postgres,
+            expected_outcome: (true, true),
+        },
+    ];
+    for test_case in test_cases {
+        let Some(observed) = run(reports_after_reissue(test_case.backend)) else {
+            continue;
+        };
+        assert_eq!(
+            observed, test_case.expected_outcome,
+            "{}",
             test_case.description
         );
     }

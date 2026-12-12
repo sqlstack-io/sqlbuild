@@ -991,3 +991,10 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+pub(crate) struct ReissuedCredentialTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a report on the earlier launch's credential is refused as unauthenticated, and whether the same report on the relaunch's credential is applied.
+    pub(crate) expected_outcome: (bool, bool),
+}

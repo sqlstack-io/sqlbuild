@@ -44,7 +44,7 @@ impl DockerWorker {
         })
     }
 
-    /// Create and start the worker's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so the launch goes on to start it.
+    /// Create and start the worker's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, which the launch starts only if it never started, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit.
     pub(in crate::workers) async fn launch(
         &self,
         (store, location): (&ControlStore, &DockerLauncher),
@@ -110,6 +110,8 @@ impl DockerWorker {
             .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
         if created.status() != StatusCode::CONFLICT {
             checked(created)?;
+        } else if self.ever_started().await? {
+            return Ok(());
         }
         self.api(
             Method::POST,
@@ -118,6 +120,20 @@ impl DockerWorker {
         )
         .await?;
         Ok(())
+    }
+
+    /// Whether the worker's existing container runs or ever ran: it is running, or the API records when it started, which it gives as the zero time for one only created.
+    async fn ever_started(&self) -> Result<bool, LaunchFailure> {
+        let container: Value = self
+            .api(Method::GET, &format!("containers/{}/json", self.name), None)
+            .await?
+            .json()
+            .await
+            .map_err(launch_failure)?;
+        Ok(container["State"]["Running"].as_bool() == Some(true)
+            || container["State"]["StartedAt"]
+                .as_str()
+                .is_some_and(|started| !started.is_empty() && !started.starts_with("0001-01-01")))
     }
 
     /// A container API request whose failure says whether a later attempt may succeed.

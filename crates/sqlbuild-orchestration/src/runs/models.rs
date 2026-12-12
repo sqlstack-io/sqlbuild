@@ -1114,6 +1114,11 @@ pub enum RunChange {
         max_attempts: u32,
         reason: String,
     },
+    /// The worker's launch stopped before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch, so the run keeps its claim and launches again under a new credential: `attempt` of `max_attempts` comes next.
+    LaunchInterrupted {
+        attempt: u32,
+        max_attempts: u32,
+    },
     Started,
     NodeStarted {
         node_key: String,
@@ -1304,6 +1309,7 @@ impl RunChange {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
             Self::LaunchRetrying { .. } => "run_launch_retrying",
+            Self::LaunchInterrupted { .. } => "run_launch_interrupted",
             Self::Started => "run_started",
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",

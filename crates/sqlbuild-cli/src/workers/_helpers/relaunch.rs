@@ -1,13 +1,17 @@
-//! A run whose container API didn't answer keeps its claim and launches again after a back-off, until its launcher's retry limits end it.
+//! A run whose container API didn't answer, or whose launch was interrupted before its container started, keeps its claim and launches again, until its launcher's retry limits or the interrupted-launch limit end it.
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use chrono::{TimeDelta, Utc};
+use sqlbuild_orchestration::credentials::main::tokens::reissue_run_token::reissue_run_token;
+use sqlbuild_orchestration::credentials::models::AuditContext;
+use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunChange, RunObservation, RunOutcome, RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunObservation, RunOutcome, RunReasonCode, RunStatus,
 };
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -15,6 +19,7 @@ use sqlbuild_orchestration::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};
+use crate::workers::constants::INTERRUPTED_LAUNCH_LIMIT;
 use crate::workers::models::{
     ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, WorkerExit, Workers,
 };
@@ -34,6 +39,7 @@ impl ClaimedWorker {
         }
         let now = Instant::now();
         let relaunch = self.relaunch.get_or_insert_with(|| Relaunch {
+            launch: 1,
             failed_attempts: 0,
             first_failed: now,
             next_at: now,
@@ -44,6 +50,10 @@ impl ClaimedWorker {
         relaunch.reason = reason;
         let wait = retry.wait(relaunch.failed_attempts);
         let failed_attempts = relaunch.failed_attempts;
+        let event: String = match relaunch.launch {
+            1 => format!("launch-retrying-{failed_attempts}"),
+            launch => format!("launch-{launch}-retrying-{failed_attempts}"),
+        };
         let exhausted = failed_attempts >= retry.max_attempts
             || (relaunch.first_failed.elapsed() + wait).as_secs_f64() > retry.max_elapsed_seconds;
         if exhausted {
@@ -102,14 +112,7 @@ impl ClaimedWorker {
             retry.max_attempts,
             wait.as_secs_f64()
         ));
-        if let Err(error) = publish(
-            store,
-            lease,
-            &self.claim,
-            (&format!("launch-retrying-{failed_attempts}"), change),
-        )
-        .await
-        {
+        if let Err(error) = publish(store, lease, &self.claim, (&event, change)).await {
             if !refused_as(store, run_id, &error, past_launch).await? {
                 return Err(error);
             }
@@ -221,6 +224,13 @@ impl Workers {
                 "a run waiting to launch has no Docker launcher for its location".into(),
             ));
         };
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Worker launch for run {} starting (launch {}, attempt {})",
+            worker.claim.request.run_id,
+            relaunch.launch,
+            relaunch.failed_attempts + 1
+        ));
         match child
             .launch((store, location), &worker.claim, &bearer, control_variable)
             .await
@@ -242,10 +252,155 @@ impl Workers {
             }
             Err(LaunchFailure::Failed(error)) => {
                 worker.relaunch = None;
+                worker.record_exit(Some(WorkerExit::Absent));
                 worker.launch_failure = Some("docker_launch_failed");
                 worker.publish_launch_failure(store, lease).await?;
                 Err(error)
             }
         }
+    }
+}
+
+impl ClaimedWorker {
+    /// Whether this worker's launch was interrupted before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch: its container is missing or never started, the scheduler neither stopped it nor saw its launch fail or wait, and its run neither started nor was cancelled, so nothing of the run ran.
+    pub(in crate::workers) fn interrupted(
+        &self,
+        exit: Option<WorkerExit>,
+        state: &RunObservation,
+    ) -> bool {
+        matches!(exit, Some(WorkerExit::Absent))
+            && matches!(self.child, Some(WorkerChild::Docker(_)))
+            && self.exit.is_none()
+            && self.stopping.is_none()
+            && self.relaunch.is_none()
+            && state.cancel_requested_at.is_none()
+            && !past_launch(state.status)
+    }
+}
+
+impl Workers {
+    /// Launch the run of the interrupted worker at `index` again under its claim, with a new credential that revokes the earlier launch's, and record which launch comes next; once the run's last allowed launch was interrupted too, end it as a failed launch. The recorded launches are the run's own facts, so the count holds across restarts and new leaders. A run that started or ended meanwhile goes to monitoring. Whether the run ended.
+    pub(in crate::workers) async fn resume_launch(
+        &mut self,
+        (store, lease): (&ControlStore, &SchedulerLease),
+        index: usize,
+    ) -> Result<bool, ControlError> {
+        let worker = &mut self.active[index];
+        let Some(WorkerChild::Docker(child)) = &worker.child else {
+            return Ok(false);
+        };
+        let container_id: String = child.name.clone();
+        let claim = &worker.claim;
+        let run_id = claim.request.run_id;
+        let context = AuditContext {
+            actor: format!("scheduler/{}", lease.holder),
+            granting_role: "scheduler".into(),
+            request_id: claim.claim_id,
+            ip_address: None,
+        };
+        let credential = reissue_run_token(
+            store,
+            &context,
+            (run_id, claim.claim_id),
+            Utc::now() + TimeDelta::days(7),
+        )
+        .await?;
+        let mut next: Option<u32> = None;
+        for attempt in 2..=INTERRUPTED_LAUNCH_LIMIT {
+            let recorded = change_run(
+                store,
+                RunAuthority::Scheduler(lease),
+                &RunChangeRequest {
+                    event_id: Uuid::new_v5(
+                        &claim.claim_id,
+                        format!("launch-interrupted-{attempt}").as_bytes(),
+                    ),
+                    run_id,
+                    claim_id: Some(claim.claim_id),
+                    change: RunChange::LaunchInterrupted {
+                        attempt,
+                        max_attempts: INTERRUPTED_LAUNCH_LIMIT,
+                    },
+                },
+            )
+            .await;
+            match recorded {
+                Ok(true) => {
+                    next = Some(attempt);
+                    break;
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    if !refused_as(store, run_id, &error, past_launch).await? {
+                        return Err(error);
+                    }
+                    worker.hand_over();
+                    return Ok(false);
+                }
+            }
+        }
+        let Some(attempt) = next else {
+            let ended = publish_end(
+                (store, lease, claim),
+                None,
+                (
+                    "launch-interrupted",
+                    RunChange::Finished {
+                        outcome: RunOutcome::Failed,
+                        reason: format!(
+                            "the worker's launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started, as when the scheduler lost its lease or the server stopped, so the run never ran"
+                        ),
+                        reason_code: Some(RunReasonCode::LaunchFailed),
+                        exit_code: None,
+                    },
+                ),
+            )
+            .await;
+            if let Err(error) = ended {
+                if !refused_as(store, run_id, &error, past_launch).await? {
+                    return Err(error);
+                }
+                worker.hand_over();
+                return Ok(false);
+            }
+            drop(writeln!(
+                std::io::stderr().lock(),
+                "Worker launch for run {run_id} failed: its launch was interrupted {INTERRUPTED_LAUNCH_LIMIT} times before its container started"
+            ));
+            return Ok(true);
+        };
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Worker launch for run {run_id} was interrupted before its container started; launch attempt {attempt}/{INTERRUPTED_LAUNCH_LIMIT} follows under a new credential"
+        ));
+        if let Err(error) = publish(
+            store,
+            lease,
+            claim,
+            (
+                "local-launched",
+                RunChange::Launched {
+                    container_id: Some(container_id),
+                },
+            ),
+        )
+        .await
+        {
+            if !refused_as(store, run_id, &error, past_launch).await? {
+                return Err(error);
+            }
+            worker.hand_over();
+            return Ok(false);
+        }
+        let now = Instant::now();
+        worker.relaunch = Some(Relaunch {
+            launch: attempt,
+            failed_attempts: 0,
+            first_failed: now,
+            next_at: now,
+            bearer: credential.bearer,
+            reason: String::new(),
+        });
+        Ok(false)
     }
 }
