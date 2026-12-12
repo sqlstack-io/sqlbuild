@@ -73,6 +73,10 @@ export function createResource<T>(
 	function run(scope: Scope) {
 		const request = ++latest;
 		started = Date.now();
+		// This read starts after every signal so far, so a reload one of them asked for would read the same again.
+		if (pause) clearTimeout(pause);
+		pause = null;
+		reloadAgain = false;
 		// The page's path and query tell apart reads of different jobs, runs and filters made by the same code.
 		const key = `${app.user?.name ?? ''}|${scope.locationId}|${browser ? window.location.pathname + window.location.search : ''}|${load}`;
 		if (key !== shownKey && remembered.has(key)) write(remembered.get(key) as T);
