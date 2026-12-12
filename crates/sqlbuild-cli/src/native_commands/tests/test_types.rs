@@ -665,6 +665,13 @@ pub(super) struct ScanTokenTestCase {
     pub(super) expected_outcome: (Option<String>, bool, usize),
 }
 
+/// One frozen selection and the names a plan of it selects.
+pub(super) struct SelectedNamesTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    pub(super) expected_names: &'static [&'static str],
+}
+
 /// A fake control server over what it holds and was sent.
 pub(super) type FakeServer = fn(std::sync::Arc<std::sync::Mutex<FakeControl>>) -> axum::Router;
 

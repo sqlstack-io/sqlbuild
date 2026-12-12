@@ -27,6 +27,17 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
             ]),
         },
         RunSelectorPlanTestCase {
+            description: "what reads a model selects no audit that reads it; only audit: and the run selectors do",
+            command: &[
+                "build",
+                "--select",
+                "stg_orders+",
+                "--exclude",
+                "kind:asset",
+            ],
+            expected_selection: Ok(&["model:orders", "model:stg_orders"]),
+        },
+        RunSelectorPlanTestCase {
             description: "an attached audit freezes under its target",
             command: &["build", "audit:not_null_*"],
             expected_selection: Ok(&["audit:not_null_orders_id:model:orders:order_id"]),

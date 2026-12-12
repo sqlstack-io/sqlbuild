@@ -1,4 +1,4 @@
-//! Attached checks, audits and SQL tests are recorded beside nodes, but never join the frozen execution selection.
+//! Checks, audits and SQL tests are recorded beside nodes as they run. A selected audit joins the frozen execution selection but has no pending row: its check facts create it.
 
 use crate::runs::constants::NODE_RUNNING;
 use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest};
