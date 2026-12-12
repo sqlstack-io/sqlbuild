@@ -134,6 +134,7 @@ class JanitorDirectStatePruneCandidate:
     table_name: str
     retain_versions: int
     prune_sql: str
+    through_loader_connection: bool = False
 
     def display_name(self) -> str:
         parts: list[str] = []
@@ -155,12 +156,13 @@ class JanitorSkippedRelation:
 
 @dataclass(frozen=True)
 class JanitorSkippedSchema:
-    """One target schema skipped because it contains configured sources."""
+    """One target schema skipped because it contains configured sources, or for `reason`."""
 
     database: str | None
     schema: str | None
     source_names: tuple[str, ...]
     skipped_relations: tuple[RelationInfo, ...] = field(default_factory=tuple)
+    reason: str | None = None
 
     def display_name(self) -> str:
         """Render a schema display name."""

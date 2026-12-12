@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
-use crate::runs::_helpers::requests::job::narrowed_group_refusal;
+use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
+use crate::runs::_helpers::requests::rerun_bounds::rerun_source;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::models::{
@@ -52,62 +53,53 @@ pub(crate) async fn frozen_job_request(
             .settings
             .insert(FULL_REFRESH_SETTING.into(), serde_json::Value::Bool(true));
     }
-    let mut transaction = transaction;
-    let narrowing: Option<RunNarrowing> =
-        (!request.select.is_empty() || !request.exclude.is_empty()).then(|| RunNarrowing {
-            select: request.select.clone(),
-            exclude: request.exclude.clone(),
-        });
-    if narrowing.is_some() {
-        (transaction, definition.selection) = narrowed(
-            transaction,
-            (planner, snapshot_id, kind),
-            (request, definition.selection),
-        )
-        .await?;
-    }
-    let (transaction, inputs) = frozen_job_inputs(transaction, snapshot_id, &definition).await?;
-    Ok((
+    let (transaction, (narrowing, selection, source)) = narrowed(
         transaction,
-        RunRequest {
-            run_id: request.run_id,
-            location_id: request.location_id,
-            target: request.target.clone(),
-            snapshot_id,
-            image_id,
-            kind,
-            command: inputs.command,
-            origin: if request.window.is_some() {
-                RunOrigin::Backfill
-            } else {
-                RunOrigin::Manual
-            },
-            job_key: Some(request.job_key.clone()),
-            parent_run_id: None,
-            root_run_id: request.run_id,
-            trigger_id: None,
-            tick_id: None,
-            rerun_of_run_id: None,
-            requested_by: context.actor.clone(),
-            priority: request.priority,
-            selection: definition.selection,
-            write_set: if kind == RunKind::JobGroup {
-                Default::default()
-            } else {
-                inputs.write_set
-            },
-            settings: inputs.settings,
-            window: request.window.clone(),
-            pools: definition.pools,
-            narrowing,
-            jobs: Default::default(),
-            job_settings: Default::default(),
-            retry: None,
-            member_attempt: None,
-            chain_run_id: None,
-            stale_reads: Vec::new(),
+        (planner, snapshot_id, kind),
+        (request, definition.selection),
+    )
+    .await?;
+    definition.selection = selection;
+    let (transaction, inputs) = frozen_job_inputs(transaction, snapshot_id, &definition).await?;
+    let frozen = RunRequest {
+        run_id: request.run_id,
+        location_id: request.location_id,
+        target: request.target.clone(),
+        snapshot_id,
+        image_id,
+        kind,
+        command: inputs.command,
+        origin: if request.window.is_some() {
+            RunOrigin::Backfill
+        } else {
+            RunOrigin::Manual
         },
-    ))
+        job_key: Some(request.job_key.clone()),
+        parent_run_id: None,
+        root_run_id: request.run_id,
+        trigger_id: None,
+        tick_id: None,
+        rerun_of_run_id: None,
+        requested_by: context.actor.clone(),
+        priority: request.priority,
+        selection: definition.selection,
+        write_set: if kind == RunKind::JobGroup {
+            Default::default()
+        } else {
+            inputs.write_set
+        },
+        settings: inputs.settings,
+        window: request.window.clone(),
+        pools: definition.pools,
+        narrowing,
+        jobs: Default::default(),
+        job_settings: Default::default(),
+        retry: None,
+        member_attempt: None,
+        chain_run_id: None,
+        stale_reads: Vec::new(),
+    };
+    link_group_rerun(transaction, source, frozen).await
 }
 
 /// Refuses a full refresh, a window or narrowing that the job's command cannot take.
@@ -127,16 +119,22 @@ fn refuse_build_options(command: RunCommand, request: &JobRunRequest) -> Result<
     Ok(())
 }
 
-/// The job's nodes that `sqb build --select … --exclude …` also selects; never a node outside the job.
+/// The request's narrowing, and the job's or group's nodes that `sqb build --select … --exclude …` also selects, so graph operators stop at its edge, with the one past run the selectors name; never a node outside it. A request that narrows nothing keeps every node.
 async fn narrowed(
     transaction: ControlTransaction,
     (planner, snapshot_id, kind): (Option<&dyn CommandPlanner>, Uuid, RunKind),
     (request, selection): (&JobRunRequest, BTreeSet<String>),
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
-    if kind == RunKind::JobGroup {
-        return Err(ControlError::Invalid(narrowed_group_refusal(request)));
+) -> Result<
+    (
+        ControlTransaction,
+        (Option<RunNarrowing>, BTreeSet<String>, Option<Uuid>),
+    ),
+    ControlError,
+> {
+    if request.select.is_empty() && request.exclude.is_empty() {
+        return Ok((transaction, (None, selection, None)));
     }
+    let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
     let Some(planner) = planner else {
         return invalid("this request cannot narrow a job");
     };
@@ -164,10 +162,21 @@ async fn narrowed(
         &command,
     )
     .await?;
-    let plan = plan.map_err(ControlError::Invalid)?;
+    let (plan, past) = plan.map_err(ControlError::Invalid)?;
     let narrowed: BTreeSet<String> = selection.intersection(&plan.selection).cloned().collect();
     if narrowed.is_empty() {
-        return invalid("the selectors leave none of the job's nodes");
+        return invalid(if kind == RunKind::JobGroup {
+            "the selectors leave none of the group's nodes"
+        } else {
+            "the selectors leave none of the job's nodes"
+        });
     }
-    Ok((transaction, narrowed))
+    let narrowing = RunNarrowing {
+        select: request.select.clone(),
+        exclude: request.exclude.clone(),
+    };
+    Ok((
+        transaction,
+        (Some(narrowing), narrowed, rerun_source(&command, &past)),
+    ))
 }

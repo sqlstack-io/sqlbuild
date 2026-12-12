@@ -229,8 +229,8 @@ for visible queries, converted from credits using the first available price:
 2. `SNOWFLAKE.ORGANIZATION_USAGE.RATE_SHEET_DAILY` (if readable by the role)
 3. Snowflake's public on-demand Enterprise list price for the account's region (shown as `"est."`)
 
-Cost records are stored in `_sqlbuild_resource_costs` in the target's schema (or `loader_schema`
-when `schema = "preserve"`; missing `loader_schema` fails with `S105`). Inspect them with
+Cost records are stored in `_sqlbuild_resource_costs` in the target's schema (or `default_schema`
+when `schema = "preserve"`; missing `default_schema` fails with `S105`). Inspect them with
 `sqb cost`, `sqb cost latest`, `sqb cost <run_id>`, or `sqb cost history --since 7d` (all support
 `--json` and `--json-output`). Under [`sqb server`](/docs/cli/server), estimated query costs appear
 on the Run, Model, Cost (7/30-day breakdown by job, folder, and model), and Overview pages.

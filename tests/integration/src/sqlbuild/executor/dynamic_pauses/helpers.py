@@ -116,11 +116,12 @@ class SyncDuringTakeoverAdapter(PausingDuckDbAdapter):
 
 
 class ClaimHookAdapter(PausingDuckDbAdapter):
-    """Runs one queued step right after the next resume-claim write, and after the next read."""
+    """Runs one queued step after the next resume-claim write, and before or after the next read."""
 
     def __init__(self) -> None:
         super().__init__()
         self.after_claim_write: list[Callable[[Any], None]] = []
+        self.before_claim_read: list[Callable[[Any], None]] = []
         self.after_claim_read: list[Callable[[Any], None]] = []
         self.after_holds_read: list[Callable[[Any], None]] = []
         self.claim_reads: int = 0
@@ -134,8 +135,11 @@ class ClaimHookAdapter(PausingDuckDbAdapter):
         return cursor
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> Any:
-        result: Any = super().query(connection=connection, sql=sql, limit=limit)
         read_claims: bool = "'resuming'" in sql
+        _run_next(
+            steps={True: self.before_claim_read, False: []}[read_claims], connection=connection
+        )
+        result: Any = super().query(connection=connection, sql=sql, limit=limit)
         read_holds: bool = "'paused'" in sql and not read_claims
         self.claim_reads += int(read_claims)
         _run_next(

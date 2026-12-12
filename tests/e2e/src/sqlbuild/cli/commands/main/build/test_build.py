@@ -2014,6 +2014,7 @@ def test_given_loader_status_result_when_building_then_persists_loader_status_ro
                 "loader_schema": "raw_local",
                 "database_preserved": False,
                 "schema_preserved": False,
+                "default_schema": None,
             },
         ),
         PythonTargetConfigBuildE2ETestCase(
@@ -2027,6 +2028,7 @@ def test_given_loader_status_result_when_building_then_persists_loader_status_ro
                 "loader_schema": "raw_local",
                 "database_preserved": False,
                 "schema_preserved": False,
+                "default_schema": None,
             },
             extra_files=(("python/event_sinks/events.py", _TARGET_PROBE_SINK),),
         ),
@@ -2041,6 +2043,7 @@ def test_given_loader_status_result_when_building_then_persists_loader_status_ro
                 "loader_schema": "dev_local",
                 "database_preserved": False,
                 "schema_preserved": False,
+                "default_schema": None,
             },
         ),
     ],

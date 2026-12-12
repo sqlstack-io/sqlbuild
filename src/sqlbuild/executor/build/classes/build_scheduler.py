@@ -1245,6 +1245,7 @@ class BuildScheduler:
                             work=lambda: record_build_load_result(
                                 result=load_result,
                                 adapter=self._adapter,
+                                connection_config=self._connection_config,
                                 connection=connection,
                                 runtime=self._runtime,
                             ),
