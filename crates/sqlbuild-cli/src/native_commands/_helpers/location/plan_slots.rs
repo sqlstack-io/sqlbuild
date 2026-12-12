@@ -32,9 +32,9 @@ pub(crate) async fn run_plan_slot(
             match current {
                 Some(current) => {
                     let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
-                    claim_plan((client, poll, claims), &mut refusals)
-                        .await?
-                        .map(|claim| (current, claim, lent))
+                    let claimed: Option<LocationWorkClaim>;
+                    (claimed, refusals) = claim_plan((client, poll, claims), refusals).await?;
+                    claimed.map(|claim| (current, claim, lent))
                 }
                 None => None,
             };
@@ -71,11 +71,11 @@ pub(crate) async fn run_plan_slot(
     }
 }
 
-/// The next queued plan no other slot holds, which this slot then holds, counting the server's answer in `refusals`; slots take turns, so two never claim one plan.
+/// The next queued plan no other slot holds, which this slot then holds, and `refusals` after the server's answer; slots take turns, so two never claim one plan.
 async fn claim_plan(
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
-    refusals: &mut WorkRefusals,
-) -> Result<Option<LocationWorkClaim>, ControlError> {
+    refusals: WorkRefusals,
+) -> Result<(Option<LocationWorkClaim>, WorkRefusals), ControlError> {
     let _turn = claims.polling.lock().await;
     let held = claims
         .held
@@ -86,8 +86,7 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
-    let (claim, counted) = poll_work(client, &poll, *refusals).await?;
-    *refusals = counted;
+    let (claim, refusals) = poll_work(client, &poll, refusals).await?;
     if let Some(claim) = &claim {
         claims
             .held
@@ -95,7 +94,7 @@ async fn claim_plan(
             .unwrap_or_else(PoisonError::into_inner)
             .push(claim.request.request_id);
     }
-    Ok(claim)
+    Ok((claim, refusals))
 }
 
 /// Share the inputs plan slots plan against: the published `generation` and the watch's current files, or nothing while no generation serves them.

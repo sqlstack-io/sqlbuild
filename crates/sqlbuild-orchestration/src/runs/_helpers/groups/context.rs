@@ -10,7 +10,7 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::Definitions;
 use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
-use crate::runs::constants::{MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
+use crate::runs::constants::{GROUP_RUN_COLUMNS, MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
 use crate::runs::models::{
     JobGroupContext, JobGroupRun, RunOrigin, RunRequest, RunRetry, UnreadableMember,
 };
@@ -57,9 +57,6 @@ pub(crate) async fn held_group(
     Ok((transaction, groups))
 }
 
-/// The columns a group run or one of its members is read with.
-const RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
-
 /// Group run `parent_id`'s own row, without its members.
 pub(crate) async fn load_parent(
     transaction: ControlTransaction,
@@ -67,7 +64,7 @@ pub(crate) async fn load_parent(
 ) -> Result<(ControlTransaction, JobGroupRun), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        &format!("SELECT {RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'"),
+        &format!("SELECT {GROUP_RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'"),
         vec![Parameter::Id(parent_id)],
     )
     .await?;
@@ -106,7 +103,7 @@ pub(crate) async fn load_group(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+            "SELECT r.run_id, r.job_key, {GROUP_RUN_COLUMNS} FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"
         ),
         vec![Parameter::Id(parent_id)],
@@ -158,7 +155,7 @@ pub(crate) async fn member_page(
         "r.status='queued'"
     };
     let (transaction, rows) = query(transaction,
-        &format!("SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+        &format!("SELECT r.run_id, r.job_key, {GROUP_RUN_COLUMNS} FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
          AND ($2 IS NULL OR r.run_id>$2) ORDER BY r.run_id LIMIT $3"),
         vec![
@@ -210,7 +207,7 @@ pub(crate) async fn page_context(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+                "SELECT r.run_id, r.job_key, {GROUP_RUN_COLUMNS} FROM sqb_runs r \
              WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND r.job_key IN ({})",
                 Parameter::placeholders(2..=parameters.len())
             ),

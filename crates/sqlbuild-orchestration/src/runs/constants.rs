@@ -79,6 +79,8 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
+/// The columns a group run or one of its members is read with, from `sqb_runs r`.
+pub(crate) const GROUP_RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
 /// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.

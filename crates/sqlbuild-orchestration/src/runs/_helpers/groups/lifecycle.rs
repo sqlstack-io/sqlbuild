@@ -71,7 +71,7 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// One writer turn over group run `parent_id`, reading its parent row and at most one page of its members, the page after member `after`; `origin` links the group's run failure, if advancing ends it failed. Returns the member the next turn's page starts after while members are left for another turn.
+/// One writer turn over group run `parent_id`, reading its parent row and at most one page of its members, the page after member `after`; `origin` links the group's run failure, if advancing ends it failed. Returns the member the next turn's page starts after while members are left for another turn. The frozen definitions are read every turn, so a group whose snapshot can no longer be read fails rather than waits; only a member that ended without success makes another skip, so until one has, no page is read.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
     (parent_id, after, origin): (Uuid, Option<Uuid>, Option<&str>),
@@ -83,7 +83,6 @@ pub(crate) async fn advance_group(
     if step == GroupStep::Ended {
         return Ok((transaction, None));
     }
-    // Read every turn, so a group whose snapshot can no longer be read fails rather than waits.
     let mut frozen;
     (transaction, frozen) =
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
@@ -114,14 +113,13 @@ pub(crate) async fn advance_group(
                 .await?;
             }
         }
-        // Only a member that ended without success makes another skip, so until one has, no page is read.
         GroupStep::Skip if unsuccessful => {
             let page;
             (transaction, page, next) = member_page(transaction, (parent_id, after), false).await?;
             let (group, paged);
             (transaction, group, paged) =
                 page_context(transaction, (parent, definitions), page).await?;
-            let skips = members_to_skip(&group)
+            let skips: Vec<MemberSkip<'_>> = members_to_skip(&group)
                 .into_iter()
                 .filter(|(request, _)| paged.contains(&request.run_id))
                 .collect();

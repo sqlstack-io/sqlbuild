@@ -57,10 +57,10 @@ pub async fn advance_groups<'a>(
                 {
                     Ok((transaction, next)) => {
                         commit(check_lease(transaction, lease).await?).await?;
-                        if next.is_none() {
-                            break;
+                        match next {
+                            None => break,
+                            after => members_after = after,
                         }
-                        members_after = next;
                     }
                     Err(ControlError::UnreadableSnapshot { .. }) => {
                         fail_unreadable_group(store, lease, run_id).await?;
