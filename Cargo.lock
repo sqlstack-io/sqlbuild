@@ -6706,6 +6706,7 @@ dependencies = [
  "sqlbuild-state",
  "sqlx-core",
  "sqlx-postgres",
+ "stacker",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
