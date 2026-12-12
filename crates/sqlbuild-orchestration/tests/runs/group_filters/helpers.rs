@@ -40,7 +40,7 @@ pub(crate) async fn publish_filter_group(store: &ControlStore, location: Uuid, t
     publish_snapshot(store, &input).await.expect("publish");
 }
 
-/// [`publish_filter_group`] as version `generation`, with no triggers and [`RECONCILE_AUDIT`], a singular audit that no job selects; each version describes product_prices differently.
+/// [`publish_filter_group`] as version `generation`, with no triggers and [`RECONCILE_AUDIT`], DuckShop's singular audit that no job selects; each version describes product_prices differently.
 pub(crate) async fn publish_audited_filter_group(
     store: &ControlStore,
     location: Uuid,
@@ -53,9 +53,18 @@ pub(crate) async fn publish_audited_filter_group(
         .get_mut("product_prices")
         .expect("product_prices")
         .definition["description"] = json!(format!("Prices, version {generation}"));
+    let case: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../benchmarks/duckshop/edge_cases/orchestration/group_audit_rerun.json"),
+        )
+        .expect("DuckShop group audit rerun case"),
+    )
+    .expect("synthetic audit");
     let mut audit = input.nodes["orders"].clone();
     audit.kind = "audit".into();
-    audit.definition = json!({"name": "customers_match_products", "target": null, "deps": ["customers", "products"]});
+    audit.definition =
+        json!({"name": case["audit"]["name"], "target": null, "deps": case["audit"]["reads"]});
     input.nodes.insert(RECONCILE_AUDIT.into(), audit);
     publish_snapshot(store, &input)
         .await
