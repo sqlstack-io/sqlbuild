@@ -226,23 +226,25 @@ describe('catalog node runs and jobs', () => {
 		]);
 	});
 
-	it('keeps finished builds newest first with duration and the reason a node failed or was skipped', () => {
+	it('keeps finished builds newest first with duration, rows and the reason a node failed or was skipped', () => {
 		const runs = toNodeRuns([
 			run('r4', 'running', { started_at: '2026-11-08T06:00:00Z' }),
 			run('r3', 'skipped', { skipped_because_of: 'model:stg_orders' }),
 			run('r2', 'failed', { started_at: '2026-11-08T05:00:00Z', ended_at: '2026-11-08T05:00:01.5Z', error_code: 'warehouse_error' }),
-			run('r1', 'success', { job_key: null, started_at: '2026-11-08T04:00:00Z', ended_at: '2026-11-08T04:00:30Z', rows_affected: 12 }),
+			run('r1', 'success', { job_key: null, started_at: '2026-11-08T04:00:00Z', ended_at: '2026-11-08T04:00:30Z', rows_affected: 12, table_rows: 40 }),
+			run('r1b', 'success', { started_at: '2026-11-08T03:00:00Z', ended_at: '2026-11-08T03:00:02Z', table_rows: 1200 }),
 			run('r0', 'cancelled')
 		]);
 		expect(runs.map((r) => [r.runId, r.outcome, r.jobKey, r.durationMs, r.rows, r.message])).toEqual([
 			['r3', 'skipped', 'orders', null, null, 'Skipped because stg_orders did not succeed'],
 			['r2', 'failed', 'orders', 1500, null, 'warehouse_error'],
-			['r1', 'success', null, 30000, 12, null]
+			['r1', 'success', null, 30000, 12, null],
+			['r1b', 'success', 'orders', 2000, 1200, null]
 		]);
 		expect(runs[0].startedAt).toBe('2026-11-08T05:59:00Z');
 		const nodes = toCatalogNodes([node('model:orders', { materialization: 'table' })]);
 		const d = nodeDetailOf(nodes, nodes[0], null, null, [], { runs, jobs: [] });
-		expect([d.recentOutcomes, d.lastDurationMs, d.jobs]).toEqual([['success', 'failed', 'skipped'], 1500, []]);
+		expect([d.recentOutcomes, d.lastDurationMs, d.jobs]).toEqual([['success', 'success', 'failed', 'skipped'], 1500, []]);
 	});
 });
 
