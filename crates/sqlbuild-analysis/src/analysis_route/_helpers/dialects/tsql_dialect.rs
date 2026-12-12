@@ -14,6 +14,7 @@ use crate::analysis_route::models::{ParserGap, TsqlDialect};
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
 use crate::type_system::models::{NormalizedType, TypeDialect, TypeFamily};
+use crate::warehouse_types::main::user_defined_custom::user_defined_custom;
 
 impl NativeDialect for TsqlDialect {
     fn name(&self) -> &'static str {
@@ -89,9 +90,11 @@ fn built_in_type(dialect: &TsqlDialect, spelling: &str) -> bool {
     let Ok(parsed) = dialect.parse(&format!("SELECT CAST(NULL AS {spelling})")) else {
         return false;
     };
-    let target: Option<&DataType> = match (parsed.gaps.is_empty(), parsed.statements.as_slice()) {
+    let target: Option<DataType> = match (parsed.gaps.is_empty(), parsed.statements.as_slice()) {
         (true, [Expression::Select(select)]) => match select.expressions.as_slice() {
-            [Expression::Cast(cast)] => Some(&cast.to),
+            [Expression::Cast(cast)] => {
+                Some(user_defined_custom(&cast.to).unwrap_or_else(|| cast.to.clone()))
+            }
             _ => None,
         },
         _ => None,
