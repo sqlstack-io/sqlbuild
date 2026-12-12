@@ -305,3 +305,66 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     close_test_store(fixture).await;
     costs
 }
+
+/// The group's snapshot with `members` member jobs, each building one node of its own.
+fn member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput {
+    let mut input = snapshot(location);
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    let mut jobs = serde_json::Map::new();
+    let mut group_jobs = serde_json::Map::new();
+    let mut selection = Vec::new();
+    for index in 0..members {
+        let key = format!("member_{index:04}");
+        input.nodes.insert(key.clone(), model.clone());
+        jobs.insert(
+            format!("{key}_job"),
+            json!({"description": "Build one product", "selection": [key]}),
+        );
+        group_jobs.insert(format!("{key}_job"), json!([]));
+        selection.push(key);
+    }
+    input
+        .documents
+        .insert("jobs".into(), serde_json::Value::Object(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({WIDE_GROUP: {
+            "description": "Every product",
+            "selection": selection,
+            "jobs": group_jobs,
+        }}),
+    );
+    input
+}
+
+/// On a fresh `backend` store, the statements a person's request for a run of a group of `members` member jobs issues.
+pub(crate) async fn group_request_statements(backend: Backend, members: usize) -> usize {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let published = publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
+        .await
+        .expect("publish");
+    snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode");
+    let request = JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    let (requested, cost) =
+        measured(request_job_run(store, (&roles.context, None), &request)).await;
+    requested.expect("request group");
+    close_test_store(fixture).await;
+    cost.statements
+}

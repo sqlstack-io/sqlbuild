@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::runs::tests::cost_budget_helpers::step_costs;
-use crate::runs::tests::test_types::{CostBudgetTestCase, StepCost};
+use crate::runs::tests::cost_budget_helpers::{group_request_statements, step_costs};
+use crate::runs::tests::test_types::{CostBudgetTestCase, GroupQueueCostTestCase, StepCost};
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 
@@ -92,6 +92,39 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             decoded(&narrow),
             "{}: each step decodes the node definitions at 5,000 nodes it decodes at 50",
             test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_queuing_it_issues_the_same_statements()
+ {
+    let test_cases = [
+        GroupQueueCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            members: (10, 100),
+        },
+        GroupQueueCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            members: (10, 100),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                group_request_statements(test_case.backend, test_case.members.0).await,
+                group_request_statements(test_case.backend, test_case.members.1).await,
+            )
+        });
+        assert_eq!(
+            many, few,
+            "{}: queuing a group of {} members issues the statements one of {} does",
+            test_case.description, test_case.members.1, test_case.members.0
         );
         completed += 1;
     }
