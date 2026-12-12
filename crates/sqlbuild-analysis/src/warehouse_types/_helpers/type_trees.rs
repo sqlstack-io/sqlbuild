@@ -48,8 +48,7 @@ fn single_cast_target(spelling: &str, statements: &[Expression]) -> Result<Value
     }
 }
 
-/// `tree` with every type kept as written, such as Snowflake's `NUMBER(10, 2)`, read as the type it denotes,
-/// and every user-defined name read as a custom type.
+/// `tree` with written types such as `NUMBER(10, 2)` resolved and user-defined names as custom.
 fn unnamed(tree: Value) -> Result<Value, String> {
     match tree {
         Value::Object(fields)
