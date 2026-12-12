@@ -80,3 +80,12 @@ pub(crate) struct UnreadableJobToggleTestCase {
     pub(crate) expected_outcomes: [Result<bool, &'static str>; 3],
     pub(crate) expected_statuses: [&'static str; 3],
 }
+
+/// A location token rotated with an overlap on one store backend.
+pub(crate) struct TokenOverlapTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How long the token has left when it is rotated.
+    pub(crate) remaining: chrono::Duration,
+    pub(crate) overlap_minutes: i64,
+}

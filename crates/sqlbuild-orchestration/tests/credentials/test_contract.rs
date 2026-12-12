@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::credentials::constants::MAX_KEY_OVERLAP_MINUTES;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::main::locations::create_location::create_location;
 use crate::credentials::main::tokens::authenticate_token::authenticate_token;
@@ -15,7 +16,9 @@ use chrono::{Duration, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::helpers::{location_state, security_event_count, stored_hashes};
-use crate::credentials::tests::test_types::{CredentialTestCase, TransactionFault};
+use crate::credentials::tests::test_types::{
+    CredentialTestCase, TokenOverlapTestCase, TransactionFault,
+};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -76,8 +79,11 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                 rotate_token(
                     store,
                     &context,
-                    Uuid::parse_str("00000000-0000-4000-8000-000000000032")
-                        .expect("synthetic token identity")
+                    (
+                        Uuid::parse_str("00000000-0000-4000-8000-000000000032")
+                            .expect("synthetic token identity"),
+                        0
+                    )
                 )
                 .await
                 .is_err(),
@@ -157,7 +163,7 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                 for failure in [&fault, &insertion_fault, &rotation_audit_fault] {
                     install_fault(store, failure).await;
                     assert!(
-                        rotate_token(store, &context, issued.identity.token_id)
+                        rotate_token(store, &context, (issued.identity.token_id, 0))
                             .await
                             .is_err()
                     );
@@ -177,8 +183,8 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                     );
                 }
                 let (first, second) = tokio::join!(
-                    rotate_token(store, &context, issued.identity.token_id),
-                    rotate_token(&replica, &context, issued.identity.token_id),
+                    rotate_token(store, &context, (issued.identity.token_id, 0)),
+                    rotate_token(&replica, &context, (issued.identity.token_id, 0)),
                 );
                 assert_ne!(
                     first.is_ok(),
@@ -216,7 +222,9 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                 assert_eq!(linked.len(), 1, "one committed rotation");
                 let audit = linked[0];
                 assert_eq!(audit["before_json"], serde_json::json!(issued.identity));
-                assert_eq!(audit["after_json"], serde_json::json!(rotated.identity));
+                let mut expected_after = serde_json::json!(rotated.identity);
+                expected_after["old_token_stops_at"] = serde_json::Value::Null;
+                assert_eq!(audit["after_json"], expected_after);
                 let issued = rotated;
                 let revision = security_event_count(&replica)
                     .await
@@ -323,7 +331,7 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
             let issued = issue_token(store, &context, scope, expiry)
                 .await
                 .expect("mint claimed-run token");
-            let rotated = rotate_token(store, &context, issued.identity.token_id)
+            let rotated = rotate_token(store, &context, (issued.identity.token_id, 0))
                 .await
                 .expect("rotate claimed-run credential");
             assert_eq!(rotated.identity.scope, issued.identity.scope);
@@ -366,12 +374,178 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                 "a terminal claim cannot mint a new token"
             );
             assert!(
-                rotate_token(store, &context, issued.identity.token_id)
+                rotate_token(store, &context, (issued.identity.token_id, 0))
                     .await
                     .is_err(),
                 "a terminal claim cannot regain authority through rotation"
             );
             close_store(replica).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_location_token_rotated_with_an_overlap_when_both_are_used_then_both_work_until_the_old_one_is_revoked_or_its_overlap_ends()
+ {
+    let test_cases = [
+        TokenOverlapTestCase {
+            description: "SQLite: the overlap ends before the token expires",
+            backend: Backend::Sqlite,
+            remaining: Duration::hours(2),
+            overlap_minutes: 30,
+        },
+        TokenOverlapTestCase {
+            description: "PostgreSQL: the overlap ends before the token expires",
+            backend: Backend::Postgres,
+            remaining: Duration::hours(2),
+            overlap_minutes: 30,
+        },
+        TokenOverlapTestCase {
+            description: "SQLite: the token expires before the overlap ends",
+            backend: Backend::Sqlite,
+            remaining: Duration::minutes(10),
+            overlap_minutes: 30,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "test-admin".into(),
+                granting_role: "admin".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let mut transaction = begin(store, TransactionMode::Write)
+                .await
+                .expect("synthetic overlap");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../benchmarks/duckshop/edge_cases/orchestration/token_rotation_overlap.sql",
+            );
+            let sql = std::fs::read_to_string(path).expect("DuckShop overlapping token");
+            for statement in sql.split(';').map(str::trim).filter(|sql| !sql.is_empty()) {
+                (transaction, _) = query(transaction, statement, vec![])
+                    .await
+                    .expect("synthetic overlapping token");
+            }
+            commit(transaction)
+                .await
+                .expect("synthetic overlap committed");
+            let overlapping =
+                Uuid::parse_str("00000000-0000-4000-8000-000000000042").expect("synthetic token");
+            let location_id = create_location(store, "orders", &context)
+                .await
+                .expect("location");
+            let issued = issue_token(
+                store,
+                &context,
+                CredentialScope::Location { location_id },
+                Utc::now() + test_case.remaining,
+            )
+            .await
+            .expect("location token");
+
+            let synthetic = (
+                rotate_token(store, &context, (overlapping, 0))
+                    .await
+                    .is_err(),
+                revoke_token(store, &context, overlapping)
+                    .await
+                    .expect("revoke in overlap"),
+            );
+            let too_long = rotate_token(
+                store,
+                &context,
+                (issued.identity.token_id, MAX_KEY_OVERLAP_MINUTES + 1),
+            )
+            .await
+            .is_err();
+            let started = Utc::now();
+            let rotated = rotate_token(
+                store,
+                &context,
+                (issued.identity.token_id, test_case.overlap_minutes),
+            )
+            .await
+            .expect("rotate with an overlap");
+            let finished = Utc::now();
+            let during = (
+                authenticate_token(store, &issued.bearer)
+                    .await
+                    .expect("old token"),
+                authenticate_token(store, &rotated.bearer)
+                    .await
+                    .expect("new token"),
+                rotate_token(store, &context, (issued.identity.token_id, 0))
+                    .await
+                    .is_err(),
+            );
+            let (transaction, audits) = query(
+                begin(store, TransactionMode::Read)
+                    .await
+                    .expect("read audit"),
+                "SELECT after_json FROM sqb_security_audit WHERE action='token.rotated'",
+                vec![],
+            )
+            .await
+            .expect("rotation audit");
+            commit(transaction).await.expect("audit read");
+            let stops_at: chrono::DateTime<Utc> =
+                serde_json::from_value(audits[0]["after_json"]["old_token_stops_at"].clone())
+                    .expect("old token stop time");
+            let revoked = revoke_token(store, &context, issued.identity.token_id)
+                .await
+                .expect("revoke old token");
+            let after = (
+                authenticate_token(store, &issued.bearer)
+                    .await
+                    .expect("old token after revocation"),
+                authenticate_token(store, &rotated.bearer)
+                    .await
+                    .expect("new token after revocation"),
+            );
+
+            let stop = |at: chrono::DateTime<Utc>| {
+                (at + Duration::minutes(test_case.overlap_minutes)).min(issued.identity.expires_at)
+            };
+            assert_eq!(
+                synthetic,
+                (true, true),
+                "{}: a token in its overlap can't be rotated again but can be revoked",
+                test_case.description
+            );
+            assert!(
+                too_long,
+                "{}: the overlap is at most a day",
+                test_case.description
+            );
+            assert_eq!(
+                during,
+                (
+                    Some(issued.identity.clone()),
+                    Some(rotated.identity.clone()),
+                    true
+                ),
+                "{}: both tokens work, and the old one can't be rotated again",
+                test_case.description
+            );
+            assert!(
+                (stop(started - Duration::seconds(1))..=stop(finished + Duration::seconds(1)))
+                    .contains(&stops_at),
+                "{}: {stops_at}",
+                test_case.description
+            );
+            assert_eq!(
+                (revoked, after),
+                (true, (None, Some(rotated.identity.clone()))),
+                "{}: revoking the old token stops it at once",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

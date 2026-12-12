@@ -29,8 +29,10 @@ fn given_a_standalone_control_server_when_bootstrapped_by_an_operator_then_scope
             "location.created",
             "token.issued",
             "token.issued",
+            "token.issued",
             "token.revoked",
             "token.revoked",
+            "token.rotated",
             "token.rotated",
             "trigger.changed",
             "trigger.changed",
@@ -168,6 +170,18 @@ fn given_a_standalone_control_server_when_bootstrapped_by_an_operator_then_scope
             let token_id = credential["identity"]["token_id"]
                 .as_str()
                 .expect("credential ID");
+            let overlapped = administer(
+                &control,
+                &["rotate-token", token_id, "--overlap-minutes", "30"],
+            );
+            let replacement = overlapped["bearer"]
+                .as_str()
+                .expect("replacement one-time bearer");
+            assert_eq!(
+                read_triggers(&url, bearer, (location_id, "development")).await,
+                read_triggers(&url, replacement, (location_id, "development")).await,
+                "the replaced token works on through its overlap"
+            );
             for expected in [true, false] {
                 let revoked = administer(&control, &["revoke-token", token_id]);
                 assert_eq!(revoked["revoked"], expected);
@@ -177,6 +191,13 @@ fn given_a_standalone_control_server_when_bootstrapped_by_an_operator_then_scope
                 publish_remote_snapshot(&url, bearer, &snapshot).await,
                 Err(ClientError::Rejected(reqwest::StatusCode::UNAUTHORIZED))
             ));
+            assert_eq!(
+                read_triggers(&url, replacement, (location_id, "development"))
+                    .await
+                    .len(),
+                1,
+                "revoking the replaced token leaves its replacement working"
+            );
             let mut actions = audit_actions(&control, bearer);
             actions.sort();
             assert_eq!(

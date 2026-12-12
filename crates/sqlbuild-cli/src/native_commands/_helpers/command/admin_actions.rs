@@ -39,9 +39,9 @@ pub(crate) async fn run_token_admin(
             id,
             revoked: revoke_token(store, context, id).await?,
         }),
-        TokenAdmin::Rotate(replaced) => Ok(AdminDone::TokenRotated {
+        TokenAdmin::Rotate(replaced, overlap_minutes) => Ok(AdminDone::TokenRotated {
             replaced,
-            token: rotate_token(store, context, replaced).await?,
+            token: rotate_token(store, context, (replaced, overlap_minutes)).await?,
         }),
     }
 }

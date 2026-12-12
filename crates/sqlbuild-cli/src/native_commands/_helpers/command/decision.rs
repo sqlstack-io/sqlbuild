@@ -297,7 +297,10 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
             )))
         }
         Some("revoke-token") => Ok(ControlAdmin::Token(TokenAdmin::Revoke(id))),
-        Some("rotate-token") => Ok(ControlAdmin::Token(TokenAdmin::Rotate(id))),
+        Some("rotate-token") => Ok(ControlAdmin::Token(TokenAdmin::Rotate(
+            id,
+            overlap_minutes(namespace)?,
+        ))),
         Some("set-password") => Ok(ControlAdmin::SetPassword(id, read_password()?)),
         Some("grant-admin") => Ok(ControlAdmin::GrantAdmin(id)),
         _ => Err(ControlError::Invalid(
@@ -564,12 +567,7 @@ fn service_account_admin(
         },
         Some("rotate-service-account") => ServiceAccountAdmin::Rotate {
             name: named()?,
-            overlap_minutes: match namespace.get("admin_overlap_minutes") {
-                Some(Value::Int(minutes)) => minutes.parse::<i64>().map_err(|_| {
-                    ControlError::Invalid("--overlap-minutes must be a whole number".into())
-                })?,
-                _ => 0,
-            },
+            overlap_minutes: overlap_minutes(namespace)?,
         },
         Some("disable-service-account") => ServiceAccountAdmin::SetDisabled {
             name: named()?,
@@ -586,6 +584,16 @@ fn service_account_admin(
 }
 
 /// The built-in role `--role` names.
+/// `--overlap-minutes`, the minutes a rotated credential keeps working; 0 without it.
+fn overlap_minutes(namespace: &Namespace) -> Result<i64, ControlError> {
+    match namespace.get("admin_overlap_minutes") {
+        Some(Value::Int(minutes)) => minutes
+            .parse::<i64>()
+            .map_err(|_| ControlError::Invalid("--overlap-minutes must be a whole number".into())),
+        _ => Ok(0),
+    }
+}
+
 fn service_role(namespace: &Namespace) -> Result<BuiltinRole, ControlError> {
     serde_json::from_value(json!(text(namespace, "admin_role").unwrap_or_default()))
         .map_err(|_| ControlError::Invalid("--role is viewer, operator, developer or admin".into()))

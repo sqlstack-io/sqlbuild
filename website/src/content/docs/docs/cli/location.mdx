@@ -20,8 +20,13 @@ the project's `.sqlbuild` folder. Otherwise the location treats their writes as 
 Create the location and its token with `sqb admin create-location orders` and
 `sqb admin issue-location-token` on the server's host. The token is the only thing on stdout, so
 `export SQLBUILD_LOCATION_TOKEN="$(sqb admin issue-location-token "$LOCATION_ID" --expires-at "$EXPIRY")"`
-captures it. The location reads it from `SQLBUILD_LOCATION_TOKEN` and never opens the control
-database.
+captures it. The location reads it from `SQLBUILD_LOCATION_TOKEN` when it starts and never opens
+the control database.
+
+To replace the token without stopping the location, run
+`sqb admin rotate-token "$TOKEN_ID" --overlap-minutes 30`. The old token keeps working for those
+minutes (up to `1440`), so you can set `SQLBUILD_LOCATION_TOKEN` to the new one and restart the
+location before the old one stops. Without `--overlap-minutes`, the old token stops at once.
 
 ## Check a location's health
 

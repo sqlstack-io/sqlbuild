@@ -22,7 +22,7 @@ pub async fn authenticate_token(
     let (transaction, rows) = query(
         transaction,
         "SELECT token_id, scope_json, secret_hash, expires_at FROM sqb_access_tokens \
-         WHERE token_id=$1 AND revoked_at IS NULL AND expires_at>$2",
+         WHERE token_id=$1 AND (revoked_at IS NULL OR revoked_at>$2) AND expires_at>$2",
         vec![Parameter::Id(id), Parameter::Time(now)],
     )
     .await?;
