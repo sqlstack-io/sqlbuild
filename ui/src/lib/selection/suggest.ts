@@ -142,7 +142,7 @@ export function suggest(
 	const groups: SuggestionGroup[] = [];
 	// Run selectors the page offers (`failed:<id>+`, `run:<id>`, …), first, while what is typed could start one.
 	const runItems = rest ? runs.filter((r) => r.insert.toLowerCase().startsWith(rest.toLowerCase()) || r.insert.slice(r.insert.indexOf(':') + 1).toLowerCase().startsWith(rest.toLowerCase())) : runs;
-	if (!plus && runItems.length) groups.push({ name: 'Runs', items: [...runItems] });
+	if (!plus && runItems.length) groups.push({ name: 'This run', items: [...runItems], counts: true });
 	const values = (type: string, query: string, limit: number): SuggestionItem[] => {
 		const list = vocabulary?.[VALUES_OF[type]] ?? [];
 		return firstMatches(list, query, limit).map((e) => ({ insert: `${plus}${type}:${e.value}`, type, label: e.value, count: e.count, complete: true }));
