@@ -15,7 +15,7 @@ page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`)
 
 The Plan page splits a command as a POSIX shell does, so a command pastes unchanged between a terminal
 and the page. Quote `--vars` JSON as one word (`--vars '{"day": 7}'`), or set variables one at a time
-with `--var day=7`.
+with `--vars day=7`.
 
 <ThemedScreenshot
   dark="/assets/ui/plan-dark.webp"
@@ -113,7 +113,7 @@ runs never auto-retry).
 | `--select`, `-s`, `--exclude` | All | `run.adhoc` (or `run.rerun` for reruns) |
 | `--full-refresh`, `--start-cursor*`, `--end-cursor*`, `--allow-*` | `build` | `run.rewrite_history` |
 | `--warehouse` | All | `run.warehouse` (the value names a warehouse of the target on the location) |
-| `--vars`, `--var` | All | `run.vars` |
+| `--vars` | All | `run.vars` |
 | `--load`, `--reload`, `load` verb | `build`, `load` | `run.load` |
 | `clone` verb (`--from`, `--hard-copy`) | `clone` | `run.clone` on written nodes |
 | `janitor` verb (`--retention-days`, `--direct-state-history-versions`, `--keep-in-use`) | `janitor` | `run.janitor` on every node of the target |

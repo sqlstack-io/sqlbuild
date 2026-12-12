@@ -48,14 +48,14 @@ SELECT * FROM @@schema_prefix.customers
 
 ```bash
 sqb build --vars '{"schema_prefix": "staging", "grants": {"primary_role": "analyst"}}'
-sqb build --var schema_prefix=staging --var 'grants={"primary_role": "analyst"}'
+sqb build --vars schema_prefix=staging --vars 'grants={"primary_role": "analyst"}'
 ```
 
-Quote `--vars` JSON as one word: unquoted, a shell splits it at each space and removes its double
-quotes. `--var KEY=VALUE` sets one variable and can be repeated. Its value is read as JSON when it
-parses (`true`, `3`, `["a"]`) and as text otherwise, so `--var schema_prefix=staging` needs no quotes.
-`--var` combines with `--vars` and wins for the same key; setting one key twice with `--var` is an error.
-Like `--vars`, `--var` replaces a named job's variables rather than adding to them.
+`--vars` takes a JSON object or one `KEY=VALUE`, and can be repeated. Values merge from left to right,
+key by key, so a later `--vars` wins for the same key. In `KEY=VALUE`, the value is read as JSON when
+it parses (`true`, `3`, `["a"]`) and as text otherwise, so `--vars schema_prefix=staging` needs no
+quotes. Quote JSON as one word: unquoted, a shell splits it at each space and removes its double
+quotes. `--vars` replaces a named job's variables rather than adding to them.
 
 `@@name` in SQL accepts top-level scalar values only (`null` renders empty; arrays and objects
 fail compilation). Access nested JSON structures through `ctx.vars` in Python macros:

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -24,7 +24,7 @@ describe('the plan page command line', () => {
 			`build --vars {"source_schema": "STAGING"}`,
 			`build --vars {"source_schema":"STAGING"}`,
 			`build --vars "{\\"day\\": 7, \\"path\\": \\"a\\\\\\\\b\\"}" orders`,
-			`build --var 'region=eu west' --var=day=7 --var tags='["a", "b"]'`,
+			`build --vars 'region=eu west' --vars=day=7 --vars tags='["a", "b"]'`,
 			`build it\\'s a\\ b '' "" "x"'y'z "a\\$b\\q"`,
 			`build one\\\ntwo "three\\\nfour" 'five\\\nsix'\t seven`
 		];
@@ -33,14 +33,20 @@ describe('the plan page command line', () => {
 		expect(tokenize(`build --vars '{"day": 7`), 'an unclosed quote while typing').toEqual(['build', '--vars', '{"day": 7']);
 	});
 
-	it('keeps each --var exactly as typed, so a rebuilt command passes the CLI the same words', () => {
-		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --var f=1.10 --var 'note=late run' --var f=2`;
-		expect(parseCommand(typed).vars).toEqual(['f=1.10', 'note=late run', 'f=2']);
+	it('keeps each --vars value exactly as typed and in order, so a rebuilt command passes the CLI the same words', () => {
+		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
+		expect(parseCommand(typed).vars).toEqual(['{"id": 12345678901234567890}', 'f=1.10', 'note=late run', 'f=2']);
 		const rebuilt = withFullRefresh(typed, true);
-		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"id": 12345678901234567890}', '--full-refresh', '--var', 'f=1.10', '--var', 'note=late run', '--var', 'f=2']);
-		expect(commandJob(parseCommand('sqb build job:nightly --var day=7')), 'a job run takes no variables').toBeNull();
+		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--full-refresh', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
+		expect(commandJob(parseCommand('sqb build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
 		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
+	});
+
+	it('merges --vars values as the CLI does: key by key, a later value winning, VALUE read as JSON when it parses', () => {
+		expect(mergeVars(['{"day": 1, "region": "eu"}', 'day=7', 'note=late run', 'tags=["a"]', 'region="apac"'])).toEqual({ vars: { day: 7, region: 'apac', note: 'late run', tags: ['a'] } });
+		expect(mergeVars(['[1]'])).toEqual({ error: expect.stringContaining('--vars must be a JSON object or KEY=VALUE') });
+		expect(mergeVars(['{day: 1}'])).toEqual({ error: expect.stringContaining('--vars must be valid JSON') });
 	});
 
 	it('suggests selectors in the CLI grammar: bare model names, seed: and source: keys, tags and folders', () => {

@@ -323,16 +323,6 @@
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
 				},
 				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
-				},
-				{
 					"flag": "--warehouse",
 					"dest": "warehouse",
 					"aliases": [],
@@ -431,16 +421,6 @@
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
 				},
 				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
-				},
-				{
 					"flag": "--warehouse",
 					"dest": "warehouse",
 					"aliases": [],
@@ -499,16 +479,6 @@
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
 				},
 				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
-				},
-				{
 					"flag": "--warehouse",
 					"dest": "warehouse",
 					"aliases": [],
@@ -565,16 +535,6 @@
 					"repeatable": false,
 					"requires": "run.vars",
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
-				},
-				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
 				},
 				{
 					"flag": "--warehouse",
@@ -653,16 +613,6 @@
 					"repeatable": false,
 					"requires": "run.vars",
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
-				},
-				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
 				},
 				{
 					"flag": "--warehouse",
@@ -793,16 +743,6 @@
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
 				},
 				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
-				},
-				{
 					"flag": "--warehouse",
 					"dest": "warehouse",
 					"aliases": [],
@@ -891,16 +831,6 @@
 					"repeatable": false,
 					"requires": "run.vars",
 					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
-				},
-				{
-					"flag": "--var",
-					"dest": "vars",
-					"aliases": [],
-					"type": "string",
-					"choices": null,
-					"repeatable": true,
-					"requires": "run.vars",
-					"description": "set one project variable, as KEY=VALUE; repeatable. VALUE is read as JSON when it parses (true, 3, [\"a\"]) and as text otherwise. Combines with --vars, and wins for the same key"
 				},
 				{
 					"flag": "--warehouse",

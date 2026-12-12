@@ -1,15 +1,14 @@
-//! `_get_values`, `_get_value` and `_check_value`, `ArgumentError` names, and `--var` folding.
+//! `_get_values`, `_get_value` and `_check_value`, `ArgumentError` names, and merging `--vars` values.
 
 use serde_json::{Map, Value as Json};
 use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::argv::_helpers::parsing::Run;
-use crate::argv::constants::PATH_CONVERTER;
+use crate::argv::constants::{OPTIONS_TERMINATOR, PATH_CONVERTER, PREFIX_CHARS};
 use crate::argv::models::{ActionSpec, Default, Nargs, ParserSpec, TypeFailure, Value};
 
-const VAR_OPTION: &str = "--var";
 const VARS_OPTION: &str = "--vars";
-const END_OF_OPTIONS: &str = "--";
+const QUOTING: &str = "quote the whole object, as in --vars '{\"key\": \"value\"}', or set each variable with --vars KEY=VALUE";
 
 /// `_get_action_name`: how errors name an action, if it has a name.
 pub(crate) fn action_name(action: &ActionSpec) -> Option<String> {
@@ -149,142 +148,129 @@ impl Run<'_> {
     }
 }
 
-/// Whether `parser` defines `--var`, so its arguments are folded with `merged_vars`.
-pub(crate) fn takes_var(parser: &ParserSpec) -> bool {
-    parser.actions.iter().any(defines_var)
-}
-
-/// Whether `action` is `--var`.
-fn defines_var(action: &ActionSpec) -> bool {
-    action
-        .option_strings
+/// `args` with every `--vars` value merged into one where the first was; a lone JSON object stays as written.
+pub(crate) fn merged_vars(parser: &ParserSpec, args: Vec<String>) -> Result<Vec<String>, String> {
+    if !parser
+        .option_actions
         .iter()
-        .any(|option| option == VAR_OPTION)
-}
-
-/// `args` with every `--var KEY=VALUE` folded into one `--vars` object, or why they don't fold.
-pub(crate) fn merged_vars(args: &[String]) -> Result<Vec<String>, String> {
+        .any(|(option, _)| option == VARS_OPTION)
+    {
+        return Ok(args);
+    }
     let end: usize = args
         .iter()
-        .position(|arg| arg == END_OF_OPTIONS)
+        .position(|arg| arg == OPTIONS_TERMINATOR)
         .unwrap_or(args.len());
     let mut kept: Vec<String> = Vec::with_capacity(args.len());
     let mut first: Option<usize> = None;
-    let mut base: Option<(String, Vec<String>)> = None;
-    let mut set: Vec<(String, String)> = Vec::new();
+    let mut values: Vec<(String, usize)> = Vec::new();
     let mut index: usize = 0;
     while index < end {
         let arg: &String = &args[index];
-        let (option, attached): (&str, Option<&str>) = if arg == VAR_OPTION || arg == VARS_OPTION {
-            (arg.as_str(), None)
-        } else if let Some(value) = arg.strip_prefix("--var=") {
-            (VAR_OPTION, Some(value))
-        } else if let Some(value) = arg.strip_prefix("--vars=") {
-            (VARS_OPTION, Some(value))
-        } else {
+        index += 1;
+        let Some(attached) = vars_option(parser, arg) else {
             kept.push(arg.clone());
-            index += 1;
             continue;
         };
         let value: String = match attached {
             Some(value) => value.to_owned(),
-            None => {
-                index += 1;
-                match args[..end].get(index) {
-                    Some(value) if !value.starts_with('-') => value.clone(),
-                    _ => return Err(format!("argument {option}: expected one argument")),
+            None => match args[..end].get(index) {
+                Some(value) if !value.starts_with(PREFIX_CHARS) => {
+                    index += 1;
+                    value.clone()
                 }
-            }
+                _ => {
+                    first = None;
+                    break;
+                }
+            },
         };
-        index += 1;
         first.get_or_insert(kept.len());
-        if option == VAR_OPTION {
-            set.push(var_entry(&value)?);
-        } else {
-            base = Some((value, args[index..end].to_vec()));
+        values.push((value, index));
+    }
+    let Some(first) = first else {
+        return Ok(args);
+    };
+    for (value, after) in &values {
+        if let Some(message) = shell_fault(value, &args[*after..end]) {
+            return Err(format!("argument {VARS_OPTION}: {message}"));
         }
     }
-    let object: Option<Result<Map<String, Json>, VarsFault>> =
-        base.as_ref().map(|(text, rest)| vars_object(text, rest));
-    if let Some(Err(VarsFault::Shell(message))) = &object {
-        return Err(message.clone());
+    if matches!(values.as_slice(), [(value, _)] if value.starts_with('{')) {
+        return Ok(args);
     }
-    let Some(first) = first.filter(|_| !set.is_empty()) else {
-        return Ok(args.to_vec());
-    };
-    let mut merged: Map<String, Json> = match object {
-        Some(Ok(object)) => object,
-        Some(Err(VarsFault::Shell(message) | VarsFault::Json(message))) => return Err(message),
-        None => Map::new(),
-    };
-    let mut seen: Vec<&str> = Vec::with_capacity(set.len());
-    for (key, value) in &set {
-        if seen.contains(&key.as_str()) {
-            return Err(format!("argument --var: {key} is given twice"));
-        }
-        seen.push(key);
-        let value: Json =
-            serde_json::from_str(value).unwrap_or_else(|_| Json::String(value.clone()));
-        merged.insert(key.clone(), value);
-    }
-    let merged: String = Json::Object(merged).to_string();
-    kept.splice(first..first, [VARS_OPTION.to_owned(), merged]);
+    let texts: Vec<&str> = values.iter().map(|(value, _)| value.as_str()).collect();
+    let merged: Json = Json::Object(
+        merge_vars(&texts).map_err(|message| format!("argument {VARS_OPTION}: {message}"))?,
+    );
+    kept.splice(first..first, [VARS_OPTION.to_owned(), merged.to_string()]);
     kept.extend(args[end..].iter().cloned());
     Ok(kept)
 }
 
-/// The key and value text of one `--var KEY=VALUE`.
-fn var_entry(text: &str) -> Result<(String, String), String> {
-    if text.starts_with('{') {
-        return Err(format!(
-            "argument --var: expected KEY=VALUE; for a JSON object of variables use --vars, not --var {text:?}"
-        ));
-    }
-    match text.split_once('=') {
-        Some((key, value)) if !key.is_empty() => Ok((key.to_owned(), value.to_owned())),
-        _ => Err(format!(
-            "argument --var: expected KEY=VALUE, such as --var source_schema=STAGING, not {text:?}"
-        )),
-    }
-}
-
-/// Why a `--vars` value holds no object.
-enum VarsFault {
-    /// Quoting a shell undid: the value was split at a space, or its double quotes were removed.
-    Shell(String),
-    /// Anything else: not JSON, or not an object.
-    Json(String),
-}
-
-/// The object a `--vars` value holds, or why it doesn't. `rest` is what follows the value on the command line.
-fn vars_object(text: &str, rest: &[String]) -> Result<Map<String, Json>, VarsFault> {
-    let error = match serde_json::from_str::<Json>(text) {
-        Ok(Json::Object(object)) => return Ok(object),
-        Ok(_) => {
-            return Err(VarsFault::Json(
-                "argument --vars: --vars must be a JSON object".to_owned(),
-            ));
-        }
-        Err(error) => error,
+/// For `--vars` or an abbreviation the parser would read as it: the value attached with `=`, if any.
+fn vars_option<'a>(parser: &ParserSpec, arg: &'a str) -> Option<Option<&'a str>> {
+    let (prefix, attached): (&str, Option<&str>) = match arg.split_once('=') {
+        Some((prefix, attached)) => (prefix, Some(attached)),
+        None => (arg, None),
     };
-    let quoting: &str = "quote the whole object, as in --vars '{\"key\": \"value\"}', or set each variable with --var KEY=VALUE";
-    let opener: Option<char> = text.chars().next().filter(|c| matches!(c, '{' | '['));
-    let closer: Option<char> = opener.map(|c| if c == '{' { '}' } else { ']' });
+    if prefix.len() <= OPTIONS_TERMINATOR.len() || !VARS_OPTION.starts_with(prefix) {
+        return None;
+    }
+    let only: bool = prefix == VARS_OPTION
+        || parser
+            .option_actions
+            .iter()
+            .filter(|(option, _)| option.starts_with(prefix))
+            .count()
+            == 1;
+    only.then_some(attached)
+}
+
+/// How a shell undid the quoting of a `--vars` JSON object: split at a space into `rest`, or unquoted.
+fn shell_fault(text: &str, rest: &[String]) -> Option<String> {
+    if !text.starts_with('{') {
+        return None;
+    }
+    let error: serde_json::Error = serde_json::from_str::<Json>(text).err()?;
     let continued: Option<&String> = rest
         .iter()
-        .take_while(|arg| !arg.starts_with('-'))
-        .find(|arg| closer.is_some_and(|closer| arg.trim_end().ends_with(closer)));
+        .take_while(|arg| !arg.starts_with(PREFIX_CHARS))
+        .find(|arg| arg.trim_end().ends_with('}'));
     if let Some(continued) = continued {
-        return Err(VarsFault::Shell(format!(
-            "argument --vars: the command was split at a space inside the --vars JSON, which continues in {continued:?}; {quoting}"
-        )));
+        return Some(format!(
+            "the command was split at a space inside the --vars JSON, which continues in {continued:?}; {QUOTING}"
+        ));
     }
-    if opener.is_some() && text.contains(':') && !text.contains('"') {
-        return Err(VarsFault::Shell(format!(
-            "argument --vars: --vars must be valid JSON ({error}), and its double quotes were removed, as a shell does with an unquoted value; {quoting}"
-        )));
+    if text.contains(':') && !text.contains('"') {
+        return Some(format!(
+            "--vars must be valid JSON ({error}), and its double quotes were removed, as a shell does with an unquoted value; {QUOTING}"
+        ));
     }
-    Err(VarsFault::Json(format!(
-        "argument --vars: --vars must be valid JSON: {error}"
-    )))
+    None
+}
+
+/// The variables `--vars` values set, each a JSON object or `KEY=VALUE`, merged so a later one wins per key.
+pub(crate) fn merge_vars<S: AsRef<str>>(values: &[S]) -> Result<Map<String, Json>, String> {
+    let mut merged: Map<String, Json> = Map::new();
+    for value in values {
+        let value: &str = value.as_ref();
+        if value.starts_with('{') {
+            match serde_json::from_str::<Json>(value) {
+                Ok(Json::Object(object)) => merged.extend(object),
+                Ok(_) => return Err("--vars must be a JSON object".to_owned()),
+                Err(error) => return Err(format!("--vars must be valid JSON: {error}")),
+            }
+            continue;
+        }
+        let Some((key, text)) = value.split_once('=').filter(|(key, _)| !key.is_empty()) else {
+            return Err(format!(
+                "--vars must be a JSON object or KEY=VALUE, such as --vars '{{\"day\": 7}}' or --vars day=7, not {value:?}"
+            ));
+        };
+        let parsed: Json =
+            serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_owned()));
+        merged.insert(key.to_owned(), parsed);
+    }
+    Ok(merged)
 }

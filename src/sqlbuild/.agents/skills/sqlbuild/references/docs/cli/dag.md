@@ -31,8 +31,7 @@ sqb --project-dir <path> dag [flags]
 | `--json` | Print the full DAG artifact as JSON to stdout |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
 | `--allow-missing-secrets` | Run without provider secrets; see [Secrets](../concepts/python-nodes/providers.md#secrets) |
-| `--vars` | JSON object of project variable overrides |
-| `--var KEY=VALUE` | Override one project variable; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |
+| `--vars` | Override project variables with a JSON object or `KEY=VALUE`; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |
 
 Without `--json`, the command prints a summary:
 

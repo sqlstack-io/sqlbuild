@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
+import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -1404,7 +1404,7 @@ export class MockOperate {
 		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
 		if (adhoc.length) return { beyond: `run ${adhoc.join(', ')} was an ad-hoc run, and rerunning one needs run.adhoc` };
 		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
-		const options = [...Object.keys(parts.flags), ...(parts.vars?.length ? ['--var'] : [])];
+		const options = [...Object.keys(parts.flags), ...(parts.vars?.length ? ['--vars'] : [])];
 		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
 		const unnamed = parts.select.filter((t) => !t.split(',').some(namedRun));
 		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
@@ -1466,8 +1466,10 @@ export class MockOperate {
 		if ('no_load' in settings) settings.load_sources = false;
 		delete settings.load;
 		delete settings.no_load;
-		if (typeof settings.vars === 'string' && /^\{\s*\}$/.test(settings.vars)) delete settings.vars;
-		if (parts.vars?.length) settings.vars = mockMergedVars(settings.vars, parts.vars);
+		const merged = mergeVars(parts.vars ?? []);
+		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
+		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
+		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
@@ -1812,22 +1814,4 @@ function rootFailuresOf(members: readonly Run[], nodes: readonly RunNode[]): Gro
 	return [...roots.values()]
 		.map((r) => ({ ...r, blockedJobs: r.blockedJobs.sort(), blockedNodes: r.blockedNodes.sort().slice(0, 20), blockedNodeCount: r.blockedNodes.length }))
 		.sort((a, b) => a.jobKey.localeCompare(b.jobKey) || (a.nodeKey ?? '').localeCompare(b.nodeKey ?? ''));
-}
-
-/** `--vars` with each `--var KEY=VALUE` set over it, as the CLI merges them, for the mock's settings. */
-function mockMergedVars(vars: string | boolean | undefined, entries: string[]): string {
-	const read = (text: string): unknown => {
-		try {
-			return JSON.parse(text);
-		} catch {
-			return text;
-		}
-	};
-	const base = typeof vars === 'string' ? read(vars) : {};
-	const merged: Record<string, unknown> = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
-	for (const entry of entries) {
-		const equals = entry.indexOf('=');
-		if (equals > 0) merged[entry.slice(0, equals)] = read(entry.slice(equals + 1));
-	}
-	return JSON.stringify(merged);
 }

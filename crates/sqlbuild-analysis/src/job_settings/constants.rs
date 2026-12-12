@@ -507,7 +507,7 @@ pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
     },
     JobSettingSpec {
         name: "vars",
-        options: &["--vars", "--var"],
+        options: &["--vars"],
         scope: Build,
         python_nodes: false,
         whole_run: false,

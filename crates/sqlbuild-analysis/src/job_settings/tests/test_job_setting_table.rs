@@ -146,7 +146,7 @@ fn given_two_jobs_disagreeing_on_a_setting_when_reporting_then_the_help_offers_o
         ConflictHelpTestCase {
             description: "an option taking a value gives any",
             setting: "vars",
-            expected_help: "make the jobs agree, override it with --vars or --var, or build with \
+            expected_help: "make the jobs agree, override it with --vars, or build with \
                             --no-job-settings",
         },
         ConflictHelpTestCase {

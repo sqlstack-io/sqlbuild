@@ -15,7 +15,7 @@ export type CommandParts = {
 	exclude: string[];
 	/** Other flags exactly as typed, e.g. `{ '--full-refresh': true, '--max-microbatches': '4' }`. */
 	flags: Record<string, string | true>;
-	/** Each `--var KEY=VALUE` exactly as typed, in order, for the CLI to merge over `--vars`. */
+	/** Each `--vars` value exactly as typed and in order, a JSON object or `KEY=VALUE`, which the CLI merges with `mergeVars`'s rule. */
 	vars?: string[];
 };
 
@@ -96,7 +96,7 @@ export function parseCommand(text: string): CommandParts {
 			let value: string | true = true;
 			if (equals > 0) value = token.slice(equals + 1);
 			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
-			if (spec?.flag === '--var' && value !== true) vars.push(value);
+			if (spec?.flag === '--vars' && value !== true) vars.push(value);
 			else flags[spec?.flag ?? name] = value;
 			continue;
 		}
@@ -104,6 +104,33 @@ export function parseCommand(text: string): CommandParts {
 		else select.push(token);
 	}
 	return { verb, select, exclude, flags, ...(vars.length ? { vars } : {}) };
+}
+
+/**
+ * The variables `--vars` values set, merged as the CLI merges them: each value is a JSON object or one `KEY=VALUE`,
+ * whose VALUE is read as JSON when it parses and as text otherwise, and a later value wins for the same key.
+ */
+export function mergeVars(values: string[]): { vars: Record<string, unknown> } | { error: string } {
+	const vars: Record<string, unknown> = {};
+	for (const value of values) {
+		if (value.startsWith('{')) {
+			try {
+				Object.assign(vars, JSON.parse(value));
+			} catch (error) {
+				return { error: `--vars must be valid JSON: ${(error as Error).message}` };
+			}
+			continue;
+		}
+		const equals = value.indexOf('=');
+		if (equals < 1) return { error: `--vars must be a JSON object or KEY=VALUE, such as --vars '{"day": 7}' or --vars day=7, not ${JSON.stringify(value)}` };
+		const text = value.slice(equals + 1);
+		try {
+			vars[value.slice(0, equals)] = JSON.parse(text);
+		} catch {
+			vars[value.slice(0, equals)] = text;
+		}
+	}
+	return { vars };
 }
 
 export function buildCommand(parts: CommandParts): string {
@@ -114,7 +141,7 @@ export function buildCommand(parts: CommandParts): string {
 		if (value === true) out.push(flag);
 		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? shellQuote(`${flag}=${value}`) : `${flag} ${shellQuote(value)}`);
 	}
-	for (const entry of parts.vars ?? []) out.push(`--var ${shellQuote(entry)}`);
+	for (const value of parts.vars ?? []) out.push(`--vars ${shellQuote(value)}`);
 	return out.join(' ');
 }
 
@@ -122,7 +149,7 @@ export function buildCommand(parts: CommandParts): string {
 export function withVerb(text: string, verb: LaunchVerb): string {
 	const parts = parseCommand(text);
 	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flagSpec(verb, flag)));
-	const vars = flagSpec(verb, '--var') ? parts.vars : undefined;
+	const vars = flagSpec(verb, '--vars') ? parts.vars : undefined;
 	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
 
@@ -301,7 +328,7 @@ export function commandJob(parts: CommandParts): { job: string; jobGroup: boolea
 
 /** Whether a clone command's flags are exactly those a run of the clone job with `work` executes with, so the command is that run. */
 export function isJobClone(parts: CommandParts, work: JobCommandWork): boolean {
-	if (parts.verb !== 'clone' || work.command !== 'clone') return false;
+	if (parts.verb !== 'clone' || work.command !== 'clone' || parts.vars?.length) return false;
 	const own = parseCommand(`sqb ${jobCommandTokens('_', { verb: 'build', select: [], exclude: [], flags: {} }, work).map(shellQuote).join(' ')}`).flags;
 	const sorted = (flags: CommandParts['flags']) => JSON.stringify(Object.entries(flags).sort(([a], [b]) => a.localeCompare(b)));
 	return sorted(parts.flags) === sorted(own);
