@@ -28,11 +28,12 @@ use crate::native_commands::_helpers::location::sync_report::{
 use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS};
 use crate::native_commands::models::{LocationMetadataSync, ReadFailure, ScanToken};
+use sqlbuild_orchestration::api::constants::API_REQUEST_TIMEOUT;
 
-/// A failed server call keeps progress and the exact pending page for a retry; a rejected sign-in stops the location.
+/// A failed server call keeps progress and the exact pending page for a retry; a rejected sign-in stops the location. `delivering` names the page and attempt when the call was a page delivery.
 pub(crate) fn retry_metadata(
     mut state: LocationMetadataSync,
-    error: ClientError,
+    (error, delivering): (ClientError, Option<String>),
 ) -> Result<Option<LocationMetadataSync>, ControlError> {
     refuse_rejected_sign_in(&error)?;
     state.note_failure(chrono::Utc::now());
@@ -45,8 +46,9 @@ pub(crate) fn retry_metadata(
             "the control server is older than this location and refused its sync page; upgrade the server before its locations: {error}"
         )
     } else {
-        error.to_string()
+        failure_reason(&error)
     };
+    let reason: String = delivering.map_or(reason.clone(), |page| format!("{page}: {reason}"));
     location_warning(
         "warehouse sync failed",
         format!("retrying in {METADATA_POLL_SECONDS}s: {reason}"),
@@ -64,10 +66,37 @@ pub(crate) fn retry_metadata(
 pub(crate) fn slow_answer(error: &ClientError) -> Option<String> {
     match error {
         ClientError::Busy { reason, .. } => Some(reason.clone()),
-        ClientError::Transport(error) if error.is_timeout() && !error.is_connect() => {
-            Some("it didn't answer before the request timed out".to_owned())
+        ClientError::Transport(transport) if transport.is_timeout() && !transport.is_connect() => {
+            Some(failure_reason(error))
         }
         _ => None,
+    }
+}
+
+/// What a failed request to the control server met, in words: no connection, no answer within the request timeout, a broken connection with its cause, or the server's answer.
+pub(crate) fn failure_reason(error: &ClientError) -> String {
+    let cause = |error: &reqwest::Error| -> String {
+        std::iter::successors(Some(error as &dyn std::error::Error), |error| {
+            error.source()
+        })
+        .last()
+        .map_or_else(String::new, ToString::to_string)
+    };
+    match error {
+        ClientError::Transport(error) if error.is_connect() => {
+            format!("couldn't connect to the control server: {}", cause(error))
+        }
+        ClientError::Transport(error) if error.is_timeout() => format!(
+            "the control server didn't answer within {} s",
+            API_REQUEST_TIMEOUT.as_secs()
+        ),
+        ClientError::Transport(error) => {
+            format!(
+                "the connection to the control server failed: {}",
+                cause(error)
+            )
+        }
+        _ => error.to_string(),
     }
 }
 
@@ -180,12 +209,15 @@ pub(crate) async fn deliver_metadata_page(
     (started, stopped): (Instant, impl Future<Output = Result<(), ControlError>>),
 ) -> Result<Option<LocationMetadataSync>, ControlError> {
     tokio::pin!(stopped);
-    let Some(pending) = &state.pending else {
+    let holds_hashes: bool = state.held_hashes.is_some();
+    let Some(pending) = state.pending.as_mut() else {
         return Ok(Some(state));
     };
     let last_page: bool = pending.batch.last_page;
-    let nothing_to_send: bool =
-        state.held_hashes.is_some() && pending.batch.records.is_empty() && !last_page;
+    let nothing_to_send: bool = holds_hashes && pending.batch.records.is_empty() && !last_page;
+    pending.deliveries += u32::from(!nothing_to_send);
+    let attempt: u32 = pending.deliveries;
+    let pending = &*pending;
     let records: usize = pending.batch.records.len();
     let page: String = format!(
         "{} page of {records} {}",
@@ -221,11 +253,6 @@ pub(crate) async fn deliver_metadata_page(
                 && let Some(wait) = state.wait_out_slow_server(reason.clone(), chrono::Utc::now())
             {
                 state.next_at = Instant::now() + wait;
-                let attempt: u32 = state
-                    .streak
-                    .slow_server
-                    .as_ref()
-                    .map_or(1, |slow| slow.deliveries);
                 location_warning(
                     "control server slow",
                     format!(
@@ -246,7 +273,13 @@ pub(crate) async fn deliver_metadata_page(
             result = &mut stopped => { result?; return Ok(None); },
             () = metadata_health(&state, (client, poll), (started, Some(WarehouseSyncFailure::Delivery))) => {},
             }
-            return retry_metadata(state, error);
+            return retry_metadata(
+                state,
+                (
+                    error,
+                    Some(format!("delivering the {page}, attempt {attempt}")),
+                ),
+            );
         }
     };
     state.applied |= response.applied;
@@ -266,7 +299,7 @@ pub(crate) async fn deliver_metadata_page(
                     result = &mut stopped => { result?; return Ok(None); },
                     () = metadata_health(&state, (client, poll), (started, Some(WarehouseSyncFailure::Delivery))) => {},
                 }
-                return retry_metadata(state, error);
+                return retry_metadata(state, (error, None));
             }
         }
     }
@@ -310,7 +343,7 @@ pub(crate) async fn freeze_reconciled_page(
             Err(error) if older_server(&error) => {
                 return Ok(Err(Some(halt_for_older_server(state, &error))));
             }
-            Err(error) => return retry_metadata(state, error).map(Err),
+            Err(error) => return retry_metadata(state, (error, None)).map(Err),
         }
     }
     freeze_reporting_left_out(state, page, poll).map(Ok)

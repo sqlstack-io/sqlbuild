@@ -71,6 +71,7 @@ pub(super) fn acknowledge_complete_pages(
 ) -> LocationMetadataSync {
     (0..pages).fold(state, |mut state, _| {
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch: MetadataBatch {
                 kind: state.kind(),
                 session_id: Uuid::nil(),
@@ -379,6 +380,27 @@ pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::Client
         server.abort();
         error
     })
+}
+
+/// The client error of a request to a local port nothing listens on.
+pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::ClientError {
+    let port: u16 = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("free local port")
+        .port();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(
+            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client")
+                .get(format!("http://127.0.0.1:{port}"))
+                .send(),
+        )
+        .expect_err("no listener")
+        .into()
 }
 
 /// The client error of a request a gateway refused with 502.
@@ -698,6 +720,7 @@ pub(super) fn delivered_page(
     let (url, _) = runtime.block_on(answering_server(server));
     let client = connect_location_work((&url, "token"), options.location_id).expect("work client");
     state.pending = Some(crate::native_commands::models::LocationMetadataPage {
+        deliveries: 0,
         batch: MetadataBatch {
             kind: sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind::ALL
                 [state.index],

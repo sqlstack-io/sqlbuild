@@ -1087,6 +1087,7 @@ fn given_a_delivered_page_when_reporting_health_then_progress_completes_only_on_
         state.progress.scan_rows = 20;
         state.index = test_case.index;
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch: serde_json::from_value(serde_json::json!({
                 "kind": "statistics",
                 "session_id": uuid::Uuid::nil(),

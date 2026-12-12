@@ -581,15 +581,16 @@ pub(super) struct SlowServerTestCase {
     pub(super) attempts: (usize, Option<usize>),
     /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
     pub(super) expected_attempts: Vec<(u64, bool)>,
-    /// Whether the page was delivered, and the error a failed delivery's health report then carries.
-    pub(super) expected_outcome: (bool, Option<&'static str>),
+    /// How often the page still pending was sent, `None` once delivered, and the error a failed delivery's health report then carries.
+    pub(super) expected_outcome: (Option<u32>, Option<&'static str>),
 }
 
-/// A delivery's failure: no answer before the request timed out, or this HTTP status.
+/// A delivery's failure: no answer before the request timed out, no connection, or this HTTP status.
 pub(super) struct SlowAnswerTestCase {
     pub(super) description: &'static str,
     pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
-    pub(super) expected_slow: bool,
+    /// Whether it is a slow server, and how the reason the location logs begins.
+    pub(super) expected_outcome: (bool, &'static str),
 }
 
 pub(super) struct RetriedReplanTestCase {

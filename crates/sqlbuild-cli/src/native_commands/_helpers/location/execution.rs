@@ -744,6 +744,7 @@ pub(crate) fn freeze_history_page(
     } else {
         state.scan_skipped = scan_skipped;
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch,
             next_source_after: page.next_after,
         });

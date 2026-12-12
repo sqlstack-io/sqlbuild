@@ -412,6 +412,8 @@ pub(crate) struct SinkTally {
 pub(crate) struct LocationMetadataPage {
     pub(crate) batch: MetadataBatch,
     pub(crate) next_source_after: Option<Vec<Option<String>>>,
+    /// Times this page was sent to the control server.
+    pub(crate) deliveries: u32,
 }
 
 /// Only local retry and navigation state; the control store keeps no scan progress.

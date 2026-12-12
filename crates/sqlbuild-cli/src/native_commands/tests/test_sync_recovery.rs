@@ -7,11 +7,11 @@ use sqlbuild_orchestration::platform::models::{LocationHealth, WarehouseSyncFail
 use tokio::time::Instant;
 
 use crate::native_commands::_helpers::location::execution::metadata_sync;
-use crate::native_commands::_helpers::location::sync_outcomes::slow_answer;
+use crate::native_commands::_helpers::location::sync_outcomes::{failure_reason, slow_answer};
 use crate::native_commands::_helpers::location::sync_report::metadata_health_of;
 use crate::native_commands::tests::helpers::{
     current_control, delivered_page, gateway_refused_request, one_location, reconciling_sync,
-    state_event, timed_out_request,
+    refused_connection, state_event, timed_out_request,
 };
 use crate::native_commands::tests::test_types::{
     AcknowledgedPageTestCase, FakeControl, RetriedReplanTestCase, ServerRecoveryTestCase,
@@ -158,14 +158,14 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
                 (60, false),
                 (0, false),
             ],
-            expected_outcome: (true, None),
+            expected_outcome: (None, None),
         },
         SlowServerTestCase {
             description: "busy answers that go on past the failing period report the sync failing, saying the server was slow",
             answers: &[BUSY, BUSY, BUSY, BUSY],
             attempts: (3, Some(2)),
             expected_attempts: vec![(5, false), (10, false), (30, true)],
-            expected_outcome: (false, Some(SLOW)),
+            expected_outcome: (Some(3), Some(SLOW)),
         },
         SlowServerTestCase {
             description: "another failure between slow answers ends their run, so a slow answer after it starts a new failing period instead of failing at once",
@@ -173,7 +173,7 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
             attempts: (3, Some(2)),
             expected_attempts: vec![(5, false), (30, true), (5, true)],
             expected_outcome: (
-                false,
+                Some(3),
                 Some(
                     "the control server was too slow to answer for 0 min: All 10 control database connections were busy for 30 s; it has taken no page since this location started",
                 ),
@@ -184,7 +184,7 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
             answers: &[BUSY, BUSY, BUSY, BUSY],
             attempts: (4, Some(2)),
             expected_attempts: vec![(5, false), (10, false), (30, true), (0, false)],
-            expected_outcome: (true, None),
+            expected_outcome: (None, None),
         },
     ];
     for test_case in test_cases {
@@ -198,7 +198,10 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
             panic!("a warehouse sync report");
         };
         assert_eq!(
-            (attempts, (state.pending.is_none(), error)),
+            (
+                attempts,
+                (state.pending.as_ref().map(|page| page.deliveries), error)
+            ),
             (
                 test_case.expected_attempts,
                 (
@@ -321,26 +324,35 @@ fn given_a_page_the_server_did_not_acknowledge_when_the_sync_goes_on_then_it_sen
 }
 
 #[test]
-fn given_a_delivery_that_fails_when_it_is_classed_then_only_a_busy_answer_or_a_timeout_is_a_slow_server()
+fn given_a_delivery_that_fails_when_it_is_classed_then_only_a_busy_answer_or_a_timeout_is_a_slow_server_and_its_reason_says_what_it_met()
  {
     let test_cases = [
         SlowAnswerTestCase {
             description: "the request timed out before the server answered",
             failure: timed_out_request,
-            expected_slow: true,
+            expected_outcome: (true, "the control server didn't answer within 30 s"),
+        },
+        SlowAnswerTestCase {
+            description: "nothing listened on the server's port",
+            failure: refused_connection,
+            expected_outcome: (false, "couldn't connect to the control server: "),
         },
         SlowAnswerTestCase {
             description: "a gateway refused the request",
             failure: gateway_refused_request,
-            expected_slow: false,
+            expected_outcome: (false, "API rejected the request with HTTP 502 Bad Gateway"),
         },
     ];
     for test_case in test_cases {
         let error = (test_case.failure)();
+        let reason: String = failure_reason(&error);
         assert_eq!(
-            slow_answer(&error).is_some(),
-            test_case.expected_slow,
-            "{}: {error}",
+            (
+                slow_answer(&error).is_some(),
+                reason.starts_with(test_case.expected_outcome.1)
+            ),
+            (test_case.expected_outcome.0, true),
+            "{}: {reason}",
             test_case.description
         );
     }
