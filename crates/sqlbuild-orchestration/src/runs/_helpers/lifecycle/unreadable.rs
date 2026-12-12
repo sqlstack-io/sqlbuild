@@ -211,33 +211,13 @@ pub(crate) async fn fail_unreadable_group(
     Ok(())
 }
 
-/// In one transaction under the scheduler's lease, ask group `group_id` and up to `MEMBER_CHANGES_PER_TURN` of its unfinished members to cancel, and end the group failed once none is open; whether members are left for another turn. The group's own cancel request shows it ending from the first turn, and a scheduler that stops between turns meets the same unreadable snapshot on its next pass and carries on. A member that never launched ends cancelled before launch, a running one is asked to stop.
+/// In one transaction under the scheduler's lease, ask up to `MEMBER_CHANGES_PER_TURN` unfinished members of group `group_id` to cancel, and end the group failed once none is open; whether members are left for another turn. A scheduler that stops between turns meets the same unreadable snapshot on its next pass, before it claims a member, and carries on. A member that never launched ends cancelled before launch, a running one is asked to stop.
 pub(crate) async fn fail_unreadable_group_page(
     store: &ControlStore,
     lease: &SchedulerLease,
     group_id: Uuid,
 ) -> Result<bool, ControlError> {
     let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
-    let cancel = RunChange::CancelRequested {
-        actor: "system:group".into(),
-        reason: UNREADABLE_SNAPSHOT.into(),
-    };
-    let uncancelled;
-    (transaction, uncancelled) = query(
-        transaction,
-        "SELECT 1 AS uncancelled FROM sqb_runs WHERE run_id=$1 AND cancel_requested_at IS NULL \
-         AND status IN ('queued','launched','running','unresponsive')",
-        vec![Parameter::Id(group_id)],
-    )
-    .await?;
-    if !uncancelled.is_empty() {
-        transaction = group_change(
-            transaction,
-            (group_id, cancel.clone()),
-            lease.origin.as_deref(),
-        )
-        .await?;
-    }
     let members;
     (transaction, members) = query(
         transaction,
@@ -255,7 +235,13 @@ pub(crate) async fn fail_unreadable_group_page(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         transaction = group_change(
             transaction,
-            (member_id, cancel.clone()),
+            (
+                member_id,
+                RunChange::CancelRequested {
+                    actor: "system:group".into(),
+                    reason: UNREADABLE_SNAPSHOT.into(),
+                },
+            ),
             lease.origin.as_deref(),
         )
         .await?;

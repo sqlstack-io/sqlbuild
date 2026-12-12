@@ -159,7 +159,7 @@ fn given_a_group_of_10_or_100_queued_members_when_its_snapshot_becomes_unreadabl
 }
 
 #[test]
-fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_page_then_the_group_shows_it_is_ending_and_the_next_pass_ends_every_member_without_launching_one()
+fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_page_then_the_next_pass_ends_every_member_without_launching_one_and_fails_the_group()
  {
     let test_cases = [
         InterruptedUnreadableGroupTestCase {
@@ -168,7 +168,7 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             members: 100,
             expected_more: true,
             expected_stopped: &[
-                ("group running cancelling", 1),
+                ("group running", 1),
                 ("job cancelled", 10),
                 ("job queued", 90),
             ],
@@ -181,7 +181,7 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             members: 100,
             expected_more: true,
             expected_stopped: &[
-                ("group running cancelling", 1),
+                ("group running", 1),
                 ("job cancelled", 10),
                 ("job queued", 90),
             ],
@@ -209,7 +209,7 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
         assert_eq!(
             stopped,
             expected(test_case.expected_stopped),
-            "{}: after one page the group is cancelling and its other members wait",
+            "{}: after one page the other members wait",
             test_case.description
         );
         assert_eq!(

@@ -612,7 +612,7 @@ fn given_a_running_member_when_its_group_snapshot_becomes_unreadable_then_the_gr
                 "nightly_job_group running: ",
                 "staging_job running: ",
             ],
-            expected_cancel_requested: &["marts_job", "nightly_job_group", "staging_job"],
+            expected_cancel_requested: &["marts_job", "staging_job"],
             expected_after: &[
                 "marts_job cancelled: cancelled before launch",
                 "nightly_job_group failed: this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again",
@@ -628,7 +628,7 @@ fn given_a_running_member_when_its_group_snapshot_becomes_unreadable_then_the_gr
                 "nightly_job_group running: ",
                 "staging_job running: ",
             ],
-            expected_cancel_requested: &["marts_job", "nightly_job_group", "staging_job"],
+            expected_cancel_requested: &["marts_job", "staging_job"],
             expected_after: &[
                 "marts_job cancelled: cancelled before launch",
                 "nightly_job_group failed: this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again",
