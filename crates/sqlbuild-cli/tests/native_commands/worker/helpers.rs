@@ -479,6 +479,13 @@ pub(crate) fn launched_run(
             "queued" | "launched" | "running"
         )
     });
+    // The scheduler logs a run it failed just after the status commits, so the log is read once that line is in.
+    let failed_line = format!("Run {} ended failed", harness.run_id);
+    wait_until(&harness, |harness| {
+        run_status(harness) != "failed"
+            || std::fs::read_to_string(&scheduler.stderr)
+                .is_ok_and(|log| log.contains(&failed_line))
+    });
     let log = std::fs::read_to_string(&scheduler.stderr).unwrap_or_default();
     let scheduler_exit = scheduler.child.try_wait().expect("scheduler state");
     drop(scheduler.child.kill());
