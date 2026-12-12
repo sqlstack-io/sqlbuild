@@ -1,7 +1,8 @@
 //! A launch interrupted before its worker's container starts, as by a lost lease, launches the run again under its claim, until the run's last launch is interrupted too and the run fails as a launch; the server log follows each step by run.
 
 use crate::worker::helpers::{
-    UNHELD, fence_every_launch, fence_first_launch, finish_launched_run, launched_run, leave_launch,
+    UNHELD, fence_every_launch, fence_first_launch, fence_first_launch_beside_created_container,
+    finish_launched_run, lapse_lease_after_claim, launched_run, leave_launch,
 };
 use crate::worker::test_types::{InterruptedLaunchTestCase, LaunchRetryTestCase};
 
@@ -29,6 +30,42 @@ fn given_a_launch_interrupted_before_its_container_starts_when_the_scheduler_pol
                 "Worker launch for run <run> starting",
                 "Worker launch for run <run> was interrupted before its container started; launch attempt 2/3",
                 "Worker launch for run <run> starting (launch 2, attempt 1)",
+                "Worker launched for run <run>",
+            ],
+        },
+        InterruptedLaunchTestCase {
+            description: "a container the interrupted launch created but never started, holding the credential the relaunch revokes, is replaced, so the relaunched worker connects and runs the run",
+            launch: LaunchRetryTestCase {
+                description: "the first launch fenced beside a created container",
+                inspect: &[],
+                create: &[409],
+                start: &[],
+                prompt_starts: 9,
+                prompt_inspects: UNHELD,
+                retry: "",
+                arrange: fence_first_launch_beside_created_container,
+                drive: finish_launched_run,
+                expected_outcome: ("success", None, 1, 1, false),
+            },
+            expected_log: &["launch attempt 2/3", "Worker launched for run <run>"],
+        },
+        InterruptedLaunchTestCase {
+            description: "a lease that lapses after an interrupted launch, so the scheduler polls without it, launches the run again once the scheduler leads again",
+            launch: LaunchRetryTestCase {
+                description: "the lease lapsed after the claim",
+                inspect: &[],
+                create: &[],
+                start: &[],
+                prompt_starts: 9,
+                prompt_inspects: UNHELD,
+                retry: "",
+                arrange: lapse_lease_after_claim,
+                drive: finish_launched_run,
+                expected_outcome: ("success", None, 1, 1, false),
+            },
+            expected_log: &[
+                "Run <run> claimed",
+                "launch attempt 2/3",
                 "Worker launched for run <run>",
             ],
         },

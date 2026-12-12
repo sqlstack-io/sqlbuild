@@ -262,7 +262,7 @@ impl Workers {
 }
 
 impl ClaimedWorker {
-    /// Whether this worker's launch was interrupted before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch: its container is missing or never started, the scheduler neither stopped it nor saw its launch fail or wait, and its run neither started nor was cancelled, so nothing of the run ran.
+    /// Whether this worker's launch was interrupted before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch: its container is missing or never started, the scheduler neither stopped it nor saw its launch fail, it waits for no launch but an untried one that follows an interrupted launch, and its run neither started nor was cancelled, so nothing of the run ran.
     pub(in crate::workers) fn interrupted(
         &self,
         exit: Option<WorkerExit>,
@@ -272,7 +272,10 @@ impl ClaimedWorker {
             && matches!(self.child, Some(WorkerChild::Docker(_)))
             && self.exit.is_none()
             && self.stopping.is_none()
-            && self.relaunch.is_none()
+            && self
+                .relaunch
+                .as_ref()
+                .is_none_or(|relaunch| relaunch.launch > 1 && relaunch.failed_attempts == 0)
             && state.cancel_requested_at.is_none()
             && !past_launch(state.status)
     }

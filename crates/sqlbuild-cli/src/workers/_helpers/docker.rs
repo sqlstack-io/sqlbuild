@@ -44,7 +44,7 @@ impl DockerWorker {
         })
     }
 
-    /// Create and start the worker's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, which the launch starts only if it never started, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit.
+    /// Create and start the worker's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit, and one that never started is removed and created again, because its environment holds the credential of the launch that created it, which a later launch revokes. A container that starts before its removal answers 409 to it and is left to monitoring too.
     pub(in crate::workers) async fn launch(
         &self,
         (store, location): (&ControlStore, &DockerLauncher),
@@ -100,18 +100,26 @@ impl DockerWorker {
             "Labels": {"io.sqlbuild.claim-id": self.claim_id.to_string()},
             "HostConfig": host_config(&parent, location, resources.unwrap_or_default()),
         });
+        let create = format!("containers/create?name={}", self.name);
         let created = self
-            .request(
-                Method::POST,
-                &format!("containers/create?name={}", self.name),
-                Some(&body),
-            )
+            .request(Method::POST, &create, Some(&body))
             .await
             .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
         if created.status() != StatusCode::CONFLICT {
             checked(created)?;
         } else if self.ever_started().await? {
             return Ok(());
+        } else {
+            let removed = self
+                .request(Method::DELETE, &format!("containers/{}", self.name), None)
+                .await
+                .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
+            match removed.status() {
+                StatusCode::CONFLICT => return Ok(()),
+                StatusCode::NOT_FOUND => {}
+                _ => drop(checked(removed)?),
+            }
+            self.api(Method::POST, &create, Some(&body)).await?;
         }
         self.api(
             Method::POST,

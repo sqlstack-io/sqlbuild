@@ -89,9 +89,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 Some(child) => child.try_wait().await?,
                 None => None,
             };
-            if let Some(lease) = lease
-                && self.active[index].interrupted(exit, &state)
-            {
+            if self.active[index].interrupted(exit, &state) {
+                let Some(lease) = lease else {
+                    self.active.swap_remove(index);
+                    continue;
+                };
                 if self.resume_launch((store, lease), index).await? {
                     self.active.swap_remove(index);
                 }

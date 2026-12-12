@@ -7,7 +7,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use serde_json::{Value, json};
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use std::process::{Command, Stdio};
@@ -553,6 +553,39 @@ fn fence_launches(connection: &rusqlite::Connection, condition: &str) {
         .expect("fence recording a launch");
 }
 
+/// Recording a run's launch fences the scheduler until a launch of it was interrupted, and the run's container exists but never started, holding a credential the relaunch revokes, as a launch interrupted between its create and its start leaves it.
+pub(crate) fn fence_first_launch_beside_created_container(
+    connection: &rusqlite::Connection,
+    docker: &mut FakeDocker,
+    run_id: Uuid,
+) {
+    fence_first_launch(connection, docker, run_id);
+    docker.created = Some(json!({
+        "Labels": {"io.sqlbuild.claim-id": Uuid::new_v5(&run_id, b"run_claimed").to_string()},
+        "Image": IMAGE_ID,
+        "Env": [format!("{RUN_TOKEN_VARIABLE}=revoked-by-the-relaunch")],
+    }));
+}
+
+/// Recording a run's launch fences the scheduler until a launch of it was interrupted, and the scheduler's first lease renewal after the claim lets the lease lapse, once, so the scheduler fails its next renewal and polls without a lease before it takes the lease again.
+pub(crate) fn lapse_lease_after_claim(
+    connection: &rusqlite::Connection,
+    docker: &mut FakeDocker,
+    run_id: Uuid,
+) {
+    fence_first_launch(connection, docker, run_id);
+    connection
+        .execute_batch(
+            "CREATE TABLE lease_lapsed (lapsed INTEGER); \
+             CREATE TRIGGER lapse_lease AFTER UPDATE OF expires_at ON sqb_scheduler_lease \
+             WHEN EXISTS (SELECT 1 FROM recall_events WHERE event_type='run_claimed') \
+             AND NOT EXISTS (SELECT 1 FROM lease_lapsed) \
+             BEGIN INSERT INTO lease_lapsed VALUES (1); \
+             UPDATE sqb_scheduler_lease SET expires_at='2000-01-01T00:00:00.000000Z'; END;",
+        )
+        .expect("lapse the lease after the claim");
+}
+
 /// The run's container exists and already ran to its end, as an earlier attempt's would have.
 pub(crate) fn leave_ran_container(_: &rusqlite::Connection, docker: &mut FakeDocker, run_id: Uuid) {
     docker.created = Some(json!({
@@ -864,6 +897,7 @@ fn fake_docker(docker: Arc<Mutex<FakeDocker>>) -> axum::Router {
         .route("/containers/{name}/start", post(start_container))
         .route("/containers/{name}/kill", post(kill_container))
         .route("/containers/{name}/json", get(inspect_container))
+        .route("/containers/{name}", delete(remove_container))
         .with_state(docker)
 }
 
@@ -884,9 +918,26 @@ async fn inspect_location(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Respo
 
 async fn create_container(State(docker): State<Arc<Mutex<FakeDocker>>>, body: Bytes) -> Response {
     let mut docker = docker.lock().expect("container API state");
-    docker.created = serde_json::from_slice(&body).ok();
     let status = take(&mut docker.create, 201);
+    let kept = status == StatusCode::CONFLICT;
+    docker.created = docker
+        .created
+        .take()
+        .filter(|_| kept)
+        .or_else(|| serde_json::from_slice(&body).ok());
     (status, axum::Json(json!({"Id": "orders-worker"}))).into_response()
+}
+
+/// Remove the worker's container unless it runs.
+async fn remove_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
+    let mut docker = docker.lock().expect("container API state");
+    let running = docker.running;
+    let removed = docker.created.take_if(|_| !running).is_some();
+    [
+        StatusCode::NOT_FOUND,
+        StatusCode::NO_CONTENT,
+        StatusCode::CONFLICT,
+    ][usize::from(removed) + 2 * usize::from(running)]
 }
 
 async fn start_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
