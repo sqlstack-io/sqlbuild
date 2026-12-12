@@ -171,6 +171,9 @@ async fn record_segments(
         vec![Parameter::Id(run_id), Parameter::Json(json!(nodes))],
     )
     .await?;
+    let segment_table = transaction.json_rows("$3", SEGMENT_COLUMNS);
+    let mark_table = transaction.json_rows("$2", MARK_COLUMNS);
+    let stream_table = transaction.json_rows("$2", STREAM_COLUMNS);
     let mut node_lines: BTreeMap<String, i64> = BTreeMap::new();
     let mut streams: BTreeMap<(String, String), (i64, i64, i64)> = BTreeMap::new();
     let mut stream_marks: BTreeMap<(String, String), i64> = BTreeMap::new();
@@ -218,8 +221,7 @@ async fn record_segments(
         .collect();
     let (transaction, _) = query(transaction, &format!(
         "INSERT INTO sqb_run_output_segments (run_id, chunk, node_key, stream, run_line, node_line, line_count, text_offset, text_bytes, read_at) \
-         SELECT $1, $2, j.node_key, j.stream, j.run_line, j.node_line, j.line_count, j.text_offset, j.text_bytes, j.read_at FROM {}",
-        json_rows(postgres, 3, SEGMENT_COLUMNS)),
+         SELECT $1, $2, j.node_key, j.stream, j.run_line, j.node_line, j.line_count, j.text_offset, j.text_bytes, j.read_at FROM {segment_table}"),
         vec![Parameter::Id(run_id), Parameter::Integer(chunk), Parameter::Json(Value::Array(segment_rows))]).await?;
     let mut transaction = transaction;
     for slice in mark_rows.chunks(MARKS_PER_STATEMENT) {
@@ -232,42 +234,17 @@ async fn record_segments(
             .collect();
         (transaction, _) = query(transaction, &format!(
             "INSERT INTO sqb_run_output_marks (run_id, node_key, node_line, stream, level, text) \
-             SELECT $1, j.node_key, j.node_line, j.stream, j.level, j.text FROM {}",
-            json_rows(postgres, 2, MARK_COLUMNS)),
+             SELECT $1, j.node_key, j.node_line, j.stream, j.level, j.text FROM {mark_table}"),
             vec![Parameter::Id(run_id), Parameter::Json(Value::Array(rows))]).await?;
     }
     let (transaction, _) = query(transaction, &format!(
         "INSERT INTO sqb_run_output_streams (run_id, node_key, stream, line_count, text_bytes, mark_count) \
-         SELECT $1, j.node_key, j.stream, j.line_count, j.text_bytes, j.mark_count FROM {} \
+         SELECT $1, j.node_key, j.stream, j.line_count, j.text_bytes, j.mark_count FROM {stream_table} WHERE true \
          ON CONFLICT (run_id, node_key, stream) DO UPDATE SET \
          line_count=sqb_run_output_streams.line_count+excluded.line_count, text_bytes=sqb_run_output_streams.text_bytes+excluded.text_bytes, \
-         mark_count=sqb_run_output_streams.mark_count+excluded.mark_count",
-        json_rows(postgres, 2, STREAM_COLUMNS)),
+         mark_count=sqb_run_output_streams.mark_count+excluded.mark_count"),
         vec![Parameter::Id(run_id), Parameter::Json(Value::Array(stream_rows))]).await?;
     Ok(transaction)
-}
-
-/// The rows of the JSON array bound at `position` as a table `j` of `columns`; it ends in a `WHERE`, so an insert from it may add `ON CONFLICT`.
-fn json_rows(postgres: bool, position: usize, columns: &[(&str, &str)]) -> String {
-    if postgres {
-        let fields: Vec<String> = columns
-            .iter()
-            .map(|(name, kind)| format!("{name} {kind}"))
-            .collect();
-        format!(
-            "jsonb_to_recordset(CAST(${position} AS JSONB)) AS j({}) WHERE true",
-            fields.join(", ")
-        )
-    } else {
-        let fields: Vec<String> = columns
-            .iter()
-            .map(|(name, _)| format!("json_extract(value, '$.{name}') AS {name}"))
-            .collect();
-        format!(
-            "(SELECT {} FROM json_each(${position})) AS j WHERE true",
-            fields.join(", ")
-        )
-    }
 }
 
 /// Drop the oldest later chunks, never the newest, until the run's last part fits in `half`.
