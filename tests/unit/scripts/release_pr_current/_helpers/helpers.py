@@ -169,7 +169,9 @@ elif arguments[0] == "api" and "--method" not in arguments and path:
     elif "/actions/runs" in route:
         reply = {"workflow_runs": state["runs"]}
     elif "/issues" in route:
-        reply = [{"number": int(number), "pull_request": {}} for number in state["held"]]
+        # GitHub lists issues newest first unless asked otherwise.
+        numbers = sorted(map(int, state["held"]), reverse="direction=asc" not in route)
+        reply = [{"number": number, "pull_request": {}} for number in numbers]
     elif re.search(r"/pulls/\d+$", route):
         number = route.rsplit("/", 1)[1]
         reply = {"head": {"sha": f"head-{number}"}, "draft": number in state["drafts"]}

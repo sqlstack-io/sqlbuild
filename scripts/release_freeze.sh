@@ -288,8 +288,9 @@ requeue() {
     echo "::warning::Could not tell whether a release attempt is under way; held pull requests wait"
   fi
   (( status == 1 )) || return 0
-  # The issues list, not search: a label added seconds ago is not in the search index yet.
-  if ! held="$(gh api "repos/${GITHUB_REPOSITORY}/issues?labels=${LABEL}&state=open&per_page=100" \
+  # The issues list, not search: a label added seconds ago is not in the search index yet. Oldest
+  # first, so the longest-held pull requests go back in the queue ahead of newer ones.
+  if ! held="$(gh api "repos/${GITHUB_REPOSITORY}/issues?labels=${LABEL}&state=open&sort=created&direction=asc&per_page=100" \
     --jq '.[] | select(.pull_request) | .number')"; then
     echo "::warning::Could not list the pull requests held for the release"
     return 0
