@@ -1594,6 +1594,22 @@ pub(crate) struct BatchTurnCost {
     pub(crate) new_on_retry: usize,
 }
 
+/// A group of `members` jobs after one seed job, each skipped when the seed fails, ended either by cancelling the group or by failing the seed.
+pub(crate) struct MemberTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    /// Whether the scheduler's next pass ends every member the measured turn left, after each step.
+    pub(crate) expected_every_member_ended: bool,
+}
+
+/// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MemberTurnCost {
+    pub(crate) statements: usize,
+    pub(crate) every_member_ended: bool,
+}
+
 /// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
 pub(crate) struct GroupFinishCostTestCase {
     pub(crate) description: &'static str,
