@@ -114,6 +114,7 @@ from sqlbuild.adapter.contract.types import (
     TableFreshnessStatus,
     TablePromotionMode,
 )
+from sqlbuild.adapter.create_races.main.rerun_lost_create import rerun_lost_create
 from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
@@ -136,6 +137,7 @@ from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_u
 from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
+    CREATE_RACE_CONFLICTS,
     CURRENT_CATALOG_INFORMATION_SCHEMA,
     DELTA_COLUMN_MAPPING_NAME_MODE,
     DELTA_COLUMN_MAPPING_PROPERTY,
@@ -1298,7 +1300,9 @@ class DatabricksAdapter(
         """Execute a SQL statement against a Databricks connection."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        return connection.execute(sql)
+        return rerun_lost_create(
+            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+        )
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""

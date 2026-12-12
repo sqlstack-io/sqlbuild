@@ -108,6 +108,8 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.create_races.constants import DUCKDB_CREATE_RACE_CONFLICTS
+from sqlbuild.adapter.create_races.main.rerun_lost_create import rerun_lost_create
 from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelationListings
 from sqlbuild.adapter.relations.main.cached_view_definition import cached_view_definition
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
@@ -1231,7 +1233,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Execute a SQL statement against a DuckDB connection."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        return connection.execute(sql)
+        return rerun_lost_create(
+            run=lambda: connection.execute(sql), sql=sql, conflicts=DUCKDB_CREATE_RACE_CONFLICTS
+        )
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""

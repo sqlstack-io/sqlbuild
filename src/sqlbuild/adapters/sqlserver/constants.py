@@ -32,3 +32,7 @@ RUN_SESSIONS_SQL: str = (
 )
 KILL_SESSION_SQL: str = "KILL {session_id}"
 ENDED_SESSION_ERROR: int = 6106
+CREATE_RACE_CONFLICTS: tuple[str, ...] = (
+    "there is already an object named",
+    "an index or statistics with name",
+)

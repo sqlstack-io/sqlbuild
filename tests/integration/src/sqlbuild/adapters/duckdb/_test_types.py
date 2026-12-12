@@ -336,3 +336,10 @@ class OutsideChangePromotionTestCase:
     outside_sql: str
     expected_listed: bool
     expected_rows: list[tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class CreateRaceTestCase:
+    description: str
+    create: str
+    expected_outcome: AbstractContextManager[object]

@@ -236,6 +236,23 @@ class FakeBigQueryMissingDatasetClient(FakeBigQueryClient):
         raise FakeGoogleNotFound()
 
 
+class FakeBigQueryFailingCreateMissingDatasetClient(FakeBigQueryFailingClient):
+    """Client double whose queries fail with `query_error` and whose dataset doesn't exist."""
+
+    def get_dataset(self, dataset_id: str) -> object:
+        self.dataset_ids.append(dataset_id)
+        raise FakeGoogleNotFound()
+
+
+def build_failing_create_client(
+    *, query_error: Exception, dataset_exists: bool
+) -> FakeBigQueryFailingClient:
+    client_classes: MappingProxyType[bool, type[FakeBigQueryFailingClient]] = MappingProxyType(
+        {True: FakeBigQueryFailingClient, False: FakeBigQueryFailingCreateMissingDatasetClient}
+    )
+    return client_classes[dataset_exists](query_error=query_error)
+
+
 def build_fake_bigquery_schema_client(*, missing_dataset: bool) -> FakeBigQueryClient:
     client_classes: MappingProxyType[bool, Callable[[], FakeBigQueryClient]] = MappingProxyType(
         {False: FakeBigQueryClient, True: FakeBigQueryMissingDatasetClient}

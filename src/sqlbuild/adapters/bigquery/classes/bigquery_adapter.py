@@ -146,6 +146,7 @@ from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
     BOOLEAN_METADATA_TYPE_NAME,
     BOOLEAN_WIRE_TYPE_NAME,
+    DATASET_METADATA_RATE_LIMIT,
     DATE_TYPE_NAME,
     DATETIME_TYPE_NAME,
     DECIMAL_METADATA_TYPE_NAMES,
@@ -716,7 +717,13 @@ class BigQueryAdapter(
         statement_recorder.record_many(statements)
         stmt: str
         for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+            try:
+                self.execute(connection=connection, sql=stmt)
+            except Exception as error:
+                if DATASET_METADATA_RATE_LIMIT not in str(error).lower() or not self.schema_exists(
+                    connection=connection, database=database, schema=schema
+                ):
+                    raise
 
     def create_table_as(
         self,

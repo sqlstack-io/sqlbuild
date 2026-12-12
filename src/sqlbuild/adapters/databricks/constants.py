@@ -71,3 +71,9 @@ CLUSTER_HISTORY_MESSAGE: str = (
     "a SQL warehouse; connect through a SQL warehouse"
 )
 DESCRIBE_COMMENT_LABEL: str = "comment"
+CREATE_RACE_CONFLICTS: tuple[str, ...] = (
+    "delta_protocol_changed",
+    "protocolchangedexception",
+    "table_or_view_already_exists",
+    "schema_already_exists",
+)

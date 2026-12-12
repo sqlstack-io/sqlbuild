@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -379,3 +380,11 @@ class BigQueryCopyDescriptionTestCase:
     description: str
     descriptions: dict[str, str]
     expected_updates: list[tuple[str | None, list[str]]]
+
+
+@dataclass(frozen=True)
+class DatasetCreateRaceTestCase:
+    description: str
+    create_error: str
+    dataset_exists: bool
+    expected_outcome: AbstractContextManager[object]

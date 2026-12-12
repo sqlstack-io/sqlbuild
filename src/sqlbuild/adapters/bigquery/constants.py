@@ -69,3 +69,4 @@ OTHER_PRINCIPAL_JOBS_REMEDY: str = (
     "Listing another principal's jobs needs bigquery.jobs.listAll and cancelling them needs "
     "bigquery.jobs.update; grant both to {worker}, or run with the same credentials."
 )
+DATASET_METADATA_RATE_LIMIT: str = "too many dataset metadata update operations"
