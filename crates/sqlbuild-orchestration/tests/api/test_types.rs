@@ -160,6 +160,39 @@ pub(crate) struct RepublishTestCase {
     pub(crate) expected_error: Option<&'static str>,
 }
 
+pub(crate) struct RepublishBurstTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Requests, each with its own ID, while none is claimed, then while one runs.
+    pub(crate) bursts: (usize, usize),
+    /// Work queued for the target after the first burst, IDs reading back the first request, requests audited as joining, whether a resent joined ID queues nothing, work queued for another target, and work queued for the target after the second burst.
+    pub(crate) expected_counts: (i64, usize, i64, bool, i64, i64),
+}
+
+pub(crate) struct AnonymousRepublishTestCase {
+    pub(crate) description: &'static str,
+    /// `[server] allow_anonymous_republish`.
+    pub(crate) allowed: bool,
+    /// `[server.anonymous_republish_locations]` entries, for the requested location (`0`) or another one (`1`).
+    pub(crate) overrides: &'static [(usize, bool)],
+    /// The HTTP statuses of a republish request, its status read and the discovered sets read, all without credentials, and who the request was recorded as.
+    pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>),
+}
+
+pub(crate) struct AnonymousRepublishCredentialsTestCase {
+    pub(crate) description: &'static str,
+    /// A header the request carries instead of no credentials.
+    pub(crate) header: (&'static str, &'static str),
+    /// The statuses of the same republish request without credentials and with `header`.
+    pub(crate) expected_statuses: (u16, u16),
+}
+
+pub(crate) struct AnonymousRouteTestCase {
+    pub(crate) description: &'static str,
+    /// The documented routes, by method and path, that answer a request without credentials differently once anonymous republish is on.
+    pub(crate) expected_opened: &'static [(&'static str, &'static str)],
+}
+
 pub(crate) struct WorkRefusalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

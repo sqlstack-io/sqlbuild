@@ -1,5 +1,6 @@
 //! A republish needs its permission, names who asked, reports its publish and reads its sets back.
 
+use crate::api::tests::anonymous_republish_helpers::queued_republishes;
 use crate::api::tests::helpers::check_in;
 use std::collections::BTreeMap;
 
@@ -8,7 +9,8 @@ use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{person, register_instance};
 use crate::api::tests::test_types::{
-    RepublishTestCase, StalledRepublishTestCase, republish_failed, republish_published,
+    RepublishBurstTestCase, RepublishTestCase, StalledRepublishTestCase, republish_failed,
+    republish_published,
 };
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole};
@@ -237,7 +239,7 @@ fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_
             );
             let readback = read_person_discovered(
                 store,
-                (&context, viewer),
+                (&context, Some(viewer)),
                 (location, "development"),
                 DefaultRole::None,
             )
@@ -422,5 +424,113 @@ fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fa
             );
             close_test_store(fixture).await;
         }));
+    }
+}
+
+#[test]
+fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_it_and_at_most_one_waits_behind_a_running_one()
+ {
+    let test_cases = [
+        RepublishBurstTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            bursts: (50, 3),
+            expected_counts: (1, 50, 49, true, 1, 2),
+        },
+        RepublishBurstTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            bursts: (50, 3),
+            expected_counts: (1, 50, 49, true, 1, 2),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend).await.expect("store");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            publish_snapshot(store, &input).await.expect("publish");
+            input.target = "production".into();
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish production");
+            check_in(store, location, "development").await;
+            check_in(store, location, "production").await;
+            let ask = async |target: &str, request_id: Uuid| {
+                request_republish(
+                    store,
+                    (&context, None),
+                    (location, target),
+                    &PersonWorkRequest {
+                        request_id,
+                        reason: format!("deploy {request_id}"),
+                    },
+                )
+                .await
+                .expect("request")
+            };
+            let first: Vec<Uuid> = (0..test_case.bursts.0).map(|_| Uuid::now_v7()).collect();
+            for request_id in &first {
+                ask("development", *request_id).await;
+            }
+            let after_first = queued_republishes(store, (location, "development")).await;
+            let mut read_back_first = 0;
+            for request_id in &first {
+                let status = read_republish(
+                    store,
+                    (&context, None),
+                    (location, "development", *request_id),
+                    0,
+                )
+                .await
+                .expect("read")
+                .expect("status");
+                read_back_first += usize::from(status.request_id == first[0]);
+            }
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, joins) = query(
+                transaction,
+                "SELECT COUNT(*) AS joins FROM sqb_security_audit WHERE action='location.work_joined'",
+                vec![],
+            )
+            .await
+            .expect("joins");
+            commit(transaction).await.expect("commit");
+            let resent_queued = ask("development", first[1]).await;
+            ask("production", Uuid::now_v7()).await;
+            let mut poll = register_instance(store, location).await;
+            poll.scope = LocationWorkScope::RepublishOnly;
+            claim_location_work(store, location, &poll)
+                .await
+                .expect("poll")
+                .expect("claim");
+            for _ in 0..test_case.bursts.1 {
+                ask("development", Uuid::now_v7()).await;
+            }
+            assert_eq!(
+                (
+                    after_first,
+                    read_back_first,
+                    joins[0]["joins"].as_i64().expect("count"),
+                    !resent_queued,
+                    queued_republishes(store, (location, "production")).await,
+                    queued_republishes(store, (location, "development")).await,
+                ),
+                test_case.expected_counts,
+                "{}: a burst joins the waiting republish, another target queues its own, and a running one has one waiting behind it",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

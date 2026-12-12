@@ -1,4 +1,4 @@
-//! A republish's state as its requester or another person allowed to republish reads it.
+//! A republish's state as its requester or another person allowed to republish reads it; a request that joined another reads that one's.
 
 use std::time::Duration;
 
@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::platform::_helpers::location::republish_joins::joined_republish;
 use crate::platform::_helpers::location::republish_status::republish_status;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
@@ -35,8 +36,11 @@ pub async fn read_republish(
             .await?;
         }
         let now = transaction.now;
+        let (transaction, joined) =
+            joined_republish(transaction, (location_id, target, request_id)).await?;
+        let read_id: Uuid = joined.map_or(request_id, |(joined, _, _)| joined);
         let (transaction, record) =
-            read_target_work(transaction, (location_id, target, request_id)).await?;
+            read_target_work(transaction, (location_id, target, read_id)).await?;
         commit(transaction).await?;
         let status: Option<RepublishStatus> =
             record.and_then(|record| republish_status(&record, now));

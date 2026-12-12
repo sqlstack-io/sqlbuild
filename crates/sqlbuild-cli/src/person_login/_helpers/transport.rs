@@ -44,6 +44,39 @@ pub(crate) fn connect(origin: &str, ca: Option<&Path>) -> Result<PersonClient, s
     })
 }
 
+/// Runs one request with the saved credential for `server` when someone is signed in there, and without credentials otherwise, which a server opening anonymous republish takes over HTTP or HTTPS.
+pub(crate) fn with_optional_session<T>(
+    (server, ca): (&str, Option<&Path>),
+    request: impl AsyncFnOnce(&PersonClient, Option<&PersonCredential>) -> Result<T, std::io::Error>,
+) -> Result<T, std::io::Error> {
+    let saved: Option<(String, PersonCredential)> = match parse_origin(server, "CLI") {
+        Ok(origin) => credentials::load(&origin)?.map(|credential| (origin, credential)),
+        Err(_) => None,
+    };
+    let origin: String = match &saved {
+        Some((origin, _)) => origin.clone(),
+        None => plain_origin(server)?,
+    };
+    let client = connect(&origin, ca)?;
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(request(
+            &client,
+            saved.as_ref().map(|(_, credential)| credential),
+        ))
+}
+
+/// `server`'s scheme, host and port, over HTTP or HTTPS.
+fn plain_origin(server: &str) -> Result<String, std::io::Error> {
+    let invalid = || std::io::Error::other("--server must be an http:// or https:// address");
+    let url = reqwest::Url::parse(server).map_err(|_| invalid())?;
+    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
+        return Err(invalid());
+    }
+    Ok(url.origin().ascii_serialization())
+}
+
 /// Runs one request with the saved credential for `server`, failing when nobody is signed in.
 pub(crate) fn with_person_session<T>(
     (server, ca): (&str, Option<&Path>),
@@ -161,26 +194,47 @@ pub(crate) async fn warehouse_sync(
     .map(|response| response.applied)
 }
 
-/// The republish after `call`; `None` when there is no such request.
+/// The republish after `call`, as the signed-in person or without credentials; `None` when there is no such request.
 pub(crate) async fn republish(
     client: &PersonClient,
-    credential: &PersonCredential,
+    credential: Option<&PersonCredential>,
     scope: (Uuid, &str),
     call: RepublishCall<'_>,
 ) -> Result<Option<RepublishStatus>, std::io::Error> {
+    let caller = |method: reqwest::Method, path: &str| match credential {
+        Some(credential) => authorized(client, method, path, credential),
+        None => Ok(client
+            .client
+            .request(method, format!("{}{path}", client.origin))),
+    };
     let (request, action) = match call {
         RepublishCall::Request(request) => {
             let path = target_path(client, scope, &["republish"])?;
-            let posted = authorized(client, reqwest::Method::POST, &path, credential)?;
+            let posted = caller(reqwest::Method::POST, &path)?;
             (posted.json(request), "request a republish from")
         }
         RepublishCall::Read { request_id, wait } => {
             let path = target_path(client, scope, &["republish", &request_id.to_string()])?;
-            let read = authorized(client, reqwest::Method::GET, &path, credential)?;
+            let read = caller(reqwest::Method::GET, &path)?;
             (read.query(&[("wait", wait)]), "read the republish from")
         }
     };
-    send_json(request, (action, "Republish request", "republish status")).await
+    let response = request
+        .send()
+        .await
+        .map_err(|_| std::io::Error::other(format!("could not {action} the server")))?;
+    if credential.is_none() && response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(std::io::Error::other(
+            "the server takes republish requests for this location only with credentials; set SQLBUILD_API_KEY or run sqb login",
+        ));
+    }
+    if !response.status().is_success() {
+        return Err(rejection(response, "Republish request").await);
+    }
+    response
+        .json()
+        .await
+        .map_err(|_| std::io::Error::other("server returned an invalid republish status"))
 }
 
 /// The published sensor and the events `choice` picks; a refusal carries the server's reason.

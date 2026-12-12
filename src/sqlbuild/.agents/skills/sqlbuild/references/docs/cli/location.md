@@ -146,7 +146,10 @@ sqb location republish --server http://control.internal.example.com:8000 --locat
 
 A key sent over plain HTTP to another host prints one warning, because anyone on the network path
 can read it. Without `SQLBUILD_API_KEY` the command uses your [`sqb login`](login.md) session,
-which needs `https://`; `--ca-cert` trusts a private CA for it.
+which needs `https://`; `--ca-cert` trusts a private CA for it. Without either, it sends the request
+without credentials, which a server that
+[allows anonymous republish](../concepts/orchestration/server.md#republish-without-credentials)
+accepts for the locations it opens.
 
 | Outcome | Exit code |
 | --- | --- |
@@ -175,8 +178,12 @@ curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 ```
 
 - `wait` holds a response open for at most 60 seconds. Reusing a `request_id` queues nothing new.
+- A request made while another republish of the target waits for the location joins it, so a burst
+  of requests compiles once. Its `request_id` reads back the republish it joined, and its reason and
+  caller still go to the audit log. While one republish runs, at most one more waits behind it.
 - Republishing needs `location.republish`, which the operator, developer and admin roles have.
-  Reading `discovered` needs `view`.
+  Reading `discovered` needs `view`. A server can open both without credentials with
+  [`allow_anonymous_republish`](../concepts/orchestration/server.md#republish-without-credentials).
 - A failed discover function doesn't fail the publish, as its set keeps its last good items. Check
   the set's `status` and `tags` in `discovered` to confirm a deploy.
 - The audit log records who asked and why, and the location prints both.

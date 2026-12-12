@@ -335,6 +335,50 @@ pub enum AdministratorChange {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AuthenticatedPerson(pub(crate) Uuid, pub(crate) Option<Uuid>);
 
+/// A request without credentials that the server's anonymous republish setting let through to a republish route.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnonymousRepublisher;
+
+/// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Republisher(pub(crate) Option<Uuid>);
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
+    type Rejection = axum::http::StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        match (
+            parts.extensions.get::<AuthenticatedPerson>(),
+            parts.extensions.get::<AnonymousRepublisher>(),
+        ) {
+            (Some(AuthenticatedPerson(principal, _)), _) => Ok(Self(Some(*principal))),
+            (None, Some(AnonymousRepublisher)) => Ok(Self(None)),
+            (None, None) => Err(axum::http::StatusCode::UNAUTHORIZED),
+        }
+    }
+}
+
+/// Which locations republish without credentials: `[server] allow_anonymous_republish`, unless the location's own entry in `[server.anonymous_republish_locations]` says otherwise. Only the server's configuration sets either.
+#[derive(Clone, Debug, Default)]
+pub struct AnonymousRepublish {
+    pub allowed: bool,
+    pub locations: std::collections::BTreeMap<Uuid, bool>,
+}
+
+impl AnonymousRepublish {
+    /// Whether `location_id` takes republish requests, and their status and discovered-set reads, without credentials.
+    #[must_use]
+    pub fn allows(&self, location_id: Uuid) -> bool {
+        self.locations
+            .get(&location_id)
+            .copied()
+            .unwrap_or(self.allowed)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SessionIdentity {
     pub session_id: Uuid,
