@@ -8,7 +8,9 @@ use crate::health::models::{ControlCauseCase, ServerHealth};
 use crate::store::_helpers::postgres_pool::connection_lost;
 use crate::store::main::{begin::begin, query::query};
 use crate::store::models::TransactionMode;
-use crate::store::tests::answer_deadline::test_types::{SilentProbeTestCase, SilentStatementTestCase};
+use crate::store::tests::answer_deadline::test_types::{
+    SilentProbeTestCase, SilentStatementTestCase,
+};
 use crate::store::tests::answer_deadline_helpers::{silenceable_store, with_answer_deadline};
 use crate::store::tests::store_helpers::{close_test_store, run};
 
