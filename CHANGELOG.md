@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.348.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.347.0...v0.348.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **load:** Databricks loads (load: sources and @loader nodes) need volume on the Databricks connection; without it they fail with the fix.
+
+### Features
+
+* **load:** load through SQLLoad 0.97 sessions, staging Databricks loads in the connection's volume ([#2269](https://github.com/sqlstack-io/sqlbuild/issues/2269)) ([5ff4e71](https://github.com/sqlstack-io/sqlbuild/commit/5ff4e71b961d0a53dacee3b2da3825372ae3aaa3))
+* retry a running group member, stopping it first ([#2259](https://github.com/sqlstack-io/sqlbuild/issues/2259)) ([a73cf81](https://github.com/sqlstack-io/sqlbuild/commit/a73cf81acf0c417cc1a72c0064bde5bdcbb93e90))
+
+
+### Bug Fixes
+
+* relaunch interrupted launches, wait out statement-limit timeouts, and report repeated scheduler fences ([#2278](https://github.com/sqlstack-io/sqlbuild/issues/2278)) ([544435f](https://github.com/sqlstack-io/sqlbuild/commit/544435f106a2b9b551a586d6c52ed147e454a40f))
+* **ui:** the Rerun menu says it reruns downstream, and offers just what didn't succeed ([#2251](https://github.com/sqlstack-io/sqlbuild/issues/2251)) ([1a82f2d](https://github.com/sqlstack-io/sqlbuild/commit/1a82f2dba0df8a0be99d44e68821e674fa8d6cc6))
+* write snapshot publications and warehouse history pages in set-based statements, and wait out a slow control server ([#2277](https://github.com/sqlstack-io/sqlbuild/issues/2277)) ([4ad05d6](https://github.com/sqlstack-io/sqlbuild/commit/4ad05d6be6f5d628daeb6af22d8f8478cef0333a))
+
 ## [0.347.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.346.0...v0.347.0) (2026-12-12)
 
 
