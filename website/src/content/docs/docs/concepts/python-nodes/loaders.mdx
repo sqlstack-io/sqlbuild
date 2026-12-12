@@ -285,9 +285,11 @@ Two targets on the same database cannot share a managed-loader write schema.
 ## Loader and transformer roles
 
 A target's `loader_connection` names the warehouse connection every load and loader writes its
-destination through: SQLLoad's rows and its own bookkeeping, and the SQL a self-managed loader runs.
-Models, tests, audits, snapshots and SQLBuild's own tables stay on `connection`, which creates
-nothing in the sources' schemas, so the loader role owns them. In a raw schema that already
+destination through: SQLLoad's rows and its own bookkeeping, the SQL a self-managed loader runs,
+and each loader's result and fingerprint in `loader_schema`. Models, tests, audits, snapshots,
+assets, checks and SQLBuild's own tables stay on `connection` and out of `loader_schema`, so the
+loader role owns that schema alone, and [`sqb janitor`](/docs/cli/janitor#loader-schema) leaves
+it alone by default. In a raw schema that already
 exists, the loader role needs `USAGE` and `CREATE` on that schema, not on the database. Without
 `loader_connection`, loads use `connection` as before.
 

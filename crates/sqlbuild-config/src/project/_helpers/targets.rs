@@ -16,10 +16,11 @@ use crate::project::_helpers::sections::{fixed_duration_seconds, item_timeout, r
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
-    CONFIRMATION_POLICIES, ENV_FILE_KEY, EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY,
-    MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY,
-    RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY,
-    UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
+    CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
+    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY,
+    PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE, RETENTION_MATERIALIZATIONS,
+    RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
+    WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -396,6 +397,17 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
             ));
         }
     }
+    if let Some(ConfigValue::String(default_schema)) = get(mapping, DEFAULT_SCHEMA_KEY)
+        && (default_schema.trim() == PRESERVE_VALUE || default_schema.contains(CONTEXT_PLACEHOLDER))
+    {
+        return Err(ConfigFailure::at(
+            target.file,
+            format!(
+                "{label}.{DEFAULT_SCHEMA_KEY} must name one schema; it can't be \"preserve\" \
+                 or read ${{CTX:...}}"
+            ),
+        ));
+    }
     if let Some(recall) = get(mapping, RECALL_SECTION) {
         recall_section(recall, &format!("{label}.{RECALL_SECTION}"))
             .map_err(|message| ConfigFailure::at(target.file, message))?;
@@ -419,6 +431,7 @@ fn text_fields(mapping: &Entries) -> Loaded<Fields> {
         "database",
         "schema",
         "loader_schema",
+        "default_schema",
         "defer_sources_to",
         "defer_clone_from",
     ]
