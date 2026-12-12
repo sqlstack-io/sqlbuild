@@ -254,5 +254,8 @@ pub(crate) const SELECTOR_INTERSECTION: char = ',';
 /// The short option of `--select`, which takes its value attached as in `-sorders`.
 pub(crate) const SHORT_SELECT_FLAG: &str = "-s";
 
+/// The long flag a build selects nodes with.
+pub(crate) const SELECT_FLAG: &str = "--select";
+
 /// The key prefix of a published load, whose deps may name Python nodes.
 pub(crate) const LOAD_KEY_PREFIX: &str = "load:";

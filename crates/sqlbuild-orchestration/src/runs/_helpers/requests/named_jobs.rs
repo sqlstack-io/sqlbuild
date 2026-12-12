@@ -1,0 +1,88 @@
+//! A build naming jobs with no group runs as one job's run, or as an ad hoc group of the jobs, each member a run of its job.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::json;
+
+use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::models::{JobDefinition, JobGroupDefinition};
+use crate::runs::constants::ADHOC_GROUP_LABEL;
+use crate::runs::models::{AdhocGroup, RunKind, RunRequest};
+use crate::runs::types::NamedJob;
+use crate::store::errors::ControlError;
+use crate::store::models::ControlTransaction;
+
+/// The run `together`, the authorized build of the `named` jobs frozen as `members`, launches: the run of the one job it names, with the job's settings under the command's, its pools and narrowing; otherwise a group run of the jobs whose members run as the jobs' own runs, in the order and with the waits `named` gives.
+pub(in crate::runs) async fn named_jobs_run(
+    transaction: ControlTransaction,
+    (together, named, members): (&RunRequest, &[NamedJob], &[(String, RunRequest)]),
+) -> Result<(ControlTransaction, RunRequest), ControlError> {
+    let (transaction, mut frozen) = frozen_definitions(transaction, [together.snapshot_id]).await?;
+    let definitions = frozen.take(together.snapshot_id)?;
+    if let ([only], [(_, member)]) = (named, members) {
+        let job = definitions.jobs.get(&only.job).ok_or_else(|| {
+            ControlError::Invalid(format!(
+                "job {} is absent from the pinned snapshot",
+                only.job
+            ))
+        })?;
+        let mut settings = job.settings.clone();
+        settings.extend(member.settings.clone());
+        let run = RunRequest {
+            kind: RunKind::Job,
+            job_key: Some(only.job.clone()),
+            settings,
+            pools: job.pools.clone(),
+            narrowing: only.narrowing.clone(),
+            jobs: BTreeMap::new(),
+            job_settings: BTreeMap::new(),
+            ..member.clone()
+        };
+        return Ok((transaction, run));
+    }
+    let selection: BTreeSet<String> = named
+        .iter()
+        .flat_map(|job| job.selection.iter().cloned())
+        .collect();
+    let jobs: Vec<&str> = named.iter().map(|job| job.job.as_str()).collect();
+    let job: JobDefinition = serde_json::from_value(json!({
+        "description": format!("{ADHOC_GROUP_LABEL} · {}", jobs.join(" + ")),
+        "selection": selection,
+    }))
+    .map_err(|error| ControlError::Invalid(format!("ad hoc group: {error}")))?;
+    let declaration = JobGroupDefinition {
+        job,
+        jobs: named
+            .iter()
+            .map(|job| (job.job.clone(), job.waits.clone()))
+            .collect(),
+        wait_reasons: BTreeMap::new(),
+        dependency_failure: BTreeMap::new(),
+        start_by: BTreeMap::new(),
+        pin_version: true,
+    };
+    let group = AdhocGroup {
+        declaration,
+        selections: named
+            .iter()
+            .map(|job| (job.job.clone(), job.selection.clone()))
+            .collect(),
+        narrowings: named
+            .iter()
+            .filter_map(|job| Some((job.job.clone(), job.narrowing.clone()?)))
+            .collect(),
+    };
+    let run = RunRequest {
+        kind: RunKind::JobGroup,
+        job_key: None,
+        selection,
+        write_set: BTreeSet::new(),
+        pools: BTreeMap::new(),
+        narrowing: None,
+        jobs: BTreeMap::new(),
+        job_settings: BTreeMap::new(),
+        adhoc_group: Some(group),
+        ..together.clone()
+    };
+    Ok((transaction, run))
+}

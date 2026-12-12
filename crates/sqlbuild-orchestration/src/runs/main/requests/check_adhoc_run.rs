@@ -12,7 +12,7 @@ use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
 };
-use crate::runs::types::{CommandPlanner, FrozenJobGroup};
+use crate::runs::types::{CommandPlanner, FrozenGroup, FrozenJobGroup};
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -106,7 +106,7 @@ pub async fn check_adhoc_run(
     })
 }
 
-/// The permissions launching `frozen` needs; for a group, the launching action is refused with the launch's own refusal and the rest decided per member's own request.
+/// The permissions launching `frozen` needs, a build naming jobs with no group's included; for a declared group, the launching action is refused with the launch's own refusal and the rest decided per member's own request.
 async fn decided_permissions(
     transaction: ControlTransaction,
     principal_id: Uuid,
@@ -114,7 +114,12 @@ async fn decided_permissions(
 ) -> Result<(ControlTransaction, Vec<AdhocPermission>), ControlError> {
     let (mut transaction, mut permissions) =
         permission_decisions(transaction, principal_id, (frozen, fit)).await?;
-    let Some((group, members)) = group else {
+    let Some(FrozenGroup {
+        group: Some(group),
+        members,
+        ..
+    }) = group
+    else {
         return Ok((transaction, permissions));
     };
     permissions.truncate(1);

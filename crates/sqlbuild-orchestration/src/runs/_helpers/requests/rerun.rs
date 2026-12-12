@@ -216,9 +216,7 @@ async fn rerun_allowed(
     let (transaction, mut frozen) = frozen_definitions(transaction, [source.snapshot_id]).await?;
     let definitions = frozen.take(source.snapshot_id)?;
     let group = source
-        .job_key
-        .as_ref()
-        .and_then(|name| definitions.groups.get(name))
+        .group_declaration(&definitions)
         .ok_or_else(|| ControlError::Invalid("group is absent from the pinned snapshot".into()))?;
     Ok((transaction, group.job.selection.clone()))
 }

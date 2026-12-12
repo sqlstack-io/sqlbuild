@@ -13,8 +13,10 @@ use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionSc
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
 use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
+use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
 use crate::runs::_helpers::requests::job_rerun::keep_source_job;
+use crate::runs::_helpers::requests::named_jobs::named_jobs_run;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::_helpers::requests::permissions::{
     authorize_execution, beyond_rerun_denial, execution_scopes, job_denial,
@@ -29,19 +31,19 @@ use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc, RerunFit,
     RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
-use crate::runs::types::{CommandPlanner, JobGroupBuild, PastRuns};
+use crate::runs::types::{CommandPlanner, FrozenCommand, FrozenGroup, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// The frozen request, its verb, its rerun fit and the named runs still under way, or why the command cannot run, such as a build of one job group; `run_id` comes from the caller.
+/// The frozen request, its verb, its rerun fit and the named runs still under way, with the jobs it names with no group, or why the command cannot run, such as a build of one job group; `run_id` comes from the caller.
 pub(crate) async fn frozen_adhoc_request(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
     (request, run_id): (&AdhocCheckRequest, Uuid),
-) -> Result<(ControlTransaction, Result<FrozenAdhoc, String>), ControlError> {
+) -> Result<(ControlTransaction, Result<FrozenCommand, String>), ControlError> {
     let (transaction, current) =
         current_publication(transaction, planner, (request.location_id, &request.target)).await?;
     let Some((snapshot, publication)) = current else {
@@ -50,25 +52,20 @@ pub(crate) async fn frozen_adhoc_request(
             Err("this target has no publication yet".into()),
         ));
     };
-    let command = request.command.clone();
-    let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.grouped_build(&command, &PastRuns::new())
-    })
-    .await?;
-    if let Ok(Some(grouped)) = grouped {
-        let groups: Vec<String> = match grouped {
-            JobGroupBuild::Members(group, _) => vec![group],
-            JobGroupBuild::Merged(groups) => groups,
-        };
-        return Ok((transaction, Err(group_refusal(&groups))));
-    }
-    frozen_publication_request(
+    let (transaction, frozen) = frozen_command(
         transaction,
         context,
         (snapshot.snapshot_id, &publication),
         (request, run_id),
     )
-    .await
+    .await?;
+    let frozen = frozen.and_then(|(frozen, group)| match group {
+        Some(FrozenGroup {
+            group: Some(group), ..
+        }) => Err(group_refusal(&[group])),
+        group => Ok((frozen, group)),
+    });
+    Ok((transaction, frozen))
 }
 
 /// Why an ad-hoc run that builds job groups is refused: only a group's own run builds its members, each as its own build.
@@ -200,6 +197,7 @@ pub(crate) async fn frozen_publication_request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        adhoc_group: None,
     };
     let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {
@@ -422,12 +420,15 @@ pub(in crate::runs) async fn request_adhoc_run_in(
     };
     let (transaction, frozen) =
         frozen_adhoc_request(transaction, (&context, planner), (&check, request.run_id)).await?;
-    let FrozenAdhoc {
-        verb,
-        request: frozen,
-        fit,
-        ..
-    } = frozen.map_err(ControlError::Invalid)?;
+    let (
+        FrozenAdhoc {
+            verb,
+            request: frozen,
+            fit,
+            ..
+        },
+        group,
+    ) = frozen.map_err(ControlError::Invalid)?;
     let (transaction, decided) =
         permission_decisions(transaction, principal_id, (&frozen, &fit)).await?;
     let Some(launching) = decided.first() else {
@@ -449,6 +450,12 @@ pub(in crate::runs) async fn request_adhoc_run_in(
                 },
                 error => error,
             })?;
+    let (transaction, frozen) = match group {
+        Some(FrozenGroup { named, members, .. }) if !named.is_empty() => {
+            named_jobs_run(transaction, (&frozen, &named, &members)).await?
+        }
+        _ => (transaction, frozen),
+    };
     let (transaction, _) = publish_request(transaction, &frozen).await?;
     let transaction = if frozen.chain_run_id.is_some() {
         replace_queued_retries(transaction, &frozen).await?

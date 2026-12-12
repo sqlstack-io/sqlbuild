@@ -1,4 +1,4 @@
-//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged.
+//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged. A build naming only jobs runs them as an ad hoc group.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,12 +7,14 @@ use sqlbuild_analysis::graph::constants::JOB_GROUP_KIND;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::text::main::glob_match::glob_match;
-use sqlbuild_orchestration::runs::types::JobGroupBuild;
+use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
+use sqlbuild_orchestration::runs::models::RunNarrowing;
+use sqlbuild_orchestration::runs::types::{JobGroupBuild, NamedJob};
 
 use crate::adhoc::_helpers::planner::{command_parts, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;
 use crate::adhoc::constants::{
-    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECTOR_INTERSECTION,
+    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECT_FLAG, SELECTOR_INTERSECTION,
     SHORT_SELECT_FLAG,
 };
 
@@ -104,7 +106,7 @@ pub(crate) fn grouped_build(
         groups.extend(found);
     }
     if groups.is_empty() {
-        return Ok(None);
+        return named_jobs(publication, command, &selection);
     }
     let merged = || {
         Ok(Some(JobGroupBuild::Merged(
@@ -162,4 +164,167 @@ pub(crate) fn grouped_build(
         }
     }
     Ok(Some(JobGroupBuild::Members((*group).clone(), commands)))
+}
+
+/// A build naming only jobs, each select token one `job:` part and any narrowing, as the members of the ad hoc group it runs as, in the order they run; a node two jobs select belongs to the first. `None` when it also selects something else, names a job twice, names none that selects a node, or its jobs wait on each other, so it stays one ad hoc build.
+fn named_jobs(
+    publication: &IndexedPublication,
+    command: &[String],
+    selection: &Selection,
+) -> Result<Option<JobGroupBuild>, String> {
+    let mut named: Vec<(String, String, Vec<String>)> = Vec::new();
+    for token in &selection.select {
+        let parts: Vec<&str> = token.split(SELECTOR_INTERSECTION).collect();
+        let found: Vec<(usize, BTreeSet<String>)> = parts
+            .iter()
+            .enumerate()
+            .map(|(index, part)| (index, part_jobs(publication, part)))
+            .filter(|(_, jobs)| !jobs.is_empty())
+            .collect();
+        let [(at, jobs)] = found.as_slice() else {
+            return Ok(None);
+        };
+        if parts[*at].starts_with('+') || parts[*at].ends_with('+') {
+            return Ok(None);
+        }
+        let narrowing: Vec<String> = (parts.iter().enumerate())
+            .filter(|(index, _)| index != at)
+            .map(|(_, part)| (*part).to_owned())
+            .collect();
+        for job in jobs {
+            if named.iter().any(|(known, _, _)| known == job) {
+                return Ok(None);
+            }
+            let alone: Vec<String> = std::iter::once(format!("{JOB_SELECTOR}:{job}"))
+                .chain(narrowing.iter().cloned())
+                .collect();
+            let alone: String = alone.join(&SELECTOR_INTERSECTION.to_string());
+            named.push((job.clone(), alone, narrowing.clone()));
+        }
+    }
+    let kept: Vec<String> = without_selection(command, &selection.select);
+    let mut members: Vec<NamedJob> = Vec::new();
+    for (job, alone, narrowing) in named {
+        let mut argv: Vec<String> = kept.clone();
+        argv.extend([SELECT_FLAG.to_owned(), alone.clone()]);
+        let Ok(rewritten) = selection_of(&argv) else {
+            return Ok(None);
+        };
+        if rewritten.select != [alone.clone()]
+            || rewritten.exclude != selection.exclude
+            || rewritten.settings != selection.settings
+        {
+            return Ok(None);
+        }
+        let selects = selected_keys(publication, &rewritten.select, &selection.exclude, true)
+            .map_or(true, |keys| !keys.is_empty());
+        if !selects {
+            continue;
+        }
+        let plan = publication
+            .planned(&argv)
+            .map_err(|refusal| format!("{job}: {refusal}"))?;
+        let narrowed = !narrowing.is_empty() || !selection.exclude.is_empty();
+        members.push(NamedJob {
+            job,
+            command: argv,
+            selection: plan.selection,
+            waits: BTreeSet::new(),
+            narrowing: narrowed.then(|| RunNarrowing {
+                select: Vec::from_iter(
+                    (!narrowing.is_empty())
+                        .then(|| narrowing.join(&SELECTOR_INTERSECTION.to_string())),
+                ),
+                exclude: selection.exclude.clone(),
+            }),
+        });
+    }
+    let deps: BTreeMap<String, BTreeSet<String>> = publication
+        .resources
+        .iter()
+        .map(|resource| {
+            (
+                resource.key.clone(),
+                resource.deps.iter().cloned().collect(),
+            )
+        })
+        .collect();
+    let Some(order) = wait_order(&members, &deps) else {
+        return Ok(None);
+    };
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut owned: Vec<NamedJob> = Vec::new();
+    for index in order {
+        let mut member = members[index].clone();
+        member.selection = member.selection.difference(&taken).cloned().collect();
+        taken.extend(member.selection.iter().cloned());
+        if !member.selection.is_empty() {
+            owned.push(member);
+        }
+    }
+    let Some(order) = wait_order(&owned, &deps) else {
+        return Ok(None);
+    };
+    let waits = group_wait_graph(&selections_of(&owned), &deps).edges;
+    let ordered: Vec<NamedJob> = order
+        .into_iter()
+        .map(|index| NamedJob {
+            waits: waits.get(&owned[index].job).cloned().unwrap_or_default(),
+            ..owned[index].clone()
+        })
+        .collect();
+    Ok((!ordered.is_empty()).then_some(JobGroupBuild::Jobs(ordered)))
+}
+
+fn selections_of(members: &[NamedJob]) -> BTreeMap<String, BTreeSet<String>> {
+    members
+        .iter()
+        .map(|member| (member.job.clone(), member.selection.clone()))
+        .collect()
+}
+
+/// The indexes of `members` in the order they run: each after the members building a node its nodes read, otherwise as named; `None` when some wait on each other.
+fn wait_order(
+    members: &[NamedJob],
+    deps: &BTreeMap<String, BTreeSet<String>>,
+) -> Option<Vec<usize>> {
+    let waits = group_wait_graph(&selections_of(members), deps);
+    if !waits.cycles.is_empty() {
+        return None;
+    }
+    let mut order: Vec<usize> = Vec::new();
+    while order.len() < members.len() {
+        let next = (0..members.len()).find(|index| {
+            !order.contains(index)
+                && waits.edges[&members[*index].job]
+                    .iter()
+                    .all(|upstream| order.iter().any(|done| members[*done].job == *upstream))
+        })?;
+        order.push(next);
+    }
+    Some(order)
+}
+
+/// `command` without its select tokens and select flags, so one member's own selection can follow.
+fn without_selection(command: &[String], select: &[String]) -> Vec<String> {
+    let selected = |text: &str| {
+        let mut parts = text.split_whitespace().peekable();
+        parts.peek().is_some() && parts.all(|part| select.iter().any(|token| token == part))
+    };
+    command
+        .iter()
+        .enumerate()
+        .filter(|(index, argument)| {
+            let value: &str = argument
+                .strip_prefix(&format!("{SELECT_FLAG}="))
+                .or_else(|| argument.strip_prefix(SHORT_SELECT_FLAG))
+                .filter(|value| !value.is_empty())
+                .unwrap_or(argument);
+            *index == 0
+                || !(argument.as_str() == SELECT_FLAG
+                    || argument.as_str() == SHORT_SELECT_FLAG
+                    || selected(value))
+        })
+        .map(|(_, argument)| argument.clone())
+        .collect()
 }

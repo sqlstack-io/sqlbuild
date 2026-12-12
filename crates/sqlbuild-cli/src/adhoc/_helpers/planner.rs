@@ -101,7 +101,7 @@ impl PreparedPublication for IndexedPublication {
 
 impl IndexedPublication {
     /// [`PreparedPublication::plan`] with the past runs in place.
-    fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
+    pub(crate) fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
         let (verb, mut selectors, settings) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
