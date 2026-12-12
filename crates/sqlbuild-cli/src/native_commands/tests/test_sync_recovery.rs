@@ -11,7 +11,7 @@ use crate::native_commands::_helpers::location::sync_outcomes::{failure_reason, 
 use crate::native_commands::_helpers::location::sync_report::metadata_health_of;
 use crate::native_commands::tests::helpers::{
     current_control, delivered_page, gateway_refused_request, one_location, reconciling_sync,
-    refused_connection, state_event, timed_out_request,
+    refused_connection, state_event, timed_out_request, unreadable_answer,
 };
 use crate::native_commands::tests::test_types::{
     AcknowledgedPageTestCase, FakeControl, RetriedReplanTestCase, ServerRecoveryTestCase,
@@ -336,6 +336,11 @@ fn given_a_delivery_that_fails_when_it_is_classed_then_only_a_busy_answer_or_a_t
             description: "nothing listened on the server's port",
             failure: refused_connection,
             expected_outcome: (false, "couldn't connect to the control server: "),
+        },
+        SlowAnswerTestCase {
+            description: "the server answered 200 with a page that isn't JSON",
+            failure: unreadable_answer,
+            expected_outcome: (false, "the control server's answer couldn't be read: "),
         },
         SlowAnswerTestCase {
             description: "a gateway refused the request",

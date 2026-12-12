@@ -403,6 +403,35 @@ pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::Clien
         .into()
 }
 
+/// The client error of a request a local server answered 200 with an HTML page instead of JSON.
+pub(super) fn unreadable_answer() -> sqlbuild_orchestration::api::errors::ClientError {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("local port");
+            let url = format!("http://{}", listener.local_addr().expect("address"));
+            let application = axum::Router::new().fallback(|| async { "<html>signed out</html>" });
+            drop(tokio::spawn(async move {
+                axum::serve(listener, application).await
+            }));
+            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+                .build()
+                .expect("client")
+                .get(url)
+                .send()
+                .await
+                .expect("an answer")
+                .json::<Value>()
+                .await
+                .expect_err("not JSON")
+                .into()
+        })
+}
+
 /// The client error of a request a gateway refused with 502.
 pub(super) fn gateway_refused_request() -> sqlbuild_orchestration::api::errors::ClientError {
     sqlbuild_orchestration::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)

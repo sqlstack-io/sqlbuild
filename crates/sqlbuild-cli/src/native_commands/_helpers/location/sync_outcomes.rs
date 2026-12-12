@@ -73,7 +73,7 @@ pub(crate) fn slow_answer(error: &ClientError) -> Option<String> {
     }
 }
 
-/// What a failed request to the control server met, in words: no connection, no answer within the request timeout, a broken connection with its cause, or the server's answer.
+/// What a failed request to the control server met, in words: no connection, no answer within the request timeout, an answer that couldn't be read, a broken connection, each with its cause, or the server's answer.
 pub(crate) fn failure_reason(error: &ClientError) -> String {
     let cause = |error: &reqwest::Error| -> String {
         std::iter::successors(Some(error as &dyn std::error::Error), |error| {
@@ -90,6 +90,12 @@ pub(crate) fn failure_reason(error: &ClientError) -> String {
             "the control server didn't answer within {} s",
             API_REQUEST_TIMEOUT.as_secs()
         ),
+        ClientError::Transport(error) if error.is_decode() => {
+            format!(
+                "the control server's answer couldn't be read: {}",
+                cause(error)
+            )
+        }
         ClientError::Transport(error) => {
             format!(
                 "the connection to the control server failed: {}",
