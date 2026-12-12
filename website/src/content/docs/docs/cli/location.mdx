@@ -208,5 +208,8 @@ allow_anonymous_republish = true
   trusted proxy's allowed host or an IP address, and a browser `Origin` must name the same server. Any
   other request is refused as unsigned, so a web page can't reach the server under its own domain
   name. A server without browser sign-in takes these requests at an IP address only.
+- A reverse proxy in front of the server must pass the browser's `Host` through, as nginx does with
+  `proxy_set_header Host $host`. One that rewrites it to the server's address lets any web page read
+  the open locations' republish status and discovered sets.
 - The audit log and the location record each request's reason and the caller's address as
   `anonymous from <address>`.
