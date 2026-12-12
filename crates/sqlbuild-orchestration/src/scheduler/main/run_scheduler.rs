@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use crate::scheduler::_helpers::cycle_outcome::{next_cycle, report_launcher};
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
-use crate::scheduler::models::SchedulerState;
+use crate::scheduler::models::{CycleStreak, SchedulerState};
 use crate::scheduler::types::RunLauncher;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
@@ -18,7 +18,7 @@ pub async fn run_scheduler(
     mut launcher: impl RunLauncher,
 ) -> Result<(), ControlError> {
     let mut last_lease = None;
-    let mut launcher_failures: u32 = 0;
+    let mut streak = CycleStreak::default();
     let result = async {
         while !*shutdown.borrow() {
             let polled = match scheduler_cycle(store, state.clone()).await {
@@ -32,11 +32,7 @@ pub async fn run_scheduler(
                 }
                 Err(error) => Err(error),
             };
-            let due = next_cycle(
-                state.health.as_ref(),
-                polled,
-                (&mut launcher, &mut launcher_failures),
-            )?;
+            let due = next_cycle(state.health.as_ref(), polled, (&mut launcher, &mut streak))?;
             tokio::select! {
                 _ = tokio::time::sleep_until(due) => {},
                 result = shutdown.changed() => { if result.is_err() { break; } },

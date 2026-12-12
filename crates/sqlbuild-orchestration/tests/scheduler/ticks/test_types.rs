@@ -119,6 +119,73 @@ impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
     }
 }
 
+/// Stops its first poll under a lease at PostgreSQL's statement limit, in a transaction of `mode`, as a busy control database does; at each poll it records whether the server's health shows a scheduler failure, and at its second it stops the loop.
+pub(crate) struct TimingOutLauncher<'a> {
+    pub(crate) mode: crate::store::models::TransactionMode,
+    pub(crate) health: crate::health::models::ServerHealth,
+    pub(crate) polls: &'a mut Vec<Option<bool>>,
+    pub(crate) stop: &'a tokio::sync::watch::Sender<bool>,
+}
+
+impl crate::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
+    async fn poll(
+        &mut self,
+        store: &crate::store::models::ControlStore,
+        lease: Option<&crate::scheduler::models::SchedulerLease>,
+    ) -> Result<(), crate::store::errors::ControlError> {
+        let Some(_) = lease else {
+            return Ok(());
+        };
+        let scheduler =
+            crate::health::main::health_report::health_report(&self.health, chrono::Utc::now())
+                .components
+                .into_iter()
+                .find(|component| {
+                    component.component == crate::health::models::HealthComponent::Scheduler
+                })
+                .map(|component| component.last_failure.is_some());
+        self.polls.push(scheduler);
+        if self.polls.len() > 1 {
+            self.stop.send_replace(true);
+            return Ok(());
+        }
+        let transaction = crate::store::main::begin::begin(store, self.mode).await?;
+        let (transaction, _) = crate::store::main::query::query(
+            transaction,
+            "SELECT set_config('statement_timeout', '50ms', true)",
+            Vec::new(),
+        )
+        .await?;
+        let (transaction, _) =
+            crate::store::main::query::query(transaction, "SELECT pg_sleep(1)", Vec::new()).await?;
+        crate::store::main::commit::commit(transaction).await
+    }
+
+    async fn shutdown(
+        &mut self,
+        _store: &crate::store::models::ControlStore,
+        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+    ) -> Result<(), crate::store::errors::ControlError> {
+        Ok(())
+    }
+}
+
+pub(crate) struct TimedOutLoopTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) mode: crate::store::models::TransactionMode,
+    /// Whether the loop ran on to stop cleanly, and whether health showed a scheduler failure at each poll: the first before any cycle ended, the second after the cycle stopped at the statement limit.
+    pub(crate) expected_outcome: (bool, Vec<Option<bool>>),
+}
+
+pub(crate) struct TimeoutStreakTestCase {
+    pub(crate) description: &'static str,
+    /// Each cycle's result, in order, from within a streak of cycles stopped at the statement limit that has lasted its limit.
+    pub(crate) cycles:
+        &'static [fn() -> Result<tokio::time::Instant, crate::store::errors::ControlError>],
+    /// Whether health shows the scheduler failing after each cycle.
+    pub(crate) expected_failing: Vec<bool>,
+}
+
 pub(crate) struct FencedLoopTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

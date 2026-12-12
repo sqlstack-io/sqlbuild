@@ -116,6 +116,7 @@ impl From<Arc<ControlError>> for ApiError {
     }
 }
 
+/// A write PostgreSQL stopped at its statement limit was rolled back whole, so it asks the caller to retry, as a busy store does; a read that ran past the limit answers 504.
 impl From<&ControlError> for ApiError {
     fn from(error: &ControlError) -> Self {
         let cause: Option<ControlCause> = control_cause(error, (&ControlTarget::default(), false))
@@ -130,7 +131,7 @@ impl From<&ControlError> for ApiError {
                 cause: Some(cause),
             };
         }
-        if error.transient() {
+        if error.transient() || (matches!(error, ControlError::Database(_)) && error.timed_out()) {
             return Self {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 message: "control store is busy; retry the request".into(),

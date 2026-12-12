@@ -23,6 +23,8 @@ pub(crate) const FAILED_SENSOR: &str =
     "this sensor's check failed and was skipped; it is checked again in a minute";
 /// Why a trigger is skipped while its stored job or snapshot can't be read.
 pub(crate) const UNREADABLE_TRIGGER: &str = "this trigger's job was published by an earlier SQLBuild release and can't be read; it runs again after its location publishes again";
+/// How long scheduler cycles may stop at the control database's statement limit in a row before health says the scheduler is failing; any cycle that completes starts it again.
+pub(crate) const TIMED_OUT_FAILING_AFTER: std::time::Duration = std::time::Duration::from_secs(600);
 /// The longest wait between retries while the worker launcher keeps failing: one lease renewal interval, so the scheduler keeps its lease through a long outage.
 pub(crate) const LAUNCHER_RETRY_CEILING: std::time::Duration =
     std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS);
