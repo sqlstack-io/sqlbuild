@@ -1,7 +1,7 @@
 //! Sequence control-plane facts as Recall rows, insert them and identify retry conflicts within a control transaction.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Map, Value, json};
@@ -19,6 +19,7 @@ use sqlbuild_recall::store::main::relational_row::relational_row;
 
 use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
+use crate::store::main::append_recall::append_recall;
 use crate::store::main::query::query;
 use crate::store::models::{
     Connection, ControlEvent, ControlTransaction, Parameter, RecallAppendOutcome,
@@ -247,6 +248,43 @@ pub(crate) async fn next_sequence(
     Ok((transaction, sequence, started_at))
 }
 
+/// Each of `invocation_ids`' next sequence number and when it started, as `next_sequence` reads one, in one statement; an invocation without events is absent.
+pub(crate) async fn next_sequences(
+    transaction: ControlTransaction,
+    invocation_ids: &BTreeSet<String>,
+) -> Result<(ControlTransaction, BTreeMap<String, (i64, Option<String>)>), ControlError> {
+    let listed = if transaction.is_postgres() {
+        "SELECT jsonb_array_elements_text(CAST($1 AS JSONB))"
+    } else {
+        "SELECT value FROM json_each($1)"
+    };
+    let (transaction, rows) = query(transaction, &format!(
+        "SELECT e.invocation_id, e.invocation_sequence AS last_sequence, e.invocation_started_at AS started_at FROM recall_events e \
+         WHERE e.invocation_id IN ({listed}) \
+         AND e.invocation_sequence = (SELECT MAX(l.invocation_sequence) FROM recall_events l WHERE l.invocation_id = e.invocation_id)"),
+        vec![Parameter::Json(json!(invocation_ids))]).await?;
+    let mut next: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
+    for row in rows {
+        let (Some(invocation_id), Some(last)) = (
+            row.get("invocation_id").and_then(Value::as_str),
+            row.get("last_sequence").and_then(Value::as_i64),
+        ) else {
+            return Err(ControlError::Invalid(
+                "stored event has no invocation sequence".into(),
+            ));
+        };
+        let sequence = last
+            .checked_add(1)
+            .ok_or_else(|| ControlError::Invalid("run event sequence is exhausted".into()))?;
+        let started_at = row
+            .get("started_at")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        next.insert(invocation_id.to_owned(), (sequence, started_at));
+    }
+    Ok((transaction, next))
+}
+
 /// `event` as the Recall row stored at `sequence` of an invocation that started at `started_at`, or at the event when it is the first.
 pub(crate) fn event_row(
     event: ControlEvent<'_>,
@@ -298,4 +336,57 @@ pub(crate) async fn append_events(
         })
         .collect::<Result<_, _>>()?;
     Ok((transaction, storage_ids))
+}
+
+/// `events` of any number of invocations in statements that do not grow with their number, as `append_control_event` appends each in turn: each invocation's events follow its last stored one, in the order given. Each event's outcome, in order; an event the store already holds goes through `append_recall`, as it would alone.
+pub(crate) async fn append_invocations_events(
+    transaction: ControlTransaction,
+    events: Vec<ControlEvent<'_>>,
+) -> Result<(ControlTransaction, Vec<RecallAppendOutcome>), ControlError> {
+    let invocations: BTreeSet<String> = events
+        .iter()
+        .map(|event| event.invocation_id.clone())
+        .collect();
+    let (transaction, next) = next_sequences(transaction, &invocations).await?;
+    let (event_ids, rows) = sequenced_rows(next, events)?;
+    let (mut transaction, stored) = write_events(transaction, &rows).await?;
+    let mut outcomes: Vec<RecallAppendOutcome> = Vec::with_capacity(rows.len());
+    for (event_id, row) in event_ids.iter().zip(&rows) {
+        let outcome = match stored.get(event_id) {
+            Some(&storage_id) => RecallAppendOutcome {
+                inserted: true,
+                storage_id: Some(storage_id),
+                conflict: None,
+            },
+            None => {
+                let outcome;
+                (transaction, outcome) = append_recall(transaction, row).await?;
+                outcome
+            }
+        };
+        outcomes.push(outcome);
+    }
+    Ok((transaction, outcomes))
+}
+
+/// Each event's ID and its Recall row, numbered after its invocation's last stored event in `next`, or from 0 for a new invocation, which then starts at its first event.
+fn sequenced_rows(
+    mut next: BTreeMap<String, (i64, Option<String>)>,
+    events: Vec<ControlEvent<'_>>,
+) -> Result<(Vec<String>, Vec<RecallRow>), ControlError> {
+    let mut event_ids: Vec<String> = Vec::with_capacity(events.len());
+    let mut rows: Vec<RecallRow> = Vec::with_capacity(events.len());
+    for event in events {
+        let invocation_id = event.invocation_id.clone();
+        let (sequence, started_at) = next.remove(&invocation_id).unwrap_or((0, None));
+        event_ids.push(event.event_id.to_string());
+        let row = event_row(event, (sequence, started_at.as_deref()))?;
+        let following = sequence
+            .checked_add(1)
+            .ok_or_else(|| ControlError::Invalid("run event sequence is exhausted".into()))?;
+        let started_at = text(&row, "invocation_started_at")?.to_owned();
+        next.insert(invocation_id, (following, Some(started_at)));
+        rows.push(row);
+    }
+    Ok((event_ids, rows))
 }

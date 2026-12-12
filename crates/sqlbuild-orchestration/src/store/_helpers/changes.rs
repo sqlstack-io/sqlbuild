@@ -1,11 +1,13 @@
 //! Commit-scoped invalidations; authoritative records remain in their existing stores.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -33,11 +35,32 @@ pub(crate) fn sqlite_changes(
     Ok(sender)
 }
 
+/// Each change's messages; the location and target of changed runs and triggers are read together, in at most one statement each.
 pub(crate) async fn resolve_changes(
     mut transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, BTreeSet<ChangeMessage>), ControlError> {
+    let changes = std::mem::take(&mut transaction.changes);
+    let runs: BTreeSet<Uuid> = changes
+        .iter()
+        .filter_map(|change| match change {
+            Change::Run(id) | Change::RunProgress(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    let triggers: BTreeSet<Uuid> = changes
+        .iter()
+        .filter_map(|change| match change {
+            Change::Trigger(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    let run_scopes;
+    (transaction, run_scopes) = scopes(transaction, ("sqb_runs", "run_id"), &runs).await?;
+    let trigger_scopes;
+    (transaction, trigger_scopes) =
+        scopes(transaction, ("sqb_triggers", "trigger_id"), &triggers).await?;
     let mut messages: BTreeSet<ChangeMessage> = BTreeSet::new();
-    for change in std::mem::take(&mut transaction.changes) {
+    for change in changes {
         if change == Change::Credentials {
             messages.insert(ChangeMessage::CredentialsChanged);
             continue;
@@ -51,18 +74,23 @@ pub(crate) async fn resolve_changes(
                 location_id: *location_id,
                 target: target.clone(),
             },
-            Change::Run(id) | Change::RunProgress(id) | Change::Trigger(id) => {
-                let sql = if matches!(change, Change::Trigger(_)) {
-                    "SELECT location_id, target FROM sqb_triggers WHERE trigger_id=$1"
-                } else {
-                    "SELECT location_id, target FROM sqb_runs WHERE run_id=$1"
-                };
-                let rows;
-                (transaction, rows) = query(transaction, sql, vec![Parameter::Id(*id)]).await?;
-                let Some(row) = rows.into_iter().next() else {
+            Change::Run(id) | Change::RunProgress(id) => {
+                let Some(scope) = run_scopes.get(id) else {
                     continue;
                 };
-                decode_row(row)?
+                ChangedScope {
+                    location_id: scope.location_id,
+                    target: scope.target.clone(),
+                }
+            }
+            Change::Trigger(id) => {
+                let Some(scope) = trigger_scopes.get(id) else {
+                    continue;
+                };
+                ChangedScope {
+                    location_id: scope.location_id,
+                    target: scope.target.clone(),
+                }
             }
             Change::Credentials => continue,
         };
@@ -90,4 +118,39 @@ pub(crate) async fn resolve_changes(
         }
     }
     Ok((transaction, messages))
+}
+
+/// The location and target of each of `ids` stored in `table`, keyed by its `column`, in one statement; an ID the table does not hold is absent.
+async fn scopes(
+    transaction: ControlTransaction,
+    (table, column): (&str, &str),
+    ids: &BTreeSet<Uuid>,
+) -> Result<(ControlTransaction, BTreeMap<Uuid, ChangedScope>), ControlError> {
+    if ids.is_empty() {
+        return Ok((transaction, BTreeMap::new()));
+    }
+    let listed = if transaction.is_postgres() {
+        "SELECT CAST(jsonb_array_elements_text(CAST($1 AS JSONB)) AS UUID)"
+    } else {
+        "SELECT value FROM json_each($1)"
+    };
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT {column} AS id, location_id, target FROM {table} WHERE {column} IN ({listed})"
+        ),
+        vec![Parameter::Json(json!(ids))],
+    )
+    .await?;
+    let mut scopes: BTreeMap<Uuid, ChangedScope> = BTreeMap::new();
+    for row in rows {
+        let id = row
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ControlError::Schema(format!("stored {column} is not text")))?;
+        let id = Uuid::parse_str(id)
+            .map_err(|error| ControlError::Schema(format!("stored {column}: {error}")))?;
+        scopes.insert(id, decode_row(row)?);
+    }
+    Ok((transaction, scopes))
 }

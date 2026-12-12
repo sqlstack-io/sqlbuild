@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::job_write_sets::job_write_sets;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -42,8 +43,7 @@ pub(crate) async fn frozen_group_children(
             "group scope differs from its pinned membership".into(),
         ));
     }
-    let mut transaction = transaction;
-    let mut children: Vec<RunRequest> = Vec::new();
+    let mut members = Vec::new();
     for name in group.jobs.keys() {
         let job = definitions.jobs.get(name).ok_or_else(|| {
             ControlError::Invalid(format!("job {name} is absent from the pinned snapshot"))
@@ -81,9 +81,17 @@ pub(crate) async fn frozen_group_children(
             }
         };
         let effective = build_settings((&settings, &job_settings));
-        let write_set;
-        (transaction, write_set) =
-            job_write_set(transaction, request.snapshot_id, (&selection, &effective)).await?;
+        members.push((name, job, member, (selection, settings), (jobs, job_settings), effective));
+    }
+    let listed: Vec<(&BTreeSet<String>, &BTreeMap<String, Value>)> = members
+        .iter()
+        .map(|(_, _, _, (selection, _), _, effective)| (selection, effective))
+        .collect();
+    let (transaction, write_sets) =
+        job_write_sets(transaction, request.snapshot_id, &listed).await?;
+    let mut children: Vec<RunRequest> = Vec::with_capacity(members.len());
+    let scoped = members.into_iter().zip(write_sets);
+    for ((name, job, member, (selection, settings), (jobs, job_settings), _), write_set) in scoped {
         let mut child = RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,

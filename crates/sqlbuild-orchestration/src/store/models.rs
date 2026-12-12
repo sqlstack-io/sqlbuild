@@ -14,7 +14,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
-use crate::store::_helpers::recall_rows::append_events;
+use crate::store::_helpers::recall_rows::{append_events, append_invocations_events};
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
@@ -467,6 +467,14 @@ impl ControlTransaction {
         (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
     ) -> Result<(Self, Vec<i64>), ControlError> {
         append_events(self, (invocation_id, events)).await
+    }
+
+    /// New events of any number of invocations, in statements that do not grow with their number; each event's outcome, in order, as `append_control_event` would give it.
+    pub(crate) async fn append_control_events_of_runs(
+        self,
+        events: Vec<ControlEvent<'_>>,
+    ) -> Result<(Self, Vec<RecallAppendOutcome>), ControlError> {
+        append_invocations_events(self, events).await
     }
 
     /// Whether the store is PostgreSQL, for the few reads written differently there.
