@@ -431,3 +431,18 @@ class ClickHouseSeedFileMockE2ETestCase:
     expected_rows: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class ClickHouseWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ClickHouseMarkerUpgradeE2ETestCase:
+    description: str
+    expected_partition_counts: tuple[tuple[object, ...], ...]
+    expected_comments: dict[str, object]

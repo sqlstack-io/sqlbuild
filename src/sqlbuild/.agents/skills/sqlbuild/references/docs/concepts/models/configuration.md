@@ -123,12 +123,13 @@ next time that model runs.
 
 Set `warehouse_comments = false` under `[settings]` in `sqlbuild_project.toml` to write no comments,
 for teams whose catalog tool owns them. It is a project policy, so `sqlbuild_local.toml` can't set
-it. Comments are written on DuckDB, Postgres, Snowflake, BigQuery (as descriptions) and
-Databricks; ClickHouse, MotherDuck, SQL Server and SQLite write none yet. A column that the
-relation doesn't have gets no comment.
+it. Comments are written on DuckDB, MotherDuck, Postgres, Snowflake, BigQuery (as descriptions),
+Databricks, ClickHouse and SQL Server (as `MS_Description` extended properties); SQLite writes
+none. A column that the relation doesn't have gets no comment.
 
 Writing a comment needs the right to alter the relation: ownership on Postgres and Snowflake,
-`MODIFY` on Databricks and `bigquery.tables.update` on BigQuery. A build that writes to an
+`MODIFY` on Databricks, `bigquery.tables.update` on BigQuery, `ALTER MODIFY COMMENT` and
+`ALTER COMMENT COLUMN` on ClickHouse and `ALTER` on SQL Server. A build that writes to an
 incremental or snapshot table it can't alter fails that model when its comments change. Build as the
 owner, or set `warehouse_comments = false`.
 
@@ -136,9 +137,10 @@ On Databricks, a table created from another can copy the comments of the columns
 SQLBuild writes only the comments its descriptions name, so an undescribed column may keep one.
 
 A description longer than the warehouse keeps as a comment is a `C263` compile error naming the
-resource: on BigQuery, 16,384 characters for a table and 1,024 for a column. Only adapters with a
-comment limit check lengths: a DuckDB or Postgres project accepts any length, so a long description
-compiles there and fails `C263` once the project moves to BigQuery. With
+resource: on BigQuery, 16,384 characters for a table and 1,024 for a column; on SQL Server, 3,750
+characters (UTF-16 code units) for either. Only adapters with a comment limit check lengths: a
+DuckDB or Postgres project accepts any length, so a long description compiles there and fails
+`C263` once the project moves to BigQuery or SQL Server. With
 `warehouse_comments = false` there is no limit.
 
 Comments go in the header, never in a layout block: a `comment` or `description` option or table

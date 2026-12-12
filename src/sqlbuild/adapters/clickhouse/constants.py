@@ -97,7 +97,6 @@ RELATION_SEPARATOR: str = "."
 STATE_TIMESTAMP_TYPE: str = "DateTime64(6, 'UTC')"
 DEFAULT_TABLE_ENGINE: str = "MergeTree"
 EMPTY_SORTING_KEY: str = "tuple()"
-GENERATION_COMMENT_PREFIX: str = "sqlbuild generation "
 EXPECTED_OUTPUT_COLUMNS_CONFIG_KEY: str = "expected_output_columns"
 MODEL_NAME_CONFIG_KEY: str = "model_name"
 OUTPUT_COLUMN_NAME_CODE: str = "A711"
@@ -108,7 +107,6 @@ KEY_IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"`([^`]+)`|([A-Za-z_][A-Za
 NULL_IN_ORDINARY_COLUMN_SERVER_CODE: int = 349
 NULL_IN_ORDINARY_COLUMN_CODE: str = "A713"
 NULL_TARGET_COLUMN_PATTERN: re.Pattern[str] = re.compile(r"to destination column (\S+?):")
-FRESH_GENERATION_CLAUSE: str = " COMMENT ''"
 USAGE_NAME_CHUNK_SIZE: int = 1_000
 USAGE_UNAVAILABLE_REASON: str = (
     "cannot read system.query_log (needs query logging on and SELECT on system.query_log)"

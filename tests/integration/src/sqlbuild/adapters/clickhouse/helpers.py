@@ -12,7 +12,7 @@ from typing import Any
 import duckdb
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ReplacementKey
+from sqlbuild.adapter.contract.models import RelationComments, ReplacementKey
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.microbatches.models import MicrobatchEvent, MicrobatchScope
 from sqlbuild.microbatches.types import (
@@ -497,3 +497,28 @@ _COPY_STATEMENTS: dict[str, Callable[[ClickHouseAdapter, str, str], tuple[str, .
         adapter.render_migration_stage(origin=origin, stage=destination).statements
     ),
 }
+
+
+def describe_orders(*, adapter: ClickHouseAdapter, connection: Any, schema: str) -> None:
+    adapter.write_relation_comments(
+        connection=connection,
+        database=None,
+        schema=schema,
+        name="orders",
+        comments=RelationComments(
+            is_view=False, table="orders", columns=(("amount", "paid"),), clears=False
+        ),
+        statement_recorder=StatementRecorder(),
+    )
+
+
+def relation_comments(
+    *, adapter: ClickHouseAdapter, connection: Any, schema: str, name: str
+) -> tuple[tuple[object, ...], ...]:
+    return fetch_rows(
+        adapter=adapter,
+        connection=connection,
+        sql=f"SELECT '', comment FROM system.tables WHERE database = '{schema}' "
+        f"AND name = '{name}' UNION ALL SELECT name, comment FROM system.columns "
+        f"WHERE database = '{schema}' AND table = '{name}' AND comment != '' ORDER BY 1",
+    )

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
+    RelationComments,
     RowDiffTolerances,
 )
 
@@ -182,3 +183,11 @@ class SqlServerProgramNameTestCase:
     description: str
     run_id: str
     expected_program_name: str
+
+
+@dataclass(frozen=True)
+class SqlServerRenderRelationCommentsTestCase:
+    description: str
+    destination: str
+    comments: RelationComments
+    expected_statements: tuple[str, ...]

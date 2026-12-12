@@ -16,7 +16,8 @@ use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_na
 const RENAMED_CHANGE_KIND: &str = "renamed";
 
 /// Dialects whose comments were hashed before they were written, so their hash marks the change.
-const LATE_COMMENT_WRITERS: [&str; 3] = ["bigquery", "databricks", "snowflake"];
+const LATE_COMMENT_WRITERS: [&str; 5] =
+    ["bigquery", "clickhouse", "databricks", "snowflake", "tsql"];
 
 /// A relation's comments as `(table comment, (stored column name, comment) per declared column)`.
 pub(crate) type Comments = (Option<String>, Vec<(String, Option<String>)>);
