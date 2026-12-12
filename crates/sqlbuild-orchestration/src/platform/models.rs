@@ -63,9 +63,7 @@ impl WorkProgressPings {
 impl Drop for WorkProgressPings {
     fn drop(&mut self) {
         let _ = self.stop.send(true);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let _ = self.thread.take().map(std::thread::JoinHandle::join);
         let _ = std::fs::remove_file(&self.stop_marker);
     }
 }
