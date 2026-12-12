@@ -27,6 +27,7 @@ use crate::result_output::_helpers::results::checks::scenario_result;
 use crate::result_output::_helpers::results::checks::sql_test_checks;
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use sqlbuild_core::build_progress::main::unreconciled_retention_warning::unreconciled_retention_warning;
 use sqlbuild_core::build_progress::main::unrecorded_fingerprints_warning::unrecorded_fingerprints_warning;
 use sqlbuild_core::build_progress::models::{BuildResultCounts, StatusCounts};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -325,22 +326,37 @@ pub(crate) fn build_json<'py>(
         result.unrecorded_fingerprint_count,
         result.unrecorded_fingerprint_error.as_deref(),
     );
-    let mut trailing = trailing;
+    let unreconciled_retention: Option<(&str, String)> =
+        unreconciled_retention_warning(result.unreconciled_retention_error.as_deref());
+    let mut warnings: Vec<Bound<'py, PyDict>> = Vec::new();
     if let Some((code, message)) = &unrecorded_fingerprints {
-        let warning: Bound<'py, PyDict> = dict(
+        warnings.push(dict(
             py,
             vec![
                 ("code", any(py, *code)?),
                 ("model_count", any(py, result.unrecorded_fingerprint_count)?),
                 ("message", any(py, message.as_str())?),
             ],
-        )?;
-        trailing.push(("warnings", PyList::new(py, [warning])?.into_any()));
+        )?);
+    }
+    if let Some((code, message)) = &unreconciled_retention {
+        warnings.push(dict(
+            py,
+            vec![
+                ("code", any(py, *code)?),
+                ("message", any(py, message.as_str())?),
+            ],
+        )?);
+    }
+    let mut trailing = trailing;
+    if !warnings.is_empty() {
+        trailing.push(("warnings", PyList::new(py, warnings)?.into_any()));
     }
     let mut counts: BuildResultCounts = BuildResultRefs {
         failed: result.status == BuildStatus::Failed,
         warning_count: result.warning_count,
         unrecorded_fingerprints: unrecorded_fingerprints.map(|(_, message)| message),
+        unreconciled_retention: unreconciled_retention.map(|(_, message)| message),
         models: retained.models,
         seeds: retained.seeds,
         functions: retained.functions,

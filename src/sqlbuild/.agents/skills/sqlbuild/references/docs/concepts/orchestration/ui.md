@@ -21,6 +21,10 @@ ad-hoc `sqb` commands, and rerun failed nodes from the [Web UI](../ui.md) or con
 Anyone with `view` on every node of a target can preview a `build` command on the Web UI's **Plan**
 page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`).
 
+The Plan page splits a command as a POSIX shell does, so a command pastes unchanged between a terminal
+and the page. Quote `--vars` JSON as one word (`--vars '{"day": 7}'`), or set variables one at a time
+with `--vars day=7`.
+
 Plans evaluate against the server's synced copy of warehouse metadata rather than connecting to the
 warehouse, so previewing never wakes a suspended warehouse. Items that require a live warehouse check
 (source freshness, retention, table types, column-rename support, unbuilt incremental cursors, or
@@ -88,8 +92,11 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 { "command": ["build", "--select", "failed:01a1e000-0000-7000-8000-000000000001+,run:01a1e000-0000-7000-8000-000000000001"] }
 ```
 
-- In the Web UI, **Rerun** opens the Plan page prefilled with `failed:<id>+,run:<id>` (or
-  `failed:<id>` if only audits failed).
+- In the Web UI, **Rerun what didn't succeed + downstream** opens the Plan page prefilled with
+  `failed:<id>+,run:<id>` (or `failed:<id>` if only audits failed, which reruns those audits
+  without rebuilding their models). When nodes downstream of a failure succeeded, **Rerun just
+  what didn't succeed** adds `--exclude` with those nodes.
+- An audit selected with the model it checks runs once, after the model.
 - For a failed `clone`, retry failed items with
   `["clone", "--from", "production", "--select", "failed:<id>"]`. A `janitor` run's objects aren't
   project nodes, so rerun the whole janitor instead.

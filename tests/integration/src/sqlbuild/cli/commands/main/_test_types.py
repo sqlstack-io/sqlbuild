@@ -806,6 +806,26 @@ class TargetMaterializationRetentionTestCase:
 
 
 @dataclass(frozen=True)
+class RefusedRetentionTestCase:
+    description: str
+    # What end-of-build convergence raises.
+    error: Exception
+    expected_exit_code: int
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
+class DroppedRetentionConnectionTestCase:
+    description: str
+    # How many end-of-build retention attempts find the scheduler connection dropped.
+    drops: int
+    expected_exit_code: int
+    expected_warning_codes: list[str]
+    # The connection warnings logged, one per replaced connection.
+    expected_replacements: list[str]
+
+
+@dataclass(frozen=True)
 class BuildTestPlanningTestCase:
     description: str
     build_flags: tuple[str, ...]

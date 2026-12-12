@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::job_settings::constants::AUDIT_SELECTOR;
 use crate::job_settings::types::PinnedJobs;
 
 /// A frozen ad-hoc build's project directory and target, pinned jobs, the `job:` tokens naming them, their build-wide flags and the settings its command line gives.
@@ -24,10 +25,16 @@ pub struct FrozenSelection {
 }
 
 impl FrozenSelection {
-    /// An ad-hoc run's `--select` per selector and pinned job token, then `--exclude` per function; none for a job's build.
+    /// An ad-hoc run's `--select` per selector and pinned job token, then `--exclude` per function; a job's build selects only its frozen audits, which its `job:` selects but planning runs only when named.
     pub fn ad_hoc_flags(&self, ad_hoc: bool, pinned: Option<&PinnedBuild>) -> Vec<String> {
         if !ad_hoc {
-            return Vec::new();
+            let audits = self
+                .selectors
+                .iter()
+                .filter(|token| token.starts_with(AUDIT_SELECTOR));
+            return audits
+                .flat_map(|token| ["--select".to_owned(), token.clone()])
+                .collect();
         }
         let tokens = pinned.into_iter().flat_map(|pinned| pinned.tokens.iter());
         let selected = self

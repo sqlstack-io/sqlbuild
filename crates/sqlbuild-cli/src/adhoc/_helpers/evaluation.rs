@@ -13,7 +13,7 @@ use sqlbuild_orchestration::runs::models::{
 };
 
 use crate::adhoc::_helpers::planner::resolve_with_tests;
-use crate::adhoc::_helpers::publication::{IndexedPublication, is_sql_test, name_of};
+use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
 use crate::adhoc::constants::{
     BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS, GLOB_SELECTOR, NAME_SELECTOR,
     PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
@@ -46,7 +46,7 @@ pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabular
     for resource in publication
         .resources
         .iter()
-        .filter(|resource| !is_sql_test(resource))
+        .filter(|resource| !is_sql_test(resource) && !is_audit(resource))
     {
         let (kind, name) = resource.key.split_once(':').unwrap_or_default();
         *kinds.entry(kind.to_owned()).or_default() += 1;

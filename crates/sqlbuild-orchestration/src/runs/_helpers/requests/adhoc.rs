@@ -26,11 +26,12 @@ use crate::runs::_helpers::requests::rerun_bounds::{rerun_fit, rerun_source};
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
-    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan,
-    FrozenAdhoc, RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
+    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc, RerunFit,
+    RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
 use crate::runs::types::{CommandPlanner, JobGroupBuild, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
+use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -199,6 +200,7 @@ pub(crate) async fn frozen_publication_request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        member_audits: Default::default(),
     };
     let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {

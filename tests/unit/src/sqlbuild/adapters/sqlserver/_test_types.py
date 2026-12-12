@@ -191,3 +191,10 @@ class SqlServerRenderRelationCommentsTestCase:
     destination: str
     comments: RelationComments
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SqlServerLoginTimeoutTestCase:
+    description: str
+    config: dict[str, object]
+    expected_login_timeout: int

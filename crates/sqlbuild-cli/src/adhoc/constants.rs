@@ -251,6 +251,9 @@ pub(crate) const JOB_SELECTOR: &str = "job";
 /// What joins the parts of one selector token into their intersection, as in `job:<group>,orders`.
 pub(crate) const SELECTOR_INTERSECTION: char = ',';
 
+/// The option a member's build selects each audit it reruns with.
+pub(crate) const SELECT_FLAG: &str = "--select";
+
 /// The short option of `--select`, which takes its value attached as in `-sorders`.
 pub(crate) const SHORT_SELECT_FLAG: &str = "-s";
 

@@ -47,9 +47,8 @@ which accepts any keys.
 ## Descriptions
 
 Every named resource must have a non-empty description. A missing description is a `P010` compile
-error, so `sqb plan` and `sqb build` stop too. There is no setting to turn the check off. One
-compile reports every missing description, each at the resource's declaration with the exact text
-to add:
+error, so `sqb plan` and `sqb build` stop too. One compile reports every missing description, each
+at the resource's declaration with the exact text to add:
 
 ```ansi
 [31merror[P010]: model 'orders_summary' has no description[0m
@@ -78,6 +77,12 @@ A description may take at most `[format] max_description_lines` lines (default `
 at the line width, the same limit `sqb format --check` applies to headers. A longer Python
 description, from a decorator or a docstring, is a `P027` compile error at its declaration. A job,
 job group, sensor or calendar with a longer description cannot publish.
+
+A project migrated from another tool may set `require_descriptions = false` under `[settings]` in
+`sqlbuild_project.toml` while its resources are still being described. Then a resource in the table
+above without a description compiles and builds, `sqb format --check` no longer asks for one, and
+builds write no warehouse comment for its relation. A description that is present must still be
+non-empty. It is a project policy, so `sqlbuild_local.toml` can't set it.
 
 SQL tests, audits, macros, enums, constants, materializations and event or output sinks do not need a
 description. Adding or editing a description does not rebuild a model or redeploy a function (except

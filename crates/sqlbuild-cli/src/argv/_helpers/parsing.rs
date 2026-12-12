@@ -6,7 +6,7 @@ use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
 
 use crate::argv::_helpers::formatting::{format_help, format_usage, format_version};
 use crate::argv::_helpers::patterns::match_groups;
-use crate::argv::_helpers::values::{action_name, argument_error};
+use crate::argv::_helpers::values::{action_name, argument_error, merged_vars};
 use crate::argv::constants::{
     ERROR_PREFIX, ERROR_STRONG_STYLE, HELP_EXIT, OPTIONS_TERMINATOR, PARSER_ERROR_EXIT,
     PREFIX_CHARS, STYLE_RESET, USAGE_ERROR_EXITS,
@@ -114,6 +114,7 @@ impl Run<'_> {
         args: Vec<String>,
         mut namespace: Namespace,
     ) -> Result<KnownArgs, Failure> {
+        let args: Vec<String> = merged_vars(parser, args).map_err(Failure::Argument)?;
         for action in &parser.actions {
             let (Some(dest), Default::Value(default)) = (&action.dest, &action.default) else {
                 continue;

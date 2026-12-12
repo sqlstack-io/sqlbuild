@@ -1,10 +1,8 @@
 //! Outbound clients own their pools and name their release; credentials and response bodies stay out of diagnostics.
 
-use std::time::Duration;
-
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 
-use crate::api::constants::VERSION_HEADER;
+use crate::api::constants::{API_CONNECT_TIMEOUT, API_REQUEST_TIMEOUT, VERSION_HEADER};
 use crate::api::errors::ClientError;
 use crate::api::models::ControlClient;
 use crate::releases::main::release_version::release_version;
@@ -22,8 +20,8 @@ pub(crate) fn http_client(authorization: HeaderValue) -> Result<reqwest::Client,
     Ok(client_builder()
         .default_headers(headers)
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(30))
-        .connect_timeout(Duration::from_secs(10))
+        .timeout(API_REQUEST_TIMEOUT)
+        .connect_timeout(API_CONNECT_TIMEOUT)
         .build()?)
 }
 

@@ -22,7 +22,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit and snapshot cache size.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit, snapshot cache size and anonymous republish.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -41,6 +41,11 @@ pub(crate) struct ServerSection {
     pub(crate) slow_request_ms: Option<u32>,
     /// Estimated decoded bytes of snapshots kept for page reads to share, as a number or text such as `"1GiB"`.
     pub(crate) snapshot_cache: Option<ByteCount>,
+    /// Whether republish, its status and the discovered sets take requests without credentials.
+    pub(crate) allow_anonymous_republish: Option<bool>,
+    /// Each listed location's own answer, by location ID, overriding `allow_anonymous_republish`.
+    #[serde(default)]
+    pub(crate) anonymous_republish_locations: std::collections::BTreeMap<uuid::Uuid, bool>,
 }
 
 /// How long the server keeps statistics, audit records, snapshots, run logs, state history and snapshot file copies.

@@ -18,8 +18,7 @@ use crate::runs::constants::{
     STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
-use crate::runs::types::{CommandPlanner, PreparedPublication};
-use crate::snapshots::models::WriterNode;
+use crate::runs::types::CommandPlanner;
 
 /// Which published version a group run's members run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -259,6 +258,9 @@ pub struct RunRequest {
     /// A group member's stale inputs, found when it started; empty for every other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale_reads: Vec<StaleRead>,
+    /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub member_audits: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -1117,6 +1119,11 @@ pub enum RunChange {
         max_attempts: u32,
         reason: String,
     },
+    /// The worker's launch stopped before its container started, as when the scheduler lost its lease or the server stopped between the claim and the launch, so the run keeps its claim and launches again under a new credential: `attempt` of `max_attempts` comes next.
+    LaunchInterrupted {
+        attempt: u32,
+        max_attempts: u32,
+    },
     Started,
     NodeStarted {
         node_key: String,
@@ -1307,6 +1314,7 @@ impl RunChange {
             Self::Launched { .. } => RUN_LAUNCHED_EVENT,
             Self::LaunchFailed { .. } => "run_launch_failed",
             Self::LaunchRetrying { .. } => "run_launch_retrying",
+            Self::LaunchInterrupted { .. } => "run_launch_interrupted",
             Self::Started => "run_started",
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",
@@ -1596,6 +1604,9 @@ pub struct RunObservation {
     #[serde(default)]
     pub force_cancel_requested: bool,
     pub claimed_at: Option<DateTime<Utc>>,
+    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
+    #[serde(default)]
+    pub launch_interrupted_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,
 }
@@ -1761,35 +1772,6 @@ impl Default for RunLogRetention {
     }
 }
 
-/// Prepared publications by snapshot ID; snapshots never change, so an entry stays valid until evicted.
-#[derive(Debug)]
-pub struct PublicationCache {
-    pub(crate) slots: std::sync::Mutex<crate::runs::types::SnapshotSlots>,
-}
-
-impl PublicationCache {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            slots: std::sync::Mutex::new(crate::runs::types::SnapshotSlots::new()),
-        }
-    }
-}
-
-impl Default for PublicationCache {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// What every plan of one publication shares: the planner's index, each node's write-set facts and every node key.
-#[derive(Debug)]
-pub(crate) struct CachedPublication {
-    pub(crate) prepared: std::sync::Arc<dyn PreparedPublication>,
-    pub(crate) writers: BTreeMap<String, WriterNode>,
-    pub(crate) node_keys: BTreeSet<String>,
-}
-
 /// A selection to evaluate, as typed: `select` and `exclude` each hold space-separated selectors, as `sqb build -s … --exclude …` takes them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1832,6 +1814,9 @@ pub struct PastRunResults {
     pub failed: BTreeSet<String>,
     /// The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building.
     pub skipped: BTreeSet<String>,
+    /// For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub audit_jobs: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// The past runs to read for a command's `run:`, `failed:` and `skipped:` selectors.

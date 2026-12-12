@@ -15,7 +15,7 @@ use serde_json::json;
 use sqlbuild_orchestration::acknowledgements::models::AttentionSnooze;
 use sqlbuild_orchestration::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use sqlbuild_orchestration::credentials::models::{
-    AuditRetention, BuiltinRole, CredentialScope, NewServiceAccount,
+    AnonymousRepublish, AuditRetention, BuiltinRole, CredentialScope, NewServiceAccount,
 };
 use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::lost_runs::models::StaleClaimTimeout;
@@ -391,6 +391,10 @@ pub(crate) fn control_api_settings(
             origin,
             version: env!("CARGO_PKG_VERSION").into(),
             scheduler: scheduler_enabled(namespace, standalone, &config.server),
+            anonymous_republish: AnonymousRepublish {
+                allowed: config.server.allow_anonymous_republish.unwrap_or(false),
+                locations: config.server.anonymous_republish_locations.clone(),
+            },
             health: ServerHealth::new(
                 env!("CARGO_PKG_VERSION"),
                 scheduler_enabled(namespace, standalone, &config.server),
