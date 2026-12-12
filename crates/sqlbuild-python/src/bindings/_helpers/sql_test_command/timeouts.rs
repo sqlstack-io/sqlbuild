@@ -166,9 +166,11 @@ pub(crate) fn resolve_cancel_grace(
             &native_field(discovered, "local_config")?,
             &target_name,
         )?;
-        let seconds: Option<u64> =
-            native_field(&native_field(&target, "execution_limits")?, "cancel_grace_seconds")?
-                .extract()?;
+        let seconds: Option<u64> = native_field(
+            &native_field(&target, "execution_limits")?,
+            "cancel_grace_seconds",
+        )?
+        .extract()?;
         if seconds.is_some() {
             return Ok(seconds);
         }

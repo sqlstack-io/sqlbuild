@@ -45,8 +45,8 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
-use crate::bindings::_helpers::sql_test_command::timeouts::resolve_cancel_grace;
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
+use crate::bindings::_helpers::sql_test_command::timeouts::resolve_cancel_grace;
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
@@ -117,10 +117,12 @@ impl PythonNodeReporter {
     /// A worker records an item that was running when the run was cancelled as cancelled, and with `external_work` why work it started may still be running.
     #[pyo3(signature = (name, external_work=None))]
     fn cancelled(&self, py: Python<'_>, name: &str, external_work: Option<&str>) -> PyResult<()> {
-        self.worker.as_ref().map_or(Ok(()), |worker| match external_work {
-            Some(note) => worker.cancel_asset_unconfirmed(py, name, note),
-            None => worker.cancel_asset(py, name),
-        })
+        self.worker
+            .as_ref()
+            .map_or(Ok(()), |worker| match external_work {
+                Some(note) => worker.cancel_asset_unconfirmed(py, name, note),
+                None => worker.cancel_asset(py, name),
+            })
     }
 
     /// A worker records that the running steps `names` are running their cancel callbacks for up to `grace_seconds`.
@@ -137,9 +139,9 @@ impl PythonNodeReporter {
 
     /// The most grace a step gets once the worker lost its server; `None` otherwise, and outside a worker.
     fn grace_limit(&self, py: Python<'_>) -> PyResult<Option<f64>> {
-        self.worker
-            .as_ref()
-            .map_or(Ok(None), |worker| worker.worker.bind(py).get().lost_control_grace(py))
+        self.worker.as_ref().map_or(Ok(None), |worker| {
+            worker.worker.bind(py).get().lost_control_grace(py)
+        })
     }
 
     /// A line the running asset `name` logged with `ctx.log`: printed now, and queued for a worker's server.
@@ -611,7 +613,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     )?;
     let report = |method: &str| reporter.getattr(method);
     let (on_asset_start, on_node_cancelled) = (report("started")?, report("cancelled")?);
-    let reports: StepReports<'py> = (report("logged")?, report("stopping")?, report("grace_limit")?);
+    let reports: StepReports<'py> = (
+        report("logged")?,
+        report("stopping")?,
+        report("grace_limit")?,
+    );
     let mut ingress_python: Bound<'py, PyAny> = tuple(py, &[])?;
     let mut ingress_loads: Bound<'py, PyAny> = tuple(py, &[])?;
     if ingress_names.is_truthy()? {
