@@ -1004,3 +1004,17 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+/// A proxy to the test PostgreSQL whose flows can be silenced: they stop forwarding but stay open, as a half-open connection does.
+pub(crate) struct SilencingProxy {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) silence: tokio::sync::watch::Sender<bool>,
+    pub(crate) task: tokio::task::JoinHandle<()>,
+}
+
+pub(crate) struct ChangeRelayTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) payloads: &'static [&'static str],
+    pub(crate) silence_listener: bool,
+    pub(crate) expected_relay_running: bool,
+}

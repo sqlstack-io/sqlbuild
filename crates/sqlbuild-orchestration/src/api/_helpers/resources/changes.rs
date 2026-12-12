@@ -14,7 +14,10 @@ use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::{bearer, require_location};
 use crate::api::_helpers::authentication::password_transport::session_credentials;
-use crate::api::constants::{STREAM_BUFFERING_HEADER, STREAM_CACHE_CONTROL};
+use crate::api::constants::{
+    CHANGE_PROBE_CHANNEL_PREFIX, CHANGE_RELISTEN_LONGEST, STREAM_BUFFERING_HEADER,
+    STREAM_CACHE_CONTROL,
+};
 use crate::api::errors::ApiError;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -269,42 +272,137 @@ async fn next_event(
     }
 }
 
+/// Relays committed changes from PostgreSQL LISTEN to subscribers, and never ends the server: a session that misses its own probe within `probe`'s deadline, an unreadable notification and a failed session each lead to a resync, and a failed session is replaced after a backoff.
 pub(crate) async fn relay(
     store: ControlStore,
-    mut listener: Option<sqlx_postgres::PgListener>,
-    sender: broadcast::Sender<ChangeMessage>,
+    (mut listener, sender): (
+        Option<sqlx_postgres::PgListener>,
+        broadcast::Sender<ChangeMessage>,
+    ),
+    probe: (Duration, Duration),
 ) -> Result<(), ControlError> {
     let ControlStore::Postgres(pool) = store else {
         return std::future::pending().await;
     };
+    let mut failures: u32 = 0;
     loop {
-        if listener.is_none() {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            listener = match listen_changes(&pool).await {
-                Ok(listener) => {
-                    let _ = sender.send(ChangeMessage::Resync);
-                    Some(listener)
+        let active = match listener.take() {
+            Some(active) => active,
+            None => {
+                tokio::time::sleep(
+                    Duration::from_secs(1u64 << failures.min(5)).min(CHANGE_RELISTEN_LONGEST),
+                )
+                .await;
+                match listen_changes(&pool).await {
+                    Ok(active) => {
+                        let _ = sender.send(ChangeMessage::Resync);
+                        active
+                    }
+                    Err(error) => {
+                        if !control_outage(&error) {
+                            eprintln!("Change notifications could not listen again: {error}");
+                        }
+                        failures = failures.saturating_add(1);
+                        continue;
+                    }
                 }
-                Err(error) if control_outage(&error) => continue,
-                Err(error) => return Err(error),
-            };
-        }
-        let Some(active) = listener.as_mut() else {
-            continue;
-        };
-        let message = match active.try_recv().await {
-            Ok(Some(notification)) => serde_json::from_str(notification.payload())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?,
-            Ok(None) => ChangeMessage::Resync,
-            Err(error) => {
-                let error = ControlError::Database(error);
-                if !control_outage(&error) {
-                    return Err(error);
-                }
-                listener = None;
-                continue;
             }
         };
-        let _ = sender.send(message);
+        let (received, ended) = watch_listener(&pool, (active, &sender), probe).await;
+        if let Some(reason) = ended {
+            eprintln!("Change notifications are listening again because {reason}");
+        }
+        failures = if received {
+            0
+        } else {
+            failures.saturating_add(1)
+        };
     }
+}
+
+/// Relays `listener`'s notifications until it must be replaced: whether it received any, and why it ended when that is worth logging. The pending receive owns the listener, so it is never cancelled mid-message.
+async fn watch_listener(
+    pool: &sqlx_postgres::PgPool,
+    (listener, sender): (sqlx_postgres::PgListener, &broadcast::Sender<ChangeMessage>),
+    (interval, deadline): (Duration, Duration),
+) -> (bool, Option<String>) {
+    let mut pending = Box::pin(next_notification(listener));
+    let mut probes = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    probes.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut awaiting: Option<tokio::time::Instant> = None;
+    let mut received = false;
+    loop {
+        let missed = async {
+            match awaiting {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            (listener, notification) = &mut pending => match notification {
+                Ok(Some(notification)) => {
+                    pending = Box::pin(next_notification(listener));
+                    awaiting = None;
+                    received = true;
+                    if notification.channel().starts_with(CHANGE_PROBE_CHANNEL_PREFIX) {
+                        continue;
+                    }
+                    let message = serde_json::from_str(notification.payload()).unwrap_or_else(|error| {
+                        eprintln!("Change notifications skipped a notification this server can't read, and observers refetch: {error}");
+                        ChangeMessage::Resync
+                    });
+                    let _ = sender.send(message);
+                }
+                Ok(None) => {
+                    pending = Box::pin(next_notification(listener));
+                    let _ = sender.send(ChangeMessage::Resync);
+                }
+                Err(error) => {
+                    let error = ControlError::Database(error);
+                    return (
+                        received,
+                        (!control_outage(&error)).then(|| format!("the session failed: {error}")),
+                    );
+                }
+            },
+            _ = probes.tick(), if awaiting.is_none() => {
+                if send_probe(pool, deadline).await {
+                    awaiting = Some(tokio::time::Instant::now() + deadline);
+                }
+            }
+            () = missed => {
+                let _ = sender.send(ChangeMessage::Resync);
+                return (
+                    received,
+                    Some(format!("the session missed its own notification for {} s", deadline.as_secs())),
+                );
+            }
+        }
+    }
+}
+
+/// `listener`'s next notification, or `None` when its session was lost and opens again, with the listener handed back.
+async fn next_notification(
+    mut listener: sqlx_postgres::PgListener,
+) -> (
+    sqlx_postgres::PgListener,
+    Result<Option<sqlx_postgres::PgNotification>, sqlx_core::Error>,
+) {
+    let notification = listener.try_recv().await;
+    (listener, notification)
+}
+
+/// Whether the change relay's liveness notification was sent within `deadline`; an unsent probe says nothing about the LISTEN session.
+async fn send_probe(pool: &sqlx_postgres::PgPool, deadline: Duration) -> bool {
+    matches!(
+        tokio::time::timeout(
+            deadline,
+            sqlx_core::query::query(
+                "SELECT pg_notify('sqb_changes_probe_' || md5(current_schema()), '')"
+            )
+            .execute(pool),
+        )
+        .await,
+        Ok(Ok(_))
+    )
 }

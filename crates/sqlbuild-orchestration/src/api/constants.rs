@@ -91,3 +91,12 @@ pub(crate) const UI_DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub(crate) const UI_DOUBLE_SLASH: &str = "//";
 /// The header naming the SQLBuild release of a location or worker; the server refuses every machine request whose release differs from its own.
 pub(crate) const VERSION_HEADER: &str = "x-sqlbuild-version";
+
+/// How often the change relay notifies itself to check that its LISTEN session still receives.
+pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+/// How long the change relay waits for its own notification before it replaces the LISTEN session.
+pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+/// The channel prefix of the change relay's own liveness notifications.
+pub(crate) const CHANGE_PROBE_CHANNEL_PREFIX: &str = "sqb_changes_probe_";
+/// The longest the change relay waits before listening again after its session failed.
+pub(crate) const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);

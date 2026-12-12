@@ -6,6 +6,7 @@ use axum::routing::get;
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::_helpers::resources::application::{application_router, development_application};
 use crate::api::_helpers::resources::changes;
+use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
@@ -82,7 +83,11 @@ fn background_roles(
 ) -> tokio::task::JoinSet<Result<(), ControlError>> {
     let probe = probe_control_database(store.clone(), health, stopped);
     let mut roles = tokio::task::JoinSet::new();
-    roles.spawn(changes::relay(store, listener_changes, sender));
+    roles.spawn(changes::relay(
+        store,
+        (listener_changes, sender),
+        (CHANGE_PROBE_INTERVAL, CHANGE_PROBE_DEADLINE),
+    ));
     roles.spawn(async move {
         refresh_node_states.await;
         Ok(())

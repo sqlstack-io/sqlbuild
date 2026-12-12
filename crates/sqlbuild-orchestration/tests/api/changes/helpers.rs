@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::api::tests::test_types::{ResetProxy, SseConnection, TestApi};
+use crate::api::tests::test_types::{ResetProxy, SilencingProxy, SseConnection, TestApi};
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, TransactionMode};
 
@@ -231,4 +231,65 @@ pub(crate) async fn reset_proxy(store: &ControlStore) -> ResetProxy {
         shutdown,
         task,
     }
+}
+
+/// A pool to `store`'s PostgreSQL through a proxy whose flows go silent, without closing, once `silence` is set.
+pub(crate) async fn silencing_proxy(store: &ControlStore) -> SilencingProxy {
+    let ControlStore::Postgres(pool) = store else {
+        panic!("PostgreSQL fixture")
+    };
+    let options = pool.connect_options().as_ref().clone();
+    let upstream = (options.get_host().to_owned(), options.get_port());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("proxy socket");
+    let port = listener.local_addr().expect("proxy address").port();
+    let (silence, silenced) = tokio::sync::watch::channel(false);
+    let task = tokio::spawn(async move {
+        let mut connections = tokio::task::JoinSet::new();
+        loop {
+            let (mut downstream, _) = listener.accept().await.expect("accept database connection");
+            let upstream = upstream.clone();
+            let mut silenced = silenced.clone();
+            connections.spawn(async move {
+                let mut upstream = tokio::net::TcpStream::connect(upstream)
+                    .await
+                    .expect("connect real PostgreSQL");
+                let silent = tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream) => false,
+                    waited = silenced.wait_for(|silent| *silent) => waited.is_ok(),
+                };
+                if silent {
+                    std::future::pending::<()>().await;
+                }
+            });
+        }
+    });
+    let pool = sqlx_postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            options
+                .host("127.0.0.1")
+                .port(port)
+                .ssl_mode(sqlx_postgres::PgSslMode::Disable),
+        )
+        .await
+        .expect("connect through silencing proxy");
+    SilencingProxy {
+        pool,
+        silence,
+        task,
+    }
+}
+
+/// Sends `payload` on `store`'s change channel, as a commit does.
+pub(crate) async fn notify_change(store: &ControlStore, payload: &str) {
+    let ControlStore::Postgres(pool) = store else {
+        panic!("PostgreSQL fixture")
+    };
+    sqlx_core::query::query("SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)")
+        .bind(payload)
+        .execute(pool)
+        .await
+        .expect("notify a change");
 }

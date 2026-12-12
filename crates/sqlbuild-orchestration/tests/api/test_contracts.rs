@@ -58,6 +58,8 @@ mod test_acknowledgements;
 mod test_attention_acknowledgements;
 #[path = "test_catalog_reads.rs"]
 mod test_catalog_reads;
+#[path = "test_change_relay.rs"]
+mod test_change_relay;
 #[path = "test_changes.rs"]
 mod test_changes;
 #[path = "test_check_list_cache.rs"]
