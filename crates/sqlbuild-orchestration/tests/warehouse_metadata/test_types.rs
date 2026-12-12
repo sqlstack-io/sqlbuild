@@ -82,3 +82,33 @@ pub(crate) struct SkewedHashTestCase {
     /// From the hashes of the events a and b, the hashes held and the rows left.
     pub(crate) expected_outcome: fn(&[String; 2]) -> (Vec<String>, u64),
 }
+
+/// A fingerprint page whose delivery was cut off while it queued for the writer behind its own first commit, then sent again.
+pub(crate) struct InterruptedPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) records: usize,
+    /// The rows the cut-off delivery left, whether the retry applied anything, and whether the rows match a clean delivery's.
+    pub(crate) expected_outcome: (usize, bool, bool),
+}
+
+/// One history kind's page at two sizes, the field that makes each record its own, and its ingestion.
+pub(crate) struct IngestPageCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) kind: &'static str,
+    pub(crate) record: fn() -> Value,
+    pub(crate) distinct: &'static str,
+    pub(crate) ingest: IngestPage,
+    pub(crate) sizes: (usize, usize),
+    /// The scan a page carries: catalog pages must scan a schema, other kinds carry none.
+    pub(crate) scan: fn() -> Value,
+    /// The writer turns the smaller and the larger page take, and whether both issue the same statements.
+    pub(crate) expected_turns_and_same_statements: (usize, usize, bool),
+}
+
+/// What ingesting one page cost: its store statements, the write transactions it began, and its longest writer hold.
+pub(crate) struct PageCost {
+    pub(crate) statements: usize,
+    pub(crate) turns: usize,
+    pub(crate) hold: std::time::Duration,
+}

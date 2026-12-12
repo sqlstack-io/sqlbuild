@@ -72,7 +72,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
             Parameter::Text(input.environment_hash.clone()), Parameter::Text(input.sqb_version.clone()),
             Parameter::Text(record.manifest_digest.clone()), Parameter::Time(record.published_at),
         ]).await?;
-    transaction = store_nodes(transaction, record.snapshot_id, nodes).await?;
+    transaction = store_nodes(transaction, record.snapshot_id, nodes, &previous).await?;
     for (kind, (hash, body)) in documents {
         (transaction, _) = query(transaction,
             "INSERT INTO sqb_documents (document_hash, body) VALUES ($1, $2) ON CONFLICT DO NOTHING",
