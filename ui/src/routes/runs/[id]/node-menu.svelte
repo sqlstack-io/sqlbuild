@@ -124,7 +124,7 @@
 		ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
 			body: adhoc
-				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.join(' ')}.` : ''}`
+				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
 				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
 			confirm: 'Rerun',
 			go: () => view.rerunSelection(c.downstream, { select: c.from.map(nodeLabel).join(' '), exclude: '' })

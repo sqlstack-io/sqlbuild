@@ -21,6 +21,11 @@ describe('rerunning the selection', () => {
 		expect(carriedFlags(['build', '-s', 'a', 'b'])).toEqual([]);
 	});
 
+	it('replays every run-time flag word for word, with only the selection changed', () => {
+		const ran = ['build', 'tag:marts', '--select=dim_x', '--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S', '-s', 'more'];
+		expect(carriedFlags(ran)).toEqual(['--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S']);
+	});
+
 	it('finds the run’s nodes downstream, through nodes outside the run, without the seeds', () => {
 		const edges = [
 			{ from: 'a', to: 'b' },
