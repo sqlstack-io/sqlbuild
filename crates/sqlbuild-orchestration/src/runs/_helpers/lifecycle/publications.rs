@@ -71,7 +71,7 @@ pub(crate) async fn viewed_publication(
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<Option<(SnapshotRecord, Arc<CachedPublication>)>, ControlError> {
-    let transaction = begin(store, TransactionMode::Write).await?;
+    let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, current) =
         current_publication(transaction, planner, (location_id, target)).await?;
     let scope = PermissionScope {

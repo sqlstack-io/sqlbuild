@@ -1,15 +1,47 @@
 //! The control store's index of a run's output: chunks, segments, stream totals and what a cap dropped.
 
+use std::collections::BTreeMap;
+
+use chrono::SecondsFormat;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::run_output::constants::{HEAD_PART, MARKED_LINES, TAIL_PART};
+use crate::run_output::constants::{HEAD_PART, MARKED_LINES, MARKS_PER_STATEMENT, TAIL_PART};
 use crate::run_output::models::{
-    PreparedChunk, PreparedSegment, StoredNodeLines, StoredTotals, TailChunk,
+    OutputLevel, PreparedChunk, PreparedSegment, StoredStream, StoredTotals, TailChunk,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{Change, ControlTransaction, Parameter};
+
+/// The segment rows `record_segments` writes, with their PostgreSQL types.
+const SEGMENT_COLUMNS: &[(&str, &str)] = &[
+    ("node_key", "TEXT"),
+    ("stream", "TEXT"),
+    ("run_line", "BIGINT"),
+    ("node_line", "BIGINT"),
+    ("line_count", "BIGINT"),
+    ("text_offset", "BIGINT"),
+    ("text_bytes", "BIGINT"),
+    ("read_at", "TIMESTAMPTZ"),
+];
+/// The mark rows `record_segments` writes, with their PostgreSQL types.
+const MARK_COLUMNS: &[(&str, &str)] = &[
+    ("node_key", "TEXT"),
+    ("node_line", "BIGINT"),
+    ("stream", "TEXT"),
+    ("level", "TEXT"),
+    ("text", "TEXT"),
+];
+/// The stream totals `record_segments` adds, with their PostgreSQL types.
+const STREAM_COLUMNS: &[(&str, &str)] = &[
+    ("node_key", "TEXT"),
+    ("stream", "TEXT"),
+    ("line_count", "BIGINT"),
+    ("text_bytes", "BIGINT"),
+    ("mark_count", "BIGINT"),
+];
 
 /// Whether this claim already stored `batch`.
 pub(crate) async fn batch_stored(
@@ -61,11 +93,17 @@ pub(crate) async fn record_chunk(
             Parameter::Integer(if part == HEAD_PART { chunk.text_bytes } else { 0 }),
             Parameter::Integer(if part == TAIL_PART { chunk.text_bytes } else { 0 }),
             Parameter::Integer(chunk.stored_bytes), Parameter::Integer(chunk.dropped_bytes)]).await?;
-    for segment in &chunk.segments {
-        transaction =
-            record_segment(transaction, (chunk.run_id, number, run_lines + 1), segment).await?;
-        run_lines += segment.line_count;
-    }
+    transaction = record_segments(
+        transaction,
+        (chunk.run_id, number, run_lines + 1),
+        &chunk.segments,
+    )
+    .await?;
+    run_lines += chunk
+        .segments
+        .iter()
+        .map(|segment| segment.line_count)
+        .sum::<i64>();
     (transaction, _) = query(
         transaction,
         "UPDATE sqb_run_output SET line_count=$2 WHERE run_id=$1",
@@ -105,45 +143,131 @@ async fn totals(
     Ok((transaction, found))
 }
 
-async fn record_segment(
+/// Index `segments` in statements that do not grow with their number: each numbered after the run's last line from `run_line` and after its node's last line, keeping each stream's first `MARKED_LINES` marks, and the totals of each node's streams.
+async fn record_segments(
     transaction: ControlTransaction,
-    (run_id, chunk, run_line): (Uuid, i64, i64),
-    segment: &PreparedSegment,
+    (run_id, chunk, mut run_line): (Uuid, i64, i64),
+    segments: &[PreparedSegment],
 ) -> Result<ControlTransaction, ControlError> {
-    let stream: &str = segment.stream.as_str();
-    let node: Parameter = Parameter::Text(segment.node_key.clone());
-    let (transaction, rows): (ControlTransaction, Vec<StoredNodeLines>) = query_records(transaction,
-        "SELECT CAST(COALESCE(SUM(line_count), 0) AS BIGINT) AS node_lines, \
-         CAST(COALESCE(SUM(CASE WHEN stream=$3 THEN mark_count ELSE 0 END), 0) AS BIGINT) AS stream_marks \
-         FROM sqb_run_output_streams WHERE run_id=$1 AND node_key=$2",
-        vec![Parameter::Id(run_id), node.clone(), Parameter::Text(stream.into())]).await?;
-    let before: StoredNodeLines = rows.into_iter().next().unwrap_or_default();
-    let node_line: i64 = before.node_lines + 1;
-    let (mut transaction, _) = query(transaction,
-        "INSERT INTO sqb_run_output_segments (run_id, chunk, node_key, stream, run_line, node_line, line_count, text_offset, text_bytes, read_at) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-        vec![Parameter::Id(run_id), Parameter::Integer(chunk), node.clone(), Parameter::Text(stream.into()),
-            Parameter::Integer(run_line), Parameter::Integer(node_line), Parameter::Integer(segment.line_count),
-            Parameter::Integer(segment.text_offset), Parameter::Integer(segment.text_bytes),
-            Parameter::Time(segment.read_at)]).await?;
-    let room: usize =
-        MARKED_LINES.saturating_sub(usize::try_from(before.stream_marks).unwrap_or(MARKED_LINES));
-    let marks = &segment.marks[..segment.marks.len().min(room)];
-    for (offset, level, text) in marks {
-        (transaction, _) = query(transaction,
-            "INSERT INTO sqb_run_output_marks (run_id, node_key, node_line, stream, level, text) VALUES ($1,$2,$3,$4,$5,$6)",
-            vec![Parameter::Id(run_id), node.clone(), Parameter::Integer(node_line + offset),
-                Parameter::Text(stream.into()), Parameter::Text(level.as_str().into()), Parameter::Text(text.clone())]).await?;
+    if segments.is_empty() {
+        return Ok(transaction);
     }
-    let (transaction, _) = query(transaction,
+    let postgres = transaction.is_postgres();
+    let nodes: Vec<&str> = segments
+        .iter()
+        .map(|segment| segment.node_key.as_str())
+        .collect();
+    let listed = if postgres {
+        "SELECT jsonb_array_elements_text(CAST($2 AS JSONB))"
+    } else {
+        "SELECT value FROM json_each($2)"
+    };
+    let (transaction, stored): (ControlTransaction, Vec<StoredStream>) = query_records(
+        transaction,
+        &format!(
+            "SELECT node_key, stream, line_count, mark_count FROM sqb_run_output_streams \
+             WHERE run_id=$1 AND node_key IN ({listed})"
+        ),
+        vec![Parameter::Id(run_id), Parameter::Json(json!(nodes))],
+    )
+    .await?;
+    let mut node_lines: BTreeMap<String, i64> = BTreeMap::new();
+    let mut streams: BTreeMap<(String, String), (i64, i64, i64)> = BTreeMap::new();
+    let mut stream_marks: BTreeMap<(String, String), i64> = BTreeMap::new();
+    for row in stored {
+        *node_lines.entry(row.node_key.clone()).or_default() += row.line_count;
+        stream_marks.insert((row.node_key, row.stream), row.mark_count);
+    }
+    let mut segment_rows: Vec<Value> = Vec::with_capacity(segments.len());
+    let mut mark_rows: Vec<(&PreparedSegment, i64, &(i64, OutputLevel, String))> = Vec::new();
+    for segment in segments {
+        let stream: &str = segment.stream.as_str();
+        let key = (segment.node_key.clone(), stream.to_owned());
+        let lines = node_lines.entry(segment.node_key.clone()).or_default();
+        let node_line: i64 = *lines + 1;
+        let marked = stream_marks.entry(key.clone()).or_default();
+        let room: usize =
+            MARKED_LINES.saturating_sub(usize::try_from(*marked).unwrap_or(MARKED_LINES));
+        let marks = &segment.marks[..segment.marks.len().min(room)];
+        let kept: i64 = i64::try_from(marks.len()).unwrap_or(i64::MAX);
+        segment_rows.push(json!({
+            "node_key": segment.node_key, "stream": stream, "run_line": run_line, "node_line": node_line,
+            "line_count": segment.line_count, "text_offset": segment.text_offset,
+            "text_bytes": segment.text_bytes,
+            "read_at": segment.read_at.to_rfc3339_opts(SecondsFormat::Micros, true),
+        }));
+        mark_rows.extend(marks.iter().map(|mark| (segment, node_line, mark)));
+        let total = streams.entry(key).or_default();
+        *total = (
+            total.0 + segment.line_count,
+            total.1 + segment.text_bytes,
+            total.2 + kept,
+        );
+        *lines += segment.line_count;
+        *marked += kept;
+        run_line += segment.line_count;
+    }
+    let stream_rows: Vec<Value> = streams
+        .into_iter()
+        .map(
+            |((node_key, stream), (line_count, text_bytes, mark_count))| {
+                json!({"node_key": node_key, "stream": stream, "line_count": line_count,
+                "text_bytes": text_bytes, "mark_count": mark_count})
+            },
+        )
+        .collect();
+    let (transaction, _) = query(transaction, &format!(
+        "INSERT INTO sqb_run_output_segments (run_id, chunk, node_key, stream, run_line, node_line, line_count, text_offset, text_bytes, read_at) \
+         SELECT $1, $2, j.node_key, j.stream, j.run_line, j.node_line, j.line_count, j.text_offset, j.text_bytes, j.read_at FROM {}",
+        json_rows(postgres, 3, SEGMENT_COLUMNS)),
+        vec![Parameter::Id(run_id), Parameter::Integer(chunk), Parameter::Json(Value::Array(segment_rows))]).await?;
+    let mut transaction = transaction;
+    for slice in mark_rows.chunks(MARKS_PER_STATEMENT) {
+        let rows: Vec<Value> = slice
+            .iter()
+            .map(|(segment, node_line, (offset, level, text))| {
+                json!({"node_key": segment.node_key, "node_line": node_line + offset,
+                    "stream": segment.stream.as_str(), "level": level.as_str(), "text": text})
+            })
+            .collect();
+        (transaction, _) = query(transaction, &format!(
+            "INSERT INTO sqb_run_output_marks (run_id, node_key, node_line, stream, level, text) \
+             SELECT $1, j.node_key, j.node_line, j.stream, j.level, j.text FROM {}",
+            json_rows(postgres, 2, MARK_COLUMNS)),
+            vec![Parameter::Id(run_id), Parameter::Json(Value::Array(rows))]).await?;
+    }
+    let (transaction, _) = query(transaction, &format!(
         "INSERT INTO sqb_run_output_streams (run_id, node_key, stream, line_count, text_bytes, mark_count) \
-         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (run_id, node_key, stream) DO UPDATE SET \
-         line_count=sqb_run_output_streams.line_count+$4, text_bytes=sqb_run_output_streams.text_bytes+$5, \
-         mark_count=sqb_run_output_streams.mark_count+$6",
-        vec![Parameter::Id(run_id), node, Parameter::Text(stream.into()),
-            Parameter::Integer(segment.line_count), Parameter::Integer(segment.text_bytes),
-            Parameter::Integer(i64::try_from(marks.len()).unwrap_or(i64::MAX))]).await?;
+         SELECT $1, j.node_key, j.stream, j.line_count, j.text_bytes, j.mark_count FROM {} \
+         ON CONFLICT (run_id, node_key, stream) DO UPDATE SET \
+         line_count=sqb_run_output_streams.line_count+excluded.line_count, text_bytes=sqb_run_output_streams.text_bytes+excluded.text_bytes, \
+         mark_count=sqb_run_output_streams.mark_count+excluded.mark_count",
+        json_rows(postgres, 2, STREAM_COLUMNS)),
+        vec![Parameter::Id(run_id), Parameter::Json(Value::Array(stream_rows))]).await?;
     Ok(transaction)
+}
+
+/// The rows of the JSON array bound at `position` as a table `j` of `columns`; it ends in a `WHERE`, so an insert from it may add `ON CONFLICT`.
+fn json_rows(postgres: bool, position: usize, columns: &[(&str, &str)]) -> String {
+    if postgres {
+        let fields: Vec<String> = columns
+            .iter()
+            .map(|(name, kind)| format!("{name} {kind}"))
+            .collect();
+        format!(
+            "jsonb_to_recordset(CAST(${position} AS JSONB)) AS j({}) WHERE true",
+            fields.join(", ")
+        )
+    } else {
+        let fields: Vec<String> = columns
+            .iter()
+            .map(|(name, _)| format!("json_extract(value, '$.{name}') AS {name}"))
+            .collect();
+        format!(
+            "(SELECT {} FROM json_each(${position})) AS j WHERE true",
+            fields.join(", ")
+        )
+    }
 }
 
 /// Drop the oldest later chunks, never the newest, until the run's last part fits in `half`.

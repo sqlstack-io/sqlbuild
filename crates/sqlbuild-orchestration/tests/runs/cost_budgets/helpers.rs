@@ -5,12 +5,16 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::time::Duration;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::api::tests::helpers::begun;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
@@ -21,7 +25,7 @@ use crate::runs::models::{
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::{Started, StepCost};
+use crate::runs::tests::test_types::{BatchTurnCost, Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -32,6 +36,7 @@ use crate::store::main::{
     begin::begin, commit::commit, migrate_store::migrate_store, query::query,
 };
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 
@@ -304,4 +309,140 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     Box::pin(retrying(&fixture.store, width, &mut costs)).await;
     close_test_store(fixture).await;
     costs
+}
+
+/// How many of `run`'s nodes ended successfully.
+async fn successful_nodes(store: &ControlStore, run: Uuid) -> usize {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT COUNT(*) AS ended FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='success'",
+        vec![Parameter::Id(run)],
+    )
+    .await
+    .expect("count nodes");
+    commit(transaction).await.expect("commit");
+    rows[0]["ended"]
+        .as_i64()
+        .and_then(|ended| usize::try_from(ended).ok())
+        .expect("a count")
+}
+
+/// The worker running `wide` reports the nodes `from..from + count` as built, one change each.
+fn node_results(wide: &RunClaim, (from, count): (usize, usize)) -> Vec<RunChangeRequest> {
+    (from..from + count)
+        .map(|index| RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: wide.request.run_id,
+            claim_id: Some(wide.claim_id),
+            change: RunChange::NodeFinished {
+                node_key: format!("wide_{index:04}"),
+                outcome: NodeOutcome::Success,
+                rows_affected: Some(1),
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                error_message: None,
+                phase: None,
+                action: None,
+                warnings: Vec::new(),
+                soft_skip: false,
+            },
+        })
+        .collect()
+}
+
+/// The worker running `wide` reports `count` node results after the first `from`, in one batch, measured; then sends the same batch again.
+async fn report_batch(
+    store: &ControlStore,
+    wide: &RunClaim,
+    (from, count): (usize, usize),
+) -> BatchTurnCost {
+    let authority = RunAuthority::Worker {
+        run_id: wide.request.run_id,
+        claim_id: wide.claim_id,
+    };
+    let changes = node_results(wide, (from, count));
+    let ((applied, turns), cost) =
+        measured(begun(change_run_batch(store, (authority, &changes), None))).await;
+    assert!(
+        applied.expect("batch").iter().all(|new| *new),
+        "a first batch is new"
+    );
+    let writes = turns
+        .iter()
+        .filter(|mode| matches!(mode, TransactionMode::Write))
+        .count();
+    let again = change_run_batch(store, (authority, &changes), None)
+        .await
+        .expect("batch again");
+    BatchTurnCost {
+        statements_per_turn: cost.statements / writes,
+        stored: successful_nodes(store, wide.request.run_id).await == from + count,
+        new_on_retry: again.into_iter().filter(|new| *new).count(),
+    }
+}
+
+/// While the store's clock stands still, the worker running `wide` reports more node results after the first `from` than one writer turn applies, in one batch; whether the events it stored have strictly later times in the order they were sent.
+async fn stamped_in_order(store: &ControlStore, wide: &RunClaim, from: usize) -> bool {
+    let count = RUN_CHANGES_PER_TURN + 5;
+    let authority = RunAuthority::Worker {
+        run_id: wide.request.run_id,
+        claim_id: wide.claim_id,
+    };
+    let changes = node_results(wide, (from, count));
+    with_database_clock(Utc::now() + TimeDelta::hours(1), async {
+        change_run_batch(store, (authority, &changes), None)
+            .await
+            .expect("batch");
+    })
+    .await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT occurred_at FROM recall_events WHERE run_id=$1 ORDER BY storage_id DESC LIMIT $2",
+        vec![
+            Parameter::Text(wide.request.run_id.to_string()),
+            Parameter::Integer(i64::try_from(count).expect("count")),
+        ],
+    )
+    .await
+    .expect("read events");
+    commit(transaction).await.expect("commit");
+    let times: Vec<DateTime<Utc>> = rows
+        .iter()
+        .rev()
+        .map(|row| {
+            DateTime::parse_from_rfc3339(row["occurred_at"].as_str().expect("a time"))
+                .expect("an RFC 3339 time")
+                .with_timezone(&Utc)
+        })
+        .collect();
+    times.len() == count && times.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// For a wide member a worker runs, the cost of reporting `batches` node results in one batch each on a fresh `backend` store, and whether a batch longer than a turn keeps its times in order while the store's clock stands still.
+pub(crate) async fn batch_turn_costs(
+    backend: Backend,
+    batches: (usize, usize),
+) -> (BatchTurnCost, BatchTurnCost, bool) {
+    let mut steps: BTreeMap<&'static str, StepCost> = BTreeMap::new();
+    let width = batches.0 + batches.1 + RUN_CHANGES_PER_TURN + 5;
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let started = Box::pin(start(store, width, &mut steps)).await;
+    renew(store, &started).await;
+    let seed = claim(store, &started).await;
+    finish(store, &seed, (NodeOutcome::Success, RunOutcome::Success)).await;
+    renew(store, &started).await;
+    advance(store, &started).await;
+    renew(store, &started).await;
+    let wide = claim(store, &started).await;
+    report(store, &wide, RunChange::Started).await;
+    let few = Box::pin(report_batch(store, &wide, (0, batches.0))).await;
+    let many = Box::pin(report_batch(store, &wide, (batches.0, batches.1))).await;
+    let ordered = Box::pin(stamped_in_order(store, &wide, batches.0 + batches.1)).await;
+    close_test_store(fixture).await;
+    (few, many, ordered)
 }
