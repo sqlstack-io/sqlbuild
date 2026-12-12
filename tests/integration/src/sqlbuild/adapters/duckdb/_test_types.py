@@ -343,3 +343,16 @@ class CreateRaceTestCase:
     description: str
     create: str
     expected_outcome: AbstractContextManager[object]
+    expected_pauses: list[float]
+
+
+@dataclass(frozen=True)
+class HookBatchRaceTestCase:
+    description: str
+    expected_audit_rows: list[tuple[int]]
+
+
+@dataclass(frozen=True)
+class TransactionRaceTestCase:
+    description: str
+    expected_cause: str

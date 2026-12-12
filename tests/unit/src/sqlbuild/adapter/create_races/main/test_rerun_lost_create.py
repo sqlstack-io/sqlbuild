@@ -14,6 +14,7 @@ from tests.unit.src.sqlbuild.adapter.create_races.main.helpers import (
     RaceLosingConnection,
     databricks_state_table,
     orders_insert,
+    sql_server_create_then_insert,
     sql_server_index,
     sql_server_schema,
 )
@@ -75,6 +76,14 @@ _DELTA_PROTOCOL_CHANGED: str = (
             errors=("(2760, b\"The specified schema name 'orders_state' either does not exist\")",),
             expected_attempts=1,
             expected_outcome=pytest.raises(RuntimeError, match="does not exist"),
+        ),
+        CreateRaceTestCase(
+            description="a batch that also writes fails at once, so its writes don't repeat",
+            adapter=SqlServerAdapter,
+            statement=sql_server_create_then_insert,
+            errors=(_SQL_SERVER_SCHEMA_EXISTS,),
+            expected_attempts=1,
+            expected_outcome=pytest.raises(RuntimeError, match="already an object named"),
         ),
         CreateRaceTestCase(
             description="a write that isn't a create fails at once on the same conflict",

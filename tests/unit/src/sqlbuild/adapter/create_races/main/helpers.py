@@ -41,3 +41,7 @@ def databricks_state_table(adapter: BaseAdapter) -> str:
 def orders_insert(adapter: BaseAdapter) -> str:
     del adapter
     return "INSERT INTO orders_state.orders VALUES (1)"
+
+
+def sql_server_create_then_insert(adapter: BaseAdapter) -> str:
+    return f"{sql_server_schema(adapter)}; INSERT INTO orders_state.orders VALUES (1)"
