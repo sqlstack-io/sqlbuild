@@ -116,10 +116,10 @@ pub(crate) fn gather_planner_warehouse_state<'py>(
         on_progress: runtime_field(runtime, |runtime| &runtime.on_progress)?,
         deferred_locations: native_field(deferral, "deferred_locations")?,
         cursor_scope,
-        node_results_location: runtime
+        node_results_locations: runtime
             .cast::<PlannerRuntime>()?
             .get()
-            .node_results_location
+            .node_results_locations
             .clone(),
         own_tables_location: runtime
             .cast::<PlannerRuntime>()?

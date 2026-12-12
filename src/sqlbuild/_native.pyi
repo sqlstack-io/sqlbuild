@@ -1319,7 +1319,7 @@ class PlannerRuntime:
     local_config: LocalConfig | None
     on_progress: Callable[[str], None] | None
     invocation_time: datetime
-    node_results_location: tuple[str | None, str | None] | None
+    node_results_locations: list[tuple[str | None, str | None]] | None
     own_tables_location: tuple[str | None, str | None] | None
     def __init__(
         self,
@@ -1331,7 +1331,7 @@ class PlannerRuntime:
         local_config: LocalConfig | None = ...,
         on_progress: Callable[[str], None] | None = ...,
         invocation_time: datetime = ...,
-        node_results_location: tuple[str | None, str | None] | None = ...,
+        node_results_locations: list[tuple[str | None, str | None]] | None = ...,
         own_tables_location: tuple[str | None, str | None] | None = ...,
     ) -> None: ...
 
@@ -5940,7 +5940,7 @@ def build_execution_plan(
     on_progress: Callable[[str], None] | None = None,
     project_config: ProjectConfig | None = None,
     local_config: LocalConfig | None = None,
-    node_results_location: tuple[str | None, str | None] | None = None,
+    node_results_locations: list[tuple[str | None, str | None]] | None = None,
     own_tables_location: tuple[str | None, str | None] | None = None,
 ) -> PlanOutput: ...
 
@@ -12144,6 +12144,7 @@ class TargetSettings(NativeRecord):
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     database_preserved: bool
     schema_preserved: bool
     def __init__(
@@ -12152,6 +12153,7 @@ class TargetSettings(NativeRecord):
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         database_preserved: bool = ...,
         schema_preserved: bool = ...,
     ) -> None: ...
@@ -12165,6 +12167,7 @@ class TargetConfig(NativeRecord):
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
     clone: ClonePolicy
@@ -12202,6 +12205,7 @@ class TargetConfig(NativeRecord):
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
         clone: ClonePolicy = ...,
@@ -12242,6 +12246,7 @@ class LocalTargetConfig(NativeRecord):
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
     clone: LocalClonePolicy
@@ -12279,6 +12284,7 @@ class LocalTargetConfig(NativeRecord):
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
         clone: LocalClonePolicy = ...,
@@ -12564,6 +12570,7 @@ class JanitorConfig(NativeRecord):
     exclude_patterns: tuple[str, ...]
     in_use_window: str
     keep_in_use: bool
+    prune_loader_schema: bool
     def __init__(
         self,
         enabled: bool = ...,
@@ -12574,6 +12581,7 @@ class JanitorConfig(NativeRecord):
         exclude_patterns: tuple[str, ...] = ...,
         in_use_window: str = ...,
         keep_in_use: bool = ...,
+        prune_loader_schema: bool = ...,
     ) -> None: ...
 
 class MigrationsConfig(NativeRecord):

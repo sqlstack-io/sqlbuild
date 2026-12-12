@@ -106,6 +106,7 @@ const R_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("database", FieldDefault::None),
         FieldSpec::new("schema", FieldDefault::None),
         FieldSpec::new("loader_schema", FieldDefault::None),
+        FieldSpec::new("default_schema", FieldDefault::None),
         FieldSpec::new("defer_sources_to", FieldDefault::None),
         FieldSpec::new("defer_clone_from", FieldDefault::None),
         FieldSpec::new("clone", FieldDefault::NativeCall(RecordId::ClonePolicy)),
@@ -160,6 +161,7 @@ const R_TARGET_SETTINGS: RecordSpec = RecordSpec {
         FieldSpec::new("database", FieldDefault::None),
         FieldSpec::new("schema", FieldDefault::None),
         FieldSpec::new("loader_schema", FieldDefault::None),
+        FieldSpec::new("default_schema", FieldDefault::None),
         FieldSpec::new("database_preserved", FieldDefault::False),
         FieldSpec::new("schema_preserved", FieldDefault::False),
     ],
@@ -179,6 +181,7 @@ const R_LOCAL_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("database", FieldDefault::None),
         FieldSpec::new("schema", FieldDefault::None),
         FieldSpec::new("loader_schema", FieldDefault::None),
+        FieldSpec::new("default_schema", FieldDefault::None),
         FieldSpec::new("defer_sources_to", FieldDefault::None),
         FieldSpec::new("defer_clone_from", FieldDefault::None),
         FieldSpec::new(
@@ -401,6 +404,7 @@ const R_JANITOR_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("exclude_patterns", FieldDefault::EmptyTuple),
         FieldSpec::new("in_use_window", FieldDefault::Text("7d")),
         FieldSpec::new("keep_in_use", FieldDefault::False),
+        FieldSpec::new("prune_loader_schema", FieldDefault::False),
     ],
 };
 const R_MIGRATIONS_CONFIG: RecordSpec = RecordSpec {

@@ -153,6 +153,11 @@ subscribers never receive another location's or target's invalidations. Topics a
 `run:<id>`, `ticks`, `snapshot:<location>` and `node_status:<target>`. Clients refetch the
 corresponding REST resource rather than deriving application state from a notification.
 
+Every 15 s the stream also sends a `keepalive` event with an empty object, which is not a change.
+It is an event rather than an SSE comment because a browser's `EventSource` passes only events to
+the page: a page that hears nothing for longer than that knows the stream died without closing,
+as it can behind a proxy when the server restarts, and connects again.
+
 Invalidations are deduplicated within the writing transaction. PostgreSQL publishes with
 transactional `NOTIFY`, with each API replica holding a schema-isolated `LISTEN`; SQLite publishes
 through an in-process broadcast immediately after successful COMMIT, even if the awaiting async
