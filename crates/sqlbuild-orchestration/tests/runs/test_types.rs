@@ -122,6 +122,15 @@ pub(crate) struct MonitorTurnTestCase {
     pub(crate) expected_marked: (usize, usize),
 }
 
+/// A job's schedule ticks while each of `retries` of its retries waits out its delay, on a fresh store each.
+pub(crate) struct TriggerQueueReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) retries: (usize, usize),
+    /// Whether each tick requests a new run, since a waiting retry never covers one.
+    pub(crate) expected_requested: (bool, bool),
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],

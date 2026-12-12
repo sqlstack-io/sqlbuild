@@ -14,8 +14,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::CoalescedRunTestCase;
+use crate::runs::tests::helpers::{snapshot, trigger_rows_read};
+use crate::runs::tests::test_types::{CoalescedRunTestCase, TriggerQueueReadTestCase};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -223,4 +223,45 @@ fn given_a_skip_overlap_job_when_a_tick_falls_due_during_its_run_then_the_tick_i
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_5_or_50_retries_waiting_in_a_job_s_queue_when_its_schedule_ticks_then_the_tick_reads_the_same_rows_and_requests_a_new_run()
+ {
+    let test_cases = [
+        TriggerQueueReadTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            retries: (5, 50),
+            expected_requested: (true, true),
+        },
+        TriggerQueueReadTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            retries: (5, 50),
+            expected_requested: (true, true),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let ((few_rows, few), (many_rows, many)) = run(async {
+            (
+                trigger_rows_read(test_case.backend, test_case.retries.0).await,
+                trigger_rows_read(test_case.backend, test_case.retries.1).await,
+            )
+        });
+        assert_eq!(
+            (few, many),
+            test_case.expected_requested,
+            "{}: a retry waiting out its delay never covers a tick",
+            test_case.description
+        );
+        assert_eq!(
+            many_rows, few_rows,
+            "{}: a tick reads the same rows however many retries wait in the job's queue",
+            test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
 }

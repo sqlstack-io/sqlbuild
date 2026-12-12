@@ -14,6 +14,8 @@ tokio::task_local! {
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
+    /// The rows a task's statements returned so far, when it counts them.
+    pub(crate) static ROWS: Cell<usize>;
 }
 
 /// Count one statement when the current task counts them.
@@ -32,6 +34,11 @@ pub(crate) fn restore_statements<E>(counted: Result<usize, E>) {
         return;
     };
     let _ = STATEMENTS.try_with(|count| count.set(counted));
+}
+
+/// Count `rows` returned rows when the current task counts them.
+pub(crate) fn count_rows(rows: usize) {
+    let _ = ROWS.try_with(|count| count.set(count.get() + rows));
 }
 
 /// Count `nodes` decoded definitions when the current task counts them.
