@@ -4,8 +4,8 @@ use crate::build_progress::_helpers::error_rows::failure_error_block;
 use crate::build_progress::_helpers::text::{pad, skip_detail};
 use crate::build_progress::constants::{
     DELTA_SUFFIX, ERROR, FAILED, FINGERPRINTS_UNRECORDED_CODE, NOT_RUN, PASS,
-    PYTHON_NODE_NAME_WIDTH, SKIP_CAUSE_UNRECORDED, SKIPPED, SKIPPED_CAUSE_CAP,
-    SKIPPED_EXAMPLE_NAMES, WARN,
+    PYTHON_NODE_NAME_WIDTH, RETENTION_UNRECONCILED_CODE, SKIP_CAUSE_UNRECORDED, SKIPPED,
+    SKIPPED_CAUSE_CAP, SKIPPED_EXAMPLE_NAMES, WARN,
 };
 use crate::build_progress::models::{
     AuditResultText, BuildResultText, ErrorText, PythonNodeText, SkipText, StatusCounts,
@@ -135,6 +135,12 @@ pub(crate) fn warning_details(
         section.entry(
             "  fingerprints".to_owned(),
             [format!("    {FINGERPRINTS_UNRECORDED_CODE} {warning}")],
+        );
+    }
+    if let Some(warning) = &result.unreconciled_retention {
+        section.entry(
+            "  retention".to_owned(),
+            [format!("    {RETENTION_UNRECONCILED_CODE} {warning}")],
         );
     }
     for model in &result.models {

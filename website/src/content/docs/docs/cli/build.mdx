@@ -238,12 +238,21 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N010` | The model directly calls a function the build excludes or doesn't create under `build_functions = false`, and the function doesn't exist in the warehouse. Build the function first, or run the job that builds functions. |
 | `N012` | A Python node ran, but SQLBuild couldn't record its result, so the node fails and the nodes downstream of it skip. The message names the warehouse error. Build the node again once the warehouse accepts writes. |
 
-One code is a build warning rather than a node failure. It appears under `warnings` in
-`sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:
+Two codes are build warnings rather than node failures. They appear under `warnings` in
+`sqb build --json`, in the build's `Warnings:` section, and as warning diagnostics in Recall:
 
 | Code | Meaning |
 |---|---|
 | `N009` | The build couldn't record the fingerprints of models it rebuilt unchanged. Their results are unaffected; they show as behind until a later build records them. |
+| `N013` | Every node succeeded, but the build couldn't apply the retention settings it converges at the end, even after reconnecting once. The message names the warehouse error. The next successful build applies them. |
+
+## Warehouse connections
+
+A build checks a warehouse connection with `SELECT 1` before reusing it when its last node
+failed, a time limit interrupted its statement, or it sat unused for a minute or more. A
+connection that doesn't answer is rolled back, then replaced, and the build logs a warning that
+it replaced one. Work after the nodes, such as end-of-build audits, fingerprint writes and
+retention, uses the same check.
 
 ## Fingerprints and artifacts
 

@@ -30,6 +30,18 @@
 				"slug": "docs/concepts/models"
 			},
 			"docs/concepts/models/materializations",
+			{
+				"label": "Hooks",
+				"collapsed": true,
+				"items": [
+					{
+						"label": "Overview",
+						"slug": "docs/concepts/models/hooks"
+					},
+					"docs/concepts/models/hooks/sql",
+					"docs/concepts/models/hooks/python"
+				]
+			},
 			"docs/concepts/sources",
 			"docs/concepts/loading-data",
 			"docs/concepts/seeds",
@@ -51,7 +63,35 @@
 					"docs/concepts/macros/composition-and-context"
 				]
 			},
+			"docs/concepts/interpolation",
+			{
+				"label": "Enums and constants",
+				"collapsed": true,
+				"items": [
+					"docs/concepts/enums",
+					"docs/concepts/constants",
+					"docs/concepts/constants/collections-and-rendering",
+					"docs/concepts/enums/model-contracts",
+					"docs/concepts/model-private-values"
+				]
+			},
 			"docs/concepts/selectors"
+		]
+	},
+	{
+		"label": "Python nodes",
+		"items": [
+			{
+				"label": "Overview",
+				"slug": "docs/concepts/python-nodes/overview"
+			},
+			"docs/concepts/python-nodes/loaders",
+			"docs/concepts/python-nodes/assets",
+			"docs/concepts/python-nodes/checks",
+			"docs/concepts/python-nodes/factories",
+			"docs/concepts/python-nodes/discovered-nodes",
+			"docs/concepts/python-nodes/providers",
+			"docs/concepts/python-nodes/sql-references"
 		]
 	},
 	{
@@ -84,7 +124,20 @@
 					"docs/concepts/rules/python-rules",
 					"docs/concepts/rules/orchestration-rules",
 					"docs/concepts/rules/performance-rules",
-					"docs/concepts/rules/execution-and-caching"
+					"docs/concepts/rules/execution-and-caching",
+					{
+						"label": "Custom Rules",
+						"collapsed": true,
+						"items": [
+							{
+								"label": "Overview",
+								"slug": "docs/concepts/rules/custom-rules/overview"
+							},
+							"docs/concepts/rules/custom-rules/rule-context",
+							"docs/concepts/rules/custom-rules/testing-and-determinism",
+							"docs/concepts/rules/published-layer-rules"
+						]
+					}
 				]
 			}
 		]
@@ -146,6 +199,7 @@
 			"docs/concepts/observability/recall",
 			"docs/concepts/observability/recall-clickhouse",
 			"docs/concepts/observability",
+			"docs/concepts/observability/execution-history",
 			"docs/concepts/observability/event-sinks"
 		]
 	},
@@ -164,63 +218,7 @@
 					"docs/concepts/declaration-scopes/placement",
 					"docs/concepts/declaration-scopes/explorer"
 				]
-			},
-			{
-				"label": "Enums and constants",
-				"collapsed": true,
-				"items": [
-					"docs/concepts/enums",
-					"docs/concepts/constants",
-					"docs/concepts/constants/collections-and-rendering",
-					"docs/concepts/enums/model-contracts",
-					"docs/concepts/model-private-values"
-				]
-			},
-			"docs/concepts/interpolation",
-			{
-				"label": "Hooks",
-				"collapsed": true,
-				"items": [
-					{
-						"label": "Overview",
-						"slug": "docs/concepts/models/hooks"
-					},
-					"docs/concepts/models/hooks/sql",
-					"docs/concepts/models/hooks/python"
-				]
-			},
-			{
-				"label": "Custom Rules",
-				"collapsed": true,
-				"items": [
-					{
-						"label": "Overview",
-						"slug": "docs/concepts/rules/custom-rules/overview"
-					},
-					"docs/concepts/rules/custom-rules/rule-context",
-					"docs/concepts/rules/custom-rules/testing-and-determinism",
-					"docs/concepts/rules/published-layer-rules"
-				]
-			},
-			{
-				"label": "Python nodes",
-				"collapsed": true,
-				"items": [
-					{
-						"label": "Overview",
-						"slug": "docs/concepts/python-nodes/overview"
-					},
-					"docs/concepts/python-nodes/loaders",
-					"docs/concepts/python-nodes/assets",
-					"docs/concepts/python-nodes/checks",
-					"docs/concepts/python-nodes/factories",
-					"docs/concepts/python-nodes/discovered-nodes",
-					"docs/concepts/python-nodes/providers",
-					"docs/concepts/python-nodes/sql-references"
-				]
-			},
-			"docs/concepts/adapters/custom",
-			"docs/concepts/observability/execution-history"
+			}
 		]
 	},
 	{
@@ -239,7 +237,8 @@
 			"docs/concepts/adapters/bigquery",
 			"docs/concepts/adapters/databricks",
 			"docs/concepts/adapters/sqlserver",
-			"docs/concepts/adapters/clickhouse"
+			"docs/concepts/adapters/clickhouse",
+			"docs/concepts/adapters/custom"
 		]
 	},
 	{

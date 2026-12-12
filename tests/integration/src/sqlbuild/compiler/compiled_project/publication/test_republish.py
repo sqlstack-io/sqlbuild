@@ -10,11 +10,12 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, urlopen
 
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    AnonymousRepublishTestCase,
     DevelopmentRepublishTestCase,
     KeyedRepublishTestCase,
     SessionRepublishTestCase,
@@ -455,3 +456,112 @@ def test_given_a_service_account_key_over_network_http_when_republishing_then_it
             assert readback["sets"][0]["tags"] == {"release": test_case.expected_release}
             assert key not in republished.stdout + republished.stderr
         assert key not in log.read_text() + (tmp_path / "server.log").read_text()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix signal and process ownership contract")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AnonymousRepublishTestCase(
+            description="a server opening anonymous republish publishes without a key or session",
+            allowed=True,
+            expected_exit_code=0,
+            expected_stderr="Republish published a snapshot",
+            expected_generation=2,
+            expected_readback_status=200,
+        ),
+        AnonymousRepublishTestCase(
+            description="a server keeping it closed refuses and nothing is published",
+            allowed=False,
+            expected_exit_code=2,
+            expected_stderr="only with credentials",
+            expected_generation=1,
+            expected_readback_status=401,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_credentials_over_network_http_when_republishing_then_the_server_setting_decides(
+    test_case: AnonymousRepublishTestCase, tmp_path: Path
+) -> None:
+    executable: Path = Path(sys.executable).with_name("sqb")
+    installation: tuple[Path, Path] = executable, tmp_path
+    project: Path = tmp_path / "project"
+    plan: Path = tmp_path / "plan.json"
+    log: Path = tmp_path / "location.log"
+    config: Path = tmp_path / "server.toml"
+    config.write_text(f"[server]\nallow_anonymous_republish = {str(test_case.allowed).lower()}\n")
+    plan.write_text(json.dumps({"steps": ["pick"], "release": "0.57.0"}))
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": 'name = "fulfilment"\nadapter = "duckdb"\n'
+            'default_target = "development"\n\n[connection]\ndatabase = "warehouse.duckdb"\n\n'
+            '[targets.development]\nschema = "main"\n',
+            "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
+            **node_module_files("python/nodes/plan/nodes.py", _NODES.format(plan=str(plan))),
+        },
+    )
+    successful(administer(installation, ["create-user", "orders-admin"]))
+    created: dict[str, Any] = successful(administer(installation, ["create-location", "orders"]))
+    location: str = created["location_id"]
+    credential: dict[str, Any] = successful(
+        administer(
+            installation,
+            ["issue-location-token", location, "--expires-at", "2099-01-01T00:00:00Z"],
+        )
+    )
+    address: str = network_address()
+    assert not ipaddress.ip_address(address).is_loopback
+    with serve(
+        installation,
+        authentication_arguments=(
+            "--host",
+            "0.0.0.0",
+            "--password-origin",
+            "https://control.example.com",
+            "--config",
+            str(config),
+        ),
+    ) as listening:
+        port: str = listening.rsplit(":", 1)[1]
+        api: SnapshotApi = SnapshotApi(
+            url=f"http://127.0.0.1:{port}", location_id=location, bearer=credential["bearer"]
+        )
+        with location_process(
+            [str(executable), "--project-dir", str(project), "location", "serve"]
+            + ["--server", api.url, "--location-id", location, "--target", "development"],
+            log,
+            tmp_path / "location.stdout",
+            env=environment({"SQLBUILD_LOCATION_TOKEN": api.bearer}),
+        ) as served:
+            _ = wait_for_generation(api, "development", 1, served, log)
+            plan.write_text(json.dumps({"steps": ["pick", "pack"], "release": "0.58.0"}))
+            republished: subprocess.CompletedProcess[str] = subprocess.run(
+                [str(executable), "location", "republish", "--location-id", location]
+                + ["--server", f"http://{address}:{port}", "--target", "development"]
+                + ["--reason", "deploy", "--wait", "--timeout", "45"],
+                cwd=tmp_path,
+                env=environment({"NO_PROXY": address}),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            current: dict[str, Any] = current_snapshot(api, "development")
+            readback_status: int = request(
+                build_opener(),
+                f"{api.url}/api/control/locations/{location}/targets/development/discovered",
+            )[0]
+    assert (
+        republished.returncode,
+        test_case.expected_stderr in republished.stderr,
+        "travels unencrypted" in republished.stderr,
+        current["record"]["generation"],
+    ) == (
+        test_case.expected_exit_code,
+        True,
+        False,
+        test_case.expected_generation,
+    ), republished.stderr + log.read_text()
+    assert readback_status == test_case.expected_readback_status

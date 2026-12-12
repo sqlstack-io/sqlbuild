@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.349.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.348.0...v0.349.0) (2026-12-12)
+
+
+### Features
+
+* let a project stop requiring descriptions with [settings] require_descriptions ([#2249](https://github.com/sqlstack-io/sqlbuild/issues/2249)) ([0cbbf0d](https://github.com/sqlstack-io/sqlbuild/commit/0cbbf0d045e2fbb06a8774fa6e9ef56141d059a1))
+
+
+### Bug Fixes
+
+* let a server run plan and run the audits it selects ([#2246](https://github.com/sqlstack-io/sqlbuild/issues/2246)) ([9795fe5](https://github.com/sqlstack-io/sqlbuild/commit/9795fe57a7b072bd418898671d88dad4f4be674b))
+* let builds that start together create shared schemas and state tables ([#2283](https://github.com/sqlstack-io/sqlbuild/issues/2283)) ([f99977a](https://github.com/sqlstack-io/sqlbuild/commit/f99977a3620524512b5b017f716779197c22e70f))
+* **ui:** catalog panels and lists show names and values whole, and docs move everyday features out of Advanced ([#2248](https://github.com/sqlstack-io/sqlbuild/issues/2248)) ([404dfc3](https://github.com/sqlstack-io/sqlbuild/commit/404dfc37ccbddae873b1ec11521eedfef59c20c9))
+* **ui:** run and node pages read only what changed, follow renamed nodes and suggest filters ([#2268](https://github.com/sqlstack-io/sqlbuild/issues/2268)) ([88816fb](https://github.com/sqlstack-io/sqlbuild/commit/88816fb5a07290b19b2e318171c1c5bd3f12939f))
+
+## [0.348.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.347.0...v0.348.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **load:** Databricks loads (load: sources and @loader nodes) need volume on the Databricks connection; without it they fail with the fix.
+
+### Features
+
+* **load:** load through SQLLoad 0.97 sessions, staging Databricks loads in the connection's volume ([#2269](https://github.com/sqlstack-io/sqlbuild/issues/2269)) ([5ff4e71](https://github.com/sqlstack-io/sqlbuild/commit/5ff4e71b961d0a53dacee3b2da3825372ae3aaa3))
+* retry a running group member, stopping it first ([#2259](https://github.com/sqlstack-io/sqlbuild/issues/2259)) ([a73cf81](https://github.com/sqlstack-io/sqlbuild/commit/a73cf81acf0c417cc1a72c0064bde5bdcbb93e90))
+
+
+### Bug Fixes
+
+* relaunch interrupted launches, wait out statement-limit timeouts, and report repeated scheduler fences ([#2278](https://github.com/sqlstack-io/sqlbuild/issues/2278)) ([544435f](https://github.com/sqlstack-io/sqlbuild/commit/544435f106a2b9b551a586d6c52ed147e454a40f))
+* **ui:** the Rerun menu says it reruns downstream, and offers just what didn't succeed ([#2251](https://github.com/sqlstack-io/sqlbuild/issues/2251)) ([1a82f2d](https://github.com/sqlstack-io/sqlbuild/commit/1a82f2dba0df8a0be99d44e68821e674fa8d6cc6))
+* write snapshot publications and warehouse history pages in set-based statements, and wait out a slow control server ([#2277](https://github.com/sqlstack-io/sqlbuild/issues/2277)) ([4ad05d6](https://github.com/sqlstack-io/sqlbuild/commit/4ad05d6be6f5d628daeb6af22d8f8478cef0333a))
+
 ## [0.347.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.346.0...v0.347.0) (2026-12-12)
 
 

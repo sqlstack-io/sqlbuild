@@ -1,5 +1,7 @@
 //! HTTP contracts compiled within the API owner.
 
+#[path = "anonymous_republish/helpers.rs"]
+pub(crate) mod anonymous_republish_helpers;
 #[path = "changes/helpers.rs"]
 mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
@@ -56,6 +58,8 @@ mod statistics_helpers;
 mod statistics_retention;
 #[path = "test_acknowledgements.rs"]
 mod test_acknowledgements;
+#[path = "test_anonymous_republish.rs"]
+mod test_anonymous_republish;
 #[path = "test_attention_acknowledgements.rs"]
 mod test_attention_acknowledgements;
 #[path = "test_catalog_reads.rs"]

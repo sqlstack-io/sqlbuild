@@ -1,4 +1,4 @@
-"""A worker connection pool that checks connections a deadline interrupted before reuse."""
+"""A worker connection pool that checks connections in doubt before reuse."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from sqlbuild.runtime.execution_limits.classes.connection_recovery import Connec
 
 
 class RecoveringConnectionPool(queue.Queue[Any]):
-    """Returns each connection to the pool healthy, replacing one a timeout left unusable."""
+    """Returns each connection to the pool healthy and hands out none a long idle wait dropped."""
 
     def __init__(self, *, recovery: ConnectionRecovery) -> None:
         super().__init__()
@@ -20,4 +20,8 @@ class RecoveringConnectionPool(queue.Queue[Any]):
         try:
             returned = self._recovery.usable(item)
         finally:
+            self._recovery.released(returned)
             super().put(returned, block=block, timeout=timeout)
+
+    def get(self, block: bool = True, timeout: float | None = None) -> Any:
+        return self._recovery.reused(super().get(block=block, timeout=timeout))

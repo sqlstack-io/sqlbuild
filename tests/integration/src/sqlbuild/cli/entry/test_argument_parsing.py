@@ -19,9 +19,12 @@ from tests.integration.src.sqlbuild.cli.entry.helpers import (
     [
         ParserErrorTestCase(
             description="type converter rejection",
-            args=("compile", "--vars", "[1]"),
+            args=("compile", "--vars", "{orders"),
             expected_usage=b"usage: sqb compile ",
-            expected_error=b"sqb compile: error[C900]: argument --vars: --vars must be a JSON object",
+            expected_error=(
+                b"sqb compile: error[C900]: argument --vars: --vars must be valid JSON: "
+                b"Expecting property name enclosed in double quotes"
+            ),
         ),
         ParserErrorTestCase(
             description="post-parse concurrency rule",

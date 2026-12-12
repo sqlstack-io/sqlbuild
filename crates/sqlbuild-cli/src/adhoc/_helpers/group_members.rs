@@ -1,18 +1,19 @@
-//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged.
+//! A build whose selection resolves to a job group: one group, alone or narrowed, splits into one build per member, as the group's run builds them; any other selection holding a group builds groups merged. A rerun of a group run's failures also reruns each failed singular audit the filter selects in the members that ran it, placed as the launch places it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
-use sqlbuild_analysis::graph::constants::JOB_GROUP_KIND;
+use sqlbuild_analysis::graph::constants::{AUDIT_KIND, JOB_GROUP_KIND};
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::text::main::glob_match::glob_match;
-use sqlbuild_orchestration::runs::types::JobGroupBuild;
+use sqlbuild_orchestration::runs::main::requests::place_member_audits::place_member_audits;
+use sqlbuild_orchestration::runs::types::{JobGroupBuild, PastRuns};
 
 use crate::adhoc::_helpers::planner::{command_parts, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;
 use crate::adhoc::constants::{
-    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECTOR_INTERSECTION,
+    BUILD_VERB, GLOB_CHARACTERS, JOB_SELECTOR, NAME_SELECTOR, SELECT_FLAG, SELECTOR_INTERSECTION,
     SHORT_SELECT_FLAG,
 };
 
@@ -74,10 +75,53 @@ fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The singular audits the filter around the group, `parts` but the group's own, selects with `exclude`, as the launch reads them; none when the filter is the group alone or its selectors don't resolve, which planning reports.
+fn filter_audits(
+    publication: &IndexedPublication,
+    (parts, named): (&[&str], usize),
+    exclude: &[String],
+) -> Vec<String> {
+    let filter: Vec<&str> = parts
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != named)
+        .map(|(_, part)| *part)
+        .collect();
+    if filter.is_empty() {
+        return Vec::new();
+    }
+    let select = [filter.join(&SELECTOR_INTERSECTION.to_string())];
+    selected_keys(publication, &select, exclude, true)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(kind, _)| kind == AUDIT_KIND)
+        .map(|(_, name)| format!("{AUDIT_KIND}:{name}"))
+        .filter(|key| singular_audit(publication, key))
+        .collect()
+}
+
+/// Whether the publication holds `key` as a singular audit, which reads models but gates none; an attached audit fails its model, which the rerun selects.
+fn singular_audit(publication: &IndexedPublication, key: &str) -> bool {
+    let name = key
+        .strip_prefix(AUDIT_KIND)
+        .and_then(|name| name.strip_prefix(':'));
+    name.and_then(|name| publication.audits.get(name))
+        .is_some_and(|keys| keys.iter().all(|published| published == key))
+}
+
+/// `--select <audit>` for each of `audits`.
+fn select_flags(audits: &[String]) -> Vec<String> {
+    audits
+        .iter()
+        .flat_map(|audit| [SELECT_FLAG.to_owned(), audit.clone()])
+        .collect()
+}
+
 /// How `command` builds the job groups its selection resolves to; `None` when it is no build or resolves to no group.
 pub(crate) fn grouped_build(
     publication: &IndexedPublication,
     command: &[String],
+    past: &PastRuns,
 ) -> Result<Option<JobGroupBuild>, String> {
     let selection = selection_of(command)?;
     if selection.verb != BUILD_VERB {
@@ -130,26 +174,40 @@ pub(crate) fn grouped_build(
     if parts[named].starts_with('+') || parts[named].ends_with('+') {
         return merged();
     }
+    let members: &[String] = &publication.jobs.groups[*group];
+    let audits = place_member_audits(
+        &filter_audits(publication, (&parts, named), &selection.exclude),
+        (group, members),
+        past,
+    )?;
     let mut commands: Vec<(String, Vec<String>)> = Vec::new();
-    for member in &publication.jobs.groups[*group] {
+    for member in members {
         let mut alone: Vec<String> = parts.iter().map(|part| (*part).to_owned()).collect();
         alone[named] = format!("{JOB_SELECTOR}:{member}");
         let alone: String = alone.join(&SELECTOR_INTERSECTION.to_string());
+        let ran: Vec<String> = audits
+            .iter()
+            .filter(|(_, jobs)| jobs.contains(member))
+            .map(|(audit, _)| audit.clone())
+            .collect();
         let argv: Vec<String> = command
             .iter()
-            .map(|argument| match argument.strip_suffix(token.as_str()) {
+            .flat_map(|argument| match argument.strip_suffix(token.as_str()) {
                 Some(flag)
                     if flag.is_empty() || flag.ends_with('=') || flag == SHORT_SELECT_FLAG =>
                 {
-                    format!("{flag}{alone}")
+                    std::iter::once(format!("{flag}{alone}"))
+                        .chain(select_flags(&ran))
+                        .collect()
                 }
-                _ => argument.clone(),
+                _ => vec![argument.clone()],
             })
             .collect();
         let Ok(rewritten) = selection_of(&argv) else {
             return merged();
         };
-        if rewritten.select != [alone.clone()]
+        let expected: Vec<String> = std::iter::once(alone.clone()).chain(ran).collect();
+        if rewritten.select != expected
             || rewritten.exclude != selection.exclude
             || rewritten.settings != selection.settings
         {

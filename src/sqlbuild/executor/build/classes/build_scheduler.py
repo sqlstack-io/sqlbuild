@@ -28,7 +28,6 @@ from sqlbuild._native import (
     IncrementalMode,
     IncrementalStrategy,
     ModelPlanEntry,
-    NativeProgressProjector,
     NodeOutcome,
     PlanAction,
     PlanOutput,
@@ -38,8 +37,6 @@ from sqlbuild._native import (
     SqlTestPlanEntry,
     TableTypePlanEntry,
     WriteClaims,
-    audit_resource_id,
-    current_native_progress_projector,
     output_node_scope,
     sql_test_resource_id,
 )
@@ -47,21 +44,17 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
-from sqlbuild.compiler.auditing.types import AuditOutcome
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
-from sqlbuild.executor.auditing.main._record_audit_progress_outcome import (
-    record_audit_progress_outcome,
-)
 from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build._helpers.end_audits import run_end_audits
+from sqlbuild.executor.build._helpers.end_audits import run_end_audits, skipped_end_audit
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
@@ -92,6 +85,7 @@ from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_n
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
+from sqlbuild.executor.build.classes.scheduler_connection import SchedulerConnection
 from sqlbuild.executor.build.constants import (
     BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
@@ -238,7 +232,9 @@ class BuildScheduler:
             connection_config
         )
         self._connections: tuple[Any, ...] = connections
-        self._scheduler_connection: Any = scheduler_connection
+        self._scheduler_connection: SchedulerConnection = SchedulerConnection(
+            connection=scheduler_connection, recovery=self._recovery(connection_config)
+        )
         self._schema_prepared: bool = schema_prepared
         self._promotion_mode: TablePromotionMode = runtime.promotion_mode
         self._run_id: str = runtime.run_id
@@ -323,12 +319,7 @@ class BuildScheduler:
         self._failed_sources: set[str] = set()
 
         self._completion_queue: queue.Queue[NodeCompletion] = queue.Queue()
-        self._connection_recovery: ConnectionRecovery = ConnectionRecovery(
-            adapter=adapter,
-            connect=lambda: self._with_connection_functions(
-                adapter.connect(dict(connection_config))
-            ),
-        )
+        self._connection_recovery: ConnectionRecovery = self._recovery(connection_config)
         self._connection_pool: queue.Queue[Any] = RecoveringConnectionPool(
             recovery=self._connection_recovery
         )
@@ -353,6 +344,7 @@ class BuildScheduler:
 
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
+        self._scheduler_connection.waiting()
         if self._fail_fast and (self._unbuilt_keys or self._verdicts.held()):
             self._stop = True
         self._release_settled_claims()
@@ -381,7 +373,12 @@ class BuildScheduler:
         skipped_end_audits: tuple[AuditExecutionResult, ...] = ()
         if self._run_audits:
             skipped_end_audits = tuple(
-                self._skipped_end_audit(audit=audit)
+                skipped_end_audit(
+                    audit=audit,
+                    not_run=audit.name in self._plan.audits_not_run,
+                    skip_reason=self._skip_reason(audit=audit),
+                    run_id=self._run_id,
+                )
                 for audit in self._indexes.end_audits
                 if not self._can_run_end_audit(audit=audit)
             )
@@ -389,7 +386,7 @@ class BuildScheduler:
             end_audit_results = run_end_audits(
                 end_audits=runnable_end_audits,
                 adapter=self._adapter,
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection.for_use(),
                 model_locations=self._plan.model_locations,
                 seed_locations=self._plan.seed_locations,
                 source_map=self._plan.source_map,
@@ -424,7 +421,7 @@ class BuildScheduler:
             locations, key=lambda location: (location[0] or "", location[1])
         ):
             self._adapter.execute(
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection.current,
                 sql=self._adapter.render_create_microbatch_state_table_sql(
                     database=database, schema=schema
                 ),
@@ -432,7 +429,29 @@ class BuildScheduler:
             for index_sql in self._adapter.render_create_microbatch_state_index_sqls(
                 database=database, schema=schema
             ):
-                self._adapter.execute(connection=self._scheduler_connection, sql=index_sql)
+                self._adapter.execute(connection=self._scheduler_connection.current, sql=index_sql)
+
+    def _recovery(self, connection_config: dict[str, object]) -> ConnectionRecovery:
+        """Recovery whose replacements carry this build's per-connection Python functions."""
+
+        return ConnectionRecovery(
+            adapter=self._adapter,
+            connect=lambda: self._with_connection_functions(
+                self._adapter.connect(dict(connection_config))
+            ),
+        )
+
+    def post_build_connection(self, *, after_error: bool = False) -> Any:
+        """The scheduler connection for the work after the nodes, probed again `after_error`."""
+
+        if after_error:
+            return self._scheduler_connection.after_error()
+        return self._scheduler_connection.for_use()
+
+    def close(self) -> None:
+        """Close the connection opened to replace the scheduler connection, if one was."""
+
+        self._scheduler_connection.close()
 
     def _close_replacement_connections(self) -> None:
         """Close connections opened to replace broken ones; the originals belong to the caller."""
@@ -440,7 +459,7 @@ class BuildScheduler:
         self._connection_recovery.close_replacements()
 
     def _init_connection_pool(self) -> None:
-        _ = self._with_connection_functions(self._scheduler_connection)
+        _ = self._with_connection_functions(self._scheduler_connection.current)
         connection: Any
         for connection in self._connections:
             self._connection_pool.put(self._with_connection_functions(connection))
@@ -1020,7 +1039,14 @@ class BuildScheduler:
         try:
             if self._session_warehouses is not None:
                 self._session_warehouses.use(connection=connection, warehouse=warehouse)
-            return execute(batch, connection)
+            outcome: MicrobatchPhaseOutcome = execute(batch, connection)
+        except Exception:
+            self._connection_recovery.check_before_reuse(connection)
+            raise
+        else:
+            if outcome.failure is not None:
+                self._connection_recovery.check_before_reuse(connection)
+            return outcome
         finally:
             try:
                 self._connection_pool.put(connection)
@@ -1126,47 +1152,6 @@ class BuildScheduler:
         )
         return f"reads {unbuilt.name}, which was not built"
 
-    def _skipped_end_audit(self, *, audit: AuditPlanEntry) -> AuditExecutionResult:
-        """NOT_RUN when the target lacks a read of an end-of-build audit; SKIPPED when unbuilt."""
-
-        not_run: bool = audit.name in self._plan.audits_not_run
-        result: AuditExecutionResult = AuditExecutionResult(
-            audit_name=audit.name,
-            audit_definition_name=audit.definition_name,
-            attachment_kind=audit.attachment_kind,
-            severity=audit.severity,
-            outcome=AuditOutcome.NOT_RUN if not_run else AuditOutcome.SKIPPED,
-            row_count=0,
-            executed_sql=audit.resolved_sql if not_run else "",
-            attached_target_kind=audit.attached_target_kind,
-            attached_target_name=audit.attached_target_name,
-            attached_column_name=audit.attached_column_name,
-            audit_description=audit.description,
-            audit_meta=audit.meta,
-            skip_reason=self._skip_reason(audit=audit),
-        )
-        projector: NativeProgressProjector | None = current_native_progress_projector()
-        if not_run and projector is not None:
-            projector.expect_no_start(resource_name=audit.name)
-        with ResourceAttemptLifecycle(
-            resource_id=audit_resource_id(
-                audit_name=audit.name,
-                attachment_kind=audit.attachment_kind,
-                attached_target_kind=audit.attached_target_kind,
-                attached_target_name=audit.attached_target_name,
-                attached_column_name=audit.attached_column_name,
-            ),
-            resource_kind="audit",
-            resource_name=audit.name,
-            run_id=self._run_id,
-        ) as lifecycle:
-            record_audit_progress_outcome(
-                resource_attempt_id=lifecycle.resource_attempt_id, result=result
-            )
-            if not not_run:
-                lifecycle.skipped(skip_code="scheduler")
-        return result
-
     def _unloaded_selected_sources(self) -> tuple[CompiledObjectKey, ...]:
         """Sources audited at the end: all of them with loading off, else only explicit ones."""
 
@@ -1187,7 +1172,7 @@ class BuildScheduler:
             executed_source_audits=frozenset(self._executed_source_audits),
             failed_sources=frozenset(self._failed_sources),
             adapter=self._adapter,
-            connection=self._scheduler_connection,
+            connection=self._scheduler_connection.for_use(),
             fail_fast=self._fail_fast,
             run_id=self._run_id,
         )
@@ -1364,14 +1349,17 @@ class BuildScheduler:
     def _at_node_boundary[ResultT](
         self, *, key: CompiledObjectKey, connection: Any, work: Callable[[], ResultT]
     ) -> ResultT:
-        """The node boundary: `work`'s result, or the node's failure when its own work raises."""
+        """`work`'s result at the node boundary; a node failure probes its connection."""
 
         try:
-            return work()
+            result: ResultT = work()
         except Exception as error:
             return cast(
                 ResultT, self._node_error_result(key=key, connection=connection, error=error)
             )
+        if _resource_result_failed(result):
+            self._connection_recovery.check_before_reuse(connection)
+        return result
 
     def _node_error_result(
         self, *, key: CompiledObjectKey, connection: Any, error: Exception

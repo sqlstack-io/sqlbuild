@@ -78,6 +78,17 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             expected_text: "\nWarnings:\n\n  fingerprints\n    N009 3 not recorded\n\n✓ Completed with warnings  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
         },
         FooterTestCase {
+            description: "unconverged retention warns with N013 while every node passes",
+            result: BuildResultText {
+                unreconciled_retention: Some("connection reset".to_owned()),
+                models: vec![model("orders", "success")],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nWarnings:\n\n  retention\n    N013 connection reset\n\n✓ Completed with warnings  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
+        },
+        FooterTestCase {
             description: "a model its audit failed counts once as a node and once as a check, and both are listed",
             result: BuildResultText {
                 failed: true,

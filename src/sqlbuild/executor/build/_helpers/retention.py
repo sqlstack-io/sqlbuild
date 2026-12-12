@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import (
@@ -16,6 +18,7 @@ from sqlbuild._native import (
     TableTypePlanEntry,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
     RelationInfo,
     RenderedRetentionChange,
@@ -27,6 +30,8 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.build._helpers.node_errors import stops_build
+from sqlbuild.executor.build.constants import BUILD_RETENTION_UNRECONCILED_CODE
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationAttributes,
     OperationLifecycle,
@@ -426,3 +431,30 @@ def _apply_retention_statements(
         for statement in statements:
             adapter.execute(connection=connection, sql=statement)
         lifecycle.completed(metadata={"changed_count": len(statements)})
+
+
+def reconcile_retention_or_warn(
+    *, plan: PlanOutput, adapter: BaseAdapter, connection: Callable[..., Any]
+) -> str | None:
+    """Converge retention after a successful build, once more on a probed connection; why not."""
+
+    failure: Exception | None = None
+    after_error: bool
+    for after_error in (False, True):
+        try:
+            reconcile_retention_after_build(
+                plan=plan, adapter=adapter, connection=connection(after_error=after_error)
+            )
+        except Exception as error:
+            if stops_build(error) or isinstance(error, (AdapterUserError, ExecutorInputError)):
+                raise
+            failure = error
+            continue
+        return None
+    message: str = str(failure).strip() or type(failure).__name__
+    logging.getLogger(__name__).warning(
+        "%s Retention was not converged after the build: %s",
+        BUILD_RETENTION_UNRECONCILED_CODE,
+        message,
+    )
+    return message

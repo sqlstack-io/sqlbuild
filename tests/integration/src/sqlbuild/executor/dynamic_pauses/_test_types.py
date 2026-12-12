@@ -212,3 +212,12 @@ class QuietTokenTestCase:
     quiet: bool
     expected_resumed: tuple[tuple[str, str], ...]
     expected_quiet: bool
+
+
+@dataclass(frozen=True)
+class DroppedSchedulerConnectionTestCase:
+    """A build whose scheduler connection drops after its nodes, before the hold resumes."""
+
+    description: str
+    expected_states: dict[str, str]
+    expected_events: tuple[tuple[str, str, str, str], ...]
