@@ -15,6 +15,8 @@ pub(crate) const STATEMENT_TIMEOUT: std::time::Duration = std::time::Duration::f
 /// How long a server session may sit idle inside a transaction before PostgreSQL ends it, so a stuck task never holds one open.
 pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(120);
+/// How much longer than a session's statement limit the server waits for an answer before it treats the connection as lost.
+pub(crate) const ANSWER_MARGIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);

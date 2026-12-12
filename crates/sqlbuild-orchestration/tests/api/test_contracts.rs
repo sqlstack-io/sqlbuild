@@ -1,7 +1,7 @@
 //! HTTP contracts compiled within the API owner.
 
 #[path = "changes/helpers.rs"]
-mod changes_helpers;
+pub(crate) mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
 mod check_list_helpers;
 #[path = "denials/helpers.rs"]
@@ -165,7 +165,7 @@ mod test_statistics_recovery;
 #[path = "test_trigger_upcoming.rs"]
 mod test_trigger_upcoming;
 #[path = "test_types.rs"]
-mod test_types;
+pub(crate) mod test_types;
 #[path = "test_ui_assets.rs"]
 mod test_ui_assets;
 #[path = "test_unreadable_run_listing.rs"]

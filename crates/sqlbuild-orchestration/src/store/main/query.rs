@@ -4,12 +4,13 @@ use std::sync::atomic::Ordering;
 
 use crate::health::main::note_request::note_request;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
+use crate::store::_helpers::answer_deadline::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
 use crate::store::errors::ControlError;
 use crate::store::models::{Connection, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
-/// Runs `sql` in `transaction`. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
+/// Runs `sql` in `transaction`. A PostgreSQL statement unanswered past its limit and margin fails as an unreachable database, and its session leaves no hold to record, since nothing more can be sent on it. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
 pub(crate) async fn query(
     mut transaction: ControlTransaction,
     sql: &str,
@@ -34,7 +35,13 @@ pub(crate) async fn query(
             result
         }
         Connection::Postgres(mut connection) => {
-            let result = match postgres_query(connection.transaction()?, sql, parameters).await {
+            let deadline = answer_deadline(transaction.mode);
+            let result = match within(
+                deadline,
+                postgres_query(connection.transaction()?, sql, parameters),
+            )
+            .await
+            {
                 Err(ControlError::Database(error))
                     if transaction.mode == TransactionMode::Read
                         && ControlError::statement_timed_out(&error) =>
@@ -47,6 +54,9 @@ pub(crate) async fn query(
                 }
                 other => other,
             };
+            if result.as_ref().is_err_and(connection_lost) {
+                connection.hold = None;
+            }
             transaction.connection = Some(Connection::Postgres(connection));
             result
         }

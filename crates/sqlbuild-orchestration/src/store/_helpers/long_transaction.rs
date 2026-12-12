@@ -1,5 +1,6 @@
 //! Raise a transaction's session limits, for the migrations and publications that legitimately run long.
 
+use crate::store::_helpers::answer_deadline::{answer_deadline, within};
 use crate::store::constants::LONG_TRANSACTION_TIMEOUT;
 use crate::store::errors::ControlError;
 use crate::store::models::{Connection, ControlTransaction};
@@ -15,9 +16,11 @@ pub(crate) async fn long_transaction(
     let limit = LONG_TRANSACTION_TIMEOUT.as_millis();
     for setting in ["statement_timeout", "idle_in_transaction_session_timeout"] {
         let statement = format!("SET LOCAL {setting} = {limit}");
-        sqlx_core::query::query(&statement)
-            .execute(&mut **connection)
-            .await?;
+        within(
+            answer_deadline(transaction.mode),
+            sqlx_core::query::query(&statement).execute(&mut **connection),
+        )
+        .await?;
     }
     Ok(transaction)
 }

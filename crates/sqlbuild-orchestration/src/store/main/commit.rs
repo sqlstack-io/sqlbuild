@@ -1,6 +1,7 @@
 //! Commit facts and their projections together.
 
 use crate::health::main::note_session_cut_off::note_session_cut_off;
+use crate::store::_helpers::answer_deadline::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::changes::resolve_changes;
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
@@ -11,6 +12,7 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
     let (transaction, messages) = resolve_changes(transaction).await?;
     let mut transaction = record_long_hold(transaction).await?;
     let store = transaction.store.clone();
+    let deadline = answer_deadline(transaction.mode);
     match transaction
         .connection
         .take()
@@ -37,15 +39,23 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
             for message in messages {
                 let payload = serde_json::to_string(&message)
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
-                if let Err(error) = sqlx_core::query::query(
-                    "SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)",
+                let notified = within(
+                    deadline,
+                    sqlx_core::query::query(
+                        "SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)",
+                    )
+                    .bind(payload)
+                    .execute(&mut **session.transaction()?),
                 )
-                .bind(payload)
-                .execute(&mut **session.transaction()?)
-                .await
-                {
-                    note_session_cut_off(&store, &error);
-                    return Err(error.into());
+                .await;
+                if let Err(error) = notified {
+                    if let ControlError::Database(cause) = &error {
+                        note_session_cut_off(&store, cause);
+                    }
+                    if connection_lost(&error) {
+                        session.hold = None;
+                    }
+                    return Err(error);
                 }
             }
             session.hold = None;
@@ -53,9 +63,11 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
                 .transaction
                 .take()
                 .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
-            if let Err(error) = transaction.commit().await {
-                note_session_cut_off(&store, &error);
-                return Err(error.into());
+            if let Err(error) = within(deadline, transaction.commit()).await {
+                if let ControlError::Database(cause) = &error {
+                    note_session_cut_off(&store, cause);
+                }
+                return Err(error);
             }
         }
     }

@@ -23,7 +23,7 @@ pub enum ControlStore {
     Postgres(sqlx_postgres::PgPool),
 }
 
-/// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails.
+/// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails or goes unanswered past `limit` and the answer margin.
 #[derive(Clone, Debug)]
 pub(crate) struct DedicatedSession {
     pub(crate) pool: sqlx_postgres::PgPool,
@@ -43,15 +43,23 @@ impl DedicatedSession {
         >,
     ) -> Result<T, ControlError> {
         let mut session = self.session.lock().await;
+        let deadline = self.limit + crate::store::constants::ANSWER_MARGIN;
         let connection = match session.as_mut() {
             Some(connection) => connection,
-            None => session.insert(open_dedicated_session(&self.pool, self.limit).await?),
+            None => session.insert(
+                crate::store::_helpers::answer_deadline::within(
+                    deadline,
+                    open_dedicated_session(&self.pool, self.limit),
+                )
+                .await?,
+            ),
         };
-        let result = statement(connection).await;
+        let result =
+            crate::store::_helpers::answer_deadline::within(deadline, statement(connection)).await;
         if result.is_err() {
             *session = None;
         }
-        Ok(result?)
+        result
     }
 }
 
