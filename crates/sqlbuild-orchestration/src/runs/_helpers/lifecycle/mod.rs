@@ -9,6 +9,7 @@ pub(in crate::runs) mod failure_causes;
 pub(in crate::runs) mod finished_nodes;
 pub(in crate::runs) mod missing_secrets;
 pub(crate) mod narrowing;
+pub(in crate::runs) mod node_changes;
 pub(in crate::runs) mod nodes;
 pub(crate) mod output;
 pub(in crate::runs) mod person_run_read;

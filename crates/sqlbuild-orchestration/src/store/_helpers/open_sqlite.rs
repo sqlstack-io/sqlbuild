@@ -100,7 +100,7 @@ pub(crate) fn sqlite_session(
     connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     connection.execute_batch(&match mode {
-        TransactionMode::Write | TransactionMode::Publish => format!(
+        TransactionMode::Write | TransactionMode::Publish | TransactionMode::RowWrite => format!(
             "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE; \
              SAVEPOINT {WRITER_SAVEPOINT}"
         ),

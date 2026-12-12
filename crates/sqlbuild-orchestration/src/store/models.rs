@@ -105,6 +105,8 @@ pub(crate) enum TransactionMode {
     Migrate,
     /// A write that may run long, as publishing a large snapshot does: PostgreSQL holds it to the long statement and idle limits.
     Publish,
+    /// A write that on PostgreSQL takes only the row locks of what it changes, never the writer turn or lock, for liveness such as a heartbeat: it must append no storage ID, which writers take in commit order, and decide nothing other writers' rows say. On SQLite it is a write like any other.
+    RowWrite,
 }
 
 /// An owned transaction; abandoning it rolls back, including when an async task is cancelled.

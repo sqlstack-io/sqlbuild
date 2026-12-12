@@ -131,13 +131,13 @@ async fn rollback_and_record_postgres(
     Ok(())
 }
 
-/// Open a PostgreSQL transaction in `mode`; a writer first waits for this process's turn without a connection, then takes the writer lock and, unless migrating, sets the writer savepoint in the same simple-query batch, so the savepoint costs no round trip.
+/// Open a PostgreSQL transaction in `mode`; a row write takes no turn and no writer lock; any other writer first waits for this process's turn without a connection, then takes the writer lock and, unless migrating, sets the writer savepoint in the same simple-query batch, so the savepoint costs no round trip.
 pub(crate) async fn postgres_session(
     pool: &sqlx_postgres::PgPool,
     mode: TransactionMode,
 ) -> Result<Connection, ControlError> {
     let turn: Option<WriterTurn> = match mode {
-        TransactionMode::Read => None,
+        TransactionMode::Read | TransactionMode::RowWrite => None,
         _ => Some(postgres_writer_turn(pool).await?),
     };
     let mut transaction = pool.begin().await?;
@@ -145,7 +145,7 @@ pub(crate) async fn postgres_session(
         sqlx_core::query::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *transaction)
             .await?;
-    } else {
+    } else if mode != TransactionMode::RowWrite {
         let (class, object) = WRITER_LOCK_KEYS;
         let savepoint: String = match mode {
             TransactionMode::Migrate => String::new(),

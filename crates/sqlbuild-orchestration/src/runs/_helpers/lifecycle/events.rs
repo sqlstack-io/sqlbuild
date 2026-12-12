@@ -1,5 +1,6 @@
 //! Lifecycle facts share Recall's invocation sequence and transaction.
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -27,17 +28,16 @@ pub(crate) async fn append_run_progress(
     append(transaction, ids, (kind, Change::RunProgress), payload).await
 }
 
-/// Many new progress events of one run in a fixed number of statements, as `append_run_progress` appends each; each event's storage cursor, in order.
+/// Many new progress events of one run in a fixed number of statements, as `append_run_progress` appends each at its own time; each event's storage cursor, in order.
 pub(crate) async fn append_run_progresses(
     transaction: ControlTransaction,
     run_id: Uuid,
-    events: Vec<(Uuid, &str, Value)>,
+    events: Vec<(Uuid, &str, Value, DateTime<Utc>)>,
 ) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
     let invocation_id = format!("scheduler/{run_id}");
-    let occurred_at = transaction.now;
     let events: Vec<ControlEvent<'_>> = events
         .into_iter()
-        .map(|(event_id, kind, payload)| ControlEvent {
+        .map(|(event_id, kind, payload, occurred_at)| ControlEvent {
             event_id,
             invocation_id: invocation_id.clone(),
             event_type: kind,

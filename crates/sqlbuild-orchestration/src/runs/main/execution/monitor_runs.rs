@@ -15,7 +15,7 @@ use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// Mark up to `MONITOR_BATCH_SIZE` silent runs unresponsive, `STALE_RUNS_PER_TURN` to a writer turn; serialized writers make each turn's heartbeat inspection and the facts it records one atomic observation.
+/// Mark up to `MONITOR_BATCH_SIZE` silent runs unresponsive, `STALE_RUNS_PER_TURN` to a writer turn. Heartbeats on PostgreSQL write outside the writer turn, so each turn locks the silent runs' rows as it reads them: a heartbeat landing meanwhile either commits first, and its run no longer reads as silent, or waits and then finds its run unresponsive and recovers it.
 pub async fn monitor_runs(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -40,6 +40,11 @@ async fn monitor_turn(
 ) -> Result<(usize, bool), ControlError> {
     let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
     let cutoff = transaction.now - TimeDelta::seconds(HEARTBEAT_TIMEOUT_SECONDS);
+    let locking = if transaction.is_postgres() {
+        " FOR UPDATE OF r"
+    } else {
+        ""
+    };
     let mut rows;
     (transaction, rows) = query(
         transaction,
@@ -47,7 +52,7 @@ async fn monitor_turn(
             "SELECT r.run_id, r.status, r.cancel_requested_at, r.node_counts_json, \
          r.last_event_storage_id, r.worker_instance FROM sqb_runs r \
          WHERE r.status='running' AND r.last_heartbeat_at<$1 \
-         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {}",
+         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {}{locking}",
             turn + 1
         ),
         vec![Parameter::Time(cutoff)],

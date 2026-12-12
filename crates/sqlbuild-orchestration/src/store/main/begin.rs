@@ -16,6 +16,10 @@ pub(crate) async fn begin(
     store: &ControlStore,
     mode: TransactionMode,
 ) -> Result<ControlTransaction, ControlError> {
+    let mode: TransactionMode = match (store, mode) {
+        (ControlStore::Sqlite(_), TransactionMode::RowWrite) => TransactionMode::Write,
+        _ => mode,
+    };
     #[cfg(test)]
     crate::store::_helpers::statement_count::note_transaction(mode);
     let mut writer = None;
@@ -48,7 +52,7 @@ pub(crate) async fn begin(
         TransactionMode::Migrate | TransactionMode::Publish => {
             long_transaction(transaction).await?
         }
-        TransactionMode::Read | TransactionMode::Write => transaction,
+        TransactionMode::Read | TransactionMode::Write | TransactionMode::RowWrite => transaction,
     };
     let transaction = refresh_clock(transaction).await?;
     Ok(holding(transaction, taken))

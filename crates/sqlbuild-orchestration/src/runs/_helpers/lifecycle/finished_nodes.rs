@@ -1,5 +1,6 @@
 //! A run's many node finishes publish in a fixed number of statements, so ending a large group fits well inside the scheduler's lease.
 
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -63,13 +64,15 @@ pub(crate) async fn publish_node_finishes(
             })
         })
         .collect::<Result<_, ControlError>>()?;
-    let events: Vec<(Uuid, &str, Value)> = requests
+    let occurred_at = transaction.now;
+    let events: Vec<(Uuid, &str, Value, DateTime<Utc>)> = requests
         .iter()
         .map(|request| {
             (
                 request.event_id,
                 request.change.event_type(),
                 change_payload(request),
+                occurred_at,
             )
         })
         .collect();

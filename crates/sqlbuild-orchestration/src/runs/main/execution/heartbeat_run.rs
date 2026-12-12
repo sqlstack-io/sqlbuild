@@ -14,13 +14,28 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
+/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for. A heartbeat takes only its run's row lock, outside the writer turn, so a busy writer never delays it; an unresponsive run's recovery appends an event and so takes a writer turn.
 pub async fn heartbeat_run(
+    store: &ControlStore,
+    ids: (Uuid, Uuid),
+    stale_claim_timeout: StaleClaimTimeout,
+) -> Result<HeartbeatResponse, ControlError> {
+    if let Some(response) = beat(store, ids, stale_claim_timeout, TransactionMode::RowWrite).await? {
+        return Ok(response);
+    }
+    beat(store, ids, stale_claim_timeout, TransactionMode::Write)
+        .await?
+        .ok_or_else(|| ControlError::Invalid("an unresponsive run's recovery did not apply".into()))
+}
+
+/// One heartbeat in a transaction of `mode`; none, with nothing written, for an unresponsive run in a row write, which can't append its recovery.
+async fn beat(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,
-) -> Result<HeartbeatResponse, ControlError> {
-    let transaction = begin(store, TransactionMode::Write).await?;
+    mode: TransactionMode,
+) -> Result<Option<HeartbeatResponse>, ControlError> {
+    let transaction = begin(store, mode).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
         "UPDATE sqb_runs SET last_heartbeat_at=$1 WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",
@@ -43,6 +58,9 @@ pub async fn heartbeat_run(
         .get("cancel_requested_at")
         .is_some_and(|value| !value.is_null());
     if row.get("status").and_then(serde_json::Value::as_str) == Some("unresponsive") {
+        if mode == TransactionMode::RowWrite {
+            return Ok(None);
+        }
         let previous = row
             .get("last_event_storage_id")
             .and_then(serde_json::Value::as_i64)
@@ -80,9 +98,9 @@ pub async fn heartbeat_run(
     )
     .await?;
     commit(transaction).await?;
-    Ok(HeartbeatResponse {
+    Ok(Some(HeartbeatResponse {
         cancel_requested: cancelled,
         waiting_nodes: waiting,
         takeovers,
-    })
+    }))
 }
