@@ -234,6 +234,10 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
   running statements, fails the run, and leaves its logs on the worker host.
+- **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker
+  run but before the worker's container starts, the run keeps its place and launches again with a
+  new run token, which locks out the earlier one. After three interrupted launches the run fails
+  with reason `launch_failed`. A container that has started is never started again.
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
