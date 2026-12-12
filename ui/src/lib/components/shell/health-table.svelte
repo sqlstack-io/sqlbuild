@@ -14,7 +14,7 @@
 	const columns: TableColumn[] = [
 		{ id: 'part', label: 'Part', width: '20%' },
 		{ id: 'state', label: 'State', width: '120px' },
-		{ id: 'since', label: 'Since', width: '150px' },
+		{ id: 'since', label: 'Since', width: '210px' },
 		{ id: 'reason', label: 'Reason', truncate: false },
 		{ id: 'worked', label: 'Last worked', width: '120px' }
 	];

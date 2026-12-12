@@ -31,7 +31,7 @@
 		{ id: 'sel', label: '', width: '40px', class: 'sel' },
 		{ id: 'run', label: 'Run', width: '140px' },
 		{ id: 'what', label: 'What', minWidth: 200 },
-		{ id: 'by', label: 'Started by', width: '180px' },
+		{ id: 'by', label: 'Started by', width: '220px' },
 		{ id: 'status', label: 'Status', width: '280px' },
 		{ id: 'started', label: 'Started', width: '150px' },
 		{ id: 'took', label: 'Took', width: '90px', align: 'right' }

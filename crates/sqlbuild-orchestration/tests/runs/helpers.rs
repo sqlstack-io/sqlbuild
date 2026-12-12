@@ -812,14 +812,19 @@ pub(crate) async fn republish_customers(
     publish_snapshot(store, input).await.expect("republish");
 }
 
-/// The orders snapshot with one job per `(job, node, upstream jobs)`, in a group whose downstream members skip when an upstream one fails.
+/// The orders snapshot with one job per `(job, node, upstream jobs)`, a node it lacks added as a model like orders, in a group whose downstream members skip when an upstream one fails.
 pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) -> SnapshotInput {
     let mut input = snapshot(location);
     let node_of: BTreeMap<&str, &str> =
         members.iter().map(|(job, node, _)| (*job, *node)).collect();
+    let model: SnapshotNode = input.nodes["orders"].clone();
     for (_, node, upstream) in members {
         let deps: BTreeSet<&str> = upstream.iter().map(|job| node_of[job]).collect();
-        input.nodes.get_mut(*node).expect("node").definition["deps"] = json!(deps);
+        input
+            .nodes
+            .entry((*node).to_owned())
+            .or_insert_with(|| model.clone())
+            .definition["deps"] = json!(deps);
     }
     let jobs: serde_json::Map<String, serde_json::Value> = members
         .iter()
