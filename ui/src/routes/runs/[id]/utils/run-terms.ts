@@ -31,26 +31,26 @@ const STATE_ORDER: RowState[] = ['failed', 'running', 'not_run', 'skipped', 'wai
  * for them: its jobs (`jobs`, a group run's top rows), the folders the tree shows (only a job of at least
  * `FOLDERLESS_BELOW` nodes has them, a folder's name in several jobs once), its nodes, their tags, the states
  * they are in (waiting only while it is live), and `failed:`, `skipped:` and `run:` of `runId` while they select
- * anything, as the server reads them: failed takes what failed, was cancelled or was never reached.
+ * anything, as the server reads them: failed takes what failed, was cancelled or was never reached. Folders read
+ * each job's rows in `nodes`; the rest read `counted`, one row per node as the header counts it.
  */
-export function runTerms(nodes: readonly RunNode[], jobs: readonly TreeRow[], catalogOf: (nodeKey: string) => CatalogNode | undefined, runId: string, live: boolean): RunTerm[] {
+export function runTerms(nodes: readonly RunNode[], counted: readonly RunNode[], jobs: readonly TreeRow[], catalogOf: (nodeKey: string) => CatalogNode | undefined, runId: string, live: boolean): RunTerm[] {
 	const folders = new Map<string, number>();
 	const names = new Map<string, number>();
 	const tags = new Map<string, number>();
 	const states = new Map<RowState, number>();
 	const add = <K>(counts: Map<K, number>, key: K) => counts.set(key, (counts.get(key) ?? 0) + 1);
+	for (const n of counted) {
+		add(names, nodeLabel(n.nodeKey));
+		add(states, stateOfNode(n));
+		for (const tag of new Set(catalogOf(n.nodeKey)?.tags ?? [])) add(tags, tag);
+	}
 	const byJob = new Map<string, RunNode[]>();
-	const seen = new Set<string>();
 	for (const n of nodes) {
 		const job = n.jobKey ?? n.runId;
 		const own = byJob.get(job);
 		if (own) own.push(n);
 		else byJob.set(job, [n]);
-		if (seen.has(n.nodeKey)) continue;
-		seen.add(n.nodeKey);
-		add(names, nodeLabel(n.nodeKey));
-		add(states, stateOfNode(n));
-		for (const tag of new Set(catalogOf(n.nodeKey)?.tags ?? [])) add(tags, tag);
 	}
 	for (const own of byJob.values()) {
 		if (own.length < FOLDERLESS_BELOW) continue;
@@ -67,7 +67,7 @@ export function runTerms(nodes: readonly RunNode[], jobs: readonly TreeRow[], ca
 	const selectors: RunTerm[] = [
 		...(failed ? [{ kind: 'run' as const, value: `failed:${runId}`, count: failed, hint: "what didn't succeed" }] : []),
 		...(skipped ? [{ kind: 'run' as const, value: `skipped:${runId}`, count: skipped, hint: 'what it skipped' }] : []),
-		...(seen.size ? [{ kind: 'run' as const, value: `run:${runId}`, count: seen.size, hint: 'every node it selected' }] : [])
+		...(counted.length ? [{ kind: 'run' as const, value: `run:${runId}`, count: counted.length, hint: 'every node it selected' }] : [])
 	];
 	return [...jobTerms.sort((a, b) => a.value.localeCompare(b.value)), ...listed('folder', folders), ...listed('node', names), ...listed('tag', tags), ...stateTerms, ...selectors];
 }

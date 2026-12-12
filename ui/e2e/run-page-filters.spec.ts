@@ -292,7 +292,7 @@ test('the log filter offers the run’s states and tags for a word, and tag: fil
 	await open(page, '/runs/run-4f2a?mock');
 	await logFilter(page).click();
 	await logFilter(page).pressSequentially('fai');
-	await expect(page.getByRole('listbox', { name: 'Filter options' }).getByRole('option')).toHaveText([/^outcome:failed\s*1$/]);
+	await expect(page.getByRole('listbox', { name: 'Filter options' }).getByRole('option')).toHaveText([/^kind:node outcome:failed\s*1$/]);
 	await logFilter(page).fill('tag:finance ');
 	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
 });

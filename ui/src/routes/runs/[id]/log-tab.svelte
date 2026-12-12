@@ -166,11 +166,13 @@
 				return m ? { key: m[1].toLowerCase(), value: m[2].toLowerCase() } : { key: 'text', value: t.toLowerCase() };
 			})
 	);
+	const runTags = $derived(new Set(runTerms.filter((t) => t.kind === 'tag').map((t) => t.value.toLowerCase())));
 	const holds = (e: LogEntry, t: Term) => {
 		if (!t.value) return true;
 		// A whole node name, as a node's link writes it, is that node; part of a name is every node holding it, as Find reads it.
 		if (t.key === 'node') return !!e.nodeKey && (nodeNames.has(t.value) ? nodeLabel(e.nodeKey).toLowerCase() === t.value : nodeLabel(e.nodeKey).toLowerCase().includes(t.value));
-		if (t.key === 'tag') return !!e.nodeKey && tagsOf(e.nodeKey).some((tag) => tag.toLowerCase().includes(t.value));
+		// A whole tag of the run is that tag, as its suggestion counts it; part of one is every tag holding it.
+		if (t.key === 'tag') return !!e.nodeKey && tagsOf(e.nodeKey).some((tag) => (runTags.has(t.value) ? tag.toLowerCase() === t.value : tag.toLowerCase().includes(t.value)));
 		if (t.key === 'kind') return t.value.split(',').includes(kindOf(e));
 		// `outcome:failed,cancelled` is any of them.
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
@@ -202,17 +204,18 @@
 			{ prefix: 'tag', hint: "a node's tag", values: runTerms.filter((t) => t.kind === 'tag').map((t) => t.value) }
 		];
 	});
-	/** A bare word's suggestions from the run, written in the filter's words: a state is the `outcome:` it ends in. */
-	const OUTCOME_OF: Record<string, string> = { failed: 'failed', built: 'built', skipped: 'skipped', 'not run': 'not-run,cancelled', running: 'building', waiting: 'waiting' };
-	const KEY_OF: Partial<Record<TermKind, string>> = { job: 'job', node: 'node', tag: 'tag', state: 'outcome' };
+	/** A bare word's suggestions from the run, written in the filter's words: a state is what its header figure writes, so it shows only its nodes. */
+	const STATE_TEXT: Record<string, string> = { failed: QUICK.failed.text, built: QUICK.built.text, skipped: QUICK.skipped.text, 'not run': 'kind:node outcome:not-run,cancelled', running: QUICK.running.text, waiting: QUICK.waiting.text };
+	const KEY_OF: Partial<Record<TermKind, string>> = { job: 'job', node: 'node', tag: 'tag' };
 	function bare(word: string): MenuGroup[] {
 		const outcomes = new Set(valuesOf((f) => f.outcomes));
 		const kinds: TermKind[] = [...(grouped ? (['job'] as const) : []), 'node', 'tag', ...(printed ? [] : (['state'] as const))];
 		return suggestTerms(runTerms, word, kinds).map((g) => ({
 			name: g.name,
 			items: g.items.flatMap((t) => {
-				const value = t.kind === 'state' ? OUTCOME_OF[t.value] : t.value;
-				return t.kind === 'state' && !value.split(',').some((o) => outcomes.has(o)) ? [] : [{ text: `${KEY_OF[t.kind]}:${value}`, count: t.count }];
+				if (t.kind !== 'state') return [{ text: `${KEY_OF[t.kind]}:${t.value}`, count: t.count }];
+				const text = STATE_TEXT[t.value];
+				return text.replace(/^.*outcome:/, '').split(',').some((o) => outcomes.has(o)) ? [{ text, count: t.count }] : [];
 			})
 		})).filter((g) => g.items.length);
 	}

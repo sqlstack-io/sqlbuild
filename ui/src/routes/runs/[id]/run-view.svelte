@@ -118,7 +118,6 @@
 	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
 	// A single job's run is the same tree without the job level: its folders, then nodes.
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, catalogByKey) : jobTree(runId, view.currentNodes, catalogByKey));
-	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
 	const tagsOf = (key: string): readonly string[] => catalogByKey.get(key)?.tags ?? [];
 	/** One of the run's selectors picked from Find joins the selection; one it holds already stays. */
 	const addSelector = (text: string) => {
@@ -126,8 +125,9 @@
 		if (!select.split(/\s+/).includes(text)) view.selection.select = select ? `${select} ${text}` : text;
 	};
 	// What the run holds, counted over its nodes, for the Find box, the selection and the log filter to suggest.
-	const terms = $derived(runTerms(view.currentNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
+	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, (key) => catalogByKey.get(key), runId, view.active));
 	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
+	// The selection suggests this run's values only, counted over its nodes: a folder or tag the run never touched has nothing to select here.
 	const runVocabulary = $derived(view.selection.vocabulary && vocabularyOver(view.selection.vocabulary, view.currentNodes.map((n) => ({ key: n.nodeKey, jobKey: n.jobKey, tags: catalogByKey.get(n.nodeKey)?.tags ?? [], path: catalogByKey.get(n.nodeKey)?.path ?? null }))));
 	const excludedKeys = $derived(new Set(view.excluded));
 	const noteOf = (n: RunNode) => nodeNote(n, causeOf(n.nodeKey), view.active);

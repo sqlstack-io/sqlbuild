@@ -235,6 +235,7 @@
 	function openFind(e: FocusEvent) {
 		const r = (e.currentTarget as HTMLElement).closest('label')!.getBoundingClientRect();
 		findAt = { x: r.left, y: r.bottom + 4 };
+		findMoved = -1;
 		finding = true;
 	}
 	/** A name or tag becomes the search; a state narrows to it, and one of the run's selectors joins the selection. */
@@ -254,6 +255,7 @@
 		// Esc closes the suggestions only, not a drawer open beside the tree.
 		if (e.key === 'Escape') {
 			if (finding && findTerms.length) e.preventDefault();
+			findMoved = -1;
 			finding = false;
 			return;
 		}
