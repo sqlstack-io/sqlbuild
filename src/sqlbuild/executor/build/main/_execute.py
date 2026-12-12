@@ -9,10 +9,12 @@ from typing import Any
 
 from sqlbuild._native import PlanOutput, RetentionPlanPhase, SourceEntry, aggregate_build_result
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.relations.main.relation_metadata_cache_scope import (
     relation_metadata_cache_scope,
 )
 from sqlbuild.compiler.auditing.types import AuditOutcome
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._project_results import (
     AuditResultProjection,
     project_audit_result_batch,
@@ -89,163 +91,150 @@ def execute_build_plan(
     hold: DynamicHold | None = hold_dynamic_models(
         plan=plan, adapter=adapter, runtime=runtime, connection_config=connection_config
     )
-    held: AbstractContextManager[object] = (
-        nullcontext()
-        if hold is None
-        else hold.holding(
-            connection=scheduler_connection,
-            on_progress=None if callbacks is None else callbacks.on_lifecycle_progress,
-        )
-    )
-    with relation_metadata_cache_scope(adapter=adapter), held:
-        return _execute_build_plan(
-            plan=plan,
-            adapter=adapter,
-            connection_config=connection_config,
-            connections=connections,
-            scheduler_connection=scheduler_connection,
-            runtime=replace(runtime, dynamic_hold=hold),
-            callbacks=callbacks,
-            customizations=customizations,
-            initial_state=initial_state,
-            schema_prepared=schema_prepared,
-        )
-
-
-def _execute_build_plan(
-    *,
-    plan: PlanOutput,
-    adapter: BaseAdapter,
-    connection_config: dict[str, object],
-    connections: tuple[Any, ...],
-    scheduler_connection: Any,
-    runtime: BuildRuntimeParams,
-    callbacks: BuildCallbacks | None,
-    customizations: BuildCustomizations | None,
-    initial_state: BuildInitialState | None,
-    schema_prepared: bool,
-) -> BuildExecutionResult:
     resolved_callbacks: BuildCallbacks = callbacks if callbacks is not None else BuildCallbacks()
-    resolved_customizations: BuildCustomizations = (
-        customizations if customizations is not None else BuildCustomizations()
-    )
-    resolved_initial_state: BuildInitialState = (
-        initial_state if initial_state is not None else BuildInitialState()
-    )
     scheduler: BuildScheduler = BuildScheduler(
         plan=plan,
         adapter=adapter,
         connection_config=connection_config,
         connections=connections,
         scheduler_connection=scheduler_connection,
-        runtime=runtime,
+        runtime=replace(runtime, dynamic_hold=hold),
         callbacks=resolved_callbacks,
-        customizations=resolved_customizations,
-        initial_state=resolved_initial_state,
+        customizations=customizations if customizations is not None else BuildCustomizations(),
+        initial_state=initial_state if initial_state is not None else BuildInitialState(),
         schema_prepared=schema_prepared,
     )
-
+    # The hold resumes on the scheduler connection as it is then, replaced if it stopped
+    # responding, so the replacement is closed only once the hold has let go.
+    held: AbstractContextManager[object] = (
+        nullcontext()
+        if hold is None
+        else hold.holding(
+            connection=scheduler.post_build_connection,
+            on_progress=resolved_callbacks.on_lifecycle_progress,
+        )
+    )
     try:
-        _ = apply_model_migrations(
-            plan=plan,
-            adapter=adapter,
-            connection=scheduler_connection,
-            run_id=runtime.run_id,
-            on_progress=resolved_callbacks.on_lifecycle_progress,
-        )
-        _ = apply_column_migrations(
-            plan=plan,
-            adapter=adapter,
-            connection=scheduler_connection,
-            run_id=runtime.run_id,
-            on_progress=resolved_callbacks.on_lifecycle_progress,
-        )
-        _ = apply_retention_phase(
-            plan=plan,
-            adapter=adapter,
-            connection=scheduler_connection,
-            phase=RetentionPlanPhase.PRE,
-        )
-
-        model_results: tuple[ModelExecutionResult, ...]
-        seed_results: tuple[SeedExecutionResult, ...]
-        function_results: tuple[FunctionExecutionResult, ...]
-        load_results: tuple[LoadExecutionResult, ...]
-        test_results: tuple[SqlTestExecutionResult, ...]
-        source_audit_results: tuple[AuditExecutionResult, ...]
-        end_audit_results: tuple[AuditExecutionResult, ...]
-        storage_database, storage_schema = runtime.own_tables_location or (None, None)
-        with audit_result_publication_scope(
-            plan=plan, storage_database=storage_database, storage_schema=storage_schema
-        ):
-            try:
-                (
-                    model_results,
-                    seed_results,
-                    function_results,
-                    load_results,
-                    test_results,
-                    source_audit_results,
-                    end_audit_results,
-                ) = scheduler.run()
-            finally:
-                unrecorded: tuple[int, str] | None = write_held_fingerprints(
-                    fingerprint_writes=scheduler.fingerprint_writes,
-                    adapter=adapter,
-                    connection=scheduler.post_build_connection(),
-                )
-                if unrecorded is not None:
-                    logging.getLogger(__name__).warning(
-                        "%s The fingerprints of %d %s rebuilt unchanged were not recorded: %s",
-                        BUILD_FINGERPRINTS_UNRECORDED_CODE,
-                        unrecorded[0],
-                        "model" if unrecorded[0] == 1 else "models",
-                        unrecorded[1],
-                    )
-            all_audit_results: tuple[AuditExecutionResult, ...] = _all_audit_results(
-                model_results=model_results,
-                source_audit_results=source_audit_results,
-                end_audit_results=end_audit_results,
-            )
-            projection: AuditResultProjection = project_audit_result_batch(
+        with relation_metadata_cache_scope(adapter=adapter), held:
+            return _execute_build_plan(
                 plan=plan,
-                results=all_audit_results,
+                adapter=adapter,
+                scheduler=scheduler,
+                scheduler_connection=scheduler_connection,
+                runtime=runtime,
+                callbacks=resolved_callbacks,
+            )
+    finally:
+        scheduler.close()
+
+
+def _execute_build_plan(
+    *,
+    plan: PlanOutput,
+    adapter: BaseAdapter,
+    scheduler: BuildScheduler,
+    scheduler_connection: Any,
+    runtime: BuildRuntimeParams,
+    callbacks: BuildCallbacks,
+) -> BuildExecutionResult:
+    _ = apply_model_migrations(
+        plan=plan,
+        adapter=adapter,
+        connection=scheduler_connection,
+        run_id=runtime.run_id,
+        on_progress=callbacks.on_lifecycle_progress,
+    )
+    _ = apply_column_migrations(
+        plan=plan,
+        adapter=adapter,
+        connection=scheduler_connection,
+        run_id=runtime.run_id,
+        on_progress=callbacks.on_lifecycle_progress,
+    )
+    _ = apply_retention_phase(
+        plan=plan,
+        adapter=adapter,
+        connection=scheduler_connection,
+        phase=RetentionPlanPhase.PRE,
+    )
+
+    model_results: tuple[ModelExecutionResult, ...]
+    seed_results: tuple[SeedExecutionResult, ...]
+    function_results: tuple[FunctionExecutionResult, ...]
+    load_results: tuple[LoadExecutionResult, ...]
+    test_results: tuple[SqlTestExecutionResult, ...]
+    source_audit_results: tuple[AuditExecutionResult, ...]
+    end_audit_results: tuple[AuditExecutionResult, ...]
+    storage_database, storage_schema = runtime.own_tables_location or (None, None)
+    with audit_result_publication_scope(
+        plan=plan, storage_database=storage_database, storage_schema=storage_schema
+    ):
+        try:
+            (
+                model_results,
+                seed_results,
+                function_results,
+                load_results,
+                test_results,
+                source_audit_results,
+                end_audit_results,
+            ) = scheduler.run()
+        finally:
+            unrecorded: tuple[int, str] | None = write_held_fingerprints(
+                fingerprint_writes=scheduler.fingerprint_writes,
                 adapter=adapter,
                 connection=scheduler.post_build_connection(),
-                storage_database=storage_database,
-                storage_schema=storage_schema,
             )
-
-        result: BuildExecutionResult = aggregate_build_result(
+            if unrecorded is not None:
+                logging.getLogger(__name__).warning(
+                    "%s The fingerprints of %d %s rebuilt unchanged were not recorded: %s",
+                    BUILD_FINGERPRINTS_UNRECORDED_CODE,
+                    unrecorded[0],
+                    "model" if unrecorded[0] == 1 else "models",
+                    unrecorded[1],
+                )
+        all_audit_results: tuple[AuditExecutionResult, ...] = _all_audit_results(
             model_results=model_results,
-            seed_results=seed_results,
-            function_results=function_results,
-            load_results=load_results,
-            test_results=test_results,
             source_audit_results=source_audit_results,
             end_audit_results=end_audit_results,
         )
+        projection: AuditResultProjection = project_audit_result_batch(
+            plan=plan,
+            results=all_audit_results,
+            adapter=adapter,
+            connection=scheduler.post_build_connection(),
+            storage_database=storage_database,
+            storage_schema=storage_schema,
+        )
+
+    result: BuildExecutionResult = aggregate_build_result(
+        model_results=model_results,
+        seed_results=seed_results,
+        function_results=function_results,
+        load_results=load_results,
+        test_results=test_results,
+        source_audit_results=source_audit_results,
+        end_audit_results=end_audit_results,
+    )
+    result = replace(
+        result,
+        audit_result_projection_attempted_count=projection.attempted_count,
+        audit_result_projection_written_count=projection.written_count,
+        audit_result_projection_failed_count=projection.failed_count,
+    )
+    if unrecorded is not None:
         result = replace(
             result,
-            audit_result_projection_attempted_count=projection.attempted_count,
-            audit_result_projection_written_count=projection.written_count,
-            audit_result_projection_failed_count=projection.failed_count,
+            unrecorded_fingerprint_count=unrecorded[0],
+            unrecorded_fingerprint_error=unrecorded[1],
         )
-        if unrecorded is not None:
-            result = replace(
-                result,
-                unrecorded_fingerprint_count=unrecorded[0],
-                unrecorded_fingerprint_error=unrecorded[1],
-            )
-        if result.status == BuildStatus.SUCCESS:
-            unreconciled: str | None = _reconcile_retention(
-                plan=plan, adapter=adapter, scheduler=scheduler
-            )
-            if unreconciled is not None:
-                result = replace(result, unreconciled_retention_error=unreconciled)
-        return result
-    finally:
-        scheduler.close()
+    if result.status == BuildStatus.SUCCESS:
+        unreconciled: str | None = _reconcile_retention(
+            plan=plan, adapter=adapter, scheduler=scheduler
+        )
+        if unreconciled is not None:
+            result = replace(result, unreconciled_retention_error=unreconciled)
+    return result
 
 
 def _reconcile_retention(
@@ -253,8 +242,9 @@ def _reconcile_retention(
 ) -> str | None:
     """Converge retention after a successful build; why it could not, which only warns.
 
-    The nodes' work is done, so a failure here never fails the build. A first failure is retried
-    once on the scheduler connection probed again, replaced if it stopped responding.
+    The nodes' work is done, so a warehouse failure here never fails the build: it is retried once
+    on the scheduler connection probed again, replaced if it stopped responding. A refusal of the
+    project's retention settings still fails it, as it does before the nodes run.
     """
 
     failure: Exception | None = None
@@ -267,7 +257,8 @@ def _reconcile_retention(
                 connection=scheduler.post_build_connection(after_error=after_error),
             )
         except Exception as error:
-            if stops_build(error):
+            # A refusal of the project's own settings fails the same way every time.
+            if stops_build(error) or isinstance(error, (AdapterUserError, ExecutorInputError)):
                 raise
             failure = error
             continue

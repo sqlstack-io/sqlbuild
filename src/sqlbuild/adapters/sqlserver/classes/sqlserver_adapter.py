@@ -269,7 +269,7 @@ class SqlServerAdapter(
             password=str(config.get("password", "")),
             database=str(config.get("database", config.get("dbname", "master"))),
             appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
-            login_timeout=int(config.get(LOGIN_TIMEOUT_KEY, DEFAULT_LOGIN_TIMEOUT_SECONDS)),
+            login_timeout=int(config.get(LOGIN_TIMEOUT_KEY) or DEFAULT_LOGIN_TIMEOUT_SECONDS),
             autocommit=True,
         )
         return _SqlServerConnection(raw_connection)

@@ -1056,7 +1056,15 @@ class BuildScheduler:
         try:
             if self._session_warehouses is not None:
                 self._session_warehouses.use(connection=connection, warehouse=warehouse)
-            return execute(batch, connection)
+            outcome: MicrobatchPhaseOutcome = execute(batch, connection)
+        except Exception:
+            self._connection_recovery.check_before_reuse(connection)
+            raise
+        else:
+            if outcome.failure is not None:
+                # A batch returns its warehouse failure, which may have lost the connection.
+                self._connection_recovery.check_before_reuse(connection)
+            return outcome
         finally:
             try:
                 self._connection_pool.put(connection)

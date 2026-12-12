@@ -34,6 +34,24 @@ from tests.unit.src.sqlbuild.adapters.postgres._test_types import PostgresConnec
             expected_connect_timeout=None,
         ),
         PostgresConnectTimeoutTestCase(
+            description="an empty PGCONNECT_TIMEOUT counts as unset",
+            config={"host": "db"},
+            environment=(("PGCONNECT_TIMEOUT", ""),),
+            expected_connect_timeout=30,
+        ),
+        PostgresConnectTimeoutTestCase(
+            description="a connection through a service file is left to libpq",
+            config={"service": "shop"},
+            environment=(),
+            expected_connect_timeout=None,
+        ),
+        PostgresConnectTimeoutTestCase(
+            description="PGSERVICE in the environment is left to libpq",
+            config={"host": "db"},
+            environment=(("PGSERVICE", "shop"),),
+            expected_connect_timeout=None,
+        ),
+        PostgresConnectTimeoutTestCase(
             description="PGCONNECT_TIMEOUT in the environment is left to libpq",
             config={"host": "db"},
             environment=(("PGCONNECT_TIMEOUT", "90"),),

@@ -10,6 +10,8 @@ APPLICATION_NAME_VARIABLE: str = "PGAPPNAME"
 CONNINFO_KEY: str = "conninfo"
 CONNECT_TIMEOUT_KEY: str = "connect_timeout"
 CONNECT_TIMEOUT_VARIABLE: str = "PGCONNECT_TIMEOUT"
+SERVICE_KEY: str = "service"
+SERVICE_VARIABLE: str = "PGSERVICE"
 # Seconds a connection attempt waits when neither the project nor libpq's environment sets it.
 DEFAULT_CONNECT_TIMEOUT_SECONDS: int = 30
 RUN_SESSION_PREFIX: str = "sqlbuild-"

@@ -77,20 +77,23 @@ class DynamicHold:
 
     @contextmanager
     def holding(
-        self, *, connection: Any, on_progress: Callable[[str], None] | None
+        self, *, connection: Callable[[], Any], on_progress: Callable[[str], None] | None
     ) -> Iterator[None]:
-        """Hold for the build; after a failure, resume without hiding its error."""
+        """Hold for the build; after a failure, resume without hiding its error.
+
+        `connection` gives the connection to use at each end, as the build may replace it.
+        """
 
         try:
-            self.acquire(connection=connection, on_progress=on_progress)
+            self.acquire(connection=connection(), on_progress=on_progress)
             yield
         except BaseException:
             try:
-                self.release(connection=connection)
+                self.release(connection=connection())
             except Exception as error:
                 self._warn(f"could not resume the dynamic models this build paused: {error}")
             raise
-        self.release(connection=connection)
+        self.release(connection=connection())
 
     def refreshes(self, *, name: str) -> bool:
         """Whether a kept or altered model is refreshed by hand once its inputs are built."""

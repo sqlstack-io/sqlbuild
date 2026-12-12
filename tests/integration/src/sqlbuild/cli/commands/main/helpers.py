@@ -479,6 +479,16 @@ def dropping_retention_connection(*, monkeypatch: pytest.MonkeyPatch, drops: int
     )
 
 
+def refusing_retention(*, monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Raise `error` from end-of-build retention convergence, as a refused setting would."""
+
+    def refuse(**kwargs: Any) -> None:
+        del kwargs
+        raise error
+
+    monkeypatch.setattr(execute_module, "reconcile_retention_after_build", refuse)
+
+
 def write_retention_policy_project(*, project_dir: Path, target_lines: tuple[str, ...]) -> None:
     """Write a DuckDB project with one table and one view under a prod target."""
 

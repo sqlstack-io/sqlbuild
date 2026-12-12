@@ -8,6 +8,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from sqlbuild._native import CompiledRelationLocation, PlanOutput
 from sqlbuild.adapter.contract.types import (
     DynamicListing,
@@ -15,6 +17,7 @@ from sqlbuild.adapter.contract.types import (
     TablePromotionMode,
 )
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.main._execute import execute_build_plan
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
@@ -30,6 +33,7 @@ from sqlbuild.executor.dynamic_pauses.main.hold_dynamic_models import hold_dynam
 from sqlbuild.executor.dynamic_pauses.main.resume_expired_holds import resume_expired_holds
 from sqlbuild.executor.dynamic_pauses.models import DynamicPauseEvent
 from sqlbuild.executor.dynamic_pauses.types import DynamicPauseEventType, StateLocation
+from sqlbuild.runtime.execution_limits import constants as execution_limits_constants
 from tests.integration.src.sqlbuild.compiler.planner.main._test_types import (
     BuildExecutionPlanTestCase,
 )
@@ -264,6 +268,21 @@ def build_lease_project(
         ),
         callbacks=callbacks,
     )
+
+
+def dropping_scheduler_connection_after_nodes(*, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Close the scheduler connection once the nodes are built, as a dropped network path would,
+    and check every connection before reuse so the build notices."""
+
+    run: Callable[[BuildScheduler], Any] = BuildScheduler.run
+
+    def run_then_drop(scheduler: BuildScheduler) -> Any:
+        results: Any = run(scheduler)
+        scheduler._scheduler_connection.close()
+        return results
+
+    monkeypatch.setattr(BuildScheduler, "run", run_then_drop)
+    monkeypatch.setattr(execution_limits_constants, "IDLE_CONNECTION_PROBE_SECONDS", 0.0)
 
 
 def heartbeat_count(*, connection: Any, run_id: str) -> int:

@@ -317,6 +317,21 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             },
         ),
         SnowflakeConnectConfigTestCase(
+            description="keeps a keep-alive opt-out set through session parameters",
+            config={
+                "account": "acct",
+                "authenticator": "programmatic_access_token",
+                "token": "secret-token",
+                "session_parameters": {"client_session_keep_alive": False},
+            },
+            expected_connect_kwargs={
+                "account": "acct",
+                "authenticator": "programmatic_access_token",
+                "token": "secret-token",
+                "session_parameters": {"client_session_keep_alive": False},
+            },
+        ),
+        SnowflakeConnectConfigTestCase(
             description="strips SQLBuild routing keys and SQLLoad's load_method before connector call",
             config={
                 "source": "explicit",

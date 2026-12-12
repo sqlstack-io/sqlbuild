@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 
 from sqlbuild._native import run_cli
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     DroppedRetentionConnectionTestCase,
+    RefusedRetentionTestCase,
     RetentionDecreasePolicyTestCase,
     TargetMaterializationRetentionTestCase,
 )
@@ -19,6 +21,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     LiveRetentionFake,
     dropping_retention_connection,
     install_live_retention_fake,
+    refusing_retention,
     run_build,
     write_retention_policy_project,
 )
@@ -169,6 +172,37 @@ def test_given_a_dropped_connection_when_converging_retention_then_the_build_kee
     assert list(filter(lambda message: "stopped responding" in message, messages)) == (
         test_case.expected_replacements
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefusedRetentionTestCase(
+            description="a refused retention setting fails the build",
+            error=AdapterUserError(
+                message="retention requires a Delta relation for 'orders'", code="A120"
+            ),
+            expected_exit_code=1,
+            expected_fragment="retention requires a Delta relation for 'orders'",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_refused_retention_setting_when_converging_after_the_build_then_it_fails(
+    test_case: RefusedRetentionTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install_live_retention_fake(monkeypatch=monkeypatch, fake=LiveRetentionFake(live_days=1))
+    write_retention_policy_project(project_dir=tmp_path, target_lines=())
+    refusing_retention(monkeypatch=monkeypatch, error=test_case.error)
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=(), capsys=capsys)
+
+    assert exit_code == test_case.expected_exit_code, output
+    assert test_case.expected_fragment in output
+    assert "N013" not in output
 
 
 if __name__ == "__main__":

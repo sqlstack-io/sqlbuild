@@ -41,9 +41,9 @@ database and schema. SQLBuild defaults `SNOWFLAKE_DISABLE_PLATFORM_DETECTION=tru
 avoid cloud metadata probes and expired AWS SSO warnings; set it to `false` in the environment to
 re-enable detection.
 
-SQLBuild sets `client_session_keep_alive = true` unless the connection sets it, so the connector
-keeps the login alive through long statements and idle waits. Set it to `false` to let an idle
-login expire after Snowflake's session timeout.
+SQLBuild sets `client_session_keep_alive = true` unless the connection or its
+`session_parameters` set it, so the connector keeps the login alive through long statements and
+idle waits. Set it to `false` to let an idle login expire after Snowflake's session timeout.
 
 A long run can still outlive its Snowflake login. When a statement fails with `390114` because the
 login expired, SQLBuild logs in again with the same connection settings, returns the session to its

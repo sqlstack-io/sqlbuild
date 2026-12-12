@@ -148,6 +148,8 @@ from sqlbuild.adapters.postgres.constants import (
     RUN_BACKENDS_SQL,
     RUN_SESSION_PREFIX,
     RUNNING_BACKEND_STATE,
+    SERVICE_KEY,
+    SERVICE_VARIABLE,
     STATE_DDL_SQL,
     STATE_DDL_TAGS,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -2374,9 +2376,15 @@ class PostgresAdapter(
             or None,
             limit=APPLICATION_NAME_BYTES,
         )
-        if (
-            CONNECT_TIMEOUT_KEY not in conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or ""))
-            and CONNECT_TIMEOUT_VARIABLE not in os.environ
+        conninfo: dict[str, Any] = conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or ""))
+        # libpq takes the timeout from conninfo, its environment or a service file, which an
+        # explicit argument would override.
+        if not (
+            CONNECT_TIMEOUT_KEY in conninfo
+            or SERVICE_KEY in conninfo
+            or SERVICE_KEY in connect_config
+            or os.environ.get(CONNECT_TIMEOUT_VARIABLE)
+            or os.environ.get(SERVICE_VARIABLE)
         ):
             connect_config.setdefault(CONNECT_TIMEOUT_KEY, DEFAULT_CONNECT_TIMEOUT_SECONDS)
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
