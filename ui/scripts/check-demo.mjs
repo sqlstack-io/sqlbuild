@@ -9,7 +9,8 @@
 // recording can't answer (which a page may hide by leaving out a tab or a number), requests a demo file
 // that returns an error, links to a page of this site outside /demo, or shows a feature the UI no longer
 // has. Plans are opened with every section, "Show more" page and diff. Every page is then opened again at
-// a phone's width, one page of each route, where it breaks if it scrolls sideways. Every broken page is listed with its reasons
+// a phone's width, one page of each route, where it breaks if it scrolls sideways or cuts text off part-way without an
+// ellipsis and the full text on hover (demo-phone.mjs). Every broken page is listed with its reasons
 // and the page that linked to it.
 //
 // DEMO_CHECK_PAGES sets how many pages are open at once (default 4); DEMO_CHECK_PROGRESS=1 names each
@@ -21,6 +22,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { crawl, pages } from './demo-crawl.mjs';
+import { clippedText } from './demo-phone.mjs';
 import { PLAN_SHOWN, openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
 const directory = process.argv[2];
@@ -159,8 +161,10 @@ await Promise.all(
 						if (/auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
 				return Math.max(...over);
 			});
+			const cut = await phone.evaluate(clippedText);
 			await phone.close();
 			if (sideways > 1) fail(path, [`scrolls sideways by ${sideways}px at 390px wide`]);
+			fail(path, cut.map((c) => `cuts off text at 390px wide: ${c}`));
 		}
 	})
 );

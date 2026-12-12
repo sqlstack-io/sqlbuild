@@ -291,6 +291,7 @@
 	}
 	.msg {
 		padding: 14px 24px;
+		overflow-wrap: anywhere;
 		color: var(--muted-foreground);
 		font-size: 13px;
 	}

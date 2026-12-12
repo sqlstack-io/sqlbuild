@@ -187,6 +187,18 @@
 		gap: 12px;
 		white-space: nowrap;
 	}
+	/* On a phone the figures, and a figure's note, go under the bar when they don't fit beside it. */
+	@media (max-width: 767px) {
+		.group-figs,
+		.slots {
+			flex-wrap: wrap;
+			row-gap: 4px;
+			min-width: 0;
+		}
+		.part {
+			white-space: normal;
+		}
+	}
 	.unit {
 		color: var(--muted-foreground);
 		font-variant-numeric: tabular-nums;
