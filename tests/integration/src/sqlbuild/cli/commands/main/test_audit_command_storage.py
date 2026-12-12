@@ -38,8 +38,8 @@ _ORDERS_MODEL: str = (
             expected_history_schema="main",
         ),
         PreservedTargetAuditTestCase(
-            description="a preserved schema stores history in the loader schema when set",
-            target_toml='schema = "preserve"\nloader_schema = "sqlbuild_state"\n',
+            description="a preserved schema stores history in the default schema when set",
+            target_toml='schema = "preserve"\ndefault_schema = "sqlbuild_state"\n',
             expected_history_schema="sqlbuild_state",
         ),
         PreservedTargetAuditTestCase(

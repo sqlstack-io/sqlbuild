@@ -282,6 +282,13 @@ pub(crate) fn audit_completed_event(
     .to_string()
 }
 
+/// `event` as the executor writes a failure its build let through (`ignore_audit_failures`).
+pub(crate) fn ignored_audit_event(event: &str) -> String {
+    let mut event: Value = serde_json::from_str(event).expect("event JSON");
+    event["payload"]["ignored"] = json!(true);
+    event.to_string()
+}
+
 /// What `read` returns, and the transactions it began in order.
 pub(crate) async fn begun<T>(
     read: impl std::future::Future<Output = T>,

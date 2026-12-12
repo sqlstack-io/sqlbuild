@@ -4,14 +4,16 @@
 
 	// The log's filter, read like the selector syntax: `node:`, `kind:`, `level:`, `job:` and
 	// `stream:` narrow the log, anything else is a free search. Typing lists the options that fit the
-	// word at the caret; arrows move, Enter or Tab picks, Escape closes.
+	// word at the caret; arrows move, Enter or Tab picks, Escape closes. A bare word is a search: its
+	// options start unchosen, so Enter keeps it as typed and only the arrows or Tab pick one.
 	export type FilterOption = { prefix: string; hint: string; values: string[] };
 
 	let { value = $bindable(''), options }: { value?: string; options: FilterOption[] } = $props();
 
 	let input = $state<HTMLInputElement>();
 	let open = $state(false);
-	let active = $state(0);
+	/** The option the arrows moved to; -1 until they move. */
+	let moved = $state(-1);
 
 	/** The word being typed: the last one, unless the text ends in a space. */
 	const word = $derived(/\s$/.test(value) ? '' : (value.split(/\s+/).pop() ?? ''));
@@ -29,11 +31,13 @@
 		const nodes = w ? (options.find((o) => o.prefix === 'node')?.values ?? []).filter((v) => v.toLowerCase().includes(w)).slice(0, 6).map((v) => ({ text: `node:${v}`, hint: '', done: true })) : [];
 		return [...prefixes, ...nodes];
 	});
+	/** The option Enter picks: the one the arrows moved to, or while a `key:` is being typed the first. */
+	const active = $derived(moved >= 0 && moved < suggestions.length ? moved : word.includes(':') ? 0 : -1);
 
 	function choose(s: Suggestion) {
 		const head = /\s$/.test(value) ? value : value.slice(0, value.length - word.length);
 		value = `${head}${s.text}${s.done ? ' ' : ''}`;
-		active = 0;
+		moved = -1;
 		open = true;
 		input?.focus();
 	}
@@ -59,10 +63,14 @@
 		}
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			active = (active + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
-		} else if ((e.key === 'Enter' || e.key === 'Tab') && word) {
+			moved = active < 0 && e.key === 'ArrowUp' ? suggestions.length - 1 : (active + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
+		} else if (e.key === 'Tab' && word) {
 			e.preventDefault();
-			choose(suggestions[active]);
+			choose(suggestions[Math.max(active, 0)]);
+		} else if (e.key === 'Enter' && word) {
+			e.preventDefault();
+			if (active >= 0) choose(suggestions[active]);
+			else open = false;
 		}
 	}
 </script>
@@ -77,7 +85,7 @@
 			aria-label="Filter the log"
 			autocomplete="off"
 			spellcheck="false"
-			oninput={() => ((open = true), (active = 0))}
+			oninput={() => ((open = true), (moved = -1))}
 			onfocus={() => (open = true)}
 			onblur={() => setTimeout(() => (open = false), 120)}
 			{onkeydown}

@@ -122,7 +122,7 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
             "SELECT id, name FROM dev.customer_names ORDER BY id"
         ).fetchall()
         reports: list[tuple[Any, ...]] = warehouse.sql(
-            "SELECT payload_json_b64 FROM dev._sqlbuild_node_results WHERE node_type = 'load'"
+            "SELECT payload_json_b64 FROM raw._sqlbuild_node_results WHERE node_type = 'load'"
         ).fetchall()
     finally:
         warehouse.close()

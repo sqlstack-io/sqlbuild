@@ -28,7 +28,7 @@ impl PlannerRuntime {
                     "local_config",
                     "on_progress",
                     "invocation_time",
-                    "node_results_location",
+                    "node_results_locations",
                     "own_tables_location",
                 ],
             ),
@@ -46,7 +46,7 @@ impl PlannerRuntime {
             local_config: args.value("local_config")?.unbind(),
             on_progress: args.value("on_progress")?.unbind(),
             invocation_time: invocation_time.unbind(),
-            node_results_location: args.value("node_results_location")?.extract()?,
+            node_results_locations: args.value("node_results_locations")?.extract()?,
             own_tables_location: args.value("own_tables_location")?.extract()?,
         })
     }

@@ -5540,6 +5540,8 @@ export interface components {
              * @description How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
              */
             check_evidence_rows?: number | null;
+            /** @description Present, and true, when the result failed and its build let the failure through (`ignore_audit_failures`). */
+            check_ignored?: boolean | null;
             /** @description For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows. */
             check_name?: string | null;
             check_result_id?: string | null;

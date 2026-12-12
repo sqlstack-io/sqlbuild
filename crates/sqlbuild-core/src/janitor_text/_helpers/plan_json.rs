@@ -126,6 +126,9 @@ fn source_schema(schema: &SourceSchemaText, blocked: bool) -> JsonValue {
         ("name", text(&schema.name)),
         ("source_names", texts(&schema.source_names)),
     ];
+    if let Some(reason) = &schema.reason {
+        fields.push(("reason", text(reason)));
+    }
     if blocked {
         fields.push((
             "suppressed_candidates",

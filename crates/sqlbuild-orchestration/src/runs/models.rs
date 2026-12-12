@@ -795,6 +795,9 @@ pub struct RunEventRecord {
     /// How many of those rows the run kept, which `view.evidence` reads; absent when it kept none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_evidence_rows: Option<i64>,
+    /// Present, and true, when the result failed and its build let the failure through (`ignore_audit_failures`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_ignored: Option<bool>,
     /// For a phase of a worker's command, such as `compiled` or `planned`: what it counted, what it is about and its sub-steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,
