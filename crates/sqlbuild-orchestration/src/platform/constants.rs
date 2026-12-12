@@ -23,6 +23,9 @@ pub(crate) const LOCATION_RETENTION_DAYS: i64 = 7;
 /// Sensor evaluations older than this are pruned, except each sensor's latest attempt.
 pub(crate) const SENSOR_EVALUATION_RETENTION_DAYS: i64 = 7;
 
+/// Live location targets one watchdog writer turn checks for failures; the watchdog takes another turn for the rest, so a turn never grows with the locations.
+pub(crate) const FAILING_LOCATIONS_PER_TURN: usize = 10;
+
 /// Bounded retention deletions per transaction.
 pub(crate) const HEARTBEAT_PAGE: usize = 1000;
 
@@ -52,8 +55,11 @@ pub(crate) const WORK_LEASE_SECONDS: i64 = 60;
 /// A plan nobody claims or finishes by then is reported as expired.
 pub(crate) const PLAN_EXPIRY_SECONDS: i64 = 600;
 
-/// Unfinished plans one target accepts across everyone; each person may have one.
-pub(crate) const PLAN_QUEUE_LIMIT: i64 = 4;
+/// Unfinished plans one target accepts across everyone, well above the plans a location runs at once, so a busy target queues a plan instead of refusing it; each person may have one.
+pub(crate) const PLAN_QUEUE_LIMIT: i64 = 20;
+
+/// Plans one poll may name as held, the most plan slots a location runs.
+pub(crate) const HELD_PLAN_LIMIT: usize = 32;
 
 /// The most health observations a read keeps, newest first.
 pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
@@ -75,6 +81,14 @@ pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
 /// The plan error code of a plan its requester replaced by planning another command on the target.
 pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
+/// The plan error code of a plan its requester cancelled, or that no one was waiting for.
+pub(crate) const PLAN_CANCELLED_CODE: &str = "plan_cancelled";
+/// An unfinished plan no one has read for this long is cancelled; background browser tabs read about once a minute.
+pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
+/// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
+pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
+/// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
+pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
 pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 

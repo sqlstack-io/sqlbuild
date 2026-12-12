@@ -12,8 +12,13 @@ pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
+/// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
+
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
+/// The most silent runs one control-store writer turn marks unresponsive; a monitor pass takes further turns up to `MONITOR_BATCH_SIZE`, so a backlog never holds the writer for a turn that grows with it.
+pub(crate) const STALE_RUNS_PER_TURN: usize = 10;
 
 pub(crate) const OUTPUT_BATCH_CHUNKS: usize = 256;
 pub(crate) const OUTPUT_BATCH_BYTES: usize = 1_048_576;
@@ -74,6 +79,8 @@ pub(crate) const LOAD_VERB: &str = "load";
 /// The ad-hoc setting that carries `--vars`.
 pub(crate) const VARS_SETTING: &str = "vars";
 
+/// The columns a group run or one of its members is read with, from `sqb_runs r`.
+pub(crate) const GROUP_RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
 /// Whether group child `r` was retried inside its group: a later attempt of the same member reruns it.
 pub(crate) const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM sqb_runs s WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)";
 /// The group run event recorded when a failed member is queued to run again.
@@ -175,6 +182,8 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
+/// The most of a batch's changes one control-store writer turn applies; the rest take further turns, so a full batch never holds the writer for a turn that grows with its size.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 25;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
@@ -184,3 +193,6 @@ pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];

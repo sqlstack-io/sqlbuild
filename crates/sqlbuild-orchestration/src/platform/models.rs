@@ -38,6 +38,8 @@ pub struct RetentionPolicies {
 pub struct WorkProgressPings {
     pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
     pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The file that appears once the server fences the work, so a plan running in another process stops at its next step; removed on drop.
+    pub stop_marker: std::path::PathBuf,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -61,9 +63,8 @@ impl WorkProgressPings {
 impl Drop for WorkProgressPings {
     fn drop(&mut self) {
         let _ = self.stop.send(true);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let _ = self.thread.take().map(std::thread::JoinHandle::join);
+        let _ = std::fs::remove_file(&self.stop_marker);
     }
 }
 
@@ -651,6 +652,9 @@ pub struct LocationWorkPoll {
     pub target: String,
     /// Which work this poll takes.
     pub scope: LocationWorkScope,
+    /// Plans this session's other plan slots are working on, which this poll leaves to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<Uuid>,
 }
 
 /// Which work a location takes in one poll.
@@ -659,19 +663,12 @@ pub struct LocationWorkPoll {
 pub enum LocationWorkScope {
     /// Every kind of work, while the location serves a publication of its current files.
     All,
+    /// Every kind of work but plans, which the location's plan slots take.
+    Work,
+    /// Only plans, taken by one of the location's plan slots.
+    Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
-}
-
-impl LocationWorkScope {
-    /// The scope's name as the claim query compares it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::RepublishOnly => "republish_only",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

@@ -7,12 +7,13 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
-    claim_when, late_reports_fenced, person, plan_request, register_instance,
+    claim_when, late_reports_fenced, person, plan_request, queue_plans, register_instance,
 };
 use crate::api::tests::test_types::PlanReplaceTestCase;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkProgress, LocationWorkResult};
@@ -155,6 +156,12 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             .await
             .expect("a replacement takes the place of the plan it replaces");
             queued.push(replacement);
+            queued.extend(
+                queue_plans(store, owner, location, PLAN_QUEUE_LIMIT - 4)
+                    .await
+                    .into_iter()
+                    .map(|(_, request_id)| request_id),
+            );
             let full = plan(late, plan_request(&["build", "products"])).await;
             let first_plan = || async {
                 rows(

@@ -22,6 +22,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import run_source_lo
             expected_most_at_once=3,
         ),
         SourceLoadStartTestCase(
+            description="exports reading a model",
+            exports_read_a_model=True,
+            concurrency=4,
+            expected_first_load_before_slow_export_ended=True,
+            expected_most_at_once=3,
+        ),
+        SourceLoadStartTestCase(
             description="loaders and assets share one concurrency budget",
             exports_read_a_model=False,
             concurrency=2,

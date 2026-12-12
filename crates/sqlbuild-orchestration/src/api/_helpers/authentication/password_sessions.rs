@@ -187,6 +187,14 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_plans::read),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave",
+            post(crate::api::_helpers::resources::person_plans::leave),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel",
+            post(crate::api::_helpers::resources::person_plans::cancel),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/summary",
             get(crate::api::_helpers::resources::person_plans::summary),
         )

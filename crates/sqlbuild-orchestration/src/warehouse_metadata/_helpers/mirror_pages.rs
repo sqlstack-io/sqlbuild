@@ -1,4 +1,4 @@
-//! Mirror reads share database scoping and the keyset cursor; previews read each node's newest facts; a reconcile works on one state table's hashed rows in one physical namespace.
+//! Mirror reads share database scoping and the keyset cursor; previews read each node's newest facts; a reconcile works on one state table's hashed rows in one physical namespace; pruning keeps each namespace's newest builds and check results, a cursor page per writer turn.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,11 +15,15 @@ use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::decompress::decompress;
 use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::main::write::write;
+use crate::store::models::{ControlStore, ControlTransaction, Parameter};
 use crate::store::types::Row;
-use crate::warehouse_metadata::constants::{PREVIEW_REQUIRED_TABLES, RECORD_HASH_CHARS};
+use crate::warehouse_metadata::constants::{
+    AUDIT_NAMESPACE, FINGERPRINT_NAMESPACE, NAMESPACE_PROBES_PER_STATEMENT,
+    PREVIEW_REQUIRED_TABLES, RECORD_HASH_CHARS, STATE_HISTORY_PRUNE_BATCH,
+};
 use crate::warehouse_metadata::models::{
-    CleanSync, PreviewLatestRun, WarehouseCatalogColumn, WarehouseCatalogRecord,
+    CleanSync, PreviewLatestRun, StateHistoryTable, WarehouseCatalogColumn, WarehouseCatalogRecord,
     WarehouseConsumptionRecord, WarehouseFingerprintRecord, WarehouseHistoryKind,
     WarehouseObservationRecord, WarehouseScanToken, WarehouseScanTokenState,
     WarehouseStateLocation,
@@ -412,4 +416,182 @@ fn known_kind(name: &str) -> Option<WarehouseHistoryKind> {
 /// A stored flag, a boolean on PostgreSQL and an integer on SQLite.
 fn flag(value: &serde_json::Value) -> bool {
     value.as_bool().unwrap_or_else(|| value.as_i64() == Some(1))
+}
+
+/// One branch of a namespace's probe: each text column with the value it equals, or none to match NULL.
+type ProbeBranch = Vec<(&'static str, Option<String>)>;
+
+/// In one writer turn, read the page of `table`'s rows after `after` in event ID order and delete those that aren't among the newest `versions` of their namespace; the rows deleted, and where the next page starts, none once this page was the last. A row stored behind the cursor waits for the next pass; one stored ahead of it is weighed with the rest of its namespace when its page comes.
+pub(crate) async fn prune_history_page(
+    store: &ControlStore,
+    (table, versions): (StateHistoryTable, i64),
+    after: Option<Uuid>,
+) -> Result<(usize, Option<Uuid>), ControlError> {
+    write(store, |transaction| async move {
+        let (columns, name, lead) = match table {
+            StateHistoryTable::Fingerprints => (
+                FINGERPRINT_NAMESPACE.join(","),
+                "sqb_warehouse_fingerprints",
+                "node_type,node_name,target_database,target_schema,target_name",
+            ),
+            StateHistoryTable::AuditResults => (
+                format!("{},binding_key,audit_name", AUDIT_NAMESPACE.join(",")),
+                "sqb_warehouse_audit_results",
+                "binding_key",
+            ),
+        };
+        let cursor = if after.is_some() { "WHERE event_id>$1 " } else { "" };
+        let (mut transaction, page) = query(
+            transaction,
+            &format!(
+                "SELECT event_id,location_id,{columns} FROM {name} {cursor}ORDER BY event_id LIMIT {STATE_HISTORY_PRUNE_BATCH}"
+            ),
+            after.map(Parameter::Id).into_iter().collect(),
+        )
+        .await?;
+        let ids: Vec<Uuid> = page
+            .iter()
+            .map(|row| row_uuid(row, "event_id"))
+            .collect::<Result<_, _>>()?;
+        let next = ids
+            .last()
+            .copied()
+            .filter(|_| ids.len() == STATE_HISTORY_PRUNE_BATCH);
+        let namespaces: BTreeSet<(Uuid, Vec<ProbeBranch>)> = page
+            .iter()
+            .map(|row| Ok((row_uuid(row, "location_id")?, history_namespace(table, row))))
+            .collect::<Result<_, ControlError>>()?;
+        let namespaces: Vec<(Uuid, Vec<ProbeBranch>)> = namespaces.into_iter().collect();
+        let mut kept: BTreeSet<Uuid> = BTreeSet::new();
+        for chunk in namespaces.chunks(NAMESPACE_PROBES_PER_STATEMENT) {
+            let (sql, parameters) = kept_probe((name, lead), chunk, versions);
+            let rows;
+            (transaction, rows) = query(transaction, &sql, parameters).await?;
+            for row in &rows {
+                kept.insert(row_uuid(row, "event_id")?);
+            }
+        }
+        let pruned: Vec<Parameter> = ids
+            .into_iter()
+            .filter(|id| !kept.contains(id))
+            .map(Parameter::Id)
+            .collect();
+        if pruned.is_empty() {
+            return Ok((transaction, (0, next)));
+        }
+        let returning = match table {
+            StateHistoryTable::Fingerprints => "definition_text_hash",
+            StateHistoryTable::AuditResults => "event_id",
+        };
+        let deleted;
+        (transaction, deleted) = query(
+            transaction,
+            &format!(
+                "DELETE FROM {name} WHERE event_id IN ({}) RETURNING {returning}",
+                Parameter::placeholders(1..=pruned.len())
+            ),
+            pruned,
+        )
+        .await?;
+        if table == StateHistoryTable::Fingerprints {
+            transaction = drop_unused_texts(transaction, &deleted).await?;
+        }
+        Ok((transaction, (deleted.len(), next)))
+    })
+    .await
+}
+
+/// The probe branches naming `row`'s namespace in `table` within its location. A check result's namespace holds results bound to its check and unbound results named after it.
+fn history_namespace(table: StateHistoryTable, row: &Row) -> Vec<ProbeBranch> {
+    let value = |column: &str| row.get(column).and_then(Value::as_str).map(str::to_owned);
+    match table {
+        StateHistoryTable::Fingerprints => vec![
+            FINGERPRINT_NAMESPACE
+                .iter()
+                .map(|column| (*column, value(column)))
+                .collect(),
+        ],
+        StateHistoryTable::AuditResults => {
+            let scope: ProbeBranch = AUDIT_NAMESPACE
+                .iter()
+                .map(|column| (*column, value(column)))
+                .collect();
+            let check = value("binding_key").or_else(|| value("audit_name"));
+            let mut bound = scope.clone();
+            bound.push(("binding_key", check.clone()));
+            let mut unbound = scope;
+            unbound.extend([("binding_key", None), ("audit_name", check)]);
+            vec![bound, unbound]
+        }
+    }
+}
+
+/// One statement listing the newest `versions` rows of each of `namespaces`, each a location and its branches, in table `name`, each branch read newest first from the index that leads with the columns `lead`. `IS NULL` matches a NULL namespace column so both backends can use an index, and ordering by `lead` first, which the namespace fixes anyway, keeps PostgreSQL on that index when a NULL leaves its own order unproven.
+fn kept_probe(
+    (name, lead): (&str, &str),
+    namespaces: &[(Uuid, Vec<ProbeBranch>)],
+    versions: i64,
+) -> (String, Vec<Parameter>) {
+    let mut parameters: Vec<Parameter> = vec![Parameter::Integer(versions)];
+    let mut probes: Vec<String> = Vec::with_capacity(namespaces.len());
+    for (index, (location, branches)) in namespaces.iter().enumerate() {
+        let mut selects: Vec<String> = Vec::with_capacity(branches.len());
+        for (part, branch) in branches.iter().enumerate() {
+            parameters.push(Parameter::Id(*location));
+            let mut conditions: Vec<String> = vec![format!("location_id=${}", parameters.len())];
+            for (column, value) in branch {
+                let Some(value) = value else {
+                    conditions.push(format!("{column} IS NULL"));
+                    continue;
+                };
+                parameters.push(Parameter::Text(value.clone()));
+                conditions.push(format!("{column}=${}", parameters.len()));
+            }
+            selects.push(format!(
+                "SELECT event_id, observed_at FROM (SELECT event_id, observed_at FROM {name} WHERE {} \
+                 ORDER BY {lead},observed_at DESC,event_id DESC LIMIT $1) b{part}",
+                conditions.join(" AND ")
+            ));
+        }
+        probes.push(format!(
+            "SELECT event_id FROM (SELECT event_id FROM ({}) n ORDER BY observed_at DESC, event_id DESC LIMIT $1) k{index}",
+            selects.join(" UNION ALL ")
+        ));
+    }
+    (probes.join(" UNION ALL "), parameters)
+}
+
+/// Delete the source texts of the `deleted` builds that no build or snapshot still uses.
+async fn drop_unused_texts(
+    transaction: ControlTransaction,
+    deleted: &[Row],
+) -> Result<ControlTransaction, ControlError> {
+    let texts: Vec<Parameter> = deleted
+        .iter()
+        .filter_map(|row| row["definition_text_hash"].as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|hash| Parameter::Text(hash.to_owned()))
+        .collect();
+    if texts.is_empty() {
+        return Ok(transaction);
+    }
+    let (transaction, _) = query(
+        transaction,
+        &format!(
+            "DELETE FROM sqb_source_texts WHERE text_hash IN ({}) \
+             AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_fingerprints f WHERE f.definition_text_hash=sqb_source_texts.text_hash) \
+             AND NOT EXISTS (SELECT 1 FROM sqb_snapshot_sources s WHERE s.text_hash=sqb_source_texts.text_hash)",
+            Parameter::placeholders(1..=texts.len())
+        ),
+        texts,
+    )
+    .await?;
+    Ok(transaction)
+}
+
+/// The ID in `column` of a mirrored row.
+fn row_uuid(row: &Row, column: &str) -> Result<Uuid, ControlError> {
+    serde_json::from_value(row[column].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))
 }

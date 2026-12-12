@@ -33,7 +33,7 @@ use crate::project::constants::{
     ZERO_FLOAT,
 };
 use crate::project::constants::{
-    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_POOL_LIMIT,
+    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_PLAN_SLOTS, MAX_POOL_LIMIT,
     MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SYNC_INTERVAL_HELP, SYNC_INTERVAL_OFF,
     SYNC_RETRY_HELP,
 };
@@ -721,7 +721,7 @@ fn grace_failure(file: ConfigFile) -> ConfigFailure {
     )
 }
 
-/// `[control]`: where a signed-in build asks for a sync, and how often a location syncs anyway.
+/// `[control]`: where a signed-in build asks for a sync, how often a location syncs anyway, and how many plans it runs at once.
 pub(crate) fn load_control(
     payload: Option<&ConfigValue>,
     file: ConfigFile,
@@ -759,11 +759,25 @@ pub(crate) fn load_control(
             .map_err(|help| ConfigFailure::at(file, format!("control.sync_retry_after {help}")))?,
         ),
     };
+    let slots_failure = || {
+        ConfigFailure::at(
+            file,
+            format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
+        )
+    };
+    let plan_slots = match get(mapping, "plan_slots") {
+        None => None,
+        Some(ConfigValue::Integer(slots)) if (1..=MAX_PLAN_SLOTS).contains(slots) => {
+            Some(u32::try_from(*slots).map_err(|_| slots_failure())?)
+        }
+        Some(_) => return Err(slots_failure()),
+    };
     Ok(ControlConfig {
         server,
         location,
         sync_at_least_every_seconds,
         sync_retry_after_seconds,
+        plan_slots,
     })
 }
 

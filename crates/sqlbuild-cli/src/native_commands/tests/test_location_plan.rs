@@ -11,7 +11,7 @@ use chrono::TimeDelta;
 use crate::native_commands::_helpers::location::group_plan::group_step;
 use crate::native_commands::_helpers::location::plan_document::plan_document;
 use crate::native_commands::_helpers::location::plan_request::{
-    plan_arguments, plans_changes, run_plan,
+    plan_arguments, plans_changes, run_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
 use crate::native_commands::_helpers::location::work::next_work_check;
@@ -26,12 +26,16 @@ use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
+use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
 use crate::native_commands::tests::test_types::{
+    HeldRuntimesTestCase, LendOrderTestCase, SplitGroupPlanTestCase,
+};
+use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
-    WorkCheckTestCase,
+    SelectedNamesTestCase, WorkCheckTestCase,
 };
 
 #[test]
@@ -432,6 +436,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
         safety_sync_seconds: 0,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     };
     for test_case in test_cases {
         let settings = serde_json::from_value(test_case.settings).expect("settings");
@@ -542,5 +547,163 @@ fn given_a_group_plans_runtime_lines_when_reporting_progress_then_each_step_name
             })
             .collect();
         assert_eq!(steps, test_case.expected_steps, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_a_frozen_selection_when_naming_it_for_a_plan_then_each_key_selects_what_it_froze() {
+    let test_cases = [
+        SelectedNamesTestCase {
+            description: "a model is selected by its name",
+            selection: &["model:orders"],
+            expected_names: &["orders"],
+        },
+        SelectedNamesTestCase {
+            description: "a load keeps its key, since its bare name selects nothing",
+            selection: &["load:raw_orders"],
+            expected_names: &["load:raw_orders"],
+        },
+        SelectedNamesTestCase {
+            description: "a singular audit is selected as an audit, not as a node of its name",
+            selection: &["audit:orders_have_payments"],
+            expected_names: &["audit:orders_have_payments"],
+        },
+        SelectedNamesTestCase {
+            description: "an attached audit is selected by its name, without its target",
+            selection: &["audit:unique_order_id:model:orders:order_id"],
+            expected_names: &["audit:unique_order_id"],
+        },
+    ];
+    for test_case in test_cases {
+        let selection = test_case
+            .selection
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect();
+        assert_eq!(
+            selected_names(&selection, &BTreeMap::new()),
+            Ok(test_case
+                .expected_names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them_in_group_order_and_the_runtimes_go_back()
+ {
+    const FIVE: &[&str] = &[
+        "orders_job",
+        "customers_job",
+        "products_job",
+        "inventory_job",
+        "refunds_job",
+    ];
+    let test_cases = [
+        SplitGroupPlanTestCase {
+            description: "five members and two idle runtimes plan in three at once",
+            idle: 2,
+            jobs: FIVE,
+            expected_planning_at_once: 3,
+            expected_steps: &[
+                "Planning member 1 of 5",
+                "Planning member 2 of 5",
+                "Planning member 3 of 5",
+                "Planning member 4 of 5",
+                "Planning member 5 of 5",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "with no runtime idle, the group's own plans every member",
+            idle: 0,
+            jobs: &["orders_job", "customers_job", "products_job"],
+            expected_planning_at_once: 1,
+            expected_steps: &[
+                "Planning member 1 of 3",
+                "Planning member 2 of 3",
+                "Planning member 3 of 3",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "more idle runtimes than members borrows one per other member",
+            idle: 3,
+            jobs: &["orders_job", "customers_job"],
+            expected_planning_at_once: 2,
+            expected_steps: &["Planning member 1 of 2", "Planning member 2 of 2"],
+        },
+    ];
+    for test_case in test_cases {
+        let ((jobs, steps), (at_once, left)) = planned_across(test_case.idle, test_case.jobs);
+        let members: Vec<&str> = steps
+            .iter()
+            .filter_map(|step| step.split_once(':').map(|(member, _)| member))
+            .collect();
+        assert_eq!(
+            ((jobs, members), (at_once, left)),
+            (
+                (
+                    test_case.jobs.iter().map(|job| (*job).to_owned()).collect(),
+                    test_case.expected_steps.to_vec()
+                ),
+                (test_case.expected_planning_at_once, test_case.idle)
+            ),
+            "{}: each member's plan comes back in its place, members are numbered across the group as they start, no more runtimes plan than are idle, and each borrowed one goes back",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_lowest_idle_slot_even_after_runtimes_come_back_out_of_order()
+ {
+    let test_cases = [
+        LendOrderTestCase {
+            description: "a slot's first plan takes the compiler's runtime",
+            group_borrows: 0,
+            expected_slots: (0, 0),
+        },
+        LendOrderTestCase {
+            description: "the compiler's runtime comes back before a group's borrowed runtimes",
+            group_borrows: 2,
+            expected_slots: (0, 0),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            lent_slots(3, test_case.group_borrows),
+            test_case.expected_slots,
+            "{}: a plan slot takes the compiler's runtime, which holds the published project, whenever it is idle",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_serving_location_when_it_stops_then_each_plan_runtime_channel_closes_so_its_interpreter_stops()
+ {
+    let test_cases = [
+        HeldRuntimesTestCase {
+            description: "one plan slot",
+            runtimes: 1,
+            expected_open: (&[true], &[false]),
+        },
+        HeldRuntimesTestCase {
+            description: "four plan slots, one of which planned",
+            runtimes: 4,
+            expected_open: (&[true, true, true, true], &[false, false, false, false]),
+        },
+    ];
+    for test_case in test_cases {
+        let (before, after) = runtimes_after_the_hold(test_case.runtimes);
+        assert_eq!(
+            (before.as_slice(), after.as_slice()),
+            test_case.expected_open,
+            "{}: the runtimes stay open while the location serves and close once it stops",
+            test_case.description
+        );
     }
 }

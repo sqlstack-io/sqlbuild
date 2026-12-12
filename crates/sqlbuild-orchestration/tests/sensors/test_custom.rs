@@ -96,6 +96,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 session_id: Uuid::now_v7(),
                 target: "development".into(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             report_location_health(
                 store,

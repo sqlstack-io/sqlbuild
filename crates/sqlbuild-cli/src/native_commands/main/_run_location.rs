@@ -4,6 +4,8 @@ use sqlbuild_orchestration::platform::models::LocationWorkScope;
 use std::future::Future;
 use std::path::Path;
 
+use futures_util::future::try_join_all;
+
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, LocationWorkPoll};
@@ -23,11 +25,15 @@ use crate::native_commands::_helpers::location::execution::apply_dev_controls;
 use crate::native_commands::_helpers::location::execution::{
     dev_controls, location_clock, location_heartbeats, next_turn,
 };
+use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
+use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
+use crate::native_commands::_helpers::location::plan_slots::{run_plan_slot, share_plan_inputs};
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
 use crate::native_commands::_helpers::location::work::next_work_check;
+use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_changed_build::report_changed_build;
 use crate::native_commands::main::_location_compiler::run_location_compiler;
@@ -35,7 +41,9 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     DevControlState, LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch,
+    LocationWorkTurn, PlanSlotClaims,
 };
+use crate::native_commands::types::PlanInputsSender;
 
 pub(super) async fn run_location(
     options: LocationServe,
@@ -48,35 +56,61 @@ pub(super) async fn run_location(
     let poll = LocationWorkPoll {
         session_id,
         target: options.target.clone(),
-        scope: LocationWorkScope::All,
+        scope: LocationWorkScope::Work,
+        held: Vec::new(),
     };
     let (requests, receiver) = mpsc::channel(1);
+    let (inputs, slot_inputs) = watch::channel(None);
+    let mut runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>> = vec![requests.clone()];
+    let mut planned: Vec<mpsc::Receiver<LocationRuntimeRequest>> = Vec::new();
+    for _ in 1..options.plan_slots {
+        let (runtime, requested) = mpsc::channel(1);
+        runtimes.push(runtime);
+        planned.push(requested);
+    }
+    let held = hold_runtimes(&PLAN_RUNTIMES, runtimes);
+    let claims = PlanSlotClaims::default();
+    let slot_poll = LocationWorkPoll {
+        scope: LocationWorkScope::Plans,
+        ..poll.clone()
+    };
     let (republisher, controls) = dev_controls(&options);
     let serving = async {
+        let _held = held;
         tokio::select! {
-            result = watch_location(&options, script, (bearer, &client, &poll), (requests, controls, &republisher)) => result,
+            result = watch_location(&options, script, (bearer, &client, &poll), ((requests, &inputs), controls, &republisher)) => result,
+            result = try_join_all((0..options.plan_slots).map(|_| run_plan_slot(
+                (&options, script, &PLAN_RUNTIMES),
+                (&client, &slot_poll, &claims),
+                slot_inputs.clone(),
+            ))) => result.map(drop),
             result = location_heartbeats(&options, bearer, session_id) => result,
             result = location_recall_deliveries(&options, script, (bearer, session_id)) => result,
         }
     };
-    let (serving, compiler) = tokio::join!(
-        serving,
-        run_location_compiler(
-            &options,
-            script,
-            receiver,
-            (&republisher, (bearer, session_id))
-        )
-    );
-    serving.and(compiler)
+    let (serving, compiler, planners) =
+        tokio::join!(
+            serving,
+            run_location_compiler(
+                &options,
+                script,
+                receiver,
+                (&republisher, (bearer, session_id))
+            ),
+            try_join_all(planned.into_iter().map(|planned| run_plan_compiler(
+                (&options, script),
+                (planned, slot_inputs.clone())
+            )))
+        );
+    serving.and(compiler).and(planners.map(drop))
 }
 
 async fn watch_location(
     options: &LocationServe,
     script: &Path,
     (bearer, client, poll): (&str, &LocationWorkClient, &LocationWorkPoll),
-    (requests, mut controls, republisher): (
-        mpsc::Sender<LocationRuntimeRequest>,
+    ((requests, inputs), mut controls, republisher): (
+        (mpsc::Sender<LocationRuntimeRequest>, &PlanInputsSender),
         watch::Receiver<DevControlState>,
         &watch::Sender<DevControlState>,
     ),
@@ -118,6 +152,8 @@ async fn watch_location(
         (recompiles, (watch, metadata, deferred_sync)) = applied;
         let ready;
         (watch, ready) = observe_location_inputs(&options.project_dir, watch);
+        let current: bool = !ready && watch.attempted.as_ref() == Some(&watch.observed);
+        share_plan_inputs(inputs, published_generation.filter(|_| current), &watch);
         if !ready {
             let connected: bool = controls.borrow().warehouse == Some(true);
             let Some(idle) = poll_location(
@@ -170,20 +206,39 @@ async fn poll_location(
         if Instant::now() >= work_at {
             let poll = LocationWorkPoll {
                 scope: match generation {
-                    Some(_) => LocationWorkScope::All,
+                    Some(_) => LocationWorkScope::Work,
                     None => LocationWorkScope::RepublishOnly,
                 },
                 ..poll.clone()
             };
-            let Some(turn) = run_location_work(
-                (options, script, (runtime, connected)),
-                (client, &poll, &mut watch),
-                generation,
-                stopped.as_mut(),
-            )
-            .await?
-            else {
-                return Ok(None);
+            let (claim, refusals) = tokio::select! {
+                result = &mut stopped => { result?; return Ok(None); },
+                polled = poll_work(client, &poll, watch.refusals) => polled?,
+            };
+            watch.refusals = refusals;
+            let turn = match claim {
+                Some(claim) => {
+                    let Some(turn) = run_location_work(
+                        (options, script, (runtime, connected)),
+                        (
+                            client,
+                            poll.session_id,
+                            (
+                                &watch.rules,
+                                (&watch.local_files, &watch.output_folders),
+                                &watch.observed.0,
+                            ),
+                        ),
+                        (claim, generation, &mut watch.refusals),
+                        stopped.as_mut(),
+                    )
+                    .await?
+                    else {
+                        return Ok(None);
+                    };
+                    turn
+                }
+                None => LocationWorkTurn::default(),
             };
             work_at = next_work_check(&turn, Instant::now());
             watch = start_republish(republisher, turn.republish, watch);

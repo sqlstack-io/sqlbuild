@@ -613,6 +613,32 @@ pub(crate) struct StateHistoryRetentionTestCase {
     pub(crate) expected_versions: u16,
 }
 
+/// One node with 100 builds past a limit of one, beside `kept_nodes.0` and then `kept_nodes.1` other nodes with one build each, on SQLite: the costliest pruning writer turn of the larger store takes at most `expected_most_growth_percent` percent of the smaller's VM steps.
+pub(crate) struct StateHistoryCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) kept_nodes: (usize, usize),
+    pub(crate) expected_most_growth_percent: u64,
+}
+
+/// Builds of one node and results of one check, each stored both in a state namespace with no database and in one with a database, pruned to `versions`: every namespace keeps `expected_kept` rows, named `database node` or `database check` with `(none)` for no database, in name order.
+pub(crate) struct StateHistoryNamespaceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) versions: u16,
+    pub(crate) expected_kept: &'static [(&'static str, usize)],
+}
+
+/// One node with `builds.0` builds pruned to `versions`, with `builds.1` newer builds stored after the first page: once that pass ends the node keeps every build in `expected_kept_through_pass` and none older than `expected_oldest_after_pass`, and after the next pass exactly `expected_after_next_pass`, each named by its build number.
+pub(crate) struct InterruptedPruneTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) versions: u16,
+    pub(crate) builds: (i64, i64),
+    pub(crate) expected_kept_through_pass: &'static [i64],
+    pub(crate) expected_oldest_after_pass: i64,
+    pub(crate) expected_after_next_pass: &'static [i64],
+}
+
 /// A SQLite store in one auto-vacuum mode whose pruning frees most of its pages.
 pub(crate) struct SqliteReclaimTestCase {
     pub(crate) description: &'static str,
@@ -921,6 +947,18 @@ pub(crate) struct PlanReplaceTestCase {
     pub(crate) expected_late_reports_fenced: Option<bool>,
 }
 
+/// People queue plans on one target; each reads their own before and after a location takes the oldest.
+pub(crate) struct PlanQueuePositionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// The step each requester reads while every plan waits, oldest first.
+    pub(crate) expected_waiting: &'static [Option<&'static str>],
+    /// The step each requester reads once a location took the oldest plan, oldest first.
+    pub(crate) expected_after_claim: &'static [Option<&'static str>],
+}
+
 /// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
 pub(crate) struct StalledPlanTestCase {
     pub(crate) description: &'static str,
@@ -1003,4 +1041,58 @@ pub(crate) struct ReleaseHandshakeTestCase {
     pub(crate) expected_worker_status: u16,
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
+}
+
+/// One way a plan's requester stops waiting for it, or keeps waiting, and whether the server cancels it.
+pub(crate) struct PlanAbandonTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the location has taken the plan before its requester stops waiting.
+    pub(crate) claimed: bool,
+    /// Seconds since the plan was last read, or `None` for a plan never read, which counts from its request.
+    pub(crate) read_seconds_ago: Option<i64>,
+    /// Seconds since the requester said they left the plan's page, if they did.
+    pub(crate) left_seconds_ago: Option<i64>,
+    /// Whether the requester reads the plan again after the times above.
+    pub(crate) read_again: bool,
+    pub(crate) expected_cancelled: bool,
+}
+
+/// An expected plan state: its error code, if it ended, and whether its requester has left its page.
+pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
+
+pub(crate) struct PlanCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether one more person's plan is refused while the target's queue is full.
+    pub(crate) expected_queue_full: bool,
+    /// The requester's plan after a colleague leaves and cancels it.
+    pub(crate) expected_untouched: ExpectedPlanState,
+    pub(crate) expected_left: ExpectedPlanState,
+    /// The requester's plan once they read it after leaving.
+    pub(crate) expected_read_again: ExpectedPlanState,
+    /// The transactions a read right after that one takes: a recorded read is not written again within seconds.
+    pub(crate) expected_reread: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_cancelled: ExpectedPlanState,
+    /// Whether planning the same command again takes the freed place with a new plan.
+    pub(crate) expected_planned_anew: bool,
+    pub(crate) expected_colleague_plan: ExpectedPlanState,
+}
+
+/// One location's plan slots claim queued plans in turn, each naming the plans the others hold.
+pub(crate) struct HeldPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// Which queued plans, oldest first, each slot claims in turn while naming every plan claimed before it as held; `None` once none is left.
+    pub(crate) expected_claims: &'static [Option<usize>],
+}
+
+/// A location's work loop and one of its plan slots poll in turn while a plan, then a connection check, wait on the target.
+pub(crate) struct ScopedPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What each poll claims, by kind, in the order the test polls: the loop with only the plan queued, the slot, the slot again holding its plan once the check is queued, then the loop.
+    pub(crate) expected_claims: &'static [Option<&'static str>],
 }

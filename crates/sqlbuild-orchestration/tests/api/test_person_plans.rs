@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
     ask, claim_when, drive_location, late_reports_fenced, person, plan_failure, plan_request,
-    register_instance, run_rows, writer_hold_end,
+    queue_plans, register_instance, run_rows, writer_hold_end,
 };
 use crate::api::tests::test_types::{
     GroupPlanTestCase, PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase,
@@ -21,6 +21,7 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
+use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
@@ -271,12 +272,13 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     description = test_case.description
                 );
             }
+            queue_plans(store, owner, location, PLAN_QUEUE_LIMIT - 4).await;
             assert!(
                 matches!(
                     ask(store, (&context, admin), location, &plan_request(&["build", "products", "--vars", r#"{"day": "7"}"#])).await,
                     Err(ControlError::Invalid(message)) if message.contains("already waiting")
                 ),
-                "{description}: an admin may plan with variables, up to four plans per target",
+                "{description}: an admin may plan with variables, up to the queue limit per target",
                 description = test_case.description
             );
             let direct = LocationWorkRequest {

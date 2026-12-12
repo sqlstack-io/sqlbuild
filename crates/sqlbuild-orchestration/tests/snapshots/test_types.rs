@@ -106,3 +106,11 @@ pub(super) struct SnapshotCacheTestCase {
     /// Whether `prod`, `staging` and the development snapshot were still decoded at their second read, and the own cache's summary up to its held bytes with whether a second summary was empty.
     pub(super) expected_reads: ([bool; 3], Option<(&'static str, bool)>),
 }
+
+/// On SQLite, `snapshots.0` and then `snapshots.1` unreferenced snapshots of one target, collected down to the newest ten: the larger store's costliest collection writer turn takes at most `expected_most_growth_percent` percent of the smaller's VM steps, and each keeps `expected_kept`.
+pub(crate) struct SnapshotCollectionCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) snapshots: (i64, i64),
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_kept: usize,
+}

@@ -39,9 +39,9 @@ pub(crate) async fn evaluate_trigger(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.run_id, r.request_json FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
+        "SELECT r.run_id FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
          AND r.status='queued' AND r.cancel_requested_at IS NULL \
-         AND r.worker_instance IS NULL ORDER BY r.queued_at, r.run_id",
+         AND r.worker_instance IS NULL AND r.request_json->>'retry' IS NULL ORDER BY r.queued_at, r.run_id LIMIT 1",
         vec![
             Parameter::Id(trigger.location_id),
             Parameter::Text(trigger.target.clone()),
@@ -49,16 +49,7 @@ pub(crate) async fn evaluate_trigger(
         ],
     )
     .await?;
-    let covering: Vec<_> = rows
-        .into_iter()
-        .filter(|row| {
-            row["request_json"]
-                .get("retry")
-                .is_none_or(serde_json::Value::is_null)
-        })
-        .take(1)
-        .collect();
-    let waiting_run = first_run(&covering)?;
+    let waiting_run = first_run(&rows)?;
     let (transaction, active_run) = if trigger.job_json.overlap.is_queue() {
         (transaction, None)
     } else {

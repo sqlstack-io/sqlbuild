@@ -642,6 +642,34 @@ pub(super) struct GroupStepsTestCase {
     pub(super) expected_steps: Vec<&'static str>,
 }
 
+/// A location holding `runtimes` plan runtimes stops serving after one of its slots planned.
+pub(super) struct HeldRuntimesTestCase {
+    pub(super) description: &'static str,
+    pub(super) runtimes: usize,
+    /// Whether each runtime's channel is open while the location serves, then after it stops.
+    pub(super) expected_open: (&'static [bool], &'static [bool]),
+}
+
+/// A plan slot taking a runtime from a location's plan runtimes, then taking one again after runtimes come back.
+pub(super) struct LendOrderTestCase {
+    pub(super) description: &'static str,
+    /// How many idle runtimes a group plan borrows while the slot holds its first.
+    pub(super) group_borrows: usize,
+    /// The slot of the runtime taken first and of the one taken again.
+    pub(super) expected_slots: (usize, usize),
+}
+
+/// A group's members planned across its own runtime and the idle ones of the location's.
+pub(super) struct SplitGroupPlanTestCase {
+    pub(super) description: &'static str,
+    /// The location's other plan runtimes, idle when the group plan starts.
+    pub(super) idle: usize,
+    pub(super) jobs: &'static [&'static str],
+    pub(super) expected_planning_at_once: usize,
+    /// Each step the plan reports, up to the member's job.
+    pub(super) expected_steps: &'static [&'static str],
+}
+
 /// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.
 pub(super) struct HashReconcileTestCase {
     pub(super) description: &'static str,
@@ -663,6 +691,13 @@ pub(super) struct ScanTokenTestCase {
     pub(super) page: serde_json::Value,
     /// The change token the location's first read skips on, whether the sync stopped, and the history pages posted.
     pub(super) expected_outcome: (Option<String>, bool, usize),
+}
+
+/// One frozen selection and the names a plan of it selects.
+pub(super) struct SelectedNamesTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    pub(super) expected_names: &'static [&'static str],
 }
 
 /// A fake control server over what it holds and was sent.

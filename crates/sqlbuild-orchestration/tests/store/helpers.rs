@@ -50,6 +50,9 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     Some(serde_json::from_str(line).expect("measurement"))
 }
 
+/// The stack a store test's future is polled on, on the test's own thread. An unoptimised build gives scheduler steps poll frames of up to about 200 KiB each, so the deepest test paths need about 1.5 MiB, close to a test thread's 2 MiB.
+const TEST_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 /// Held shared by every test's `run` and alone by `run_alone`, so a timed step shares the machine with no other store test.
 static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
@@ -75,12 +78,31 @@ pub(crate) fn run_alone<T>(future: impl std::future::Future<Output = T>) -> T {
     block_on(Box::pin(future))
 }
 
+/// `future` polled on a stack of `TEST_STACK_BYTES`.
 fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("create control-store test runtime")
-        .block_on(future)
+    stacker::grow(TEST_STACK_BYTES, || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("create control-store test runtime")
+            .block_on(future)
+    })
+}
+
+/// `future`'s result, with the statements and SQLite VM steps of the costliest writer turn it ran; PostgreSQL counts no steps.
+pub(crate) async fn costliest_writer_turn<T>(
+    future: impl std::future::Future<Output = T>,
+) -> (T, (usize, u64)) {
+    let counted = async {
+        let value = Box::pin(future).await;
+        let most = crate::store::_helpers::statement_count::WRITER_TURN
+            .with(std::cell::Cell::get)
+            .most;
+        (value, most)
+    };
+    crate::store::_helpers::statement_count::WRITER_TURN
+        .scope(std::cell::Cell::new(Default::default()), counted)
+        .await
 }
 
 pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {

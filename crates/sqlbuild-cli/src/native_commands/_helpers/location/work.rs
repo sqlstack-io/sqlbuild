@@ -1,9 +1,11 @@
-//! When a location asks for named work next, how it reports a result, and what a failed work request does.
+//! When a location asks for named work next, how it reports a result, what a failed work request does, and whether the project's files are still the ones watched.
 
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkClaim, LocationWorkClient, LocationWorkPoll, LocationWorkResult,
@@ -13,9 +15,11 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::argv::models::Stream;
+use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::models::{LocationWorkTurn, WorkRefusals};
+use crate::native_commands::types::WatchedFiles;
 
 /// A misconfigured or rejected sign-in stops the location instead of being retried.
 pub(crate) fn refuse_rejected_sign_in(error: &ClientError) -> Result<(), ControlError> {
@@ -130,6 +134,22 @@ fn refusal_reason(error: &ClientError) -> String {
         } => format!("{status} {code:?} {field:?} {reason}"),
         other => other.to_string(),
     }
+}
+
+/// Whether the project's files are still the ones watched, apart from the `written` files the work itself wrote.
+pub(crate) fn files_unchanged(
+    root: &Path,
+    (rules, (local_files, output_folders), observed): WatchedFiles<'_>,
+    written: &[PathBuf],
+) -> bool {
+    let mut excluded: Vec<PathBuf> = local_files.to_vec();
+    excluded.extend_from_slice(written);
+    let expected: Vec<PathStamp> = observed
+        .iter()
+        .filter(|stamp| !written.contains(&root.join(&stamp.relative_path)))
+        .cloned()
+        .collect();
+    location_files(root, rules, (&excluded, output_folders)) == expected
 }
 
 /// When to check for named work next: at once after a turn that claimed work, else after the idle interval.

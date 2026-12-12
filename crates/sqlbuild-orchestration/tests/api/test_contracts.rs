@@ -120,6 +120,10 @@ mod test_person_location_work;
 mod test_person_plans;
 #[path = "test_person_sessions.rs"]
 mod test_person_sessions;
+#[path = "test_plan_abandonment.rs"]
+mod test_plan_abandonment;
+#[path = "test_plan_queue.rs"]
+mod test_plan_queue;
 #[path = "test_plan_replacement.rs"]
 mod test_plan_replacement;
 #[path = "test_providers.rs"]

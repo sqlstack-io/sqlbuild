@@ -266,11 +266,12 @@ pub(crate) const TARGET_KEYS: [&str; 36] = [
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
 ];
-pub(crate) const CONTROL_KEYS: [&str; 4] = [
+pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "location",
     "server",
     "sync_at_least_every",
     "sync_retry_after",
+    "plan_slots",
 ];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
@@ -388,3 +389,6 @@ pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
 pub(crate) const PRESERVE_VALUE: &str = "preserve";
 /// The start of a placeholder that resolves only inside a node.
 pub(crate) const CONTEXT_PLACEHOLDER: &str = "${CTX:";
+
+/// The most plans a location may run at once, each in its own interpreter.
+pub const MAX_PLAN_SLOTS: i64 = 32;

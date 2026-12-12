@@ -669,3 +669,94 @@ pub(crate) fn stored_version_skipped(location: Uuid) -> PlatformEvent {
         message: "makes orders_job also write customers".into(),
     }
 }
+
+/// On a fresh `backend` store, `locations` checking-in locations whose latest load failed, each serving its published snapshot instead, observed by the watchdog twice: the statements of the costliest writer turn of the first pass, and the failing events recorded.
+pub(crate) async fn failing_scan_turn(
+    backend: crate::store::tests::store_test_types::Backend,
+    locations: usize,
+) -> (usize, usize) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+        .await
+        .expect("store");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    for index in 0..locations {
+        let location = crate::credentials::tests::location_helpers::create_location(
+            store,
+            &format!("orders_{index:03}"),
+            "test-admin",
+        )
+        .await
+        .expect("location");
+        crate::snapshots::main::publication::publish_snapshot::publish_snapshot(
+            store,
+            &crate::runs::tests::helpers::snapshot(location),
+        )
+        .await
+        .expect("publish");
+        let session_id = Uuid::now_v7();
+        for health in [
+            LocationHealth::Heartbeat {},
+            LocationHealth::CompileFailed {
+                generation: 2,
+                rules: None,
+                error: Some("job loaders_job: path selectors require an explicit root".into()),
+            },
+        ] {
+            crate::platform::main::health::report_location_health::report_location_health(
+                store,
+                location,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id,
+                    target: "development".into(),
+                    health,
+                },
+            )
+            .await
+            .expect("report");
+        }
+    }
+    let installation: Uuid =
+        rows(store, "SELECT installation_id FROM sqb_installation").await[0]["installation_id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("an installation");
+    let ((), (statements, _)) = crate::store::tests::store_helpers::costliest_writer_turn(async {
+        crate::platform::_helpers::location::liveness::observe_failing_locations(
+            store,
+            installation,
+        )
+        .await
+        .expect("scan");
+    })
+    .await;
+    crate::platform::_helpers::location::liveness::observe_failing_locations(store, installation)
+        .await
+        .expect("scan again");
+    let events = rows(
+        store,
+        "SELECT event_id FROM recall_events WHERE event_type='platform_location_failing'",
+    )
+    .await
+    .len();
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    (statements, events)
+}
+
+/// The rows `sql` reads.
+async fn rows(store: &ControlStore, sql: &str) -> Vec<crate::store::types::Row> {
+    let transaction =
+        crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Read)
+            .await
+            .expect("begin");
+    let (transaction, rows) = crate::store::main::query::query(transaction, sql, Vec::new())
+        .await
+        .expect("read");
+    crate::store::main::commit::commit(transaction)
+        .await
+        .expect("commit");
+    rows
+}

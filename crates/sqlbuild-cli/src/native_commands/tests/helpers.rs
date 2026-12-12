@@ -106,6 +106,7 @@ pub(super) fn location_options(directory: &Path) -> LocationServe {
         safety_sync_seconds: 1800,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     }
 }
 
@@ -154,6 +155,7 @@ pub(super) fn republished_location(
         session_id: Uuid::nil(),
         target: options.target.clone(),
         scope: LocationWorkScope::All,
+        held: Vec::new(),
     };
     let (_, metadata, _) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -702,4 +704,153 @@ pub(super) fn delivered_page(
         state.next_at = tokio::time::Instant::now();
     }
     (state, waits)
+}
+
+/// The slots a plan slot takes from a pool of `runtimes` plan runtimes: first, then again after it gives that one back ahead of `group_borrows` runtimes a group plan borrowed meanwhile.
+pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{
+        borrow_idle, hold_runtimes, lend_runtime,
+    };
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let _held = hold_runtimes(
+        &pool,
+        (0..runtimes)
+            .map(|_| tokio::sync::mpsc::channel(1).0)
+            .collect(),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let first = runtime.block_on(lend_runtime(&pool));
+    let first_slot: usize = first.runtimes[0].slot;
+    let group = borrow_idle(&pool, group_borrows);
+    drop(first);
+    drop(group);
+    let again = runtime.block_on(lend_runtime(&pool));
+    (first_slot, again.runtimes[0].slot)
+}
+
+/// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
+pub(super) fn planned_across(
+    idle: usize,
+    jobs: &[&str],
+) -> ((Vec<String>, Vec<String>), (usize, usize)) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let counts = (
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        );
+        let mut runtimes = Vec::new();
+        for _ in 0..=idle {
+            let (runtime, received) = tokio::sync::mpsc::channel(1);
+            tokio::spawn(fake_group_runtime(received, counts.clone()));
+            runtimes.push(runtime);
+        }
+        let own = runtimes.remove(0);
+        let pool = crate::native_commands::models::PlanRuntimes {
+            idle: std::sync::Mutex::default(),
+            returned: tokio::sync::Notify::new(),
+        };
+        let held = crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(
+            &pool, runtimes,
+        );
+        let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+        let members: Vec<serde_json::Value> = jobs
+            .iter()
+            .map(|job| serde_json::json!({"job": job}))
+            .collect();
+        let planned = crate::native_commands::_helpers::location::group_plan::plan_members(
+            (&pool, &own),
+            (&serde_json::json!({}), &members),
+            |step: &str| steps.borrow_mut().push(step.to_owned()),
+            std::future::pending(),
+        )
+        .await
+        .expect("plan")
+        .expect("not stopped");
+        let planned_jobs: Vec<String> = planned
+            .iter()
+            .map(|(document, _)| {
+                document["error"]["message"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let left: usize = pool.idle.lock().expect("pool").len();
+        drop(held);
+        (
+            (planned_jobs, steps.into_inner()),
+            (counts.1.load(std::sync::atomic::Ordering::SeqCst), left),
+        )
+    })
+}
+
+/// A runtime that answers one group plan after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`.
+async fn fake_group_runtime(
+    mut received: tokio::sync::mpsc::Receiver<
+        crate::native_commands::models::LocationRuntimeRequest,
+    >,
+    (planning, peak): (
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ),
+) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
+        received.recv().await
+    else {
+        return;
+    };
+    peak.fetch_max(planning.fetch_add(1, SeqCst) + 1, SeqCst);
+    let members: Vec<serde_json::Value> = request.request
+        [sqlbuild_orchestration::platform::constants::GROUP_PLAN_REQUEST]["members"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for (index, member) in members.iter().enumerate() {
+        let _ = request.progress.send(
+            serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
+        );
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    planning.fetch_sub(1, SeqCst);
+    let replies: Vec<serde_json::Value> = members
+        .iter()
+        .map(|member| serde_json::json!({"failed": {"code": "planned", "message": member["job"]}}))
+        .collect();
+    let _ = request
+        .reply
+        .send(Ok(serde_json::json!({"members": replies})));
+}
+
+/// Hold `runtimes` plan runtimes in a pool, let a slot take one and give it back, as serving does before it ends, then end the hold: whether each runtime's channel is still open before the hold ends and after.
+pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{borrow_idle, hold_runtimes};
+    use crate::native_commands::models::LocationRuntimeRequest;
+    use tokio::sync::mpsc::{Receiver, channel, error::TryRecvError};
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let (senders, mut receivers): (Vec<_>, Vec<Receiver<LocationRuntimeRequest>>) =
+        (0..runtimes).map(|_| channel(1)).unzip();
+    let held = hold_runtimes(&pool, senders);
+    drop(borrow_idle(&pool, 1));
+    let open = |receivers: &mut Vec<Receiver<LocationRuntimeRequest>>| -> Vec<bool> {
+        receivers
+            .iter_mut()
+            .map(|receiver| !matches!(receiver.try_recv(), Err(TryRecvError::Disconnected)))
+            .collect()
+    };
+    let before = open(&mut receivers);
+    drop(held);
+    (before, open(&mut receivers))
 }

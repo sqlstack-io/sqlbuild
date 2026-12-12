@@ -62,6 +62,7 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
+use sqlbuild_python_project::planner_selection::main::with_frozen_selection::with_frozen_selection;
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::main::published_upstream::published_upstream;
@@ -283,7 +284,7 @@ fn record_compiled_vars<'py>(
     };
     write_stderr(py, "Compiling with the run's variables...\n")?;
     let vars = json_value_to_python(py, vars)?;
-    let (compiled, _, _) = compile_snapshot(py, arguments, (input, project), Some(&vars))?;
+    let (compiled, _, _) = compile_snapshot(arguments, (input, project), Some(&vars))?;
     let node_hashes: BTreeMap<String, String> = node_hashes(&compiled.input)
         .map_err(|error| PyValueError::new_err(error.to_string()))?
         .into_iter()
@@ -328,7 +329,7 @@ pub(super) fn execute_worker<'py>(
             .map_err(|_| PyRuntimeError::new_err("worker completion lock is unavailable"))? =
             Some(Arc::clone(&worker));
     }
-    let result = (|| {
+    let result = with_frozen_selection(|| {
         if let Some(message) = environment_var_os(ENV_FILE_ERROR_VARIABLE) {
             let reason: String =
                 format!("Couldn't run: {}; nothing ran", message.to_string_lossy());
@@ -391,7 +392,7 @@ pub(super) fn execute_worker<'py>(
                 })
             })
         })
-    })();
+    });
     let code = result.as_ref().copied().unwrap_or(1);
     let outcome = if recall.is_some() {
         worker.outcome(py, code)?

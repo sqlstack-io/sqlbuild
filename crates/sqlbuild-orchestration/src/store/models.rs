@@ -12,7 +12,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
-use crate::store::_helpers::recall_rows::append_events;
+use crate::store::_helpers::recall_rows::{append_events, append_invocations_events};
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::errors::ControlError;
 
@@ -153,6 +153,14 @@ pub(crate) struct ControlTransaction {
     pub(crate) notifications: Option<broadcast::Sender<ChangeMessage>>,
     /// The longest writer hold it saw as it began: its own wait for the lock, or this process's current SQLite writer's turn.
     pub(crate) seen_hold: std::time::Duration,
+}
+
+/// Test-only counts of writer turns: `now` for the turn running, `most` for the costliest so far, each as statements and SQLite VM steps.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WriterTurnCount {
+    pub(crate) now: (usize, u64),
+    pub(crate) most: (usize, u64),
 }
 
 /// This process's turn to write one control store, and the holder its gate reports until it drops.
@@ -314,6 +322,14 @@ impl ControlTransaction {
         (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
     ) -> Result<(Self, Vec<i64>), ControlError> {
         append_events(self, (invocation_id, events)).await
+    }
+
+    /// New events of any number of invocations, in statements that do not grow with their number; each event's outcome, in order, as `append_control_event` would give it.
+    pub(crate) async fn append_control_events_of_runs(
+        self,
+        events: Vec<ControlEvent<'_>>,
+    ) -> Result<(Self, Vec<RecallAppendOutcome>), ControlError> {
+        append_invocations_events(self, events).await
     }
 
     /// Whether the store is PostgreSQL, for the few reads written differently there.

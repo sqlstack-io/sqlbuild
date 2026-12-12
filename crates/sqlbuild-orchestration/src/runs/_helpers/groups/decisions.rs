@@ -14,28 +14,11 @@ use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependenc
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    JobGroupContext, JobGroupMember, NodeOutcome, RunChange, RunNodeRecord, RunOutcome,
-    RunReasonCode, RunRequest, RunStatus,
+    JobGroupContext, JobGroupMember, JobGroupRun, NodeOutcome, RunChange, RunNodeRecord,
+    RunOutcome, RunReasonCode, RunRequest, RunStatus,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
 use crate::store::errors::ControlError;
-
-/// Each member a group cancel has yet to stop: not ended, and not already asked to cancel.
-pub(crate) fn members_to_cancel(group: &JobGroupContext) -> Vec<Uuid> {
-    group
-        .children
-        .iter()
-        .map(|child| (child.request_json.run_id, &child.state))
-        .chain(
-            group
-                .unreadable
-                .iter()
-                .map(|member| (member.run_id, &member.state)),
-        )
-        .filter(|(_, state)| !state.status.is_terminal() && state.cancel_requested_at.is_none())
-        .map(|(run_id, _)| run_id)
-        .collect()
-}
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
 pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
@@ -77,11 +60,6 @@ pub(crate) fn skip_reason(
         }
         _ => format!("skipped because {job} did not succeed"),
     }
-}
-
-/// Whether every member has ended, so the group run ends too.
-pub(crate) fn group_settled(group: &JobGroupContext) -> bool {
-    group.members().next().is_some() && group.members().all(|member| member.status.is_terminal())
 }
 
 /// The group's own node results as its members left them, in the group's selection order, with each failed node's error: the node changes to store, the statuses seen, and each node's outcome and cause for the run verdict.
@@ -283,24 +261,24 @@ fn upstream_seed(
     })
 }
 
-/// What a group run does next at its loaded state: nothing once it ended; cancel its members while a cancel is asked; skip blocked members while it runs; start once queued and due.
-pub(crate) enum GroupStep<'a> {
+/// What a group run does next at its parent's state: nothing once it ended; cancel its members while a cancel is asked; skip blocked members while it runs; start once queued and due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupStep {
     Ended,
-    Cancel(Vec<Uuid>),
-    Skip(Vec<MemberSkip<'a>>),
+    Cancel,
+    Skip,
     Start,
     Wait,
 }
 
-/// The group's next step at `now`; whether it then ends is `group_settled`.
-pub(crate) fn group_step(group: &JobGroupContext, now: DateTime<Utc>) -> GroupStep<'_> {
-    let parent = &group.parent;
+/// The group's next step at `now`, from `parent` alone; whether it then ends is `member_states`.
+pub(crate) fn group_step(parent: &JobGroupRun, now: DateTime<Utc>) -> GroupStep {
     if parent.state.status.is_terminal() {
         GroupStep::Ended
     } else if parent.state.cancel_requested_at.is_some() {
-        GroupStep::Cancel(members_to_cancel(group))
+        GroupStep::Cancel
     } else if parent.state.status == RunStatus::Running {
-        GroupStep::Skip(members_to_skip(group))
+        GroupStep::Skip
     } else if parent.state.status == RunStatus::Queued && parent.request_json.due(now) {
         GroupStep::Start
     } else {

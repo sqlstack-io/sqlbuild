@@ -19,7 +19,7 @@ let groupRunId = '';
 
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
-	server = new RealServer({ projectToml: '[path_defaults.spread]\nmaterialized = "view"\n' });
+	server = new RealServer({ projectToml: '[settings]\nconcurrency = 4\n\n[path_defaults.spread]\nmaterialized = "view"\n' });
 	// Enough nodes that the job lists folders, not its nodes alone.
 	const fill = join(server.dir, 'sql', 'models', 'spread', 'fill');
 	mkdirSync(fill, { recursive: true });

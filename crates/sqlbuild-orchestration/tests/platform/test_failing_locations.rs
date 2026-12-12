@@ -10,7 +10,8 @@ use crate::platform::constants::RECENT_HEALTH_LIMIT;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
-use crate::platform::tests::test_types::FailingLocationTestCase;
+use crate::platform::tests::helpers::failing_scan_turn;
+use crate::platform::tests::test_types::{FailingLocationCostTestCase, FailingLocationTestCase};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
@@ -163,5 +164,46 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_10_or_30_failing_locations_when_the_watchdog_observes_them_then_no_writer_turn_issues_more_statements_and_each_fails_once()
+ {
+    let test_cases = [
+        FailingLocationCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            locations: (10, 30),
+            expected_added_statements: 0,
+        },
+        FailingLocationCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            locations: (10, 30),
+            expected_added_statements: 0,
+        },
+    ];
+    for test_case in test_cases {
+        let ((few, few_events), (many, many_events)) = run(async {
+            (
+                failing_scan_turn(test_case.backend, test_case.locations.0).await,
+                failing_scan_turn(test_case.backend, test_case.locations.1).await,
+            )
+        });
+        assert_eq!(
+            many.saturating_sub(few),
+            test_case.expected_added_statements,
+            "{}: the costliest writer turn observing {} failing locations issues no more statements than one observing {}",
+            test_case.description,
+            test_case.locations.1,
+            test_case.locations.0
+        );
+        assert_eq!(
+            (few_events, many_events),
+            test_case.locations,
+            "{}: each failing location is one event, however many passes observe it",
+            test_case.description
+        );
     }
 }

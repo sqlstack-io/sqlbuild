@@ -6,8 +6,8 @@ use crate::planner_phases::constants::DETECTING_CHANGES;
 use crate::planner_phases::constants::READING_WAREHOUSE;
 use crate::planner_phases::constants::SOURCE_FRESHNESS;
 use crate::planner_phases::constants::TEST_FIXTURES;
+use crate::planner_phases::main::timing::checked_step::checked_step;
 use crate::planner_phases::main::timing::record_step::record_step;
-use crate::planner_phases::main::timing::started_step::started_step;
 use crate::planner_phases::main::timing::timed::timed;
 use crate::planner_warehouse::models::PlannerReads;
 use sqlbuild_analysis::planner_scope::constants::MODEL;
@@ -161,7 +161,7 @@ pub(crate) fn planned_output<'py>(
     })?;
     let started = Instant::now();
     let snapshot = warehouse_field(&warehouse, |warehouse| &warehouse.snapshot)?;
-    let changes_started = started_step(DETECTING_CHANGES);
+    let changes_started = checked_step(DETECTING_CHANGES)?;
     let identities = build_planner_identity_context(
         &project,
         (scopes, &snapshot),
@@ -190,7 +190,7 @@ pub(crate) fn planned_output<'py>(
         )
     })?;
     let freshness_seconds: f64 = freshness_started.elapsed().as_secs_f64();
-    let entries_started = started_step(BUILDING_ENTRIES);
+    let entries_started = checked_step(BUILDING_ENTRIES)?;
     let reconciliation = reconcile_execution_changes(
         (&inspection_scope, &snapshot),
         &identities,
@@ -206,7 +206,7 @@ pub(crate) fn planned_output<'py>(
     let entries = plan_dynamic_refresh(runtime, &inspection_scope, entries)?;
     record_step(BUILDING_ENTRIES, entries_started.elapsed().as_secs_f64());
     let planned_sql_tests = timed(TEST_FIXTURES, || test_planning.result(py))?.into_bound(py);
-    let assembling_started = started_step(ASSEMBLING);
+    let assembling_started = checked_step(ASSEMBLING)?;
     let output = base_plan_output(
         PlanOutputContext {
             runtime,

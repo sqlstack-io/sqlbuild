@@ -86,7 +86,7 @@ class MarkerProvider(Provider):
             expected_torn_down=False,
         ),
         CancelledChainTestCase(
-            description="a serial step is interrupted",
+            description="a serial step that ignores the cancel is left after 5 seconds, as a parallel one is",
             max_parallel=1,
             expected_first_run=["pick", "pack"],
             expected_second_run=["pack", "ship"],
@@ -95,7 +95,7 @@ class MarkerProvider(Provider):
                 "asset:fulfil[pack]": "cancelled",
                 "asset:fulfil[ship]": "cancelled",
             },
-            expected_torn_down=True,
+            expected_torn_down=False,
         ),
     ],
     ids=lambda case: case.description,
@@ -119,6 +119,7 @@ def test_given_a_cancel_mid_chain_when_rerun_from_failure_then_only_unfinished_s
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\ndescription = "Run the steps."\nselect = "fulfil"\n'
+                f"[settings]\nconcurrency = {test_case.max_parallel}\n"
             )
         },
     )

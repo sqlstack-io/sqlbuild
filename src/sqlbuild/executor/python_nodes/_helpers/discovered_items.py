@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from sqlbuild._native import DiscoveredPythonNode
 from sqlbuild.executor.python_nodes.constants import (
     CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS,
+    DISCOVERED_SET_JOB_PREFIX,
     MEMORY_DATABASE,
     MIN_PARALLEL_ITEMS,
     PLAIN_NODES_LIMIT_KEY,
@@ -73,6 +74,27 @@ def pool_limits(
         elif plain and discovered is None:
             limits[node.name] = (PLAIN_NODES_LIMIT_KEY, runtime.max_concurrency)
     return limits
+
+
+def item_jobs(
+    *, nodes: Iterable[DiscoveredPythonNode], runtime: PythonNodeRuntime
+) -> dict[str, tuple[str, int]]:
+    """Each discovered item's set job, and how many run at once: `max_parallel`, else one."""
+
+    jobs: dict[str, tuple[str, int]] = {}
+    node: DiscoveredPythonNode
+    for node in nodes:
+        discovered: Mapping[str, object] | None = (
+            None if node.asset is None else node.asset.discovered
+        )
+        if discovered is None or discovered.get("placeholder"):
+            continue
+        set_name, limit = _parallel_set(discovered=discovered, runtime=runtime) or (
+            str(discovered["set"]),
+            1,
+        )
+        jobs[node.name] = (f"{DISCOVERED_SET_JOB_PREFIX}{set_name}", limit)
+    return jobs
 
 
 def _parallel_set(
