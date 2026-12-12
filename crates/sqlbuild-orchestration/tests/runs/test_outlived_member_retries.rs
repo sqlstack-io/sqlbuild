@@ -9,9 +9,7 @@ use crate::runs::main::execution::{
 };
 use crate::runs::models::{NodeOutcome, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::finish;
-use crate::runs::tests::retry_helpers::{
-    end_stopped_attempt, group_status, retry_outlived_by_its_stopped_attempt,
-};
+use crate::runs::tests::retry_helpers::{end_stopped_attempt, group_status, retry_while_stopping};
 use crate::runs::tests::test_types::{OutlivedRetryGroupTestCase, OutlivedRetryOutcomesTestCase};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -22,13 +20,27 @@ fn given_a_stopped_member_attempt_that_ends_after_its_retry_when_the_dependent_i
  {
     let test_cases = [
         OutlivedRetryOutcomesTestCase {
-            description: "SQLite",
+            description: "SQLite, one retry",
             backend: Backend::Sqlite,
+            retries: 1,
             expected_not_succeeded: &[],
         },
         OutlivedRetryOutcomesTestCase {
-            description: "PostgreSQL",
+            description: "PostgreSQL, one retry",
             backend: Backend::Postgres,
+            retries: 1,
+            expected_not_succeeded: &[],
+        },
+        OutlivedRetryOutcomesTestCase {
+            description: "SQLite, the retry retried while the first is still stopping",
+            backend: Backend::Sqlite,
+            retries: 2,
+            expected_not_succeeded: &[],
+        },
+        OutlivedRetryOutcomesTestCase {
+            description: "PostgreSQL, the retry retried while the first is still stopping",
+            backend: Backend::Postgres,
+            retries: 2,
             expected_not_succeeded: &[],
         },
     ];
@@ -40,10 +52,10 @@ fn given_a_stopped_member_attempt_that_ends_after_its_retry_when_the_dependent_i
                 .expect("required backend");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let started = retry_outlived_by_its_stopped_attempt(store).await;
+            let started = retry_while_stopping(store, test_case.retries).await;
+            end_stopped_attempt(store, &started).await;
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
-            end_stopped_attempt(store, &started).await;
             advance_groups(store, lease, (&limits, scope))
                 .await
                 .expect("advance after the stopped attempt");
@@ -75,7 +87,7 @@ fn given_a_stopped_member_attempt_that_ends_after_its_retry_when_the_dependent_i
             close_test_store(fixture).await;
         });
     }
-    assert_eq!(completed, 2, "both backends run");
+    assert_eq!(completed, 4, "both backends and both retries run");
 }
 
 #[test]
@@ -101,7 +113,7 @@ fn given_a_stopped_member_attempt_still_running_when_every_member_has_ended_then
                 .expect("required backend");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let started = retry_outlived_by_its_stopped_attempt(store).await;
+            let started = retry_while_stopping(store, 1).await;
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
             let dependent = claim_next_run(store, lease, &limits, Some(scope))

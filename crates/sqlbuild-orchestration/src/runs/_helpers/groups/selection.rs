@@ -165,7 +165,7 @@ pub(crate) async fn upstream_outcomes(
     let now = transaction.now;
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT r.run_id, r.job_key, r.status, r.rerun_of_run_id FROM sqb_runs r JOIN sqb_runs m ON m.run_id=$2 \
+        "SELECT r.run_id, r.job_key, r.status FROM sqb_runs r JOIN sqb_runs m ON m.run_id=$2 \
          WHERE r.parent_run_id=$1 AND r.job_key IS NOT NULL AND r.ended_at IS NOT NULL \
          AND r.ended_at <= COALESCE(m.claimed_at, $3) ORDER BY r.ended_at, r.run_id",
         vec![
@@ -176,7 +176,6 @@ pub(crate) async fn upstream_outcomes(
     )
     .await?;
     let mut attempts: Vec<(String, Uuid, RunStatus)> = Vec::new();
-    let mut previous: BTreeMap<Uuid, Uuid> = BTreeMap::new();
     for row in rows {
         let Some(job) = row["job_key"].as_str().filter(|job| upstream.contains(job)) else {
             continue;
@@ -185,11 +184,25 @@ pub(crate) async fn upstream_outcomes(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let earlier: Option<Uuid> = serde_json::from_value(row["rerun_of_run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        previous.extend(earlier.map(|earlier| (run_id, earlier)));
         attempts.push((job.to_owned(), run_id, status));
     }
+    let links;
+    (transaction, links) = query(
+        transaction,
+        "SELECT run_id, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id IS NOT NULL",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let previous: BTreeMap<Uuid, Uuid> = links
+        .iter()
+        .map(|row| {
+            Ok((
+                serde_json::from_value(row["run_id"].clone())?,
+                serde_json::from_value(row["rerun_of_run_id"].clone())?,
+            ))
+        })
+        .collect::<Result<_, serde_json::Error>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let ended_order: BTreeMap<Uuid, usize> = attempts
         .iter()
         .enumerate()
@@ -197,12 +210,9 @@ pub(crate) async fn upstream_outcomes(
         .collect();
     let chain_order = |run_id: &Uuid| {
         let (mut run, mut last_ended, mut attempt) = (*run_id, ended_order[run_id], 0_usize);
-        while let Some(earlier) = previous
-            .get(&run)
-            .filter(|earlier| ended_order.contains_key(*earlier))
-        {
-            (run, last_ended, attempt) =
-                (*earlier, last_ended.max(ended_order[earlier]), attempt + 1);
+        while let Some(earlier) = previous.get(&run) {
+            let ended: usize = ended_order.get(earlier).copied().unwrap_or(last_ended);
+            (run, last_ended, attempt) = (*earlier, last_ended.max(ended), attempt + 1);
         }
         (last_ended, attempt)
     };

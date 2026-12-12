@@ -1090,6 +1090,8 @@ pub(crate) struct MemberRetryScopeTestCase {
 pub(crate) struct OutlivedRetryOutcomesTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// How many times the person retried the member, each while the attempt before it ran; past one, the middle attempts are still stopping when the dependent is claimed.
+    pub(crate) retries: usize,
     /// The upstream nodes the dependent member is told did not succeed.
     pub(crate) expected_not_succeeded: &'static [&'static str],
 }
