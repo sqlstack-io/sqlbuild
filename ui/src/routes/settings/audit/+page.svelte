@@ -38,11 +38,11 @@
 	const linksPeople = $derived(app.client.supports('effectiveAccess'));
 	const checksDecisions = $derived(app.client.supports('lookupDecision'));
 	const tableColumns: TableColumn[] = [
-		{ id: 'when', label: 'When', width: '120px' },
-		{ id: 'who', label: 'Who', width: '150px' },
-		{ id: 'action', label: 'Action', width: '190px', title: 'The action the request needed' },
-		{ id: 'where', label: 'Where', width: '180px' },
-		{ id: 'result', label: 'Result', width: '190px' },
+		{ id: 'when', label: 'When', width: '100px' },
+		{ id: 'who', label: 'Who', width: '140px' },
+		{ id: 'action', label: 'Action', width: '230px', truncate: false, title: 'The action the request needed' },
+		{ id: 'where', label: 'Where', width: '175px' },
+		{ id: 'result', label: 'Result', width: '200px' },
 		{ id: 'role', label: 'Allowed by role', width: '140px' },
 		{ id: 'detail', label: 'What happened', minWidth: 220 }
 	];

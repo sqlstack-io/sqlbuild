@@ -98,6 +98,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     CancelRetryTestCase,
     ClaimedWorker,
     MemberCancelTestCase,
+    RestartableControl,
     ScheduledWorker,
     SnapshotApi,
     WorkerDeployment,
@@ -1161,65 +1162,155 @@ def snapshot_api(
 ) -> Iterator[SnapshotApi]:
     """Only this fixture seeds the control database; the code location uses HTTP exclusively."""
     directory.mkdir(parents=True)
-    log: Path = directory / "server.log"
+    environment: dict[str, str] = _server_environment(directory, database_url)
+    database: str = database_url or f"sqlite://{directory}/.sqlbuild/control.sqlite3"
+    process, url = _start_server(
+        (directory, "server.log"), environment, ("--port", "0", *server_arguments)
+    )
+    try:
+        yield _seed_location(database, url)
+    finally:
+        _stop_server(process)
+
+
+@contextmanager
+def restartable_control(
+    directory: Path, *, server_arguments: tuple[str, ...] = ()
+) -> Iterator[RestartableControl]:
+    """`snapshot_api` on a fixed port; `restart` stops the server, runs `while_down`, and starts
+    it again on the same address."""
+    directory.mkdir(parents=True)
+    environment: dict[str, str] = _server_environment(directory, None)
+    database: str = f"sqlite://{directory}/.sqlbuild/control.sqlite3"
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port: int = probe.getsockname()[1]
+    arguments: tuple[str, ...] = ("--port", str(port), *server_arguments)
+    first, url = _start_server((directory, "server.log"), environment, arguments)
+    servers: list[subprocess.Popen[bytes]] = [first]
+
+    def restart(while_down: Callable[[], object]) -> None:
+        _stop_server(servers[-1])
+        _ = while_down()
+        log: str = f"server-{len(servers)}.log"
+        servers.append(_start_server((directory, log), environment, arguments)[0])
+
+    try:
+        yield RestartableControl(_seed_location(database, url), database, restart)
+    finally:
+        _stop_server(servers[-1])
+
+
+def work_check_ins(database: str, location_id: str) -> list[tuple[Any, ...]]:
+    """Each process of the location the server knows, with when it last checked in."""
+    return control_query(
+        database,
+        "SELECT instance_id, last_seen_at FROM sqb_location_instances WHERE location_id=?",
+        location_id,
+    )
+
+
+def work_refusals(logged: str) -> list[str]:
+    """The location's logged work requests the server refused."""
+    return re.findall(
+        r"^Location work request failed: API refused the request with HTTP 400.*$",
+        logged,
+        re.MULTILINE,
+    )
+
+
+def wait_for_work_recovery(
+    process: subprocess.Popen[bytes],
+    check_in: tuple[str, str, list[tuple[Any, ...]]],
+    location_log: tuple[Path, int],
+) -> str:
+    """Wait until the location checked in again since `before` and logged no refused work request
+    after its last recovery; returns its log since `mark`."""
+    database, location_id, before = check_in
+    log, mark = location_log
+    deadline: float = time.monotonic() + 45
+    while not (
+        before != (now := work_check_ins(database, location_id))
+        and now
+        and (logged := log.read_text()[mark:]).rfind("Location work requests accepted again after")
+        >= logged.rfind("Location work request failed: API refused the request with HTTP 400")
+    ):
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, log.read_text()[mark:]
+        time.sleep(0.1)
+    return log.read_text()[mark:]
+
+
+def _server_environment(directory: Path, database_url: str | None) -> dict[str, str]:
     environment: dict[str, str] = os.environ.copy()
     environment.pop("SQLBUILD_CONTROL_DATABASE_URL", None)
     environment.pop("SQLBUILD_PLATFORM_WEBHOOK_URL", None)
     environment.pop("SQLBUILD_SECURITY_AUDIT_WEBHOOK_URL", None)
     environment["XDG_STATE_HOME"] = str(directory / "state")
-    environment |= {
-        True: {},
-        False: {"SQLBUILD_CONTROL_DATABASE_URL": str(database_url)},
-    }[database_url is None]
-    database: str = database_url or f"sqlite://{directory}/.sqlbuild/control.sqlite3"
+    return (
+        environment
+        | {
+            True: {},
+            False: {"SQLBUILD_CONTROL_DATABASE_URL": str(database_url)},
+        }[database_url is None]
+    )
+
+
+def _start_server(
+    log_file: tuple[Path, str], environment: dict[str, str], arguments: tuple[str, ...]
+) -> tuple[subprocess.Popen[bytes], str]:
+    """A ready server run in `log_file`'s directory, logging to that file."""
+    directory, name = log_file
+    log: Path = directory / name
     with log.open("wb") as stderr:
         process: subprocess.Popen[bytes] = subprocess.Popen(
-            [
-                str(Path(sys.executable).with_name("sqb")),
-                "server",
-                "--port",
-                "0",
-                "--no-scheduler",
-                *server_arguments,
-            ],
+            [str(Path(sys.executable).with_name("sqb")), "server", "--no-scheduler", *arguments],
             cwd=directory,
             env=environment,
             stdout=subprocess.DEVNULL,
             stderr=stderr,
         )
-        try:
-            url: str = api_address(process, log)
-            location_id: str = str(uuid4())
-            token_id: str = str(uuid4())
-            bearer: str = f"{token_id}.{secrets.token_hex(32)}"
-            now: datetime = datetime.now(UTC)
-            _ = control_query(
-                database,
-                "INSERT INTO sqb_locations (location_id,name,created_by,created_at) "
-                "VALUES (?, 'orders', 'test-admin', ?) RETURNING location_id",
-                location_id,
-                now.isoformat(),
-            )
-            _ = control_query(
-                database,
-                "INSERT INTO sqb_access_tokens "
-                "(token_id,secret_hash,location_id,scope_json,created_at,expires_at) "
-                "VALUES (?,?,?,?,?,?) RETURNING token_id",
-                token_id,
-                hashlib.sha256(bearer.encode()).hexdigest(),
-                location_id,
-                json.dumps({"kind": "location", "location_id": location_id}),
-                now.isoformat(),
-                (now + timedelta(hours=1)).isoformat(),
-            )
-            yield SnapshotApi(url=url, location_id=location_id, bearer=bearer)
-        finally:
-            process.terminate()
-            try:
-                _ = process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                _ = process.wait(timeout=5)
+    try:
+        return process, api_address(process, log)
+    except BaseException:
+        _stop_server(process)
+        raise
+
+
+def _stop_server(process: subprocess.Popen[bytes]) -> None:
+    process.terminate()
+    try:
+        _ = process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        _ = process.wait(timeout=5)
+
+
+def _seed_location(database: str, url: str) -> SnapshotApi:
+    location_id: str = str(uuid4())
+    token_id: str = str(uuid4())
+    bearer: str = f"{token_id}.{secrets.token_hex(32)}"
+    now: datetime = datetime.now(UTC)
+    _ = control_query(
+        database,
+        "INSERT INTO sqb_locations (location_id,name,created_by,created_at) "
+        "VALUES (?, 'orders', 'test-admin', ?) RETURNING location_id",
+        location_id,
+        now.isoformat(),
+    )
+    _ = control_query(
+        database,
+        "INSERT INTO sqb_access_tokens "
+        "(token_id,secret_hash,location_id,scope_json,created_at,expires_at) "
+        "VALUES (?,?,?,?,?,?) RETURNING token_id",
+        token_id,
+        hashlib.sha256(bearer.encode()).hexdigest(),
+        location_id,
+        json.dumps({"kind": "location", "location_id": location_id}),
+        now.isoformat(),
+        (now + timedelta(hours=1)).isoformat(),
+    )
+    return SnapshotApi(url=url, location_id=location_id, bearer=bearer)
 
 
 def current_snapshot(api: SnapshotApi, target: str) -> dict[str, Any]:

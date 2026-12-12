@@ -15,7 +15,9 @@ use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, LOCATION_COMMIT_CHECK_SECONDS,
 };
 use crate::native_commands::errors::PythonNeeded;
-use crate::native_commands::models::{GenerationLookups, LocationWatch, ProjectLocation};
+use crate::native_commands::models::{
+    GenerationLookups, LocationWatch, ProjectLocation, WorkRefusals,
+};
 use crate::replay::main::output_file_identities::output_file_identities;
 use crate::snapshot_files::main::location_database_files::location_database_files;
 use crate::snapshot_files::main::without_location_databases::without_location_databases;
@@ -45,6 +47,7 @@ pub(crate) fn location_watch(root: &Path) -> LocationWatch {
         checked: false,
         republish: None,
         lookups: GenerationLookups::default(),
+        refusals: WorkRefusals::default(),
     }
 }
 
