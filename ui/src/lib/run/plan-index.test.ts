@@ -234,6 +234,21 @@ describe('a plan from a server summary', () => {
 		expect(groups[1].pages).toEqual([{ section: 'first_run_seeds', loaded: 0, total: 2 }]);
 	});
 
+	it('pages a full refresh by the rows the server sent, so it stops once every row is in', () => {
+		const models = [model('orders', 'full_refresh'), model('payments', 'full_refresh'), model('regions', 'full_refresh', { materialization_type: 'view' })];
+		const plan = (loaded: number): PlanDocument => ({
+			...empty,
+			models: models.slice(0, loaded),
+			sections: [{ section: 'full_refresh' as const, total: 3, notes: [] }],
+			migration_steps: 0,
+			pages: { full_refresh: 3 },
+			loaded: { full_refresh: loaded }
+		});
+		// The rows fold into one per materialization, which says nothing of how many the server has sent.
+		expect(planGroups(plan(2)).flatMap((g) => g.pages)).toEqual([{ section: 'full_refresh', loaded: 2, total: 3 }]);
+		expect(planGroups(plan(3)).flatMap((g) => g.pages)).toEqual([{ section: 'full_refresh', loaded: 3, total: 3 }]);
+	});
+
 	it("reads changed rows' counts from diff_stats, and reads a diff it doesn't carry on demand", () => {
 		const rows = (diffs?: Map<string, null | { model: string; config_diff?: string[] }>) => Object.fromEntries(planGroups(summary, undefined, diffs)[0].rows.map((r) => [r.name, r]));
 		const before = rows();
