@@ -1,6 +1,7 @@
 //! A failing sync waits at most a minute, never stops for an unreached warehouse, waits out a slow control server before it reports failing, resumes once the server answers, and plans again after a retried page.
 
 use chrono::Utc;
+use serde_json::{Value, json};
 
 use sqlbuild_orchestration::platform::models::{LocationHealth, WarehouseSyncFailure};
 use tokio::time::Instant;
@@ -9,11 +10,12 @@ use crate::native_commands::_helpers::location::execution::metadata_sync;
 use crate::native_commands::_helpers::location::sync_outcomes::slow_answer;
 use crate::native_commands::_helpers::location::sync_report::metadata_health_of;
 use crate::native_commands::tests::helpers::{
-    delivered_page, gateway_refused_request, one_location, timed_out_request,
+    current_control, delivered_page, gateway_refused_request, one_location, reconciling_sync,
+    state_event, timed_out_request,
 };
 use crate::native_commands::tests::test_types::{
-    RetriedReplanTestCase, ServerRecoveryTestCase, SlowAnswerTestCase, SlowServerTestCase,
-    UnreachedReadsTestCase,
+    AcknowledgedPageTestCase, FakeControl, RetriedReplanTestCase, ServerRecoveryTestCase,
+    SlowAnswerTestCase, SlowServerTestCase, UnreachedReadsTestCase,
 };
 
 #[test]
@@ -141,7 +143,7 @@ fn given_a_retried_page_the_server_already_committed_when_the_retry_applies_noth
 fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_waits_quietly_and_reports_failing_only_after_the_failing_period()
  {
     const BUSY: (u16, Option<&str>) = (503, Some("pool_exhausted"));
-    const SLOW: &str = "the control server was too slow to answer for 10 min: All 10 control database connections were busy for 30 s";
+    const SLOW: &str = "the control server was too slow to answer for 10 min: All 10 control database connections were busy for 30 s; it has taken no page since this location started";
     let test_cases = [
         SlowServerTestCase {
             description: "six busy answers within the failing period are waited out with the same page, never failing",
@@ -173,7 +175,7 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
             expected_outcome: (
                 false,
                 Some(
-                    "the control server was too slow to answer for 0 min: All 10 control database connections were busy for 30 s",
+                    "the control server was too slow to answer for 0 min: All 10 control database connections were busy for 30 s; it has taken no page since this location started",
                 ),
             ),
         },
@@ -204,6 +206,114 @@ fn given_a_control_server_too_slow_to_take_a_page_when_delivering_then_the_sync_
                     test_case.expected_outcome.1.map(str::to_owned)
                 ),
             ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_page_the_server_did_not_acknowledge_when_the_sync_goes_on_then_it_sends_that_page_again_and_reads_on_only_after_a_200()
+ {
+    const TAKEN: &str = "the control server was too slow to answer for 0 min: busy; the last page it took was the janitor events page of 1 record, at now";
+    let test_cases = [
+        AcknowledgedPageTestCase {
+            description: "the server took the first page, but a gateway lost its answer",
+            page_answers: &[502],
+            expected_outcome: (
+                vec![0, 0, 1, 2],
+                true,
+                vec![None, Some("event-01".into()), Some("event-03".into())],
+                TAKEN,
+            ),
+        },
+        AcknowledgedPageTestCase {
+            description: "the server failed partway through the first page",
+            page_answers: &[500],
+            expected_outcome: (
+                vec![0, 0, 1, 2],
+                true,
+                vec![None, Some("event-01".into()), Some("event-03".into())],
+                TAKEN,
+            ),
+        },
+        AcknowledgedPageTestCase {
+            description: "the server answered busy twice before it took the first page",
+            page_answers: &[503, 503],
+            expected_outcome: (
+                vec![0, 0, 0, 1, 2],
+                true,
+                vec![None, Some("event-01".into()), Some("event-03".into())],
+                TAKEN,
+            ),
+        },
+    ];
+    let pages: Vec<Value> = [0..2, 2..4, 4..5]
+        .into_iter()
+        .enumerate()
+        .map(|(index, events)| {
+            let records: Vec<Value> = events
+                .clone()
+                .map(|event| state_event(&format!("event-{event:02}")))
+                .collect();
+            json!({
+                "records": records,
+                "next_after": (index < 2).then(|| [format!("event-{:02}", events.end - 1)]),
+            })
+        })
+        .collect();
+    for test_case in test_cases {
+        let (mut state, requests, reads) = reconciling_sync(
+            (
+                current_control,
+                FakeControl {
+                    held: Vec::new(),
+                    tokens: json!([]),
+                    requests: Vec::new(),
+                    page_answers: test_case.page_answers.to_vec(),
+                },
+            ),
+            (&pages, pages.len() + test_case.page_answers.len()),
+        );
+        let posted: Vec<&Value> = requests
+            .iter()
+            .filter(|(path, _)| path.ends_with("/metadata"))
+            .map(|(_, body)| body)
+            .collect();
+        let read_page = |body: &Value| -> usize {
+            pages
+                .iter()
+                .position(|page| page["records"][0] == body["records"][0])
+                .expect("a page read")
+        };
+        let same_bodies: bool = posted
+            .windows(2)
+            .all(|pair| read_page(pair[0]) != read_page(pair[1]) || pair[0] == pair[1]);
+        state.wait_out_slow_server("busy".to_owned(), Utc::now());
+        let reason: String = state.slow_server_reason(Utc::now()).unwrap_or_default();
+        let reported: String = reason
+            .split_once(", at ")
+            .filter(|(_, at)| {
+                chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M:%S UTC")
+                    .is_ok_and(|at| (Utc::now().naive_utc() - at).num_seconds().abs() < 60)
+            })
+            .map_or_else(|| reason.clone(), |(named, _)| format!("{named}, at now"));
+        assert_eq!(
+            (
+                posted
+                    .iter()
+                    .map(|body| read_page(body))
+                    .collect::<Vec<_>>(),
+                same_bodies,
+                reads
+                    .iter()
+                    .map(|read| read["janitor_events"]["after"][0]
+                        .as_str()
+                        .map(str::to_owned))
+                    .collect::<Vec<_>>(),
+                reported.as_str(),
+            ),
+            test_case.expected_outcome,
             "{}",
             test_case.description
         );

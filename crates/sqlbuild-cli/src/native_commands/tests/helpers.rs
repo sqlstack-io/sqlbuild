@@ -367,7 +367,7 @@ pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::Client
             let (_connection, _) = listener.accept().await.expect("connection");
             std::future::pending::<()>().await;
         });
-        let error = reqwest::Client::builder()
+        let error = sqlbuild_orchestration::tls::main::client_builder::client_builder()
             .timeout(std::time::Duration::from_millis(100))
             .build()
             .expect("client")
@@ -569,12 +569,35 @@ async fn accept_request(
     >,
     uri: axum::http::Uri,
     body: axum::body::Bytes,
-) -> axum::Json<Value> {
-    control.lock().expect("fake control").requests.push((
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    let mut control = control.lock().expect("fake control");
+    control.requests.push((
         uri.path().to_owned(),
         serde_json::from_slice(&body).unwrap_or(Value::Null),
     ));
-    axum::Json(json!({"applied": true}))
+    let scripted: usize =
+        usize::from(uri.path().ends_with("/metadata")).min(control.page_answers.len());
+    let status: u16 = control.page_answers.drain(..scripted).next().unwrap_or(200);
+    let body: Value = [
+        (200, json!({"applied": true})),
+        (
+            503,
+            json!({
+                "error": "All 10 control database connections were busy for 30 s",
+                "cause": { "case": "pool_exhausted", "since": "2026-12-10T00:00:00Z" },
+            }),
+        ),
+    ]
+    .into_iter()
+    .find(|(answer, _)| *answer == status)
+    .map_or_else(
+        || json!({"error": "the server failed partway through the page"}),
+        |(_, body)| body,
+    );
+    (
+        axum::http::StatusCode::from_u16(status).expect("status"),
+        axum::Json(body),
+    )
 }
 
 /// A published location whose reader answers its reads with `pages` in turn, and its sink checks with no sinks, synced `reads` times against `server` holding `control`, from its janitor events: the sync, what the server was sent, and the reads the reader got.
@@ -596,9 +619,9 @@ pub(super) fn reconciling_sync(
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\nn=0\nwhile read line; do case \"$line\" in *sink_deliveries*) \
-             echo '{{\"sinks\":[]}}';; *) printf '%s\\n' \"$line\" >> '{0}/reads'; \
-             cat \"{0}/page-$n.json\"; n=$((n+1));; esac; done\n",
+            "#!/bin/sh\nwhile read line; do case \"$line\" in *sink_deliveries*) \
+             echo '{{\"sinks\":[]}}';; *) n=$(cat '{0}/reads' 2>/dev/null | wc -l); \
+             printf '%s\\n' \"$line\" >> '{0}/reads'; cat \"{0}/page-$n.json\";; esac; done\n",
             reader.path().display()
         ),
     )

@@ -186,6 +186,12 @@ pub(crate) async fn deliver_metadata_page(
     let last_page: bool = pending.batch.last_page;
     let nothing_to_send: bool =
         state.held_hashes.is_some() && pending.batch.records.is_empty() && !last_page;
+    let records: usize = pending.batch.records.len();
+    let page: String = format!(
+        "{} page of {records} {}",
+        pending.batch.kind.as_str().replace('_', " "),
+        if records == 1 { "record" } else { "records" }
+    );
     let response = if nothing_to_send {
         Ok(WarehouseSyncResponse {
             applied: false,
@@ -200,14 +206,12 @@ pub(crate) async fn deliver_metadata_page(
     let response = match response {
         Ok(response) => {
             state.streak.slow_server = None;
+            if !nothing_to_send {
+                state.last_taken = Some((page, chrono::Utc::now() + state.server_offset));
+            }
             response
         }
         Err(error) => {
-            let page: String = format!(
-                "{} page of {} records",
-                pending.batch.kind.as_str().replace('_', " "),
-                pending.batch.records.len()
-            );
             state.applied = true;
             let slow: Option<String> = slow_answer(&error);
             if slow.is_none() {

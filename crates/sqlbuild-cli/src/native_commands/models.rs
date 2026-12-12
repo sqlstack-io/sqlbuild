@@ -481,6 +481,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) replan: bool,
     /// Per state location, the pause table's change token after a resume pass left no hold open.
     pub(crate) dynamic_quiet_tokens: std::collections::BTreeMap<WarehouseStateLocation, String>,
+    /// The last page the control server took, and when by server time; `None` until one since the location started.
+    pub(crate) last_taken: Option<(String, DateTime<Utc>)>,
 }
 
 /// Rows delivered and time taken by the current synchronization and its current table.
@@ -734,11 +736,20 @@ impl LocationMetadataSync {
         Some(wait)
     }
 
-    /// While deliveries meet a slow control server, at `now`: for how long and what it last answered.
+    /// While deliveries meet a slow control server, at `now`: for how long, what it last answered, and the last page it took and when.
     pub(crate) fn slow_server_reason(&self, now: DateTime<Utc>) -> Option<String> {
         self.streak.slow_server.as_ref().map(|slow| {
+            let taken: String = self.last_taken.as_ref().map_or_else(
+                || "it has taken no page since this location started".to_owned(),
+                |(page, at)| {
+                    format!(
+                        "the last page it took was the {page}, at {}",
+                        at.format("%Y-%m-%d %H:%M:%S UTC")
+                    )
+                },
+            );
             format!(
-                "the control server was too slow to answer for {} min: {}",
+                "the control server was too slow to answer for {} min: {}; {taken}",
                 (now + self.server_offset - slow.since).num_minutes(),
                 slow.reason
             )

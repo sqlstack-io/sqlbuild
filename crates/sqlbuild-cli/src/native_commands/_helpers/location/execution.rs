@@ -608,6 +608,7 @@ pub(crate) fn metadata_sync(
         held_hashes: None,
         seen_hashes: std::collections::HashSet::new(),
         tokens_loaded: false,
+        last_taken: None,
         reader: None,
         state_history_versions: None,
         progress: SyncProgress::new(),

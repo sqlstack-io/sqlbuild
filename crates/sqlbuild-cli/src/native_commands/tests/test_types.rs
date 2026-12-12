@@ -681,4 +681,14 @@ pub(super) struct FakeControl {
     pub(super) held: Vec<String>,
     pub(super) tokens: serde_json::Value,
     pub(super) requests: Vec<(String, serde_json::Value)>,
+    /// The statuses it answers the history pages posted to it, in turn, before it takes them with 200; a 503 carries a busy control database.
+    pub(super) page_answers: Vec<u16>,
+}
+
+pub(super) struct AcknowledgedPageTestCase {
+    pub(super) description: &'static str,
+    /// The statuses the server answers the first page's posts with before it takes it.
+    pub(super) page_answers: &'static [u16],
+    /// The history pages posted, as indexes of the pages read; whether every post of a page sent the same body; the reads' cursors, as the event each read starts after; and what a slow answer afterwards reports, with the time of the last page taken as `now` when it is within a minute.
+    pub(super) expected_outcome: (Vec<usize>, bool, Vec<Option<String>>, &'static str),
 }
