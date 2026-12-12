@@ -24,17 +24,40 @@ const CONNECTION_FAILED: &str = "the warehouse connection check after its last l
 pub(crate) async fn failing_locations(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, LocationFailures), ControlError> {
+    let (transaction, (failures, _)) = failing_locations_after(transaction, (None, None)).await?;
+    Ok((transaction, failures))
+}
+
+/// The failures among the live location targets after `after`, a location name, target and location ID, in that order, at most `limit` targets of them; with them, the last target read when the limit may have cut the list short.
+pub(crate) async fn failing_locations_after(
+    transaction: ControlTransaction,
+    (after, limit): (Option<&(String, String, Uuid)>, Option<usize>),
+) -> Result<
+    (
+        ControlTransaction,
+        (LocationFailures, Option<(String, String, Uuid)>),
+    ),
+    ControlError,
+> {
     let now = transaction.now;
     let (mut transaction, rows) = query(
         transaction,
         "SELECT DISTINCT i.location_id, l.name AS location_name, i.target \
          FROM sqb_location_instances i JOIN sqb_locations l ON l.location_id=i.location_id \
-         WHERE l.archived_at IS NULL AND i.last_seen_at>=$1 ORDER BY l.name, i.target",
-        vec![Parameter::Time(
-            now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS),
-        )],
+         WHERE l.archived_at IS NULL AND i.last_seen_at>=$1 \
+         AND ($2 IS NULL OR l.name>$2 OR (l.name=$2 AND (i.target>$3 OR (i.target=$3 AND i.location_id>$4)))) \
+         ORDER BY l.name, i.target, i.location_id LIMIT $5",
+        vec![
+            Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS)),
+            Parameter::OptionalText(after.map(|(name, _, _)| name.clone())),
+            Parameter::OptionalText(after.map(|(_, target, _)| target.clone())),
+            Parameter::OptionalId(after.map(|(_, _, location_id)| *location_id)),
+            Parameter::Integer(limit.map_or(i64::MAX, |limit| limit as i64)),
+        ],
     )
     .await?;
+    let read = rows.len();
+    let mut last: Option<(String, String, Uuid)> = None;
     let mut failing: Vec<FailingLocation> = Vec::new();
     let mut syncs: Vec<FailingSync> = Vec::new();
     let mut stalled: Vec<StalledSync> = Vec::new();
@@ -44,6 +67,7 @@ pub(crate) async fn failing_locations(
             location_name,
             target,
         } = decode_row(row)?;
+        last = Some((location_name.clone(), target.clone(), location_id));
         let target: &str = &target;
         let observations;
         (transaction, observations) = recent_health(transaction, location_id, Some(target)).await?;
@@ -74,13 +98,17 @@ pub(crate) async fn failing_locations(
             tier,
         });
     }
+    let next = last.filter(|_| limit == Some(read));
     Ok((
         transaction,
-        LocationFailures {
-            locations: failing,
-            syncs,
-            stalled,
-        },
+        (
+            LocationFailures {
+                locations: failing,
+                syncs,
+                stalled,
+            },
+            next,
+        ),
     ))
 }
 
