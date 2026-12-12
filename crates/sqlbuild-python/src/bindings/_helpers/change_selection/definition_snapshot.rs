@@ -63,7 +63,7 @@ const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
 ];
 const LOCAL_CONFIG_ELSEWHERE: [&str; 4] = ["settings", "setting_overrides", "vars", "scenario"];
 /// Settings that tune how a run executes or validates, not what a node computes.
-const RUNTIME_SETTINGS: [&str; 17] = [
+const RUNTIME_SETTINGS: [&str; 18] = [
     "sql_analysis",
     "require_sql_analysis",
     "allow_warehouse_round_trips",
@@ -81,6 +81,7 @@ const RUNTIME_SETTINGS: [&str; 17] = [
     "test_run_on",
     "scenario_run_on",
     "warehouse_comments",
+    "require_descriptions",
 ];
 /// Target settings that tune how a run executes, not what its nodes compute.
 const TARGET_RUNTIME_SETTINGS: [&str; 2] = ["run_tests", "build_functions"];

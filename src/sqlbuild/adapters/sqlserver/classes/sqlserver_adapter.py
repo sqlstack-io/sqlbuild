@@ -124,6 +124,7 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
+    CREATE_RACE_CONFLICTS,
     DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
@@ -276,7 +277,9 @@ class SqlServerAdapter(
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
-        return connection.execute(sql)
+        return self._rerun_lost_create(
+            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+        )
 
     def close(self, connection: _SqlServerConnection) -> None:
         connection.close()
