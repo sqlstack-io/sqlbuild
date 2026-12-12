@@ -13,7 +13,7 @@ use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Mark up to `MONITOR_BATCH_SIZE` silent runs unresponsive, `STALE_RUNS_PER_TURN` to a writer turn; serialized writers make each turn's heartbeat inspection and the facts it records one atomic observation.
 pub async fn monitor_runs(
@@ -38,7 +38,15 @@ async fn monitor_turn(
     lease: &SchedulerLease,
     turn: usize,
 ) -> Result<(usize, bool), ControlError> {
-    let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let mut transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "checking running runs for heartbeats",
+            run_id: None,
+        },
+    )
+    .await?;
     let cutoff = transaction.now - TimeDelta::seconds(HEARTBEAT_TIMEOUT_SECONDS);
     let mut rows;
     (transaction, rows) = query(
@@ -71,6 +79,17 @@ async fn monitor_turn(
         transaction =
             publish_change(transaction, (&request, &state), lease.origin.as_deref()).await?;
     }
-    commit(check_lease(transaction, lease).await?).await?;
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "checking running runs for heartbeats",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
     Ok((marked, more))
 }

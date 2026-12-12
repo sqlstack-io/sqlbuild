@@ -18,7 +18,9 @@ use crate::scheduler::models::SchedulerLease;
 use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::models::{
+    ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode,
+};
 use crate::store::types::Row;
 
 /// Stored rows already logged as unaddressable, by their raw run ID, so each is logged once per process.
@@ -177,7 +179,15 @@ pub(crate) async fn fail_unreadable_run(
     lease: &SchedulerLease,
     run_id: Uuid,
 ) -> Result<(), ControlError> {
-    let transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "failing the unreadable run",
+            run_id: Some(run_id),
+        },
+    )
+    .await?;
     let (transaction, _) = change_run_in(
         transaction,
         (
@@ -192,7 +202,18 @@ pub(crate) async fn fail_unreadable_run(
         None,
     )
     .await?;
-    commit(check_lease(transaction, lease).await?).await
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "failing the unreadable run",
+                run_id: Some(run_id),
+            },
+        )
+        .await?,
+    )
+    .await
 }
 
 /// Fail group `group_id`, whose snapshot can't be read, under the scheduler's lease, a page of members per writer turn so other writers go between turns. The group ends failed only once no member is open, so a member still running keeps its pool slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
@@ -217,7 +238,15 @@ pub(crate) async fn fail_unreadable_group_page(
     lease: &SchedulerLease,
     group_id: Uuid,
 ) -> Result<bool, ControlError> {
-    let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+    let mut transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "cancelling the unreadable job group run",
+            run_id: Some(group_id),
+        },
+    )
+    .await?;
     let members;
     (transaction, members) = query(
         transaction,
@@ -261,6 +290,17 @@ pub(crate) async fn fail_unreadable_group_page(
                 group_change(transaction, (group_id, failed()), lease.origin.as_deref()).await?;
         }
     }
-    commit(check_lease(transaction, lease).await?).await?;
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "cancelling the unreadable job group run",
+                run_id: Some(group_id),
+            },
+        )
+        .await?,
+    )
+    .await?;
     Ok(more)
 }

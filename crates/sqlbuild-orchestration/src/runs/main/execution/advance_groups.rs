@@ -12,7 +12,7 @@ use crate::scheduler::main::{check_lease::check_lease, renew_lease::renew_lease}
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// A group with more members to end than one writer turn takes gets further turns in the same pass, so other writers go between them.
 pub async fn advance_groups<'a>(
@@ -44,8 +44,15 @@ pub async fn advance_groups<'a>(
                     renew_lease(store, lease).await?;
                     renewed = Instant::now();
                 }
-                let transaction =
-                    check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
+                let transaction = check_lease(
+                    begin(store, TransactionMode::Write).await?,
+                    lease,
+                    LeaseStep {
+                        name: "advancing job group run",
+                        run_id: Some(run_id),
+                    },
+                )
+                .await?;
                 match advance_group(
                     transaction,
                     (run_id, lease.origin.as_deref()),
@@ -55,7 +62,18 @@ pub async fn advance_groups<'a>(
                 .await
                 {
                     Ok((transaction, more)) => {
-                        commit(check_lease(transaction, lease).await?).await?;
+                        commit(
+                            check_lease(
+                                transaction,
+                                lease,
+                                LeaseStep {
+                                    name: "advancing job group run",
+                                    run_id: Some(run_id),
+                                },
+                            )
+                            .await?,
+                        )
+                        .await?;
                         if !more {
                             break;
                         }
