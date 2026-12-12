@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -9,8 +10,10 @@ use uuid::Uuid;
 use crate::releases::main::release_version::release_version;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
+use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
-use crate::scheduler::main::check_lease::check_lease;
+use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
+use crate::scheduler::main::{check_lease::check_lease, renew_lease::renew_lease};
 use crate::scheduler::models::SchedulerLease;
 use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use crate::store::errors::ControlError;
@@ -192,49 +195,86 @@ pub(crate) async fn fail_unreadable_run(
     commit(check_lease(transaction, lease).await?).await
 }
 
-/// Ask each unfinished member of group `group_id` to cancel, in one transaction under the scheduler's lease: one that never launched ends cancelled before launch, a running one is asked to stop. The group ends failed only once no member is open, so a member still running keeps its pool slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
+/// Fail group `group_id`, whose snapshot can't be read, under the scheduler's lease, a page of members per writer turn so other writers go between turns. The group ends failed only once no member is open, so a member still running keeps its pool slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
 pub(crate) async fn fail_unreadable_group(
     store: &ControlStore,
     lease: &SchedulerLease,
     group_id: Uuid,
 ) -> Result<(), ControlError> {
+    let mut renewed = Instant::now();
+    while fail_unreadable_group_page(store, lease, group_id).await? {
+        if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
+            renew_lease(store, lease).await?;
+            renewed = Instant::now();
+        }
+    }
+    Ok(())
+}
+
+/// In one transaction under the scheduler's lease, ask group `group_id` and up to `MEMBER_CHANGES_PER_TURN` of its unfinished members to cancel, and end the group failed once none is open; whether members are left for another turn. The group's own cancel request shows it ending from the first turn, and a scheduler that stops between turns meets the same unreadable snapshot on its next pass and carries on. A member that never launched ends cancelled before launch, a running one is asked to stop.
+pub(crate) async fn fail_unreadable_group_page(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    group_id: Uuid,
+) -> Result<bool, ControlError> {
     let mut transaction = check_lease(begin(store, TransactionMode::Write).await?, lease).await?;
-    let members;
-    (transaction, members) = query(
+    let cancel = RunChange::CancelRequested {
+        actor: "system:group".into(),
+        reason: UNREADABLE_SNAPSHOT.into(),
+    };
+    let uncancelled;
+    (transaction, uncancelled) = query(
         transaction,
-        "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND cancel_requested_at IS NULL \
-         AND status IN ('queued','launched','running','unresponsive') ORDER BY run_id",
+        "SELECT 1 AS uncancelled FROM sqb_runs WHERE run_id=$1 AND cancel_requested_at IS NULL \
+         AND status IN ('queued','launched','running','unresponsive')",
         vec![Parameter::Id(group_id)],
     )
     .await?;
-    for member in members {
-        let member_id: Uuid = serde_json::from_value(member["run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if !uncancelled.is_empty() {
         transaction = group_change(
             transaction,
-            (
-                member_id,
-                RunChange::CancelRequested {
-                    actor: "system:group".into(),
-                    reason: UNREADABLE_SNAPSHOT.into(),
-                },
-            ),
+            (group_id, cancel.clone()),
             lease.origin.as_deref(),
         )
         .await?;
     }
-    let open;
-    (transaction, open) = query(
+    let members;
+    (transaction, members) = query(
         transaction,
-        "SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
-         AND NOT EXISTS (SELECT 1 FROM sqb_runs m WHERE m.parent_run_id=$1 \
-         AND m.status IN ('queued','launched','running','unresponsive'))",
-        vec![Parameter::Id(group_id)],
+        "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND cancel_requested_at IS NULL \
+         AND status IN ('queued','launched','running','unresponsive') ORDER BY run_id LIMIT $2",
+        vec![
+            Parameter::Id(group_id),
+            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
+        ],
     )
     .await?;
-    if !open.is_empty() {
-        transaction =
-            group_change(transaction, (group_id, failed()), lease.origin.as_deref()).await?;
+    let more = members.len() > MEMBER_CHANGES_PER_TURN;
+    for member in members.into_iter().take(MEMBER_CHANGES_PER_TURN) {
+        let member_id: Uuid = serde_json::from_value(member["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        transaction = group_change(
+            transaction,
+            (member_id, cancel.clone()),
+            lease.origin.as_deref(),
+        )
+        .await?;
     }
-    commit(check_lease(transaction, lease).await?).await
+    if !more {
+        let open;
+        (transaction, open) = query(
+            transaction,
+            "SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
+             AND NOT EXISTS (SELECT 1 FROM sqb_runs m WHERE m.parent_run_id=$1 \
+             AND m.status IN ('queued','launched','running','unresponsive'))",
+            vec![Parameter::Id(group_id)],
+        )
+        .await?;
+        if !open.is_empty() {
+            transaction =
+                group_change(transaction, (group_id, failed()), lease.origin.as_deref()).await?;
+        }
+    }
+    commit(check_lease(transaction, lease).await?).await?;
+    Ok(more)
 }

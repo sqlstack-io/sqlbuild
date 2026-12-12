@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
-use crate::store::models::TransactionMode;
+use crate::store::models::{TransactionMode, WriterTurnCount};
 
 tokio::task_local! {
     /// The statements issued so far by a task that counts them.
@@ -14,11 +14,65 @@ tokio::task_local! {
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
+    /// For a task that records them, the statements and SQLite VM steps of the writer turn it runs now, and the most of each any of its writer turns took.
+    pub(crate) static WRITER_TURN: Cell<WriterTurnCount>;
 }
 
-/// Count one statement when the current task counts them.
-pub(crate) fn count_statement() {
+thread_local! {
+    /// The VM steps of the SQLite statement this thread ran last, handed back to the task that issued it.
+    static SQLITE_STEPS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Count one statement when the current task counts them, and when it records writer turns, the statement and its SQLite VM `steps` toward a writer's turn.
+pub(crate) fn count_statement(mode: TransactionMode, steps: u64) {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
+    if !matches!(mode, TransactionMode::Write | TransactionMode::Publish) {
+        return;
+    }
+    let _ = WRITER_TURN.try_with(|turn| {
+        let WriterTurnCount { now, most } = turn.get();
+        let now = (now.0 + 1, now.1 + steps);
+        turn.set(WriterTurnCount {
+            now,
+            most: (most.0.max(now.0), most.1.max(now.1)),
+        });
+    });
+}
+
+/// A writer's turn starts with nothing counted.
+pub(crate) fn start_writer_turn(mode: TransactionMode) {
+    if !matches!(mode, TransactionMode::Write | TransactionMode::Publish) {
+        return;
+    }
+    let _ = WRITER_TURN.try_with(|turn| {
+        turn.set(WriterTurnCount {
+            now: (0, 0),
+            ..turn.get()
+        });
+    });
+}
+
+/// The writer turn counts so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_writer_turn`, as it does statements.
+pub(crate) fn writer_turn_so_far() -> Result<WriterTurnCount, impl std::error::Error> {
+    WRITER_TURN.try_with(Cell::get)
+}
+
+/// Set the writer turn counts back to `counted`, from `writer_turn_so_far`.
+pub(crate) fn restore_writer_turn<E>(counted: Result<WriterTurnCount, E>) {
+    let Ok(counted) = counted else {
+        return;
+    };
+    let _ = WRITER_TURN.try_with(|turn| turn.set(counted));
+}
+
+/// Keep the VM steps of the SQLite statement this thread just ran.
+pub(crate) fn note_sqlite_steps(steps: i32) {
+    SQLITE_STEPS.with(|kept| kept.set(u64::try_from(steps).unwrap_or(0)));
+}
+
+/// The VM steps of the SQLite statement this thread ran last.
+pub(crate) fn taken_sqlite_steps() -> u64 {
+    SQLITE_STEPS.with(|kept| kept.replace(0))
 }
 
 /// The statements counted so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_statements`: it runs only when a step ran slowly, so counting it would make a count depend on time.

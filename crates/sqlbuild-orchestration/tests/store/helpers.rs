@@ -83,6 +83,22 @@ fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
         .block_on(future)
 }
 
+/// `future`'s result, with the statements and SQLite VM steps of the costliest writer turn it ran; PostgreSQL counts no steps.
+pub(crate) async fn costliest_writer_turn<T>(
+    future: impl std::future::Future<Output = T>,
+) -> (T, (usize, u64)) {
+    let counted = async {
+        let value = Box::pin(future).await;
+        let most = crate::store::_helpers::statement_count::WRITER_TURN
+            .with(std::cell::Cell::get)
+            .most;
+        (value, most)
+    };
+    crate::store::_helpers::statement_count::WRITER_TURN
+        .scope(std::cell::Cell::new(Default::default()), counted)
+        .await
+}
+
 pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
     let Backend::Postgres = backend else {
         let directory = tempfile::tempdir().expect("create isolated SQLite directory");
