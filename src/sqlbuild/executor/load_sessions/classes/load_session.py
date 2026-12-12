@@ -66,15 +66,7 @@ class LoadSession:
 
     def query_text(self, *, query: str) -> list[list[str | None]]:
         """Each row of `query`, every value as text and `None` for NULL."""
-        with self._refusals(statement=query):
-            result: QueryResult = self._context.copy().run(
-                self._adapter.query, connection=self._connection, sql=query, limit=None
-            )
-        rows: list[list[str | None]] = []
-        row: tuple[object, ...]
-        for row in result.rows:
-            rows.append([_text(value=value) for value in row])
-        return rows
+        return self.query_named(query=query)[1]
 
     def query_named(self, *, query: str) -> tuple[list[str], list[list[str | None]]]:
         """`query`'s column names and rows, every value as text and `None` for NULL."""

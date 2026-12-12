@@ -6543,6 +6543,8 @@ dependencies = [
  "reqwest 0.13.5",
  "ring",
  "rustls",
+ "serde",
+ "serde_json",
  "sha2 0.11.1",
  "simd-adler32",
  "syn 2.0.119",

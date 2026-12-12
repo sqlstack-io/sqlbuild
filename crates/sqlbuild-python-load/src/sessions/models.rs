@@ -3,8 +3,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyBytes, PyDict, PyDictMethods};
+use pyo3::types::{PyDict, PyDictMethods};
 use sqlload::adapters::contract::models::TableName;
 use sqlload::adapters::session::errors::SessionError;
 use sqlload::adapters::session::models::Primitive;
@@ -76,6 +77,24 @@ impl PythonSession {
                 .map_err(|error| session_error(py, &error))
         })
     }
+
+    /// `method` called with `statement` and `value` as the keyword `key`; a byte slice goes as bytes.
+    fn statement_call<T, V>(
+        &self,
+        method: &str,
+        statement: &str,
+        (key, value): (&str, V),
+        read: impl for<'py> FnOnce(&Bound<'py, PyAny>) -> PyResult<T>,
+    ) -> Result<T, SessionError>
+    where
+        V: for<'py> IntoPyObject<'py>,
+    {
+        let keywords = |arguments: &Bound<'_, PyDict>| {
+            arguments.set_item(STATEMENT, statement)?;
+            arguments.set_item(key, value)
+        };
+        self.call(method, keywords, read)
+    }
 }
 
 impl CallerSession for PythonSession {
@@ -105,14 +124,9 @@ impl CallerSession for PythonSession {
     }
 
     fn execute_bound(&self, statement: &str, parameters: &[String]) -> Result<(), SessionError> {
-        self.call(
-            EXECUTE_BOUND,
-            |keywords| {
-                keywords.set_item(STATEMENT, statement)?;
-                keywords.set_item(PARAMETERS, parameters.to_vec())
-            },
-            |_| Ok(()),
-        )
+        self.statement_call(EXECUTE_BOUND, statement, (PARAMETERS, parameters), |_| {
+            Ok(())
+        })
     }
 
     fn write_rows(
@@ -120,14 +134,9 @@ impl CallerSession for PythonSession {
         statement: &str,
         parameters: &[(String, String)],
     ) -> Result<u64, SessionError> {
-        self.call(
-            WRITE_ROWS,
-            |keywords| {
-                keywords.set_item(STATEMENT, statement)?;
-                keywords.set_item(PARAMETERS, parameters.to_vec())
-            },
-            |answer| answer.extract(),
-        )
+        self.statement_call(WRITE_ROWS, statement, (PARAMETERS, parameters), |answer| {
+            answer.extract()
+        })
     }
 
     fn bigquery_job(&self, job: &serde_json::Value) -> Result<serde_json::Value, SessionError> {
@@ -156,14 +165,7 @@ impl CallerSession for PythonSession {
     }
 
     fn copy_in(&self, statement: &str, data: &[u8]) -> Result<(), SessionError> {
-        self.call(
-            COPY_IN,
-            |keywords| {
-                keywords.set_item(STATEMENT, statement)?;
-                keywords.set_item(DATA, PyBytes::new(keywords.py(), data))
-            },
-            |_| Ok(()),
-        )
+        self.statement_call(COPY_IN, statement, (DATA, data), |_| Ok(()))
     }
 
     fn load_parquet(&self, table: &TableName, file: &Path) -> Result<(), SessionError> {
