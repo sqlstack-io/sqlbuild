@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -23,6 +24,7 @@ from sqlbuild._native import (
     run_cli,
 )
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import CompiledProjectView
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     METADATA,
@@ -32,6 +34,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     DatabaseFileSpellingTestCase,
     PlainHttpWarningTestCase,
     SnapshotPublicationTestCase,
+    SqlTestListingTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     RejectedPublicationOutput,
@@ -39,6 +42,11 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     current_snapshot,
     publish_generation,
     snapshot_api,
+)
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_login,
+    person_read,
+    provision_person,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -456,3 +464,59 @@ def test_given_two_targets_spelling_one_database_file_differently_when_published
             (project / "warehouse.duckdb").touch()
     assert len(set(hosts)) == test_case.expected_distinct_hosts, hosts
     assert hosts[0] == str((project / "warehouse.duckdb").resolve()), hosts
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlTestListingTestCase(
+            description="DuckShop",
+            project=Path("benchmarks/duckshop/project"),
+            target="dev",
+            expected_unlisted_reads_and_unknown=(set(), True, set()),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_published_project_when_listing_its_nodes_then_every_sql_test_lists_the_nodes_it_reads(
+    test_case: SqlTestListingTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    _ = shutil.copytree(test_case.project, project_dir)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=project_dir)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=SnowflakeAdapter(),
+        selected_target=test_case.target,
+        resolved_connection={"database": "DUCKSHOP", "schema": "DEV"},
+    )
+    with snapshot_api(
+        tmp_path / "control", server_arguments=("--password-origin", "https://control.example.com")
+    ) as api:
+        metadata: dict[str, Any] = METADATA | {
+            "location_id": api.location_id,
+            "target": test_case.target,
+        }
+        snapshot: NativeOrchestrationSnapshot = build_orchestration_snapshot(
+            project, json.dumps(metadata), project_dir, discovered_inputs=discovered
+        )
+        _ = snapshot.publish(api.url, api.bearer)
+        reader: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-reader"
+        )
+        nodes: list[dict[str, Any]] = person_read(
+            api,
+            f"/api/control/locations/{api.location_id}/targets/{test_case.target}/nodes",
+            session=person_login(api, reader["name"]),
+        )
+    dependencies: dict[str, list[str]] = {node["node_key"]: node["dependencies"] for node in nodes}
+    test_keys: set[str] = {
+        f"{test.key.resource_type!s}:{test.key.name}" for test in project.sql_tests
+    }
+    read: list[list[str]] = [dependencies.get(key, []) for key in sorted(test_keys)]
+    assert test_keys
+    assert (
+        test_keys - dependencies.keys(),
+        min(map(len, read)) > 0,
+        set[str]().union(*read) - dependencies.keys(),
+    ) == test_case.expected_unlisted_reads_and_unknown

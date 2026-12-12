@@ -17,8 +17,24 @@
 	import { plural } from '$lib/format/plural';
 	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
+	import type { RunTerm } from './utils/run-terms';
 
-	let { view, narrowed = null, narrowedBy = '', selectionOnly = true }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null; narrowedBy?: string; selectionOnly?: boolean } = $props();
+	let {
+		view,
+		narrowed = null,
+		narrowedBy = '',
+		selectionOnly = true,
+		terms = [],
+		tagsOf = () => []
+	}: {
+		view: RunDetailState;
+		narrowed?: ReadonlySet<string> | null;
+		narrowedBy?: string;
+		selectionOnly?: boolean;
+		/** The run's jobs, nodes, tags and states with their counts, for the log filter's suggestions. */
+		terms?: readonly RunTerm[];
+		tagsOf?: (nodeKey: string) => readonly string[];
+	} = $props();
 
 	// Statements and Cost follow a node picked for them, else the nodes the tree shows (until "Show all"): those a
 	// selection, a search, a state or a job figure narrowed it to, the same ones the graph draws. The log follows
@@ -297,7 +313,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} runTerms={terms} {tagsOf} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

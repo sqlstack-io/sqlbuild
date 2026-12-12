@@ -14,10 +14,10 @@ import tempfile
 import termios
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from datetime import datetime, timedelta
-from itertools import accumulate, chain, compress, takewhile
+from itertools import accumulate, chain, compress, count, takewhile
 from pathlib import Path
 from threading import Thread
 from types import ModuleType
@@ -27,6 +27,7 @@ import duckdb
 import pytest
 
 import sqlbuild._native as native_module
+import sqlbuild.executor.build._helpers.retention as retention_module
 from sqlbuild._native import (
     CompilerStage,
     CustomHostObserver,
@@ -457,6 +458,35 @@ def install_live_retention_fake(
             request=request, state=state
         ),
     )
+
+
+def dropping_retention_connection(*, monkeypatch: pytest.MonkeyPatch, drops: int) -> None:
+    """Close the scheduler connection before each of the first `drops` end-of-build retention
+    attempts, as a network path dropping it while the nodes built would."""
+
+    original: Callable[..., None] = retention_module.reconcile_retention_after_build
+    calls: Iterator[int] = count()
+
+    def dropped(**kwargs: Any) -> None:
+        kwargs["connection"].close()
+        original(**kwargs)
+
+    droppers: dict[int, Callable[..., None]] = dict.fromkeys(range(drops), dropped)
+    monkeypatch.setattr(
+        retention_module,
+        "reconcile_retention_after_build",
+        lambda **kwargs: droppers.get(next(calls), original)(**kwargs),
+    )
+
+
+def refusing_retention(*, monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Raise `error` from end-of-build retention convergence, as a refused setting would."""
+
+    def refuse(**kwargs: Any) -> None:
+        del kwargs
+        raise error
+
+    monkeypatch.setattr(retention_module, "reconcile_retention_after_build", refuse)
 
 
 def write_retention_policy_project(*, project_dir: Path, target_lines: tuple[str, ...]) -> None:

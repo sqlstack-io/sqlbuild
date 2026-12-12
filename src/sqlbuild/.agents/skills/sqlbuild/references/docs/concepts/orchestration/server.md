@@ -50,7 +50,8 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -234,6 +235,10 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
   running statements, fails the run, and leaves its logs on the worker host.
+- **Interrupted launch:** if the server stops or loses the scheduler lease after it claims a Docker
+  run but before the worker's container starts, the run keeps its place and launches again with a
+  new run token, which locks out the earlier one. After three interrupted launches the run fails
+  with reason `launch_failed`. A container that has started is never started again.
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
@@ -283,7 +288,11 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, and the route or background work holding the writer lock for over 5 s |
 
 `/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
-after 90s silent), and event webhooks. If the control database is unreachable at start-up, the
+after 90s silent), and event webhooks. The scheduler fails when it loses its lease three times in a
+row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
+only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
+`scheduler_step_near_lease_end` with the step, run ID and time left. If the control database is
+unreachable at start-up, the
 server still answers `/livez`, `/api/health`, and the UI Status page, returning `503` for API calls
 until the database reconnects. PostgreSQL server sessions enforce a 5-minute statement timeout and
 2-minute idle-in-transaction timeout (30 minutes for migrations and publications).

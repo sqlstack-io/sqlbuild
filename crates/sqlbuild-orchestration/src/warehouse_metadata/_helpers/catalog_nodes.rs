@@ -86,7 +86,7 @@ pub(crate) fn catalog_node(
         materialization: text(definition.get("materialization")),
         description: text(declared(definition, "description")),
         tags: texts(declared(definition, "tags")),
-        dependencies: texts(definition.get("deps")),
+        dependencies: texts(definition.get("deps").or_else(|| definition.get("reads"))),
         relation: relation(node),
         column_count: match definition.get("columns") {
             Some(Value::Array(columns)) => Some(columns.len()),

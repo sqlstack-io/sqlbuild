@@ -129,7 +129,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
         .unwrap_or_default()
 }
 
-/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
+/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job, by its place among the job's retries rather than when it ended, that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
 pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -179,6 +179,37 @@ pub(crate) async fn upstream_outcomes(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         attempts.push((job.to_owned(), run_id, status));
     }
+    let links;
+    (transaction, links) = query(
+        transaction,
+        "SELECT run_id, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id IS NOT NULL",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let previous: BTreeMap<Uuid, Uuid> = links
+        .iter()
+        .map(|row| {
+            Ok((
+                serde_json::from_value(row["run_id"].clone())?,
+                serde_json::from_value(row["rerun_of_run_id"].clone())?,
+            ))
+        })
+        .collect::<Result<_, serde_json::Error>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let ended_order: BTreeMap<Uuid, usize> = attempts
+        .iter()
+        .enumerate()
+        .map(|(order, (_, run_id, _))| (*run_id, order))
+        .collect();
+    let chain_order = |run_id: &Uuid| {
+        let (mut run, mut last_ended, mut attempt) = (*run_id, ended_order[run_id], 0_usize);
+        while let Some(earlier) = previous.get(&run) {
+            let ended: usize = ended_order.get(earlier).copied().unwrap_or(last_ended);
+            (run, last_ended, attempt) = (*earlier, last_ended.max(ended), attempt + 1);
+        }
+        (last_ended, attempt)
+    };
+    attempts.sort_by_key(|(_, run_id, _)| chain_order(run_id));
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
     let past_deadline = past_start_by(&group, (request, name), now)?;
     if let Some(job) = upstream

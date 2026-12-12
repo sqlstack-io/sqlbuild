@@ -58,11 +58,23 @@ pub(crate) fn finished(node_key: &str, outcome: NodeOutcome, phase: Option<&str>
 }
 
 /// An error-severity end-of-build singular audit whose query could not run.
-pub(crate) async fn fail_end_audit(store: &ControlStore, claim: &RunClaim, audit: &str) {
-    let payload = json!({"audit_name": audit, "audit_definition_name": audit,
+pub(crate) async fn fail_end_audit(
+    store: &ControlStore,
+    claim: &RunClaim,
+    (audit, attached): (&str, Option<&str>),
+) {
+    let mut payload = json!({"audit_name": audit, "audit_definition_name": audit,
         "evaluation_mode": "violations", "outcome": "error", "severity": "error", "run_scope_phase": "final",
         "attachment_kind": "end", "binding_key": format!("end.{audit}"), "executed_sql": "select 1",
         "execution_error": MISSING});
+    let attachment = attached.map_or_else(
+        || json!({}),
+        |model| json!({"attached_target_kind": "model", "attached_target_name": model}),
+    );
+    payload
+        .as_object_mut()
+        .expect("audit payload")
+        .extend(attachment.as_object().cloned().unwrap_or_default());
     let record = RecallRecord {
         table: Table::Events,
         values: BTreeMap::from([
@@ -110,7 +122,7 @@ pub(crate) async fn end_run(
         report(store, claim, finished(node, *outcome, *phase)).await;
     }
     for audit in failed_end_audits {
-        fail_end_audit(store, claim, audit).await;
+        fail_end_audit(store, claim, (audit, None)).await;
     }
     report(
         store,

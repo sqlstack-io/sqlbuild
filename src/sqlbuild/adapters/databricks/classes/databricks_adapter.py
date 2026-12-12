@@ -136,6 +136,7 @@ from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_u
 from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
+    CREATE_RACE_CONFLICTS,
     CURRENT_CATALOG_INFORMATION_SCHEMA,
     DELTA_COLUMN_MAPPING_NAME_MODE,
     DELTA_COLUMN_MAPPING_PROPERTY,
@@ -151,6 +152,7 @@ from sqlbuild.adapters.databricks.constants import (
     REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
     SERVER_OPERATION_ERROR_CLASS_NAME,
+    STAGING_LOCAL_PATH_KEY,
     STRING_LITERAL_ESCAPES,
     TABLE_RELATION_METADATA_TYPES,
     TEMPORARY_FUNCTION_PREFIX,
@@ -1280,6 +1282,7 @@ class DatabricksAdapter(
             server_hostname=server_hostname.strip(),
             http_path=http_path.strip(),
             access_token=token.strip(),
+            staging_allowed_local_path=config.get(STAGING_LOCAL_PATH_KEY),
         )
         connection: _DatabricksConnection = _DatabricksConnection(
             raw_connection,
@@ -1298,7 +1301,9 @@ class DatabricksAdapter(
         """Execute a SQL statement against a Databricks connection."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        return connection.execute(sql)
+        return self._rerun_lost_create(
+            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+        )
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""

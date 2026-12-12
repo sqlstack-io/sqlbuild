@@ -254,8 +254,8 @@ pub(crate) struct RerunAuditTestCase {
 pub(crate) struct ExactKeyPlanner;
 
 /// Every test's publications share one cache; snapshot IDs and scopes are unique per test.
-static EXACT_KEY_PUBLICATIONS: crate::runs::models::PublicationCache =
-    crate::runs::models::PublicationCache::new();
+static EXACT_KEY_PUBLICATIONS: crate::snapshots::models::PublicationCache =
+    crate::snapshots::models::PublicationCache::new();
 
 impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
     fn preparer(&self) -> crate::runs::types::Preparer {
@@ -266,7 +266,7 @@ impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
         }
     }
 
-    fn publications(&self) -> &crate::runs::models::PublicationCache {
+    fn publications(&self) -> &crate::snapshots::models::PublicationCache {
         &EXACT_KEY_PUBLICATIONS
     }
 }
@@ -1100,12 +1100,30 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) expected_selection: &'static [&'static str],
 }
 
+/// A member attempt a person's retry stopped that ends after the retry did, before the dependent member is claimed.
+pub(crate) struct OutlivedRetryOutcomesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many times the person retried the member, each while the attempt before it ran; past one, the middle attempts are still stopping when the dependent is claimed.
+    pub(crate) retries: usize,
+    /// The upstream nodes the dependent member is told did not succeed.
+    pub(crate) expected_not_succeeded: &'static [&'static str],
+}
+
+/// A member attempt a person's retry stopped that is still running once every member has ended.
+pub(crate) struct OutlivedRetryGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status while the stopped attempt runs, then once it ends.
+    pub(crate) expected_statuses: (RunStatus, RunStatus),
+}
+
 /// The member retries a group run refuses along its life.
 pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
-    pub(crate) expected_refusals: [&'static str; 6],
+    /// For a member that hasn't started, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
+    pub(crate) expected_refusals: [&'static str; 5],
 }
 
 /// A person's cancel of one member of a running group run.
@@ -1532,6 +1550,18 @@ pub(crate) struct Started {
     pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
 }
 
+/// Two publications of the same models, with short and with long SQL, on one backend.
+pub(crate) struct PublicationBytesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Models in each publication.
+    pub(crate) nodes: usize,
+    /// Each model's SQL length in the small and the bulky publication.
+    pub(crate) sql_bytes: (usize, usize),
+    /// Whether each publication reads back whole, and whether the bulky one issues more statements.
+    pub(crate) expected_whole_and_split: (bool, bool, bool),
+}
+
 /// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
 pub(crate) struct CostBudgetTestCase {
     pub(crate) description: &'static str,
@@ -1647,6 +1677,22 @@ pub(crate) struct GroupFailuresRerunTestCase {
     ),
 }
 
+/// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
+pub(crate) struct GroupAuditRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The job or group the source run runs, and its member that fails the audit.
+    pub(crate) source: (&'static str, &'static str),
+    /// How that member's nodes end, and the model the audit failed attached to, if any.
+    pub(crate) failed_audit: (crate::runs::models::NodeOutcome, Option<&'static str>),
+    /// The rerun's filter, `{failed}` standing for the source run's ID.
+    pub(crate) rerun_select: &'static str,
+    /// The members the rerun holds and the keys each runs; none when it is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// Why the rerun is refused, `{failed}` standing for the source run's ID.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,
@@ -1659,4 +1705,14 @@ pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) also_select: &'static [&'static str],
     /// The new run's origin and the run it reruns, `true` for the source.
     pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
+}
+
+pub(crate) struct GroupAuditSkipTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The members each round of the rerun starts, in order.
+    pub(crate) expected_rounds: &'static [&'static [&'static str]],
+    pub(crate) expected_status: RunStatus,
+    /// Whether the rerun from failure selects the failed node, and how many member audits it holds.
+    pub(crate) expected_from_failure: (bool, usize),
 }

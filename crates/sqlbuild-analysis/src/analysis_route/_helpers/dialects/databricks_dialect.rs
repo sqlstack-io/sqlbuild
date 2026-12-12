@@ -15,6 +15,7 @@ use crate::analysis_route::models::{DatabricksDialect, ParserGap};
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
 use crate::type_system::models::{NormalizedType, TypeDialect, TypeFamily};
+use crate::warehouse_types::main::user_defined_custom::user_defined_custom;
 
 impl NativeDialect for DatabricksDialect {
     fn name(&self) -> &'static str {
@@ -164,6 +165,7 @@ fn canonical(data_type: &DataType) -> Option<String> {
         DataType::Geography { srid, .. } => spatial("GEOGRAPHY", *srid),
         DataType::Geometry { srid, .. } => spatial("GEOMETRY", *srid),
         DataType::Custom { name } => name.to_ascii_uppercase(),
+        DataType::UserDefined { .. } => return canonical(&user_defined_custom(data_type)?),
         _ => return None,
     })
 }

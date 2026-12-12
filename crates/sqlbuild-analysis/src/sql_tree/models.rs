@@ -1,5 +1,7 @@
 //! Nodes of a rule's SQL syntax tree.
 
+use sqlbabel_syntax::expressions::names::models::Identifier;
+
 /// One node: its SQLBabel kind, where it starts and ends, what it names or holds, and its parent's index in pre-order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SqlTreeNode {
@@ -57,4 +59,15 @@ pub(crate) enum TreeParser {
     Postgres,
     /// `sqlbabel_syntax`'s shared parser for one dialect, recording node spans.
     Shared(sqlbabel_syntax::Dialect),
+}
+
+/// A column read with its qualifier and any struct field accesses, such as `t.c.f`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DottedColumn<'a> {
+    /// The relation or alias before the column, such as `t`.
+    pub qualifier: Option<&'a Identifier>,
+    /// The column, such as `c`.
+    pub column: &'a Identifier,
+    /// The struct fields read from the column, in order, such as `f`.
+    pub fields: Vec<&'a Identifier>,
 }

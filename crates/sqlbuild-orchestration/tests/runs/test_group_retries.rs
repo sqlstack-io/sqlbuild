@@ -701,7 +701,7 @@ fn given_a_member_with_one_retry_in_a_group_run_when_it_fails_once_then_only_its
                     format!(
                         "{:?}",
                         Err::<bool, _>(ControlError::Invalid(
-                            "marts_job is still queued or running".into()
+                            "marts_job hasn't started yet".into()
                         ))
                     ),
                     test_case

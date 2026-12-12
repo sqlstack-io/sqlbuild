@@ -61,10 +61,19 @@ pub(crate) struct LaunchRetryTestCase {
     pub(crate) prompt_inspects: usize,
     /// The launcher's extra TOML, such as its `launch_retry` table.
     pub(crate) retry: &'static str,
+    /// What the test sets up before the scheduler starts, given the control database, the container API's state and the run: such as a trigger that fences recording a launch, or a container an earlier attempt left.
+    pub(crate) arrange: fn(&rusqlite::Connection, &mut FakeDocker, uuid::Uuid),
     /// What the test does while the scheduler launches the run, such as playing the worker or cancelling.
     pub(crate) drive: fn(&LaunchHarness),
-    /// The run's status, reason code, recorded launch retries, its container's starts, and whether the container was left running.
+    /// The run's status, reason code, recorded launch retries and interrupted launches, its container's starts, and whether the container was left running.
     pub(crate) expected_outcome: (&'static str, Option<&'static str>, i64, usize, bool),
+}
+
+pub(crate) struct InterruptedLaunchTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) launch: LaunchRetryTestCase,
+    /// Lines the scheduler's log holds, with the run's ID written as `<run>`.
+    pub(crate) expected_log: &'static [&'static str],
 }
 
 /// A queued run the scheduler launches through a fake container API, and how the test reaches the control server, its database and the API's state.
