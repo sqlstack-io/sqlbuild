@@ -981,6 +981,8 @@ pub struct ServerFacts {
     pub snapshot_cache: crate::snapshots::models::SnapshotCacheLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
+    /// Which locations republish without credentials.
+    pub anonymous_republish: crate::credentials::models::AnonymousRepublish,
     pub audit: crate::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,

@@ -23,10 +23,12 @@ from sqlbuild.executor.auditing.main.audit_result_publication_scope import (
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.retention import (
     apply_retention_phase,
-    reconcile_retention_after_build,
+    reconcile_retention_or_warn,
 )
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.executor.build.constants import BUILD_FINGERPRINTS_UNRECORDED_CODE
+from sqlbuild.executor.build.constants import (
+    BUILD_FINGERPRINTS_UNRECORDED_CODE,
+)
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
     BuildCustomizations,
@@ -85,75 +87,63 @@ def execute_build_plan(
     hold: DynamicHold | None = hold_dynamic_models(
         plan=plan, adapter=adapter, runtime=runtime, connection_config=connection_config
     )
-    held: AbstractContextManager[object] = (
-        nullcontext()
-        if hold is None
-        else hold.holding(
-            connection=scheduler_connection,
-            on_progress=None if callbacks is None else callbacks.on_lifecycle_progress,
-        )
-    )
-    with relation_metadata_cache_scope(adapter=adapter), held:
-        return _execute_build_plan(
-            plan=plan,
-            adapter=adapter,
-            connection_config=connection_config,
-            connections=connections,
-            scheduler_connection=scheduler_connection,
-            runtime=replace(runtime, dynamic_hold=hold),
-            callbacks=callbacks,
-            customizations=customizations,
-            initial_state=initial_state,
-            schema_prepared=schema_prepared,
-        )
-
-
-def _execute_build_plan(
-    *,
-    plan: PlanOutput,
-    adapter: BaseAdapter,
-    connection_config: dict[str, object],
-    connections: tuple[Any, ...],
-    scheduler_connection: Any,
-    runtime: BuildRuntimeParams,
-    callbacks: BuildCallbacks | None,
-    customizations: BuildCustomizations | None,
-    initial_state: BuildInitialState | None,
-    schema_prepared: bool,
-) -> BuildExecutionResult:
     resolved_callbacks: BuildCallbacks = callbacks if callbacks is not None else BuildCallbacks()
-    resolved_customizations: BuildCustomizations = (
-        customizations if customizations is not None else BuildCustomizations()
-    )
-    resolved_initial_state: BuildInitialState = (
-        initial_state if initial_state is not None else BuildInitialState()
-    )
     scheduler: BuildScheduler = BuildScheduler(
         plan=plan,
         adapter=adapter,
         connection_config=connection_config,
         connections=connections,
         scheduler_connection=scheduler_connection,
-        runtime=runtime,
+        runtime=replace(runtime, dynamic_hold=hold),
         callbacks=resolved_callbacks,
-        customizations=resolved_customizations,
-        initial_state=resolved_initial_state,
+        customizations=customizations if customizations is not None else BuildCustomizations(),
+        initial_state=initial_state if initial_state is not None else BuildInitialState(),
         schema_prepared=schema_prepared,
     )
+    held: AbstractContextManager[object] = (
+        nullcontext()
+        if hold is None
+        else hold.holding(
+            connection=scheduler.post_build_connection,
+            on_progress=resolved_callbacks.on_lifecycle_progress,
+        )
+    )
+    try:
+        with relation_metadata_cache_scope(adapter=adapter), held:
+            return _execute_build_plan(
+                plan=plan,
+                adapter=adapter,
+                scheduler=scheduler,
+                scheduler_connection=scheduler_connection,
+                runtime=runtime,
+                callbacks=resolved_callbacks,
+            )
+    finally:
+        scheduler.close()
 
+
+def _execute_build_plan(
+    *,
+    plan: PlanOutput,
+    adapter: BaseAdapter,
+    scheduler: BuildScheduler,
+    scheduler_connection: Any,
+    runtime: BuildRuntimeParams,
+    callbacks: BuildCallbacks,
+) -> BuildExecutionResult:
     _ = apply_model_migrations(
         plan=plan,
         adapter=adapter,
         connection=scheduler_connection,
         run_id=runtime.run_id,
-        on_progress=resolved_callbacks.on_lifecycle_progress,
+        on_progress=callbacks.on_lifecycle_progress,
     )
     _ = apply_column_migrations(
         plan=plan,
         adapter=adapter,
         connection=scheduler_connection,
         run_id=runtime.run_id,
-        on_progress=resolved_callbacks.on_lifecycle_progress,
+        on_progress=callbacks.on_lifecycle_progress,
     )
     _ = apply_retention_phase(
         plan=plan,
@@ -187,7 +177,7 @@ def _execute_build_plan(
             unrecorded: tuple[int, str] | None = write_held_fingerprints(
                 fingerprint_writes=scheduler.fingerprint_writes,
                 adapter=adapter,
-                connection=scheduler_connection,
+                connection=scheduler.post_build_connection(),
             )
             if unrecorded is not None:
                 logging.getLogger(__name__).warning(
@@ -206,7 +196,7 @@ def _execute_build_plan(
             plan=plan,
             results=all_audit_results,
             adapter=adapter,
-            connection=scheduler_connection,
+            connection=scheduler.post_build_connection(),
             storage_database=storage_database,
             storage_schema=storage_schema,
         )
@@ -233,11 +223,11 @@ def _execute_build_plan(
             unrecorded_fingerprint_error=unrecorded[1],
         )
     if result.status == BuildStatus.SUCCESS:
-        _ = reconcile_retention_after_build(
-            plan=plan,
-            adapter=adapter,
-            connection=scheduler_connection,
+        unreconciled: str | None = reconcile_retention_or_warn(
+            plan=plan, adapter=adapter, connection=scheduler.post_build_connection
         )
+        if unreconciled is not None:
+            result = replace(result, unreconciled_retention_error=unreconciled)
     return result
 
 

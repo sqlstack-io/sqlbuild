@@ -195,6 +195,67 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             expected_plan: Err("--vars must be valid JSON"),
         },
         AdhocPlanTestCase {
+            description: "--vars KEY=VALUE reads VALUE as JSON when it parses and as text otherwise",
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--vars",
+                "day=1",
+                "--vars=region=eu",
+            ],
+            expected_plan: Ok((
+                &["model:customers"],
+                json!({"vars": {"day": 1, "region": "eu"}}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "repeated --vars merge key by key, a later value winning",
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--vars",
+                "day=\"7\"",
+                "--vars",
+                "{\"day\": 1, \"region\": \"eu\"}",
+                "--vars",
+                "tags=[\"a\", \"b\"]",
+                "--vars",
+                "region=apac",
+            ],
+            expected_plan: Ok((
+                &["model:customers"],
+                json!({"vars": {"day": 1, "region": "apac", "tags": ["a", "b"]}}),
+            )),
+        },
+        AdhocPlanTestCase {
+            description: "a lone --vars object after a space is still read as JSON",
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--vars",
+                " {\"filter\": \"a=b\"}",
+            ],
+            expected_plan: Ok((&["model:customers"], json!({"vars": {"filter": "a=b"}}))),
+        },
+        AdhocPlanTestCase {
+            description: "a last --vars with no value says so",
+            command: &["build", "--vars", "day=1", "--vars"],
+            expected_plan: Err("argument --vars: expected one argument"),
+        },
+        AdhocPlanTestCase {
+            description: "a --vars value of neither form names both",
+            command: &["build", "--vars", "{\"day\": 1}", "--vars", "day"],
+            expected_plan: Err("--vars must be a JSON object or KEY=VALUE"),
+        },
+        AdhocPlanTestCase {
+            description: "--vars JSON split at a space says so",
+            command: &["build", "--vars", "{\"day\":", "1}"],
+            expected_plan: Err("split at a space inside the --vars JSON"),
+        },
+        AdhocPlanTestCase {
             description: "a selector file is refused",
             command: &["build", "--select-file", "selection.txt"],
             expected_plan: Err("--select-file is not available"),

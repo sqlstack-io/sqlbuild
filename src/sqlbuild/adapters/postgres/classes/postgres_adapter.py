@@ -139,12 +139,17 @@ from sqlbuild.adapters.postgres.constants import (
     APPLICATION_NAME_KEY,
     APPLICATION_NAME_VARIABLE,
     CANCEL_BACKEND_SQL,
+    CONNECT_TIMEOUT_KEY,
+    CONNECT_TIMEOUT_VARIABLE,
     CONNINFO_KEY,
+    DEFAULT_CONNECT_TIMEOUT_SECONDS,
     HIDDEN_BACKENDS_MESSAGE,
     ROW_COUNT_RELATION_KINDS,
     RUN_BACKENDS_SQL,
     RUN_SESSION_PREFIX,
     RUNNING_BACKEND_STATE,
+    SERVICE_KEY,
+    SERVICE_VARIABLE,
     STATE_DDL_SQL,
     STATE_DDL_TAGS,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -2371,6 +2376,15 @@ class PostgresAdapter(
             or None,
             limit=APPLICATION_NAME_BYTES,
         )
+        conninfo: dict[str, Any] = conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or ""))
+        if not (
+            CONNECT_TIMEOUT_KEY in conninfo
+            or SERVICE_KEY in conninfo
+            or SERVICE_KEY in connect_config
+            or os.environ.get(CONNECT_TIMEOUT_VARIABLE)
+            or os.environ.get(SERVICE_VARIABLE)
+        ):
+            connect_config.setdefault(CONNECT_TIMEOUT_KEY, DEFAULT_CONNECT_TIMEOUT_SECONDS)
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
         return _PostgresConnection(raw_connection)
 

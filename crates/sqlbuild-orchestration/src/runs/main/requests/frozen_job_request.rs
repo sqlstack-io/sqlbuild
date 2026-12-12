@@ -1,6 +1,6 @@
 //! Freeze published jobs for manual and sensor requests in their owning transaction.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
@@ -8,6 +8,7 @@ use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
 use crate::runs::_helpers::requests::job_rerun::link_group_rerun;
+use crate::runs::_helpers::requests::past_runs::rerun_member_audits;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_source;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
@@ -53,7 +54,7 @@ pub(crate) async fn frozen_job_request(
             .settings
             .insert(FULL_REFRESH_SETTING.into(), serde_json::Value::Bool(true));
     }
-    let (transaction, (narrowing, selection, source)) = narrowed(
+    let (transaction, (narrowing, selection, (source, member_audits))) = narrowed(
         transaction,
         (planner, snapshot_id, kind),
         (request, definition.selection),
@@ -98,6 +99,7 @@ pub(crate) async fn frozen_job_request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        member_audits,
     };
     link_group_rerun(transaction, source, frozen).await
 }
@@ -119,7 +121,7 @@ fn refuse_build_options(command: RunCommand, request: &JobRunRequest) -> Result<
     Ok(())
 }
 
-/// The request's narrowing, and the job's or group's nodes that `sqb build --select … --exclude …` also selects, so graph operators stop at its edge, with the one past run the selectors name; never a node outside it. A request that narrows nothing keeps every node.
+/// The request's narrowing, and the job's or group's nodes that `sqb build --select … --exclude …` also selects, so graph operators stop at its edge, with the one past run the selectors name and, for a group, the failed singular audits it reruns in the members that ran them; never a node outside it. A request that narrows nothing keeps every node.
 async fn narrowed(
     transaction: ControlTransaction,
     (planner, snapshot_id, kind): (Option<&dyn CommandPlanner>, Uuid, RunKind),
@@ -127,12 +129,16 @@ async fn narrowed(
 ) -> Result<
     (
         ControlTransaction,
-        (Option<RunNarrowing>, BTreeSet<String>, Option<Uuid>),
+        (
+            Option<RunNarrowing>,
+            BTreeSet<String>,
+            (Option<Uuid>, BTreeMap<String, BTreeSet<String>>),
+        ),
     ),
     ControlError,
 > {
     if request.select.is_empty() && request.exclude.is_empty() {
-        return Ok((transaction, (None, selection, None)));
+        return Ok((transaction, (None, selection, (None, BTreeMap::new()))));
     }
     let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
     let Some(planner) = planner else {
@@ -164,7 +170,18 @@ async fn narrowed(
     .await?;
     let (plan, past) = plan.map_err(ControlError::Invalid)?;
     let narrowed: BTreeSet<String> = selection.intersection(&plan.selection).cloned().collect();
-    if narrowed.is_empty() {
+    let (transaction, audits) = if kind == RunKind::JobGroup {
+        rerun_member_audits(
+            transaction,
+            (snapshot_id, &request.job_key),
+            (&plan.selection, &past),
+        )
+        .await?
+    } else {
+        (transaction, Ok(BTreeMap::new()))
+    };
+    let audits = audits.map_err(ControlError::Invalid)?;
+    if narrowed.is_empty() && audits.is_empty() {
         return invalid(if kind == RunKind::JobGroup {
             "the selectors leave none of the group's nodes"
         } else {
@@ -177,6 +194,10 @@ async fn narrowed(
     };
     Ok((
         transaction,
-        (Some(narrowing), narrowed, rerun_source(&command, &past)),
+        (
+            Some(narrowing),
+            narrowed,
+            (rerun_source(&command, &past), audits),
+        ),
     ))
 }

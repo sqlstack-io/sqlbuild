@@ -380,6 +380,7 @@ fn given_a_run_that_failed_an_audit_when_a_rerun_freezes_it_under_its_targets_th
             selected: ["model:orders".to_owned()].into(),
             failed: ["audit:orders_match_payments".to_owned()].into(),
             skipped: Default::default(),
+            ..Default::default()
         },
     )]
     .into();
