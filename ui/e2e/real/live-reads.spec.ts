@@ -130,6 +130,23 @@ test('a cold open whose group read answers as its job runs become known still re
 	expect(Object.fromEntries(['group', 'load_job', 'stage_job', 'hold_job'].map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual({ group: 1, load_job: 1, stage_job: 1, hold_job: 1 });
 });
 
+// The drawer's node detail follows that node, not the listing: the listing and its states answering, and the feed's
+// catch-up reading them again, would otherwise each read the node's status, SQL and builds again.
+test('a cold open of a run page with a node open reads its detail once, and once more for the feed catching up', async ({ page }) => {
+	const hold = (await server.members(group)).find((r) => r.job_key === 'hold_job')!;
+	const node = (await server.nodes(hold.run_id)).find((n) => n.status === 'running')!.node_key;
+	names.set(hold.run_id, 'hold_job');
+	const reads = apiReads(page);
+	await page.goto(`${server.uiUrl}/runs/${hold.run_id}?node=${encodeURIComponent(node)}`);
+	await expect(page.getByTestId('node-drawer')).toBeVisible({ timeout: 30_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	const key = encodeURIComponent(node);
+	const detail = { status: first[`node-status`] ?? 0, sql: first[`nodes/${key}/sql`] ?? 0, builds: first[`nodes/${key}/runs`] ?? 0 };
+	expect(detail.sql, JSON.stringify(first)).toBeGreaterThanOrEqual(1);
+	expect(Math.max(...Object.values(detail)), JSON.stringify(first)).toBeLessThanOrEqual(2);
+});
+
 test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
