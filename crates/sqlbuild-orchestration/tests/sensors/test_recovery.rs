@@ -77,7 +77,7 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 .expect("new leader");
             assert!(matches!(
                 complete_starting_job(store, &first, &pending).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
             assert!(
                 begin_sensor_evaluation(&replica, &successor, (trigger.trigger_id, None))
@@ -106,7 +106,7 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
             forged.cursor.event_storage_id = 999;
             assert!(matches!(
                 complete_starting_job(store, &successor, &forged).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
             input.generation += 1;
             publish_snapshot(store, &input).await.expect("redeploy");

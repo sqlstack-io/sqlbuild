@@ -7,10 +7,15 @@ use uuid::Uuid;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
-use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::{
+    advance_groups::advance_groups, change_run::change_run, claim_next_run::claim_next_run,
+};
+use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim,
-    RunFamily, RunNodeChanges, RunNodeRecord, RunRecord,
+    CancelMemberRequest, NodeOutcome, RetryMemberScope, RunAuthority, RunChange, RunChangeRequest,
+    RunClaim, RunFamily, RunNodeChanges, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord,
+    RunStatus,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
@@ -501,4 +506,89 @@ pub(crate) async fn report_member(
         exit_code: Some(0),
     };
     report(store, claim, finished).await;
+}
+
+/// The member retry group once a person retried staging_job whole `retries` times, each while the attempt before it ran; each stopped attempt reported every node cancelled, letting go of them, but did not end, and the last retry built all three and ended.
+pub(crate) async fn retry_while_stopping(store: &ControlStore, retries: usize) -> MemberRetryGroup {
+    let started = start_member_retry_group(
+        store,
+        (false, rerun_only(&["customers", "inventory", "products"])),
+    )
+    .await;
+    let (limits, lease) = (BTreeMap::new(), &started.lease);
+    let scope = (started.location_id, "development");
+    let admin = (&started.context, started.people.0);
+    let mut running: RunClaim = started.staging.clone();
+    report(store, &running, RunChange::Started).await;
+    for _ in 0..retries {
+        let request = member_retry(&started, ("staging_job", RetryMemberScope::WholeJob));
+        assert!(
+            request_member_retry(store, admin, &request)
+                .await
+                .expect("retry the running member"),
+            "the retry is queued while the attempt before it runs"
+        );
+        for node in running.request.selection.clone() {
+            report(
+                store,
+                &running,
+                node_finished(&node, NodeOutcome::Cancelled),
+            )
+            .await;
+        }
+        advance_groups(store, lease, (&limits, scope))
+            .await
+            .expect("advance after the stopped attempt's last node");
+        running = claim_next_run(store, lease, &limits, Some(scope))
+            .await
+            .expect("claim the retry")
+            .expect("ready once the stopped attempt let go of its nodes");
+        assert_eq!(running.request.run_id, request.run_id);
+        report(store, &running, RunChange::Started).await;
+    }
+    for node in running.request.selection.clone() {
+        report(store, &running, node_finished(&node, NodeOutcome::Success)).await;
+    }
+    report(
+        store,
+        &running,
+        RunChange::Finished {
+            outcome: RunOutcome::Success,
+            reason: "synthetic child completed".into(),
+            reason_code: None,
+            exit_code: Some(0),
+        },
+    )
+    .await;
+    advance_groups(store, lease, (&limits, scope))
+        .await
+        .expect("advance after the last retry");
+    started
+}
+
+/// The first attempt of [`retry_while_stopping`] ends cancelled.
+pub(crate) async fn end_stopped_attempt(store: &ControlStore, started: &MemberRetryGroup) {
+    report(
+        store,
+        &started.staging,
+        RunChange::Finished {
+            outcome: RunOutcome::Cancelled,
+            reason: "cancelled".into(),
+            reason_code: Some(RunReasonCode::Cancelled),
+            exit_code: None,
+        },
+    )
+    .await;
+}
+
+/// The status of the group run of `started`.
+pub(crate) async fn group_status(store: &ControlStore, started: &MemberRetryGroup) -> RunStatus {
+    list_runs(store, (started.location_id, "development"), 100)
+        .await
+        .expect("runs")
+        .runs
+        .into_iter()
+        .find(|record| record.run_id == started.group)
+        .expect("group listed")
+        .status
 }

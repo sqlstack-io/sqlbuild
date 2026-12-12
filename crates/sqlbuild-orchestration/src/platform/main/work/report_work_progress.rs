@@ -42,7 +42,7 @@ pub async fn report_work_progress(
     .await?;
     if let Some(previous) = &stored.record.result_json {
         if previous.claim_id.is_nil() {
-            return Err(ControlError::Fenced);
+            return Err(ControlError::Fenced(None));
         }
         commit(transaction).await?;
         return Ok(false);
@@ -54,7 +54,7 @@ pub async fn report_work_progress(
         || stored.record.expires_at <= now
         || stored.stalled == 1
     {
-        return Err(ControlError::Fenced);
+        return Err(ControlError::Fenced(None));
     }
     let step: String = progress
         .step

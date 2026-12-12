@@ -79,11 +79,14 @@ pub(crate) async fn leadership_contract(backend: Backend) -> Option<i64> {
     forged.holder = Uuid::now_v7();
     assert!(matches!(
         renew_lease(store, &forged).await,
-        Err(ControlError::Fenced)
+        Err(ControlError::Fenced(_))
     ));
     expire_lease(store).await;
     assert!(
-        matches!(renew_lease(store, &lease).await, Err(ControlError::Fenced)),
+        matches!(
+            renew_lease(store, &lease).await,
+            Err(ControlError::Fenced(_))
+        ),
         "even an uncontested expired holder must reacquire a new epoch"
     );
     let successor = acquire_lease(&second, (Uuid::now_v7(), None))
@@ -92,7 +95,7 @@ pub(crate) async fn leadership_contract(backend: Backend) -> Option<i64> {
         .expect("successor elected");
     assert!(matches!(
         renew_lease(store, &lease).await,
-        Err(ControlError::Fenced)
+        Err(ControlError::Fenced(_))
     ));
     renew_lease(store, &successor)
         .await
@@ -624,6 +627,10 @@ pub(crate) async fn renewals_while_writer_held(
     let leads = check_lease(
         begin(store, TransactionMode::Write).await.expect("begin"),
         &lease,
+        crate::store::models::LeaseStep {
+            name: "checking the lease",
+            run_id: None,
+        },
     )
     .await
     .map(drop)
