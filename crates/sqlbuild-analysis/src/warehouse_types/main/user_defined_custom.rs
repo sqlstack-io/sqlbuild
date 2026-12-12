@@ -2,9 +2,7 @@
 
 use sqlbabel_syntax::expressions::types::models::DataType;
 
-/// `data_type` as a custom type when it is user-defined, `None` otherwise.
-///
-/// A bare quoted name keeps its quotes; a name with arguments loses them, and so do its arguments.
+/// `data_type` as 0.58's custom type when user-defined: a bare quoted name keeps its quotes, arguments drop them.
 #[must_use]
 pub fn user_defined_custom(data_type: &DataType) -> Option<DataType> {
     let DataType::UserDefined { name, arguments } = data_type else {
