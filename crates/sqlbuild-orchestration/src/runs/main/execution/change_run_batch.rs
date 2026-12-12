@@ -30,7 +30,11 @@ pub async fn change_run_batch(
                     request.run_id == run_id && batched_node_change(authority, request)
                 };
                 let end = if batched(&turn[start]) {
-                    start + turn[start..].iter().take_while(|request| batched(request)).count()
+                    start
+                        + turn[start..]
+                            .iter()
+                            .take_while(|request| batched(request))
+                            .count()
                 } else {
                     start + 1
                 };

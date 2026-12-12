@@ -459,8 +459,7 @@ fn given_10_or_100_silent_workers_when_monitoring_then_each_writer_turn_issues_t
 }
 
 #[test]
-fn given_a_silent_run_when_its_worker_beats_while_a_monitor_pass_marks_it_then_it_stays_running()
- {
+fn given_a_silent_run_when_its_worker_beats_while_a_monitor_pass_marks_it_then_it_stays_running() {
     let test_cases = [
         MonitorRaceTestCase {
             description: "SQLite serializes the heartbeat and the pass",

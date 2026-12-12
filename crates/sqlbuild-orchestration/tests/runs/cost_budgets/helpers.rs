@@ -20,8 +20,8 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    CancelMemberRequest, JobRunRequest, NodeLogLevel, NodeOutcome, RetryMemberRequest, RetryMemberScope,
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
+    CancelMemberRequest, JobRunRequest, NodeLogLevel, NodeOutcome, RetryMemberRequest,
+    RetryMemberScope, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;

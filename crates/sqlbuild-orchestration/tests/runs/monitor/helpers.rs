@@ -156,12 +156,8 @@ pub(crate) async fn heartbeat_during_monitoring(
             .expect("elect")
             .expect("leader");
     let lease = crate::store::tests::lease_helpers::extend_lease_through_test(store, elected).await;
-    let input = crate::runs::tests::helpers::request(
-        (location, published.snapshot_id),
-        1,
-        0,
-        &["orders"],
-    );
+    let input =
+        crate::runs::tests::helpers::request((location, published.snapshot_id), 1, 0, &["orders"]);
     let claim = start_run(store, &lease, &input).await;
     age_heartbeat(store, input.run_id, 50).await;
     let beating = begin(store, TransactionMode::RowWrite).await.expect("beat");

@@ -7,11 +7,15 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
-use crate::runs::_helpers::lifecycle::changes::{validate_authority, validate_change, validate_retry};
+use crate::runs::_helpers::lifecycle::changes::{
+    validate_authority, validate_change, validate_retry,
+};
 use crate::runs::_helpers::lifecycle::events::append_run_progresses;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
-use crate::runs::models::{ChangingRun, NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{
+    ChangingRun, NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
@@ -267,7 +271,10 @@ async fn stored_events(
     transaction: ControlTransaction,
     requests: &[RunChangeRequest],
 ) -> Result<(ControlTransaction, HashMap<String, Row>), ControlError> {
-    let ids: Vec<String> = requests.iter().map(|request| request.event_id.to_string()).collect();
+    let ids: Vec<String> = requests
+        .iter()
+        .map(|request| request.event_id.to_string())
+        .collect();
     let listed = listed(&transaction);
     let (transaction, rows) = query(
         transaction,
@@ -277,7 +284,11 @@ async fn stored_events(
     .await?;
     let mut stored = HashMap::with_capacity(rows.len());
     for row in rows {
-        let Some(event_id) = row.get("event_id").and_then(Value::as_str).map(str::to_owned) else {
+        let Some(event_id) = row
+            .get("event_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+        else {
             continue;
         };
         stored.entry(event_id).or_insert(row);

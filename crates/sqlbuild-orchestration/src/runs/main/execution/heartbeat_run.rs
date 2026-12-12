@@ -20,7 +20,8 @@ pub async fn heartbeat_run(
     ids: (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
-    if let Some(response) = beat(store, ids, stale_claim_timeout, TransactionMode::RowWrite).await? {
+    if let Some(response) = beat(store, ids, stale_claim_timeout, TransactionMode::RowWrite).await?
+    {
         return Ok(response);
     }
     beat(store, ids, stale_claim_timeout, TransactionMode::Write)
@@ -28,7 +29,7 @@ pub async fn heartbeat_run(
         .ok_or_else(|| ControlError::Invalid("an unresponsive run's recovery did not apply".into()))
 }
 
-/// One heartbeat in a transaction of `mode`; none, with nothing written, for an unresponsive run in a row write, which can't append its recovery.
+/// One heartbeat in a transaction of `mode`; none, with nothing written, for an unresponsive run in a row write, which can't append its recovery. On SQLite a row write begins as an ordinary write, which recovers the run itself.
 async fn beat(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
@@ -36,6 +37,7 @@ async fn beat(
     mode: TransactionMode,
 ) -> Result<Option<HeartbeatResponse>, ControlError> {
     let transaction = begin(store, mode).await?;
+    let row_only: bool = transaction.mode == TransactionMode::RowWrite;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
         "UPDATE sqb_runs SET last_heartbeat_at=$1 WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",
@@ -58,7 +60,7 @@ async fn beat(
         .get("cancel_requested_at")
         .is_some_and(|value| !value.is_null());
     if row.get("status").and_then(serde_json::Value::as_str) == Some("unresponsive") {
-        if mode == TransactionMode::RowWrite {
+        if row_only {
             return Ok(None);
         }
         let previous = row
