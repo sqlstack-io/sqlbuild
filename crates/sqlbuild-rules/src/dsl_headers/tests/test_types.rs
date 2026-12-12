@@ -96,3 +96,10 @@ pub(crate) struct LengthTestCase {
     pub(crate) text: String,
     pub(crate) expected_too_long: bool,
 }
+
+pub(crate) struct RequiredDescriptionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) text: &'static str,
+    pub(crate) require_descriptions: bool,
+    pub(crate) expected_present_fault: bool,
+}

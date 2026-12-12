@@ -14,10 +14,11 @@ use crate::project::_helpers::targets::seconds_value;
 use crate::project::_helpers::values::{int_below, python_equal};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
-    DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
-    DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
-    CANCEL_GRACE_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
-    UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
+    CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS,
+    DELTA_COMPILE_KEY, DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY,
+    REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY,
+    SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY,
+    WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -60,7 +61,10 @@ pub(crate) fn fixed_duration_seconds(value: &str, allow_zero: bool) -> Loaded<Op
 }
 
 /// `cancel_grace`: its text and whole seconds, both `None` when unset; only a positive fixed duration.
-pub(crate) fn cancel_grace(mapping: &Entries, (label, file): (&str, ConfigFile)) -> Loaded<(Built, Built)> {
+pub(crate) fn cancel_grace(
+    mapping: &Entries,
+    (label, file): (&str, ConfigFile),
+) -> Loaded<(Built, Built)> {
     let Some(text) = optional_str(mapping, CANCEL_GRACE_KEY)? else {
         return Ok((
             Built::Value(ConfigValue::Null),
@@ -74,7 +78,9 @@ pub(crate) fn cancel_grace(mapping: &Entries, (label, file): (&str, ConfigFile))
         )),
         None => Err(ConfigFailure::at(
             file,
-            format!("{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"),
+            format!(
+                "{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"
+            ),
         )),
     }
 }
@@ -365,6 +371,14 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
             Built::Value(ConfigValue::Bool(optional_bool(
                 mapping,
                 WAREHOUSE_COMMENTS_KEY,
+                true,
+            )?)),
+        ),
+        (
+            REQUIRE_DESCRIPTIONS_KEY,
+            Built::Value(ConfigValue::Bool(optional_bool(
+                mapping,
+                REQUIRE_DESCRIPTIONS_KEY,
                 true,
             )?)),
         ),

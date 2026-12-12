@@ -12,7 +12,9 @@ use crate::project::_helpers::fields::{
 use crate::project::_helpers::keys::{
     Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
 };
-use crate::project::_helpers::sections::{cancel_grace, fixed_duration_seconds, item_timeout, run_on};
+use crate::project::_helpers::sections::{
+    cancel_grace, fixed_duration_seconds, item_timeout, run_on,
+};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,

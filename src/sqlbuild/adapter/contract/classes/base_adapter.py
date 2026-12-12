@@ -18,6 +18,7 @@ from sqlbuild._native import (
     SqlValueKind,
     render_insert_source_freshness_records_sql,
 )
+from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
 )
@@ -118,6 +119,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     """Adapter base with ANSI SQL defaults."""
 
     adapter_name: ClassVar[str]
+
     sql_analysis_dialect_name: ClassVar[str | None] = None
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax()
     max_identifier_length: ClassVar[int] = 63
@@ -144,6 +146,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         historical_close=HistoricalSnapshotCloseStyle.CORRELATED,
         historical_insert=HistoricalSnapshotInsertStyle.WITH_INSERT,
     )
+
+    def _rerun_lost_create[T](
+        self, *, run: Callable[[], T], sql: str, conflicts: tuple[str, ...]
+    ) -> T:
+        """`run()`, rerun while one-statement `sql` creates a missing object and hits a conflict."""
+
+        return rerun_lost_create(run=run, sql=sql, conflicts=conflicts)
 
     def supports_zero_copy_clone(self) -> bool:
         return False

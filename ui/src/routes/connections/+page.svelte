@@ -37,7 +37,7 @@
 	const columns: TableColumn[] = [
 		{ id: 'connection', label: 'Connection', minWidth: 260 },
 		{ id: 'check', label: 'Last check', width: '240px' },
-		{ id: 'sync', label: 'State history sync', width: '220px' },
+		{ id: 'sync', label: 'State history sync', width: '250px' },
 		{ id: 'test', label: '', width: '170px', align: 'right' }
 	];
 	const setting = (r: { label: string; value: string | null }) => ({ label: r.label, value: r.value ?? '—', mono: r.value !== null && r.label !== 'Authentication', tone: r.value === null ? 'var(--sb-text-faint)' : undefined });

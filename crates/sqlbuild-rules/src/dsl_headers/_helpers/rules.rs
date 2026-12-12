@@ -89,9 +89,10 @@ pub(crate) fn value_violations<P: HeaderParser>(
         description => description,
     };
     if DESCRIPTION_REQUIRED_HEADER_KINDS.contains(&kind)
-        && description
-            .as_deref()
-            .is_none_or(|description| strip(&chars(description)).is_empty())
+        && match description.as_deref() {
+            None => config.require_descriptions,
+            Some(description) => strip(&chars(description)).is_empty(),
+        }
     {
         violations.push(violation_at(
             starts,
