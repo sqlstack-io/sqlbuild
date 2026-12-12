@@ -22,6 +22,8 @@ cipher = { workspace = true, features = ["block-buffer", "block-padding", "rand_
 aes-gcm = { workspace = true, features = ["aes", "zeroize"] }
 aes = { workspace = true, features = ["zeroize"] }
 aead = { workspace = true, features = ["rand_core"] }
+serde = { workspace = true, features = ["alloc"] }
+serde_json = { workspace = true, features = ["alloc"] }
 async-compression = { workspace = true, features = ["gzip", "tokio", "zstd"] }
 bitflags = { workspace = true, features = ["serde", "serde_core"] }
 chacha20 = { workspace = true, features = ["cipher", "legacy", "rng", "zeroize"] }

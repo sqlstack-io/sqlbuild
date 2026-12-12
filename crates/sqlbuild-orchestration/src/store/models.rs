@@ -1,11 +1,13 @@
 //! Native database handles and bound values shared by control-plane operations.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlbuild_recall::schema::models::ColumnType;
 use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
@@ -14,6 +16,7 @@ use uuid::Uuid;
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
 use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
+use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
 
 /// An installation's control store. Workers and locations never receive this handle.
@@ -347,6 +350,83 @@ impl ControlTransaction {
         }
     }
 
+    /// `expression`, hexadecimal text such as a JSON field, as the bytes it spells, to store as a body.
+    pub(crate) fn unhex_value(&self, expression: &str) -> String {
+        if self.is_postgres() {
+            format!("decode({expression}, 'hex')")
+        } else {
+            format!("unhex({expression})")
+        }
+    }
+
+    /// `rows` in order, split so each part's JSON array, with its brackets and commas, is at most `JSON_STATEMENT_BYTES`; a larger row goes alone.
+    pub(crate) fn json_chunks(rows: Vec<Value>) -> Vec<Vec<Value>> {
+        let mut chunks: Vec<Vec<Value>> = Vec::new();
+        let mut bytes = 1;
+        for row in rows {
+            let size = row.to_string().len() + 1;
+            if chunks.is_empty() || bytes + size > JSON_STATEMENT_BYTES {
+                chunks.push(Vec::new());
+                bytes = 1;
+            }
+            bytes += size;
+            if let Some(chunk) = chunks.last_mut() {
+                chunk.push(row);
+            }
+        }
+        chunks
+    }
+
+    /// The rows of the JSON array `parameter` as a table `j` of `columns`, each with the PostgreSQL type it binds as; fields come from `json_cell`.
+    pub(crate) fn json_rows(&self, parameter: &str, columns: &[(&str, &str)]) -> String {
+        if self.is_postgres() {
+            let typed: Vec<String> = columns
+                .iter()
+                .map(|(column, kind)| format!("{column} {kind}"))
+                .collect();
+            format!(
+                "jsonb_to_recordset(CAST({parameter} AS JSONB)) AS j({})",
+                typed.join(", ")
+            )
+        } else {
+            let extracted: Vec<String> = columns
+                .iter()
+                .map(|(column, _)| format!("json_extract(value, '$.{column}') AS {column}"))
+                .collect();
+            format!(
+                "(SELECT {} FROM json_each({parameter})) AS j",
+                extracted.join(", ")
+            )
+        }
+    }
+
+    /// `parameter` as a field `json_rows` reads back as the value the parameter binds as: a time as the text SQLite stores, a JSON document as its own text on SQLite, as `Parameter::Json` stores it, and bytes as hexadecimal text to pass through `unhex_value`.
+    pub(crate) fn json_cell(&self, parameter: Parameter) -> Value {
+        match parameter {
+            Parameter::Null(_)
+            | Parameter::OptionalText(None)
+            | Parameter::OptionalId(None)
+            | Parameter::OptionalTime(None) => Value::Null,
+            Parameter::Text(text) | Parameter::OptionalText(Some(text)) => Value::String(text),
+            Parameter::Bytes(bytes) => Value::String(bytes.iter().fold(
+                String::with_capacity(bytes.len() * 2),
+                |mut text, byte| {
+                    let _ = write!(text, "{byte:02x}");
+                    text
+                },
+            )),
+            Parameter::Integer(value) => Value::from(value),
+            Parameter::Real(value) => Value::from(value),
+            Parameter::Boolean(value) => Value::Bool(value),
+            Parameter::Json(value) if self.is_postgres() => value,
+            Parameter::Json(value) => Value::String(value.to_string()),
+            Parameter::Id(id) | Parameter::OptionalId(Some(id)) => Value::String(id.to_string()),
+            Parameter::Time(time) | Parameter::OptionalTime(Some(time)) => {
+                Value::String(time.to_rfc3339_opts(chrono::SecondsFormat::Micros, true))
+            }
+        }
+    }
+
     /// `column`, text to order by its bytes as SQLite does, never by the database's collation, which under a locale such as en_US ignores case and punctuation.
     pub(crate) fn byte_order(&self, column: &str) -> String {
         if self.is_postgres() {
@@ -425,6 +505,24 @@ pub(crate) enum Parameter {
 }
 
 impl Parameter {
+    /// The PostgreSQL type `json_rows` reads this parameter's `json_cell` as; bytes are hexadecimal text.
+    pub(crate) fn postgres_type(&self) -> &'static str {
+        match self {
+            Self::Text(_)
+            | Self::OptionalText(_)
+            | Self::Bytes(_)
+            | Self::Null(ColumnType::Text | ColumnType::Blob) => "TEXT",
+            Self::Integer(_) | Self::Null(ColumnType::Integer) => "BIGINT",
+            Self::Real(_) | Self::Null(ColumnType::Real) => "DOUBLE PRECISION",
+            Self::Json(_) | Self::Null(ColumnType::Json) => "JSONB",
+            Self::Boolean(_) | Self::Null(ColumnType::Boolean) => "BOOLEAN",
+            Self::Id(_) | Self::OptionalId(_) => "UUID",
+            Self::Time(_) | Self::OptionalTime(_) | Self::Null(ColumnType::Timestamp) => {
+                "TIMESTAMPTZ"
+            }
+        }
+    }
+
     /// Numbered placeholders for the parameters at these positions, such as an IN list.
     pub(crate) fn placeholders(positions: std::ops::RangeInclusive<usize>) -> String {
         positions

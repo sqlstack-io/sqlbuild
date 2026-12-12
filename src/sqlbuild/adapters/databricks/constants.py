@@ -77,3 +77,5 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
     "table_or_view_already_exists",
     "schema_already_exists",
 )
+
+STAGING_LOCAL_PATH_KEY: str = "staging_allowed_local_path"

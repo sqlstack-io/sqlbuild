@@ -51,7 +51,7 @@ pub(crate) async fn sync_location_metadata(
             Ok(true) if halted => resumed_line(),
             Ok(true) => {}
             Ok(false) => return Ok(Some(state)),
-            Err(error) => return retry_metadata(state, error),
+            Err(error) => return retry_metadata(state, (error, None)),
         }
     }
     if state.pending.is_none() {
@@ -60,7 +60,7 @@ pub(crate) async fn sync_location_metadata(
                 result = &mut stopped => { result?; return Ok(None); },
                 result = statistics_page((client, &options.target), (&state, poll)) => match result {
                     Ok(page) => page,
-                    Err(error) => return retry_metadata(state, error),
+                    Err(error) => return retry_metadata(state, (error, None)),
                 },
             });
         }
@@ -72,7 +72,7 @@ pub(crate) async fn sync_location_metadata(
             };
             state = loaded;
             if let Some(error) = failure {
-                return retry_metadata(state, error);
+                return retry_metadata(state, (error, None));
             }
         }
         let Some((read, page)) = read_metadata_page(

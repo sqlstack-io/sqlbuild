@@ -12224,7 +12224,7 @@ export interface operations {
                     "application/json": components["schemas"]["MutationResponse"];
                 };
             };
-            /** @description The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes */
+            /** @description The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes */
             400: {
                 headers: {
                     [name: string]: unknown;
