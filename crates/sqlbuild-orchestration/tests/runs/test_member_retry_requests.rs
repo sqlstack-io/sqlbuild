@@ -345,8 +345,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
 fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_is_refused_without_a_new_attempt()
  {
     let expected_refusals = [
-        "invalid control-plane data: staging_job is still queued or running",
-        "invalid control-plane data: marts_job is still queued or running",
+        "invalid control-plane data: marts_job hasn't started yet",
         "invalid control-plane data: inventory_job is not a member of this job group run",
         "control-plane operation denied: missing run.rerun permission for this target",
         "invalid control-plane data: staging_job has no unfinished nodes; retry the whole job instead",
@@ -380,7 +379,6 @@ fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_
             let unfinished = RetryMemberScope::UnfinishedNodes;
             let mut refusals = Vec::new();
             for (job, credentials) in [
-                ("staging_job", admin),
                 ("marts_job", admin),
                 ("inventory_job", admin),
                 ("staging_job", support),
@@ -441,6 +439,171 @@ fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_
         });
     }
     assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_running_member_when_a_person_retries_it_then_it_is_stopped_and_the_group_waits_for_the_next_attempt()
+ {
+    let test_cases = [
+        MemberRetryScopeTestCase {
+            description: "SQLite, unfinished nodes",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL, unfinished nodes",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "SQLite, whole job",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::WholeJob,
+            expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL, whole job",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::WholeJob,
+            expected_selection: &["customers", "inventory", "products"],
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_member_retry_group(
+                store,
+                (false, rerun_only(&["customers", "inventory", "products"])),
+            )
+            .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let admin = (&started.context, started.people.0);
+            let running = &started.staging;
+            report(store, running, RunChange::Started).await;
+            report(
+                store,
+                running,
+                node_finished("customers", NodeOutcome::Success),
+            )
+            .await;
+
+            let support = (&started.context, started.people.1);
+            let denied = member_retry(&started, ("staging_job", test_case.scope));
+            assert_eq!(
+                refusal(request_member_retry(store, support, &denied).await),
+                "control-plane operation denied: missing run.cancel permission for this target",
+                "{}: stopping the running attempt needs run.cancel as well",
+                test_case.description
+            );
+            let request = member_retry(&started, ("staging_job", test_case.scope));
+            assert!(
+                request_member_retry(store, admin, &request)
+                    .await
+                    .expect("retry the running member"),
+                "{}: the retry is queued while staging_job runs",
+                test_case.description
+            );
+            let stopping = rows(
+                store,
+                "SELECT status, cancel_requested_at FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(running.request.run_id)],
+            )
+            .await;
+            assert_eq!(
+                (
+                    stopping[0]["status"].as_str(),
+                    stopping[0]["cancel_requested_at"].is_null()
+                ),
+                (Some("running"), false),
+                "{}: the running attempt is asked to stop",
+                test_case.description
+            );
+            report(
+                store,
+                running,
+                RunChange::Finished {
+                    outcome: RunOutcome::Cancelled,
+                    reason: "cancelled".into(),
+                    reason_code: Some(RunReasonCode::Cancelled),
+                    exit_code: None,
+                },
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the stopped attempt");
+            let attempt = claim_next_run(store, lease, &limits, Some(scope))
+                .await
+                .expect("claim the person's attempt")
+                .expect("ready once the stopped attempt ends");
+            assert_eq!(
+                (
+                    attempt.request.run_id,
+                    attempt.request.rerun_of_run_id,
+                    attempt.request.member_attempt,
+                    attempt
+                        .request
+                        .selection
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    request.run_id,
+                    Some(running.request.run_id),
+                    Some(2),
+                    test_case.expected_selection.to_vec()
+                ),
+                "{}: attempt 2 builds what the scope selects",
+                test_case.description
+            );
+            finish(store, &attempt, (NodeOutcome::Success, RunOutcome::Success)).await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after attempt 2");
+            let dependent = claim_next_run(store, lease, &limits, Some(scope))
+                .await
+                .expect("claim dependent")
+                .expect("marts runs after attempt 2");
+            assert_eq!(dependent.request.job_key.as_deref(), Some("marts_job"));
+            finish(
+                store,
+                &dependent,
+                (NodeOutcome::Success, RunOutcome::Success),
+            )
+            .await;
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            let group = list_runs(store, scope, 100)
+                .await
+                .expect("runs")
+                .runs
+                .into_iter()
+                .find(|record| record.run_id == started.group)
+                .expect("group listed")
+                .status;
+            assert_eq!(
+                group,
+                RunStatus::Success,
+                "{}: the stopped attempt doesn't fail the group",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 4, "both backends and scopes run");
 }
 
 #[test]

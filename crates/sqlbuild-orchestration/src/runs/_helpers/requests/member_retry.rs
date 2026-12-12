@@ -1,4 +1,4 @@
-//! A person's retry of a member job inside its group run, which is still going, published with its audit atomically.
+//! A person's retry of a member job inside its group run, which is still going, published with its audit atomically. Retrying a member that is running stops it first.
 
 use std::collections::BTreeSet;
 
@@ -18,8 +18,8 @@ use crate::runs::_helpers::requests::publication::{record_authored, request_retr
 use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{
-    MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT, RETRY_ACTOR,
-    SKIPPED_RUN_NODE_STATUS,
+    BUILT_NODE_STATUSES, MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT,
+    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
@@ -86,13 +86,31 @@ pub(crate) async fn member_retry_in(
     };
     let latest = &member.request_json;
     let replaced = queued_retry(member);
-    if !member.state.status.is_terminal() && !replaced {
+    let running = matches!(
+        member.state.status,
+        RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
+    );
+    if member.state.cancel_requested_at.is_some() && !member.state.status.is_terminal() {
         return Err(ControlError::Invalid(format!(
-            "{job} is still queued or running"
+            "{job} is being cancelled; retry it once it ends"
         )));
     }
+    if member.state.status == RunStatus::Queued && !replaced {
+        return Err(ControlError::Invalid(format!("{job} hasn't started yet")));
+    }
+    let transaction = if running {
+        authorize_execution(
+            transaction,
+            (context, credentials),
+            (latest, Action::RunCancel),
+        )
+        .await?
+        .0
+    } else {
+        transaction
+    };
     let (transaction, (selection, write_set)) =
-        retried_nodes(transaction, (request, latest, replaced)).await?;
+        retried_nodes(transaction, (request, latest, (replaced, running))).await?;
     let attempt = if replaced {
         latest.member_attempt.unwrap_or(2)
     } else {
@@ -119,13 +137,18 @@ pub(crate) async fn member_retry_in(
     let (transaction, resumed) =
         resumed_attempts(transaction, (&context, credentials), (&group, &frozen)).await?;
     let mut transaction = queue_run(transaction, &frozen).await?;
-    if replaced {
+    if replaced || running {
+        let actor = if replaced {
+            RETRY_ACTOR.into()
+        } else {
+            context.actor.clone()
+        };
         transaction = group_change(
             transaction,
             (
                 latest.run_id,
                 RunChange::CancelRequested {
-                    actor: RETRY_ACTOR.into(),
+                    actor,
                     reason: format!("replaced by retry {}", request.run_id),
                 },
             ),
@@ -496,10 +519,10 @@ fn queued_retry(member: &JobGroupRun) -> bool {
         && member.request_json.member_attempt.is_some()
 }
 
-/// The nodes the retry builds and what it writes: the unfinished nodes of the member's latest attempt, which a replaced retry already selects, or every node of its first attempt.
+/// The nodes the retry builds and what it writes: the unfinished nodes of the member's latest attempt, which a replaced retry already selects and a running one has not built yet, or every node of its first attempt.
 async fn retried_nodes(
     transaction: ControlTransaction,
-    (request, latest, replaced): (&RetryMemberRequest, &RunRequest, bool),
+    (request, latest, (replaced, running)): (&RetryMemberRequest, &RunRequest, (bool, bool)),
 ) -> Result<(ControlTransaction, (BTreeSet<String>, BTreeSet<String>)), ControlError> {
     let (transaction, source) = match request.scope {
         RetryMemberScope::UnfinishedNodes => (transaction, latest.clone()),
@@ -510,6 +533,7 @@ async fn retried_nodes(
     let (transaction, selection) = match request.scope {
         RetryMemberScope::WholeJob => (transaction, source.selection.clone()),
         RetryMemberScope::UnfinishedNodes if replaced => (transaction, latest.selection.clone()),
+        RetryMemberScope::UnfinishedNodes if running => unbuilt(transaction, latest).await?,
         RetryMemberScope::UnfinishedNodes => member_unfinished(transaction, latest).await?,
     };
     if selection.is_empty() {
@@ -519,6 +543,32 @@ async fn retried_nodes(
         )));
     }
     rerun_scope(transaction, &source, &selection).await
+}
+
+/// The nodes a running attempt selects and has not built yet.
+async fn unbuilt(
+    transaction: ControlTransaction,
+    running: &RunRequest,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({BUILT_NODE_STATUSES})"
+        ),
+        vec![Parameter::Id(running.run_id)],
+    )
+    .await?;
+    let built: BTreeSet<&str> = rows
+        .iter()
+        .filter_map(|row| row["node_key"].as_str())
+        .collect();
+    let selection = running
+        .selection
+        .iter()
+        .filter(|key| !built.contains(key.as_str()))
+        .cloned()
+        .collect();
+    Ok((transaction, selection))
 }
 
 /// The member's first attempt in the group run, whose request names every node of the job and what it writes.

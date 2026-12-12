@@ -1090,8 +1090,8 @@ pub(crate) struct MemberRetryScopeTestCase {
 pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
-    pub(crate) expected_refusals: [&'static str; 6],
+    /// For a member that hasn't started, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
+    pub(crate) expected_refusals: [&'static str; 5],
 }
 
 /// A person's cancel of one member of a running group run.

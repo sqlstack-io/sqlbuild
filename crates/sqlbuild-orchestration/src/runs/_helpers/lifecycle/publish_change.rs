@@ -76,10 +76,25 @@ pub(crate) async fn publish_change(
         return Ok(transaction);
     }
     let mut transaction = project_change(transaction, (request, state), cursor).await?;
+    // Read before `resume_held`, which may queue a next attempt of its own as this run ends.
+    let superseded = if matches!(request.change, RunChange::Finished { .. }) {
+        let next_attempts;
+        (transaction, next_attempts) = query(
+            transaction,
+            "SELECT 1 FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id IS NOT NULL",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+        !next_attempts.is_empty()
+    } else {
+        false
+    };
     if matches!(request.change, RunChange::Finished { .. }) {
         transaction = resume_held(transaction, request.run_id).await?;
     }
     match request.change {
+        // A member attempt a person's retry replaced while it ran: its next attempt speaks for the member.
+        RunChange::Finished { .. } if superseded => {}
         RunChange::Finished {
             outcome: outcome @ RunOutcome::Failed,
             ..

@@ -179,7 +179,7 @@ pub(crate) async fn rerun(
 #[utoipa::path(post, path = "/api/control/runs/retry-member", operation_id = "retryGroupMember",
     params(("x-sqb-csrf" = String, Header)), request_body = RetryMemberRequest,
     responses((status = 200, body = MutationResponse, description = "Whether the member's next attempt was new; replaying the same request returns false"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn retry_member(
