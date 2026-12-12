@@ -121,8 +121,8 @@ pub(crate) struct ServiceAccountUpgradeTestCase {
 
 pub(crate) struct MigrationFilesTestCase {
     pub(crate) description: &'static str,
-    /// SQL files to write to an empty directory, by file name; `None` reads the shipped migrations.
-    pub(crate) files: Option<&'static [&'static str]>,
+    /// SQL files to write to an empty directory, by file name.
+    pub(crate) files: &'static [&'static str],
     /// How many of the shipped migrations the directory is compared with.
     pub(crate) migrations: usize,
     /// Each number whose files don't name exactly the migration at that version.

@@ -359,6 +359,19 @@ export function narrowingText(narrowing: { select: string[]; exclude: string[] }
 	return [narrowing.select.length ? `--select ${narrowing.select.join(' ')}` : '', narrowing.exclude.length ? `--exclude ${narrowing.exclude.join(' ')}` : ''].filter(Boolean).join(' ');
 }
 
+/**
+ * The tag of a run narrowed at launch: `partial` when someone picked what it ran, as sensors and schedules don't count
+ * it as a run of the job; `failures` for a run page's rerun of what a run didn't succeed (`failed:<id>+,run:<id>`), which counts.
+ */
+export function narrowingTag(narrowing: { select: string[]; exclude: string[] }, jobKey: string | null): { text: string; title: string } {
+	const command = `sqb build ${narrowingText(narrowing)}`;
+	const rerun = narrowing.select.length === 1 && !narrowing.exclude.length ? /^failed:(.+)\+,run:\1$/.exec(narrowing.select[0]) : null;
+	const job = jobKey ?? 'the job';
+	return rerun
+		? { text: 'failures', title: `Reran what run ${rerun[1]} didn’t succeed, and downstream: ${command}` }
+		: { text: 'partial', title: `Ran part of ${job}: ${command}. Sensors and schedules don’t count it as a run of ${job}` };
+}
+
 /** At most this many selectors, and this many characters of them, show in a run's title; longer selections show as a count. */
 const INLINE_SELECTORS = 3;
 const INLINE_SELECTION_CHARS = 60;

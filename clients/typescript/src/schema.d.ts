@@ -6295,7 +6295,7 @@ export interface components {
             /** @enum {string} */
             kind: "run_event";
             kinds: components["schemas"]["RunEventKind"][];
-            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do. */
+            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. A job's sensor takes none, so a partial run of the job never wakes it. */
             scopes?: components["schemas"]["RunScope"][] | null;
         } | {
             /** @enum {string} */

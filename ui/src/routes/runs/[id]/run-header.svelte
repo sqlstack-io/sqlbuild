@@ -4,7 +4,7 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
+	import { narrowingTag, narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 	import { app } from '$lib/state/app.svelte';
 	import { runsNamed } from '$lib/selection/command';
@@ -59,7 +59,7 @@
 					: { text: runOriginLabel[run.origin].toLowerCase() },
 			// A rerun of a job runs part of it or all: how much, beside the job's name.
 			run.rerunOfRunId && run.jobKey && view.detail ? { text: plural(view.detail.selection.length, 'node'), title: 'The nodes this rerun selects' } : null,
-			run.narrowing ? { text: `part: ${narrowingText(run.narrowing)}`, title: `Ran part of ${run.jobKey}` } : null,
+			run.narrowing ? { text: `${narrowingTag(run.narrowing, run.jobKey).text}: ${narrowingText(run.narrowing)}`, title: narrowingTag(run.narrowing, run.jobKey).title } : null,
 			...fromRuns.map((written): Fact => ({ text: `from run ${shortRunId(written)}`, href: FULL_RUN_ID.test(written) ? `/runs/${written}` : undefined, title: `sqb ${run.command?.join(' ')}` })),
 			run.window ? { text: `window ${run.window.start} → ${run.window.end}` } : null,
 			retried ? { text: `${retried} retried`, title: 'Member jobs the group retried inside this run' } : null,

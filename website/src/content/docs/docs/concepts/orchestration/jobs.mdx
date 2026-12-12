@@ -153,6 +153,20 @@ or `~`, or only needs to build its models, is built without them. `sqb plan --js
 map what decided whether SQL unit tests run or functions are created (`job <name>`,
 `target <name>` or `project settings`) to its value.
 
+## Running part of a job
+
+A manual or API run of a job with `select` or `exclude` (on the Plan page, a command such as
+`sqb build --select job:<job> --exclude <node>`) builds only the job's nodes they keep, with the
+job's settings. It is a partial run: the job's run history tags it **partial**, and it doesn't
+count as a run of the job.
+
+- A `run_event` sensor on the job never fires for it. Only a group's sensor can opt in to filtered
+  runs, with [`scopes`](/docs/concepts/orchestration/sensors).
+- A queued partial run doesn't take the place of a schedule's tick; the tick queues its own run.
+
+A run page's **Rerun what didn't succeed + downstream** (`failed:<run>+,run:<run>`) isn't partial.
+A job's own `select` and `exclude` don't make its runs partial.
+
 ## Overlap and retries
 
 - **`overlap = "queue"` (default):** a schedule tick or sensor request arriving while the job is

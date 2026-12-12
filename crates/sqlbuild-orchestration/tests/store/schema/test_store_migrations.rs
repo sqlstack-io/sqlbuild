@@ -861,23 +861,29 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
 }
 
 #[test]
-fn given_the_migration_files_when_listed_then_each_number_names_the_one_migration_at_that_version()
+fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_migration_at_that_version()
+ {
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store_migrations/sql");
+    assert_eq!(
+        migration_file_mismatches(&directory, MIGRATIONS),
+        Vec::<String>::new(),
+        "every migration number has exactly the SQLite and PostgreSQL files of the migration at that version"
+    );
+}
+
+#[test]
+fn given_migration_files_that_clash_or_are_missing_when_listed_then_each_wrong_number_is_reported()
 {
     let test_cases = [
         MigrationFilesTestCase {
-            description: "the shipped migrations",
-            files: None,
-            migrations: MIGRATIONS.len(),
-            expected_mismatches: &[],
-        },
-        MigrationFilesTestCase {
             description: "two branches that each added migration 0002",
-            files: Some(&[
+            files: &[
                 "0002_large_project_server.sqlite.sql",
                 "0002_large_project_server.postgres.sql",
                 "0002_plan_polls.sqlite.sql",
                 "0002_plan_polls.postgres.sql",
-            ]),
+            ],
             migrations: 1,
             expected_mismatches: &[
                 "0002: large_project_server.postgres.sql large_project_server.sqlite.sql plan_polls.postgres.sql plan_polls.sqlite.sql / large_project_server",
@@ -885,27 +891,21 @@ fn given_the_migration_files_when_listed_then_each_number_names_the_one_migratio
         },
         MigrationFilesTestCase {
             description: "a migration listed without its files",
-            files: Some(&[
+            files: &[
                 "0002_large_project_server.sqlite.sql",
                 "0002_large_project_server.postgres.sql",
-            ]),
+            ],
             migrations: 2,
             expected_mismatches: &["0003:  / attention_acknowledgement_index"],
         },
     ];
     for test_case in test_cases {
         let written = tempfile::tempdir().expect("migration directory");
-        for file in test_case.files.unwrap_or_default() {
+        for file in test_case.files {
             std::fs::write(written.path().join(file), "SELECT 1").expect("migration file");
         }
-        let directory = match test_case.files {
-            Some(_) => written.path().to_path_buf(),
-            None => {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/store_migrations/sql")
-            }
-        };
         assert_eq!(
-            migration_file_mismatches(&directory, &MIGRATIONS[..test_case.migrations]),
+            migration_file_mismatches(written.path(), &MIGRATIONS[..test_case.migrations]),
             test_case.expected_mismatches,
             "{}",
             test_case.description
