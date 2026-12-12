@@ -23,6 +23,13 @@ def growth_errors(change: CapChange) -> tuple[str, ...]:
             continue
         growth: int = change.head_counts[cap] - change.base_counts[cap]
         allowed: int = _lines(allowances=change.added, cap=cap)
+        if not change.exact:
+            if growth > allowed:
+                errors.append(
+                    f"{cap} grows by {growth} code lines in this merge group, but its allowances "
+                    f"give only {allowed}"
+                )
+            continue
         if growth > 0 and allowed != growth:
             errors.append(
                 f"{cap} grows by {growth} code lines, but this change's allowances give "

@@ -15,11 +15,13 @@ from scripts.line_caps._helpers.config import (
 )
 from scripts.line_caps._helpers.counting import base_checkout, crate_counts, run_fensu
 from scripts.line_caps._helpers.growth import growth_errors, measured_caps
-from scripts.line_caps._helpers.revisions import commit_files, tree_files
+from scripts.line_caps._helpers.revisions import commit_files, merge_base, tree_files
 from scripts.line_caps.constants import (
     BASE_ENVIRONMENT_VARIABLE,
+    ENABLED_VALUE,
     FENSU_ARGUMENTS_SEPARATOR,
     FENSU_FILE,
+    MERGE_GROUP_ENVIRONMENT_VARIABLE,
 )
 from scripts.line_caps.models import Allowance, CapChange
 
@@ -30,6 +32,11 @@ def run_line_caps_check(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--base", default=os.environ.get(BASE_ENVIRONMENT_VARIABLE, ""))
     parser.add_argument("--fold", action="store_true")
+    parser.add_argument(
+        "--merge-group",
+        action="store_true",
+        default=os.environ.get(MERGE_GROUP_ENVIRONMENT_VARIABLE, "") == ENABLED_VALUE,
+    )
     parser.add_argument("fensu_arguments", nargs=argparse.REMAINDER)
     arguments: argparse.Namespace = parser.parse_args(argv)
     root: Path = arguments.root
@@ -38,10 +45,20 @@ def run_line_caps_check(argv: list[str] | None = None) -> int:
     allowances: tuple[Allowance, ...]
     parse_errors: tuple[str, ...]
     allowances, parse_errors = parse_allowances(files=files, caps=caps)
+    if arguments.fold and parse_errors:
+        for error in parse_errors:
+            print(f"line cap: {error}", file=sys.stderr)
+        return 1
     if arguments.fold:
         return _fold(root=root, fensu_text=fensu_text, caps=caps, allowances=allowances)
     errors: tuple[str, ...] = (
-        _growth(root=root, base=arguments.base, caps=caps, head=(files, allowances))
+        _growth(
+            root=root,
+            base=merge_base(root=root, commit=arguments.base),
+            caps=caps,
+            head=(files, allowances),
+            exact=not arguments.merge_group,
+        )
         if arguments.base and not parse_errors
         else parse_errors
     )
@@ -64,6 +81,7 @@ def _growth(
     base: str,
     caps: dict[str, int],
     head: tuple[dict[str, str], tuple[Allowance, ...]],
+    exact: bool,
 ) -> tuple[str, ...]:
     files, allowances = head
     base_text, base_files = commit_files(root=root, commit=base)
@@ -83,9 +101,11 @@ def _growth(
     head_counts: dict[str, int] = {}
     if measured:
         head_counts = crate_counts(root=root, caps=measured)
-        with base_checkout(root=root, base=base) as checkout:
-            base_counts = crate_counts(root=checkout, caps=measured)
-        for cap in measured:
+        on_base: tuple[str, ...] = tuple(cap for cap in measured if cap in base_caps)
+        if on_base:
+            with base_checkout(root=root, base=base) as checkout:
+                base_counts = crate_counts(root=checkout, caps=on_base)
+        for cap in on_base:
             print(
                 f"line cap: {cap} has {base_counts[cap]} code lines on the base, "
                 f"{head_counts[cap]} here"
@@ -98,6 +118,7 @@ def _growth(
             folded=folded,
             base_counts=base_counts,
             head_counts=head_counts,
+            exact=exact,
         )
     )
 

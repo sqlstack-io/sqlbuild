@@ -25,3 +25,4 @@ class CapChange:
     folded: tuple[Allowance, ...]
     base_counts: dict[str, int]
     head_counts: dict[str, int]
+    exact: bool = True

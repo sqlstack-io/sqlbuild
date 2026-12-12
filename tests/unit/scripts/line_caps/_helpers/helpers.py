@@ -29,6 +29,7 @@ def cap_change(
     added: tuple[Allowance, ...] = (),
     folded: tuple[Allowance, ...] = (),
     head_cap: int = 52649,
+    exact: bool = True,
 ) -> CapChange:
     return CapChange(
         base_caps={CRATE: 52649},
@@ -37,4 +38,5 @@ def cap_change(
         folded=folded,
         base_counts={CRATE: base},
         head_counts={CRATE: head},
+        exact=exact,
     )

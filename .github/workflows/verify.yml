@@ -448,8 +448,8 @@ jobs:
             touch "${changed_paths}"
             arguments+=(--full)
           fi
-          echo "e2e_matrix=$(python3 -m scripts.select_verify_focus "${arguments[@]}")" \
-            >> "${GITHUB_OUTPUT}"
+          matrix="$(python3 -m scripts.select_verify_focus "${arguments[@]}")"
+          echo "e2e_matrix=${matrix}" >> "${GITHUB_OUTPUT}"
 
   lockfile:
     name: Lockfile consistency
@@ -593,6 +593,7 @@ jobs:
         run: make check-ci
         env:
           DUPES_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
+          LINE_CAP_MERGE_GROUP: ${{ github.event_name == 'merge_group' }}
 
   # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
   # check-docs-skill, yet a website docs edit can leave the skill pages generated from it out of

@@ -55,6 +55,30 @@ from tests.unit.scripts.line_caps._helpers.helpers import CRATE, allowance, cap_
             ),
         ),
         GrowthTestCase(
+            description="a merge group where another pull request shrinks the crate",
+            change=cap_change(
+                base=52649, head=52655, added=(allowance(name="a", lines=10),), exact=False
+            ),
+            expected_errors=(),
+        ),
+        GrowthTestCase(
+            description="a merge group that shrinks the crate overall",
+            change=cap_change(
+                base=52649, head=52634, added=(allowance(name="a", lines=10),), exact=False
+            ),
+            expected_errors=(),
+        ),
+        GrowthTestCase(
+            description="a merge group that grows past its allowances",
+            change=cap_change(
+                base=52649, head=52665, added=(allowance(name="a", lines=10),), exact=False
+            ),
+            expected_errors=(
+                f"{CRATE} grows by 16 code lines in this merge group, but its allowances give "
+                "only 10",
+            ),
+        ),
+        GrowthTestCase(
             description="a fold of a merged allowance into the cap",
             change=cap_change(
                 base=52789, head=52789, head_cap=52789, folded=(allowance(name="a", lines=140),)

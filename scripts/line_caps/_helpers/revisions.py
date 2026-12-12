@@ -36,6 +36,14 @@ def changed_since(*, root: Path, commit: str, paths: tuple[str, ...]) -> bool:
     return bool(_git(root=root, arguments=("diff", "--name-only", commit, "--", *paths)).strip())
 
 
+def merge_base(*, root: Path, commit: str) -> str:
+    """The commit where HEAD left `commit`, or `commit` itself when Git cannot tell (shallow)."""
+    found: subprocess.CompletedProcess[str] = subprocess.run(
+        ("git", "merge-base", commit, "HEAD"), cwd=root, capture_output=True, text=True, check=False
+    )
+    return found.stdout.strip() or commit
+
+
 def _git(*, root: Path, arguments: tuple[str, ...]) -> str:
     return subprocess.run(
         ("git", *arguments), cwd=root, capture_output=True, text=True, check=True
