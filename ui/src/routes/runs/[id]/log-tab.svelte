@@ -25,6 +25,8 @@
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import LogFilter, { type FilterOption } from './log-filter.svelte';
+	import type { MenuGroup } from './suggest-menu.svelte';
+	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ActiveFilter from './active-filter.svelte';
 	import { cn } from '$lib/utils';
@@ -47,6 +49,8 @@
 		attemptOf = () => null,
 		earlier = () => [],
 		nodeNames = new Set(),
+		runTerms = [],
+		tagsOf = () => [],
 		query = $bindable('')
 	}: {
 		/**
@@ -84,6 +88,10 @@
 		earlier?: (node: RunNode) => RunNode[];
 		/** The run's node names, lower case: `node:` with one of them is that node alone, logged yet or not. */
 		nodeNames?: ReadonlySet<string>;
+		/** The run's jobs, nodes, tags and states with their counts, which a bare word in the filter offers. */
+		runTerms?: readonly RunTerm[];
+		/** A node's tags, for `tag:`. */
+		tagsOf?: (nodeKey: string) => readonly string[];
 	} = $props();
 
 	// The levels, each its own button: one level at a time, pressed again for every level. Errors and
@@ -154,14 +162,17 @@
 			.split(/\s+/)
 			.filter(Boolean)
 			.map((t): Term => {
-				const m = t.match(/^(node|kind|outcome|level|job|stream):(.*)$/i);
+				const m = t.match(/^(node|kind|outcome|level|job|stream|tag):(.*)$/i);
 				return m ? { key: m[1].toLowerCase(), value: m[2].toLowerCase() } : { key: 'text', value: t.toLowerCase() };
 			})
 	);
+	const runTags = $derived(new Set(runTerms.filter((t) => t.kind === 'tag').map((t) => t.value.toLowerCase())));
 	const holds = (e: LogEntry, t: Term) => {
 		if (!t.value) return true;
 		// A whole node name, as a node's link writes it, is that node; part of a name is every node holding it, as Find reads it.
 		if (t.key === 'node') return !!e.nodeKey && (nodeNames.has(t.value) ? nodeLabel(e.nodeKey).toLowerCase() === t.value : nodeLabel(e.nodeKey).toLowerCase().includes(t.value));
+		// A whole tag of the run is that tag, as its suggestion counts it; part of one is every tag holding it.
+		if (t.key === 'tag') return !!e.nodeKey && tagsOf(e.nodeKey).some((tag) => (runTags.has(t.value) ? tag.toLowerCase() === t.value : tag.toLowerCase().includes(t.value)));
 		if (t.key === 'kind') return t.value.split(',').includes(kindOf(e));
 		// `outcome:failed,cancelled` is any of them.
 		if (t.key === 'outcome') return t.value.split(',').includes(outcomeOf(e) ?? '');
@@ -189,9 +200,25 @@
 			{ prefix: 'outcome', hint: 'built, failed, skipped, not-run, passed…; a,b for either', values: OUTCOMES.filter((o) => outcomes.has(o)) },
 			{ prefix: 'level', hint: 'error, warn, info', values: valuesOf((f) => f.levels) },
 			{ prefix: 'job', hint: 'a member job', values: grouped ? valuesOf((f) => f.jobs) : [] },
-			{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? valuesOf((f) => f.streams) : [] }
+			{ prefix: 'stream', hint: 'stdout or stderr', values: printed ? valuesOf((f) => f.streams) : [] },
+			{ prefix: 'tag', hint: "a node's tag", values: runTerms.filter((t) => t.kind === 'tag').map((t) => t.value) }
 		];
 	});
+	/** A bare word's suggestions from the run, written in the filter's words: a state is what its header figure writes, so it shows only its nodes. */
+	const STATE_TEXT: Record<string, string> = { failed: QUICK.failed.text, built: QUICK.built.text, skipped: QUICK.skipped.text, 'not run': QUICK.notRun.text, running: QUICK.running.text, waiting: QUICK.waiting.text };
+	const KEY_OF: Partial<Record<TermKind, string>> = { job: 'job', node: 'node', tag: 'tag' };
+	function bare(word: string): MenuGroup[] {
+		const outcomes = new Set(valuesOf((f) => f.outcomes));
+		const kinds: TermKind[] = [...(grouped ? (['job'] as const) : []), 'node', 'tag', ...(printed ? [] : (['state'] as const))];
+		return suggestTerms(runTerms, word, kinds).map((g) => ({
+			name: g.name,
+			items: g.items.flatMap((t) => {
+				if (t.kind !== 'state') return [{ text: `${KEY_OF[t.kind]}:${t.value}`, count: t.count }];
+				const text = STATE_TEXT[t.value];
+				return text.replace(/^.*outcome:/, '').split(',').some((o) => outcomes.has(o)) ? [{ text, count: t.count }] : [];
+			})
+		})).filter((g) => g.items.length);
+	}
 	// A count shows only when it matters: errors and warnings in what the switch shows, none when zero.
 	// Counted over the whole stream, not what the filter leaves: the chips and their counts never come and go as it changes.
 	const streamLevels = $derived(sumCounts(facets.map((f) => f.levelCounts)));
@@ -332,7 +359,7 @@
 			]}
 		/>
 	{/if}
-	<LogFilter bind:value={query} options={filterOptions} />
+	<LogFilter bind:value={query} options={filterOptions} {bare} />
 	<!-- Each level its own button, writing `level:` into the filter or taking it out. Pressed is a background
 	     only, and errors and warnings always show their count, so the toolbar never moves. -->
 	<div class="levels" role="group" aria-label="Levels">
