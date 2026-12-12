@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import tempfile
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
+from sqlbuild.adapters.databricks.constants import STAGING_LOCAL_PATH_KEY
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
-from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS, SNOWFLAKE_ADAPTER
+from sqlbuild.executor.load_sessions.constants import (
+    DATABRICKS_ADAPTER,
+    DUCKDB_BACKED_ADAPTERS,
+    SNOWFLAKE_ADAPTER,
+)
 
 
 def open_load_session(
@@ -24,7 +30,10 @@ def open_load_session(
             raw_connection=raw_base.cursor(), adapter=adapter.adapter_name
         )
         return LoadSession(adapter=adapter, connection=connection)
-    connection = adapter.connect(dict(connection_config))
+    config: dict[str, object] = dict(connection_config)
+    if adapter.adapter_name == DATABRICKS_ADAPTER:
+        config[STAGING_LOCAL_PATH_KEY] = tempfile.gettempdir()
+    connection = adapter.connect(config)
     if adapter.adapter_name == SNOWFLAKE_ADAPTER:
         getattr(connection, "raw_connection", connection).autocommit(True)
     return LoadSession(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +13,7 @@ from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
+from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.observability import invocation_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
@@ -20,12 +22,14 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
+    DatabricksVolumeTestCase,
     InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
     UnsupportedAdapterTestCase,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    RecordingDatabricks,
     RecordingSnowflake,
     committed_totals,
     load_errors,
@@ -359,3 +363,64 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
         bool(test_case.expected_error),
     ), error
 
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksVolumeTestCase(
+            description="a volume: files stage in it, for a loader's session too",
+            connection_config={"volume": "CAT.RAW.STAGE"},
+            in_place=False,
+            expected_plan="into Databricks dev",
+            expected_error="",
+        ),
+        DatabricksVolumeTestCase(
+            description="no volume: the load is refused with the reason",
+            connection_config={},
+            in_place=True,
+            expected_plan="",
+            expected_error="Set `volume` on the Databricks connection, such as",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_databricks_connection_when_planning_a_load_then_its_volume_stages_the_files(
+    test_case: DatabricksVolumeTestCase, tmp_path: Path
+) -> None:
+    landing: Path = tmp_path / "orders"
+    landing.mkdir()
+    (landing / "1.csv").write_text("id,name\n1,first\n")
+    (landing / "2.csv").write_text("id,name\n2,second\n")
+    adapter: RecordingDatabricks = RecordingDatabricks()
+
+    plan: str = ""
+    error: str = ""
+    try:
+        plan = "\n".join(
+            json.loads(
+                plan_sqlload_project(
+                    project=_PROJECT_HEAD.format(root=tmp_path.as_posix())
+                    + _APPEND_SOURCE.format(name="orders"),
+                    sessions=load_sessions(
+                        session="warehouse",
+                        adapter=cast(BaseAdapter, adapter),
+                        connection_config=test_case.connection_config,
+                        base_connection=None,
+                        database="CAT",
+                        in_place=test_case.in_place,
+                    ),
+                    plan=([], [], False),
+                )
+            )["lines"]
+        )
+    except (RuntimeError, LoadSessionError) as failure:
+        error = str(failure)
+
+    assert (test_case.expected_plan in plan, test_case.expected_error in error) == (True, True), (
+        plan or error
+    )
+    assert bool(error) is bool(test_case.expected_error), error
+    assert all(
+        config["staging_allowed_local_path"] == tempfile.gettempdir()
+        for config in adapter.connected
+    )

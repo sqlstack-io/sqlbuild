@@ -105,6 +105,20 @@ class RecordingSnowflake:
         pass
 
 
+class RecordingDatabricks(RecordingSnowflake):
+    """A Databricks adapter that records each statement and the config it connects with."""
+
+    adapter_name: str = "databricks"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.connected: list[dict[str, object]] = []
+
+    def connect(self, config: dict[str, object]) -> Any:
+        self.connected.append(config)
+        return object()
+
+
 _LAKE_STAGE_ROWS: QueryResult = QueryResult(
     columns=("name", "url", "storage_integration"),
     rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),),

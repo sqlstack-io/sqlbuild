@@ -12,9 +12,12 @@ SESSION_CALLS: dict[str, tuple[str, ...]] = {
     "motherduck": ("execute_bound",),
     "bigquery": ("load_parquet", "bigquery_api"),
     "snowflake": ("query_named",),
-    "databricks": ("query_named",),
+    "databricks": ("query_named", "volume_files"),
 }
-SQLLOAD_OPTION_KEYS: dict[str, tuple[str, ...]] = {"snowflake": ("load_method",)}
+DATABRICKS_VOLUME_KEY: str = "volume"
+SQLLOAD_OPTION_KEYS: dict[str, tuple[str, ...]] = {"databricks": (DATABRICKS_VOLUME_KEY,)}
+IN_PLACE_OPTION_KEYS: dict[str, tuple[str, ...]] = {"snowflake": ("load_method",)}
+DATABRICKS_ADAPTER: str = "databricks"
 PRIVILEGE_SQLSTATE: str = "42501"
 ROLE_KEY: str = "role"
 IDENTITY_KEYS: tuple[str, ...] = (ROLE_KEY, "user", "username")
