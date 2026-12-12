@@ -89,8 +89,10 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 ```
 
 - In the Web UI, **Rerun what didn't succeed + downstream** opens the Plan page prefilled with
-  `failed:<id>+,run:<id>` (or `failed:<id>` if only audits failed). When nodes downstream of a
-  failure succeeded, **Rerun just what didn't succeed** adds `--exclude` with those nodes.
+  `failed:<id>+,run:<id>` (or `failed:<id>` if only audits failed, which reruns those audits
+  without rebuilding their models). When nodes downstream of a failure succeeded, **Rerun just
+  what didn't succeed** adds `--exclude` with those nodes.
+- An audit selected with the model it checks runs once, after the model.
 - For a failed `clone`, retry failed items with
   `["clone", "--from", "production", "--select", "failed:<id>"]`. A `janitor` run's objects aren't
   project nodes, so rerun the whole janitor instead.
