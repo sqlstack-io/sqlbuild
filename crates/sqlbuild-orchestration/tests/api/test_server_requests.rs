@@ -1,10 +1,12 @@
-//! A request at the server's Recall threshold becomes one `server_requests` row with where its time went, and a store that refuses it leaves the request unaffected and counts the drop.
+//! A request at the server's Recall threshold becomes one `server_requests` row with where its time went, kept even when the server stops while storing it, and a store that refuses it leaves the request unaffected and counts the drop.
 
 use std::time::Duration;
 
 use reqwest::StatusCode;
 
-use crate::api::tests::server_requests_helpers::{REFUSE_ROWS, server_request_rows, snapshot_read};
+use crate::api::tests::server_requests_helpers::{
+    REFUSE_ROWS, SLOW_ROWS, server_request_rows, snapshot_read,
+};
 use crate::api::tests::test_types::ServerRequestTestCase;
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
@@ -25,6 +27,13 @@ fn given_a_recall_threshold_when_a_location_reads_its_snapshot_then_each_request
             backend: Backend::Postgres,
             threshold: Some(Duration::ZERO),
             store_setup: &[],
+            expected_observed: (StatusCode::OK, vec![snapshot_read()], 0),
+        },
+        ServerRequestTestCase {
+            description: "PostgreSQL, a row still being stored when the server stops is kept",
+            backend: Backend::Postgres,
+            threshold: Some(Duration::ZERO),
+            store_setup: SLOW_ROWS,
             expected_observed: (StatusCode::OK, vec![snapshot_read()], 0),
         },
         ServerRequestTestCase {

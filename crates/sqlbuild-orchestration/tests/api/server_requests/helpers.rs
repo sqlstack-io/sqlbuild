@@ -29,6 +29,14 @@ pub(crate) const REFUSE_ROWS: &[&str] = &[
      BEGIN SELECT RAISE(ABORT, 'refused'); END",
 ];
 
+/// A PostgreSQL trigger that holds every insert into Recall's table for a second, so a request's row is still being stored when the server stops.
+pub(crate) const SLOW_ROWS: &[&str] = &[
+    "CREATE FUNCTION slow_server_requests() RETURNS trigger LANGUAGE plpgsql AS \
+     'BEGIN PERFORM pg_sleep(1); RETURN NEW; END'",
+    "CREATE TRIGGER slow_server_requests BEFORE INSERT ON recall_server_requests \
+     FOR EACH ROW EXECUTE FUNCTION slow_server_requests()",
+];
+
 /// The row a location's snapshot read leaves.
 pub(crate) fn snapshot_read() -> RecordedRequest {
     RecordedRequest {
@@ -42,7 +50,7 @@ pub(crate) fn snapshot_read() -> RecordedRequest {
     }
 }
 
-/// A location reads its current snapshot, with a query string, from a server recording requests at `threshold`, after running `store_setup` on the store. Returns the read's status, the rows Recall kept of its route, and the requests the server dropped, once the writer has stored or dropped it, or after two seconds when nothing reaches it.
+/// A location reads its current snapshot, with a query string, from a server recording requests at `threshold`, after running `store_setup` on the store. Returns the read's status, the rows Recall kept of its route, and the requests the server dropped, read once the server stopped right after the read.
 pub(super) async fn server_request_rows(
     backend: Backend,
     (threshold, store_setup): (Option<Duration>, &[&str]),
@@ -105,23 +113,14 @@ pub(super) async fn server_request_rows(
         .await
         .expect("snapshot read")
         .status();
+    stop_api(api).await;
     let ids = (
         location_id.to_string(),
         health.server_id.to_string(),
         published.snapshot_id.to_string(),
     );
-    let mut rows = recorded(store, &ids).await;
-    for _ in 0..20 {
-        let Some(()) =
-            (rows.is_empty() && health.dropped_requests.load(Ordering::Relaxed) == 0).then_some(())
-        else {
-            break;
-        };
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        rows = recorded(store, &ids).await;
-    }
+    let rows = recorded(store, &ids).await;
     let dropped = health.dropped_requests.load(Ordering::Relaxed);
-    stop_api(api).await;
     close_test_store(fixture).await;
     Some((status, rows, dropped))
 }

@@ -10,6 +10,7 @@ use crate::api::_helpers::resources::changes;
 use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
+use crate::health::main::drain_server_requests::drain_server_requests;
 use crate::health::main::probe_control_database::probe_control_database;
 use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::ServerHealth;
@@ -57,26 +58,31 @@ pub async fn serve_api(
         shutdown.await;
         stop.send_replace(true);
     });
+    let recording = tokio::spawn(recording);
     let mut roles = background_roles(
         (store.clone(), listener_changes, sender),
-        (refresh_node_states, recording, probing),
+        (refresh_node_states, probing),
     );
     ready();
-    tokio::select! {
-        result = async { server.await } => { result?; Ok(()) },
-        Some(ended) = roles.join_next() => ended?,
+    let served = async {
+        tokio::select! {
+            result = async { server.await } => { result?; Ok(()) },
+            Some(ended) = roles.join_next() => ended?,
+        }
     }
+    .await;
+    drain_server_requests(recording).await;
+    served
 }
 
-/// The change relay, the node-states refresh, the recorded-request writer and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
+/// The change relay, the node-states refresh and the database probe, each its own task, so none can stop the accept loop's task from accepting; dropping the set stops them.
 fn background_roles(
     (store, listener_changes, sender): (
         ControlStore,
         Option<sqlx_postgres::PgListener>,
         tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
     ),
-    (refresh_node_states, recording, (health, stopped)): (
-        impl Future<Output = ()> + Send + 'static,
+    (refresh_node_states, (health, stopped)): (
         impl Future<Output = ()> + Send + 'static,
         (ServerHealth, tokio::sync::watch::Receiver<bool>),
     ),
@@ -86,10 +92,6 @@ fn background_roles(
     roles.spawn(changes::relay(store, listener_changes, sender));
     roles.spawn(async move {
         refresh_node_states.await;
-        Ok(())
-    });
-    roles.spawn(async move {
-        recording.await;
         Ok(())
     });
     roles.spawn(async move {

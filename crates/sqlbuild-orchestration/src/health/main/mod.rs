@@ -3,6 +3,7 @@ pub(in crate::health) mod _request_facts;
 pub mod control_cause;
 pub mod control_outage;
 pub mod control_target;
+pub(crate) mod drain_server_requests;
 pub mod failing_forwarding;
 pub mod health_report;
 pub mod log_cause;

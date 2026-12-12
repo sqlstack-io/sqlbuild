@@ -50,5 +50,7 @@ pub const DEFAULT_SERVER_REQUEST_THRESHOLD: Duration = Duration::from_secs(1);
 pub(crate) const SERVER_REQUEST_QUEUE: usize = 1024;
 /// Recorded requests the writer stores in one control database transaction.
 pub(crate) const SERVER_REQUEST_BATCH: usize = 256;
+/// How long a stopping server waits for its Recall writer to store the requests still queued before it stops the writer.
+pub(crate) const SERVER_REQUEST_DRAIN: Duration = Duration::from_secs(10);
 /// Days the control database keeps recorded requests, unless `[retention] server_request_days` is set.
 pub(crate) const DEFAULT_SERVER_REQUEST_DAYS: u16 = 30;
