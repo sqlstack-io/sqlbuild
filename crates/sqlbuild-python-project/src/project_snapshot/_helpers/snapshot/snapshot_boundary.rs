@@ -44,6 +44,20 @@ pub(crate) fn columns(value: &Bound<'_, PyAny>) -> PyResult<Vec<Value>> {
         .collect()
 }
 
+/// The node keys a SQL test reads, as the CLI selects it by: each of its `scope_deps`, sorted.
+fn scope_keys(test: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let mut keys: Vec<String> = Vec::new();
+    for dep in field(test, "scope_deps")?.try_iter()? {
+        let dep = dep?;
+        let resource_type: String = field(&dep, "resource_type")?.str()?.extract()?;
+        let name: String = field(&dep, "name")?.extract()?;
+        keys.push(format!("{resource_type}:{name}"));
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    Ok(keys)
+}
+
 fn file_digest(value: &Bound<'_, PyAny>) -> PyResult<String> {
     let path: PathBuf = field(value, "file_path")?.extract()?;
     value.py().detach(|| {
@@ -95,16 +109,18 @@ pub(crate) fn boundary_nodes(
             },
         )?;
     }
-    for (kind, objects, names) in [
+    for (kind, objects, names, publishes_deps) in [
         (
             "sql_test",
             project.sql_tests(py),
             ["mode", "payload", "parameter_schema", "parameter_values"].as_slice(),
+            true,
         ),
         (
             "sql_scenario",
             project.sql_scenarios(py),
             ["authored_ctes", "expected_ctes", "assertion_ctes"].as_slice(),
+            false,
         ),
     ] {
         for item in objects.bind(py).try_iter()? {
@@ -112,13 +128,16 @@ pub(crate) fn boundary_nodes(
             let key = field(&item, "key")?;
             let name: String = field(&key, "name")?.extract()?;
             let resource_type: String = field(&key, "resource_type")?.str()?.extract()?;
-            let definition = metadata(&item, names)?;
+            let mut definition = json!({"name": name, "test": metadata(&item, names)?});
+            if publishes_deps {
+                definition["deps"] = json!(scope_keys(&item)?);
+            }
             nodes = insert_node(
                 nodes,
                 format!("{resource_type}:{name}"),
                 SnapshotNode {
                     kind: kind.into(),
-                    definition: json!({"name": name, "test": definition}),
+                    definition,
                     raw_sql: None,
                     compiled_sql: Some(field(&item, "sql_body")?.extract()?),
                     python_source: None,

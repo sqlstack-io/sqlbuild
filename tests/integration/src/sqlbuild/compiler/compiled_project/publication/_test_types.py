@@ -1621,3 +1621,14 @@ class RunEdgesTestCase:
     dag_keys: dict[str, str]
     # The run's lineage as (upstream, downstream) node keys.
     expected_edges: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class SqlTestListingTestCase:
+    description: str
+    # A project directory copied whole and compiled for `target`.
+    project: Path
+    target: str
+    # SQL tests missing from the listing, whether every listed one reads at least one node, and the
+    # nodes they read that the listing lacks.
+    expected_unlisted_reads_and_unknown: tuple[set[str], bool, set[str]]

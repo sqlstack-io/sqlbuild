@@ -34,7 +34,7 @@ const SQL_TEST_KIND: &str = "sql_test";
 const PLANNED_KINDS: [&str; 10] = [
     "model", "source", "seed", "udf", "table_fn", "load", "asset", "loader", "check", "sql_test",
 ];
-/// Where a SQL unit test's definition lists the models it tests.
+/// Where a SQL unit test's definition lists the models it tests, read when a snapshot lists no `deps` for it.
 const SQL_TEST_MODELS_POINTER: &str = "/test/payload/expected_model_names";
 /// Marks the source node an intermediate loader writes, which the CLI's SQL graph does not list.
 const INTERMEDIATE_LOADER_FIELD: &str = "intermediate_loader";
@@ -275,12 +275,15 @@ fn model_folder(definition: &Value) -> String {
         .map_or_else(|| ".".to_owned(), |(folder, _)| folder.to_owned())
 }
 
-/// The model keys a SQL unit test tests.
+/// The node keys a SQL unit test reads, which select it as they do in the CLI; a snapshot that lists none for it gives the models it tests.
 fn tested_models(definition: &Value) -> Vec<String> {
-    texts(definition.pointer(SQL_TEST_MODELS_POINTER))
-        .into_iter()
-        .map(|model| format!("model:{model}"))
-        .collect()
+    match definition.get("deps") {
+        Some(deps) => texts(Some(deps)),
+        None => texts(definition.pointer(SQL_TEST_MODELS_POINTER))
+            .into_iter()
+            .map(|model| format!("model:{model}"))
+            .collect(),
+    }
 }
 
 fn texts(value: Option<&Value>) -> Vec<String> {
