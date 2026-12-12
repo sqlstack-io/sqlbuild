@@ -147,6 +147,48 @@ test('a cold open of a run page with a node open reads its detail once, and once
 	expect(Math.max(...Object.values(detail)), JSON.stringify(first)).toBeLessThanOrEqual(2);
 });
 
+// A node's state changes elsewhere in the location, as the held run reports on its node, concern a catalog node page
+// only when they name its node: the page reads that node's status, SQL and builds again for its own changes, a new
+// snapshot or a warehouse sync, not for every change the shared checks read again for.
+test('a catalog node page reads its node again only for notices that concern it', async ({ page }) => {
+	test.setTimeout(150_000);
+	const node = 'model:stg_orders';
+	const t0 = Date.now();
+	const notices: { at: number; topic: string; mine: boolean }[] = [];
+	const details: number[] = [];
+	await page.exposeFunction('__notice', (topic: string, keys: string[] | null) => notices.push({ at: Date.now() - t0, topic, mine: keys === null || keys.includes(node) }));
+	await page.addInitScript(() => {
+		const Feed = window.EventSource;
+		window.EventSource = class extends Feed {
+			constructor(url: string | URL, init?: EventSourceInit) {
+				super(url, init);
+				this.addEventListener('changed', (event) => {
+					const notice = JSON.parse((event as MessageEvent<string>).data) as { topic: string; states?: Record<string, unknown> | null; full?: boolean | null };
+					(window as unknown as { __notice: (topic: string, keys: string[] | null) => void }).__notice(notice.topic, notice.full ? null : Object.keys(notice.states ?? {}));
+				});
+			}
+		} as typeof EventSource;
+	});
+	const key = encodeURIComponent(node);
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if ([`/nodes/${key}/sql`, `/nodes/${key}/runs`].some((end) => path.endsWith(end))) details.push(Date.now() - t0);
+	});
+	await page.goto(`${server.uiUrl}/catalog/${node}`);
+	await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
+	await quiet(page, { count: () => details.length + notices.length });
+	const from = Date.now() - t0;
+	// A notice of another node's state, with no notice that concerns this page from 6 s before it (the feed passes a
+	// warehouse sync on up to 5 s late) to 2.5 s after.
+	const concerns = (n: { topic: string; mine: boolean }) => n.topic === 'all' || n.topic.startsWith('snapshot:') || n.topic.startsWith('warehouse_sync:') || (n.topic.startsWith('node_status:') && n.mine);
+	const elsewhere = () =>
+		notices.find((n) => n.at > from && n.topic.startsWith('node_status:') && !n.mine && n.at + 2500 < Date.now() - t0 && !notices.some((o) => concerns(o) && o.at > n.at - 6000 && o.at < n.at + 2500));
+	await expect.poll(() => !!elsewhere(), { timeout: 90_000, message: `no notice of another node's state: ${JSON.stringify(notices)}` }).toBe(true);
+	const other = elsewhere()!;
+	const after = details.filter((at) => at > other.at && at < other.at + 2500);
+	expect(after, JSON.stringify({ other, notices, details })).toEqual([]);
+});
+
 test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
