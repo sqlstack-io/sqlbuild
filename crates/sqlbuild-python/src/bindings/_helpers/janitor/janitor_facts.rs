@@ -483,7 +483,7 @@ pub(crate) fn gather_warehouse_facts<'py>(
 /// Fingerprint, source freshness, consumption, observation and audit result history prune candidates for target schemas.
 pub(crate) fn direct_state_prune_candidates<'py>(
     warehouse: &Warehouse<'py>,
-    target_schemas: &[SchemaKey],
+    (target_schemas, loader): (&[SchemaKey], bool),
     retain_versions: i64,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = warehouse.py();
@@ -533,7 +533,8 @@ pub(crate) fn direct_state_prune_candidates<'py>(
                 "render_prune_resource_costs_history_sql",
             ),
         ] {
-            if !lookup_exists(&lookup, (database.as_deref(), schema, table_name))
+            if (loader && table_name != FINGERPRINT_TABLE_NAME)
+                || !lookup_exists(&lookup, (database.as_deref(), schema, table_name))
                 || !warehouse.adapter.hasattr(render)?
             {
                 continue;
@@ -555,6 +556,10 @@ pub(crate) fn direct_state_prune_candidates<'py>(
                     ("table_name", text(py, table_name)),
                     ("retain_versions", integer(py, retain_versions)?),
                     ("prune_sql", prune_sql),
+                    (
+                        "through_loader_connection",
+                        PyBool::new(py, loader).to_owned().into_any(),
+                    ),
                 ],
             )?);
         }

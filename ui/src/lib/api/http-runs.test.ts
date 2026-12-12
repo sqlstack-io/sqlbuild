@@ -354,6 +354,11 @@ describe('run Recall reads', () => {
 		]);
 	});
 
+	it("reads a check result's level from its outcome, since the server records every check result at info", () => {
+		const level = (outcome: string, extra: Partial<W['RunEventRecord']> = {}) => toRunEvent(event('audit_completed', { severity: 'info', outcome, ...extra }), 'r1')?.level;
+		expect([level('error'), level('error', { check_ignored: true }), level('warn'), level('pass'), level('not_run'), level('insufficient')]).toEqual(['error', 'warn', 'warn', 'info', 'info', 'info']);
+	});
+
 	it('orders statements as sent and tells running from finished by the end time', () => {
 		const statement = (id: string, extra: Partial<W['RunStatementRecord']>): W['RunStatementRecord'] => ({ invocation_id: inv, statement_id: id, sql_available: true, cursor: 0, ...extra });
 		const statements = toRunStatements(
