@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // The node view reads its detail once on a first visit, and once for each read of the shared checks after
-// that: a burst of change signals reloads it once, never once for the signal and again for the new checks.
+// that: a burst of change signals reloads it once, never once for the signal and again for the new checks. Its
+// costs reload for the signals that change them, not each time the detail does.
 
 const reads = (page: Page) => page.evaluate(() => ({ ...((window as unknown as { __sqbMockReads?: Record<string, number> }).__sqbMockReads ?? {}) }));
 
@@ -53,7 +54,9 @@ test('signals reload the node detail at most once per read of the shared checks'
 	await page.waitForTimeout(10_000);
 	const after = await reads(page);
 	const delta = (name: string) => (after[name] ?? 0) - (before[name] ?? 0);
-	console.info(`NODE READS listChecks ${delta('listChecks')} getCatalogNode ${delta('getCatalogNode')}`);
+	console.info(`NODE READS listChecks ${delta('listChecks')} getCatalogNode ${delta('getCatalogNode')} listNodeCosts ${delta('listNodeCosts')}`);
 	expect(delta('listChecks'), 'the signals start checks reads').toBeGreaterThan(0);
 	expect(delta('getCatalogNode')).toBeLessThanOrEqual(delta('listChecks'));
+	// The costs follow runs, which the checks follow too; a detail reload alone does not read them again.
+	expect(delta('listNodeCosts')).toBeLessThanOrEqual(delta('listChecks'));
 });

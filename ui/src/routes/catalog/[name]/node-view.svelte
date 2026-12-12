@@ -68,7 +68,9 @@
 		}
 	});
 	const colLineage = createResource((client, scope) => client.getColumnLineage(scope, untrack(() => name), untrack(() => catalog.data)), ['snapshot']);
-	const costs = createResource((client, scope) => (n && client.supports('listNodeCosts') ? client.listNodeCosts(scope, n.key, COST_DAYS) : Promise.resolve([])), ['runs', 'warehouse_sync']);
+	// The key, not the node: the detail reloads with each checks read, which changes nothing the costs depend on.
+	const costKey = $derived(n?.key ?? null);
+	const costs = createResource((client, scope) => (costKey && client.supports('listNodeCosts') ? client.listNodeCosts(scope, costKey, COST_DAYS) : Promise.resolve([])), ['runs', 'warehouse_sync']);
 
 	const tabs = $derived.by<[Tab, string][]>(() => {
 		if (!n) return [['overview', 'Overview']];
