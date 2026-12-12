@@ -10,20 +10,18 @@ use crate::runs::_helpers::groups::admission::{
 };
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
-use crate::runs::_helpers::lifecycle::claims::{publish_claim, readable_page, reserve_claims};
+use crate::runs::_helpers::lifecycle::claims::{committed_claim, readable_page, reserve_claims};
 use crate::runs::_helpers::lifecycle::unreadable::{
     fail_other_release, fail_unreadable_run, logged_unreadable_records,
 };
-use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
+use crate::runs::models::{JobGroupContext, QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{
-    Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
-};
+use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
 
 /// Limits come from one installation configuration, never from competing per-job declarations. A run whose snapshot another SQLBuild release published fails before launch. A queued run whose own stored record doesn't decode fails with its decode error in the claim's transaction, and the claim moves on past it. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
@@ -62,6 +60,7 @@ async fn claim_once(
     };
     let mut after: Option<QueueCandidate> = None;
     let mut failed: Vec<(Uuid, String)> = Vec::new();
+    let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
         let page: Vec<(QueueCandidate, Option<String>)>;
         (transaction, (page, failed)) = readable_page(
@@ -82,9 +81,10 @@ async fn claim_once(
             }
             let run_id = candidate.request_json.run_id;
             let ready;
-            (transaction, ready) = child_ready(transaction, &candidate.request_json)
-                .await
-                .map_err(|error| error.for_run(run_id))?;
+            (transaction, (groups, ready)) =
+                child_ready(transaction, &candidate.request_json, groups)
+                    .await
+                    .map_err(|error| error.for_run(run_id))?;
             if !ready {
                 after = Some(candidate);
                 continue;
@@ -105,20 +105,8 @@ async fn claim_once(
                 after = Some(candidate);
                 continue;
             };
-            let refrozen = starting.snapshot_id != candidate.request_json.snapshot_id;
-            let claim;
-            (transaction, claim) = publish_claim(transaction, starting).await?;
-            if refrozen {
-                (transaction, _) = query(
-                    transaction,
-                    "UPDATE sqb_runs SET node_set_storage_id=last_event_storage_id WHERE run_id=$1",
-                    vec![Parameter::Id(run_id)],
-                )
-                .await?;
-            }
-            (transaction, _) =
-                query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-            commit(check_lease(transaction, lease).await?).await?;
+            let claim =
+                committed_claim(transaction, (&candidate.request_json, starting), lease).await?;
             return Ok((Some(claim), failed));
         }
     }

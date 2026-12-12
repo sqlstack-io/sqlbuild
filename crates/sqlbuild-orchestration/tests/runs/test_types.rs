@@ -47,6 +47,13 @@ pub(crate) struct GroupLimitTestCase {
     pub(crate) expected_unblocked_run: u128,
 }
 
+pub(crate) struct WaitingMembersClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the claim takes a run while every queued member waits.
+    pub(crate) expected_claimed: bool,
+}
+
 pub(crate) struct BacklogClaimTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

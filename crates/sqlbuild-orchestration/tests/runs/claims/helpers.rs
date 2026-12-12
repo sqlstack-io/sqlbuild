@@ -1,20 +1,30 @@
 //! Real slot accounting and successful completion through the public worker lifecycle.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use crate::credentials::models::AuditContext;
+use crate::credentials::tests::location_helpers::create_location;
 use crate::run_output::models::{RecallBatch, RecallRecord};
+use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::JobRunRequest;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
 };
 use crate::runs::models::{RunOrigin, RunRequest};
+use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::models::SchedulerLease;
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::models::{ControlStore, Parameter};
+use crate::store::tests::lease_helpers::extend_lease_through_test;
 use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::models::Table;
@@ -716,4 +726,74 @@ pub(crate) async fn publish_on_file(
         .await
         .expect("snapshot")
         .snapshot_id
+}
+
+/// The next claim while `waiting` members of a running group run wait for the one member before them, which is running: whether it claimed a run, and the statements it issued.
+pub(crate) async fn waiting_member_claim(store: &ControlStore, waiting: usize) -> (bool, usize) {
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let names: Vec<(String, String)> = (0..waiting)
+        .map(|index| {
+            (
+                format!("member_{index:03}_job"),
+                format!("member_{index:03}"),
+            )
+        })
+        .collect();
+    let mut members: Vec<(&str, &str, &[&str])> = vec![("staging_job", "staging", &[])];
+    members.extend(
+        names
+            .iter()
+            .map(|(job, node)| (job.as_str(), node.as_str(), &["staging_job"][..])),
+    );
+    publish_snapshot(store, &group_snapshot(location, &members))
+        .await
+        .expect("publish");
+    let context = AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    request_job_run(
+        store,
+        (&context, None),
+        &JobRunRequest {
+            run_id: Uuid::now_v7(),
+            location_id: location,
+            target: "development".into(),
+            job_key: "nightly_job_group".into(),
+            reason: "Build the nightly group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("request group");
+    let elected = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let lease = extend_lease_through_test(store, elected).await;
+    let limits = BTreeMap::new();
+    let scope = (location, "development");
+    advance_groups(store, &lease, (&limits, scope))
+        .await
+        .expect("start group");
+    claim_next_run(store, &lease, &limits, Some(scope))
+        .await
+        .expect("claim staging")
+        .expect("staging ready");
+    STATEMENTS
+        .scope(Cell::new(0), async {
+            let claimed = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim");
+            (claimed.is_some(), STATEMENTS.with(Cell::get))
+        })
+        .await
 }

@@ -15,9 +15,11 @@ use crate::runs::_helpers::lifecycle::unreadable::{
 };
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
 use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
+use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
+use crate::store::main::commit::commit;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
@@ -246,6 +248,27 @@ pub(crate) async fn job_group_key(
 /// The ID of `run_id`'s claim, the one every run gets; its worker's events take their IDs from it.
 pub(crate) fn claim_id(run_id: Uuid) -> Uuid {
     Uuid::new_v5(&run_id, b"run_claimed")
+}
+
+/// Claim `starting`, the start of queued `request`, and commit: a member moved to a newer version gets that version's node set, which a run page holding an older version reads whole.
+pub(crate) async fn committed_claim(
+    transaction: ControlTransaction,
+    (request, starting): (&RunRequest, RunRequest),
+    lease: &SchedulerLease,
+) -> Result<RunClaim, ControlError> {
+    let refrozen = starting.snapshot_id != request.snapshot_id;
+    let (mut transaction, claim) = publish_claim(transaction, starting).await?;
+    if refrozen {
+        (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_runs SET node_set_storage_id=last_event_storage_id WHERE run_id=$1",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+    }
+    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+    commit(check_lease(transaction, lease).await?).await?;
+    Ok(claim)
 }
 
 /// Publish ownership once its slots are reserved, then take its nodes in the order runs are claimed.
