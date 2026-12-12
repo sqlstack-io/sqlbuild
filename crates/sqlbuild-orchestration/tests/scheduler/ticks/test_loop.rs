@@ -220,6 +220,7 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
  {
     let test_cases = [
         TimeoutStreakTestCase {
+            streak: (true, Duration::ZERO),
             description: "timeouts alternating with launcher failures once the streak has lasted its limit",
             cycles: &[
                 || {
@@ -238,6 +239,7 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             expected_failing: vec![false, true, true, true],
         },
         TimeoutStreakTestCase {
+            streak: (true, Duration::ZERO),
             description: "a completed cycle clears the failure, and the next timeout starts a streak of its own",
             cycles: &[
                 || Err(read_timed_out()),
@@ -247,6 +249,7 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             expected_failing: vec![true, false, true],
         },
         TimeoutStreakTestCase {
+            streak: (true, Duration::ZERO),
             description: "a lost lease within the streak leaves the failure showing, as a launcher failure does",
             cycles: &[
                 || Err(read_timed_out()),
@@ -255,13 +258,38 @@ fn given_cycles_timing_out_between_launcher_failures_when_the_streak_lasts_then_
             ],
             expected_failing: vec![true, true, true],
         },
+        TimeoutStreakTestCase {
+            description: "fences and timeouts alternating, outside any streak: a timeout keeps the run of fences, so the third fence fails the row",
+            streak: (false, Duration::from_secs(600)),
+            cycles: &[
+                || Err(ControlError::Fenced(None)),
+                || Ok((tokio::time::Instant::now(), false)),
+                || Err(read_timed_out()),
+                || Err(ControlError::Fenced(None)),
+                || Ok((tokio::time::Instant::now(), false)),
+                || Err(read_timed_out()),
+                || Err(ControlError::Fenced(None)),
+            ],
+            expected_failing: vec![false, false, false, false, false, false, true],
+        },
+        TimeoutStreakTestCase {
+            description: "within a failing streak, the cycle after a fence keeps the streak, so a second fence leaves the row failing",
+            streak: (true, Duration::ZERO),
+            cycles: &[
+                || Err(read_timed_out()),
+                || Err(ControlError::Fenced(None)),
+                || Ok((tokio::time::Instant::now(), false)),
+                || Err(ControlError::Fenced(None)),
+            ],
+            expected_failing: vec![true, true, true, true],
+        },
     ];
     for test_case in test_cases {
         let health = ServerHealth::new("test", true);
         let mut streak = SchedulerRetries {
-            timeouts: 3,
-            timed_out_since: Some(tokio::time::Instant::now()),
-            failing_after: Duration::ZERO,
+            timeouts: 3 * u32::from(test_case.streak.0),
+            timed_out_since: test_case.streak.0.then(tokio::time::Instant::now),
+            failing_after: test_case.streak.1,
             ..SchedulerRetries::default()
         };
         let failing: Vec<bool> = test_case

@@ -186,6 +186,8 @@ pub(crate) struct TimeoutStreakTestCase {
     pub(crate) description: &'static str,
     /// Each cycle's result, in order, from within a streak of cycles stopped at the statement limit that has lasted its limit.
     pub(crate) cycles: &'static [fn() -> CycleResult],
+    /// Whether the loop starts inside a streak of timeouts, and how long such a streak may last before health fails.
+    pub(crate) streak: (bool, Duration),
     /// Whether health shows the scheduler failing after each cycle.
     pub(crate) expected_failing: Vec<bool>,
 }

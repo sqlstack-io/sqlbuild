@@ -16,17 +16,21 @@ use crate::scheduler::models::SchedulerRetries;
 use crate::scheduler::types::RunLauncher;
 use crate::store::errors::ControlError;
 
-/// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, or a cycle stopped at the control database's statement limit, a wait that doubles; after the control database being unavailable otherwise, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. Cycles stopped at the statement limit leave health as it was until they have gone on for `failing_after`; only a cycle that completes ends that streak, and a launcher failure or lost lease within it leaves the cycle's health as it was. A failure retrying can't fix ends the scheduler.
+/// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, or a cycle stopped at the control database's statement limit, a wait that doubles; after the control database being unavailable otherwise, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. Cycles stopped at the statement limit leave health as it was until they have gone on for `failing_after`; only a cycle that completes ends that streak, and a launcher failure or lost lease within it leaves the cycle's health as it was. A timed-out cycle neither ends nor joins a run of fences, and the cycle after a fence neither ends nor joins a streak of timeouts, so alternating fences and timeouts still turn the row failing. A failure retrying can't fix ends the scheduler.
 pub(crate) fn next_cycle(
     health: Option<&ServerHealth>,
     polled: Result<(Instant, bool), ControlError>,
     (launcher, retries): (&mut impl RunLauncher, &mut SchedulerRetries),
 ) -> Result<Instant, ControlError> {
     let retry = Instant::now() + Duration::from_secs(1);
-    let rejoining = std::mem::take(&mut retries.rejoining);
+    let timed_out: bool = polled.as_ref().is_err_and(ControlError::timed_out);
+    let rejoining = if timed_out {
+        retries.rejoining
+    } else {
+        std::mem::take(&mut retries.rejoining)
+    };
     let after_fence = rejoining && matches!(polled, Ok((_, false)));
     let fenced: bool = matches!(polled, Err(ControlError::Fenced(_)));
-    let timed_out: bool = polled.as_ref().is_err_and(ControlError::timed_out);
     let interrupted: bool = fenced || matches!(polled, Err(ControlError::Launcher(_)));
     retries.timeouts = retries.timeouts.saturating_add(u32::from(timed_out));
     retries.timed_out_since = retries
@@ -35,7 +39,7 @@ pub(crate) fn next_cycle(
     let sustained: bool = retries
         .timed_out_since
         .is_some_and(|since| since.elapsed() >= retries.failing_after);
-    if !fenced && !after_fence {
+    if !fenced && !after_fence && !timed_out {
         retries.fences = 0;
     }
     let reported: bool = if timed_out {
@@ -49,8 +53,10 @@ pub(crate) fn next_cycle(
     match polled {
         Ok((due, _)) => {
             retries.launcher_failures = 0;
-            retries.timeouts = 0;
-            retries.timed_out_since = None;
+            if !after_fence {
+                retries.timeouts = 0;
+                retries.timed_out_since = None;
+            }
             Ok(due.min(retry))
         }
         Err(error @ ControlError::Launcher(_)) => {
