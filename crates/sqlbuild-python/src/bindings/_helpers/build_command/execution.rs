@@ -361,6 +361,7 @@ pub(crate) fn execute_build_plan<'py>(
     let target_config: TargetSettingsValues =
         project_target_settings(&discovered, &project, (&connection_config, &adapter))?;
     let (default_database, default_schema) = target_config.node_locations(&adapter)?;
+    let (loader_database, loader_schema) = target_config.loader_locations(&adapter)?;
     let dynamic = configured_dynamic(&discovered, &context.request, &project_dir)?;
     let runtime: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::BuildRuntimeParams)?,
@@ -416,13 +417,17 @@ pub(crate) fn execute_build_plan<'py>(
                             native_field(&project, "effective_target_name")?
                                 .extract::<Option<String>>()?
                                 .as_deref(),
-                            default_schema.extract::<Option<String>>()?.as_deref(),
+                            loader_schema.extract::<Option<String>>()?.as_deref(),
                         ),
                     )?
                     .into_any(),
                 ),
                 ("default_database", default_database),
                 ("default_schema", default_schema),
+                (
+                    "loader_location",
+                    PyTuple::new(py, [loader_database, loader_schema])?.into_any(),
+                ),
                 (
                     "loader_connection_config",
                     context.get("loader_connection_config")?,
@@ -723,6 +728,13 @@ fn check_runtime<'py>(
             ("target_config", target_config.record(py)?),
             ("default_database", default_database),
             ("default_schema", default_schema),
+            (
+                "loader_location",
+                pyo3::IntoPyObjectExt::into_bound_py_any(
+                    target_config.loader_locations(&adapter)?,
+                    py,
+                )?,
+            ),
             (
                 "relation_targets",
                 build_check_relation_targets(&adapter, pipeline, graph, frozenset(py, &names)?)?,
