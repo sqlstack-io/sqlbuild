@@ -411,6 +411,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
         location: Some("orders-warehouse".to_owned()),
         sync_at_least_every_seconds: sync.parse().ok(),
         sync_retry_after_seconds: None,
+        plan_slots: None,
     };
     let test_cases = [
         ControlConfigTestCase {
@@ -458,6 +459,22 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
             },
         },
         ControlConfigTestCase {
+            description: "one plan at a time",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 1\n",
+            expected_config: ControlConfig {
+                plan_slots: Some(1),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
+            description: "the most plans at once",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 32\n",
+            expected_config: ControlConfig {
+                plan_slots: Some(32),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
             description: "no control section",
             project: PROJECT,
             expected_config: ControlConfig::default(),
@@ -480,6 +497,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
 fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() {
     let interval = "control.sync_at_least_every must be a duration of at least '1m'";
     let retry = "control.sync_retry_after must be a duration of at least '1s' such as '30s'";
+    let slots = "control.plan_slots must be a whole number from 1 to 32";
     let test_cases = [
         ReviewConfigErrorTestCase {
             description: "an interval one second under the minimum",
@@ -525,6 +543,21 @@ fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() 
             description: "an integer retry wait",
             project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = 30\n",
             expected_fragment: retry,
+        },
+        ReviewConfigErrorTestCase {
+            description: "no plan slots",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 0\n",
+            expected_fragment: slots,
+        },
+        ReviewConfigErrorTestCase {
+            description: "one plan slot over the most",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 33\n",
+            expected_fragment: slots,
+        },
+        ReviewConfigErrorTestCase {
+            description: "plan slots as text",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = '4'\n",
+            expected_fragment: slots,
         },
         ReviewConfigErrorTestCase {
             description: "a misspelt control key",

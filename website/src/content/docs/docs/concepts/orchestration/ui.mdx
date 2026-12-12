@@ -54,7 +54,10 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   Browsers read a hidden tab only about once a minute, so closing one tab while another tab on the
   same plan is hidden can cancel the plan after 30 seconds, and the hidden tab then shows it as
   cancelled.
-- Limits: `build`, `clone`, and `janitor` verbs only, 4 unfinished plans per target, 10-minute
+- A location runs up to `[control] plan_slots` plans at once, 4 by default, so a slow plan doesn't
+  hold up a quick one. Connection checks and syncs never wait behind plans. A plan waiting for a
+  free slot shows how many plans are ahead of it.
+- Limits: `build`, `clone`, and `janitor` verbs only, 20 unfinished plans per target, 10-minute
   expiry, 8 MiB max plan size.
 
 ## Run ad-hoc commands

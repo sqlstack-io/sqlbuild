@@ -147,6 +147,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 session_id: Uuid::now_v7(),
                 target: request.target.clone(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             assert!(
                 matches!(

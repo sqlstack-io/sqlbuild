@@ -1,10 +1,11 @@
-//! A job group's plan: every member planned in turn by one runtime call from one read of the synced copy.
+//! A job group's plan from one read of the synced copy: its members dealt across the location's idle plan runtimes, each runtime planning its share in turn in one call.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
+use futures_util::future::try_join_all;
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
     GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY,
@@ -23,14 +24,15 @@ use crate::native_commands::_helpers::location::plan_request::{
     given_and_changes, plan_arguments, run_group_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
+use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, borrow_idle};
 use crate::native_commands::constants::{PLAN_NOT_PRODUCED, PLANNING_STEP};
 use crate::native_commands::models::{
-    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PlanKey, PlanToKeep,
+    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PlanKey, PlanRuntimes, PlanToKeep,
 };
 use crate::native_commands::types::{LocationPlan, LocationPlanDiffs, MemberRequests};
 use crate::native_commands::types::{PlanSelection, PlanSettings};
 
-/// A group's plan: each member planned in turn by one runtime call from one read of the synced copy, which does the work that is the same for every member once; never kept.
+/// A group's plan from one read of the synced copy, its members planned across `runtime` and the location's idle plan runtimes as [`plan_members`] deals them; never kept.
 pub(crate) async fn plan_group(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     (members, settings, fresh): (&[PlanMember], PlanSettings<'_>, bool),
@@ -72,28 +74,33 @@ pub(crate) async fn plan_group(
         plans[index] = Some(plan);
     }
     if !requests.is_empty() {
-        let request = json!({GROUP_PLAN_REQUEST: {
+        let shared = json!({
             "copy": held.path.to_string_lossy(),
             "version": held.version,
             "consumption": held.consumption,
             "project_dir": options.project_dir,
             "target": options.target,
             "stop_marker": pings.map(|pings| &pings.stop_marker),
-            "members": requests.iter().map(|(_, request)| request).collect::<Vec<_>>(),
-        }});
+        });
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
-        let on_progress = |reported: &Value| {
-            let (current, step): (String, String) = group_step(member.take(), reported);
-            member.replace(current);
+        let on_step = |step: &str| {
             if let Some(pings) = pings {
-                pings.set_step(&step);
+                pings.set_step(step);
             }
         };
-        let Some(planned) =
-            run_group_plan(runtime, request, (requests.len(), on_progress), stopped).await?
+        let members: Vec<Value> = requests
+            .iter()
+            .map(|(_, request)| request.clone())
+            .collect();
+        let Some(planned) = plan_members(
+            (&PLAN_RUNTIMES, runtime),
+            (&shared, &members),
+            on_step,
+            stopped,
+        )
+        .await?
         else {
             return Ok(None);
         };
@@ -102,6 +109,79 @@ pub(crate) async fn plan_group(
         }
     }
     Ok(Some((group_plan(members, plans, PLAN_NOT_PRODUCED), None)))
+}
+
+/// Plan `members`, each a member's runtime request, with the group plan's `shared` fields: dealt in turn across `runtime` and up to one idle runtime of `pool` per other member, taken without waiting, each runtime planning its share in one call while the others plan theirs. Each member is numbered across the group as it starts, its steps named after it, through `on_step`; each member's plan in the group's order, or `None` when stopped first. Borrowed runtimes go back to `pool` when this ends.
+pub(crate) async fn plan_members(
+    (pool, runtime): (&PlanRuntimes, &mpsc::Sender<LocationRuntimeRequest>),
+    (shared, members): (&Value, &[Value]),
+    on_step: impl Fn(&str),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<Vec<LocationPlan>>, ControlError> {
+    let lent = borrow_idle(pool, members.len().saturating_sub(1));
+    let mut runtimes: Vec<&mpsc::Sender<LocationRuntimeRequest>> = vec![runtime];
+    runtimes.extend(lent.runtimes.iter().map(|lent| &lent.requests));
+    let shares: usize = runtimes.len();
+    let started: Cell<usize> = Cell::new(0);
+    let mut calls = Vec::with_capacity(shares);
+    for (first, runtime) in runtimes.into_iter().enumerate() {
+        let share: Vec<usize> = (first..members.len()).step_by(shares).collect();
+        let mut request: Value = shared.clone();
+        request["members"] = share.iter().map(|index| members[*index].clone()).collect();
+        calls.push(plan_share(
+            runtime,
+            json!({GROUP_PLAN_REQUEST: request}),
+            (share, members.len()),
+            (&started, &on_step),
+        ));
+    }
+    tokio::pin!(stopped);
+    let planned = tokio::select! {
+        result = &mut stopped => { result?; return Ok(None); },
+        planned = try_join_all(calls) => planned?,
+    };
+    let mut plans: Vec<Option<LocationPlan>> = (0..members.len()).map(|_| None).collect();
+    for (share, share_plans) in planned {
+        for (index, plan) in share.into_iter().zip(share_plans) {
+            plans[index] = Some(plan);
+        }
+    }
+    Ok(Some(
+        plans
+            .into_iter()
+            .map(|plan| plan.unwrap_or_else(|| without_diffs(plan_failure(PLAN_NOT_PRODUCED))))
+            .collect(),
+    ))
+}
+
+/// One runtime's share of a group plan, the members at `share` of `total`: each member it starts numbered by `started` across the group. The share with its plans in its order.
+async fn plan_share(
+    runtime: &mpsc::Sender<LocationRuntimeRequest>,
+    request: Value,
+    (share, total): (Vec<usize>, usize),
+    (started, on_step): (&Cell<usize>, &impl Fn(&str)),
+) -> Result<(Vec<usize>, Vec<LocationPlan>), ControlError> {
+    let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
+    let on_progress = |reported: &Value| {
+        let numbered: Value = if reported["step"].is_string() {
+            reported.clone()
+        } else {
+            started.set(started.get() + 1);
+            json!({"member": started.get(), "of": total, "job": reported["job"]})
+        };
+        let (current, step): (String, String) = group_step(member.take(), &numbered);
+        member.replace(current);
+        on_step(&step);
+    };
+    let plans = run_group_plan(
+        runtime,
+        request,
+        (share.len(), on_progress),
+        std::future::pending(),
+    )
+    .await?
+    .unwrap_or_default();
+    Ok((share, plans))
 }
 
 /// The members whose plan of this copy can be reused, with their plans, and each other member as its runtime request, both by place in the group.

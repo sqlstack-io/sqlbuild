@@ -3796,7 +3796,7 @@ export interface components {
          * @description Which work a location takes in one poll.
          * @enum {string}
          */
-        LocationWorkScope: "all" | "republish_only";
+        LocationWorkScope: "all" | "work" | "plans" | "republish_only";
         /**
          * @description How people sign in to this server.
          * @enum {string}

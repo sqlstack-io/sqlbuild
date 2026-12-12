@@ -1630,3 +1630,12 @@ class RuntimeGroupStopTestCase:
     # The members the runtime reports starting, and its reply.
     expected_progress: list[dict[str, object]]
     expected_reply: dict[str, object]
+
+
+@dataclass(frozen=True)
+class RuntimeGroupCompileTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # Each member the runtime reports starting and each step it names, none of them compiling.
+    expected_progress: list[dict[str, object]]

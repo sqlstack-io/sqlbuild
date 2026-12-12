@@ -306,6 +306,8 @@ pub(crate) struct LocationServe {
     pub(crate) sync_retry_seconds: u64,
     /// `sqb dev` reads events on stdout and sends control lines on stdin.
     pub(crate) dev_events: bool,
+    /// How many plans the location runs at once, each in its own interpreter.
+    pub(crate) plan_slots: u32,
 }
 
 /// What `sqb dev` last asked its location: the foreground warehouse verdict and how many recompiles.
@@ -337,6 +339,62 @@ pub(crate) struct LocationWatch {
     pub(crate) republish: Option<PendingRepublish>,
     /// The generation lookups, whose failures in a row become a reported failed load.
     pub(crate) lookups: GenerationLookups,
+}
+
+/// The published generation and the inputs it compiled, which plan slots plan against while those inputs stay current.
+#[derive(Debug)]
+pub(crate) struct PlanSlotInputs {
+    pub(crate) generation: i64,
+    pub(crate) rules: SnapshotRules,
+    pub(crate) local_files: Vec<PathBuf>,
+    pub(crate) output_folders: Vec<PathBuf>,
+    pub(crate) observed: Vec<PathStamp>,
+}
+
+/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold.
+#[derive(Debug, Default)]
+pub(crate) struct PlanSlotClaims {
+    pub(crate) polling: tokio::sync::Mutex<()>,
+    pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
+}
+
+/// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans. Kept highest slot first, so the lowest idle slot is taken first.
+#[derive(Debug)]
+pub(crate) struct PlanRuntimes {
+    pub(crate) idle: std::sync::Mutex<Vec<PlanRuntime>>,
+    pub(crate) returned: tokio::sync::Notify,
+}
+
+/// One of a location's plan runtimes: its slot, where slot 0 is the compiler's runtime, which holds the published project, and the channel it plans from.
+#[derive(Debug)]
+pub(crate) struct PlanRuntime {
+    pub(crate) slot: usize,
+    pub(crate) requests: tokio::sync::mpsc::Sender<LocationRuntimeRequest>,
+}
+
+/// Runtimes taken from a location's [`PlanRuntimes`], which go back to it when this ends.
+#[derive(Debug)]
+pub(crate) struct LentRuntimes<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+    pub(crate) runtimes: Vec<PlanRuntime>,
+}
+
+impl Drop for LentRuntimes<'_> {
+    fn drop(&mut self) {
+        if self.runtimes.is_empty() {
+            return;
+        }
+        let lent = std::mem::take(&mut self.runtimes);
+        let mut idle = self
+            .pool
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        idle.extend(lent);
+        idle.sort_unstable_by_key(|runtime| std::cmp::Reverse(runtime.slot));
+        drop(idle);
+        self.pool.returned.notify_waiters();
+    }
 }
 
 /// What one compile published, for the watcher and any republish it owes.

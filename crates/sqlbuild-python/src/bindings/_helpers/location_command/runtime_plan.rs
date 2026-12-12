@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -31,6 +31,7 @@ use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_compile::compile_driver::main::setup::discovered_target_project::discovered_target_project;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
@@ -199,6 +200,13 @@ pub(super) fn runtime_group_plan<'py>(
         "stop_marker",
     ];
     let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
+    let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
+    let target: &str = request["target"].as_str().unwrap_or_default();
+    let compiled: Option<HeldProject<'py>> = match held {
+        Some(_) => None,
+        None => discovered_target_project(py, (directory, target))?,
+    };
+    let held: Option<&HeldProject<'py>> = held.or(compiled.as_ref());
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {

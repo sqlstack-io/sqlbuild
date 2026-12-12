@@ -17,9 +17,9 @@ use crate::native_commands::_helpers::location::execution::{
     open_location_runtime, stop_location_runtime,
 };
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
+use crate::native_commands::_helpers::location::plan_compiler::plan_in_runtime;
 use crate::native_commands::models::{
-    LocationCompileRequest, LocationCompiler, LocationLoad, LocationPlanRequest,
-    LocationRuntimeRequest, LocationServe,
+    LocationCompileRequest, LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
 };
 use crate::native_commands::types::DiscoveryControls;
 
@@ -69,7 +69,7 @@ pub(crate) async fn run_location_compiler(
                     .await?
                 }
                 LocationRuntimeRequest::Plan(request) => {
-                    plan(
+                    plan_in_runtime(
                         (options, script),
                         (compiler.take(), &sources),
                         (request, &requests),
@@ -115,50 +115,6 @@ async fn publish(
         discovered(options, session, (request.generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
     }
-    let failed = result.is_err();
-    let _ = request
-        .reply
-        .send(result.map_err(|error| error.to_string()));
-    if failed {
-        stop_location_runtime(Some(active)).await?;
-        return Ok((None, true));
-    }
-    Ok((Some(active), true))
-}
-
-/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it. A group plan is one call, so an ended lease waits for all its remaining members, which usually costs less than compiling the project again.
-async fn plan(
-    (options, script): (&LocationServe, &Path),
-    (compiler, sources): (Option<LocationCompiler>, &[PathStamp]),
-    (mut request, requests): (LocationPlanRequest, &mpsc::Receiver<LocationRuntimeRequest>),
-) -> Result<(Option<LocationCompiler>, bool), ControlError> {
-    let compiler: Option<LocationCompiler> =
-        restarted_for_changes(options, compiler, sources).await?;
-    let mut active = match compiler {
-        Some(active) => active,
-        None => open_location_runtime(options, script, sources.to_vec())?,
-    };
-    let result = {
-        let exchange = exchange_reply::<serde_json::Value>(
-            &mut active,
-            &request.request,
-            ("plan", Some(&request.progress)),
-        );
-        tokio::pin!(exchange);
-        tokio::select! {
-            () = request.reply.closed() => {
-                if requests.is_closed() {
-                    None
-                } else {
-                    Some((&mut exchange).await)
-                }
-            },
-            result = &mut exchange => Some(result),
-        }
-    };
-    let Some(result) = result else {
-        return Ok((Some(active), false));
-    };
     let failed = result.is_err();
     let _ = request
         .reply

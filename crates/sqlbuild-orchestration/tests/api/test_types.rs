@@ -936,6 +936,18 @@ pub(crate) struct PlanReplaceTestCase {
     pub(crate) expected_late_reports_fenced: Option<bool>,
 }
 
+/// People queue plans on one target; each reads their own before and after a location takes the oldest.
+pub(crate) struct PlanQueuePositionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// The step each requester reads while every plan waits, oldest first.
+    pub(crate) expected_waiting: &'static [Option<&'static str>],
+    /// The step each requester reads once a location took the oldest plan, oldest first.
+    pub(crate) expected_after_claim: &'static [Option<&'static str>],
+}
+
 /// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
 pub(crate) struct StalledPlanTestCase {
     pub(crate) description: &'static str,
@@ -1041,7 +1053,7 @@ pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
 pub(crate) struct PlanCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether a fifth person's plan is refused while four plans wait on the target.
+    /// Whether one more person's plan is refused while the target's queue is full.
     pub(crate) expected_queue_full: bool,
     /// The requester's plan after a colleague leaves and cancels it.
     pub(crate) expected_untouched: ExpectedPlanState,
@@ -1054,4 +1066,22 @@ pub(crate) struct PlanCancelTestCase {
     /// Whether planning the same command again takes the freed place with a new plan.
     pub(crate) expected_planned_anew: bool,
     pub(crate) expected_colleague_plan: ExpectedPlanState,
+}
+
+/// One location's plan slots claim queued plans in turn, each naming the plans the others hold.
+pub(crate) struct HeldPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// Which queued plans, oldest first, each slot claims in turn while naming every plan claimed before it as held; `None` once none is left.
+    pub(crate) expected_claims: &'static [Option<usize>],
+}
+
+/// A location's work loop and one of its plan slots poll in turn while a plan, then a connection check, wait on the target.
+pub(crate) struct ScopedPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What each poll claims, by kind, in the order the test polls: the loop with only the plan queued, the slot, the slot again holding its plan once the check is queued, then the loop.
+    pub(crate) expected_claims: &'static [Option<&'static str>],
 }

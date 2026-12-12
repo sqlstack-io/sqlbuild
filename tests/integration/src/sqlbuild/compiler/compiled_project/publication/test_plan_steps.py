@@ -5,11 +5,13 @@ from pathlib import Path
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    RuntimeGroupCompileTestCase,
     RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    runtime_plan_document,
     runtime_plan_member,
     runtime_plan_project,
     runtime_plan_replies,
@@ -38,6 +40,17 @@ _EMPTY_COPY: dict[str, object] = {
     "observations": [],
     "version": "v1",
 }
+
+
+_HELD_STEPS: list[dict[str, object]] = [
+    {"step": "Reading warehouse state"},
+    {"step": "Detecting changes"},
+    {"step": "Checking source freshness"},
+    {"step": "Building plan entries"},
+    {"step": "Preparing test fixtures"},
+    {"step": "Assembling the plan"},
+    {"step": "Writing the plan"},
+]
 
 
 @pytest.mark.parametrize(
@@ -180,3 +193,57 @@ def test_given_a_group_whose_server_stopped_waiting_when_the_location_runtime_pl
     progress, reply, stderr = runtime_plan_replies(project, request)
 
     assert (progress, reply) == (test_case.expected_progress, test_case.expected_reply), stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupCompileTestCase(
+            description="one member",
+            jobs=["orders_job"],
+            expected_progress=[
+                {"member": 1, "of": 1, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+            ],
+        ),
+        RuntimeGroupCompileTestCase(
+            description="two members, the second reusing the first's synced state",
+            jobs=["orders_job", "refunds_job"],
+            expected_progress=[
+                {"member": 1, "of": 2, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+                {"member": 2, "of": 2, "job": "refunds_job"},
+                *_HELD_STEPS,
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_compiles_once_and_each_member_plans_as_it_would_alone(
+    test_case: RuntimeGroupCompileTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    alone: dict[str, object] = {
+        "plan": {**runtime_plan_shared(project), **runtime_plan_member(project, build)}
+    }
+    group: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+            ],
+        }
+    }
+    _, planned_alone, alone_stderr = runtime_plan_replies(project, alone)
+    progress, planned_group, group_stderr = runtime_plan_replies(project, group)
+    members: list[tuple[object, dict[str, object]]] = [
+        runtime_plan_document(member) for member in planned_group["members"]
+    ]
+
+    assert (progress, members) == (
+        test_case.expected_progress,
+        [runtime_plan_document(planned_alone)] * len(test_case.jobs),
+    ), f"{alone_stderr}\n{group_stderr}"

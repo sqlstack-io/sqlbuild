@@ -6572,6 +6572,7 @@ dependencies = [
  "blake3",
  "chrono",
  "ctrlc",
+ "futures-util",
  "getrandom 0.4.3",
  "keyring",
  "reqwest 0.13.5",
