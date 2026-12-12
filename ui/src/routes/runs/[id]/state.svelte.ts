@@ -21,7 +21,7 @@ import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, pr
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
-import { groupRetryRows } from './utils/group-retry-rows';
+import { groupRetryRows, restartableJobs } from './utils/group-retry-rows';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -430,7 +430,7 @@ export function createRunDetailState(runId: string) {
 	/** What the last action couldn't do; a retry refusal names its jobs, and shows only while one of them can still be retried. */
 	let actionError = $state<{ text: string; jobs: string[] } | null>(null);
 	// Read only while a retry refusal is shown.
-	const retriable = $derived(new Set(groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs)));
+	const retriable = $derived(new Set([...groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs), ...restartableJobs(detail?.children ?? []).map((r) => r.jobKey ?? r.id)]));
 	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j))) ? actionError.text : null);
 	// Once it no longer applies it is gone for good: when the job can be retried again, its attempt has failed anew.
 	$effect(() => {
@@ -491,7 +491,7 @@ export function createRunDetailState(runId: string) {
 		}
 	}
 
-	/** Retries failed jobs of this group run inside it, one request per job; a job that couldn't be retried says why. */
+	/** Retries jobs of this group run inside it, one request per job, stopping a running one first; a job that couldn't be retried says why. */
 	async function retryMembers(jobs: readonly string[], scope: MemberRetryScope) {
 		const location = app.scope;
 		if (!location || !run) return;

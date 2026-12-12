@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { groupRetryRows, unstartedAttempts } from './group-retry-rows';
+import { groupRetryRows, restartableJobs, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
 	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
@@ -115,5 +115,23 @@ describe('the jobs a person retries on their own, from the row or the panel', ()
 			node('q', 'wait', 'not_run')
 		];
 		expect([...unstartedAttempts(children, nodes)].sort()).toEqual(['l2', 's2']);
+	});
+});
+
+describe('the running jobs a retry stops first', () => {
+	it('offers the latest attempt of a launched, running or unresponsive job, not one queued, being cancelled or retried already', () => {
+		const children = [
+			job('a1', 'core', 'failed'),
+			job('a2', 'core', 'running', 2),
+			job('l', 'load', 'launched'),
+			job('u', 'unresponsive', 'unresponsive'),
+			job('q', 'queue', 'queued'),
+			job('c', 'stopping', 'running', null, { cancelRequestedAt: '2026-11-29T02:05:00Z' }),
+			// An earlier attempt still stopping after its retry started: the retry speaks for the job.
+			job('r1', 'report', 'running', null, { cancelRequestedAt: '2026-11-29T02:05:00Z' }),
+			job('r2', 'report', 'queued', 2, { rerunOfRunId: 'r1' }),
+			job('s', 'stage', 'success')
+		];
+		expect(restartableJobs(children).map((r) => r.id).sort()).toEqual(['a2', 'l', 'u']);
 	});
 });
