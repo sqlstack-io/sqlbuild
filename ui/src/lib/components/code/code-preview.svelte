@@ -36,7 +36,7 @@
 
 <div class="code-preview" data-testid="code-preview">
 	<div class="head">
-		<span class="file">{file}</span>
+		<span class="file" title={file}>{file}</span>
 		{#if language === 'sql'}
 			<div class="toggle">
 				<SegmentedFilter label="SQL" bind:value={mode} options={[{ value: 'raw', label: 'Raw' }, { value: 'compiled', label: 'Compiled' }]} />
