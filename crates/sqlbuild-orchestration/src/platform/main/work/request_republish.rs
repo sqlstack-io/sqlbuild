@@ -51,10 +51,12 @@ pub async fn request_republish(
         commit(transaction).await?;
         return Ok(false);
     }
-    let (transaction, joined) =
-        joined_republish(transaction, (location_id, target, request.request_id)).await?;
-    if let Some((_, actor, reason)) = joined {
-        if actor != context.actor || reason != request.reason {
+    let (transaction, joined) = joined_republish(transaction, request.request_id).await?;
+    if let Some(joined) = joined {
+        if joined.actor != context.actor
+            || joined.reason != request.reason
+            || joined.scope != (location_id, target.to_owned())
+        {
             return Err(ControlError::Invalid(
                 "location work ID already has different content or actor".into(),
             ));

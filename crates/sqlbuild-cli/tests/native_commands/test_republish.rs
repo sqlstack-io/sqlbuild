@@ -1,4 +1,4 @@
-//! An API key republishes over plain HTTP with one warning; a saved session still needs HTTPS.
+//! An API key republishes over plain HTTP with one warning; without a key or session the request goes without credentials.
 
 use crate::republish_helpers::{NETWORK_ORIGIN, republish_through_proxy};
 use crate::test_types::RepublishCliTestCase;
@@ -7,7 +7,7 @@ const KEY: &str = "sqbk_synthetic_orders_deploy_key_0000000000";
 const WARNING: &str = "travels unencrypted over HTTP";
 
 #[test]
-fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_session_requires_https()
+fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_no_key_sends_no_credentials()
  {
     let test_cases = [
         RepublishCliTestCase {
@@ -17,6 +17,7 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             arguments: &[],
             expected_exit: 0,
             expected_methods: &["POST"],
+            expected_keyed: 1,
             expected_warnings: 1,
             expected_stderr: "Republish accepted",
         },
@@ -27,6 +28,7 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             arguments: &["--wait"],
             expected_exit: 0,
             expected_methods: &["POST", "GET", "GET"],
+            expected_keyed: 3,
             expected_warnings: 1,
             expected_stderr: "Republish published a snapshot",
         },
@@ -37,6 +39,7 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             arguments: &["--wait"],
             expected_exit: 1,
             expected_methods: &["POST", "GET"],
+            expected_keyed: 2,
             expected_warnings: 1,
             expected_stderr: "Republish failed",
         },
@@ -47,18 +50,20 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             arguments: &["--wait", "--timeout", "0"],
             expected_exit: 2,
             expected_methods: &["POST"],
+            expected_keyed: 1,
             expected_warnings: 1,
             expected_stderr: "Republish is still pending",
         },
         RepublishCliTestCase {
-            description: "a session refuses plain HTTP before sending anything",
+            description: "without a key or session the request goes without credentials or a warning",
             key: None,
             states: &["pending"],
             arguments: &[],
-            expected_exit: 2,
-            expected_methods: &[],
+            expected_exit: 0,
+            expected_methods: &["POST"],
+            expected_keyed: 0,
             expected_warnings: 0,
-            expected_stderr: "Republish request failed",
+            expected_stderr: "Republish accepted",
         },
         RepublishCliTestCase {
             description: "a blank key is not a session",
@@ -67,6 +72,7 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             arguments: &[],
             expected_exit: 2,
             expected_methods: &[],
+            expected_keyed: 0,
             expected_warnings: 0,
             expected_stderr: "SQLBUILD_API_KEY must not be blank",
         },
@@ -90,11 +96,18 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             .filter(|head| head.contains(&format!(" {NETWORK_ORIGIN}/api/control/locations/")))
             .count();
 
+        let credentialed: usize = requests
+            .iter()
+            .filter(|head| {
+                let head = head.to_ascii_lowercase();
+                head.contains("\nauthorization:") || head.contains("\ncookie:")
+            })
+            .count();
         assert_eq!(
             (
                 output.status.code(),
                 methods,
-                bearers,
+                (bearers, credentialed),
                 stderr.matches(WARNING).count(),
                 stderr.contains(test_case.expected_stderr),
                 stderr.contains(KEY) || stdout.contains(KEY),
@@ -102,7 +115,7 @@ fn given_a_plain_http_network_server_when_republishing_then_a_key_warns_and_a_se
             (
                 Some(test_case.expected_exit),
                 test_case.expected_methods.to_vec(),
-                test_case.expected_methods.len(),
+                (test_case.expected_keyed, test_case.expected_keyed),
                 test_case.expected_warnings,
                 true,
                 false,

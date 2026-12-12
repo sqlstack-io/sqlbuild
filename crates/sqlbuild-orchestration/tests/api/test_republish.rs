@@ -484,6 +484,16 @@ fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_i
                 ask("development", *request_id).await;
             }
             let after_first = queued_republishes(store, (location, "development")).await;
+            let first_requested_at = read_republish(
+                store,
+                (&context, None),
+                (location, "development", first[0]),
+                0,
+            )
+            .await
+            .expect("read")
+            .expect("status")
+            .requested_at;
             let mut read_back_first = 0;
             for request_id in &first {
                 let status = read_republish(
@@ -495,7 +505,11 @@ fn given_a_burst_of_republish_requests_when_one_waits_unclaimed_then_they_join_i
                 .await
                 .expect("read")
                 .expect("status");
-                read_back_first += usize::from(status.request_id == first[0]);
+                read_back_first += usize::from(
+                    (status.request_id, status.reason.clone())
+                        == (*request_id, format!("deploy {request_id}"))
+                        && status.requested_at == first_requested_at,
+                );
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
             let (transaction, joins) = query(

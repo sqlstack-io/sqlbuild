@@ -16,7 +16,19 @@ use crate::store::models::{ControlTransaction, Parameter};
 struct JoinedRow {
     actor: String,
     joined: Uuid,
+    location_id: Uuid,
+    target: String,
     reason: String,
+    requested_by: String,
+}
+
+/// A request that joined another republish: the one it joined, where it asked, and who asked and why.
+pub(crate) struct JoinedRequest {
+    pub(crate) joined: Uuid,
+    pub(crate) scope: (Uuid, String),
+    pub(crate) actor: String,
+    pub(crate) requested_by: String,
+    pub(crate) reason: String,
 }
 
 #[derive(Deserialize)]
@@ -29,26 +41,27 @@ fn join_event(request_id: Uuid) -> Uuid {
     Uuid::new_v5(&request_id, b"location-work-joined")
 }
 
-/// The republish of the location's target that `request_id` joined, with the actor and reason it was asked with; `None` when it joined none there.
+/// The republish `request_id` joined, wherever it was asked; `None` when it joined none.
 pub(crate) async fn joined_republish(
     transaction: ControlTransaction,
-    (location_id, target, request_id): (Uuid, &str, Uuid),
-) -> Result<(ControlTransaction, Option<(Uuid, String, String)>), ControlError> {
+    request_id: Uuid,
+) -> Result<(ControlTransaction, Option<JoinedRequest>), ControlError> {
     let (transaction, rows) = query_records::<JoinedRow>(
         transaction,
-        "SELECT actor, scope_json ->> 'joined_request_id' AS joined, after_json ->> 'reason' AS reason \
-         FROM sqb_security_audit WHERE event_id=$1 AND scope_json ->> 'location_id'=$2 AND scope_json ->> 'target'=$3",
-        vec![
-            Parameter::Id(join_event(request_id)),
-            Parameter::Text(location_id.to_string()),
-            Parameter::Text(target.to_owned()),
-        ],
+        "SELECT actor, scope_json ->> 'joined_request_id' AS joined, scope_json ->> 'location_id' AS location_id, \
+         scope_json ->> 'target' AS target, after_json ->> 'reason' AS reason, \
+         after_json -> 'work' ->> 'requested_by' AS requested_by \
+         FROM sqb_security_audit WHERE event_id=$1",
+        vec![Parameter::Id(join_event(request_id))],
     )
     .await?;
-    let joined = rows
-        .into_iter()
-        .next()
-        .map(|row| (row.joined, row.actor, row.reason));
+    let joined = rows.into_iter().next().map(|row| JoinedRequest {
+        joined: row.joined,
+        scope: (row.location_id, row.target),
+        actor: row.actor,
+        requested_by: row.requested_by,
+        reason: row.reason,
+    });
     Ok((transaction, joined))
 }
 

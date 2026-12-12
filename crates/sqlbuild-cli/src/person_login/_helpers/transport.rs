@@ -44,14 +44,15 @@ pub(crate) fn connect(origin: &str, ca: Option<&Path>) -> Result<PersonClient, s
     })
 }
 
-/// Runs one request with the saved credential for `server` when someone is signed in there, and without credentials otherwise, which a server opening anonymous republish takes over HTTP or HTTPS.
+/// Runs one request with the saved credential for `server` when someone is signed in there, and without credentials otherwise, which a server opening anonymous republish takes over HTTP or HTTPS; an `https://` server that is no valid sign-in origin is refused as for a session.
 pub(crate) fn with_optional_session<T>(
     (server, ca): (&str, Option<&Path>),
     request: impl AsyncFnOnce(&PersonClient, Option<&PersonCredential>) -> Result<T, std::io::Error>,
 ) -> Result<T, std::io::Error> {
     let saved: Option<(String, PersonCredential)> = match parse_origin(server, "CLI") {
         Ok(origin) => credentials::load(&origin)?.map(|credential| (origin, credential)),
-        Err(_) => None,
+        Err(_) if server.starts_with("http://") => None,
+        Err(error) => return Err(std::io::Error::other(error)),
     };
     let origin: String = match &saved {
         Some((origin, _)) => origin.clone(),
