@@ -20,7 +20,7 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::constants::{MEMBER_CHANGES_PER_TURN, UNFINISHED_NODE_STATUSES};
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
     RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
@@ -65,21 +65,24 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// `origin` links the group's run failure, if advancing ends it failed.
+/// `origin` links the group's run failure, if advancing ends it failed. It cancels or skips at most `MEMBER_CHANGES_PER_TURN` members, and says whether more are left for another turn.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
     (parent_id, origin): (Uuid, Option<&str>),
     limits: &BTreeMap<String, NonZeroU32>,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
-) -> Result<ControlTransaction, ControlError> {
+) -> Result<(ControlTransaction, bool), ControlError> {
     let (mut transaction, group) = load_group(transaction, parent_id).await?;
     let parent = &group.parent;
     let children = &group.children;
     if parent.state.status.is_terminal() {
-        return Ok(transaction);
+        return Ok((transaction, false));
     }
+    let mut more = false;
     if parent.state.cancel_requested_at.is_some() {
-        for run_id in members_to_cancel(&group) {
+        let cancels = members_to_cancel(&group);
+        more = cancels.len() > MEMBER_CHANGES_PER_TURN;
+        for run_id in cancels.into_iter().take(MEMBER_CHANGES_PER_TURN) {
             transaction = group_change(
                 transaction,
                 (
@@ -94,7 +97,7 @@ pub(crate) async fn advance_group(
             .await?;
         }
     } else if parent.state.status == RunStatus::Running {
-        transaction = skip_blocked_members(transaction, &group, origin).await?;
+        (transaction, more) = skip_blocked_members(transaction, &group, origin).await?;
     } else if parent.state.status == RunStatus::Queued && parent.request_json.due(transaction.now) {
         let admission = admitted(
             &parent.request_json,
@@ -121,7 +124,7 @@ pub(crate) async fn advance_group(
             queued_at: parent.queued_at,
         };
         if earlier_waiter_blocks(&waiters, &candidate, &wanted) {
-            return Ok(transaction);
+            return Ok((transaction, false));
         }
         (transaction, _) = query(transaction, "SAVEPOINT group_claim", vec![]).await?;
         let reserved;
@@ -138,16 +141,18 @@ pub(crate) async fn advance_group(
     if group_settled(&group) {
         transaction = finish_group(transaction, &group, origin).await?;
     }
-    Ok(transaction)
+    Ok((transaction, more))
 }
 
-/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number.
+/// End up to `MEMBER_CHANGES_PER_TURN` queued members whose policy is `skip` once a job they depend on ended without success, naming who cancelled that job when someone did, and say whether more are left. A member's nodes end skipped together, in statements that do not grow with their number.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
     group: &JobGroupContext,
     origin: Option<&str>,
-) -> Result<ControlTransaction, ControlError> {
-    for (request, upstream) in members_to_skip(group) {
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let skips = members_to_skip(group);
+    let more = skips.len() > MEMBER_CHANGES_PER_TURN;
+    for (request, upstream) in skips.into_iter().take(MEMBER_CHANGES_PER_TURN) {
         let cancellation;
         (transaction, cancellation) = cancellations(transaction, &[upstream.run_id]).await?;
         let reason = skip_reason(&upstream, cancellation.get(&upstream.run_id));
@@ -197,7 +202,7 @@ async fn skip_blocked_members(
         )
         .await?;
     }
-    Ok(transaction)
+    Ok((transaction, more))
 }
 
 /// Store the group's node results from its members, in statements that do not grow with their number, then end it with the verdict `group_verdict` gives.

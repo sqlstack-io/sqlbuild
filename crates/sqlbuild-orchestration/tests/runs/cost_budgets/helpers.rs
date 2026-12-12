@@ -9,6 +9,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -21,7 +22,7 @@ use crate::runs::models::{
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::{Started, StepCost};
+use crate::runs::tests::test_types::{MemberTurnCost, Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -94,14 +95,14 @@ async fn measured<T>(step: impl Future<Output = T>) -> (T, StepCost) {
         .await
 }
 
-/// Publish the group with `width` wide nodes for a fresh location, plan it, and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
+/// Publish the group `group_key` of `snapshot` for a fresh location, plan it, and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
 async fn start(
     store: &ControlStore,
-    width: usize,
+    (group_key, snapshot): (&str, impl FnOnce(Uuid) -> SnapshotInput),
     costs: &mut BTreeMap<&'static str, StepCost>,
 ) -> Started {
     let roles = role_fixture(store).await;
-    let published = publish_snapshot(store, &wide_group_snapshot(roles.location_id, width))
+    let published = publish_snapshot(store, &snapshot(roles.location_id))
         .await
         .expect("publish");
     let group = Uuid::now_v7();
@@ -109,7 +110,7 @@ async fn start(
         run_id: group,
         location_id: roles.location_id,
         target: "development".into(),
-        job_key: WIDE_GROUP.into(),
+        job_key: group_key.into(),
         reason: "Build every product".into(),
         priority: 0,
         window: None,
@@ -222,7 +223,12 @@ async fn cancelling(
     width: usize,
     costs: &mut BTreeMap<&'static str, StepCost>,
 ) {
-    let started = start(store, width, costs).await;
+    let started = start(
+        store,
+        (WIDE_GROUP, |location| wide_group_snapshot(location, width)),
+        costs,
+    )
+    .await;
     renew(store, &started).await;
     let _seed = claim(store, &started).await;
     let (context, person) = &started.person;
@@ -266,7 +272,12 @@ async fn retrying(
     width: usize,
     costs: &mut BTreeMap<&'static str, StepCost>,
 ) {
-    let started = start(store, width, costs).await;
+    let started = start(
+        store,
+        (WIDE_GROUP, |location| wide_group_snapshot(location, width)),
+        costs,
+    )
+    .await;
     renew(store, &started).await;
     let seed = claim(store, &started).await;
     finish(store, &seed, (NodeOutcome::Success, RunOutcome::Success)).await;
@@ -302,6 +313,144 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     close_test_store(fixture).await;
     let fixture = fresh(backend).await;
     Box::pin(retrying(&fixture.store, width, &mut costs)).await;
+    close_test_store(fixture).await;
+    costs
+}
+
+/// The group of many members: `seed_job` builds `seed`, then each of `members` jobs builds one node reading it and is skipped when the seed fails.
+fn member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput {
+    let mut input = snapshot(location);
+    // The role fixture published the location's first generation.
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    input.nodes.insert("seed".into(), model.clone());
+    let mut jobs = serde_json::Map::new();
+    let mut order = serde_json::Map::new();
+    let mut failure = serde_json::Map::new();
+    let mut selection = vec!["seed".to_owned()];
+    jobs.insert(
+        "seed_job".into(),
+        json!({"description": "Load the seed", "selection": ["seed"]}),
+    );
+    order.insert("seed_job".into(), json!([]));
+    for index in 0..members {
+        let (key, job) = (
+            format!("member_{index:03}"),
+            format!("member_job_{index:03}"),
+        );
+        let mut node = model.clone();
+        node.definition["deps"] = json!(["seed"]);
+        input.nodes.insert(key.clone(), node);
+        jobs.insert(
+            job.clone(),
+            json!({"description": "Build one product", "selection": [key]}),
+        );
+        order.insert(job.clone(), json!(["seed_job"]));
+        failure.insert(job, json!("skip"));
+        selection.push(key);
+    }
+    input.documents.insert("jobs".into(), json!(jobs));
+    input.documents.insert(
+        "groups".into(),
+        json!({MEMBER_GROUP: {
+            "description": "Seed, then every product on its own",
+            "selection": selection,
+            "jobs": order,
+            "dependency_failure": failure
+        }}),
+    );
+    input
+}
+
+/// The group of many members' job key.
+const MEMBER_GROUP: &str = "member_job_group";
+
+/// The statements of one scheduler writer turn over the group, then the scheduler's next pass.
+async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> usize {
+    renew(store, started).await;
+    let ((), cost) = measured(async {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let (transaction, _) =
+            advance_group(transaction, (started.group, None), &BTreeMap::new(), None)
+                .await
+                .expect("advance the group");
+        commit(transaction).await.expect("commit");
+    })
+    .await;
+    advance(store, started).await;
+    cost.statements
+}
+
+/// How many of the group's member runs ended `status`.
+async fn members_ended(store: &ControlStore, group: Uuid, status: &str) -> usize {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT COUNT(*) AS ended FROM sqb_runs WHERE parent_run_id=$1 AND status=$2",
+        vec![Parameter::Id(group), Parameter::Text(status.into())],
+    )
+    .await
+    .expect("count members");
+    commit(transaction).await.expect("commit");
+    rows[0]["ended"]
+        .as_i64()
+        .and_then(|ended| usize::try_from(ended).ok())
+        .expect("a count")
+}
+
+/// For a group of `members` jobs after its seed on a fresh `backend` store: the turn that cancels them once a person cancels the group, `cancel the group's members`, and the turn that skips them once the seed fails, `skip the members of a failed seed`.
+pub(crate) async fn member_turn_costs(
+    backend: Backend,
+    members: usize,
+) -> BTreeMap<&'static str, MemberTurnCost> {
+    let mut costs: BTreeMap<&'static str, MemberTurnCost> = BTreeMap::new();
+    let mut steps: BTreeMap<&'static str, StepCost> = BTreeMap::new();
+    let group = (MEMBER_GROUP, |location| {
+        member_group_snapshot(location, members)
+    });
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let started = Box::pin(start(store, group, &mut steps)).await;
+    let (context, _) = &started.person;
+    change_run(
+        store,
+        RunAuthority::Operator(context),
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: started.group,
+            claim_id: None,
+            change: RunChange::CancelRequested {
+                actor: context.actor.clone(),
+                reason: "Cancel the products".into(),
+            },
+        },
+    )
+    .await
+    .expect("cancel group");
+    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    costs.insert(
+        "cancel the group's members",
+        MemberTurnCost {
+            statements,
+            every_member_ended: members_ended(store, started.group, "cancelled").await
+                == members + 1,
+        },
+    );
+    close_test_store(fixture).await;
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let started = Box::pin(start(store, group, &mut steps)).await;
+    renew(store, &started).await;
+    let seed = claim(store, &started).await;
+    finish(store, &seed, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    costs.insert(
+        "skip the members of a failed seed",
+        MemberTurnCost {
+            statements,
+            every_member_ended: members_ended(store, started.group, "skipped").await == members,
+        },
+    );
     close_test_store(fixture).await;
     costs
 }

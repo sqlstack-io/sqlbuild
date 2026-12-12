@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::runs::tests::cost_budget_helpers::step_costs;
-use crate::runs::tests::test_types::{CostBudgetTestCase, StepCost};
+use crate::runs::tests::cost_budget_helpers::{member_turn_costs, step_costs};
+use crate::runs::tests::test_types::{
+    CostBudgetTestCase, MemberTurnCost, MemberTurnCostTestCase, StepCost,
+};
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 
@@ -93,6 +95,64 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             "{}: each step decodes the node definitions at 5,000 nodes it decodes at 50",
             test_case.description
         );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_then_each_writer_turn_costs_the_same_and_one_pass_ends_every_member()
+ {
+    let test_cases = [
+        MemberTurnCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            members: (10, 100),
+        },
+        MemberTurnCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            members: (10, 100),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                member_turn_costs(test_case.backend, test_case.members.0).await,
+                member_turn_costs(test_case.backend, test_case.members.1).await,
+            )
+        });
+        let statements =
+            |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<&'static str, usize> {
+                costs
+                    .iter()
+                    .map(|(step, cost)| (*step, cost.statements))
+                    .collect()
+            };
+        assert_eq!(
+            statements(&many),
+            statements(&few),
+            "{}: a writer turn issues the statements with 100 members it issues with 10",
+            test_case.description
+        );
+        let ended = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> Vec<(&'static str, bool)> {
+            costs
+                .iter()
+                .map(|(step, cost)| (*step, cost.every_member_ended))
+                .collect()
+        };
+        for costs in [&few, &many] {
+            assert_eq!(
+                ended(costs),
+                vec![
+                    ("cancel the group's members", true),
+                    ("skip the members of a failed seed", true)
+                ],
+                "{}: the scheduler's next pass ends every member the turn left",
+                test_case.description
+            );
+        }
         completed += 1;
     }
     assert_eq!(completed, 2, "every case runs on both backends");
