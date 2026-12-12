@@ -135,6 +135,7 @@ Nodes receive `AssetContext`, `CheckContext`, or `LoaderContext` as `ctx`:
 | `ctx.run_id`, `ctx.target`, `ctx.target_config`, `ctx.vars`, `ctx.is_reload` | Run metadata, [Target settings](#target-settings), vars, and `--reload` flag |
 | `ctx.adapter`, `ctx.connection`, `ctx.query(sql)`, `ctx.execute_sql(sql)`, `ctx.qualify_name(name)` | Warehouse connection and SQL helpers |
 | `ctx.log.info(msg)`, `.warning(msg)`, `.error(msg)` | Structured milestone logs ([Logging](#logging)) |
+| `with ctx.on_cancel(fn):`, `ctx.cancelled` | Stop external work when the run is cancelled ([Stopping on cancel](#stopping-on-cancel)) |
 | `ctx.relation(ref)` | Resolve a declared `model()`/`source()`/`seed()` reference |
 | `ctx.result_of(fn)`, `ctx.results_of(fn, limit=N)` | Latest or last N successful results of an upstream node |
 | `ctx.providers` | Discovered [providers](providers.md) (also injectable as parameters) |
@@ -169,6 +170,35 @@ def partner_export(ctx):
 Use `ctx.log` for milestone lines (up to 200 per node; streamed live to the run Log tab). Send
 high-volume streams (such as subprocess output) to `print()`, which is captured in full in the
 Output tab—read subprocess pipes and print them rather than inheriting stdout directly.
+
+### Stopping on cancel
+
+When a run is cancelled, times out, or its worker loses the server, SQLBuild cancels the node's
+warehouse statements but can't stop work the node started elsewhere, such as a subprocess or a
+remote job. Register a callback for that work with `ctx.on_cancel`:
+
+```python
+@asset(cancel_grace="2m")
+def partner_sync(ctx):
+    """Run the partner sync job."""
+    process = subprocess.Popen(["partner-sync", "--full"])
+    with ctx.on_cancel(process.terminate):
+        process.wait()
+    return ctx.result()
+```
+
+A cancel calls each callback registered by a `with` block the node is still inside, from another
+thread, newest first, within about a second. A callback registered after the cancel runs as soon as
+its block starts. Loops that poll can check `ctx.cancelled` instead. A cancelled node is never
+retried.
+
+The node's callbacks may run for its cancel grace: `cancel_grace` on `@asset`, else
+`cancel_grace` in the target's `execution_limits` or `[settings]`, else 5 seconds. The node ends
+`cancelled`. If a callback raised or was still running when the grace ran out, it ends with `R016`
+and says that external work may still be running, so check that work yourself.
+
+On a server, the worker waits for its nodes' grace before stopping, up to
+[`[server] max_cancel_grace`](../orchestration/server.md#worker-outages-and-server-restarts).
 
 ## Returns, skips, and result persistence
 
