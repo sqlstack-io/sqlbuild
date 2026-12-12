@@ -20,6 +20,8 @@ pub struct AuthoredSensorCondition {
     #[pyo3(default)]
     pub executed_successfully: Option<Vec<String>>,
     #[pyo3(default)]
+    pub scopes: Option<Vec<String>>,
+    #[pyo3(default)]
     pub select: Option<String>,
     #[pyo3(default, from_py_with = authored_setting)]
     pub after_seconds: Value,

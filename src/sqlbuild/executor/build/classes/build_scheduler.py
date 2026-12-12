@@ -700,8 +700,6 @@ class BuildScheduler:
     def _init_job_limits(self, runtime: BuildRuntimeParams) -> None:
         """Job limits, each node's jobs, and the lock coordinator threads take to count them."""
 
-        self._job_limits: Mapping[str, int]
-        self._node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]]
         self._job_limits, self._node_jobs = with_python_jobs(
             python_nodes=self._python_nodes,
             job_limits=runtime.job_limits,
@@ -1286,6 +1284,7 @@ class BuildScheduler:
                             work=lambda: record_build_load_result(
                                 result=load_result,
                                 adapter=self._adapter,
+                                connection_config=self._connection_config,
                                 connection=connection,
                                 runtime=self._runtime,
                             ),

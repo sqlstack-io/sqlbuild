@@ -238,15 +238,6 @@ export function commandJob(parts: CommandParts): { job: string; jobGroup: boolea
 	return { job, jobGroup: kind === 'job_group', narrowing: { ...parts, select } };
 }
 
-/** Why the server refuses a run of a job group that narrows it, in the server's words, and the one job it picks whole (`job_group:G,job:J`), which `sqb build --select job:J` runs on its own. */
-export function narrowedGroupRefusal(select: string[], exclude: string[]): { reason: string; job: string | null } | null {
-	if (!select.length && !exclude.length) return null;
-	const job = select.length === 1 && !exclude.length ? (/^job:([^,+*? ]+)$/.exec(select[0])?.[1] ?? null) : null;
-	return job
-		? { reason: `a job group cannot be narrowed; to run job ${job} on its own, run sqb build --select job:${job}`, job }
-		: { reason: 'a job group cannot be narrowed; run the whole group, or narrow one of its jobs', job: null };
-}
-
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
 export function jobRunProblem(parts: CommandParts): string | null {
 	const window = windowOf(parts);

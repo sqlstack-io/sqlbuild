@@ -1,18 +1,19 @@
 //! Terminal projections carry the durable finish cursor; a retried member fires on its final attempt.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
-use crate::runs::models::RunOutcome;
+use crate::runs::models::{RunKind, RunNarrowing, RunOutcome};
 use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
 use crate::sensors::constants::{
     CHECK_KEY_PREFIXES, CHECK_ROW_KIND, EVENT_PAGE_SIZE, EXECUTION_NODE_BATCH_SIZE,
 };
 use crate::sensors::models::{
-    Direction, EventScope, RunEventKind, Scanned, SensorEvent, TerminalSensorRun,
+    Direction, EventScope, RunScope, RunWatch, Scanned, ScopedRequest, SensorEvent,
+    TerminalSensorRun,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
@@ -23,16 +24,17 @@ pub(crate) async fn scan_run_events(
     transaction: ControlTransaction,
     scope: EventScope<'_>,
     (direction, limit): (Direction, usize),
-    (job_key, kinds, executed_successfully): (
-        &str,
-        &BTreeSet<RunEventKind>,
-        Option<&BTreeSet<String>>,
-    ),
+    RunWatch {
+        job_key,
+        kinds,
+        executed_successfully,
+        scopes,
+    }: RunWatch<'_>,
 ) -> Result<(ControlTransaction, Scanned), ControlError> {
     let (clause, position) = page_clause(direction, "r.last_event_storage_id", 4);
-    let (mut transaction, rows) = query(
+    let (transaction, rows) = query(
         transaction,
-        &format!("SELECT r.run_id,r.status,r.last_event_storage_id FROM sqb_runs r \
+        &format!("SELECT r.run_id,r.status,r.last_event_storage_id,r.kind FROM sqb_runs r \
          WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
          AND r.status IN ('success','warn','failed','cancelled','skipped','blocked') AND NOT {SUPERSEDED_CHILD} \
          AND {clause} LIMIT {EVENT_PAGE_SIZE}"),
@@ -48,9 +50,20 @@ pub(crate) async fn scan_run_events(
         full: rows.len() >= EVENT_PAGE_SIZE,
         ..Scanned::default()
     };
+    let groups: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row["kind"].as_str() == Some(RunKind::JobGroup.as_str()))
+        .map(|row| serde_json::from_value(row["run_id"].clone()))
+        .collect::<Result<_, _>>()
+        .map_err(|error| ControlError::Invalid(format!("run ID: {error}")))?;
     let runs: Vec<TerminalSensorRun> =
         rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
-    let mut eligible: BTreeSet<Uuid> = runs.iter().map(|run| run.run_id).collect();
+    let (mut transaction, run_scopes) = group_scopes(transaction, &groups).await?;
+    let mut eligible: BTreeSet<Uuid> = runs
+        .iter()
+        .map(|run| run.run_id)
+        .filter(|run_id| watched_scope(scopes, run_scopes.get(run_id).copied()))
+        .collect();
     if let Some(nodes) = executed_successfully {
         (transaction, eligible) = matching_executions(transaction, eligible, nodes).await?;
     }
@@ -58,7 +71,9 @@ pub(crate) async fn scan_run_events(
         scanned.last = Some(run.last_event_storage_id);
         if eligible.contains(&run.run_id) && kinds.iter().any(|kind| kind.matches(run.status)) {
             let event;
-            (transaction, event) = run_event(transaction, scope, (job_key, &run)).await?;
+            let run_scope = run_scopes.get(&run.run_id).copied().unwrap_or_default();
+            (transaction, event) =
+                run_event(transaction, scope, (job_key, &run, run_scope)).await?;
             scanned.events.push(event);
             if scanned.events.len() >= limit {
                 break;
@@ -73,15 +88,16 @@ pub(crate) async fn run_event_for(
     transaction: ControlTransaction,
     scope: EventScope<'_>,
     run_id: Uuid,
-    (job_key, kinds, executed_successfully): (
-        &str,
-        &BTreeSet<RunEventKind>,
-        Option<&BTreeSet<String>>,
-    ),
+    RunWatch {
+        job_key,
+        kinds,
+        executed_successfully,
+        scopes,
+    }: RunWatch<'_>,
 ) -> Result<(ControlTransaction, Result<SensorEvent, String>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.run_id,r.status,r.last_event_storage_id,r.job_key FROM sqb_runs r \
+        "SELECT r.run_id,r.status,r.last_event_storage_id,r.job_key,r.kind FROM sqb_runs r \
          WHERE r.run_id=$1 AND r.location_id=$2 AND r.target=$3",
         vec![
             Parameter::Id(run_id),
@@ -128,7 +144,25 @@ pub(crate) async fn run_event_for(
             )),
         ));
     }
-    let mut transaction = transaction;
+    let groups: Vec<Uuid> = Vec::from_iter(
+        (row["kind"].as_str() == Some(RunKind::JobGroup.as_str())).then_some(run_id),
+    );
+    let (mut transaction, run_scopes) = group_scopes(transaction, &groups).await?;
+    let run_scope: Option<RunScope> = run_scopes.get(&run_id).copied();
+    if !watched_scope(scopes, run_scope) {
+        let watched: Vec<&str> = scopes.map_or_else(
+            || vec![RunScope::Full.as_str(), RunScope::RerunOfFailures.as_str()],
+            |scopes| scopes.iter().map(|scope| scope.as_str()).collect(),
+        );
+        return Ok((
+            transaction,
+            Err(format!(
+                "run {run_id} has scope {}, which the sensor's scopes ({}) don't include",
+                run_scope.unwrap_or_default().as_str(),
+                watched.join(", ")
+            )),
+        ));
+    }
     if let Some(nodes) = executed_successfully {
         let eligible;
         (transaction, eligible) =
@@ -142,7 +176,12 @@ pub(crate) async fn run_event_for(
             ));
         }
     }
-    let (transaction, event) = run_event(transaction, scope, (job_key, &run)).await?;
+    let (transaction, event) = run_event(
+        transaction,
+        scope,
+        (job_key, &run, run_scope.unwrap_or_default()),
+    )
+    .await?;
     Ok((transaction, Ok(event)))
 }
 
@@ -150,7 +189,7 @@ pub(crate) async fn run_event_for(
 async fn run_event(
     transaction: ControlTransaction,
     scope: EventScope<'_>,
-    (job_key, run): (&str, &TerminalSensorRun),
+    (job_key, run, run_scope): (&str, &TerminalSensorRun, RunScope),
 ) -> Result<(ControlTransaction, SensorEvent), ControlError> {
     let (transaction, reasons) = query(
         transaction,
@@ -210,8 +249,66 @@ async fn run_event(
             failed_node_count: causes.failed_node_count,
             skipped_node_count: causes.skipped_node_count,
             upstream_skipped_node_count: causes.upstream_skipped_node_count,
+            scope: run_scope,
         },
     ))
+}
+
+/// Whether a run of `run_scope`, set for a group's run only, wakes a sensor watching `scopes`: a run of a job always does, and without `scopes` a full run or a rerun of what a run didn't finish.
+fn watched_scope(scopes: Option<&BTreeSet<RunScope>>, run_scope: Option<RunScope>) -> bool {
+    let Some(run_scope) = run_scope else {
+        return true;
+    };
+    scopes.map_or(run_scope != RunScope::Filtered, |scopes| {
+        scopes.contains(&run_scope)
+    })
+}
+
+/// What part of its group each of the group runs `run_ids` ran, read from the filter it was requested with and the run it reruns.
+async fn group_scopes(
+    transaction: ControlTransaction,
+    run_ids: &[Uuid],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, RunScope>), ControlError> {
+    if run_ids.is_empty() {
+        return Ok((transaction, BTreeMap::new()));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT run_id, request_json FROM sqb_runs WHERE run_id IN ({})",
+            Parameter::placeholders(1..=run_ids.len())
+        ),
+        run_ids.iter().copied().map(Parameter::Id).collect(),
+    )
+    .await?;
+    let mut scopes: BTreeMap<Uuid, RunScope> = BTreeMap::new();
+    for row in rows {
+        let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(format!("run ID: {error}")))?;
+        let request: ScopedRequest = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Invalid(format!("stored run request: {error}")))?;
+        let run_scope = match (request.narrowing, request.rerun_of_run_id) {
+            (None, Some(_)) => RunScope::RerunOfFailures,
+            (None, None) => RunScope::Full,
+            (Some(narrowing), Some(_)) if reruns_failures(&narrowing) => RunScope::RerunOfFailures,
+            (Some(_), _) => RunScope::Filtered,
+        };
+        scopes.insert(run_id, run_scope);
+    }
+    Ok((transaction, scopes))
+}
+
+/// Whether a group run's filter is the one its run page's "Rerun what didn't succeed" writes: `failed:<run>+,run:<run>`.
+fn reruns_failures(narrowing: &RunNarrowing) -> bool {
+    let ([only], true) = (narrowing.select.as_slice(), narrowing.exclude.is_empty()) else {
+        return false;
+    };
+    only.split_once(',').is_some_and(|(failed, run)| {
+        failed
+            .strip_prefix("failed:")
+            .and_then(|failed| failed.strip_suffix('+'))
+            .is_some_and(|id| run.strip_prefix("run:") == Some(id))
+    })
 }
 
 /// Each chunk narrows the previous matches; a member's node qualifies from any attempt in its group run.

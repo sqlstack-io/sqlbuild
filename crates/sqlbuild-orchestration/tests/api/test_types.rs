@@ -862,6 +862,8 @@ pub(crate) struct RunCheckEvidenceTestCase {
     pub(crate) backend: Backend,
     /// Each check result's name, count, what the count counts and how many rows were kept, by name.
     pub(crate) expected_checks: Vec<(&'static str, i64, &'static str, Option<i64>)>,
+    /// Each check result's name and whether it says its build let the failure through, by name.
+    pub(crate) expected_ignored: Vec<(&'static str, Option<bool>)>,
     /// The kept rows of the `unique` result: every key in sorted order, and the cells aligned to them.
     pub(crate) expected_columns: Vec<&'static str>,
     pub(crate) expected_rows: serde_json::Value,

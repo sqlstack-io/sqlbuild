@@ -2,13 +2,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use rusqlite::OpenFlags;
 use rusqlite::config::DbConfig;
 
 use crate::store::_helpers::changes::sqlite_changes;
-use crate::store::constants::WRITER_SAVEPOINT;
+use crate::store::constants::{SQLITE_BUSY_WAIT, WAL_SWITCH_PAUSE, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
 use crate::store::models::{
     ChangeMessage, Connection, ControlStore, SqliteSession, SqliteStore, TransactionMode,
@@ -54,13 +53,30 @@ pub(crate) fn open_sqlite(path: PathBuf) -> Result<ControlStore, ControlError> {
             | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
             | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    connection.busy_timeout(Duration::from_secs(30))?;
-    connection.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL")?;
+    connection.busy_timeout(SQLITE_BUSY_WAIT)?;
+    connection.execute_batch("PRAGMA auto_vacuum=INCREMENTAL")?;
+    use_wal(&connection)?;
     connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
     Ok(ControlStore::Sqlite(SqliteStore {
         path,
         _keeper: Arc::new(Mutex::new(connection)),
     }))
+}
+
+/// Make the store a WAL database. Making a new file one takes an exclusive lock, and when another connection is making the same file one at the same moment, SQLite answers busy at once instead of waiting, as waiting could deadlock; so try again until the busy wait has passed.
+fn use_wal(connection: &rusqlite::Connection) -> Result<(), ControlError> {
+    let deadline = std::time::Instant::now() + SQLITE_BUSY_WAIT;
+    loop {
+        match connection.query_row("PRAGMA journal_mode=WAL", [], |_| Ok(())) {
+            Err(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.code == rusqlite::ErrorCode::DatabaseBusy
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(WAL_SWITCH_PAUSE);
+            }
+            opened => return Ok(opened?),
+        }
+    }
 }
 
 /// Open a SQLite transaction in `mode`; a writer sets the writer savepoint inside its `BEGIN IMMEDIATE` batch and keeps its gate `turn` until the session ends.
@@ -81,7 +97,7 @@ pub(crate) fn sqlite_session(
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    connection.busy_timeout(Duration::from_secs(30))?;
+    connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     connection.execute_batch(&match mode {
         TransactionMode::Write | TransactionMode::Publish => format!(

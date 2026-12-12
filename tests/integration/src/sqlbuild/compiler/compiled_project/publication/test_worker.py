@@ -701,7 +701,7 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             ],
             expected_run_keys=[
                 "run:{marts}:after_blocked_job",
-                "run:staging_job:model:broken_orders:marts_job:1",
+                "run:staging_job:model:broken_orders:marts_job:1:full",
                 "platform:marts_job:staging_job:model:broken_orders:1",
             ],
         )

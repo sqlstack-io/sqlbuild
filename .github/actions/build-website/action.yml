@@ -1,0 +1,59 @@
+name: Build and check sqlbuild.com
+description: >-
+  Check the docs style, build the site and the UI demo at /demo, check links, branding and responsive
+  navigation, and test keeping recent assets. The site is left in website/dist. The Website workflow
+  runs it on pull requests and before deploying; Verify runs it on merge groups that change the site,
+  its docs or the UI, which path filters cannot select.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          website/package-lock.json
+          ui/package-lock.json
+
+    - name: Check docs style
+      shell: bash
+      working-directory: website
+      run: python3 scripts/check_docs_style.py src/content/docs/docs
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: website
+      run: npm ci
+
+    - name: Build
+      shell: bash
+      working-directory: website
+      run: npm run build
+
+    # The click-through demo at /demo: the web UI replaying a recording of DuckShop on sqb dev.
+    - name: Build the UI demo
+      shell: bash
+      working-directory: ui
+      run: |
+        npm ci
+        SQB_UI_BASE=/demo VITE_SQB_DEMO=1 npm run build
+        node scripts/demo-pages.mjs build demo/recording.json.gz ../website/dist/demo
+
+    - name: Check links
+      shell: bash
+      working-directory: website
+      run: python3 scripts/check_links.py dist
+
+    - uses: ./.github/actions/setup-playwright
+      with:
+        working-directory: website
+
+    - name: Check branding and responsive navigation
+      shell: bash
+      working-directory: website
+      run: npm test
+
+    - name: Test keeping recent assets
+      shell: bash
+      working-directory: website
+      run: node --test scripts/keep_recent_assets.test.mjs

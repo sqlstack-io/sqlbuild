@@ -51,7 +51,8 @@ pub(crate) struct UnwritableTestCase {
 pub(crate) struct HeldLockTestCase {
     pub(crate) description: &'static str,
     pub(crate) shutdown_ms: u64,
-    pub(crate) expected_degraded_reason: Option<&'static str>,
+    /// Either may be reported: the locked write and the shutdown deadline give up at the same instant.
+    pub(crate) expected_degraded_reasons: &'static [&'static str],
 }
 
 pub(crate) struct CorruptStoreTestCase {
