@@ -63,18 +63,15 @@
 
 	// The node's catalog facts: SQL or code, relation, description, and its last builds.
 	const catalog = useCatalogNodes();
-	// Read again when the node's status in this run changes, which is when its builds and state do, and on a new
-	// snapshot, which may change its SQL; not each time the listing changes, as other nodes move on.
-	const listed = $derived(!!catalog.data);
+	// Read again when the node's status in this run changes, which is when its builds and state do, and when the
+	// listing is read again, as after a new snapshot, since the detail takes its relation and description from it;
+	// not each time other nodes' states move on. A build of this node in another run shows on the next of these.
+	const listing = $derived(catalog.listing);
 	const nodeStatus = $derived(n?.status ?? null);
-	const detail = createResource(
-		(client, scope) => {
-			const k = key;
-			void nodeStatus;
-			return k && listed && app.client.supports('getCatalogNode') ? client.getCatalogNode(scope, k, untrack(() => catalog.data)) : Promise.resolve(null);
-		},
-		['snapshot']
-	);
+	const detail = createResource((client, scope) => {
+		const k = key;
+		return k && listing && nodeStatus !== null && app.client.supports('getCatalogNode') ? client.getCatalogNode(scope, k, untrack(() => catalog.data)) : Promise.resolve(null);
+	});
 	const d = $derived(detail.data && detail.data.key === key ? detail.data : null);
 	// The SQL as it ran: the statement's own text when it was recorded, else the compiled definition.
 	const ran = createResource((client, scope) => {
