@@ -1,5 +1,7 @@
 //! A small served copy and the state fixture that holds the same facts.
 
+use std::cell::{Cell, RefCell};
+
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -9,6 +11,7 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::_helpers::statement_count::{LONGEST_HOLD, STATEMENTS, TRANSACTIONS};
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
@@ -23,7 +26,9 @@ use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseJanitorRecord,
     WarehouseRecordHashRead, WarehouseRecordRemoval, WarehouseStateLocation,
 };
-use crate::warehouse_metadata::tests::test_types::{IngestPage, ReconcileOutcome};
+use crate::warehouse_metadata::tests::test_types::{
+    IngestPage, IngestPageCostTestCase, PageCost, ReconcileOutcome,
+};
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -86,18 +91,7 @@ pub(crate) async fn redelivered_fingerprints(
     crate::store::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../benchmarks/duckshop/edge_cases/orchestration/fingerprint_lookup.json");
-    let data: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture"))
-        .expect("fingerprint inputs");
-    let page: Vec<Value> = (0..records)
-        .map(|index| {
-            let mut record = data["record"].clone();
-            record["event_id"] = json!(format!("orders-build-{index:04}"));
-            record["run_id"] = json!(format!("orders-run-{index:04}"));
-            record
-        })
-        .collect();
+    let page: Vec<Value> = fingerprint_records(records);
     let clean: Uuid = create_location(store, "orders", "test-admin")
         .await
         .expect("clean location");
@@ -117,8 +111,24 @@ pub(crate) async fn redelivered_fingerprints(
     ))
 }
 
-/// Deliver each non-empty page in turn to `location` in one reader session; whether the last one applied anything.
-async fn deliver(store: &ControlStore, location: Uuid, pages: &[&[Value]]) -> bool {
+/// `count` fingerprints of one model, each its own build with its own run.
+fn fingerprint_records(count: usize) -> Vec<Value> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/fingerprint_lookup.json");
+    let data: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture"))
+        .expect("fingerprint inputs");
+    (0..count)
+        .map(|index| {
+            let mut record = data["record"].clone();
+            record["event_id"] = json!(format!("orders-build-{index:04}"));
+            record["run_id"] = json!(format!("orders-run-{index:04}"));
+            record
+        })
+        .collect()
+}
+
+/// Publish `location`'s first snapshot and start its reader session.
+async fn reader_session(store: &ControlStore, location: Uuid) -> Uuid {
     publish_snapshot(store, &snapshot(location))
         .await
         .expect("snapshot");
@@ -135,11 +145,81 @@ async fn deliver(store: &ControlStore, location: Uuid, pages: &[&[Value]]) -> bo
     )
     .await
     .expect("reader session");
+    session_id
+}
+
+/// A fingerprint page of `records` from `session_id`.
+fn fingerprint_page(session_id: Uuid, records: &[Value]) -> MetadataBatch {
+    serde_json::from_value(json!({"kind": "fingerprints",
+        "session_id": session_id, "generation": 1, "records": records}))
+    .expect("batch")
+}
+
+/// One location's fingerprints after a delivery of `records` rows was cut off: it waited behind another writer, and a third writer queued behind it counted the mirrored rows and stopped the delivery once its turn came, which on a page that commits in chunks falls between two of them. Then the whole page went again. The rows the cut-off delivery left, whether the retry applied anything, and whether the rows match a clean delivery's at another location.
+pub(crate) async fn interrupted_fingerprints(
+    backend: Backend,
+    records: usize,
+) -> Option<(usize, bool, bool)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let page: Vec<Value> = fingerprint_records(records);
+    let clean: Uuid = create_location(store, "orders", "test-admin")
+        .await
+        .expect("clean location");
+    let cut: Uuid = create_location(store, "inventory", "test-admin")
+        .await
+        .expect("cut-off location");
+    deliver(store, clean, &[page.as_slice()]).await;
+    let batch: MetadataBatch = fingerprint_page(reader_session(store, cut).await, &page);
+    let held = begin(store, TransactionMode::Write)
+        .await
+        .expect("hold the writer");
+    let delivery = tokio::spawn({
+        let (store, batch) = (store.clone(), batch.clone());
+        async move { ingest_fingerprints(&store, (cut, "development"), &batch).await }
+    });
+    let stop = delivery.abort_handle();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let observer = tokio::spawn({
+        let store = store.clone();
+        async move {
+            let transaction = begin(&store, TransactionMode::Write)
+                .await
+                .expect("observe");
+            stop.abort();
+            let (transaction, rows) = query(
+                transaction,
+                "SELECT COUNT(*) AS mirrored FROM sqb_warehouse_fingerprints WHERE location_id=$1",
+                vec![Parameter::Id(cut)],
+            )
+            .await
+            .expect("count");
+            commit(transaction).await.expect("release");
+            rows[0]["mirrored"].as_u64().expect("count")
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    commit(held).await.expect("release the writer");
+    let left: u64 = observer.await.expect("observer");
+    let _ = delivery.await;
+    let applied: bool = ingest_fingerprints(store, (cut, "development"), &batch)
+        .await
+        .expect("retry")
+        .applied;
+    let same: bool = mirrored(store, cut).await == mirrored(store, clean).await;
+    close_test_store(fixture).await;
+    Some((usize::try_from(left).expect("rows"), applied, same))
+}
+
+/// Deliver each non-empty page in turn to `location` in one reader session; whether the last one applied anything.
+async fn deliver(store: &ControlStore, location: Uuid, pages: &[&[Value]]) -> bool {
+    let session_id: Uuid = reader_session(store, location).await;
     let mut applied = false;
     for records in pages.iter().filter(|records| !records.is_empty()) {
-        let batch: MetadataBatch = serde_json::from_value(json!({"kind": "fingerprints",
-            "session_id": session_id, "generation": 1, "records": records}))
-        .expect("batch");
+        let batch: MetadataBatch = fingerprint_page(session_id, records);
         applied = ingest_fingerprints(store, (location, "development"), &batch)
             .await
             .expect("ingest")
@@ -178,6 +258,77 @@ pub(crate) fn typed_hash<T: serde::de::DeserializeOwned + serde::Serialize>(
     record: &Value,
 ) -> String {
     record_hash(&serde_json::from_value::<T>(record.clone()).expect("typed record")).expect("hash")
+}
+
+/// A catalog relation of twelve integer columns in the `main` schema.
+pub(crate) fn catalog_record() -> Value {
+    let columns: Vec<Value> = (0..12)
+        .map(|index| json!({"name": format!("column_{index}"), "data_type": "INTEGER"}))
+        .collect();
+    json!({"state_database": null, "state_schema": "main", "name": "orders",
+        "relation_type": "BASE TABLE", "columns": columns})
+}
+
+/// What ingesting a page of `test_case`'s smaller and then its larger size cost on `backend`, each record made its own by its `distinct` field.
+pub(crate) async fn page_costs(
+    backend: Backend,
+    test_case: &IngestPageCostTestCase,
+) -> Option<(PageCost, PageCost)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let mut costs: Vec<PageCost> = Vec::new();
+    for (page, size) in [test_case.sizes.0, test_case.sizes.1]
+        .into_iter()
+        .enumerate()
+    {
+        let records: Vec<Value> = (0..size)
+            .map(|index| {
+                let mut record = (test_case.record)();
+                let base = record[test_case.distinct]
+                    .as_str()
+                    .unwrap_or("record")
+                    .to_owned();
+                record[test_case.distinct] = json!(format!("{base}-{page}-{index:05}"));
+                record
+            })
+            .collect();
+        let scan: Value = (test_case.scan)();
+        let batch: MetadataBatch = serde_json::from_value(json!({"kind": test_case.kind,
+            "session_id": session_id, "generation": 1, "records": records, "scan": scan}))
+        .expect("batch");
+        let counted = async {
+            (test_case.ingest)(store, (location, "development"), &batch)
+                .await
+                .expect("ingest");
+            PageCost {
+                statements: STATEMENTS.with(Cell::get),
+                turns: TRANSACTIONS.with(|begun| {
+                    begun
+                        .borrow()
+                        .iter()
+                        .filter(|mode| matches!(mode, TransactionMode::Write))
+                        .count()
+                }),
+                hold: LONGEST_HOLD.with(Cell::get),
+            }
+        };
+        costs.push(
+            STATEMENTS
+                .scope(
+                    Cell::new(0),
+                    TRANSACTIONS.scope(
+                        RefCell::new(Vec::new()),
+                        LONGEST_HOLD.scope(Cell::new(std::time::Duration::ZERO), counted),
+                    ),
+                )
+                .await,
+        );
+    }
+    close_test_store(fixture).await;
+    let full = costs.pop()?;
+    let small = costs.pop()?;
+    Some((small, full))
 }
 
 /// The fixture record of a history kind.
@@ -432,4 +583,14 @@ async fn mirrored_rows(store: &ControlStore, table: &str) -> u64 {
     .expect("count");
     commit(transaction).await.expect("commit");
     rows[0]["records"].as_u64().expect("count")
+}
+
+/// No scan, as pages of every kind but the catalog carry.
+pub(crate) fn no_scan() -> Value {
+    Value::Null
+}
+
+/// An unfinished scan of the `main` schema, as a catalog page carries.
+pub(crate) fn main_schema_scan() -> Value {
+    json!({"scan_id": Uuid::now_v7(), "location": {"database": null, "schema": "main"}, "complete": false})
 }

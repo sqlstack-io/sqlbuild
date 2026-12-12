@@ -72,6 +72,8 @@ mod test_node_errors;
 mod test_node_event_resources;
 #[path = "test_node_results.rs"]
 mod test_node_results;
+#[path = "test_outlived_member_retries.rs"]
+mod test_outlived_member_retries;
 #[path = "test_past_runs.rs"]
 mod test_past_runs;
 #[path = "test_permissions.rs"]

@@ -1,6 +1,7 @@
 //! Control-store failures; callers must not publish a successful state after one.
 
 use crate::store::constants::{CLOSED_BEFORE_SSL_ANSWER, QUERY_CANCELED_CODE};
+use crate::store::models::LeaseStep;
 
 /// A rejected control-plane operation or failed durable write.
 #[derive(Debug, thiserror::Error)]
@@ -41,8 +42,9 @@ pub enum ControlError {
     UnregisteredInstance(String),
     #[error("snapshot generation is not newer than the current generation")]
     StaleGeneration,
-    #[error("scheduler lease expired or was fenced by another holder")]
-    Fenced,
+    /// The scheduler's lease ran out or another server took it; a lease check says which step it fenced.
+    #[error("scheduler lease expired or was fenced by another holder{}", ControlError::fenced_during(.0.as_ref()))]
+    Fenced(Option<LeaseStep>),
     /// A pinned snapshot's documents no longer decode, such as after a breaking change to their shape; only the run, trigger or request that reads it fails, with a message that says which.
     #[error("{}", ControlError::unreadable_message(run_id.as_ref()))]
     UnreadableSnapshot {
@@ -61,6 +63,11 @@ impl ControlError {
             Some(_) => crate::store::constants::UNREADABLE_SNAPSHOT,
             None => crate::store::constants::UNREADABLE_PUBLICATION,
         }
+    }
+
+    /// The step a fence stopped, after the fence's own message, when a lease check named it.
+    fn fenced_during(step: Option<&LeaseStep>) -> String {
+        step.map_or_else(String::new, |step| format!(" while {step}"))
     }
 
     /// This error, naming `run_id` as the run whose snapshot is unreadable; other errors are unchanged.
@@ -90,7 +97,7 @@ impl ControlError {
                 | Self::Worker(_)
                 | Self::Io(_)
                 | Self::Schema(_)
-                | Self::Fenced
+                | Self::Fenced(_)
         )
     }
 
@@ -104,6 +111,16 @@ impl ControlError {
                 error.code,
                 rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
             ),
+            _ => false,
+        }
+    }
+
+    /// Whether PostgreSQL stopped a statement of this operation at its statement limit, a write's or a read's.
+    #[must_use]
+    pub fn timed_out(&self) -> bool {
+        match self {
+            Self::Database(error) => Self::statement_timed_out(error),
+            Self::ReadTimedOut(_) => true,
             _ => false,
         }
     }
