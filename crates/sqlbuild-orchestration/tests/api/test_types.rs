@@ -995,6 +995,6 @@ pub(crate) struct ReleaseHandshakeTestCase {
 pub(crate) struct ReissuedCredentialTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether a report on the earlier launch's credential is refused as unauthenticated, and whether the same report on the relaunch's credential is applied.
-    pub(crate) expected_outcome: (bool, bool),
+    /// Whether a report on the earlier launch's credential is refused as unauthenticated, whether the same report on the relaunch's credential is applied, and whether the run's observation shows the interruption while the run waits to start and once it started.
+    pub(crate) expected_outcome: (bool, bool, bool, bool),
 }

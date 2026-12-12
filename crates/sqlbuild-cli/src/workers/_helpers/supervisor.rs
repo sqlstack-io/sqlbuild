@@ -120,7 +120,8 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         || {
                             state
                                 .claimed_at
-                                .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2))
+                                .max(state.launch_interrupted_at)
+                                .is_some_and(|launched| now - launched > TimeDelta::minutes(2))
                         },
                         |launched| launched.elapsed() > Duration::from_secs(120),
                     );

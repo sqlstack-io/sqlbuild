@@ -1149,14 +1149,14 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 fn given_a_relaunched_run_when_a_worker_of_its_earlier_launch_reports_then_it_is_refused() {
     let test_cases = [
         ReissuedCredentialTestCase {
-            description: "SQLite, the earlier launch's credential after a relaunch",
+            description: "SQLite, the earlier launch's credential and the interruption after a relaunch",
             backend: Backend::Sqlite,
-            expected_outcome: (true, true),
+            expected_outcome: (true, true, true, false),
         },
         ReissuedCredentialTestCase {
-            description: "PostgreSQL, the earlier launch's credential after a relaunch",
+            description: "PostgreSQL, the earlier launch's credential and the interruption after a relaunch",
             backend: Backend::Postgres,
-            expected_outcome: (true, true),
+            expected_outcome: (true, true, true, false),
         },
     ];
     for test_case in test_cases {

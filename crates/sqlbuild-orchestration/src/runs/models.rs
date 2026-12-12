@@ -1599,6 +1599,9 @@ pub struct RunObservation {
     #[serde(default)]
     pub force_cancel_requested: bool,
     pub claimed_at: Option<DateTime<Utc>>,
+    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
+    #[serde(default)]
+    pub launch_interrupted_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,
 }
