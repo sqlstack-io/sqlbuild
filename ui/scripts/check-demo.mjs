@@ -169,6 +169,41 @@ await Promise.all(
 		}
 	})
 );
+// A table's page shows what a real project's does: every tab, each with its content. The crawl above only
+// fails a page that breaks, so a recording that stops producing a panel's data would pass it unnoticed.
+const TABLE = 'catalog/dim_customers';
+const filled = [
+	['Overview', /Rows\n[\d,]+\nDuration\n[\d.,]+\s*(ms|s|m)\n/],
+	['Columns', /\t(VARCHAR|BIGINT|INTEGER|DATE|BOOLEAN)\b/],
+	['SQL', /\nRaw\nCompiled\n/],
+	['Lineage', /\nDownstream\n\d+\n[\s\S]*\nSuccess\n/],
+	['Column lineage', /\n(Passthrough|Expression)\n/],
+	['Runs', /\nSuccess\t[^\t\n]+\t[^\t\n]*\t[\d,]+\t[\d.,]+\s*(ms|s|m)\t/],
+	['Checks', /\n(Passed|Warning|Failed)\t/],
+	['Warehouse', /\nRows\n[\d,]+\n[\s\S]*In the warehouse\n[^\n]+\t(VARCHAR|BIGINT|INTEGER|DATE|BOOLEAN)\b/]
+];
+{
+	const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+	await page.goto(address(TABLE), { waitUntil: 'networkidle', timeout: 60_000 });
+	for (const [tab, shows] of filled) {
+		const tabs = page.getByRole('tab', { name: new RegExp(`^${tab}( \\d+)?$`) });
+		if (!(await tabs.count())) {
+			fail(TABLE, [`has no ${tab} tab`]);
+			continue;
+		}
+		await tabs.first().click();
+		// A tab reads its data after it opens; give it a few seconds to show.
+		const body = page.locator('.page-body, .asset-body').first();
+		let shown = false;
+		for (let tries = 0; tries < 20 && !shown; tries++) {
+			shown = shows.test(await body.innerText());
+			if (!shown) await page.waitForTimeout(300);
+		}
+		if (!shown) fail(TABLE, [`shows an empty ${tab} tab`]);
+	}
+	await page.close();
+}
+
 await browser.close();
 server.close();
 
