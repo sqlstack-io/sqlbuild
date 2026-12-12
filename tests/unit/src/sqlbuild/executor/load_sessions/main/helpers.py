@@ -32,6 +32,8 @@ def load_errors(*, project: str, adapter: BaseAdapter, base_connection: Any) -> 
                     "database": None,
                     "opener": opener,
                     "description": "a DuckDB file",
+                    "supports": ["execute_bound"],
+                    "options": "{}",
                 }
             },
             plan=([], [], False),
@@ -66,6 +68,8 @@ def committed_totals(
                 "database": None,
                 "opener": opener,
                 "description": "a DuckDB file",
+                "supports": ["execute_bound"],
+                "options": "{}",
             }
         },
         plan=([], [], False),
@@ -93,13 +97,32 @@ class RecordingSnowflake:
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         self.execute(connection=connection, sql=sql)
-        return {True: _LAKE_STAGE_ROWS, False: QueryResult()}["RESULT_SCAN" in sql]
+        return {True: _LAKE_STAGE_ROWS, False: QueryResult()}[
+            "SHOW STAGES LIKE 'LAKE_STAGE'" in sql
+        ]
 
     def close(self, connection: Any) -> None:
         pass
 
 
-_LAKE_STAGE_ROWS: QueryResult = QueryResult(rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),))
+class RecordingDatabricks(RecordingSnowflake):
+    """A Databricks adapter that records each statement and the config it connects with."""
+
+    adapter_name: str = "databricks"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.connected: list[dict[str, object]] = []
+
+    def connect(self, config: dict[str, object]) -> Any:
+        self.connected.append(config)
+        return object()
+
+
+_LAKE_STAGE_ROWS: QueryResult = QueryResult(
+    columns=("name", "url", "storage_integration"),
+    rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),),
+)
 
 
 class _Autocommit:

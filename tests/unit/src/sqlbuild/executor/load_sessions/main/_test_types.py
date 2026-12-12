@@ -45,3 +45,18 @@ class InPlaceLoadTestCase:
     expected_unsent: tuple[str, ...]
     # Text of the error the load fails with; empty when it loads.
     expected_error: str
+    # Settings appended to the load's source, such as `copy_to_internal_stage = true`.
+    source_settings: str = ""
+
+
+@dataclass(frozen=True)
+class DatabricksVolumeTestCase:
+    description: str
+    # The Databricks connection's settings.
+    connection_config: dict[str, object]
+    # Whether the session may read files in place, as a `load:`'s does and a loader's doesn't.
+    in_place: bool
+    # Text the plan shows; empty when planning fails.
+    expected_plan: str
+    # Text of the error planning fails with; empty when it plans.
+    expected_error: str

@@ -71,3 +71,4 @@ CLUSTER_HISTORY_MESSAGE: str = (
     "a SQL warehouse; connect through a SQL warehouse"
 )
 DESCRIBE_COMMENT_LABEL: str = "comment"
+STAGING_LOCAL_PATH_KEY: str = "staging_allowed_local_path"

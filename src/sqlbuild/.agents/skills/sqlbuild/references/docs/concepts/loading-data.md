@@ -100,9 +100,13 @@ find new ones, and reads them to work out their columns.
   fails the plan; the load never falls back to reading the files itself.
 - Every `load:` on the connection checks the stage, even one that reads no files, such as a
   Postgres load, and fails when it can't use it. `@loader`s don't check it.
-- `load_method` must name an existing stage. A `storage_integration` for SQLLoad to create the
-  stage with, `internal_user_stage` and `internal_table_stage` are refused.
-- Files outside the stage's `url` load through SQLLoad, as in [A load](#a-load-sqlload-reads-the-source).
+- To let SQLLoad create and manage the stage instead, give `load_method` a `storage_integration`
+  in place of `name`. SQLLoad creates `_SQLLOAD_STAGE` in the loader schema with the target's role.
+- S3 files Snowflake would read itself that no external stage covers, including files outside
+  the stage's `url`, fail the plan. To load them anyway, add `copy_to_internal_stage = true` to the
+  `load:`. SQLLoad then downloads the files unchanged and PUTs them to the user stage `@~`, which is
+  much slower. Files SQLLoad has to read, such as xlsx, xml or ZIP files, or a table with checks or
+  masked columns, still load through SQLLoad.
 - A table with masked columns or checks loads through SQLLoad, which has to see its rows; the plan
   says why.
 - `load_method` is Snowflake's only. On any other warehouse the load fails.
