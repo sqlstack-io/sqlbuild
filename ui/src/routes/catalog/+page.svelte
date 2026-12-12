@@ -223,4 +223,9 @@
 	:global(.catalog .stale-badges) {
 		row-gap: 2px;
 	}
+	:global(.catalog .stale-badges .badge) {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 </style>

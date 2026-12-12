@@ -168,8 +168,9 @@
 		gap: 1px;
 		height: 12px;
 	}
+	/* Twenty results fit the 100 px column whole. */
 	.mini-strip i {
-		width: 4px;
+		width: 2px;
 		border-radius: 1px;
 		opacity: 0.8;
 	}

@@ -93,6 +93,69 @@ function statusLines(): string[] {
 	return problems;
 }
 
+/**
+ * In the page: text in a list cell that the cell's edge cuts off with no ellipsis, as problems. A cell
+ * may end its text in an ellipsis; it may not cut a status, badge or name off part-way.
+ */
+function clippedCells(): string[] {
+	const problems: string[] = [];
+	const clips = (el: Element) => getComputedStyle(el).overflowX !== 'visible';
+	const ellipsis = (el: Element) => clips(el) && getComputedStyle(el).textOverflow === 'ellipsis';
+	const said = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || `a ${el.className.toString().split(' ')[0] || el.tagName.toLowerCase()} with no text`;
+	for (const td of document.querySelectorAll<HTMLElement>('table.sb-table td')) {
+		// The cell and each box in it that clips: each cuts what overflows it at its own edge.
+		const boxes = [td, ...td.querySelectorAll<HTMLElement>('*')].filter((el) => !el.closest('svg') && clips(el) && el.scrollWidth > el.clientWidth + 1);
+		for (const clip of boxes) {
+			const edge = clip.getBoundingClientRect().right + 1;
+			const owner = (el: Element) => {
+				let a = el.parentElement;
+				while (a && a !== clip && !clips(a)) a = a.parentElement;
+				return a;
+			};
+			// A box such as a status, badge or strip: an ellipsis can't shorten it, so past the edge it is cut.
+			const box = [...clip.querySelectorAll<HTMLElement>('*')].find(
+				(el) => !el.closest('svg') && getComputedStyle(el).display !== 'inline' && el.getBoundingClientRect().right > edge && owner(el) === clip
+			);
+			if (box) {
+				problems.push(`"${said(box)}" is cut off in its cell`);
+				break;
+			}
+			// Text past the edge, in a block that doesn't end it with an ellipsis.
+			const walk = document.createTreeWalker(clip, NodeFilter.SHOW_TEXT);
+			for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+				if (!text.textContent?.trim() || owner(text as unknown as Element) !== clip) continue;
+				const range = document.createRange();
+				range.selectNodeContents(text);
+				if (![...range.getClientRects()].some((r) => r.width && r.right > edge)) continue;
+				let block = text.parentElement!;
+				while (block !== clip && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
+				if (!ellipsis(block)) {
+					problems.push(`"${said(text.parentElement!)}" is cut off in its cell`);
+					break;
+				}
+			}
+		}
+	}
+	return problems;
+}
+
+/** In the page: each Triggers row whose kind, status or times are shortened at all, as problems; they have room to show whole. */
+function triggerCellsCut(): string[] {
+	const table = document.querySelector<HTMLTableElement>('table.sb-table')!;
+	const heads = [...table.tHead!.rows[0].cells].map((c) => c.textContent?.trim() ?? '');
+	const columns = ['Kind', 'Status', 'Next run', 'Last tick', 'Last run'].map((h) => heads.indexOf(h));
+	const problems: string[] = [];
+	for (const row of table.tBodies[0].rows) {
+		for (const i of columns) {
+			const cell = row.cells[i];
+			if (cell && [cell, ...cell.querySelectorAll<HTMLElement>('*')].some((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1)) {
+				problems.push(`${heads[i]}: "${(cell.textContent ?? '').replace(/\s+/g, ' ').trim()}" is shortened`);
+			}
+		}
+	}
+	return problems;
+}
+
 /** In the page: each fitted graph's start card (`data-fit-anchor`) not wholly inside its canvas, as problems. */
 function anchorOutside(): string[] {
 	const found: string[] = [];
@@ -191,6 +254,7 @@ async function checkLayout(page: Page, label: string) {
 		return problems;
 	}, MAX_ROWS);
 	found.push(...(await page.evaluate(statusLines)));
+	found.push(...(await page.evaluate(clippedCells)));
 	// A graph larger than its view opens with the card it starts on wholly inside the canvas.
 	found.push(...((await page.evaluate(`(${anchorOutside.toString()})()`)) as string[]));
 	expect(found, label).toEqual([]);
@@ -295,6 +359,11 @@ for (const width of WIDTHS) {
 				expect(cut, 'cut cells').toEqual([]);
 			});
 		}
+		test('/triggers shows its kinds, statuses and times whole', async ({ page }) => {
+			await page.goto(awkward('/triggers'));
+			await settle(page);
+			expect(await page.evaluate(triggerCellsCut)).toEqual([]);
+		});
 
 		// Cards drawn in full, so their status lines show: a job's node cards, and a group's folder and
 		// job cards. Zoomed in until cards aren't compact, as a narrow window may open them compact.
@@ -387,3 +456,21 @@ for (const width of WIDTHS) {
 		}
 	});
 }
+
+// On a phone the lists scroll sideways; their cells still never cut a value off part-way.
+test.describe('390px', () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+	for (const path of ['/catalog', '/connections', '/locations', '/providers', '/runs', '/settings/audit', '/settings/people', '/settings/roles', '/triggers']) {
+		test(`${path}'s list cuts no value off`, async ({ page }) => {
+			await page.goto(awkward(path));
+			await settle(page);
+			expect(await page.evaluate(clippedCells), path).toEqual([]);
+		});
+	}
+
+	test('/triggers shows its kinds, statuses and times whole', async ({ page }) => {
+		await page.goto(awkward('/triggers'));
+		await settle(page);
+		expect(await page.evaluate(triggerCellsCut)).toEqual([]);
+	});
+});
