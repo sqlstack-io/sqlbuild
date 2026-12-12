@@ -126,9 +126,10 @@ pub(super) enum LaunchFailure {
     Failed(sqlbuild_orchestration::store::errors::ControlError),
 }
 
-/// A claimed run whose launch waits for the container API: the failed attempts so far, when the first failed, when the next starts, the run's credential and the last API error.
+/// A claimed run whose launch waits for the container API or starts again after an interrupted one: which of the run's launches it is, its failed attempts so far, when the first failed, when the next starts, the run's credential and the last API error.
 #[derive(Debug)]
 pub(super) struct Relaunch {
+    pub(super) launch: u32,
     pub(super) failed_attempts: u32,
     pub(super) first_failed: Instant,
     pub(super) next_at: Instant,

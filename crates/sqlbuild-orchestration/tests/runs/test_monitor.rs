@@ -252,7 +252,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             expire_lease(store).await;
             assert!(matches!(
                 monitor_runs(store, &lease).await,
-                Err(ControlError::Fenced)
+                Err(ControlError::Fenced(_))
             ));
             assert_eq!(
                 read_recall_events(store, 0, 100)

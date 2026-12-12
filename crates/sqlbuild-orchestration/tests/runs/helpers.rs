@@ -555,9 +555,9 @@ pub(crate) async fn cache_lookup(
 }
 
 /// An empty publication whose only node key is `mark`, so a lookup shows which build it got.
-pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
+pub(crate) fn marked(mark: u8) -> crate::snapshots::models::CachedPublication {
     use crate::runs::types::CommandPlanner;
-    crate::runs::models::CachedPublication {
+    crate::snapshots::models::CachedPublication {
         prepared: crate::runs::tests::test_types::ExactKeyPlanner
             .prepare(Vec::new(), Default::default()),
         writers: std::collections::BTreeMap::new(),
@@ -566,7 +566,7 @@ pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
 }
 
 /// The mark `marked` gave a publication.
-pub(crate) fn mark(publication: &crate::runs::models::CachedPublication) -> u8 {
+pub(crate) fn mark(publication: &crate::snapshots::models::CachedPublication) -> u8 {
     publication
         .node_keys
         .first()
