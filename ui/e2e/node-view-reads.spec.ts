@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The node view reads its detail once on a first visit, and once for each read of the shared checks after
-// that: a burst of change signals reloads it once, never once for the signal and again for the new checks. Its
+// The node view reads its detail once on a first visit, and at most once for each read of the shared checks
+// after that: a burst of change signals reloads it once, never once for the signal and again for the new checks. Its
 // costs reload for the signals that change them, not each time the detail does.
 
 const reads = (page: Page) => page.evaluate(() => ({ ...((window as unknown as { __sqbMockReads?: Record<string, number> }).__sqbMockReads ?? {}) }));

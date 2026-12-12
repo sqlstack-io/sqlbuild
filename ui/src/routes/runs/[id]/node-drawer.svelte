@@ -76,10 +76,9 @@
 	const d = $derived(detail.data && detail.data.key === key ? detail.data : null);
 	// A node this run built may since have been renamed, moved or removed. Its Catalog and Lineage links then follow
 	// the rename the server recorded to the node there now, or the drawer says it isn't in the current catalog.
-	const listedNow = $derived(catalog.listing);
-	const gone = $derived(!!key && !!listedNow && !listedNow.some((x) => x.key === key));
+	const gone = $derived(!!key && !!listing && !listing.some((x) => x.key === key));
 	const moves = createResource((client, scope) => (gone && client.supports('maintenanceHistory') ? client.maintenanceHistory(scope).then((h) => h.migrations) : Promise.resolve(null)), ['warehouse_sync']);
-	const current = $derived(!gone ? key : listedNow && key && n && moves.data ? renamedTo(key, n.startedAt ?? view.run?.queuedAt ?? '', listedNow, moves.data) : null);
+	const current = $derived(!gone ? key : listing && key && n && moves.data ? renamedTo(key, n.startedAt ?? view.run?.queuedAt ?? '', listing, moves.data) : null);
 	// The SQL as it ran: the statement's own text when it was recorded, else the compiled definition.
 	const ran = createResource((client, scope) => {
 		const st = statements[0];
