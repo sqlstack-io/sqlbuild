@@ -14,7 +14,9 @@ from pathlib import Path
 from scripts.line_caps._helpers.config import with_caps
 from scripts.line_caps.constants import COUNT_FAULT, FAULT_LOCATION, FENSU_FILE
 
-_FENSU: tuple[str, ...] = (sys.executable, "-m", "fensu", "check")
+# The native fensu command beside this interpreter, as `uv run` installs it, else the one on PATH.
+_BESIDE: Path = Path(sys.executable).with_name("fensu")
+_FENSU: tuple[str, ...] = (str(_BESIDE) if _BESIDE.exists() else "fensu", "check")
 
 
 def run_fensu(*, root: Path, caps: dict[str, int], arguments: tuple[str, ...]) -> int:
