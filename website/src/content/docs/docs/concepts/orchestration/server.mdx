@@ -38,7 +38,8 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](/docs/cli/location#republish-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |

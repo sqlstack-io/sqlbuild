@@ -28,8 +28,12 @@ pub async fn serve_api(
     ),
 ) -> Result<(), ControlError> {
     let address = listener.local_addr()?;
-    let (development_scope, authentication_routes, group_roles) =
-        configure(&store, authentication, address).await?;
+    let (development_scope, authentication_routes, group_roles) = configure(
+        &store,
+        (authentication, facts.anonymous_republish.clone()),
+        address,
+    )
+    .await?;
     prepare_store(&store, &group_roles).await?;
     let (sender, listener_changes) = subscribe_changes(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);

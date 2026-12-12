@@ -1004,7 +1004,7 @@ impl std::fmt::Debug for ServiceAccountAdmin {
     }
 }
 
-/// Who a republish is requested as; the key never appears in diagnostics.
+/// Who a republish is requested as; the key never appears in diagnostics. `Session` calls without credentials when nobody is signed in to `server`.
 pub(crate) enum RepublishCaller {
     Key { server: String, key: String },
     Session { server: String, ca: Option<PathBuf> },

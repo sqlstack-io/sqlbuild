@@ -1346,6 +1346,18 @@ class KeyedRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class AnonymousRepublishTestCase:
+    description: str
+    # The server.toml `[server] allow_anonymous_republish` value.
+    allowed: bool
+    expected_exit_code: int
+    expected_stderr: str
+    expected_generation: int
+    # The status of the discovered-sets read without credentials.
+    expected_readback_status: int
+
+
+@dataclass(frozen=True)
 class CancelledWriteTestCase:
     description: str
     job_select: str
@@ -1643,3 +1655,14 @@ class RuntimeGroupStopTestCase:
     # The members the runtime reports starting, and its reply.
     expected_progress: list[dict[str, object]]
     expected_reply: dict[str, object]
+
+
+@dataclass(frozen=True)
+class SqlTestListingTestCase:
+    description: str
+    # A project directory copied whole and compiled for `target`.
+    project: Path
+    target: str
+    # SQL tests missing from the listing, whether every listed one reads at least one node, and the
+    # nodes they read that the listing lacks.
+    expected_unlisted_reads_and_unknown: tuple[set[str], bool, set[str]]

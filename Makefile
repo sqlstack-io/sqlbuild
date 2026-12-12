@@ -686,7 +686,7 @@ check-dupes-new:
 		echo "error: new-duplicate check needs base $(DUPES_BASE); fetch it or set DUPES_BASE" >&2; \
 		exit 2; \
 	fi; \
-	uv run fensu dupes --since "$(DUPES_BASE)" --fail-on-new
+	uv run --no-sync fensu dupes --since "$(DUPES_BASE)" --fail-on-new
 
 
 check:

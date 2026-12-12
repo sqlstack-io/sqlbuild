@@ -1,0 +1,9 @@
+{
+  "creates": [
+    "CREATE SCHEMA IF NOT EXISTS orders_state",
+    "CREATE TABLE IF NOT EXISTS orders_fingerprints (node_id VARCHAR, fingerprint VARCHAR)"
+  ],
+  "unguarded_create": "CREATE TABLE orders_fingerprints (node_id VARCHAR, fingerprint VARCHAR)",
+  "hook_batch": "CREATE TABLE IF NOT EXISTS orders_audit_log (model VARCHAR); INSERT INTO orders_audit_log VALUES ('orders'); CREATE TABLE IF NOT EXISTS orders_fingerprints (node_id VARCHAR, fingerprint VARCHAR)",
+  "audit_rows": "SELECT count(*) FROM orders_audit_log"
+}

@@ -1,6 +1,8 @@
 """SQL Server adapter constants."""
 
 BOOLEAN_RETURN_TYPE: str = "BIT"
+LOGIN_TIMEOUT_KEY: str = "login_timeout"
+DEFAULT_LOGIN_TIMEOUT_SECONDS: int = 30
 TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}
@@ -32,3 +34,7 @@ RUN_SESSIONS_SQL: str = (
 )
 KILL_SESSION_SQL: str = "KILL {session_id}"
 ENDED_SESSION_ERROR: int = 6106
+CREATE_RACE_CONFLICTS: tuple[str, ...] = (
+    "there is already an object named",
+    "an index or statistics with name",
+)

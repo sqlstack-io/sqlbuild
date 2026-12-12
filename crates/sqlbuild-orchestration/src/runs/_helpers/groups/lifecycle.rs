@@ -176,7 +176,7 @@ async fn start_group(
     Ok((transaction, false))
 }
 
-/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number.
+/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number; a failed audit it was to rerun alone has no node row, so it simply doesn't run.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
     skips: Vec<MemberSkip<'_>>,

@@ -13,24 +13,31 @@ use crate::platform::models::DiscoveredReadback;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
 use crate::store::models::TransactionMode;
 
-/// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication.
+/// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication. Without a person, the caller is anonymous where the server allows republish without credentials.
 pub async fn read_person_discovered(
     store: &ControlStore,
-    credentials: (&AuditContext, Uuid),
+    (context, credentials): (&AuditContext, Option<Uuid>),
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<Option<DiscoveredReadback>, ControlError> {
-    let (transaction, _) = begin_authorized(
-        (store, TransactionMode::Read),
-        credentials,
-        &PermissionScope::action(Action::View, Some((location_id, target))),
-        default_role,
-    )
-    .await?;
+    let transaction = match credentials {
+        Some(principal_id) => {
+            begin_authorized(
+                (store, TransactionMode::Read),
+                (context, principal_id),
+                &PermissionScope::action(Action::View, Some((location_id, target))),
+                default_role,
+            )
+            .await?
+            .0
+        }
+        None => begin(store, TransactionMode::Read).await?,
+    };
     let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
     let Some(snapshot) = snapshot else {
         commit(transaction).await?;

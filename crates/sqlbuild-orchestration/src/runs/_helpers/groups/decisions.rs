@@ -12,6 +12,7 @@ use crate::group_outcomes::models::{
 };
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
+use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::constants::MEMBER_CHANGES_PER_TURN;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
@@ -324,7 +325,7 @@ fn one_turn<T>(mut members: Vec<T>) -> (Vec<T>, bool) {
     (members, more)
 }
 
-/// A blocked member's end: each of its nodes skipped because of `cause`, then the member skipped for `reason`.
+/// A blocked member's end: each of its nodes skipped because of `cause`, then the member skipped for `reason`; a failed audit it was to rerun alone has no node row to skip.
 pub(crate) fn member_skipped(
     request: &RunRequest,
     cause: Option<&str>,
@@ -333,6 +334,7 @@ pub(crate) fn member_skipped(
     let nodes: Vec<RunChange> = request
         .selection
         .iter()
+        .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
         .map(|node_key| RunChange::NodeFinished {
             node_key: node_key.clone(),
             outcome: NodeOutcome::Skipped,
