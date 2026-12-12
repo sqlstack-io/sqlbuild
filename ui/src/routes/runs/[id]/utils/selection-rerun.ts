@@ -2,6 +2,7 @@
 // rerun, alone or with what depends on them; and the choices for nodes picked on the page, with honest counts. Pure.
 
 import { isUnfinishedNode } from '$lib/status';
+import { buildCommand, commandTokens, parseCommand } from '$lib/run/command';
 import type { RunNodeStatus } from '$lib/api/types';
 
 /** What `--select` and `--exclude` take to rerun `select` (sqb's words, space-separated) within run `runId`. */
@@ -12,6 +13,22 @@ export function selectionRerun(selection: { select: string; exclude: string }, r
 		select: words(selection.select).map((w) => `${downstream && !w.endsWith('+') ? `${w}+` : w},run:${runId}`),
 		exclude: words(selection.exclude)
 	};
+}
+
+/**
+ * The flags of an ad-hoc build other than its selection, as tokens, such as `--full-refresh`: a rerun runs the nodes
+ * the way the run did. `command` is the run's tokens after `sqb`; a job's run has none, and takes the job's settings.
+ */
+export function carriedFlags(command: readonly string[] | null): string[] {
+	if (!command) return [];
+	const { verb, flags } = parseCommand(command.join(' '));
+	return commandTokens(buildCommand({ verb, select: [], exclude: [], flags })).slice(1);
+}
+
+/** The command an ad-hoc rerun of `selection` within run `runId` sends: its selection, with the run's own flags. */
+export function adhocRerunCommand(selection: { select: string; exclude: string }, runId: string, downstream: boolean, command: readonly string[] | null): string[] {
+	const { select, exclude } = selectionRerun(selection, runId, downstream);
+	return ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : []), ...carriedFlags(command)];
 }
 
 /** The run's nodes downstream of `seeds` along `edges`, the seeds left out; `inRun` holds the run's nodes. */

@@ -13,7 +13,7 @@
 	import { retriableJobs } from './utils/group-retry-rows';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
-	import { nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
+	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
 
 	// The run page's right-click menu, on a row of the tree or the timeline or a card of the graph. A right-click on
 	// something unselected selects it alone; on the selection, the menu is for the whole selection. An ended run
@@ -115,6 +115,8 @@
 		const failed = c.nodes.length - c.succeeded;
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
+	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
+	const carried = $derived(adhoc ? carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
 
 	function rerun(c: NodeRerunChoice) {
@@ -122,7 +124,7 @@
 		ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
 			body: adhoc
-				? `${c.label}: starts a new ad-hoc build with ${what}.`
+				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.join(' ')}.` : ''}`
 				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
 			confirm: 'Rerun',
 			go: () => view.rerunSelection(c.downstream, { select: c.from.map(nodeLabel).join(' '), exclude: '' })

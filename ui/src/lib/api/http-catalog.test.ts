@@ -141,7 +141,9 @@ describe('catalog node detail', () => {
 			node('audit:relationships:model:order_lines:order_id', { dependencies: ['model:order_lines', 'model:orders'] }),
 			node('audit:orders_balance_to_payments', { dependencies: ['model:orders', 'model:payments'] }),
 			// Singular, reading payments and order_lines; its result names order_lines, the one downstream.
-			node('audit:lines_paid', { dependencies: ['model:payments', 'model:order_lines'] })
+			node('audit:lines_paid', { dependencies: ['model:payments', 'model:order_lines'] }),
+			// Singular and never run, sharing its name with the generic not_null on orders.
+			node('audit:not_null', { dependencies: ['model:payments'] })
 		]);
 		const results = [
 			{ ...check('n', 'orders', 'pass'), audit_name: 'not_null', attached_column_name: 'order_id' },
@@ -151,7 +153,7 @@ describe('catalog node detail', () => {
 		const [orders, payments, lines] = ['model:orders', 'model:payments', 'model:order_lines'].map((key) => nodeDetailOf(listing, listing.find((n) => n.key === key)!, null, null, results));
 		expect(orders.checkResults.map((c) => c.id)).toEqual(['n', 'x']);
 		expect(orders.uncheckedAudits).toEqual([{ key: 'audit:unique:model:orders', name: 'unique', column: null }]);
-		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x', 'p'], []]);
+		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x', 'p'], [{ key: 'audit:not_null', name: 'not_null', column: null }]]);
 		expect([lines.checkResults.map((c) => c.id), lines.uncheckedAudits]).toEqual([['p'], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
 		// Checks that couldn't be read leave the audits' state unknown rather than never run.
 		expect(nodeDetailOf(listing, listing[0], null, null, null).uncheckedAudits).toEqual([]);

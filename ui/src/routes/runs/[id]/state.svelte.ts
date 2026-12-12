@@ -8,7 +8,7 @@ import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
-import { selectionRerun } from './utils/selection-rerun';
+import { adhocRerunCommand, selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
@@ -487,7 +487,7 @@ export function createRunDetailState(runId: string) {
 		const { select, exclude } = selectionRerun(picked, run.id, downstream);
 		const started = run.kind === 'job_group' && run.jobKey
 			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
-			: await app.client.launchAdhocRun(scope, { command: ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : [])], priority: 0 });
+			: await app.client.launchAdhocRun(scope, { command: adhocRerunCommand(picked, run.id, downstream, run.command), priority: 0 });
 		await goto(to(`/runs/${started.id}`));
 	}
 
