@@ -329,19 +329,17 @@ try {
 		};
 		let kept = keep();
 		// A job's own plan, such as a clone job's, asks for no command and has no plan page of its own to open again.
-		if (!commandOf(ofRequest()[0][1]).length) kept ??= ofRequest().at(-1);
-		if (!kept) {
+		const ownPlan = !commandOf(ofRequest()[0][1]).length;
+		if (!kept && !ownPlan) {
+			// The page is opened afresh, so only what this opening finds fails it.
 			seen.delete(same(page));
 			unopened.delete(same(page));
 			await visit([page]);
 			kept = keep();
 		}
-		if (!kept) unopened.set(same(page), unopened.get(same(page)) ?? `${page}: its plan, or a section of it, wasn't recorded`);
-		else {
-			// The page's plan is whole, so an earlier failure to open it no longer matters.
-			if (commandOf(kept[1]).length) unopened.delete(same(page));
-			for (const [key] of ofRequest()) if (key !== kept[0]) requests.delete(key);
-		}
+		if (!kept && ownPlan) unopened.set(`job plan ${asked}`, `The job plan ${asked} wasn't recorded whole`);
+		else if (!kept) unopened.set(same(page), unopened.get(same(page)) ?? `${page}: its plan, or a section of it, wasn't recorded`);
+		else for (const [key] of ofRequest()) if (key !== kept[0]) requests.delete(key);
 	}
 	await context.close();
 	await browser.close();
