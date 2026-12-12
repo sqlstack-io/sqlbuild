@@ -103,9 +103,7 @@ pub(crate) async fn retain(
     while prune_statistics(store, statistics).await? == MAX_HISTORY_RECORDS {
         tokio::task::yield_now().await;
     }
-    while prune_state_history(store, state_history).await?.1 {
-        tokio::task::yield_now().await;
-    }
+    prune_state_history(store, state_history).await?;
     drain(store, PLATFORM_EVENTS, |now| {
         vec![
             Parameter::Time(now - TimeDelta::days(HEARTBEAT_RETENTION_DAYS)),

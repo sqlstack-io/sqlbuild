@@ -1092,6 +1092,15 @@ impl Default for StatisticsRetention {
     }
 }
 
+/// A mirrored state-history table that pruning keeps the newest versions of, per namespace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StateHistoryTable {
+    /// Builds, per node in one state namespace.
+    Fingerprints,
+    /// Check results, per check binding in one state namespace.
+    AuditResults,
+}
+
 /// Builds and check results the store mirrors per node or check; unset follows the store's default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StateHistoryRetention {
