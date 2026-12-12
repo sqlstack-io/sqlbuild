@@ -140,7 +140,7 @@ async fn matching_run(
     Ok((transaction, Err(refusal)))
 }
 
-/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` (a group's include its members that were not run again, and its selection holds them too, since only its members record audit rows); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building.
+/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` (a group's include its members that were not run again, and its selection holds them too, since only its members record audit rows); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building. For a group run, a singular audit that failed attached to a node is left out of `failed`: its build built that model, which its error fails, so it reruns with the model rather than alone in a member. An audit its definition attaches stays failed, as in any run.
 async fn run_results(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -216,10 +216,23 @@ async fn run_results(
     );
     let transaction = if run["kind"].as_str() == Some(RunKind::JobGroup.as_str()) {
         let (transaction, audit_jobs) = member_audit_jobs(transaction, run_id).await?;
-        // An audit that failed attached to a node reruns with that node, which the rerun selects; only the singular ones are placed in members.
+        let (transaction, nodes) = if attached.is_empty() {
+            (transaction, BTreeMap::new())
+        } else {
+            read_snapshot_nodes(transaction, snapshot_id, &attached).await?
+        };
+        let inferred: BTreeSet<&String> = nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.definition
+                    .get("target")
+                    .is_none_or(serde_json::Value::is_null)
+            })
+            .map(|(key, _)| key)
+            .collect();
         results
             .failed
-            .retain(|key| audit_jobs.contains_key(key) || !attached.contains(key));
+            .retain(|key| audit_jobs.contains_key(key) || !inferred.contains(key));
         results.selected.extend(audit_jobs.keys().cloned());
         results.audit_jobs = audit_jobs;
         transaction

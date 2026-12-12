@@ -67,10 +67,14 @@ pub(crate) async fn fail_end_audit(
         "evaluation_mode": "violations", "outcome": "error", "severity": "error", "run_scope_phase": "final",
         "attachment_kind": "end", "binding_key": format!("end.{audit}"), "executed_sql": "select 1",
         "execution_error": MISSING});
-    if let Some(model) = attached {
-        payload["attached_target_kind"] = json!("model");
-        payload["attached_target_name"] = json!(model);
-    }
+    let attachment = attached.map_or_else(
+        || json!({}),
+        |model| json!({"attached_target_kind": "model", "attached_target_name": model}),
+    );
+    payload
+        .as_object_mut()
+        .expect("audit payload")
+        .extend(attachment.as_object().cloned().unwrap_or_default());
     let record = RecallRecord {
         table: Table::Events,
         values: BTreeMap::from([
