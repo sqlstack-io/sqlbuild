@@ -1,7 +1,6 @@
 //! A SQL macro body parsed as SQL, its parameter references located and replaced in place.
 
 use sqlbabel_syntax::expressions::names::models::{Column, Identifier};
-use sqlbabel_syntax::expressions::operators::models::DotAccess;
 use sqlbabel_syntax::expressions::queries::models::Select;
 use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
 
@@ -12,6 +11,8 @@ use sqlbuild_sqltext::sql_scan::main::bounded_expansions::bounded_expansions;
 use sqlbuild_sqltext::sql_scan::main::expansion_followed_by::expansion_followed_by;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
+use crate::sql_tree::main::dotted_column::dotted_column;
+use crate::sql_tree::models::DottedColumn;
 use crate::sql_macros::_helpers::parsing::captures::{output_selects, slot_captures};
 use crate::sql_macros::_helpers::parsing::header::unquoted;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, tokens};
@@ -179,8 +180,11 @@ fn defined_names(
                     Expression::Column(column) => {
                         names.extend(column_output_names(definition, column, arguments)?);
                     }
-                    Expression::Dot(dot) if aliased_slot(definition, dot).is_some() => {
-                        let (relation, slot) = aliased_slot(definition, dot).unwrap_or_default();
+                    projection @ (Expression::Dot(_) | Expression::NamePath(_))
+                        if aliased_slot(definition, projection).is_some() =>
+                    {
+                        let (relation, slot) =
+                            aliased_slot(definition, projection).unwrap_or_default();
                         names.extend(slot_output_names(definition, (relation, slot), arguments));
                     }
                     _ => {
@@ -220,20 +224,21 @@ fn column_output_names(
     })
 }
 
-/// The relation and slot an aliased slot read `alias.@relation.slot` names, if `dot` is one.
+/// The relation and slot an aliased slot read `alias.@relation.slot` names, if `projection` is one.
 fn aliased_slot<'d>(
     definition: &'d SqlMacroDefinition,
-    dot: &'d DotAccess,
+    projection: &'d Expression,
 ) -> Option<(&'d str, &'d str)> {
-    let Expression::Column(column) = &dot.this else {
+    let read: DottedColumn<'d> = dotted_column(projection)?;
+    read.qualifier?;
+    let [slot] = read.fields.as_slice() else {
         return None;
     };
-    column.table.as_ref()?;
-    let parameter: &SqlMacroParameter = parameter_of(definition, &column.name)?;
+    let parameter: &SqlMacroParameter = parameter_of(definition, read.column)?;
     parameter
         .kind
-        .declares_slot(&dot.field.name)
-        .then_some((parameter.name.as_str(), dot.field.name.as_str()))
+        .declares_slot(&slot.name)
+        .then_some((parameter.name.as_str(), slot.name.as_str()))
 }
 
 /// The output names of a read of `relation.slot`: a group's mapped columns, or the slot's name.
@@ -382,7 +387,9 @@ fn select_clash(
                     None => bare.push(&column.name.name),
                 }
             }
-            Expression::Dot(dot) => read.extend(aliased_slot(definition, dot)),
+            Expression::Dot(_) | Expression::NamePath(_) => {
+                read.extend(aliased_slot(definition, projection));
+            }
             _ => {}
         }
     }

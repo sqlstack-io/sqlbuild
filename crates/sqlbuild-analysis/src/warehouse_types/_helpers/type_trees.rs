@@ -7,7 +7,9 @@ use sqlbabel_syntax::expressions::types::models::DataType;
 use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
-use crate::warehouse_types::constants::{CAST_KEY, CAST_TARGET_KEY, DATA_TYPE_KEY, NAMED_TYPE_TAG};
+use crate::warehouse_types::constants::{
+    CAST_KEY, CAST_TARGET_KEY, DATA_TYPE_KEY, NAMED_TYPE_TAG, USER_DEFINED_TYPE_TAG,
+};
 
 /// `spelling` read by `sqlbabel-syntax-postgres`'s type grammar.
 pub(crate) fn postgres_type(spelling: &str) -> Result<Value, String> {
@@ -46,11 +48,15 @@ fn single_cast_target(spelling: &str, statements: &[Expression]) -> Result<Value
     }
 }
 
-/// `tree` with every type kept as written, such as Snowflake's `NUMBER(10, 2)`, read as the type it denotes.
+/// `tree` with every type kept as written, such as Snowflake's `NUMBER(10, 2)`, read as the type it denotes,
+/// and every user-defined name read as a custom type.
 fn unnamed(tree: Value) -> Result<Value, String> {
     match tree {
         Value::Object(fields)
-            if fields.get(DATA_TYPE_KEY).and_then(Value::as_str) == Some(NAMED_TYPE_TAG) =>
+            if matches!(
+                fields.get(DATA_TYPE_KEY).and_then(Value::as_str),
+                Some(NAMED_TYPE_TAG | USER_DEFINED_TYPE_TAG)
+            ) =>
         {
             let written: Value = Value::Object(fields);
             let data_type: DataType =

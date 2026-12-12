@@ -587,13 +587,13 @@ snowflake	ARRAY<DECIMAL(10,2)>	ARRAY(DECIMAL(10,2)) other (parsed)	ok
 snowflake	ARRAY<INT>	ARRAY(INT) other (parsed)	ok
 snowflake	ARRAY<TIMESTAMP WITH TIME ZONE >	ARRAY(TIMESTAMPTZ) other (parsed)	ok
 snowflake	ARRAY<TIMESTAMPTZ >	ARRAY(TIMESTAMPTZ) other (parsed)	ok
-snowflake	BIGDECIMAL( 38 , 0 )	USERDEFINED other (parsed)	B218
-snowflake	BIGDECIMAL(10,2)	USERDEFINED other (parsed)	B218
+snowflake	BIGDECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	B218
+snowflake	BIGDECIMAL(10,2)	DECIMAL(10,2) decimal (parsed)	B218
 snowflake	BIGINT	DECIMAL(38,0) decimal (parsed)	ok
 snowflake	BIGINT(10)	DECIMAL(38,0) decimal (parsed)	ok
 snowflake	BIGNUMERIC	DECIMAL(38,0) decimal (parsed)	ok
-snowflake	BIGNUMERIC( 38 , 0 )	USERDEFINED other (parsed)	ok
-snowflake	BIGNUMERIC(10)	USERDEFINED other (parsed)	ok
+snowflake	BIGNUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	BIGNUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
 snowflake	BOOL	BOOLEAN boolean (parsed)	ok
 snowflake	BOOLEAN	BOOLEAN boolean (parsed)	ok
 snowflake	BOOLEAN(10)	BOOLEAN boolean (text fallback)	gap: Expected RParen, got LParen ('(') near [NULL AS BOOLEAN(10))]
@@ -627,10 +627,10 @@ snowflake	GEOGRAPHY(10)	GEOGRAPHY other (parsed)	ok
 snowflake	INT	DECIMAL(38,0) decimal (parsed)	ok
 snowflake	INT(10)	DECIMAL(38,0) decimal (parsed)	gap: Snowflake's INT and INTEGER take no precision
 snowflake	INT64	DECIMAL(38,0) decimal (parsed)	ok
-snowflake	INT64( 38 , 0 )	USERDEFINED other (parsed)	ok
-snowflake	INT64(10)	USERDEFINED other (parsed)	ok
-snowflake	INT64(10,2)	USERDEFINED other (parsed)	ok
-snowflake	INT64(MAX)	USERDEFINED other (parsed)	ok
+snowflake	INT64( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(10)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(10,2)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(MAX)	DECIMAL(38,0) decimal (parsed)	ok
 snowflake	INT[]	ARRAY(INT) other (parsed)	ok
 snowflake	JSON	VARIANT other (parsed)	ok
 snowflake	LONG	DECIMAL(38,0) decimal (parsed)	B218
@@ -678,8 +678,8 @@ snowflake	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
 snowflake	VARCHAR(16777216)	VARCHAR(16777216) string (parsed)	ok
 snowflake	VARCHAR(MAX)	VARCHAR(16777216) string (parsed)	ok
 snowflake	bigdecimal	DECIMAL(38,0) decimal (parsed)	B218
-snowflake	bigdecimal(10)	USERDEFINED other (parsed)	B218
-snowflake	bignumeric(10, 2)	USERDEFINED other (parsed)	ok
+snowflake	bigdecimal(10)	DECIMAL(10) decimal (parsed)	B218
+snowflake	bignumeric(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
 snowflake	character varying	VARCHAR(16777216) string (parsed)	ok
 snowflake	date	DATE date (parsed)	ok
 snowflake	decimal	DECIMAL(38,0) decimal (parsed)	ok

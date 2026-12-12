@@ -7,6 +7,7 @@ use sqlbabel_syntax::{Expression, ExpressionWalk};
 use crate::analysis_route::types::NativeDialect;
 
 use crate::sql_macros::_helpers::parsing::body::parsed_statement;
+use crate::sql_tree::main::dotted_column::dotted_column;
 use crate::sql_macros::_helpers::parsing::lexing::{Token, tokens};
 use crate::sql_macros::_helpers::parsing::parameters::{
     ParameterReference, parameter_references, placeholder, with_placeholders,
@@ -216,9 +217,9 @@ impl<'a> CteReferences<'a> {
         };
         match node {
             Expression::Table(table) if self.is_body_cte(table) => self.found.push(&table.name),
-            Expression::Column(column) => self.qualifier(column.table.as_ref()),
-            // DuckDB keeps `t.c.f` as one path; its first part is a qualifier when it reads a body CTE.
-            Expression::NamePath(path) => self.qualifier(path.parts.first()),
+            Expression::Column(_) | Expression::NamePath(_) => {
+                self.qualifier(dotted_column(node).and_then(|read| read.qualifier));
+            }
             Expression::Star(star) => self.qualifier(star.table.as_ref()),
             _ => {}
         }

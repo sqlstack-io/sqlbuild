@@ -6,6 +6,7 @@ use sqlbabel_syntax::expressions::queries::models::{Join, JoinKind, Select, With
 use sqlbabel_syntax::{Expression, ExpressionWalk};
 use sqlbuild_core::text::main::python_casefold::python_casefold;
 
+use crate::sql_tree::main::dotted_column::dotted_column;
 use crate::source_drift::constants::{COUNT_FUNCTION, OPAQUE_KINDS, SHARED_SCOPE_RELATIONS};
 
 /// The relations that gained columns and the names they gained, casefolded.
@@ -46,7 +47,9 @@ impl<'a> Walk<'a> {
     fn names(&mut self, statement: &Expression) {
         for node in statement.dfs() {
             let name: Option<&str> = match node {
-                Expression::Column(column) => Some(column.name.name.as_str()),
+                Expression::Column(_) | Expression::NamePath(_) => {
+                    dotted_column(node).map(|read| read.column.name.as_str())
+                }
                 Expression::Identifier(identifier) => Some(identifier.name.as_str()),
                 Expression::Pivot(_)
                 | Expression::Unpivot(_)
