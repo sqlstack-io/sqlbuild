@@ -634,10 +634,12 @@ const BUDGETS: Record<string, Budget> = {
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
 	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 146, drawn: 12, reads: 0 },
+	// The lineage page's head (every Lineage gesture) allows 144, main's count plus 1: the list icon is a file of
+	// its own now that the navigation and a run's node menu share it.
 	// 45 moving steps, then the settle: canvas classes, the grid redraw and the compact level.
 	// Measured restyles 67, relayouts 92, forced 0, widest 319, animations 52, animated 13, mutations 59,
 	// 2,900 nodes, 13 cards.
-	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 143, drawn: 16, reads: 0 },
+	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 144, drawn: 16, reads: 0 },
 	// 40 transform writes, 2 card classes and the settle. Measured restyles 48, relayouts 0, forced 0–1,
 	// widest 50, mutations 44.
 	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
@@ -645,8 +647,8 @@ const BUDGETS: Record<string, Budget> = {
 	// which restyles each card's contents as it shows. Folders that read each other open in one box per loop,
 	// each direction between them its own line rather than one two-way line. Measured restyles 9609,
 	// relayouts 27196, forced 1, widest 19155, mutations 9628, nodes 60841, drawn 595, calls 10,367,057.
-	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 143, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
-	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 143, drawn: 16, reads: 0 },
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 144, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
+	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 144, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation, which takes down an Overview whose replies have
 	// all landed and drawn. Measured the same at 1× and 6×: restyles 63, relayouts 2,249, forced 3,
