@@ -36,10 +36,11 @@ use sqlbuild_recall::records::models::{
 };
 use uuid::Uuid;
 
+use crate::platform::_helpers::maintenance::retention::prune_run_logs;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, RunClaim};
+use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -1119,4 +1120,37 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
         "narrowing": frozen.get("narrowing").cloned().unwrap_or(Value::Null),
         "selection": frozen["selection"],
     })
+}
+
+/// On a fresh SQLite store, `history` finished runs of one target, each with a worker log, ended an hour apart, whose logs are pruned to the newest 25: the VM steps of the costliest writer turn pruning them to the newest 20, and the logs it pruned.
+pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(
+        crate::store::tests::store_test_types::Backend::Sqlite,
+    )
+    .await
+    .expect("store");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("publish");
+    let hours: Vec<Value> = (0..history).map(|index| json!(history - index)).collect();
+    seed_logged_runs(store, (location, published.snapshot_id), &hours).await;
+    let keep = |count: u16| RunLogRetention::new(365, count).expect("retention");
+    prune_run_logs(store, keep(25))
+        .await
+        .expect("first pruning");
+    let (pruned, (_, steps)) = crate::store::tests::store_helpers::costliest_writer_turn(async {
+        prune_run_logs(store, keep(20))
+            .await
+            .expect("second pruning")
+    })
+    .await;
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    (steps, pruned)
 }

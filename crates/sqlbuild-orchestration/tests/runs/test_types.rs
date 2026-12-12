@@ -663,6 +663,14 @@ pub(crate) struct RetryChainTestCase {
     pub(crate) expected_delayed_attempt: u8,
 }
 
+/// On SQLite, `history.0` and then `history.1` finished runs of one target with worker logs, whose logs are pruned to the newest 25 and then to the newest 20: the larger store's costliest writer turn of the second pruning takes at most `expected_most_growth_percent` percent of the smaller's VM steps, and each prunes `expected_pruned` logs.
+pub(crate) struct RunLogCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) history: (i64, i64),
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_pruned: usize,
+}
+
 pub(crate) struct RunLogRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

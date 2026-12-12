@@ -55,7 +55,7 @@ const LOCATION_INSTANCES: &str = "DELETE FROM sqb_location_instances WHERE insta
     FROM sqb_location_work w WHERE w.session_id=i.instance_id) \
     ORDER BY i.last_seen_at LIMIT $2) RETURNING instance_id";
 
-/// Claims of finished runs past either limit whose worker log is still stored, oldest first, each with its run and whether its target copies Recall to a store of its own. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the join. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two.
+/// Claims of finished runs past either limit whose worker log is still stored, oldest first, each with its run and whether its target copies Recall to a store of its own. A target whose location reported copying Recall to its own store within the age limit keeps its runs by age alone, so a store that is down while many runs finish still receives them. Worker invocations are `worker/<claim>` and `worker/<claim>/<session>`; the stored logs, not every run ever finished, bound the read. A finished run no longer names its worker, so the scheduler's `run_claimed` event, whose ID is the claim, links the two. A run is past the count limit once it is no newer than its target's run just past it, read from the target's index, and each stored log's claim event is read by its key, so a pass costs the same however many runs finished before. `{claim_id}` and `{claimed_run_id}` are `logged.claim` and `claimed.run_id` as `claim_keys` gives them.
 const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     SELECT DISTINCT substr(invocation_id, 8, 36) AS claim FROM recall_invocations \
     WHERE invocation_id > 'worker/' AND invocation_id < 'worker0' \
@@ -63,22 +63,30 @@ const EXPIRED_CLAIMS: &str = "WITH logged AS (\
     UNION SELECT DISTINCT substr(invocation_id, 8, 36) AS claim FROM recall_output \
     WHERE invocation_id > 'worker/' AND invocation_id < 'worker0' \
     AND (length(invocation_id) = 43 OR substr(invocation_id, 44, 1) = '/')), \
-    claimed AS (SELECT DISTINCT event_id AS claim, run_id FROM recall_events \
-    WHERE event_type = 'run_claimed' AND producer = 'scheduler'), \
-    ranked AS (SELECT CAST(run_id AS TEXT) AS run_id, CAST(location_id AS TEXT) AS location_id, target, job_key, ended_at, \
-    ROW_NUMBER() OVER (PARTITION BY location_id, target ORDER BY ended_at DESC, run_id DESC) AS newest FROM sqb_runs \
-    WHERE ended_at IS NOT NULL AND status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')), \
+    claimed AS MATERIALIZED (SELECT logged.claim, (SELECT e.run_id FROM recall_events e WHERE e.event_id = {claim_id} \
+    AND e.event_type = 'run_claimed' AND e.producer = 'scheduler') AS run_id FROM logged), \
+    finished AS MATERIALIZED (SELECT claimed.claim, r.run_id, r.location_id, r.target, r.job_key, r.ended_at \
+    FROM claimed CROSS JOIN sqb_runs r \
+    WHERE r.run_id = {claimed_run_id} AND r.ended_at IS NOT NULL AND r.status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')), \
+    bounds AS MATERIALIZED (SELECT t.location_id, t.target, \
+    (SELECT n.ended_at FROM sqb_runs n WHERE n.location_id = t.location_id AND n.target = t.target \
+    AND n.ended_at IS NOT NULL AND n.status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked') \
+    ORDER BY n.ended_at DESC, n.run_id DESC LIMIT 1 OFFSET $1) AS bound_at, \
+    (SELECT n.run_id FROM sqb_runs n WHERE n.location_id = t.location_id AND n.target = t.target \
+    AND n.ended_at IS NOT NULL AND n.status IN ('success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked') \
+    ORDER BY n.ended_at DESC, n.run_id DESC LIMIT 1 OFFSET $1) AS bound_id \
+    FROM (SELECT DISTINCT location_id, target FROM finished) t), \
     delivering AS (SELECT DISTINCT payload->>'location_id' AS location_id, payload->'report'->>'target' AS target \
     FROM recall_events WHERE event_type = 'location_health' AND occurred_at >= $2 \
     AND payload->'report'->'health'->>'kind' = 'recall_delivery') \
-    SELECT logged.claim, ranked.run_id, ranked.location_id, ranked.target, ranked.job_key, ranked.ended_at, \
-    CASE WHEN EXISTS (SELECT 1 FROM delivering WHERE delivering.location_id = ranked.location_id \
-    AND delivering.target = ranked.target) THEN 1 ELSE 0 END AS delivering \
-    FROM ranked JOIN claimed ON claimed.run_id = ranked.run_id \
-    JOIN logged ON logged.claim = claimed.claim \
-    WHERE (ranked.newest > $1 AND NOT EXISTS (SELECT 1 FROM delivering \
-    WHERE delivering.location_id = ranked.location_id AND delivering.target = ranked.target)) \
-    OR ranked.ended_at < $2 ORDER BY ranked.ended_at LIMIT $3";
+    SELECT f.claim, CAST(f.run_id AS TEXT) AS run_id, CAST(f.location_id AS TEXT) AS location_id, f.target, f.job_key, f.ended_at, \
+    CASE WHEN EXISTS (SELECT 1 FROM delivering WHERE delivering.location_id = CAST(f.location_id AS TEXT) \
+    AND delivering.target = f.target) THEN 1 ELSE 0 END AS delivering \
+    FROM finished f JOIN bounds b ON b.location_id = f.location_id AND b.target = f.target \
+    WHERE ((f.ended_at < b.bound_at OR (f.ended_at = b.bound_at AND f.run_id <= b.bound_id)) \
+    AND NOT EXISTS (SELECT 1 FROM delivering WHERE delivering.location_id = CAST(f.location_id AS TEXT) \
+    AND delivering.target = f.target)) \
+    OR f.ended_at < $2 ORDER BY f.ended_at LIMIT $3";
 
 /// Returns how many audit rows outlive their horizon because a sink has not acknowledged them.
 pub(crate) async fn retain(
@@ -158,9 +166,12 @@ pub(crate) async fn prune_run_logs(
     loop {
         let transaction = begin(store, TransactionMode::Write).await?;
         let now = transaction.now;
+        let (claim_id, claimed_run_id) = claim_keys(transaction.is_postgres());
         let (transaction, rows) = query(
             transaction,
-            EXPIRED_CLAIMS,
+            &EXPIRED_CLAIMS
+                .replace("{claim_id}", &claim_id)
+                .replace("{claimed_run_id}", &claimed_run_id),
             vec![
                 Parameter::Integer(i64::from(retention.count())),
                 Parameter::Time(retention.cutoff(now)),
@@ -178,6 +189,20 @@ pub(crate) async fn prune_run_logs(
         if claims.len() < RUN_LOG_RETENTION_BATCH {
             return Ok(deleted);
         }
+    }
+}
+
+/// `logged.claim` and `claimed.run_id` as the keys they look up: on PostgreSQL, the claim in the default collation of `recall_events.event_id` rather than the byte order of `invocation_id`, and the run ID cast to a UUID, with text that isn't one matching nothing rather than failing the read.
+fn claim_keys(postgres: bool) -> (String, String) {
+    if postgres {
+        (
+            "logged.claim COLLATE \"default\"".into(),
+            "CASE WHEN claimed.run_id ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' \
+             THEN CAST(claimed.run_id AS UUID) END"
+                .into(),
+        )
+    } else {
+        ("logged.claim".into(), "claimed.run_id".into())
     }
 }
 

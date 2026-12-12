@@ -14,9 +14,15 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
+use crate::snapshots::models::SnapshotRetention;
 use crate::snapshots::tests::test_types::SchemaRejectionCase;
+use crate::store::main::{query::query, write::write};
+use crate::store::models::Parameter;
 use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
+use crate::store::tests::store_helpers::{
+    close_store, close_test_store, costliest_writer_turn, open_test_store,
+};
 use crate::store::tests::store_test_types::Backend;
 
 pub(super) fn snapshot(location_id: Uuid) -> SnapshotInput {
@@ -620,4 +626,55 @@ pub(super) async fn needed_functions_on_snapshot(
     .expect("needed functions");
     close_test_store(test_store).await;
     Some(needed.into_iter().collect())
+}
+
+/// On a fresh SQLite store, `snapshots` generations of one target that nothing references, stored as bare snapshot rows, collected down to the newest ten: the VM steps of the costliest collection writer turn, and the snapshots left.
+pub(crate) async fn collection_turn_steps(snapshots: i64) -> (u64, usize) {
+    let fixture = open_test_store(Backend::Sqlite).await.expect("store");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let generations: Vec<i64> = (1..=snapshots).collect();
+    for page in generations.chunks(500) {
+        let page = page.to_vec();
+        write(store, |transaction| async move {
+            let now = transaction.now;
+            let mut parameters: Vec<Parameter> = vec![Parameter::Id(location), Parameter::Time(now)];
+            let mut rows: Vec<String> = Vec::with_capacity(page.len());
+            for generation in page {
+                parameters.extend([Parameter::Id(Uuid::now_v7()), Parameter::Integer(generation)]);
+                rows.push(format!(
+                    "(${},$1,'development',${},FALSE,'environment','0.0.0','manifest',$2)",
+                    parameters.len() - 1,
+                    parameters.len()
+                ));
+            }
+            query(
+                transaction,
+                &format!(
+                    "INSERT INTO sqb_snapshots (snapshot_id,location_id,target,generation,git_dirty,environment_hash,sqb_version,manifest_digest,published_at) VALUES {}",
+                    rows.join(",")
+                ),
+                parameters,
+            )
+            .await
+        })
+        .await
+        .expect("store snapshots");
+    }
+    let (_, (_, steps)) = costliest_writer_turn(async {
+        prune_snapshots(store, SnapshotRetention::count(10).expect("retention"))
+            .await
+            .expect("collect")
+    })
+    .await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, left) = query(transaction, "SELECT snapshot_id FROM sqb_snapshots", vec![])
+        .await
+        .expect("left");
+    commit(transaction).await.expect("commit");
+    close_test_store(fixture).await;
+    (steps, left.len())
 }
