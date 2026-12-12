@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any, ClassVar
 
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
@@ -62,3 +63,15 @@ def run_finished_statement() -> None:
 
 class PlaceholderConnection:
     """A connection stand-in that, like real adapter connections, supports weak references."""
+
+
+def overrunning_callback() -> None:
+    """A cancel callback that outlasts a short grace."""
+
+    time.sleep(1.0)
+
+
+def failing_callback() -> None:
+    """A cancel callback whose remote job is already gone."""
+
+    raise ValueError("no such job")

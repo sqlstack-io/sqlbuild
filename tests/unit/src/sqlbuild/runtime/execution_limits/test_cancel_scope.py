@@ -15,14 +15,31 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
 from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
+    BlockedStepCancelTestCase,
     CancelCleanupTestCase,
     CancelGraceCapTestCase,
+    ReturnedStepTestCase,
+)
+from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
+    failing_callback,
+    overrunning_callback,
 )
 
 
-def test_given_a_step_blocked_in_a_subprocess_when_the_run_is_cancelled_then_its_callbacks_stop_it() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BlockedStepCancelTestCase(
+            description="inner first, then outer, then one registered after the cancel",
+            expected_called=("inner", "outer", "after"),
+            expected_external_work=None,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_step_blocked_in_a_subprocess_when_the_run_is_cancelled_then_its_callbacks_stop_it(
+    test_case: BlockedStepCancelTestCase,
+) -> None:
     scope: CancelScope = CancelScope(node="follow", grace_seconds=5.0)
     called: list[tuple[str, float]] = []
     cancelled_at: list[float] = []
@@ -46,20 +63,12 @@ def test_given_a_step_blocked_in_a_subprocess_when_the_run_is_cancelled_then_its
     canceller: threading.Thread = threading.Thread(target=cancel_soon)
     canceller.start()
     with pytest.raises(StepCancelled) as raised:
-        _ = run_cancellable(scope, step)
+        _ = run_cancellable(scope=scope, call=step)
     canceller.join()
 
-    assert [name for name, _ in called] == ["inner", "outer", "after"]
+    assert tuple(name for name, _ in called) == test_case.expected_called
     assert called[0][1] - cancelled_at[0] < 1.0
-    assert raised.value.external_work is None
-
-
-def _overrun() -> None:
-    time.sleep(1.0)
-
-
-def _fail() -> None:
-    raise ValueError("no such job")
+    assert raised.value.external_work == test_case.expected_external_work
 
 
 @pytest.mark.parametrize(
@@ -74,13 +83,13 @@ def _fail() -> None:
         CancelCleanupTestCase(
             description="a failed callback says external work may still run",
             grace_seconds=2.0,
-            callbacks=(_fail,),
+            callbacks=(failing_callback,),
             expected_note_prefix="its cancel callback failed (ValueError: no such job)",
         ),
         CancelCleanupTestCase(
             description="callbacks still running at the grace's end say so",
             grace_seconds=0.2,
-            callbacks=(_overrun,),
+            callbacks=(overrunning_callback,),
             expected_note_prefix="it was still stopping after its 0.2s cancel grace",
         ),
     ],
@@ -98,21 +107,26 @@ def test_given_cancel_callbacks_when_a_step_is_cancelled_then_it_reports_unfinis
                 time.sleep(0.05)
 
     with pytest.raises(StepCancelled) as raised:
-        run_cancellable(scope, step)
+        run_cancellable(scope=scope, call=step)
 
     assert raised.value.external_work == test_case.expected_note_prefix
 
 
-def test_given_a_step_without_callbacks_when_cancelled_after_it_returns_then_it_keeps_its_result() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "test_case",
+    [ReturnedStepTestCase(description="a cancel that starts no callback", expected_result="done")],
+    ids=lambda case: case.description,
+)
+def test_given_a_step_without_callbacks_when_cancelled_after_it_returns_then_it_keeps_its_result(
+    test_case: ReturnedStepTestCase,
+) -> None:
     scope: CancelScope = CancelScope(node="step", grace_seconds=1.0)
 
     def step() -> str:
         scope.cancel()
         return "done"
 
-    assert run_cancellable(scope, step) == "done"
+    assert run_cancellable(scope=scope, call=step) == test_case.expected_result
 
 
 @pytest.mark.parametrize(

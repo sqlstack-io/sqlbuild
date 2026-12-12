@@ -55,10 +55,7 @@ class CancelScope:
 
     @contextmanager
     def on_cancel(self, callback: Callable[[], object]) -> Iterator[None]:
-        """Call `callback` if the step is cancelled inside the block, or was before it started.
-
-        A callback the cancel reached stays queued after its block ends, so it still runs.
-        """
+        """Call `callback` once the step is cancelled, if that is before the block ends."""
 
         with self._lock:
             self._pending.append(callback)
@@ -76,10 +73,7 @@ class CancelScope:
                     ]
 
     def cancel(self) -> None:
-        """Start the step's callbacks; the first cancel fixes the deadline, capped by the limit.
-
-        The first cancel that starts callbacks reports the step stopping for its grace.
-        """
+        """Start the step's callbacks; the first cancel fixes the capped deadline and reports it."""
 
         limit: float | None = None if self._grace_limit is None else self._grace_limit()
         with self._lock:
@@ -137,10 +131,12 @@ class CancelScope:
                 with self._lock:
                     if self._failure is None:
                         self._failure = CANCEL_CALLBACK_FAILED_NOTE.format(error=detail)
-                self._emit("error", CANCEL_CALLBACK_FAILED.format(error=detail))
+                self._emit(level="error", message=CANCEL_CALLBACK_FAILED.format(error=detail))
                 continue
-            self._emit("info", CANCEL_CALLBACK_RAN.format(seconds=monotonic() - started))
+            self._emit(
+                level="info", message=CANCEL_CALLBACK_RAN.format(seconds=monotonic() - started)
+            )
 
-    def _emit(self, level: str, message: str) -> None:
+    def _emit(self, *, level: str, message: str) -> None:
         if self._log is not None:
             self._log(level, message)

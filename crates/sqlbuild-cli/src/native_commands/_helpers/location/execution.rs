@@ -1,7 +1,5 @@
 //! Running a Python-free command: its checks, then its output with the observed services.
 
-use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
-use sqlbuild_orchestration::worker::main::cancel_grace::parse_max_cancel_grace;
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::argv::models::{Namespace, Stream, Value};
 use crate::compute_logs::constants::DEFAULT_RETENTION_COUNT;
@@ -146,6 +144,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
+use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
+use sqlbuild_orchestration::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io;
@@ -1247,7 +1247,9 @@ pub(crate) async fn open_control_workers(
             .as_deref()
             .map_or(Ok(DEFAULT_MAX_CANCEL_GRACE), parse_max_cancel_grace)
             .map_err(|error| match error {
-                ControlError::Invalid(message) => ControlError::Invalid(format!("[server] {message}")),
+                ControlError::Invalid(message) => {
+                    ControlError::Invalid(format!("[server] {message}"))
+                }
                 other => other,
             })?,
     )

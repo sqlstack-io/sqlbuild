@@ -36,10 +36,10 @@ from sqlbuild.executor.python_nodes.models import (
     RunningItem,
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
-from sqlbuild.runtime.execution_limits._helpers.running import running_steps
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
+from sqlbuild.runtime.execution_limits.main.running_step import running_step
 
 
 class DiscoveredItemPool:
@@ -216,7 +216,7 @@ class DiscoveredItemPool:
         ends: list[float] = [
             end
             for item in self._running.values()
-            if (scope := running_steps.running(item.node.name)) is not None
+            if (scope := running_step(node=item.node.name)) is not None
             and scope.ran_callbacks
             and (end := scope.deadline()) is not None
         ]
@@ -228,7 +228,7 @@ class DiscoveredItemPool:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""
 
         for item in self._unstarted():
-            self._report_cancelled(item)
+            self._report_cancelled(item=item)
         while self._running:
             cancel_running_statements()
             done: set[Future[PythonNodeExecutionResult]]
@@ -248,7 +248,7 @@ class DiscoveredItemPool:
             ABANDONED_STEPS_NOTICE.format(steps=steps, seconds=round(self._waited_seconds))
         )
         for item in self._running.values():
-            self._report_cancelled(item)
+            self._report_cancelled(item=item)
 
     def _report_ended(self, future: Future[PythonNodeExecutionResult]) -> None:
         """Report an ended item, its identity write neither blocking steps nor able to stop this."""
@@ -257,7 +257,7 @@ class DiscoveredItemPool:
         error: BaseException | None = future.exception()
         if error is not None or future.result().status != PythonNodeStatus.SUCCESS:
             self._report_cancelled(
-                item,
+                item=item,
                 external_work=error.external_work if isinstance(error, StepCancelled) else None,
             )
         elif item.node.name not in self._run_state.results_by_name:
@@ -268,7 +268,7 @@ class DiscoveredItemPool:
                     raise
         _ = self._running.pop(future, None)
 
-    def _report_cancelled(self, item: RunningItem, *, external_work: str | None = None) -> None:
+    def _report_cancelled(self, *, item: RunningItem, external_work: str | None = None) -> None:
         """Report `item` cancelled; with `external_work`, why work it started may still run."""
 
         if self._callbacks.cancelled is None:

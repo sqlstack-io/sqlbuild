@@ -11,7 +11,7 @@ use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
-use sqlbuild_orchestration::worker::main::cancel_grace::kill_due;
+use sqlbuild_orchestration::worker::main::kill_due::kill_due;
 
 use crate::workers::_helpers::supervisor::{publish_end, terminal, unreported_exit};
 use crate::workers::constants::STOPPING_CHECK_INTERVAL;
@@ -183,7 +183,10 @@ impl Workers {
                         }
                     }
                 }
-                match self.active[index].finish_shutdown(store, (lease, self.max_cancel_grace)).await {
+                match self.active[index]
+                    .finish_shutdown(store, (lease, self.max_cancel_grace))
+                    .await
+                {
                     Ok(()) => {
                         self.active.swap_remove(index);
                     }

@@ -6,8 +6,7 @@ use std::sync::atomic::Ordering;
 use crate::lost_runs::models::Takeover;
 use crate::runs::models::HeartbeatResponse;
 use crate::worker::_helpers::outage::spoken;
-use crate::worker::constants::CONTROL_GRACE_VARIABLE;
-use crate::worker::main::cancel_grace::lost_control_grace;
+use crate::worker::constants::{CONTROL_GRACE_VARIABLE, MAX_CONTROL_GRACE, MIN_LOST_CONTROL_GRACE};
 use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
@@ -111,4 +110,12 @@ impl Drop for WorkerSession {
             let _ = thread.join();
         }
     }
+}
+
+/// The most grace a worker that lost its server `silent_for` after its last heartbeat gives its Python steps, so they stop before the server's silence limit releases the run's claims; never under `MIN_LOST_CONTROL_GRACE`.
+#[must_use]
+pub(crate) fn lost_control_grace(silent_for: std::time::Duration) -> std::time::Duration {
+    MAX_CONTROL_GRACE
+        .saturating_sub(silent_for)
+        .max(MIN_LOST_CONTROL_GRACE)
 }

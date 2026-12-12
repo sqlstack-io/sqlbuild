@@ -66,23 +66,16 @@ pub(crate) fn cancel_grace(
     (label, file): (&str, ConfigFile),
 ) -> Loaded<(Built, Built)> {
     let Some(text) = optional_str(mapping, CANCEL_GRACE_KEY)? else {
-        return Ok((
-            Built::Value(ConfigValue::Null),
-            Built::Value(ConfigValue::Null),
-        ));
+        return Ok(UNSET_DURATION);
     };
-    match fixed_duration_seconds(&text, false)? {
-        Some(seconds) => Ok((
-            Built::Value(ConfigValue::String(text)),
-            Built::Value(seconds_value(&seconds)),
-        )),
-        None => Err(ConfigFailure::at(
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
             file,
             format!(
                 "{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"
             ),
-        )),
-    }
+        )
+    })
 }
 
 /// A per-item execution timeout: its text and whole seconds, `None` seconds when disabled.
@@ -93,10 +86,7 @@ pub(crate) fn item_timeout(
     default: Option<&str>,
 ) -> Loaded<(Built, Built)> {
     let Some(text) = optional_str(mapping, key)?.or_else(|| default.map(str::to_owned)) else {
-        return Ok((
-            Built::Value(ConfigValue::Null),
-            Built::Value(ConfigValue::Null),
-        ));
+        return Ok(UNSET_DURATION);
     };
     if text == DISABLED_VALUE {
         return Ok((
@@ -104,19 +94,33 @@ pub(crate) fn item_timeout(
             Built::Value(ConfigValue::Null),
         ));
     }
-    match fixed_duration_seconds(&text, false)? {
-        Some(seconds) => Ok((
-            Built::Value(ConfigValue::String(text)),
-            Built::Value(seconds_value(&seconds)),
-        )),
-        None => Err(ConfigFailure::at(
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
             file,
             format!(
                 "{label}.{key} must be a positive fixed duration such as '30s' or '10m', or \
                  'disabled'"
             ),
-        )),
-    }
+        )
+    })
+}
+
+/// A duration setting that is unset: no text and no seconds.
+const UNSET_DURATION: (Built, Built) = (
+    Built::Value(ConfigValue::Null),
+    Built::Value(ConfigValue::Null),
+);
+
+/// A positive fixed duration's text and whole seconds, or `refusal` when `text` is not one.
+fn duration_with_seconds(
+    text: String,
+    refusal: impl FnOnce() -> ConfigFailure,
+) -> Loaded<(Built, Built)> {
+    let seconds: String = fixed_duration_seconds(&text, false)?.ok_or_else(refusal)?;
+    Ok((
+        Built::Value(ConfigValue::String(text)),
+        Built::Value(seconds_value(&seconds)),
+    ))
 }
 
 fn real_model_limit(mapping: &Entries) -> Loaded<ConfigValue> {

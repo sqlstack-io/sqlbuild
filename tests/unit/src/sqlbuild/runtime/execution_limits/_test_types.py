@@ -132,3 +132,16 @@ class CancelGraceCapTestCase:
     grace_seconds: float
     limit: float | None
     expected_grace_seconds: float
+
+
+@dataclass(frozen=True)
+class BlockedStepCancelTestCase:
+    description: str
+    expected_called: tuple[str, ...]
+    expected_external_work: str | None
+
+
+@dataclass(frozen=True)
+class ReturnedStepTestCase:
+    description: str
+    expected_result: str

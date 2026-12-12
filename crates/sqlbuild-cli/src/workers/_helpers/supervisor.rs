@@ -27,7 +27,7 @@ use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::cur
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
-use sqlbuild_orchestration::worker::main::cancel_grace::kill_due;
+use sqlbuild_orchestration::worker::main::kill_due::kill_due;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
 };
@@ -139,10 +139,12 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     child.terminate().await?;
                     worker.stopping = Some(Instant::now());
                 }
-                let stopping_left: Duration = state
-                    .stopping_until
-                    .and_then(|until| (until - state.observed_at).to_std().ok())
-                    .unwrap_or_default();
+                let stopping_left: Duration =
+                    state.stopping_until.map_or(Duration::ZERO, |until| {
+                        (until - state.observed_at)
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                    });
                 if state.force_cancel_requested
                     || worker.stopping.is_some_and(|at| {
                         kill_due(at.elapsed(), stopping_left, self.max_cancel_grace)

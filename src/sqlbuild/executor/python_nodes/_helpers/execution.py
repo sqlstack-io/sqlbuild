@@ -296,8 +296,8 @@ def _execute_ready_node_in_cost_scope(
         runtime.on_start(node.name)
     try:
         result: PythonNodeExecutionResult = run_cancellable(
-            scope,
-            lambda: _call_node_with_retry(
+            scope=scope,
+            call=lambda: _call_node_with_retry(
                 node=node,
                 context=context,
                 providers=providers,

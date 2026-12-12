@@ -164,7 +164,7 @@ pub(crate) async fn stopping_until(
     run_ids: &[Uuid],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, DateTime<Utc>>), ControlError> {
     let (transaction, steps) = stopping_steps(transaction, run_ids).await?;
-    let until = steps
+    let until: BTreeMap<Uuid, DateTime<Utc>> = steps
         .into_iter()
         .filter_map(|(run_id, steps)| Some((run_id, steps.into_values().max()?)))
         .collect();
@@ -201,13 +201,13 @@ pub(crate) async fn stopping_steps(
         )
         .await?;
         for row in &rows {
-            let run_id = row
-                .get("invocation_id")
-                .and_then(serde_json::Value::as_str)
-                .and_then(|id| id.strip_prefix("scheduler/"))
-                .and_then(|id| Uuid::parse_str(id).ok());
-            if let (Some(run_id), Some((node_key, at))) = (run_id, stopping_step(row)) {
-                let latest = steps
+            let invocation: &str = row["invocation_id"].as_str().unwrap_or_default();
+            let run_id: Uuid = Uuid::parse_str(invocation.trim_start_matches("scheduler/"))
+                .map_err(|error| {
+                    ControlError::Invalid(format!("stopping event of {invocation}: {error}"))
+                })?;
+            if let Some((node_key, at)) = stopping_step(row)? {
+                let latest: &mut DateTime<Utc> = steps
                     .entry(run_id)
                     .or_default()
                     .entry(node_key)
@@ -219,22 +219,26 @@ pub(crate) async fn stopping_steps(
     Ok((transaction, steps))
 }
 
-/// One stopping event's step, and when it reaches the end of its grace.
-fn stopping_step(row: &Row) -> Option<(String, DateTime<Utc>)> {
-    let at: DateTime<Utc> = serde_json::from_value(row.get("occurred_at")?.clone()).ok()?;
-    let payload: serde_json::Value = match row.get("payload")? {
-        serde_json::Value::String(text) => serde_json::from_str(text).ok()?,
+/// One stopping event's step, and when it reaches the end of its grace; none for another change.
+fn stopping_step(row: &Row) -> Result<Option<(String, DateTime<Utc>)>, ControlError> {
+    let invalid = |error: String| ControlError::Invalid(format!("stopping event: {error}"));
+    let at: DateTime<Utc> = serde_json::from_value(row["occurred_at"].clone())
+        .map_err(|error| invalid(error.to_string()))?;
+    let payload: serde_json::Value = match &row["payload"] {
+        serde_json::Value::String(text) => {
+            serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?
+        }
         other => other.clone(),
     };
-    let Ok(Some(RunChange::NodeStopping {
+    let Some(RunChange::NodeStopping {
         node_key,
         grace_seconds,
-    })) = RunChange::stored(&payload)
+    }) = RunChange::stored(&payload)?
     else {
-        return None;
+        return Ok(None);
     };
-    Some((
-        node_key,
-        at.checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))?,
-    ))
+    let until: DateTime<Utc> = at
+        .checked_add_signed(TimeDelta::seconds(i64::from(grace_seconds)))
+        .ok_or_else(|| invalid(format!("{node_key}'s grace of {grace_seconds}s overflows")))?;
+    Ok(Some((node_key, until)))
 }

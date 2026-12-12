@@ -190,7 +190,6 @@ pub(crate) async fn project_run_state(
             .await?;
         }
         RunChange::WorkerLost { .. } => {
-            // Python steps running cancel callbacks may have left external work behind.
             let mut stopping;
             (transaction, stopping) = stopping_steps(transaction, &[request.run_id]).await?;
             let stopping: Vec<String> = stopping
