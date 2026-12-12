@@ -1467,7 +1467,7 @@ export class MockOperate {
 		delete settings.load;
 		delete settings.no_load;
 		if (typeof settings.vars === 'string' && /^\{\s*\}$/.test(settings.vars)) delete settings.vars;
-		if (parts.vars?.length && typeof settings.vars !== 'string') settings.vars = parts.vars.join(', ');
+		if (parts.vars?.length) settings.vars = mockMergedVars(settings.vars, parts.vars);
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
@@ -1812,4 +1812,22 @@ function rootFailuresOf(members: readonly Run[], nodes: readonly RunNode[]): Gro
 	return [...roots.values()]
 		.map((r) => ({ ...r, blockedJobs: r.blockedJobs.sort(), blockedNodes: r.blockedNodes.sort().slice(0, 20), blockedNodeCount: r.blockedNodes.length }))
 		.sort((a, b) => a.jobKey.localeCompare(b.jobKey) || (a.nodeKey ?? '').localeCompare(b.nodeKey ?? ''));
+}
+
+/** `--vars` with each `--var KEY=VALUE` set over it, as the CLI merges them, for the mock's settings. */
+function mockMergedVars(vars: string | boolean | undefined, entries: string[]): string {
+	const read = (text: string): unknown => {
+		try {
+			return JSON.parse(text);
+		} catch {
+			return text;
+		}
+	};
+	const base = typeof vars === 'string' ? read(vars) : {};
+	const merged: Record<string, unknown> = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
+	for (const entry of entries) {
+		const equals = entry.indexOf('=');
+		if (equals > 0) merged[entry.slice(0, equals)] = read(entry.slice(equals + 1));
+	}
+	return JSON.stringify(merged);
 }
