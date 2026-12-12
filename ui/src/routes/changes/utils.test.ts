@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shortRevision } from './utils';
+import type { NodeChange } from '$lib/api';
+import { nodeHref, shortRevision } from './utils';
 
 describe('shortRevision', () => {
 	it('shortens a full commit hash to 7 characters', () => {
@@ -10,5 +11,15 @@ describe('shortRevision', () => {
 		expect(shortRevision('7d2e41a')).toBe('7d2e41a');
 		expect(shortRevision('v1.4.0')).toBe('v1.4.0');
 		expect(shortRevision('orders-release')).toBe('orders-release');
+	});
+});
+
+const change = (key: string, over: Partial<NodeChange> = {}): NodeChange => ({ key, kind: null, op: 'changed', formerKey: null, compiledOnly: false, detail: '', columns: [], ...over });
+
+describe('nodeHref', () => {
+	it('links a changed model to its catalog page, and an audit, which has none, nowhere', () => {
+		expect(nodeHref(change('model:orders'), true)).toBe('/catalog/model:orders?tab=drift');
+		expect(nodeHref(change('audit:unique:model:orders:order_id'), true)).toBeNull();
+		expect(nodeHref(change('audit:unique:model:orders:order_id'), false)).toBeNull();
 	});
 });
