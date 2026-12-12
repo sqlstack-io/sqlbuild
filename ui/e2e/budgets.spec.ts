@@ -263,6 +263,9 @@ function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): { c
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
 async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () => Promise<void>): Promise<Cost> {
+	// The previous step's replies land before the count starts: one landing inside it would be counted against this
+	// gesture, more often the slower the machine, as the Overview's last reply was before a visit to Checks.
+	await page.waitForFunction(() => ((window as unknown as { __sqbRepliesPending?: number }).__sqbRepliesPending ?? 0) === 0);
 	await frames(page);
 	if (TRACE) await page.evaluate(() => ((window as unknown as { __sqbMutationKinds: Record<string, number> }).__sqbMutationKinds = {}));
 	// Ticks stop before the counts start: a tick between the two would be counted, more often the slower the machine.
