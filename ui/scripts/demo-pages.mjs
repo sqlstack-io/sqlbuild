@@ -67,6 +67,20 @@ if (unread.length) {
 	process.exit(1);
 }
 
+// The public demo shows DuckShop on Snowflake with its query cost. A recording made without --snowflake
+// replays the DuckDB copy, which has no cost: the Cost page and every Est. cost column would go blank.
+const replies = (pattern) => recording.responses.filter(({ url }) => pattern.test(url)).map(({ text }) => JSON.parse(text));
+const adapters = replies(/^\/api\/control\/bootstrap$/).flatMap((reply) => (reply.access?.locations ?? []).map((location) => location.adapter));
+const missing = [
+	...(adapters.length && adapters.every((adapter) => adapter === 'snowflake') ? [] : [`its locations run on ${[...new Set(adapters)].join(', ') || 'no adapter'}, not snowflake`]),
+	...(replies(/\/targets\/[^/]+\/cost\?/).some((cost) => cost.usd > 0) ? [] : ['no target cost total above $0']),
+	...(replies(/\/targets\/[^/]+\/nodes\/[^/]+\/cost\?/).some((costs) => Array.isArray(costs) && costs.length) ? [] : ['no node with a recorded cost'])
+];
+if (missing.length) {
+	console.error(`${recordingPath} isn't a Snowflake recording with cost: ${missing.join('; ')}.\nRecord it with: node scripts/record-demo-duckshop.mjs demo/recording.json.gz --snowflake <sqlbuild_local.toml>`);
+	process.exit(1);
+}
+
 const routes = join(dirname(fileURLToPath(import.meta.url)), '../src/routes');
 // A build older than the UI sources would replay the recording with stale pages, without an error.
 const sources = join(routes, '..');
