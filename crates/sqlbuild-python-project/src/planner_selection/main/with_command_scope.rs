@@ -9,20 +9,24 @@ use sqlbuild_recall::settings::models::{RecallSettings, StoreLocation};
 
 use crate::job_settings::main::with_job_scope::with_job_scope;
 use crate::planner_selection::_helpers::past_runs::with_past_run_source;
-use crate::planner_selection::constants::RUN_SELECTOR_COMMANDS;
+use crate::planner_selection::constants::{BUILD_COMMANDS, RUN_SELECTOR_COMMANDS};
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text;
 
-/// Run `run` with jobs from `project_dir` on `args`' `--target`, and past runs from its `--server`, else the local SQLite Recall store `recall` names.
+/// Run `run` with jobs from `project_dir` on `args`' target (`--to` for a clone), clone jobs refused when the command builds, and past runs from its `--server`, else the local SQLite Recall store `recall` names.
 pub fn with_command_scope<T>(
     args: &Bound<'_, PyAny>,
     (project_dir, recall): (PathBuf, &Option<(RecallSettings, PathBuf)>),
     run: impl FnOnce() -> T,
 ) -> PyResult<T> {
-    let selected_target: Option<String> = attribute_text(args, "target")?;
+    let selected_target: Option<String> =
+        attribute_text(args, "to_target")?.or(attribute_text(args, "target")?);
     let source = command_source(args, (&project_dir, selected_target.clone()), recall)?;
-    Ok(with_job_scope((project_dir, selected_target), || {
-        with_past_run_source(source, run)
-    }))
+    let builds: bool = attribute_text(args, "command")?
+        .is_some_and(|command| BUILD_COMMANDS.contains(&command.as_str()));
+    Ok(with_job_scope(
+        (project_dir, selected_target, builds),
+        || with_past_run_source(source, run),
+    ))
 }
 
 /// Where `args`' command reads past runs; `None` for a command that selects neither audits nor past runs.

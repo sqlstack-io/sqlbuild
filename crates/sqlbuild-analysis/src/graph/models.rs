@@ -87,7 +87,7 @@ pub enum JobSelection {
         /// Whether it is a job group's, which `job_group:` selects.
         group: bool,
     },
-    /// A job that selects no nodes, such as a janitor job; naming it is an error that says why.
+    /// A job the command cannot select, such as a janitor job, or a clone job in a build; naming it is an error, `job '<name>' <reason>`.
     Unselectable {
         reason: String,
     },

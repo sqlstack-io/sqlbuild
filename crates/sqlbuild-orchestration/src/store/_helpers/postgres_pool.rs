@@ -1,11 +1,16 @@
 //! A PostgreSQL pool held to the server's session limits, and the connections its database allows a server.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
+
+use sqlx_core::connection::Connection as _;
 
 use crate::store::constants::{
     AVAILABLE_CONNECTIONS_SQL, IDLE_IN_TRANSACTION_TIMEOUT, POOL_WAIT_SECONDS, STATEMENT_TIMEOUT,
 };
 use crate::store::errors::ControlError;
+use crate::store::models::DedicatedSession;
 
 /// A pool of up to `connections` sessions at `url`, each held to the server's limits.
 pub(crate) async fn postgres_pool(
@@ -56,4 +61,48 @@ async fn set_session_limits(
             .await?;
     }
     Ok(())
+}
+
+/// This process's session for `purpose` on `pool`'s database, shared by every store handle on that database; it opens on first use.
+pub(crate) fn dedicated_session(
+    pool: &sqlx_postgres::PgPool,
+    (purpose, limit): (&'static str, Duration),
+) -> DedicatedSession {
+    static SESSIONS: OnceLock<Mutex<HashMap<String, DedicatedSession>>> = OnceLock::new();
+    let options = pool.connect_options();
+    let key: String = format!(
+        "{purpose}@{}:{}/{}",
+        options.get_host(),
+        options.get_port(),
+        options.get_database().unwrap_or(options.get_username())
+    );
+    SESSIONS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(key)
+        .or_insert_with(|| DedicatedSession {
+            pool: pool.clone(),
+            limit,
+            session: Arc::default(),
+        })
+        .clone()
+}
+
+/// A new session to `pool`'s database, with the pool's options, whose statements end after `limit` and whose lock waits end sooner, so a row another session holds fails as lock-not-available, which callers retry, rather than as a cancelled statement.
+pub(crate) async fn open_dedicated_session(
+    pool: &sqlx_postgres::PgPool,
+    limit: Duration,
+) -> Result<sqlx_postgres::PgConnection, ControlError> {
+    let mut connection = sqlx_postgres::PgConnection::connect_with(&pool.connect_options()).await?;
+    for (setting, limit) in [
+        ("statement_timeout", limit),
+        ("lock_timeout", limit - limit / 5),
+    ] {
+        let statement = format!("SET {setting} = {}", limit.as_millis());
+        sqlx_core::query::query(&statement)
+            .execute(&mut connection)
+            .await?;
+    }
+    Ok(connection)
 }
