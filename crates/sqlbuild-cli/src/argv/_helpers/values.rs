@@ -179,10 +179,7 @@ pub(crate) fn merged_vars(parser: &ParserSpec, args: Vec<String>) -> Result<Vec<
                     index += 1;
                     value.clone()
                 }
-                _ => {
-                    first = None;
-                    break;
-                }
+                _ => return Err(format!("argument {VARS_OPTION}: expected one argument")),
             },
         };
         first.get_or_insert(kept.len());
@@ -196,7 +193,7 @@ pub(crate) fn merged_vars(parser: &ParserSpec, args: Vec<String>) -> Result<Vec<
             return Err(format!("argument {VARS_OPTION}: {message}"));
         }
     }
-    if matches!(values.as_slice(), [(value, _)] if value.starts_with('{')) {
+    if matches!(values.as_slice(), [(value, _)] if value.trim_start().starts_with('{')) {
         return Ok(args);
     }
     let texts: Vec<&str> = values.iter().map(|(value, _)| value.as_str()).collect();
@@ -229,7 +226,7 @@ fn vars_option<'a>(parser: &ParserSpec, arg: &'a str) -> Option<Option<&'a str>>
 
 /// How a shell undid the quoting of a `--vars` JSON object: split at a space into `rest`, or unquoted.
 fn shell_fault(text: &str, rest: &[String]) -> Option<String> {
-    if !text.starts_with('{') {
+    if !text.trim_start().starts_with('{') {
         return None;
     }
     let error: serde_json::Error = serde_json::from_str::<Json>(text).err()?;
@@ -255,7 +252,7 @@ pub(crate) fn merge_vars<S: AsRef<str>>(values: &[S]) -> Result<Map<String, Json
     let mut merged: Map<String, Json> = Map::new();
     for value in values {
         let value: &str = value.as_ref();
-        if value.starts_with('{') {
+        if value.trim_start().starts_with('{') {
             match serde_json::from_str::<Json>(value) {
                 Ok(Json::Object(object)) => merged.extend(object),
                 Ok(_) => return Err("--vars must be a JSON object".to_owned()),

@@ -859,7 +859,7 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: parts.flags,
+			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
@@ -1469,7 +1469,7 @@ export class MockOperate {
 		const merged = mergeVars(parts.vars ?? []);
 		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
 		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
-		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
+		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];

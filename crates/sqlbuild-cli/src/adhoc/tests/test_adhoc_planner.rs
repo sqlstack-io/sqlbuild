@@ -230,6 +230,22 @@ fn given_ad_hoc_commands_when_planned_then_flags_follow_the_allowlist_and_select
             )),
         },
         AdhocPlanTestCase {
+            description: "a lone --vars object after a space is still read as JSON",
+            command: &[
+                "build",
+                "-s",
+                "customers",
+                "--vars",
+                " {\"filter\": \"a=b\"}",
+            ],
+            expected_plan: Ok((&["model:customers"], json!({"vars": {"filter": "a=b"}}))),
+        },
+        AdhocPlanTestCase {
+            description: "a last --vars with no value says so",
+            command: &["build", "--vars", "day=1", "--vars"],
+            expected_plan: Err("argument --vars: expected one argument"),
+        },
+        AdhocPlanTestCase {
             description: "a --vars value of neither form names both",
             command: &["build", "--vars", "{\"day\": 1}", "--vars", "day"],
             expected_plan: Err("--vars must be a JSON object or KEY=VALUE"),

@@ -113,7 +113,7 @@ export function parseCommand(text: string): CommandParts {
 export function mergeVars(values: string[]): { vars: Record<string, unknown> } | { error: string } {
 	const vars: Record<string, unknown> = {};
 	for (const value of values) {
-		if (value.startsWith('{')) {
+		if (value.trimStart().startsWith('{')) {
 			try {
 				Object.assign(vars, JSON.parse(value));
 			} catch (error) {
