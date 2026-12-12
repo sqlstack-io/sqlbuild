@@ -1145,6 +1145,17 @@ pub struct CatalogNodeRecord {
     /// The checks on the node by their newest result.
     pub checks: CatalogNodeChecks,
     pub snapshot_id: Uuid,
+    /// An audit's node and column, which its key joins with `:` though a column may contain one; none for a singular or cross-model audit.
+    pub target: Option<CatalogAuditTarget>,
+}
+
+/// The node an audit is attached to, and its column.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CatalogAuditTarget {
+    /// The node's kind: `model`, `seed` or `source`.
+    pub kind: String,
+    pub name: String,
+    pub column: Option<String>,
 }
 
 /// Checks without a result yet are not known to the server, so they are not counted.

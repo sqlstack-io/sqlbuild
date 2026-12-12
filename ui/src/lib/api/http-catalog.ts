@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, MicrobatchCoverage, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
 import type { NodeKind } from './types/operate';
 
 type Wire = components['schemas'];
@@ -102,20 +102,22 @@ export function toNodeStatusDelta(data: unknown): NodeStatusDelta | null {
 export function toCatalogNodes(wire: Wire['CatalogNodeRecord'][]): CatalogNode[] {
 	const nodes = wire.flatMap((node) => toCatalogNode(node) ?? []);
 	const keys = new Set(nodes.map((node) => node.key));
-	const audits = new Map<string, string[]>();
-	for (const audit of wire) if (audit.kind === 'audit') for (const owner of auditOwners(audit)) audits.set(owner, [...(audits.get(owner) ?? []), audit.node_key]);
+	const audits = new Map<string, ListedAudit[]>();
+	for (const audit of wire) {
+		if (audit.kind !== 'audit') continue;
+		const listed: ListedAudit = { key: audit.node_key, name: audit.name, column: audit.target?.column ?? null };
+		for (const owner of auditOwners(audit)) audits.set(owner, [...(audits.get(owner) ?? []), listed]);
+	}
 	const linked = nodes.map((node) => ({ ...node, upstream: node.upstream.filter((key) => keys.has(key)), audits: audits.get(node.key) ?? [] }));
 	return withBehind(linked);
 }
 
 /**
- * The nodes an audit belongs to. Its key names the one it is attached to, `audit:<name>:<kind>:<node>[:<column>]`,
- * though it may read others, as a relationships audit reads the model it points at. A cross-model audit's key is
- * `audit:<name>`, so it belongs to each node it reads.
+ * The nodes an audit belongs to: the one its target names, though it may read others, as a relationships audit reads
+ * the model it points at. A cross-model audit has no target, so it belongs to each node it reads.
  */
 function auditOwners(audit: Wire['CatalogNodeRecord']): string[] {
-	const [, , kind, name] = audit.node_key.split(':');
-	return name ? [`${kind}:${name}`] : audit.dependencies;
+	return audit.target ? [`${audit.target.kind}:${audit.target.name}`] : audit.dependencies;
 }
 
 /**
@@ -230,8 +232,9 @@ export function nodeDetailOf(
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
 	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
 	// Unread checks (null) leave every audit's state unknown, so none is called unchecked.
-	const listed = new Set(node.audits ?? []);
-	const every = new Set(nodes.flatMap((n) => n.audits ?? []));
+	const audits = node.audits ?? [];
+	const listed = new Set(audits.map((a) => a.key));
+	const every = new Set(nodes.flatMap((n) => (n.audits ?? []).map((a) => a.key)));
 	const keyOf = (c: Check) => auditKeyOf(c, every);
 	const own = (checks ?? []).filter((c) => c.node === node.key || `${c.attachment}:${c.node}` === node.key || listed.has(keyOf(c)));
 	const evaluated = new Set(own.map(keyOf));
@@ -253,7 +256,7 @@ export function nodeDetailOf(
 		jobs,
 		runs,
 		checkResults: own,
-		uncheckedAudits: checks === null ? [] : [...listed].filter((key) => !evaluated.has(key)).map((key) => ({ key, name: key.split(':')[1], column: key.split(':')[4] ?? null })),
+		uncheckedAudits: checks === null ? [] : audits.filter((a) => !evaluated.has(a.key)),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
 		history: null

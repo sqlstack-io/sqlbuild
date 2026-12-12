@@ -2522,6 +2522,13 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        /** @description The node an audit is attached to, and its column. */
+        CatalogAuditTarget: {
+            column?: string | null;
+            /** @description The node's kind: `model`, `seed` or `source`. */
+            kind: string;
+            name: string;
+        };
         /** @description A fingerprint row's build identity; the `sqb` run that wrote it, not a scheduler run. */
         CatalogNodeBuild: {
             /** Format: date-time */
@@ -2567,6 +2574,7 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             tags: string[];
+            target?: null | components["schemas"]["CatalogAuditTarget"];
         };
         CatalogObservation: {
             /** Format: uuid */

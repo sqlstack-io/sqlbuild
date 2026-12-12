@@ -363,6 +363,7 @@ fn given_audits_of_an_enriched_seed_when_projecting_then_the_seed_row_takes_them
             audits: vec![
                 ("audit:not_null:seed:customers:customer_id", "a1", false),
                 ("audit:unique:seed:customers", "a2", true),
+                ("audit:not_null:seed:customers:a:b", "a3", false),
             ],
             recorded_outcomes: vec![("a2", "error", 3)],
             seed: "customers",
@@ -370,6 +371,7 @@ fn given_audits_of_an_enriched_seed_when_projecting_then_the_seed_row_takes_them
             expected_taken: vec![
                 held("not_null", Some("customer_id"), "pass", 0),
                 held("unique", None, "error", 3),
+                held("not_null", Some("a:b"), "pass", 0),
             ],
         },
         SeedAuditHoldTestCase {

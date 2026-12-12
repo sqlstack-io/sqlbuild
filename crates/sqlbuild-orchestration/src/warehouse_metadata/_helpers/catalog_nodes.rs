@@ -8,6 +8,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::sensors::constants::SOURCE_NODE_KIND;
+use crate::snapshots::constants::AUDIT_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
@@ -17,8 +18,8 @@ use crate::warehouse_metadata::constants::{
     LINEAGE_DEFINITION_BATCH, OUTCOME_FAILURE_WINDOW, OUTCOME_RECENT_RUNS,
 };
 use crate::warehouse_metadata::models::{
-    CatalogNodeBuild, CatalogNodeChecks, CatalogNodeOutcome, CatalogNodeRecord, CatalogRelation,
-    ColumnLineageEdge, LineageColumn, LineageNodeColumns,
+    CatalogAuditTarget, CatalogNodeBuild, CatalogNodeChecks, CatalogNodeOutcome, CatalogNodeRecord,
+    CatalogRelation, ColumnLineageEdge, LineageColumn, LineageNodeColumns,
 };
 
 /// A declared value from the definition itself, its schema entry or its config, in that order.
@@ -46,6 +47,19 @@ fn texts(value: Option<&Value>) -> Vec<String> {
 
 fn text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
+}
+
+/// An attached audit's `target` as its snapshot definition records it.
+fn audit_target(node: &SnapshotNode) -> Option<CatalogAuditTarget> {
+    if node.kind != AUDIT_NODE_KIND {
+        return None;
+    }
+    let target = node.definition.get("target")?;
+    Some(CatalogAuditTarget {
+        kind: text(target.get("kind"))?,
+        name: text(target.get("name"))?,
+        column: text(target.get("column")),
+    })
 }
 
 fn relation(node: &SnapshotNode) -> Option<CatalogRelation> {
@@ -98,6 +112,7 @@ pub(crate) fn catalog_node(
         definition_changed,
         checks,
         snapshot_id,
+        target: audit_target(node),
     }
 }
 
