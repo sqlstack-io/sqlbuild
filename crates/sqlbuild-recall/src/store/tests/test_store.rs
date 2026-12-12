@@ -12,15 +12,16 @@ use crate::store::main::read_output_transcript::read_output_transcript;
 use crate::store::main::resolve_invocation::resolve_invocation;
 use crate::store::models::OpenMode;
 use crate::store::tests::helpers::{
-    NOW, chunk, envelope, error_kind, new_store, newer_schema_store, rows, shifted, write,
+    NOW, chunk, envelope, error_kind, first_open_while_another_writes, new_store,
+    newer_schema_store, rows, shifted, write,
 };
 #[cfg(unix)]
 use crate::store::tests::helpers::{
     already_replaced, lock_held, nobody_else, open_under_locked_directory, quarantine_after,
 };
 use crate::store::tests::test_types::{
-    ChosenInvocationTestCase, NewerSchemaTestCase, QueryTestCase, ResolveInvocationTestCase,
-    TranscriptTestCase, TruncationNoteTestCase, UpgradedViewTestCase,
+    ChosenInvocationTestCase, FirstOpenTestCase, NewerSchemaTestCase, QueryTestCase,
+    ResolveInvocationTestCase, TranscriptTestCase, TruncationNoteTestCase, UpgradedViewTestCase,
 };
 #[cfg(unix)]
 use crate::store::tests::test_types::{LockedDirectoryTestCase, QuarantineTestCase};
@@ -396,4 +397,21 @@ fn given_a_store_at_schema_7_when_ensured_then_the_invocations_view_reads_the_gr
         vec![vec![RecallValue::Integer(RECALL_SCHEMA_VERSION)]],
         "the upgrade records this build's schema version"
     );
+}
+
+#[test]
+fn given_a_new_store_file_another_connection_is_writing_when_opened_then_the_open_waits_for_it() {
+    let test_cases = [FirstOpenTestCase {
+        description: "another process creating the same store holds its write lock briefly",
+        held_for: std::time::Duration::from_millis(50),
+        expected_open: Ok(()),
+    }];
+    for test_case in test_cases {
+        assert_eq!(
+            first_open_while_another_writes(test_case.held_for),
+            test_case.expected_open,
+            "{}",
+            test_case.description
+        );
+    }
 }
