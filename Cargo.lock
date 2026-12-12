@@ -5742,8 +5742,21 @@ checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
  "dyn-clone",
  "ref-cast",
+ "schemars_derive",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "schemars_derive"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde_derive_internals",
+ "syn 3.0.3",
 ]
 
 [[package]]
@@ -5903,6 +5916,17 @@ name = "serde_derive"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.3",
+]
+
+[[package]]
+name = "serde_derive_internals"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7128,9 +7152,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.96.0"
+version = "0.97.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "600952f64d096e64bf7f59d2a25a13c1ec44f9cfef9dfcf00ade37ede8d44c41"
+checksum = "ccbb842d1761496f97e17b6fed523c6a603321265b1cf6bf130fb60d4bf61bbc"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7174,6 +7198,7 @@ dependencies = [
  "russh-sftp",
  "rustix",
  "rustls",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7200,9 +7225,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.96.0"
+version = "0.97.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe89865e756cf72af57cd2f4be72a6f676a354edfb49621ce1dbd62af70e32ad"
+checksum = "77fe8ac6c51d8fa0f6d282d7c9e1754c0f936db04915f4c1ac386d16bc4cf95b"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7213,6 +7238,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rsa 0.9.10",
  "rustls",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7226,9 +7252,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.96.0"
+version = "0.97.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c034fdb8c6bd96fedb8bca1b53957ea1106bb1f3d9a990926dd61fdb264fa400"
+checksum = "9d17b92d489f6c364444cd281e98a5d38da4bb66a00ea1dc5b1cc28d9a2b9c73"
 dependencies = [
  "arrow-array",
  "arrow-data",
