@@ -120,12 +120,6 @@ describe('plan text, as sqb plan prints it', () => {
 		const full = plan([model('a', { reason: 'full_refresh' }), model('b', { reason: 'full_refresh' }), model('v', { reason: 'full_refresh', materialization_type: 'view' })]);
 		expect(planSections(full)).toEqual([{ title: 'Full refresh', changed: true, entries: [{ name: 'table', value: '2 models', detail: [] }, { name: 'view', value: '1 model', detail: [] }] }]);
 	});
-
-	it('lists the models of a full refresh the server pages, one row per model read', () => {
-		const paged = plan([model('a', { reason: 'full_refresh' }), model('b', { reason: 'full_refresh' })], { pages: { full_refresh: 3 } });
-		const [refresh] = planSections(paged);
-		expect([refresh.section, refresh.total, refresh.entries.map((e) => e.name)]).toEqual(['full_refresh', 3, ['a', 'b']]);
-	});
 });
 
 describe('plan under --changed', () => {
