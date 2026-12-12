@@ -15,6 +15,7 @@ from tests.unit.src.sqlbuild.executor.load_sessions.classes.helpers import (
     FakeBigQueryConnection,
     FakeDoneJob,
     FakeFailedJob,
+    FakeRetriedInsertClient,
 )
 
 _QUERY: str = "INSERT INTO `p.raw.orders` SELECT * FROM `p.raw.orders_staged`"
@@ -48,6 +49,17 @@ _FAILED: dict[str, Any] = {
             expected_result_waited=True,
         ),
         BigQueryJobTestCase(
+            description="a retried insert BigQuery already ran returns that job, not a failure",
+            job={
+                "jobReference": {"jobId": "sqlload_3"},
+                "configuration": {"query": {"query": _QUERY, "useLegacySql": False}},
+            },
+            final_status={"state": "DONE"},
+            job_type=FakeDoneJob,
+            expected_result_waited=True,
+            client_type=FakeRetriedInsertClient,
+        ),
+        BigQueryJobTestCase(
             description="a dry run returns at once",
             job={
                 "configuration": {
@@ -65,7 +77,7 @@ _FAILED: dict[str, Any] = {
 def test_given_a_bigquery_job_when_the_session_runs_it_then_its_final_resource_returns(
     test_case: BigQueryJobTestCase,
 ) -> None:
-    client: FakeBigQueryClient = FakeBigQueryClient(
+    client: FakeBigQueryClient = test_case.client_type(
         final_status=test_case.final_status, job_type=test_case.job_type
     )
     session: LoadSession = LoadSession(

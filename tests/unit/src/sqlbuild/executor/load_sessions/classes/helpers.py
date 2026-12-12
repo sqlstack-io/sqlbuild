@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from google.api_core.exceptions import BadRequest
+from google.api_core.exceptions import BadRequest, Conflict
 
 
 class FakeDoneJob:
@@ -44,6 +44,19 @@ class FakeBigQueryClient:
         )
         self.jobs.append(job)
         return job
+
+
+class FakeRetriedInsertClient(FakeBigQueryClient):
+    """An insert BigQuery ran whose response was lost: the retry finds the job already exists."""
+
+    def query(
+        self, query: str, *, job_config: Any, job_id: str | None, location: str | None
+    ) -> FakeDoneJob:
+        super().query(query, job_config=job_config, job_id=job_id, location=location)
+        raise Conflict(f"Already Exists: Job {job_id}")
+
+    def get_job(self, job_id: str | None, *, location: str | None) -> FakeDoneJob:
+        return self.jobs[-1]
 
 
 class FakeBigQueryConnection:

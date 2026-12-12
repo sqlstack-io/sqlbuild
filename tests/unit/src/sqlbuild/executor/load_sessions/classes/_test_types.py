@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from tests.unit.src.sqlbuild.executor.load_sessions.classes.helpers import FakeDoneJob
+from tests.unit.src.sqlbuild.executor.load_sessions.classes.helpers import (
+    FakeBigQueryClient,
+    FakeDoneJob,
+)
 
 
 @dataclass(frozen=True)
@@ -16,3 +19,4 @@ class BigQueryJobTestCase:
     # The fake job class: one that finishes, or one whose `result()` raises.
     job_type: type[FakeDoneJob]
     expected_result_waited: bool
+    client_type: type[FakeBigQueryClient] = FakeBigQueryClient

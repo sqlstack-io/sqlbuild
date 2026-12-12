@@ -18,6 +18,7 @@ DATABRICKS_VOLUME_KEY: str = "volume"
 SQLLOAD_OPTION_KEYS: dict[str, tuple[str, ...]] = {"databricks": (DATABRICKS_VOLUME_KEY,)}
 IN_PLACE_OPTION_KEYS: dict[str, tuple[str, ...]] = {"snowflake": ("load_method",)}
 DATABRICKS_ADAPTER: str = "databricks"
+DARWIN_USER_TEMP_DIR: str = "CS_DARWIN_USER_TEMP_DIR"
 PRIVILEGE_SQLSTATE: str = "42501"
 ROLE_KEY: str = "role"
 IDENTITY_KEYS: tuple[str, ...] = (ROLE_KEY, "user", "username")

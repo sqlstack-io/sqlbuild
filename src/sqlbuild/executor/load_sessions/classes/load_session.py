@@ -211,7 +211,7 @@ def _bigquery_job(*, connection: Any, job: str) -> str:
     """The final resource of query job `job` (a `jobs.insert` body), errorResult kept."""
     import json
 
-    from google.api_core.exceptions import GoogleAPICallError
+    from google.api_core.exceptions import Conflict, GoogleAPICallError
     from google.cloud import bigquery
 
     bigquery_connection: Any = _raw(connection=connection)
@@ -222,12 +222,16 @@ def _bigquery_job(*, connection: Any, job: str) -> str:
     config: Any = bigquery.QueryJobConfig.from_api_repr(configuration)
     if not dry_run:
         config = bigquery_connection.bounded_by_build_deadline(config)
-    created: Any = bigquery_connection.client.query(
-        configuration["query"]["query"],
-        job_config=config,
-        job_id=resource.get("jobReference", {}).get("jobId"),
-        location=bigquery_connection.location,
-    )
+    job_id: str | None = resource.get("jobReference", {}).get("jobId")
+    try:
+        created: Any = bigquery_connection.client.query(
+            configuration["query"]["query"],
+            job_config=config,
+            job_id=job_id,
+            location=bigquery_connection.location,
+        )
+    except Conflict:
+        created = bigquery_connection.client.get_job(job_id, location=bigquery_connection.location)
     if not dry_run:
         try:
             created.result()

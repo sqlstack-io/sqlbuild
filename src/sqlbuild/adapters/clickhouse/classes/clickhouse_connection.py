@@ -119,6 +119,7 @@ class _ClickHouseConnection:
     def written_rows(self, *, statement: str, parameters: dict[str, str]) -> int:
         """The rows an `INSERT ... SELECT` wrote, its placeholders bound as form fields, not URL."""
 
+        self.client.form_encode_query_params = True
         response: Any = self.client.raw_stream(
             statement,
             parameters=parameters,

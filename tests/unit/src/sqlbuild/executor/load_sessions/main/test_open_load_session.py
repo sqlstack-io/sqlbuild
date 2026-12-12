@@ -421,6 +421,6 @@ def test_given_a_databricks_connection_when_planning_a_load_then_its_volume_stag
     )
     assert bool(error) is bool(test_case.expected_error), error
     assert all(
-        config["staging_allowed_local_path"] == tempfile.gettempdir()
+        tempfile.gettempdir() in cast(list[str], config["staging_allowed_local_path"])
         for config in adapter.connected
     )
