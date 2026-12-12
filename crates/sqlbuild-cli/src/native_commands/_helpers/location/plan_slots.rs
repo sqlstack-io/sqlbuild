@@ -19,13 +19,17 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::types::PlanInputsSender;
 
-/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. Each slot logs its own failed work requests once per reason.
+/// The location's failed work requests in a row, shared by its work loop and plan slots: each request is made holding it, so the location logs each reason once however many slots poll.
+pub(crate) static WORK_REFUSALS: tokio::sync::Mutex<WorkRefusals> =
+    tokio::sync::Mutex::const_new(WorkRefusals::NONE);
+
+/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing.
 pub(crate) async fn run_plan_slot(
     (options, script, runtimes): (&LocationServe, &Path, &PlanRuntimes),
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
-    let mut refusals = WorkRefusals::default();
+    let mut refusals: WorkRefusals = WorkRefusals::NONE;
     loop {
         let current: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
         let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim, LentRuntimes<'_>)> =
@@ -33,7 +37,8 @@ pub(crate) async fn run_plan_slot(
                 Some(current) => {
                     let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
                     let claimed: Option<LocationWorkClaim>;
-                    (claimed, refusals) = claim_plan((client, poll, claims), refusals).await?;
+                    (claimed, refusals) =
+                        claim_plan((client, poll, claims), &WORK_REFUSALS).await?;
                     claimed.map(|claim| (current, claim, lent))
                 }
                 None => None,
@@ -71,12 +76,12 @@ pub(crate) async fn run_plan_slot(
     }
 }
 
-/// The next queued plan no other slot holds, which this slot then holds, and `refusals` after the server's answer; slots take turns, so two never claim one plan.
+/// The next queued plan no other slot holds, which this slot then holds, and the location's refusals after the server's answer; slots take turns, so two never claim one plan.
 async fn claim_plan(
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
-    refusals: WorkRefusals,
+    shared: &tokio::sync::Mutex<WorkRefusals>,
 ) -> Result<(Option<LocationWorkClaim>, WorkRefusals), ControlError> {
-    let _turn = claims.polling.lock().await;
+    let mut refusals = shared.lock().await;
     let held = claims
         .held
         .lock()
@@ -86,7 +91,8 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
-    let (claim, refusals) = poll_work(client, &poll, refusals).await?;
+    let claim: Option<LocationWorkClaim>;
+    (claim, *refusals) = poll_work(client, &poll, *refusals).await?;
     if let Some(claim) = &claim {
         claims
             .held
@@ -94,7 +100,18 @@ async fn claim_plan(
             .unwrap_or_else(PoisonError::into_inner)
             .push(claim.request.request_id);
     }
-    Ok((claim, refusals))
+    Ok((claim, *refusals))
+}
+
+/// The location's named work, requested holding the location's `shared` refusals, and the refusals after the server's answer.
+pub(crate) async fn poll_location_work(
+    (client, poll): (&LocationWorkClient, &LocationWorkPoll),
+    shared: &tokio::sync::Mutex<WorkRefusals>,
+) -> Result<(Option<LocationWorkClaim>, WorkRefusals), ControlError> {
+    let mut refusals = shared.lock().await;
+    let claim: Option<LocationWorkClaim>;
+    (claim, *refusals) = poll_work(client, poll, *refusals).await?;
+    Ok((claim, *refusals))
 }
 
 /// Share the inputs plan slots plan against: the published `generation` and the watch's current files, or nothing while no generation serves them.

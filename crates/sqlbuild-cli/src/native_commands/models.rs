@@ -356,7 +356,6 @@ pub(crate) struct PlanSlotInputs {
 /// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold.
 #[derive(Debug, Default)]
 pub(crate) struct PlanSlotClaims {
-    pub(crate) polling: tokio::sync::Mutex<()>,
     pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
 }
 
@@ -1095,6 +1094,12 @@ pub(crate) struct WorkRefusals {
 }
 
 impl WorkRefusals {
+    /// No failed request yet.
+    pub(crate) const NONE: Self = Self {
+        reason: None,
+        since: None,
+    };
+
     /// Count one failed request at `now` for `reason`; true when the reason differs from the one last logged.
     pub(crate) fn failed(&mut self, reason: &str, now: tokio::time::Instant) -> bool {
         use std::hash::{Hash, Hasher};

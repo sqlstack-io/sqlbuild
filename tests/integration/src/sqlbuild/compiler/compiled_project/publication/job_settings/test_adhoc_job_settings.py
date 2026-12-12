@@ -500,8 +500,14 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
 ) -> None:
     command: list[str] = list(test_case.command)
     location: JobSettingsLocation
+    # One plan slot keeps the group in one runtime, which does the work its members share once;
+    # with more slots, each runtime that plans a share of the members does that work once.
     with job_settings_location(
-        tmp_path, monkeypatch, GROUP_PROJECT_FILES, unbuilt=test_case.unbuilt
+        tmp_path,
+        monkeypatch,
+        GROUP_PROJECT_FILES,
+        unbuilt=test_case.unbuilt,
+        environment={"SQLBUILD_CONTROL_PLAN_SLOTS": "1"},
     ) as location:
         checked: dict[str, Any] = dry_run(location, command)
         previewed: dict[str, Any] = preview(location, command)

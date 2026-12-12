@@ -27,13 +27,14 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
-use crate::native_commands::_helpers::location::plan_slots::{run_plan_slot, share_plan_inputs};
+use crate::native_commands::_helpers::location::plan_slots::{
+    WORK_REFUSALS, poll_location_work, run_plan_slot, share_plan_inputs,
+};
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
 use crate::native_commands::_helpers::location::work::next_work_check;
-use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_changed_build::report_changed_build;
 use crate::native_commands::main::_location_compiler::run_location_compiler;
@@ -213,7 +214,7 @@ async fn poll_location(
             };
             let (claim, refusals) = tokio::select! {
                 result = &mut stopped => { result?; return Ok(None); },
-                polled = poll_work(client, &poll, watch.refusals) => polled?,
+                polled = poll_location_work((client, &poll), &WORK_REFUSALS) => polled?,
             };
             watch.refusals = refusals;
             let turn = match claim {
