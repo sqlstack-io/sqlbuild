@@ -35,6 +35,7 @@
 	import WarehouseTab from './warehouse-tab.svelte';
 	import HistoryTab from './history-tab.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { upstreamNote, type Tab } from './utils';
 
 	// `name` is this node's while the page is mounted: the page mounts afresh for another node, so reads take it
@@ -132,7 +133,7 @@
 		<nav class="crumbs"><a href={to(`/catalog`)}>Catalog</a><span>/</span>{#if n}<a href={to(`/catalog?kind=${kindTabOf(n.kind)}`)}>{kindTabLabel[kindTabOf(n.kind)]}</a>{/if}</nav>
 		<div class="title-row">
 			<Glyph size={18} strokeWidth={1.75} />
-			<h2 title={name}>{shortName(n?.key ?? name)}</h2>
+			<h2 title={name}><BreakableName text={shortName(n?.key ?? name)} /></h2>
 			{#if n}
 				{#if n.kind === 'source'}
 					<StatusLabel tone="var(--sb-text-faint)" label="External source" muted />
@@ -156,7 +157,7 @@
 		<div class="mt-2.5"><PageTabs flush value={tab} tabs={tabs.map(([value, label]) => ({ value, label }))} onselect={setTab} /></div>
 	</header>
 
-	{#if res.error}<div class="msg err">Couldn't load {name}: {res.error}</div>{:else if res.data === null}<div class="msg">There's no node <code>{name}</code> in the version deployed to {app.location?.name}.</div>{/if}
+	{#if res.error}<div class="msg err">Couldn't load {name}: {res.error}</div>{:else if res.data === null}<div class="msg">There's no node <code><BreakableName text={name} /></code> in the version deployed to {app.location?.name}.</div>{/if}
 
 	{#if n}
 		<div class="asset-body" class:fill={tab === 'lineage' || tab === 'collineage' || (tab === 'sql' && !!n.sql) || tab === 'drift'}>
@@ -291,7 +292,6 @@
 	}
 	.msg {
 		padding: 14px 24px;
-		overflow-wrap: anywhere;
 		color: var(--muted-foreground);
 		font-size: 13px;
 	}

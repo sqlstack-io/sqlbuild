@@ -22,7 +22,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crawl, pages } from './demo-crawl.mjs';
+import { crawl, hasCatalogPage, pages } from './demo-crawl.mjs';
 import { openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -228,7 +228,7 @@ try {
 	// The crawl starts from every page without a parameter, every item each list holds, every check that
 	// didn't pass and a plan of each job as its page opens it (a group by `job_group:`), and opens everything they link to.
 	const items = async (list, page, key) => (await api(`${base}/${list}`)).map((item) => `${page}/${item[key]}`);
-	const nodes = await api(`${base}/nodes`);
+	const nodes = (await api(`${base}/nodes`)).filter(hasCatalogPage);
 	const jobs = await api(`${base}/jobs`);
 	const plans = ['sqb build', 'sqb build --select fct_orders+', 'sqb build --select tag:marts', ...jobs.map((j) => `sqb build --select ${j.kind === 'job_group' ? 'job_group' : 'job'}:${j.job_key}`)];
 	const seeds = [

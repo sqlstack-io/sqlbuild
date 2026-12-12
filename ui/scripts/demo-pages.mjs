@@ -10,6 +10,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync }
 import { dirname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { hasCatalogPage } from './demo-crawl.mjs';
 
 const [build, recordingPath, destination] = process.argv.slice(2);
 if (!build || !recordingPath || !destination) {
@@ -31,13 +32,13 @@ function staticPages(directory, prefix = '') {
 /**
  * Item pages, from the lists the recording answers: every job, run, trigger, catalog node, provider and location the
  * demo links to. A list comes as an array or as an object holding it under its name. A catalog node is linked both
- * by its key and by its bare name.
+ * by its key and by its bare name, and only a node the catalog shows: an audit or SQL test is listed but has no page.
  */
 const ITEM_LISTS = [
 	[/\/targets\/[^/]+\/jobs$/, 'jobs', 'jobs', (item) => [item.job_key]],
 	[/\/targets\/[^/]+\/runs\?/, 'runs', 'runs', (item) => [item.run_id]],
 	[/\/targets\/[^/]+\/triggers$/, 'triggers', 'triggers', (item) => [item.trigger_id]],
-	[/\/targets\/[^/]+\/nodes$/, 'catalog', 'nodes', (item) => [item.node_key, item.name]],
+	[/\/targets\/[^/]+\/nodes$/, 'catalog', 'nodes', (item) => (hasCatalogPage(item) ? [item.node_key, item.name] : [])],
 	[/\/targets\/[^/]+\/providers$/, 'providers', 'providers', (item) => [item.name]],
 	[/^\/api\/control\/bootstrap$/, 'locations', 'locations', (item) => [item.location_id, `${item.location_id}:${item.target}`]]
 ];

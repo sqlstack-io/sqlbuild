@@ -2,6 +2,12 @@
 // (record-demo-duckshop.mjs) crawls `sqb dev` with it, so the recording answers every page, and
 // check-demo.mjs crawls the built demo with it, so a page the replay can't answer fails.
 
+/**
+ * Whether a record of the node listing has a catalog page, as http-catalog.ts's kindOf decides: models, sources,
+ * seeds, Python nodes and functions do; audits, SQL tests, scenarios, macros and hooks are listed but have none.
+ */
+export const hasCatalogPage = (node) => ['model', 'source', 'seed', 'asset', 'loader', 'udf', 'table_fn'].includes(node.kind);
+
 /** Addresses of the UI at `root`, such as `http://127.0.0.1:4173/demo`, as the crawl names its pages. */
 export function pages(root) {
 	const base = new URL(root);

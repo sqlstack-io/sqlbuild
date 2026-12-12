@@ -5,7 +5,7 @@
 // The directory is the output of demo-pages.mjs, served here at /demo. Starting from the overview, the
 // pages demo-pages.mjs wrote and each plan the recording holds, it opens every page once, each of its
 // tabs, and every page those link to inside the demo (demo-crawl.mjs). A page breaks when it throws,
-// shows a "Couldn't load" panel, the replay's "no recording of this page" or a 404, makes a read the
+// shows a "Couldn't load" panel, the replay's "no recording of this page", a catalog page's "There's no node" or a 404, makes a read the
 // recording can't answer (which a page may hide by leaving out a tab or a number), requests a demo file
 // that returns an error, links to a page of this site outside /demo, or shows a feature the UI no longer
 // has. Plans are opened with every section, "Show more" page and diff. Every page is then opened again at
@@ -21,7 +21,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { crawl, pages } from './demo-crawl.mjs';
+import { crawl, hasCatalogPage, pages } from './demo-crawl.mjs';
 import { clippedText } from './demo-phone.mjs';
 import { PLAN_SHOWN, openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
@@ -68,7 +68,7 @@ const plans = recording.responses
 
 /** A catalog node by its bare name is the same page as by its key, so the check opens it once. */
 const listing = recording.responses.find((r) => r.method === 'GET' && /\/targets\/[^/]+\/nodes$/.test(r.url));
-const keyOf = new Map((listing ? JSON.parse(listing.text) : []).map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
+const keyOf = new Map((listing ? JSON.parse(listing.text) : []).filter(hasCatalogPage).map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
 
 /** Features the UI no longer has: People's risky-actions filter and warning, Roles' SSO mappings tab and a location's access tokens. */
 const REMOVED = /risky actions|SSO mappings|Access tokens/g;
@@ -123,6 +123,7 @@ const linkedFrom = await crawl({
 		const on = tab ? ` (${tab} tab)` : '';
 		for (const match of text.match(/Couldn['’]t load[^\n]*|[^\n]*no recording of this page[^\n]*/g) ?? []) found.push(`shows: ${match.trim()}${on}`);
 		if (/^404\s*$/m.test(text) && /Not Found|Page not found/i.test(text)) found.push(`shows: 404${on}`);
+		for (const match of text.match(/There['’]s no node[^\n]*/g) ?? []) found.push(`shows: ${match.trim()}${on}`);
 		for (const match of text.match(REMOVED) ?? []) found.push(`shows a removed feature: ${match}${on}`);
 		for (const href of outside) found.push(`links outside the demo: ${href}`);
 		fail(path, found);
