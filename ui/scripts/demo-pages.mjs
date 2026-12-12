@@ -10,6 +10,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync }
 import { dirname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { hasCatalogPage } from './demo-crawl.mjs';
 
 const [build, recordingPath, destination] = process.argv.slice(2);
 if (!build || !recordingPath || !destination) {
@@ -29,16 +30,19 @@ function staticPages(directory, prefix = '') {
 }
 
 /**
- * Item pages, from the lists the recording answers: every job, run and trigger the demo links to. A list comes as
- * an array or, as the runs list does, as an object holding it under the page's name.
+ * Item pages, from the lists the recording answers: every job, run, trigger, catalog node, provider and location the
+ * demo links to. A list comes as an array or as an object holding it under its name. A catalog node is linked both
+ * by its key and by its bare name, and only a node the catalog shows: an audit or SQL test is listed but has no page.
  */
 const ITEM_LISTS = [
-	[/\/targets\/[^/]+\/jobs$/, 'jobs', (item) => item.job_key],
-	[/\/targets\/[^/]+\/runs\?/, 'runs', (item) => item.run_id],
-	[/\/targets\/[^/]+\/triggers$/, 'triggers', (item) => item.trigger_id],
+	[/\/targets\/[^/]+\/jobs$/, 'jobs', 'jobs', (item) => [item.job_key]],
+	[/\/targets\/[^/]+\/runs\?/, 'runs', 'runs', (item) => [item.run_id]],
+	[/\/targets\/[^/]+\/triggers$/, 'triggers', 'triggers', (item) => [item.trigger_id]],
+	[/\/targets\/[^/]+\/nodes$/, 'catalog', 'nodes', (item) => (hasCatalogPage(item) ? [item.node_key, item.name] : [])],
+	[/\/targets\/[^/]+\/providers$/, 'providers', 'providers', (item) => [item.name]],
+	[/^\/api\/control\/bootstrap$/, 'locations', 'locations', (item) => [item.location_id, `${item.location_id}:${item.target}`]]
 ];
-/** Catalog and check pages only for the items the recording holds, since there are hundreds. */
-const RECORDED_NODE = /\/targets\/[^/]+\/nodes\/([^/?]+)\/sql$/;
+/** Check pages only for the checks the recording holds, the ones that didn't pass. */
 const RECORDED_CHECK = /\/targets\/[^/]+\/checks\/([^/?]+)$/;
 
 const recording = JSON.parse(gunzipSync(readFileSync(recordingPath)).toString('utf8'));
@@ -46,15 +50,13 @@ const items = new Set();
 /** Lists this script couldn't read item pages from; a new API shape would otherwise drop them without a word. */
 const unread = [];
 for (const { url, text } of recording.responses) {
-	const node = url.match(RECORDED_NODE);
-	if (node) items.add(`catalog/${decodeURIComponent(node[1])}`);
 	const check = url.match(RECORDED_CHECK);
 	if (check) items.add(`checks/${decodeURIComponent(check[1])}`);
-	for (const [pattern, page, key] of ITEM_LISTS) {
+	for (const [pattern, page, name, keysOf] of ITEM_LISTS) {
 		if (!pattern.test(url)) continue;
 		const list = JSON.parse(text);
-		const rows = Array.isArray(list) ? list : list?.[page];
-		const keys = Array.isArray(rows) ? rows.map(key).filter(Boolean) : [];
+		const rows = Array.isArray(list) ? list : (list?.[name] ?? list?.access?.[name]);
+		const keys = Array.isArray(rows) ? rows.flatMap(keysOf).filter(Boolean) : [];
 		// An empty list is fine; a list this can't read, or whose rows have no key, is not.
 		if (!Array.isArray(rows) || (rows.length && !keys.length)) unread.push(url);
 		for (const k of keys) items.add(`${page}/${k}`);
@@ -81,7 +83,7 @@ cpSync(recordingPath, join(destination, 'demo-recording.json.gz'));
 const app = readFileSync(join(build, 'index.html'));
 // Old addresses that redirect under Settings need a page too, or the host 404s before the app can redirect.
 const MOVED = ['admin/people', 'admin/roles', 'admin/audit', 'admin/check-access'];
-const pages = [...staticPages(routes).filter((page) => page !== 'login'), ...MOVED, ...items];
+const pages = [...staticPages(routes).filter((page) => page !== 'login' && !page.startsWith('dev/')), ...MOVED, ...items];
 // Hosts differ on whether `/runs` reads `runs.html` or `runs/index.html`, so both are written.
 for (const page of pages) {
 	for (const file of [join(destination, `${page}.html`), join(destination, page, 'index.html')]) {

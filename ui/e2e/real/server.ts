@@ -541,6 +541,8 @@ export class RealServer {
 	}
 
 	runs = async () => (await this.api<{ runs: RunRecord[] }>('/runs?limit=100')).runs;
+	/** The renames and moves the target's warehouse records, as its Maintenance page reads them. */
+	migrations = async () => (await this.api<{ migrations: { origin_model: string | null; destination_model: string }[] }>('/maintenance')).migrations;
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
 	/** The nodes of a run and its member runs changed since version `since`, or all of them, as a run page reads them. */
 	nodeChanges = (runId: string, since?: number | null) => this.api<RunNodeChanges>(`/runs/${runId}/node-changes${since == null ? '' : `?since=${since}`}`);

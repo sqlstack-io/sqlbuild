@@ -1639,13 +1639,15 @@ jobs:
         run: npx playwright test --project=budgets
 
   ui_demo:
-    # The click-through demo at sqlbuild.com/demo: every page the recording links to, replayed by
-    # this commit's UI. A page that throws, shows "Couldn't load" or has no recording fails it.
+    # The click-through demo at sqlbuild.com/demo: every page a visitor can reach, replayed by this
+    # commit's UI. A page that throws, shows "Couldn't load" or has no recording fails it. It opens a
+    # page for each of the demo's 1,898 catalog nodes, so it runs longer than the other UI jobs, alongside
+    # the wheel build that takes longer still.
     name: UI demo pages
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ui
@@ -1664,6 +1666,8 @@ jobs:
           node scripts/demo-pages.mjs build demo/recording.json.gz "${RUNNER_TEMP}/demo"
       - uses: ./.github/actions/setup-playwright
       - name: Open every demo page
+        env:
+          DEMO_CHECK_PROGRESS: "1"
         run: node scripts/check-demo.mjs "${RUNNER_TEMP}/demo"
 
   website:

@@ -1,31 +1,44 @@
-// Opens every page of the built click-through demo and fails if any of them breaks.
+// Opens every page of the built click-through demo a visitor can reach and fails if any of them breaks.
 //
 //   node scripts/check-demo.mjs <demo directory>
 //
-// The directory is the output of demo-pages.mjs, served here at /demo. A page breaks when it throws,
-// shows a "Couldn't load" panel or the replay's "no recording of this page", or requests a demo file
-// that returns an error, such as a missing script, links to a page of this site outside /demo, or shows a feature the UI no longer has. Each plan the recording holds is opened too, with
-// every section, "Show more" page and diff. Every page is then opened again at a phone's width, where it
-// breaks if it scrolls sideways. Every broken page is listed with its reasons.
+// The directory is the output of demo-pages.mjs, served here at /demo. Starting from the overview, the
+// pages demo-pages.mjs wrote and each plan the recording holds, it opens every page once, each of its
+// tabs, and every page those link to inside the demo (demo-crawl.mjs). A page breaks when it throws,
+// shows a "Couldn't load" panel, the replay's "no recording of this page", a catalog page's "There's no node" or a 404, makes a read the
+// recording can't answer (which a page may hide by leaving out a tab or a number), requests a demo file
+// that returns an error, links to a page of this site outside /demo, or shows a feature the UI no longer
+// has. Plans are opened with every section, "Show more" page and diff. Every page is then opened again at
+// a phone's width, one page of each route, where it breaks if it scrolls sideways or cuts text off part-way without an
+// ellipsis and the full text on hover (demo-phone.mjs). Every broken page is listed with its reasons
+// and the page that linked to it.
+//
+// DEMO_CHECK_PAGES sets how many pages are open at once (default 4); DEMO_CHECK_PROGRESS=1 names each
+// page as it is opened.
 
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { PLAN_SHOWN, openEveryPlanSection } from './demo-plan.mjs';
+import { crawl, hasCatalogPage, pages } from './demo-crawl.mjs';
+import { clippedText } from './demo-phone.mjs';
+import { PLAN_SHOWN, openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
 
 const directory = process.argv[2];
 if (!directory) {
 	console.error('usage: node scripts/check-demo.mjs <demo directory>');
 	process.exit(2);
 }
+const WORKERS = Number(process.env.DEMO_CHECK_PAGES ?? 4);
+/** As replay.ts's NO_RECORDING_WARNING starts the warning it logs for a read it can't answer. */
+const NO_RECORDING = 'No demo recording for';
 
-/** Every page demo-pages.mjs wrote, as `runs` or `jobs/nightly_job_group`, plus the overview. */
-function pages(folder) {
+/** Every page demo-pages.mjs wrote, as `runs` or `jobs/nightly_job_group`. */
+function written(folder) {
 	return readdirSync(folder).flatMap((name) => {
 		const path = join(folder, name);
-		if (statSync(path).isDirectory()) return pages(path);
+		if (statSync(path).isDirectory()) return written(path);
 		if (!name.endsWith('.html') || name === 'index.html') return [];
 		return [relative(directory, path).slice(0, -'.html'.length)];
 	});
@@ -47,64 +60,121 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-let reasons = [];
-page.on('pageerror', (error) => reasons.push(`throws: ${String(error.message).split('\n')[0]}`));
-page.on('response', (response) => {
-	if (response.status() >= 400 && response.url().startsWith(origin)) reasons.push(`${response.status()} for ${response.url().slice(origin.length)}`);
-});
-
 /** The plan page for each command the recording planned, such as `plan?cmd=sqb%20build`. */
 const recording = JSON.parse(gunzipSync(readFileSync(join(directory, 'demo-recording.json.gz'))));
 const plans = recording.responses
 	.filter((r) => r.method === 'POST' && /\/plans$/.test(r.url))
-	.map((r) => `plan?cmd=${encodeURIComponent(['sqb', ...r.body.command].join(' '))}`);
+	.map((r) => planPage(r.body.command));
+
+/** A catalog node by its bare name is the same page as by its key, so the check opens it once. */
+const listing = recording.responses.find((r) => r.method === 'GET' && /\/targets\/[^/]+\/nodes$/.test(r.url));
+const keyOf = new Map((listing ? JSON.parse(listing.text) : []).filter(hasCatalogPage).map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
 
 /** Features the UI no longer has: People's risky-actions filter and warning, Roles' SSO mappings tab and a location's access tokens. */
 const REMOVED = /risky actions|SSO mappings|Access tokens/g;
 
-const all = ['', ...pages(directory).sort(), ...[...new Set(plans)].sort()];
-const broken = [];
-for (const path of all) {
-	reasons = [];
-	await page.goto(`${origin}/demo/${path}`, { waitUntil: 'networkidle' });
-	if (path.startsWith('plan?')) {
-		await page.locator(PLAN_SHOWN).first().waitFor({ timeout: 30_000 }).catch(() => reasons.push('shows: no plan'));
-		await openEveryPlanSection(page);
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+const { address } = pages(`${origin}/demo`);
+const broken = new Map();
+const fail = (path, reasons) => {
+	if (!reasons.length) return;
+	const known = broken.get(path) ?? [];
+	broken.set(path, [...new Set([...known, ...reasons])]);
+};
+
+/** What each open page has done that breaks it: thrown, failed a request, or read what the recording lacks. */
+const reasons = new WeakMap();
+const started = Date.now();
+const linkedFrom = await crawl({
+	root: `${origin}/demo`,
+	seeds: ['', ...written(directory), ...new Set(plans)],
+	same: (path) => keyOf.get(path) ?? samePlanPage(path),
+	workers: WORKERS,
+	progress: !!process.env.DEMO_CHECK_PROGRESS,
+	async newPage() {
+		const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+		const found = [];
+		reasons.set(page, found);
+		page.on('pageerror', (error) => found.push(`throws: ${String(error.message).split('\n')[0]}`));
+		page.on('response', (response) => {
+			if (response.status() >= 400 && response.url().startsWith(origin)) found.push(`${response.status()} for ${decodeURIComponent(response.url().slice(origin.length))}`);
+		});
+		page.on('console', (message) => {
+			if (message.text().startsWith(NO_RECORDING)) found.push(`reads what the recording lacks: ${message.text().slice(NO_RECORDING.length + 1)}`);
+		});
+		return page;
+	},
+	async open(page, path) {
+		await page.goto(address(path), { waitUntil: 'networkidle', timeout: 60_000 });
+		if (path.startsWith('plan?')) {
+			await page.locator(PLAN_SHOWN).first().waitFor({ timeout: 30_000 }).catch(() => reasons.get(page).push('shows: no plan'));
+			await openEveryPlanSection(page);
+		}
+	},
+	async look(page, path, tab) {
+		const found = reasons.get(page);
+		const { text, outside } = await page.evaluate(() => ({
+			text: document.body.innerText,
+			outside: [...document.querySelectorAll('a[href]')]
+				.map((a) => new URL(a.href, location.href))
+				.filter((u) => u.origin === location.origin && !u.pathname.startsWith('/demo'))
+				.map((u) => u.pathname + u.search)
+		}));
+		const on = tab ? ` (${tab} tab)` : '';
+		for (const match of text.match(/Couldn['’]t load[^\n]*|[^\n]*no recording of this page[^\n]*/g) ?? []) found.push(`shows: ${match.trim()}${on}`);
+		if (/^404\s*$/m.test(text) && /Not Found|Page not found/i.test(text)) found.push(`shows: 404${on}`);
+		for (const match of text.match(/There['’]s no node[^\n]*/g) ?? []) found.push(`shows: ${match.trim()}${on}`);
+		for (const match of text.match(REMOVED) ?? []) found.push(`shows a removed feature: ${match}${on}`);
+		for (const href of outside) found.push(`links outside the demo: ${href}`);
+		fail(path, found);
+	},
+	failed(path, error) {
+		fail(path, [`breaks the check: ${String(error.message).split('\n')[0]}`]);
 	}
-	const text = await page.evaluate(() => document.body.innerText);
-	for (const match of text.match(/Couldn['’]t load[^\n]*|[^\n]*no recording of this page[^\n]*/g) ?? []) reasons.push(`shows: ${match.trim()}`);
-	for (const match of text.match(REMOVED) ?? []) reasons.push(`shows a removed feature: ${match}`);
-	// A link the app drew without its base path leaves the demo, for the site's own pages.
-	const outside = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => new URL(a.href)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/demo')).map((u) => u.pathname + u.search));
-	for (const href of outside) reasons.push(`links outside the demo: ${href}`);
-	if (reasons.length) broken.push({ path: path || '(overview)', reasons: [...new Set(reasons)] });
-}
+});
+const visited = [...linkedFrom.keys()];
 
 // On a phone no page may scroll sideways: neither the document nor the scroller that holds the page's body
 // (a PageBody, or a catalog node's own body). Boxes inside a page that scroll on their own, such as tables,
-// tabs and code, may.
-const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-for (const path of all) {
-	await phone.goto(`${origin}/demo/${path}`, { waitUntil: 'networkidle' });
-	if (path.startsWith('plan?')) await phone.locator(PLAN_SHOWN).first().waitFor({ timeout: 30_000 }).catch(() => {});
-	const sideways = await phone.evaluate(() => {
-		const over = [document.documentElement.scrollWidth - innerWidth];
-		for (const body of document.querySelectorAll('.page-body, .asset-body'))
-			for (let el = body; el && el !== document.body; el = el.parentElement)
-				if (/auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
-		return Math.max(...over);
-	});
-	if (sideways <= 1) continue;
-	const reason = `scrolls sideways by ${sideways}px at 390px wide`;
-	const known = broken.find((b) => b.path === (path || '(overview)'));
-	if (known) known.reasons.push(reason);
-	else broken.push({ path: path || '(overview)', reasons: [reason] });
+// tabs and code, may. The pages of one route share a layout, so each route is opened once, at its longest
+// address, whose names are the likeliest to overflow; every plan is opened, as each lays out differently.
+const route = (path) => {
+	const [at, query = ''] = path.split('?');
+	const [first, ...rest] = at.split('/');
+	return [first, ...rest.map(() => '*')].join('/') + '?' + [...new URLSearchParams(query).keys()].sort().join('&');
+};
+const longest = new Map();
+for (const path of visited) {
+	const key = path.startsWith('plan?') ? path : route(path);
+	if ((longest.get(key) ?? '').length < path.length) longest.set(key, path);
 }
+const phones = [...longest.values()];
+await Promise.all(
+	Array.from({ length: WORKERS }, async () => {
+		for (let path = phones.shift(); path !== undefined; path = phones.shift()) {
+			const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+			await phone.goto(address(path), { waitUntil: 'networkidle', timeout: 60_000 }).catch(() => {});
+			if (path.startsWith('plan?')) await phone.locator(PLAN_SHOWN).first().waitFor({ timeout: 30_000 }).catch(() => {});
+			const sideways = await phone.evaluate(() => {
+				const over = [document.documentElement.scrollWidth - innerWidth];
+				for (const body of document.querySelectorAll('.page-body, .asset-body'))
+					for (let el = body; el && el !== document.body; el = el.parentElement)
+						if (/auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
+				return Math.max(...over);
+			});
+			const cut = await phone.evaluate(clippedText);
+			await phone.close();
+			if (sideways > 1) fail(path, [`scrolls sideways by ${sideways}px at 390px wide`]);
+			fail(path, cut.map((c) => `cuts off text at 390px wide: ${c}`));
+		}
+	})
+);
 await browser.close();
 server.close();
 
-for (const { path, reasons } of broken) console.log(`✗ /demo/${path}\n${reasons.map((reason) => `    ${reason}`).join('\n')}`);
-console.log(`${all.length - broken.length} of ${all.length} demo pages load cleanly.`);
-process.exit(broken.length ? 1 : 0);
+for (const [path, reasons] of [...broken].sort(([a], [b]) => a.localeCompare(b))) {
+	const from = linkedFrom.get(path);
+	console.log(`✗ /demo/${path}${from !== null && from !== undefined ? `  (linked from /demo/${from})` : ''}\n${reasons.map((reason) => `    ${reason}`).join('\n')}`);
+}
+console.log(`${visited.length - broken.size} of ${visited.length} demo pages load cleanly (${Math.round((Date.now() - started) / 1000)}s).`);
+process.exit(broken.size ? 1 : 0);
