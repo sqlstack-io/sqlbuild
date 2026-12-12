@@ -67,6 +67,7 @@ pub(crate) async fn project_run_state(
     match &request.change {
         RunChange::LaunchFailed { .. }
         | RunChange::LaunchRetrying { .. }
+        | RunChange::LaunchInterrupted { .. }
         | RunChange::ForceCancelRequested { .. }
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }

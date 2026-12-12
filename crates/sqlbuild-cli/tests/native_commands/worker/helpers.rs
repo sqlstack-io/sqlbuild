@@ -7,7 +7,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use serde_json::{Value, json};
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use std::process::{Command, Stdio};
@@ -419,10 +419,10 @@ pub(crate) const UNHELD: usize = 1 << 20;
 /// The full sha256 image ID the run's snapshot pins.
 const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// How the run ended once the scheduler launched it through `test_case`'s container API and `test_case.drive` played its part: its status, its reason code, the launch retries it recorded, its container's starts, and whether the container was left running.
+/// How the run ended once `test_case.arrange` set up, the scheduler launched it through `test_case`'s container API and `test_case.drive` played its part: its status, its reason code, the launch retries and interrupted launches it recorded, its container's starts, and whether the container was left running; and the scheduler's log, with the run's ID written as `<run>`.
 pub(crate) fn launched_run(
     test_case: &LaunchRetryTestCase,
-) -> (String, Option<String>, i64, usize, bool) {
+) -> ((String, Option<String>, i64, usize, bool), String) {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -446,18 +446,23 @@ pub(crate) fn launched_run(
         running: false,
         inspect_down: false,
     }));
-    let listener = runtime
-        .block_on(async { tokio::net::UnixListener::bind(&socket).expect("container API socket") });
-    let application = fake_docker(docker.clone());
-    drop(runtime.spawn(async move { axum::serve(listener, application).await }));
-    let mut scheduler =
-        start_recovery_scheduler(&control, &url, ("orders", Some((&socket, test_case.retry))));
     let connection =
         rusqlite::Connection::open(control.directory.path().join(".sqlbuild/control.sqlite3"))
             .expect("observe the run");
     connection
         .busy_timeout(Duration::from_secs(5))
         .expect("database contention timeout");
+    (test_case.arrange)(
+        &connection,
+        &mut docker.lock().expect("container API state"),
+        run_id,
+    );
+    let listener = runtime
+        .block_on(async { tokio::net::UnixListener::bind(&socket).expect("container API socket") });
+    let application = fake_docker(docker.clone());
+    drop(runtime.spawn(async move { axum::serve(listener, application).await }));
+    let mut scheduler =
+        start_recovery_scheduler(&control, &url, ("orders", Some((&socket, test_case.retry))));
     let harness = LaunchHarness {
         runtime,
         control,
@@ -473,6 +478,13 @@ pub(crate) fn launched_run(
             run_status(harness).as_str(),
             "queued" | "launched" | "running"
         )
+    });
+    // The scheduler logs a run it failed just after the status commits, so the log is read once that line is in.
+    let failed_line = format!("Run {} ended failed", harness.run_id);
+    wait_until(&harness, |harness| {
+        run_status(harness) != "failed"
+            || std::fs::read_to_string(&scheduler.stderr)
+                .is_ok_and(|log| log.contains(&failed_line))
     });
     let log = std::fs::read_to_string(&scheduler.stderr).unwrap_or_default();
     let scheduler_exit = scheduler.child.try_wait().expect("scheduler state");
@@ -507,16 +519,89 @@ pub(crate) fn launched_run(
         .expect("run outcome");
     let docker = docker.lock().expect("container API state");
     (
-        status,
-        reason_code,
-        retries(&connection, &run),
-        docker.starts,
-        docker.running,
+        (
+            status,
+            reason_code,
+            retries(&connection, &run),
+            docker.starts,
+            docker.running,
+        ),
+        log.replace(&run, "<run>"),
     )
 }
 
 /// A launch the test leaves to the scheduler.
 pub(crate) fn leave_launch(_harness: &LaunchHarness) {}
+
+/// Nothing set up before the scheduler starts.
+pub(crate) fn arrange_nothing(_: &rusqlite::Connection, _: &mut FakeDocker, _: Uuid) {}
+
+/// Recording a run's launch fences the scheduler until a launch of it was interrupted, as another leader taking over between the claim and the launch does once.
+pub(crate) fn fence_first_launch(connection: &rusqlite::Connection, _: &mut FakeDocker, _: Uuid) {
+    fence_launches(
+        connection,
+        "NOT EXISTS (SELECT 1 FROM recall_events WHERE event_type='run_launch_interrupted')",
+    );
+}
+
+/// Recording any launch of a run fences the scheduler, so every launch is interrupted before its container starts.
+pub(crate) fn fence_every_launch(connection: &rusqlite::Connection, _: &mut FakeDocker, _: Uuid) {
+    fence_launches(connection, "1");
+}
+
+/// While `condition` holds, the transaction recording a run's launch moves the scheduler lease to a new epoch, so the scheduler finds itself fenced and the transaction rolls back with the lease unchanged.
+fn fence_launches(connection: &rusqlite::Connection, condition: &str) {
+    connection
+        .execute_batch(&format!(
+            "CREATE TRIGGER fence_launch BEFORE INSERT ON recall_events \
+             WHEN NEW.event_type='run_launched' AND ({condition}) \
+             BEGIN UPDATE sqb_scheduler_lease SET epoch=epoch+1; END;"
+        ))
+        .expect("fence recording a launch");
+}
+
+/// Recording a run's launch fences the scheduler until a launch of it was interrupted, and the run's container exists but never started, holding a credential the relaunch revokes, as a launch interrupted between its create and its start leaves it.
+pub(crate) fn fence_first_launch_beside_created_container(
+    connection: &rusqlite::Connection,
+    docker: &mut FakeDocker,
+    run_id: Uuid,
+) {
+    fence_first_launch(connection, docker, run_id);
+    docker.created = Some(json!({
+        "Labels": {"io.sqlbuild.claim-id": Uuid::new_v5(&run_id, b"run_claimed").to_string()},
+        "Image": IMAGE_ID,
+        "Env": [format!("{RUN_TOKEN_VARIABLE}=revoked-by-the-relaunch")],
+    }));
+}
+
+/// Recording a run's launch fences the scheduler until a launch of it was interrupted, and the scheduler's first lease renewal after the claim lets the lease lapse, once, so the scheduler fails its next renewal and polls without a lease before it takes the lease again.
+pub(crate) fn lapse_lease_after_claim(
+    connection: &rusqlite::Connection,
+    docker: &mut FakeDocker,
+    run_id: Uuid,
+) {
+    fence_first_launch(connection, docker, run_id);
+    connection
+        .execute_batch(
+            "CREATE TABLE lease_lapsed (lapsed INTEGER); \
+             CREATE TRIGGER lapse_lease AFTER UPDATE OF expires_at ON sqb_scheduler_lease \
+             WHEN EXISTS (SELECT 1 FROM recall_events WHERE event_type='run_claimed') \
+             AND NOT EXISTS (SELECT 1 FROM lease_lapsed) \
+             BEGIN INSERT INTO lease_lapsed VALUES (1); \
+             UPDATE sqb_scheduler_lease SET expires_at='2000-01-01T00:00:00.000000Z'; END;",
+        )
+        .expect("lapse the lease after the claim");
+}
+
+/// The run's container exists and already ran to its end, as an earlier attempt's would have.
+pub(crate) fn leave_ran_container(_: &rusqlite::Connection, docker: &mut FakeDocker, run_id: Uuid) {
+    docker.created = Some(json!({
+        "Labels": {"io.sqlbuild.claim-id": Uuid::new_v5(&run_id, b"run_claimed").to_string()},
+        "Image": IMAGE_ID,
+        "Env": [],
+    }));
+    docker.starts = 1;
+}
 
 /// Once the scheduler starts the worker's container, run its run as the worker would and stop the container.
 pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
@@ -735,11 +820,11 @@ fn run_status(harness: &LaunchHarness) -> String {
         .expect("run status")
 }
 
-/// The launch retries the run recorded.
+/// The launch retries and interrupted launches the run recorded.
 fn retries(connection: &rusqlite::Connection, run: &str) -> i64 {
     connection
         .query_row(
-            "SELECT COUNT(*) FROM recall_events WHERE run_id=?1 AND event_type='run_launch_retrying'",
+            "SELECT COUNT(*) FROM recall_events WHERE run_id=?1 AND event_type IN ('run_launch_retrying','run_launch_interrupted')",
             [run],
             |row| row.get(0),
         )
@@ -819,6 +904,7 @@ fn fake_docker(docker: Arc<Mutex<FakeDocker>>) -> axum::Router {
         .route("/containers/{name}/start", post(start_container))
         .route("/containers/{name}/kill", post(kill_container))
         .route("/containers/{name}/json", get(inspect_container))
+        .route("/containers/{name}", delete(remove_container))
         .with_state(docker)
 }
 
@@ -839,9 +925,26 @@ async fn inspect_location(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Respo
 
 async fn create_container(State(docker): State<Arc<Mutex<FakeDocker>>>, body: Bytes) -> Response {
     let mut docker = docker.lock().expect("container API state");
-    docker.created = serde_json::from_slice(&body).ok();
     let status = take(&mut docker.create, 201);
+    let kept = status == StatusCode::CONFLICT;
+    docker.created = docker
+        .created
+        .take()
+        .filter(|_| kept)
+        .or_else(|| serde_json::from_slice(&body).ok());
     (status, axum::Json(json!({"Id": "orders-worker"}))).into_response()
+}
+
+/// Remove the worker's container unless it runs.
+async fn remove_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
+    let mut docker = docker.lock().expect("container API state");
+    let running = docker.running;
+    let removed = docker.created.take_if(|_| !running).is_some();
+    [
+        StatusCode::NOT_FOUND,
+        StatusCode::NO_CONTENT,
+        StatusCode::CONFLICT,
+    ][usize::from(removed) + 2 * usize::from(running)]
 }
 
 async fn start_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
@@ -871,6 +974,8 @@ async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Resp
     let running = docker.running;
     let status: &str =
         ["created", "exited", "running"][usize::from(docker.starts > 0) + usize::from(running)];
+    let started_at: &str =
+        ["0001-01-01T00:00:00Z", "2026-01-01T00:00:00Z"][usize::from(docker.starts > 0)];
     docker
         .created
         .clone()
@@ -885,7 +990,10 @@ async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Resp
                 axum::Json(json!({
                     "Config": {"Labels": created["Labels"]},
                     "Image": created["Image"],
-                    "State": {"Running": running, "Status": status, "ExitCode": 0},
+                    "State": {
+                        "Running": running, "Status": status, "ExitCode": 0,
+                        "StartedAt": started_at,
+                    },
                 }))
                 .into_response()
             },

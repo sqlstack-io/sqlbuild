@@ -1,5 +1,8 @@
 //! Worker supervision limits.
 
+/// The launches a run gets when each stops before its worker's container starts, as when the scheduler loses its lease or the server stops mid-launch; the run fails once the last is interrupted too.
+pub(super) const INTERRUPTED_LAUNCH_LIMIT: u32 = 3;
+
 /// Immutable Docker image identities use the full SHA-256 hexadecimal digest.
 pub(super) const IMAGE_ID_HEX_LENGTH: usize = 64;
 

@@ -141,6 +141,8 @@ pub(crate) const RELEASE_REFUSED: &str = "location.release_refused";
 pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
 /// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
 pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;
+/// How long maintenance waits between passes, and so before it retries a step that failed.
+pub(crate) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The audit action of a work request refused because the server doesn't know the asking location process for its target.
 pub(crate) const WORK_REFUSED: &str = "location.work_refused";

@@ -2214,6 +2214,12 @@ symbols = ["logged_unreadable_records", "unreadable_run_id"]
 reason = "A queued run whose stored record the scheduler can't read is failed, or skipped when even its run ID can't be read, inside the scheduler's claim loop, which has no caller to return it to; the server log is where an operator finds which row to repair. Each is logged once."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/scheduler/main/check_lease.rs"
+symbols = ["check_lease"]
+reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["unreadable_run_id"]
@@ -2236,6 +2242,12 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_statement_timeout.rs"
+symbols = ["log_statement_timeout"]
+reason = "Background work the control database stopped at its statement limit is retried rather than failing the server, and health stays as it was until the streak lasts; the server log is where operators see each stop and when the work runs again. It logs the work's name and durations, never SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

@@ -23,6 +23,23 @@ pub enum ControlStore {
     Postgres(sqlx_postgres::PgPool),
 }
 
+/// A scheduler step whose writes need the lease, and the run it changes when it changes one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeaseStep {
+    /// What the step does, as a phrase after "while", such as "advancing a job group run".
+    pub name: &'static str,
+    pub run_id: Option<Uuid>,
+}
+
+impl std::fmt::Display for LeaseStep {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.run_id {
+            Some(run_id) => write!(formatter, "{} {run_id}", self.name),
+            None => formatter.write_str(self.name),
+        }
+    }
+}
+
 /// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails.
 #[derive(Clone, Debug)]
 pub(crate) struct DedicatedSession {
