@@ -17,7 +17,8 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+use crate::run_output::tests::helpers::output_store;
 use crate::api::tests::plans_helpers::plan_request;
 use crate::api::tests::test_types::{
     GroupRunsOutcome, GroupRunsUnderLoad, HistorySyncUnderLoad, LoadLauncher, LoadLocation,
@@ -244,7 +245,16 @@ async fn open_load_location(project: &LoadProject, latency: Duration) -> Option<
     .await
     .expect("location token");
     let store = proxied_store(&fixture, latency).await;
-    let api = start_api(&store).await;
+    let output_folder = tempfile::tempdir().expect("run output folder");
+    let api = start_api_with_facts(
+        &store,
+        crate::api::models::ApiAuthentication::default(),
+        crate::api::models::ServerFacts {
+            output: Some(output_store(&store, output_folder.path(), None)),
+            ..Default::default()
+        },
+    )
+    .await;
     snapshot_nodes(&store, published.snapshot_id)
         .await
         .expect("decode");
@@ -252,6 +262,7 @@ async fn open_load_location(project: &LoadProject, latency: Duration) -> Option<
         fixture,
         store,
         api,
+        output_folder,
         roles,
         baseline: Arc::new(baseline),
         published: (published.snapshot_id, published.generation),

@@ -1079,6 +1079,8 @@ pub(crate) struct LoadLocation {
     pub(crate) fixture: crate::store::tests::store_test_types::TestStore,
     pub(crate) store: crate::store::models::ControlStore,
     pub(crate) api: TestApi,
+    /// Where the API keeps run output, removed when the scenario ends.
+    pub(crate) output_folder: tempfile::TempDir,
     pub(crate) roles: crate::credentials::tests::test_types::RoleFixture,
     pub(crate) baseline: std::sync::Arc<crate::snapshots::models::SnapshotInput>,
     pub(crate) published: (uuid::Uuid, i64),
