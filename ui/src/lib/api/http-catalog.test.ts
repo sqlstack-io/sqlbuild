@@ -10,10 +10,13 @@ function node(key: string, extra: Partial<W['CatalogNodeRecord']> = {}): W['Cata
 	return { node_key: key, kind, name, tags: [], dependencies: [], definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, snapshot_id: '01a1b000-0000-7000-8000-000000000001', ...extra };
 }
 
-/** An audit as the server lists it: its key joins its name, target and column with `:`, which the fields keep whole. */
-function audit(name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[]): W['CatalogNodeRecord'] {
+/**
+ * An audit as the server lists it: its key joins its name, target and column with `:`, which the fields keep whole.
+ * A server older than the `target` field lists only the key.
+ */
+function auditOf(name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[], listsTarget = true): W['CatalogNodeRecord'] {
 	const key = ['audit', name, ...(target ?? [])].join(':');
-	return node(key, { name, dependencies, target: target && { kind: target[0], name: target[1], column: target[2] ?? null } });
+	return node(key, { name, dependencies, ...(listsTarget ? { target: target && { kind: target[0], name: target[1], column: target[2] ?? null } } : {}) });
 }
 
 describe('catalog node mapping', () => {
@@ -136,7 +139,11 @@ describe('catalog node detail', () => {
 		expect(d.downstream).toEqual(['model:order_totals']);
 	});
 
-	it('lists every audit on the node: one that never ran as unchecked, and a cross-model one by the nodes it reads', () => {
+	it.each([
+		['a server that lists targets', true],
+		['an older server that lists only keys', false]
+	])('lists every audit on the node from %s: one that never ran as unchecked, and a cross-model one by the nodes it reads', (_, lists) => {
+		const audit = (name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[]) => auditOf(name, target, dependencies, lists);
 		const listing = toCatalogNodes([
 			node('model:orders', { materialization: 'table' }),
 			node('model:payments', { materialization: 'table' }),
@@ -170,6 +177,25 @@ describe('catalog node detail', () => {
 		expect([lines.checkResults.map((c) => c.id), lines.uncheckedAudits]).toEqual([['p'], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
 		// Checks that couldn't be read leave the audits' state unknown rather than never run.
 		expect(nodeDetailOf(listing, listing[0], null, null, null).uncheckedAudits).toEqual([]);
+	});
+
+	it("takes an audit's listed target over its key, and reads no target into a null one", () => {
+		const listing = toCatalogNodes([
+			node('model:orders', { materialization: 'table' }),
+			node('model:payments', { materialization: 'table' }),
+			// The key names orders, the target payments: the target wins.
+			node('audit:matches:model:orders', { name: 'matches', dependencies: ['model:orders', 'model:payments'], target: { kind: 'model', name: 'payments', column: 'id' } }),
+			// A cross-model audit whose name reads like a key: null says it has no target, so it is each read node's.
+			node('audit:odd:model:orders', { name: 'odd:model:orders', dependencies: ['model:orders', 'model:payments'], target: null })
+		]);
+		const audits = Object.fromEntries(listing.map((n) => [n.key, n.audits?.map((a) => [a.key, a.column])]));
+		expect(audits).toEqual({
+			'model:orders': [['audit:odd:model:orders', null]],
+			'model:payments': [
+				['audit:matches:model:orders', 'id'],
+				['audit:odd:model:orders', null]
+			]
+		});
 	});
 
 	it('keeps the listing staleness and maps the warehouse columns', () => {

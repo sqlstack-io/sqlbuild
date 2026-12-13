@@ -105,20 +105,28 @@ export function toCatalogNodes(wire: Wire['CatalogNodeRecord'][]): CatalogNode[]
 	const audits = new Map<string, ListedAudit[]>();
 	for (const audit of wire) {
 		if (audit.kind !== 'audit') continue;
-		const listed: ListedAudit = { key: audit.node_key, name: audit.name, column: audit.target?.column ?? null };
-		for (const owner of auditOwners(audit)) audits.set(owner, [...(audits.get(owner) ?? []), listed]);
+		const target = audit.target === undefined ? targetFromKey(audit.node_key) : audit.target;
+		const listed: ListedAudit = { key: audit.node_key, name: audit.name, column: target?.column ?? null };
+		// The one its target names, though it may read others, as a relationships audit reads the model it points at.
+		// A cross-model audit has no target, so it belongs to each node it reads.
+		for (const owner of target ? [`${target.kind}:${target.name}`] : audit.dependencies) audits.set(owner, [...(audits.get(owner) ?? []), listed]);
 	}
 	const linked = nodes.map((node) => ({ ...node, upstream: node.upstream.filter((key) => keys.has(key)), audits: audits.get(node.key) ?? [] }));
 	return withBehind(linked);
 }
 
 /**
- * The nodes an audit belongs to: the one its target names, though it may read others, as a relationships audit reads
- * the model it points at. A cross-model audit has no target, so it belongs to each node it reads.
+ * An audit's target read from its key, `audit:<name>:<kind>:<node>[:<column>]`, for servers that list no `target`
+ * (the field is absent, where a newer server sends null for an audit without one). The kind is the first part after
+ * the name that names a node kind, so a name or column holding `:` stays whole.
  */
-function auditOwners(audit: Wire['CatalogNodeRecord']): string[] {
-	return audit.target ? [`${audit.target.kind}:${audit.target.name}`] : audit.dependencies;
+function targetFromKey(key: string): Wire['CatalogAuditTarget'] | null {
+	const parts = key.split(':');
+	const at = parts.findIndex((part, i) => i >= 2 && i + 1 < parts.length && AUDITED_KINDS.has(part));
+	return at < 0 ? null : { kind: parts[at], name: parts[at + 1], column: parts.slice(at + 2).join(':') || null };
 }
+
+const AUDITED_KINDS = new Set(['model', 'seed', 'source']);
 
 /**
  * A check's audit key, as the node listing names the audit. A singular audit declares no target, so the listing keys
