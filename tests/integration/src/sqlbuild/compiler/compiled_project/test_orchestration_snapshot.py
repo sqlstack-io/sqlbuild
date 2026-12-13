@@ -101,7 +101,6 @@ _PROVIDER_PROJECT: dict[str, str] = {
 }
 
 
-
 _PYTHON_IDENTITY_PROJECT: dict[str, str] = _PROVIDER_PROJECT | {
     "python/nodes/helpers/__init__.py": "",
     "python/nodes/helpers/scaling.py": "def scale(value):\n    return value * 2\n",
@@ -500,8 +499,7 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
                 ),
                 "python/nodes/tasks/publish_orders/asset.py": (
                     "from python.providers.fulfillment import FulfillmentApi\n"
-                    "from sqlbuild.assets import asset\n"
-        "from sqlbuild.retries import RetryPolicy\n\n\n"
+                    "from sqlbuild.assets import asset\n\n\n"
                     "@asset\n"
                     "def publish_orders(fulfillment_api: FulfillmentApi):\n"
                     '    """Send orders to fulfillment."""\n'
@@ -2667,7 +2665,6 @@ def test_given_a_job_matching_a_check_without_its_node_when_publishing_then_it_i
 ) -> None:
     with pytest.raises(ValueError, match=re.escape(test_case.expected_message)):
         python_pipeline_snapshot(tmp_path, {"nightly_orders_job": test_case.select})
-
 
 
 @pytest.mark.parametrize(

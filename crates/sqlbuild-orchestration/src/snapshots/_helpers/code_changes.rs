@@ -47,7 +47,7 @@ pub(crate) async fn previous_code_changes(
     Ok((transaction, code_changes(&before, &after)))
 }
 
-/// The Python nodes whose definitions differ only in code identity, and each differing module, added or removed only when no such node had it.
+/// The Python nodes whose definitions differ only in code identity, and each module whose hash differs in any of them.
 pub(crate) fn code_changes(
     previous: &BTreeMap<String, SnapshotNode>,
     current: &BTreeMap<String, SnapshotNode>,
