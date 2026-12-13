@@ -50,35 +50,30 @@ fn add_inputs(
     }
 }
 
-/// `snapshot` of the base revision with its dependency files and the files under `included`.
-pub(crate) fn with_base_dependencies(
+/// `snapshot` with the dependency files and the files under `included` of the base revision when
+/// `from_base`, otherwise of the working tree.
+pub(crate) fn with_dependencies(
     py: Python<'_>,
-    (base, included): (&GitBase, &[String]),
+    (base, included, from_base): (&GitBase, &[String], bool),
     snapshot: &DefinitionSnapshot,
 ) -> PyResult<DefinitionSnapshot> {
+    let (dependency_files, included_files) = if from_base {
+        (
+            base_dependency_files as fn(&GitBase) -> _,
+            base_included_files as fn(&GitBase, &[String]) -> _,
+        )
+    } else {
+        (
+            current_dependency_files as fn(&GitBase) -> _,
+            current_included_files as fn(&GitBase, &[String]) -> _,
+        )
+    };
     let inputs: Inputs = py
         .detach(|| {
             let files = (!included.is_empty())
-                .then(|| base_included_files(base, included))
+                .then(|| included_files(base, included))
                 .transpose()?;
-            Ok((base_dependency_files(base)?, files))
-        })
-        .map_err(|error| git_error(py, error))?;
-    Ok(add_inputs(snapshot, &inputs))
-}
-
-/// `snapshot` of the working tree with its dependency files and the files under `included`.
-pub(crate) fn with_current_dependencies(
-    py: Python<'_>,
-    (base, included): (&GitBase, &[String]),
-    snapshot: &DefinitionSnapshot,
-) -> PyResult<DefinitionSnapshot> {
-    let inputs: Inputs = py
-        .detach(|| {
-            let files = (!included.is_empty())
-                .then(|| current_included_files(base, included))
-                .transpose()?;
-            Ok((current_dependency_files(base)?, files))
+            Ok((dependency_files(base)?, files))
         })
         .map_err(|error| git_error(py, error))?;
     Ok(add_inputs(snapshot, &inputs))

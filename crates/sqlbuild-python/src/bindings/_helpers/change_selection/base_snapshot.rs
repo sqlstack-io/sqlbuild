@@ -27,7 +27,7 @@ use crate::bindings::_helpers::change_selection::base_cache::{
     cache_key, prune_snapshots, work_directory_name,
 };
 use crate::bindings::_helpers::change_selection::base_compile::NOTES_EXTENSION;
-use crate::bindings::_helpers::change_selection::environment_nodes::with_base_dependencies;
+use crate::bindings::_helpers::change_selection::environment_nodes::with_dependencies;
 use crate::bindings::_helpers::scenario_command::setup::{cli_user_error, flush, write};
 use sqlbuild_python_base::planner_identity::constants::COMPACT;
 use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
@@ -351,7 +351,7 @@ pub(crate) fn base_comparison<'py>(
         write(stream, &cached_notes(&cached))?;
         flush(stream)?;
         let snapshot: DefinitionSnapshot =
-            with_base_dependencies(py, (&base, &included), &snapshot)?;
+            with_dependencies(py, (&base, &included, true), &snapshot)?;
         return Ok(BaseComparison {
             base,
             snapshot,
@@ -383,7 +383,7 @@ pub(crate) fn base_comparison<'py>(
         ),
     )?;
     flush(stream)?;
-    let snapshot: DefinitionSnapshot = with_base_dependencies(py, (&base, &included), &snapshot)?;
+    let snapshot: DefinitionSnapshot = with_dependencies(py, (&base, &included, true), &snapshot)?;
     Ok(BaseComparison {
         base,
         snapshot,
