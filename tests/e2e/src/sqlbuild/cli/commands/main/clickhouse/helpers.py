@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import functools
+import json
 import re
 import subprocess
 import uuid
@@ -12,6 +14,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any, cast
 
+from sqlbuild._native import MICROBATCH_PENDING_PREFIX
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     REPO_ROOT,
@@ -1201,3 +1204,107 @@ def duplicated_rows(
         )
         duplicated[table] = int(str(rows[0][0]))
     return duplicated
+
+
+def clickhouse_relation_comments(
+    *, config: dict[str, object], schema_name: str
+) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, with its comment."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=(
+            f"SELECT name, comment FROM system.tables WHERE database = '{schema_name}' "
+            "AND comment != '' UNION ALL SELECT table || '.' || name, comment "
+            f"FROM system.columns WHERE database = '{schema_name}' AND comment != ''"
+        ),
+    )
+    return {str(row[0]): row[1] for row in rows}
+
+
+def described_microbatch_project_files(
+    *, schema_name: str, config: dict[str, object]
+) -> dict[str, str]:
+    """A concurrent watermark microbatch `orders` model, described, over `raw_events`."""
+
+    return {
+        "sqlbuild_project.toml": build_clickhouse_project_toml(
+            project_name="microbatch_comments",
+            schema_name=schema_name,
+            config=config,
+            extra=(
+                "\n[settings]\nmicrobatch_concurrency = true\n"
+                'microbatch_unaccounted_partition_policy = "recover_all"\n'
+            ),
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_events\n    description: Raw events.\n"
+            f"    schema: {schema_name}\n    table: raw_events\n"
+        ),
+        "sql/models/orders.sql": (
+            'MODEL (description "Test model.",\n'
+            "  materialized incremental,\n"
+            "  incremental_strategy delete_insert,\n"
+            "  incremental_mode microbatch,\n"
+            "  microbatch_strategy watermark,\n"
+            "  cursor_watermark_mode all,\n"
+            "  cursor event_time,\n"
+            "  cursor_type timestamp,\n"
+            "  cursor_grain hour,\n"
+            "  cursor_inputs (raw_events (column event_time, roles [filter, watermark])),\n"
+            "  batch_size 1h,\n"
+            "  batch_concurrency 2,\n"
+            "  replay_on_change forward,\n"
+            '  columns (id (description "Order id.")),\n'
+            ");\n\n"
+            'SELECT id, event_time, payload AS value FROM __source("raw_events")\n'
+        ),
+    }
+
+
+def rewind_orders_to_marker_release(*, config: dict[str, object], schema_name: str) -> str:
+    """Leave `orders` as releases that kept its generation in the table comment did.
+
+    Those releases kept no unpublished full-refresh history, so this drops it and moves every
+    other ledger event to the table's UUID, puts that marker in the table comment, clears the
+    column comment and drops the comments hash from recorded fingerprints; returns the UUID.
+    """
+
+    uuid_text: str = str(
+        fetch_clickhouse_rows(
+            config=config,
+            sql=(
+                "SELECT toString(uuid) FROM system.tables "
+                f"WHERE database = '{schema_name}' AND name = 'orders'"
+            ),
+        )[0][0]
+    )
+    rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+        config=config,
+        sql=(
+            f"SELECT run_id, node_name, metadata_json_b64 FROM {schema_name}._sqlbuild_fingerprints"
+        ),
+    )
+    rewritten: list[str] = []
+    for run_id, node_name, encoded in rows:
+        metadata: dict[str, object] = json.loads(base64.b64decode(str(encoded)))
+        metadata.pop("comments_hash", None)
+        rewritten.append(
+            f"ALTER TABLE {schema_name}._sqlbuild_fingerprints UPDATE metadata_json_b64 = "
+            f"'{base64.b64encode(json.dumps(metadata).encode()).decode()}' "
+            f"WHERE run_id = '{run_id}' AND node_name = '{node_name}' SETTINGS mutations_sync = 2"
+        )
+    execute_clickhouse_sql(
+        config=config,
+        statements=(
+            f"ALTER TABLE {schema_name}._sqlbuild_microbatches DELETE WHERE "
+            f"startsWith(physical_generation_id, '{MICROBATCH_PENDING_PREFIX}') "
+            "SETTINGS mutations_sync = 2",
+            f"ALTER TABLE {schema_name}._sqlbuild_microbatches UPDATE physical_generation_id = "
+            f"'{uuid_text}' WHERE 1 SETTINGS mutations_sync = 2",
+            f"ALTER TABLE {schema_name}.orders MODIFY COMMENT 'sqlbuild generation {uuid_text}'",
+            f"ALTER TABLE {schema_name}.orders COMMENT COLUMN id ''",
+            *rewritten,
+        ),
+    )
+    return uuid_text
