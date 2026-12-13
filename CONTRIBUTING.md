@@ -118,6 +118,12 @@ A held pull request goes back in the queue by itself when the release merges, wh
 checks fail, or 180 minutes after they started; don't push to it or re-queue it by hand to get it
 moving.
 
+Before building, the release checks wait for the merge groups that were already queued when the
+release pull request opened: its `Verify` reads "Waiting for queued merges", and those groups
+merge into the same release while later ones are held as usual. The build starts once none of
+them is left, or 90 minutes after the release pull request opened. Don't take a pull request out
+of the queue during this wait: the groups behind it restart.
+
 For focused iteration, run the narrowest relevant pytest target, for example:
 
 ```bash
