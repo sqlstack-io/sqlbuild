@@ -32,13 +32,13 @@ use sqlbuild_python_compile::provider_check::main::key_secret_blocks::key_secret
 use crate::bindings::_helpers::location_command::constants::EXECUTE_ACTION;
 use crate::bindings::_helpers::location_command::constants::PUBLISH_ACTION;
 use crate::bindings::_helpers::location_command::load_rules::load_rules;
+use crate::bindings::_helpers::location_command::models::ByteCounter;
 use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot_connection::{
     add_connection, target_database_files,
 };
-use crate::bindings::_helpers::location_command::models::ByteCounter;
 use crate::bindings::_helpers::location_command::types::PublishedLocation;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
@@ -68,7 +68,7 @@ fn status(py: Python<'_>, message: &str) -> PyResult<()> {
     write_stderr(py, &format!("{message}\n"))
 }
 
-/// The snapshot's size as JSON, in MiB, counted without holding a copy.
+/// The snapshot's uncompressed size as JSON, in MiB, counted without holding a copy.
 fn snapshot_mib(input: &SnapshotInput) -> PyResult<f64> {
     let mut counter = ByteCounter::default();
     serde_json::to_writer(&mut counter, input)
@@ -391,9 +391,9 @@ pub(super) fn publish_location<'py>(
     status(
         py,
         &format!(
-            "Publishing location snapshot: {} nodes, {:.1} MiB...",
+            "Publishing location snapshot: {} nodes, {:.1} MiB uncompressed...",
             snapshot.input.nodes.len(),
-            snapshot_mib(&snapshot.input)?
+            py.detach(|| snapshot_mib(&snapshot.input))?
         ),
     )?;
     steps(py, &[(DevPhase::Publish, DevStepState::Started)], None)?;

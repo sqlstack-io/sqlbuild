@@ -487,12 +487,12 @@ pub enum LocationState {
     DiscoveryFailed,
     /// No instance has checked in for 90 seconds.
     Broken,
-    /// The newest instance compiled its first load and is sending it to the server; earlier instances keep serving.
+    /// The newest instance compiled its first load and is sending it to the server, then checking its connection; earlier instances keep serving.
     Publishing,
 }
 
 impl LocationState {
-    /// `target`'s state at `now`: down without a recent check-in, starting until the newest instance's first load finishes, then from that instance's reports a failed load (the newest load report by arrival decides, as failed loads keep the generation they tried), missing secrets, the server's record of a failed plan of what changed, a failed discover function, then a failed connection.
+    /// `target`'s state at `now`: down without a recent check-in, starting until the newest instance's first load compiles, publishing until that load fails or its connection check reports, then from that instance's reports a failed load (the newest load report by arrival decides, as failed loads keep the generation they tried), missing secrets, the server's record of a failed plan of what changed, a failed discover function, then a failed connection.
     #[must_use]
     pub fn of(
         observations: &[LocationHealthObservation],

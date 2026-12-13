@@ -51,7 +51,7 @@ export const healthLabel: Record<LocationHealth, string> = {
 /** What each health means, for tooltips. */
 export const healthHelp: Record<LocationHealth, string> = {
 	starting: 'The newest instance is loading the project; earlier instances keep serving',
-	publishing: 'The newest instance loaded the project and is sending it to the server; earlier instances keep serving',
+	publishing: 'The newest instance loaded the project and is sending it to the server, then checking its connection; earlier instances keep serving',
 	healthy: 'Loaded and starting scheduled runs',
 	degraded: 'Running, with open problems',
 	missing_secrets: 'A provider setting is missing from the location environment',
