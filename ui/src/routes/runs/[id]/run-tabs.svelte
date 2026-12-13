@@ -255,13 +255,14 @@
 	// header scrolls). A gap below the last row, as tall as what shows of that row, scrolls it wholly under instead.
 	let tailEl = $state<HTMLDivElement>();
 	function fitTop() {
-		if (!scroller) return;
+		if (!scroller || view.tab !== 'log') return;
 		if (tailEl) tailEl.style.height = '0px';
 		scroller.scrollTop = scroller.scrollHeight;
 		const cover = (scroller.querySelector('.sb-table-scroll.pins thead th') ?? scroller.querySelector('.log-head'))?.getBoundingClientRect().bottom;
 		if (!tailEl || cover === undefined) return;
 		const row = [...scroller.querySelectorAll('.log tbody > tr:not(.spacer)')].map((r) => r.getBoundingClientRect()).find((r) => r.height && r.bottom > cover + 0.5);
-		if (!row || row.top >= cover - 0.5) return;
+		// A row opened to its details is taller than the pane can spare below the last line: it stays cut, as before.
+		if (!row || row.top >= cover - 0.5 || row.height > 40) return;
 		tailEl.style.height = `${row.bottom - cover}px`;
 		scroller.scrollTop = scroller.scrollHeight;
 	}

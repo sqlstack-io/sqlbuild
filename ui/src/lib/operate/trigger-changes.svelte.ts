@@ -156,7 +156,8 @@ export class TriggerChanges {
 				this.choiceError = `${error.sensors.map((s) => s.name).join(', ')} also missed events. Nothing changed yet.`;
 			} else if (error instanceof SensorChoiceNeeded) {
 				// Unless a later click replaced it: the switch shows that click, so asking would contradict it.
-				if (!replaced) this.#ask(pending, error.sensors);
+				// A resend asked again after its dialog was closed still answers for the change that was clicked.
+				if (!replaced) this.#ask('clicked' in pending ? (pending as Asked).clicked : pending, error.sensors);
 			} else if (resend && this.choosing) {
 				this.choiceError = message;
 			} else {
@@ -189,7 +190,7 @@ export class TriggerChanges {
 		}
 		const sensors = choosing.sensors.filter((s) => ids.includes(s.id));
 		const still = ids.length === shows.ids.length;
-		const change: Asked = still ? choosing : { ...choosing, sensors, shows: { ids, state: shows.state }, send: (resume) => choosing.send(resume, ids) };
+		const change: Asked = still ? choosing : { ...choosing, sensors, shows: { ids, state: shows.state }, send: (resume) => choosing.clicked.send(resume, ids) };
 		this.choosing = change;
 		return this.make(change, Object.fromEntries(change.sensors.map((s) => [s.id, choice])));
 	}

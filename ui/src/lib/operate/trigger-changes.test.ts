@@ -176,6 +176,24 @@ describe('TriggerChanges', () => {
 		expect([changes.choosing, shownState({ id: 'bulk-b', state: 'running' })]).toEqual([null, 'paused']);
 	});
 
+	it('asks again for the clicked change when a resend whose dialog was closed finds more missed events', async () => {
+		const changes = new TriggerChanges(() => {});
+		const sent: (Record<string, SensorResume> | undefined)[] = [];
+		const send = async (resume?: Record<string, SensorResume>) => {
+			sent.push(resume);
+			if (!resume) throw choiceNeeded('closed-a');
+			if (!('closed-b' in resume)) throw choiceNeeded('closed-b');
+		};
+		await changes.make({ action: 'Turn on', shows: { ids: ['closed-a', 'closed-b'], state: 'running' }, send });
+		const resent = changes.resume('skip');
+		changes.close();
+		await resent;
+		expect(changes.choosing?.sensors.map((s) => s.id)).toEqual(['closed-b']);
+		await changes.resume('skip');
+		expect(sent).toEqual([undefined, { 'closed-a': 'skip' }, { 'closed-b': 'skip' }]);
+		expect(changes.choosing).toBeNull();
+	});
+
 	it('clears an earlier page error when it asks', async () => {
 		const changes = new TriggerChanges(() => {});
 		await changes.make({ action: 'Pause', send: async () => Promise.reject(new ApiError('server unavailable', 503)) });

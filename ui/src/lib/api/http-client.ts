@@ -1615,7 +1615,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		const body = { changes: changes.map(({ id, change }) => ({ trigger_id: id, event_id: newRequestId(), actor: '', reason: why, change })) };
 		const { error, response } = await http.POST('/api/control/triggers/batch', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 		forgetPending();
-		if (response.status === 401) onUnauthorized();
+		// After the change's refusal is handled, so the page no longer counts it as saving and asks nothing before leaving.
+		if (response.status === 401) setTimeout(onUnauthorized);
 		if (response.status === 409 && error && 'sensors' in error) {
 			const sensors = error.sensors.map((s) => ({ id: s.trigger_id, name: s.name, backlog: { events: s.events, more: s.more } }));
 			throw new SensorChoiceNeeded(error.error, sensors);
