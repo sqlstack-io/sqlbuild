@@ -1,9 +1,9 @@
 //! A plan no one is waiting for is cancelled, to spare the location and the warehouse the work.
 
-use chrono::TimeDelta;
 use uuid::Uuid;
 
-use crate::platform::constants::{PLAN_LEFT_SECONDS, PLAN_UNREAD_SECONDS, STALLED_WORK_PAGE};
+use crate::platform::_helpers::location::unread_plans::unread_plans_filter;
+use crate::platform::constants::STALLED_WORK_PAGE;
 use crate::platform::main::work::cancel_plans::cancel_plans;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -14,28 +14,13 @@ pub(in crate::platform) async fn cancel_unread_plans(
     transaction: ControlTransaction,
     scope: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, usize), ControlError> {
-    let now = transaction.now;
-    let mut parameters: Vec<Parameter> = vec![
-        Parameter::Time(now),
-        Parameter::Time(now - TimeDelta::seconds(PLAN_UNREAD_SECONDS)),
-        Parameter::Time(now - TimeDelta::seconds(PLAN_LEFT_SECONDS)),
-    ];
-    let scoped: &str = if let Some((location_id, target)) = scope {
-        parameters.push(Parameter::Id(location_id));
-        parameters.push(Parameter::Text(target.to_owned()));
-        " AND w.location_id=$4 AND w.target=$5"
-    } else {
-        ""
-    };
+    let (filter, mut parameters) = unread_plans_filter(transaction.now, scope);
     parameters.push(Parameter::Integer(STALLED_WORK_PAGE));
     let limit: usize = parameters.len();
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT w.request_id, w.session_id FROM sqb_location_work w \
-             WHERE w.completed_at IS NULL AND w.expires_at>$1 \
-             AND w.request_json->'work'->>'kind'='plan' \
-             AND (COALESCE(w.last_polled_at, w.requested_at)<$2 OR w.left_at<$3){scoped} \
+            "SELECT w.request_id, w.session_id FROM sqb_location_work w WHERE {filter} \
              ORDER BY w.requested_at, w.request_id LIMIT ${limit}"
         ),
         parameters,

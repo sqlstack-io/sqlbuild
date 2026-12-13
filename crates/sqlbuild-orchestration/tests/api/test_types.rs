@@ -1150,6 +1150,46 @@ pub(crate) struct ScopedPollTestCase {
     pub(crate) expected_claims: &'static [Option<&'static str>],
 }
 
+/// What waits at a location target when one of its instances polls, beside another instance of the location.
+#[derive(Clone, Copy)]
+pub(crate) enum PollSetup {
+    Nothing,
+    /// A connection check whose deadline passed a second ago.
+    ExpiredCheck,
+    /// A connection check the other instance took, whose lease ended a second ago.
+    CheckWithExpiredLease,
+    /// A plan one of the polling instance's plan slots took, which the polling slot holds.
+    HeldPlan,
+    /// A plan the other instance took and never reported on, that instance last seen `seen_seconds_ago`.
+    OtherInstancesPlan {
+        seen_seconds_ago: i64,
+    },
+    /// A plan asked for 100 seconds ago and last read `read_seconds_ago`, whose requester left its page `left_seconds_ago` if they did, polled by the work loop, which takes no plans.
+    WaitingPlan {
+        read_seconds_ago: i64,
+        left_seconds_ago: Option<i64>,
+    },
+}
+
+/// One instance of a location polls with `setup` waiting, while another writer holds the writer or not: what it claims, by kind, the waiting plan's error code after it, and the transactions it begins.
+pub(crate) struct ReadFirstPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) setup: PollSetup,
+    pub(crate) writer_held: bool,
+    pub(crate) expected_claim: Option<&'static str>,
+    pub(crate) expected_plan_code: Option<&'static str>,
+    pub(crate) expected_transactions: &'static [crate::store::models::TransactionMode],
+}
+
+/// Two instances of a location poll at once for one connection check: how many claim it, and whether a poll from an instance that never checked in is refused.
+pub(crate) struct CompetingPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_claims: usize,
+    pub(crate) expected_refused: bool,
+}
+
 /// One request against a server with a Recall threshold, and what Recall kept of it.
 pub(crate) struct ServerRequestTestCase {
     pub(crate) description: &'static str,

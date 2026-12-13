@@ -1,10 +1,13 @@
 //! People, requests and counts the plan contract builds on.
 
+use std::collections::BTreeMap;
+
 use crate::platform::models::LocationWorkScope;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::api::tests::test_types::PollSetup;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::main::sessions::set_password::set_password;
@@ -15,9 +18,10 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::report_work_progress::report_work_progress;
+use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
-    LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome, LocationWorkPoll,
-    LocationWorkProgress, LocationWorkResult,
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkClaim, LocationWorkOutcome,
+    LocationWorkPoll, LocationWorkProgress, LocationWorkRequest, LocationWorkResult,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
@@ -294,4 +298,116 @@ pub(crate) async fn plan_state(store: &ControlStore, request_id: Uuid) -> (Value
 /// A plan state as `plan_state` reads it, from its expected error code and whether its requester left.
 pub(crate) fn expected_state((code, left): (Option<&str>, bool)) -> (Value, bool) {
     (json!(code), left)
+}
+
+/// What waits at the location's `development` target before one of its instances polls, as `setup` names it, with another instance of the location registered: the poll to run, and the request ID of each piece of work waiting, with its kind, `plan` or `check`.
+pub(crate) async fn poll_setup(
+    store: &ControlStore,
+    (context, admin): (&AuditContext, Uuid),
+    location: Uuid,
+    setup: PollSetup,
+) -> (LocationWorkPoll, BTreeMap<Uuid, &'static str>) {
+    let poll = register_instance(store, location).await;
+    let other = register_instance(store, location).await;
+    let now = chrono::Utc::now();
+    let ago = |seconds: i64| Parameter::Time(now - chrono::TimeDelta::seconds(seconds));
+    let work = match setup {
+        PollSetup::Nothing => return (poll, BTreeMap::new()),
+        PollSetup::ExpiredCheck | PollSetup::CheckWithExpiredLease => {
+            let check = LocationWorkRequest {
+                request_id: Uuid::now_v7(),
+                location_id: location,
+                target: poll.target.clone(),
+                reason: "Check orders connectivity".into(),
+                work: LocationWork::CheckConnection {},
+            };
+            request_location_work(store, (context, None), &check)
+                .await
+                .expect("queue the check");
+            (check.request_id, "check")
+        }
+        PollSetup::HeldPlan
+        | PollSetup::OtherInstancesPlan { .. }
+        | PollSetup::WaitingPlan { .. } => (
+            queue_plans(store, (context, admin), location, 1).await[0].1,
+            "plan",
+        ),
+    };
+    let (change, poll): (Option<(&str, Vec<Parameter>)>, LocationWorkPoll) = match setup {
+        PollSetup::Nothing => unreachable!("returned above"),
+        PollSetup::ExpiredCheck => (
+            Some((
+                "UPDATE sqb_location_work SET expires_at=$2 WHERE request_id=$1",
+                vec![Parameter::Id(work.0), ago(1)],
+            )),
+            poll,
+        ),
+        PollSetup::CheckWithExpiredLease => {
+            claim_location_work(store, location, &other)
+                .await
+                .expect("claim")
+                .expect("the other instance takes the check");
+            (
+                Some((
+                    "UPDATE sqb_location_work SET claimed_until=$2 WHERE request_id=$1",
+                    vec![Parameter::Id(work.0), ago(1)],
+                )),
+                poll,
+            )
+        }
+        PollSetup::HeldPlan => {
+            let slot = LocationWorkPoll {
+                scope: LocationWorkScope::Plans,
+                ..poll
+            };
+            claim_location_work(store, location, &slot)
+                .await
+                .expect("claim")
+                .expect("one slot takes the plan");
+            (
+                None,
+                LocationWorkPoll {
+                    held: vec![work.0],
+                    ..slot
+                },
+            )
+        }
+        PollSetup::OtherInstancesPlan { seen_seconds_ago } => {
+            claim_location_work(store, location, &other)
+                .await
+                .expect("claim")
+                .expect("the other instance takes the plan");
+            (
+                Some((
+                    "UPDATE sqb_location_instances SET last_seen_at=$2 WHERE instance_id=$1",
+                    vec![Parameter::Id(other.session_id), ago(seen_seconds_ago)],
+                )),
+                poll,
+            )
+        }
+        PollSetup::WaitingPlan {
+            read_seconds_ago,
+            left_seconds_ago,
+        } => (
+            Some((
+                "UPDATE sqb_location_work SET requested_at=$2, last_polled_at=$3, left_at=$4 WHERE request_id=$1",
+                vec![
+                    Parameter::Id(work.0),
+                    ago(100),
+                    ago(read_seconds_ago),
+                    Parameter::OptionalTime(
+                        left_seconds_ago.map(|seconds| now - chrono::TimeDelta::seconds(seconds)),
+                    ),
+                ],
+            )),
+            LocationWorkPoll {
+                scope: LocationWorkScope::Work,
+                ..poll
+            },
+        ),
+    };
+    if let Some((sql, parameters)) = change {
+        execute_with(store, sql, parameters).await;
+    }
+    (poll, BTreeMap::from([work]))
 }
