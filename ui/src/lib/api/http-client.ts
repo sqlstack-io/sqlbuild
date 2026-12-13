@@ -750,14 +750,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		launchJobFromScratch: (scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> => startJob(scope, key, options, true),
 		listCatalogNodes: (scope: Scope): Promise<CatalogNode[]> => shared(`nodes ${scope.locationId}`, () => catalogListing(scope)),
 		// Held until a node's state or the snapshot changes, so the catalog's read and a page's own listing with states share it.
-		listNodeStates: (scope: Scope): Promise<NodeStates> =>
+		listNodeStates: (scope: Scope, notBefore?: number): Promise<NodeStates> =>
 			keptRead(`node states ${scope.locationId}`, ['node_status', 'snapshot'], async () => {
 				const { locationId, target } = parseLocationKey(scope.locationId);
 				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/node-states', { params: { path: { location_id: locationId, target } } });
 				if (response.status === 401) onUnauthorized();
 				if (!data) throw new ApiError(errorText(error, response), response.status);
 				return toNodeStates(data);
-			}),
+			}, { notBefore }),
 		async listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {
 			const nodes = await implemented.listCatalogNodes(scope);
 			return nodes.map((n) => ({ key: n.key, kind: n.kind, group: n.group ?? '', tags: n.tags, path: n.path, cursor: null, upstream: n.upstream }));
@@ -1182,11 +1182,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null
 			});
 		},
-		async overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null> {
+		async overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null> {
 			// A week of publications for the models metric; the server returns at most 100.
 			const reads = Promise.all([
 				runStatuses(scope).then((listing) => toRuns(listing.runs, scope.locationId)),
-				implemented.listChecks(scope),
+				implemented.listChecks(scope, notBefore),
 				listing ?? listingWithStates(scope),
 				implemented.listSnapshotChanges(scope, { limit: 100 }),
 				implemented.listPlatformEvents(),

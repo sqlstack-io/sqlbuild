@@ -93,13 +93,15 @@ export class ChecksFeed {
 
 	#reset(scope: Scope) {
 		this.#epoch += 1;
+		// Back from another scope, what is held for this one may predate changes its feed didn't send meanwhile. The first
+		// scope's first read still joins one already under way, such as the navigation counts'.
+		this.#signalledAt = this.#scope ? performance.now() : -Infinity;
 		this.#scope = scope;
 		this.#inFlight = false;
 		this.#again = false;
 		this.#stale = false;
 		this.#started = false;
 		this.#refused = false;
-		this.#signalledAt = -Infinity;
 		if (this.#pause) clearTimeout(this.#pause);
 		this.#pause = null;
 		this.#set({ checks: undefined, error: null, loading: false });

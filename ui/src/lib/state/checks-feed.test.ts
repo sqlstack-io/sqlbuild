@@ -179,6 +179,21 @@ describe('ChecksFeed', () => {
 		expect(s.asked[1].notBefore).toBeLessThanOrEqual(after);
 	});
 
+	it('asks for a list read after a return from another scope, whose changes it did not follow', async () => {
+		const s = server();
+		const { feed } = feedOver(s.client);
+		feed.watch(SCOPE);
+		await settle();
+		feed.watch(OTHER);
+		await settle();
+		const back = performance.now();
+		feed.watch(SCOPE);
+		await settle();
+		expect(s.asked.map((a) => a.location)).toEqual([SCOPE.locationId, OTHER.locationId, SCOPE.locationId]);
+		expect(s.asked[1].notBefore).toBeGreaterThan(-Infinity);
+		expect(s.asked[2].notBefore).toBeGreaterThanOrEqual(back);
+	});
+
 	it('counts every read that answers, a 304 included, so a page can follow each one', async () => {
 		const s = server();
 		const { feed } = feedOver(s.client);

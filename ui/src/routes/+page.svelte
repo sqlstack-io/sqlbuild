@@ -70,6 +70,8 @@
 	// succeeded, and its nodes the current listing) when it began, so cleared acknowledgements are judged only
 	// from a read that can show them.
 	let lastRead = $state.raw<JudgedRead<Overview> | null>(null);
+	/** When Refresh was pressed (`performance.now()`): the checks are read again rather than taken as held. */
+	let refreshedAt = -Infinity;
 	const overview = createResource((client, scope) => {
 		const { nodes, error, scopeKey } = taken;
 		if (!nodes && !error) return new Promise<never>(() => {});
@@ -79,7 +81,7 @@
 			const sync = app.warehouseSync;
 			return nodesCurrent && (!client.supports('getWarehouseSync') || (sync !== null && !sync.syncing && !sync.lastError));
 		});
-		return client.overview(scope, nodes).then((read) => {
+		return client.overview(scope, nodes, refreshedAt).then((read) => {
 			if (!read) return read;
 			const readId = newRequestId();
 			const marked = { ...read, readId };
@@ -270,7 +272,7 @@
 
 <!-- The alerts below list every platform problem, so the banner would only repeat them. -->
 <AppTopbar title="Overview" events={() => false}>
-	<RefreshButton onclick={() => overview.refresh()} />
+	<RefreshButton onclick={() => ((refreshedAt = performance.now()), overview.refresh())} />
 </AppTopbar>
 
 
