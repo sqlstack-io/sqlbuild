@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, ServerFacts};
+use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
@@ -63,6 +63,8 @@ const LOAD_GROUP: &str = "nightly_load_group";
 const OUTPUT_EVERY: usize = 10;
 /// How often the poller asks `/api/health`.
 const HEALTH_POLL: Duration = Duration::from_millis(200);
+/// The host people reach the server at, signing in with a password.
+const PERSON_HOST: &str = "control.example.com";
 /// How often a person's open runs page lists the location's runs.
 const RUN_LIST_POLL: Duration = Duration::from_secs(1);
 /// How often the scenario reads whether the group has ended.
@@ -139,7 +141,10 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let health = ServerHealth::new(TEST_RELEASE, true);
     let api = start_api_with_facts(
         &store,
-        ApiAuthentication::default(),
+        ApiAuthentication {
+            login: HumanLogin::Password(format!("https://{PERSON_HOST}")),
+            ..ApiAuthentication::default()
+        },
         ServerFacts {
             scheduler: true,
             output: Some(output_store(&store, output.path(), None)),
@@ -708,7 +713,7 @@ async fn poll_health(url: String, stop: Arc<AtomicBool>) -> (u64, u64, u64) {
     (slowest, answers, failing)
 }
 
-/// List the location's newest runs as a person's open runs page does, every `RUN_LIST_POLL` until `stop`: the slowest answer in milliseconds, the answers that listed runs, and the requests that failed or were refused.
+/// List the location's newest runs as a signed-in person's open runs page does, every `RUN_LIST_POLL` until `stop`: the slowest answer in milliseconds, the answers that listed runs, and the requests that failed or were refused.
 async fn poll_run_lists(
     url: String,
     authorization: String,
@@ -727,6 +732,7 @@ async fn poll_run_lists(
         let listing: Option<Value> = async {
             client
                 .get(&url)
+                .header(reqwest::header::HOST, PERSON_HOST)
                 .header(reqwest::header::AUTHORIZATION, &authorization)
                 .send()
                 .await
