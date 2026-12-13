@@ -413,7 +413,7 @@
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts)]).filter(Boolean).join(' · ');
+			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', r.finishing !== undefined && 'finishing…', countsOf(r.counts)]).filter(Boolean).join(' · ');
 			const label = [lead, time].filter(Boolean).join(' · ');
 			// A tooltip whose text changes while it shows flashes, so an unfinished row's leaves out the ticking time its words show.
 			const title = r.end === null ? [lead, `started ${clock((timing?.start ?? r.start!) - origin)}`].filter(Boolean).join('\n') : timing ? [label, ...timingLines(timing, origin)].join('\n') : label;
@@ -622,8 +622,8 @@
 									<!-- The status mark, and in its place the tick box on hover, focus, or once anything is ticked; the
 									     whole 24 px square ticks, so a tap on the mark works without hover. -->
 									<label class="pick" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out (Ctrl/⌘-click a row; Shift-click for a range)' : 'Add to the selection, or take it out (Ctrl/⌘-click a row; Shift-click for a range)'}
-										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={r.worst}></span></label>
-								{:else}<span class="sb-mark" data-state={r.worst}></span>{/if}
+										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={r.finishing === undefined ? r.worst : 'finishing'}></span></label>
+								{:else}<span class="sb-mark" data-state={r.finishing === undefined ? r.worst : 'finishing'}></span>{/if}
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}
@@ -666,6 +666,8 @@
 										{:else}
 											<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
 										{/if}
+										<!-- After its last node, until its run ends: the worker finishing the run. -->
+										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the worker is finishing the run"></span>{/if}
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const wait = claims.get(r.id)!}
@@ -738,6 +740,11 @@
 	.label.excluded {
 		opacity: 0.55;
 		text-decoration: line-through;
+	}
+	/* A job's time between its last node and its run's end, hatched in the running colour. */
+	.span.finish-bar {
+		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-running) 60%, transparent) 0 2px, transparent 2px 5px);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-running) 60%, transparent);
 	}
 	.span.queued-wait {
 		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
