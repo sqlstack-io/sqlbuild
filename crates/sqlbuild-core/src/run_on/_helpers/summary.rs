@@ -4,13 +4,13 @@ use std::collections::HashSet;
 
 use crate::cli_text::models::CliStyle;
 use crate::run_on::_helpers::groups::group_refusals;
-use crate::run_on::_helpers::kinds::{REFUSAL_KINDS, RefusalKind, refusal_kind};
+use crate::run_on::_helpers::kinds::{REFUSAL_KINDS, RefusalKind, refusal_kind, split_line};
 use crate::run_on::_helpers::text::{
     BlockStyle, SeenTexts, group_counts, group_lines, group_message, keep_code_whole, origin_name,
     plural, unwrap_code,
 };
 use crate::run_on::constants::{
-    ALLOW_TITLE, CANNOT_RUN_LOCALLY_TITLE, FIX_TITLE, GAP_TITLE, INTERNAL_TITLE,
+    ALLOW_TITLE, CANNOT_RUN_LOCALLY_TITLE, DEFECT_TITLE, FIX_TITLE, GAP_TITLE, INTERNAL_TITLE,
     REPORT_FALLBACK_COLUMNS, SUMMARY_CONSTRUCTS, SUMMARY_ROWS,
 };
 use crate::run_on::models::{RefusalGroup, RunOnDecision};
@@ -27,6 +27,7 @@ fn kind_title(kind: RefusalKind) -> &'static str {
         RefusalKind::Allow => ALLOW_TITLE,
         RefusalKind::Gap => GAP_TITLE,
         RefusalKind::Internal => INTERNAL_TITLE,
+        RefusalKind::Defect => DEFECT_TITLE,
     }
 }
 
@@ -85,7 +86,7 @@ fn help_note(number: usize, help: &str, (wrap, style): (usize, CliStyle)) -> Vec
         .collect()
 }
 
-/// Internal errors print in full, each help and note once.
+/// Internal errors and defects print in full, each help and note once.
 fn internal_lines(section: &[&RefusalGroup], block: &BlockStyle<'_>) -> Vec<String> {
     let mut seen: SeenTexts = Vec::new();
     let mut lines: Vec<String> = Vec::new();
@@ -145,7 +146,7 @@ fn cause_lines(
     (lines, helps)
 }
 
-/// `Can't run locally (N tests):`, then one section per kind; internal errors in full; empty with none.
+/// `Can't run locally (N tests):`, its split, then one section per kind; empty with none.
 #[must_use]
 pub(crate) fn render_refusal_summary(
     decisions: &[RunOnDecision],
@@ -175,11 +176,12 @@ pub(crate) fn render_refusal_summary(
             plural(refused.len(), nouns)
         )),
     ];
+    lines.push(split_line(&refused, style));
     let mut helps: Vec<String> = Vec::new();
     for kind in REFUSAL_KINDS {
         let section: Vec<&RefusalGroup> = groups
             .iter()
-            .filter(|group| refusal_kind(group) == kind)
+            .filter(|group| refusal_kind(&group.refusal) == kind)
             .collect();
         if section.is_empty() {
             continue;
@@ -190,7 +192,7 @@ pub(crate) fn render_refusal_summary(
             kind_title(kind),
             plural(item_count(&section), nouns)
         )));
-        if kind == RefusalKind::Internal {
+        if matches!(kind, RefusalKind::Internal | RefusalKind::Defect) {
             lines.extend(internal_lines(&section, &block));
             continue;
         }

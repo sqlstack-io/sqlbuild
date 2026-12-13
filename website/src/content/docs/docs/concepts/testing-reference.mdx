@@ -169,6 +169,11 @@ the first statement (excluding rendering, queueing where reported, and cleanup; 
   Other adapters, SQL project functions on non-DuckDB, Python table functions, unmocked warehouse
   relations, and non-UTC Snowflake session timezones (when SQL is timezone-sensitive) route to the
   warehouse.
+- **Local session:** the local DuckDB runs in UTC with DuckDB's `statistics_propagation`
+  optimizer turned off, which avoids an internal error DuckDB raises while running some joins
+  ([duckdb/duckdb#27205](https://github.com/duckdb/duckdb/issues/27205)).
+  This applies to local runs of `sqb test` and `sqb scenario test` only, never to DuckDB or
+  MotherDuck targets.
 - Run `sqb test --inspect` or `sqb test --explain` to see exact routing reasons (`T008` in `auto`
   when warehouse tests have no connection).
 
