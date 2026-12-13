@@ -169,3 +169,44 @@ class RequeueOrderTestCase:
     description: str
     held: tuple[int, ...]
     expected_requeued: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class QueueWaitTestCase:
+    """The merge queue's entries, each queued that many minutes after the release pull request
+    opened, how long ago it opened, other Release Please runs, each on main at a commit labelled
+    "feat" or "docs", and whether its checks wait for them or build now."""
+
+    description: str
+    merge_queue: tuple[tuple[int, int], ...] | None
+    opened_minutes_ago: int
+    release_please_runs: tuple[tuple[int, str] | tuple[int, str, str], ...]
+    expected_exit_code: int
+    expected_waited_for: str
+    expected_reason: str
+
+
+@dataclass(frozen=True)
+class WaitingVerifyTestCase:
+    """A release head's pending Verify, its description, when the held group's pull request #1769
+    was queued, and whether hold keeps it out of the queue under it."""
+
+    description: str
+    verify_description: str
+    queued_minutes: int
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RestartTestCase:
+    """A release head's Verify, the merge queue and Release Please's runs, and whether restart
+    starts Release Please to check the release again."""
+
+    description: str
+    verify: str
+    verify_description: str
+    merge_queue: tuple[tuple[int, int], ...] | None
+    opened_minutes_ago: int
+    release_please_runs: tuple[tuple[int, str], ...]
+    expected_dispatches: int
