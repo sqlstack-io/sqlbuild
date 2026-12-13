@@ -15,12 +15,17 @@ use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
 
-/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`. `source` is asked only when it selects from one.
+/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run. `source` is asked only when it selects from one.
 pub fn inherited_argv(
     argv: &[String],
     source: impl FnOnce() -> PastRunSource,
 ) -> Result<Option<Vec<String>>, String> {
-    let ids: BTreeSet<String> = run_selector_ids(&inheriting_selectors(argv)?);
+    let selectors: Vec<String> = match inheriting_selectors(argv) {
+        Ok(selectors) => selectors,
+        Err(_) if run_selector_ids(argv).is_empty() => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let ids: BTreeSet<String> = run_selector_ids(&selectors);
     if ids.is_empty() {
         return Ok(None);
     }
@@ -63,7 +68,7 @@ fn read_settings(
                     .settings
                     .ok_or_else(|| {
                         format!(
-                            "run {id} has no recorded settings, so this command can't start from them: it ran before sqb recorded run settings, or with recall.record_settings = false; pass --no-inherit to select its nodes with only this command's settings"
+                            "run {id} has no recorded settings, so this command can't start from them: it ran before sqb recorded run settings, with recall.record_settings = false, or with flags sqb couldn't record; pass --no-inherit to select its nodes with only this command's settings"
                         )
                     })?;
                 let settings: BTreeMap<String, Json> = serde_json::from_str(&text)

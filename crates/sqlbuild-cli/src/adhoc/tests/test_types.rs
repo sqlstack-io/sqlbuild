@@ -85,6 +85,20 @@ pub(super) struct InheritedSettingsTestCase {
     pub(super) expected_settings: Result<&'static str, &'static str>,
 }
 
+/// A local command line, and what inheritance makes of it: the command it runs, none when it starts from no past run, or a fragment of the refusal.
+pub(super) struct InheritedArgvTestCase {
+    pub(super) description: &'static str,
+    pub(super) argv: &'static [&'static str],
+    pub(super) expected_argv: Result<Option<&'static [&'static str]>, &'static str>,
+}
+
+/// A command selecting from a past run launched with `--warehouse BIG`, and the command it runs.
+pub(super) struct InheritedCommandTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_command: &'static [&'static str],
+}
+
 /// Command tokens and the run IDs their selectors name.
 pub(super) struct RunSelectorIdsTestCase {
     pub(super) description: &'static str,

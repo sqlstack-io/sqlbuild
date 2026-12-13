@@ -22,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     LaunchedRerunTestCase,
     LoaderWarehouseTestCase,
     LocationWarehouseTestCase,
+    NarrowedJobRunTestCase,
     OperatorRerunTestCase,
     PublishedJobRunTestCase,
     TypedWarehouseTestCase,
@@ -734,3 +735,27 @@ def test_given_a_job_run_a_person_launched_with_extra_settings_when_an_operator_
         test_case.expected_settings,
         test_case.expected_permissions,
     ), checked
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NarrowedJobRunTestCase(
+            description="a job run narrowed to two past runs' nodes takes neither run's settings",
+            job="limited_job",
+            expected_status="success",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_runs_of_a_job_when_a_run_of_it_is_narrowed_to_both_then_it_runs(
+    test_case: NarrowedJobRunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        first: dict[str, Any] = job_run(location, test_case.job)
+        second: dict[str, Any] = job_run(location, test_case.job)
+        narrowed: dict[str, Any] = job_run(
+            location, test_case.job, (f"run:{first['run_id']}", f"run:{second['run_id']}")
+        )
+    assert narrowed["status"] == test_case.expected_status, narrowed

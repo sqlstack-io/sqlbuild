@@ -620,8 +620,11 @@ def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[in
     )
 
 
-def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
-    """A person's run of the published job `job_key`, once the scheduler's worker finished it."""
+def job_run(
+    location: JobSettingsLocation, job_key: str, select: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """A person's run of the published job `job_key`, narrowed to `select` when given, once the
+    scheduler's worker finished it."""
     api: SnapshotApi = location.api
     run_id: str = str(uuid4())
     _ = person_request(
@@ -634,6 +637,7 @@ def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
             "run_id": run_id,
             "reason": "Run the job now",
             "priority": 0,
+            "select": list(select),
         },
         session=location.session,
     )

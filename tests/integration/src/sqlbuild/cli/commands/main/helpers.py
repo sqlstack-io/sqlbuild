@@ -2304,15 +2304,16 @@ def built_day(project_dir: Path) -> int:
     return int(row[0])
 
 
-def recorded_build_settings(project_dir: Path) -> list[str | None]:
-    """The settings each recorded `sqb build` invocation holds, oldest first."""
+def recorded_build_settings(project_dir: Path, command: str = "build") -> list[str | None]:
+    """The settings each recorded `sqb <command>` invocation holds, oldest first."""
 
     with sqlite3.connect(
         f"file:{project_dir / 'logs' / 'recall.sqlite3'}?mode=ro", uri=True
     ) as store:
         rows: list[tuple[str | None]] = store.execute(
-            "SELECT settings FROM recall_invocations WHERE command = 'build' "
-            "ORDER BY invocation_started_at"
+            "SELECT settings FROM recall_invocations WHERE command = ? "
+            "ORDER BY invocation_started_at",
+            (command,),
         ).fetchall()
     return [row[0] for row in rows]
 

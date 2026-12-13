@@ -286,6 +286,7 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
             settings: std::collections::BTreeMap::from([
                 ("start_cursor_int".to_owned(), serde_json::json!("1")),
                 ("end_cursor_int".to_owned(), serde_json::json!("9")),
+                ("ignore_audit_failures".to_owned(), serde_json::json!(true)),
             ]),
             ..Default::default()
         },

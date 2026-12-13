@@ -1776,6 +1776,14 @@ class InheritedRunSettingsTestCase:
 
 
 @dataclass(frozen=True)
+class RecordedSettingsTestCase:
+    description: str
+    # The command after `sqb --project-dir <project>`.
+    command: tuple[str, ...]
+    expected_settings: list[str | None]
+
+
+@dataclass(frozen=True)
 class UnrecordedRunSettingsTestCase:
     description: str
     # The project's Recall settings.

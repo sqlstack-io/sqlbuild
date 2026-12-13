@@ -104,6 +104,13 @@ class AdhocGroupRefusalTestCase:
 
 
 @dataclass(frozen=True)
+class NarrowedJobRunTestCase:
+    description: str
+    job: str
+    expected_status: str
+
+
+@dataclass(frozen=True)
 class LaunchedRerunTestCase:
     description: str
     # The person's build naming a job whose run the Operator reruns.

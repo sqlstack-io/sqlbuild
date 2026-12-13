@@ -917,11 +917,13 @@ fn parsed_invocation<'py>(
     })
 }
 
-/// The JSON object of the run settings `command` gives, for Recall to record; none for a command without run settings, or one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.
+/// The JSON object of the run settings `command` gives, for Recall to record, empty for a command without run settings; none for one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.
 fn recorded_run_settings(command: &[String]) -> Option<String> {
     match recorded_settings(command) {
-        Ok(Some(settings)) => Some(serde_json::Value::from_iter(settings).to_string()),
-        Ok(None) | Err(_) => None,
+        Ok(settings) => {
+            Some(serde_json::Value::from_iter(settings.unwrap_or_default()).to_string())
+        }
+        Err(_) => None,
     }
 }
 

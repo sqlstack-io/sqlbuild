@@ -12,6 +12,7 @@ from _pytest.capture import CaptureResult
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InheritedRunSettingsTestCase,
+    RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
     UnrecordedRunSettingsTestCase,
@@ -193,3 +194,30 @@ def test_given_settings_recording_off_when_rebuilding_from_a_run_then_the_comman
         f"run {run_id} {test_case.expected_error}" in captured.err + captured.out,
         recorded_build_settings(tmp_path),
     ) == (1, True, [None]), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecordedSettingsTestCase(
+            description="a command without run settings records none, not that it recorded nothing",
+            command=("compile",),
+            expected_settings=["{}"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_command_without_run_settings_when_recalled_then_it_records_an_empty_set(
+    test_case: RecordedSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path)
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (exit_code, recorded_build_settings(tmp_path, test_case.command[0])) == (
+        0,
+        test_case.expected_settings,
+    ), captured.err
