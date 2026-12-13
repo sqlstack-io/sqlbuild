@@ -521,7 +521,13 @@ See [Allowing known differences and overrides](testing-reference.md#allowing-kno
 ```toml
 [git]
 base_ref = "origin/main"   # Git ref used by `--since @base` and `sqb review`
+since_include = ["config"] # Repository paths `--since` extracts with the base revision
 ```
+
+`since_include` lists paths relative to the repository root, outside the project directory, that
+the project reads during discovery. `--since` extracts them from the merge base beside the project,
+and a change under them selects every test and scenario. See
+[files outside the project](../cli/test.md#files-outside-the-project).
 
 ## Review
 

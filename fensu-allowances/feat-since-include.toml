@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 72
+reason = "--since extracts [git] since_include paths with the base revision and compares their files as a project-wide input."

@@ -126,6 +126,21 @@ selected (`since` section in `--json`). The base compile is cached under `target
 shared with `sqb scenario test --since` when target and `--vars` match. Shallow clones missing the
 merge base fail with fetch instructions rather than silently skipping tests.
 
+### Files outside the project
+
+The base compile extracts only the project directory. When discovery reads files beside it, such
+as Python that loads `../config/<environment>/app.conf`, the base compile fails with `C484`. List
+those paths, relative to the repository root, in `[git] since_include`:
+
+```toml
+[git]
+since_include = ["config"]
+```
+
+`--since` then extracts them from the merge base in the same layout relative to the project, so the
+base compile reads them as they were at that revision. A change to a tracked file under them,
+committed or not, selects every test.
+
 ### Project-wide inputs
 
 Changes to any of these select every test:
@@ -134,6 +149,7 @@ Changes to any of these select every test:
 - Adapter, `[connection]`/`[connections]`, `[targets]`, or project modules under `python/adapters/`
 - Git-tracked Python manifests/lockfiles (`pyproject.toml`, `uv.lock`, `poetry.lock`, `pdm.lock`,
   `Pipfile.lock`, `requirements*.txt`)
+- Git-tracked files under [`[git] since_include`](#files-outside-the-project) paths
 
 External packages not tracked by those files and direct `os.environ` reads in Python are outside
 `--since`; run the full suite when those change.

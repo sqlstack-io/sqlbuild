@@ -11,8 +11,12 @@ use sqlbuild_analysis::definition_changes::main::definition_snapshot_json::defin
 use sqlbuild_analysis::definition_changes::main::parse_definition_snapshot::parse_definition_snapshot;
 use sqlbuild_analysis::definition_changes::models::DefinitionSnapshot;
 use sqlbuild_core::git_revisions::constants::BASE_REF_ALIAS;
+use sqlbuild_core::git_revisions::constants::{BASE_COMPILE_HELP, OUTSIDE_PROJECT_HELP};
 use sqlbuild_core::git_revisions::errors::GitRevisionError;
+use sqlbuild_core::git_revisions::main::base_tree::base_tree;
 use sqlbuild_core::git_revisions::main::export_git_tree::export_git_tree;
+use sqlbuild_core::git_revisions::main::export_included_paths::export_included_paths;
+use sqlbuild_core::git_revisions::main::names_outside_tree::names_outside_tree;
 use sqlbuild_core::git_revisions::main::resolve_git_base::resolve_git_base;
 use sqlbuild_core::git_revisions::main::resolve_since_reference::resolve_since_reference;
 use sqlbuild_core::git_revisions::main::short_commit::short_commit;
@@ -29,6 +33,7 @@ use sqlbuild_python_base::planner_identity::constants::COMPACT;
 use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
 use sqlbuild_python_compile::compile_command::main::invocation::interpreter_values::interpreter_values;
 use sqlbuild_python_front::discovery::main::project::configured_git_base_ref::configured_git_base_ref;
+use sqlbuild_python_front::discovery::main::project::configured_git_since_include::configured_git_since_include;
 
 const CACHE_DIRECTORY: [&str; 2] = ["target", "since"];
 /// Where base compiles work when the project's cache directory cannot be created.
@@ -55,6 +60,8 @@ const BASE_COMPILE_PROGRAM: &str = concat!(
 pub(crate) struct BaseComparison {
     pub(crate) base: GitBase,
     pub(crate) snapshot: DefinitionSnapshot,
+    /// `[git] since_include`: repository paths compared as project-wide inputs.
+    pub(crate) included: Vec<String>,
 }
 
 /// The inputs that decide what the base compile produces besides its commit.
@@ -87,6 +94,10 @@ pub(crate) fn git_error(py: Python<'_>, error: GitRevisionError) -> PyErr {
 }
 
 fn compile_failed(py: Python<'_>, base: &GitBase, detail: &str) -> PyErr {
+    compile_failed_with(py, base, detail, BASE_COMPILE_HELP.to_owned())
+}
+
+fn compile_failed_with(py: Python<'_>, base: &GitBase, detail: &str, help: String) -> PyErr {
     cli_user_error(
         py,
         ScenarioCommandError {
@@ -96,13 +107,26 @@ fn compile_failed(py: Python<'_>, base: &GitBase, detail: &str) -> PyErr {
                 short_commit(&base.merge_base),
                 base.reference
             ),
-            help: Some(
-                "--since compares with the project as it was at the merge base, so that \
-                 revision must compile. Compare with a later ref whose project compiles, or run \
-                 without --since to run everything"
-                    .to_owned(),
-            ),
+            help: Some(help),
         },
+    )
+}
+
+/// The failure of the base compile of `tree`, which says how to extract a path outside it.
+fn tree_failed(
+    py: Python<'_>,
+    base: &GitBase,
+    detail: &str,
+    (work, tree): (&Path, &Path),
+) -> PyErr {
+    if !names_outside_tree(detail, (work, tree)) {
+        return compile_failed(py, base, detail);
+    }
+    compile_failed_with(
+        py,
+        base,
+        detail,
+        format!("{OUTSIDE_PROJECT_HELP}. {BASE_COMPILE_HELP}"),
     )
 }
 
@@ -155,17 +179,26 @@ fn compile_base_tree(
     if finished.status.success() && output.is_file() {
         return Ok(());
     }
-    Err(compile_failed(py, base, &failure_tail(&finished)))
+    let work: &Path = output.parent().unwrap_or(tree);
+    Err(tree_failed(
+        py,
+        base,
+        &failure_tail(&finished),
+        (work, tree),
+    ))
 }
 
-/// Export the base tree, carry over the untracked local config, and compile it.
+/// Export the base tree and `included` paths, carry over the untracked local config, and compile.
 fn compiled_base_snapshot(
     py: Python<'_>,
     (base, project_dir, work): (&GitBase, &Path, &Path),
-    (selected_target, vars): (Option<&str>, &str),
+    (selected_target, vars, included): (Option<&str>, &str, &[String]),
 ) -> PyResult<(DefinitionSnapshot, String)> {
-    let tree: PathBuf = work.join("project");
+    let (tree, repository) = base_tree(base, work, included);
     let exported: bool = export_git_tree(base, &tree).map_err(|error| git_error(py, error))?;
+    if let Some(repository) = &repository {
+        export_included_paths(base, included, repository).map_err(|error| git_error(py, error))?;
+    }
     if !exported || !tree.join(PROJECT_CONFIG_FILE).is_file() {
         let empty: DefinitionSnapshot = DefinitionSnapshot {
             format: DEFINITION_SNAPSHOT_FORMAT,
@@ -297,7 +330,13 @@ pub(crate) fn base_comparison<'py>(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(io_failed(py, &base, &error)),
     };
-    let key: String = cache_key(&directory, (target, vars, &local_config))
+    let included: Vec<String> = configured_git_since_include(project_dir)?;
+    let config_inputs: String = if included.is_empty() {
+        local_config
+    } else {
+        format!("{local_config}\0{}", included.join("\0"))
+    };
+    let key: String = cache_key(&directory, (target, vars, &config_inputs))
         .map_err(|error| io_failed(py, &base, &error))?;
     let cache_dir: PathBuf = CACHE_DIRECTORY
         .iter()
@@ -311,8 +350,13 @@ pub(crate) fn base_comparison<'py>(
         write(stream, &format!("Using cached base revision {short}\n"))?;
         write(stream, &cached_notes(&cached))?;
         flush(stream)?;
-        let snapshot: DefinitionSnapshot = with_base_dependencies(py, &base, &snapshot)?;
-        return Ok(BaseComparison { base, snapshot });
+        let snapshot: DefinitionSnapshot =
+            with_base_dependencies(py, (&base, &included), &snapshot)?;
+        return Ok(BaseComparison {
+            base,
+            snapshot,
+            included,
+        });
     }
     write(stream, &format!("Compiling base revision {short}...\n"))?;
     flush(stream)?;
@@ -320,7 +364,7 @@ pub(crate) fn base_comparison<'py>(
     let work: PathBuf =
         work_directory(&cache_dir, short).map_err(|error| io_failed(py, &base, &error))?;
     let compiled: PyResult<(DefinitionSnapshot, String)> =
-        compiled_base_snapshot(py, (&base, &directory, &work), (target, vars));
+        compiled_base_snapshot(py, (&base, &directory, &work), (target, vars, &included));
     let _ = std::fs::remove_dir_all(&work);
     let (snapshot, notes) = compiled?;
     write(stream, &notes)?;
@@ -339,6 +383,10 @@ pub(crate) fn base_comparison<'py>(
         ),
     )?;
     flush(stream)?;
-    let snapshot: DefinitionSnapshot = with_base_dependencies(py, &base, &snapshot)?;
-    Ok(BaseComparison { base, snapshot })
+    let snapshot: DefinitionSnapshot = with_base_dependencies(py, (&base, &included), &snapshot)?;
+    Ok(BaseComparison {
+        base,
+        snapshot,
+        included,
+    })
 }

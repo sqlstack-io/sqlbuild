@@ -61,7 +61,7 @@ pub(crate) fn changed_project(
 ) -> PyResult<ChangedProject> {
     let current: DefinitionSnapshot = with_current_dependencies(
         project.py(),
-        &base.base,
+        (&base.base, &base.included),
         &definition_snapshot(project, discovered, project_dir)?,
     )?;
     let changes: DefinitionChanges = compare_definitions(&base.snapshot, &current);
