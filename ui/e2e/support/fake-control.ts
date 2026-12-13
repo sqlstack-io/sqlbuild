@@ -130,6 +130,8 @@ export class FakeControl {
 	actions: string[] = [...ACTIONS];
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
+	/** A run's cost rows as the server lists them, by run ID: a group run's carry each job run's ID. */
+	readonly runCost: Record<string, Record<string, unknown>[]> = {};
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
@@ -366,6 +368,7 @@ export class FakeControl {
 			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'job_group' && r.status === 'queued');
 			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
 		}
+		if (part === 'cost') return this.runCost[run.id] ?? [];
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
 		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.

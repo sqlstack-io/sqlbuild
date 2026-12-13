@@ -2,16 +2,32 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import type { RunCostBreakdown } from '$lib/api';
+	import type { RunCostBreakdown, RunCostResource } from '$lib/api';
 	import HelpTip from '$lib/components/help-tip.svelte';
-	import { CREDIT_PRICE_HINT, costTitle } from '$lib/operate/cost';
+	import { CREDIT_PRICE_HINT, costOf, costTitle } from '$lib/operate/cost';
 	import { costSummary, formatQueryCost, formatSpan } from './utils';
 	import { groupedCount } from '$lib/format/plural';
 
-	let { cost, filteredBy, onnode }: { cost: RunCostBreakdown; filteredBy: ReadonlySet<string> | null; onnode?: (key: string) => void } = $props();
+	let {
+		cost,
+		shown: narrowed,
+		jobOf,
+		onnode
+	}: {
+		cost: RunCostBreakdown;
+		/** The resources a narrowing keeps, or null for all of them. */
+		shown: RunCostResource[] | null;
+		/** A group run's job of each of its job runs; null for a run of one job. */
+		jobOf: ReadonlyMap<string, string | null> | null;
+		onnode?: (key: string, job: string | null) => void;
+	} = $props();
 
 	const summary = $derived(costSummary(cost));
-	const shown = $derived(filteredBy ? cost.resources.filter((r) => filteredBy.has(r.nodeKey)) : cost.resources);
+	const shown = $derived(narrowed ?? cost.resources);
+	const subtotal = $derived(narrowed ? costOf(narrowed) : null);
+	/** A resource's job in a group run: null outside one, undefined when its row names none of the run's job runs. */
+	const jobOfRow = (r: RunCostResource) => (!jobOf ? null : r.runId !== null && jobOf.has(r.runId) ? (jobOf.get(r.runId) ?? undefined) : undefined);
+	const unnamed = $derived(jobOf ? cost.resources.filter((r) => jobOfRow(r) === undefined).length : 0);
 	const counted = $derived(cost.status === 'complete' || cost.status === 'partial');
 	const share = (credits: number) => (cost.credits > 0 ? `${Math.round((credits / cost.credits) * 100)}%` : '');
 	// The run's own statements, such as creating schemas, are a resource named after the target.
@@ -42,14 +58,22 @@
 		<strong>{summary.text}</strong>
 		{#if counted && cost.usd == null}<HelpTip text={CREDIT_PRICE_HINT} label="Why credits" />{/if}
 		{#if summary.note}<span class="note">{summary.note}</span>{/if}
+		{#if subtotal && counted}<span class="subtotal" data-testid="cost-subtotal" title={costTitle(subtotal)}>{formatQueryCost(subtotal)} for the nodes shown</span>{/if}
 	</div>
+	{#if counted && unnamed}
+		<p class="note" data-testid="cost-unnamed">{unnamed === 1 ? "1 row doesn't say which job run spent it, so it counts in the total but under no job." : `${unnamed} rows don't say which job run spent them, so they count in the total but under no job.`}</p>
+	{/if}
 
 	{#if counted && cost.resources.length}
 		<h4>By node</h4>
-		<DataTable class="static compact" embedded columns={nodeColumns} rows={shown} key={(r) => r.nodeKey} empty="No cost for the selected nodes.">
+		<DataTable class="static compact" embedded columns={nodeColumns} rows={shown} key={(r) => `${r.runId ?? ''} ${r.nodeKey}`} empty="No cost for the selected nodes.">
 			{#snippet row(r)}
+					{@const job = jobOfRow(r)}
 					<tr>
-						<td class="mono">{#if runStatements(r.nodeKey)}<span class="faint" title="Statements outside any node, such as creating schemas">Run statements</span>{:else if onnode}<Button variant="link" size="inline" class="font-mono" onclick={() => onnode(r.nodeKey)}>{r.nodeKey}</Button>{:else}{r.nodeKey}{/if}</td>
+						<td class="mono" title={job ? `${r.nodeKey} in ${job}` : undefined}>
+							{#if runStatements(r.nodeKey)}<span class="faint" title="Statements outside any node, such as creating schemas">Run statements</span>{:else if onnode}<Button variant="link" size="inline" class="font-mono" onclick={() => onnode(r.nodeKey, job ?? null)}>{r.nodeKey}</Button>{:else}{r.nodeKey}{/if}
+							{#if job}<span class="job">{job}</span>{:else if job === undefined}<span class="job unnamed" title="Its row names none of this run's job runs">no job run</span>{/if}
+						</td>
 						<td class="num" title={costTitle(r)}>{formatQueryCost(r)}</td>
 						<td class="num faint">{share(r.credits)}</td>
 						<td class="num faint">{formatSpan(r.seconds)}</td>
@@ -98,6 +122,21 @@
 	}
 	.note {
 		color: var(--sb-warn, var(--muted-foreground));
+	}
+	p.note {
+		margin: -6px 0 10px;
+	}
+	.subtotal {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	.job {
+		margin-left: 8px;
+		color: var(--muted-foreground);
+		font-family: var(--font-sans);
+	}
+	.unnamed {
+		color: var(--sb-warning);
 	}
 	h4 {
 		margin: 14px 0 6px;

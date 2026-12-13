@@ -744,6 +744,7 @@ export function toNodeBuildCosts(wire: Wire['NodeCostRecord'][]): NodeBuildCost[
 export function toRunCostRows(wire: Wire['WarehouseResourceCostRecord'][]): RunCostRow[] {
 	return wire.map((r) => ({
 		buildRunId: r.run_id,
+		runId: r.orchestration_run_id ?? null,
 		resourceType: r.resource_type,
 		resourceName: r.resource_name,
 		// Catalog node keys are `kind:name`, and a resource's type is its node kind.

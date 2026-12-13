@@ -541,6 +541,7 @@ export class MockOperate {
 		// Mock node keys are bare names, so each resource row carries its name as its node key.
 		const row = (resourceType: string, resourceName: string, seconds: number, queryCount: number, warehouse: [string, string], credits: number): RunCostRow => ({
 			buildRunId,
+			runId: rec.run.id,
 			resourceType,
 			resourceName,
 			nodeKey: resourceType === '_total' ? null : resourceName,
