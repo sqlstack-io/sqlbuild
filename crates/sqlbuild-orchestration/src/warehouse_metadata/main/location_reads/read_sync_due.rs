@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
-use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::models::{WarehouseSyncDue, WarehouseSyncDueRead};
 
 pub async fn read_sync_due(
@@ -13,8 +13,13 @@ pub async fn read_sync_due(
     scope: (Uuid, &str),
     (request, state_history_versions): (&WarehouseSyncDueRead, u16),
 ) -> Result<WarehouseSyncDue, ControlError> {
-    let transaction =
-        begin_ingestion(store, scope, (request.session_id, request.generation)).await?;
+    let transaction = begin_fenced(
+        store,
+        scope,
+        (request.session_id, request.generation),
+        TransactionMode::Read,
+    )
+    .await?;
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
