@@ -174,6 +174,10 @@ pub enum LocationHealth {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retry_seconds: Option<u64>,
     },
+    /// The location compiled `generation` and is sending it to the server; its connection check or failed load ends the publication.
+    Publishing {
+        generation: i64,
+    },
 }
 
 /// A location's published generation, as its interpreter hands it to the supervisor.
@@ -385,7 +389,7 @@ impl LocationFact {
             LocationState::MissingSecrets => Self::MissingSecrets,
             LocationState::ChangePlanFailed => Self::ChangePlanFailed,
             LocationState::DiscoveryFailed => Self::DiscoveryFailed,
-            LocationState::Starting => Self::Starting,
+            LocationState::Starting | LocationState::Publishing => Self::Starting,
             LocationState::Healthy => Self::Healthy,
         }
     }
@@ -483,10 +487,12 @@ pub enum LocationState {
     DiscoveryFailed,
     /// No instance has checked in for 90 seconds.
     Broken,
+    /// The newest instance compiled its first load and is sending it to the server, then checking its connection; earlier instances keep serving.
+    Publishing,
 }
 
 impl LocationState {
-    /// `target`'s state at `now`: down without a recent check-in, starting until the newest instance's first load finishes, then from that instance's reports a failed load (the newest load report by arrival decides, as failed loads keep the generation they tried), missing secrets, the server's record of a failed plan of what changed, a failed discover function, then a failed connection.
+    /// `target`'s state at `now`: down without a recent check-in, starting until the newest instance's first load compiles, publishing until that load fails or its connection check reports, then from that instance's reports a failed load (the newest load report by arrival decides, as failed loads keep the generation they tried), missing secrets, the server's record of a failed plan of what changed, a failed discover function, then a failed connection.
     #[must_use]
     pub fn of(
         observations: &[LocationHealthObservation],
@@ -513,6 +519,7 @@ impl LocationState {
         let own: Vec<&LocationHealthObservation> =
             match current_instance((&own, observations.len()), (silence, now)) {
                 CurrentInstance::Starting => return Self::Starting,
+                CurrentInstance::Publishing => return Self::Publishing,
                 CurrentInstance::Loaded(session) => own
                     .into_iter()
                     .filter(|observation| observation.report.session_id == session)
@@ -1945,51 +1952,6 @@ pub struct RepublishStatus {
     /// While the republish waits: the step its location last reported and how long ago it was asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
-}
-
-/// One discovered set of the current snapshot, as a deploy reads it back.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct DiscoveredSetReadback {
-    pub name: String,
-    pub status: DiscoveredSetStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fetched_at: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_good_at: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub digest: Option<String>,
-    /// The tags of the result the set serves (its newest, or its last good one), each as text.
-    pub tags: std::collections::BTreeMap<String, String>,
-    pub items: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub check_every_seconds: Option<u64>,
-    /// The `for_each` assets that read the set.
-    pub assets: Vec<String>,
-    /// The node each served item became under each of `assets`, or each asset's placeholder.
-    pub nodes: Vec<DiscoveredNodeReadback>,
-}
-
-/// The node one item of a discovered set became under one `for_each` asset.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct DiscoveredNodeReadback {
-    /// The node key, `asset:<asset>[<item>]`.
-    pub key: String,
-    pub asset: String,
-    /// The item's ID, or `*` for the placeholder of a set that never succeeded.
-    pub step: String,
-    /// The item's arguments; one that is not a string reads as its JSON text.
-    pub args: std::collections::BTreeMap<String, String>,
-}
-
-/// The discovered sets of a target's current snapshot; empty when it saved none.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct DiscoveredReadback {
-    pub snapshot_id: Uuid,
-    pub generation: i64,
-    pub published_at: DateTime<Utc>,
-    pub sets: Vec<DiscoveredSetReadback>,
 }
 
 /// What a republish client sends: a new request, or a read of one that holds open while it is pending.

@@ -20,7 +20,8 @@ pub(crate) fn reported_generation(
         | LocationHealth::Connection { generation, .. }
         | LocationHealth::ProviderSecrets { generation, .. }
         | LocationHealth::Discovery { generation, .. }
-        | LocationHealth::WarehouseSync { generation, .. } => Some(generation),
+        | LocationHealth::WarehouseSync { generation, .. }
+        | LocationHealth::Publishing { generation } => Some(generation),
         LocationHealth::PoolCapped { .. } => {
             return Err(ControlError::Invalid(
                 "the server derives pool_capped health; a location cannot report it".into(),

@@ -285,7 +285,7 @@ def test_given_a_code_location_when_publishing_from_cli_then_compilation_isolate
         first_output: CaptureResult[str] = capsys.readouterr()
         first: dict[str, Any] = json.loads(first_output.out)
         assert first["generation"] == 1
-        assert "Location snapshot published." in first_output.err
+        assert "Location snapshot published in" in first_output.err
         initial: dict[str, Any] = current_snapshot(api, test_case.target)
         assert frozenset(initial["nodes"]) == test_case.expected_nodes
         assert initial["documents"]["jobs"]["daily_orders_job"]["selection"] == ["model:orders"]

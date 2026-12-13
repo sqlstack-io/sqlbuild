@@ -3636,6 +3636,11 @@ export interface components {
             /** Format: int64 */
             retry_seconds?: number | null;
             table: components["schemas"]["WarehouseHistoryKind"];
+        } | {
+            /** Format: int64 */
+            generation: number;
+            /** @enum {string} */
+            kind: "publishing";
         };
         /** @description Receipt time belongs to the server; consumers derive freshness rather than storing availability. */
         LocationHealthObservation: {
@@ -3670,7 +3675,7 @@ export interface components {
          * @description One target's state from its newest health observations, as the web UI shows it.
          * @enum {string}
          */
-        LocationState: "starting" | "healthy" | "degraded" | "falling_back" | "change_plan_failed" | "missing_secrets" | "discovery_failed" | "broken";
+        LocationState: "starting" | "healthy" | "degraded" | "falling_back" | "change_plan_failed" | "missing_secrets" | "discovery_failed" | "broken" | "publishing";
         /** @description A target's health verdict: its worst open fact and its tier, none when nothing is open. */
         LocationVerdict: {
             fact: components["schemas"]["LocationFact"];
