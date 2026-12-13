@@ -19,7 +19,7 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{LocationMetadataPage, LocationServe, ReadFailure};
 use crate::native_commands::tests::helpers::{
     acknowledge_complete_pages, location_options, one_location, published_location,
-    republished_location,
+    republished_location, write_script,
 };
 use crate::native_commands::tests::test_types::BilledDeferralTestCase;
 use crate::native_commands::tests::test_types::DynamicResumeTestCase;
@@ -831,10 +831,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
     let directory = tempfile::tempdir().expect("temporary directory");
     let reader = |name: &str, body: &str| {
         let path = directory.path().join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("reader script");
-        let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&path, permissions).expect("executable");
+        write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     };
     let test_cases = [
@@ -1626,18 +1623,14 @@ fn given_a_completed_sync_when_finishing_then_its_reader_resumes_expired_holds_o
         let directory = tempfile::tempdir().expect("temporary directory");
         let requests = directory.path().join("requests");
         let script = directory.path().join("location");
-        std::fs::write(
+        write_script(
             &script,
-            format!(
+            &format!(
                 "#!/bin/sh\nwhile read line; do echo \"$line\" >> '{}'; echo '{}'; done\n",
                 requests.display(),
                 test_case.reply
             ),
-        )
-        .expect("location script");
-        let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&script, permissions).expect("executable");
+        );
         let options = location_options(directory.path());
         let state = tokio::runtime::Builder::new_current_thread()
             .enable_all()

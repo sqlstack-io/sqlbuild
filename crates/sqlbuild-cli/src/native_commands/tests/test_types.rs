@@ -714,3 +714,11 @@ pub(super) struct AcknowledgedPageTestCase {
     /// The history pages posted, as indexes of the pages read; whether every post of a page sent the same body; the reads' cursors, as the event each read starts after; and what a slow answer afterwards reports, with the time of the last page taken as `now` when it is within a minute.
     pub(super) expected_outcome: (Vec<usize>, bool, Vec<Option<String>>, &'static str),
 }
+
+/// A way of writing an executable script, and whether the thread calling it writes the script's bytes itself.
+pub(super) struct ScriptWriterTestCase {
+    pub(super) description: &'static str,
+    pub(super) writer: fn(&std::path::Path, &str),
+    /// Whether this thread passed the script's bytes to `write`, holding a write handle a parallel fork could inherit.
+    pub(super) expected_written_here: bool,
+}
