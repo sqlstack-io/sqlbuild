@@ -7,7 +7,12 @@ import { groupedCount, nodeNoun, plural } from '$lib/format/plural';
 /** e.g. "3 nodes · 1 trigger · 1 role · dependencies". */
 export function summarizeChange(change: SnapshotChange): string {
 	const parts: string[] = [];
-	if (change.nodes.length) parts.push(plural(change.nodes.length, 'node'));
+	const code = change.nodes.filter((n) => n.codeOnly).length;
+	if (change.nodes.length > code) parts.push(plural(change.nodes.length - code, 'node'));
+	if (code) {
+		const modules = change.modules.length ? ` (${plural(change.modules.length, 'module')})` : '';
+		parts.push(`code changed in ${plural(code, 'node')}${modules}`);
+	}
 	const orchestration = change.orchestration.length;
 	if (orchestration) parts.push(plural(orchestration, 'job or trigger', 'jobs and triggers'));
 	if (change.roles.length) parts.push(plural(change.roles.length, 'role'));

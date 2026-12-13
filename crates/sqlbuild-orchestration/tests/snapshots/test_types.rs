@@ -1,5 +1,6 @@
 //! Cases that alter a disposable schema to verify startup rejection.
 
+use crate::snapshots::models::SnapshotNode;
 use crate::store::tests::store_test_types::Backend;
 
 #[derive(Debug)]
@@ -113,4 +114,15 @@ pub(super) struct UnchangedNodeRetentionTestCase {
     pub(super) backend: Backend,
     /// Whether the current snapshot still reads the unchanged node exactly as published.
     pub(super) expected_unchanged_node_whole: bool,
+}
+
+/// Snapshot nodes by key, as one publish of a code change case lists them.
+pub(super) type CaseNodes = Vec<(&'static str, SnapshotNode)>;
+
+#[derive(Debug)]
+pub(super) struct CodeChangeTestCase {
+    pub(super) description: &'static str,
+    pub(super) before: CaseNodes,
+    pub(super) after: CaseNodes,
+    pub(super) expected_changes: &'static [(&'static str, &'static str)],
 }

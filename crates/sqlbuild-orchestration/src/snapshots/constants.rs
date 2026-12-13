@@ -126,3 +126,12 @@ pub(crate) const BUILD_WAREHOUSE_GROUP: &str = "build";
 
 /// Snapshots whose documents one statement reads.
 pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;
+
+/// The definition field holding a node's code identity, and the identity's hash of each module by path.
+pub(crate) const CODE_IDENTITY_FIELD: &str = "planner_identity";
+pub(crate) const CODE_MODULES_FIELD: &str = "modules";
+/// Node kinds whose code identity covers the Python modules they import.
+pub(crate) const PYTHON_CODE_KINDS: [&str; 3] = ["asset", "loader", "check"];
+/// The change kind of a node whose only change is its code, and the subject prefix of a changed module.
+pub(crate) const CODE_CHANGED_KIND: &str = "code_changed";
+pub(crate) const MODULE_KEY_PREFIX: &str = "module:";

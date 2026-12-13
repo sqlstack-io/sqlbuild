@@ -367,3 +367,13 @@ class SnapshotDiscoveryRejectionTestCase:
     files: dict[str, str]
     expected_error: type[Exception]
     expected_message: str
+
+
+@dataclass(frozen=True)
+class PythonIdentitySnapshotTestCase:
+    description: str
+    path: str
+    before: str
+    after: str
+    expected_decorator_changed: bool
+    expected_changed_modules: list[str]

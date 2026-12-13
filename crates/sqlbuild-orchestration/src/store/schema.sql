@@ -79,7 +79,7 @@ CREATE TABLE sqb_changed_builds (
 CREATE TABLE sqb_snapshot_changes (
     snapshot_id {uuid} NOT NULL REFERENCES sqb_snapshots(snapshot_id),
     change_seq BIGINT NOT NULL,
-    change_kind TEXT NOT NULL CHECK (change_kind IN ('added', 'changed', 'removed')),
+    change_kind TEXT NOT NULL CHECK (change_kind IN ('added', 'changed', 'code_changed', 'removed')),
     subject_key TEXT NOT NULL,
     before_hash TEXT,
     after_hash TEXT,

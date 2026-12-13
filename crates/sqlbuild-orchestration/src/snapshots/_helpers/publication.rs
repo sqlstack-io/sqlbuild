@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::snapshots::models::PreparedNode;
+use crate::snapshots::constants::{CODE_CHANGED_KIND, MODULE_KEY_PREFIX};
+use crate::snapshots::models::{CodeChanges, PreparedNode};
 use crate::store::errors::ControlError;
 use crate::store::main::insert_bodies::insert_bodies;
 use crate::store::main::query::query;
@@ -73,25 +74,40 @@ pub(crate) async fn store_nodes(
     .await
 }
 
+/// One row per changed node, `code_changed` when only its code changed, then one per module whose code changed.
 pub(crate) async fn store_changes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
-    previous: &BTreeMap<String, String>,
-    hashes: &BTreeMap<String, String>,
+    (previous, hashes): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    code: &CodeChanges,
 ) -> Result<ControlTransaction, ControlError> {
     let keys: BTreeSet<&String> = previous.keys().chain(hashes.keys()).collect();
-    let rows: Vec<Value> = keys
-        .into_iter()
-        .filter_map(|key| {
-            let (before, after) = (previous.get(key), hashes.get(key));
-            let change_kind = match (before, after) {
-                _ if before == after => return None,
-                (None, _) => "added",
-                (_, None) => "removed",
-                _ => "changed",
-            };
-            Some((key, change_kind, before, after))
-        })
+    let nodes = keys.into_iter().filter_map(|key| {
+        let (before, after) = (previous.get(key), hashes.get(key));
+        let change_kind = match (before, after) {
+            _ if before == after => return None,
+            (None, _) => "added",
+            (_, None) => "removed",
+            _ if code.nodes.contains(key) => CODE_CHANGED_KIND,
+            _ => "changed",
+        };
+        Some((key.clone(), change_kind, before, after))
+    });
+    let modules = code.modules.iter().map(|(path, (before, after))| {
+        let change_kind = match (before, after) {
+            (None, _) => "added",
+            (_, None) => "removed",
+            _ => "changed",
+        };
+        (
+            format!("{MODULE_KEY_PREFIX}{path}"),
+            change_kind,
+            before.as_ref(),
+            after.as_ref(),
+        )
+    });
+    let rows: Vec<Value> = nodes
+        .chain(modules)
         .enumerate()
         .map(|(sequence, (key, change_kind, before, after))| {
             json!({

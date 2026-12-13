@@ -37,6 +37,7 @@ use sqlbuild_python_project::project_snapshot::main::compile_project_roles::comp
 use sqlbuild_python_project::project_snapshot::main::model_nodes::model_nodes;
 use sqlbuild_python_project::project_snapshot::main::providers_document::providers_document;
 use sqlbuild_python_project::project_snapshot::main::python_declarations::python_declarations;
+use sqlbuild_python_project::project_snapshot::main::python_node_identities::python_node_identities;
 use sqlbuild_python_project::project_snapshot::main::resource_nodes::resource_nodes;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use std::collections::BTreeMap;
@@ -174,6 +175,7 @@ pub(crate) fn orchestration_snapshot<'py>(
         input.documents.insert("lineage".into(), lineage);
     }
     input.nodes = identity_nodes(project.as_any(), input.nodes)?;
+    input.nodes = python_node_identities(&discovered_inputs, input.nodes)?;
     input.nodes = load_nodes(project.as_any(), input.nodes)?;
     Ok(NativeOrchestrationSnapshot { input })
 }

@@ -18,6 +18,7 @@ import type {
 	Principal,
 	RoleChange,
 	RunScopePhase,
+	SnapshotChange,
 	SourceFreshness
 } from '../types';
 import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, RILEY, SAM } from './principals';
@@ -466,6 +467,8 @@ export type DeploySpec = {
 	minutesAgo: number;
 	publishedBy: Principal;
 	nodes: NodeChange[];
+	/** Python modules whose code changed; none when left out. */
+	modules?: SnapshotChange['modules'];
 	orchestration: Omit<OrchestrationChange, 'triggerId'>[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;
@@ -477,6 +480,7 @@ const node = (key: string, op: NodeChange['op'], detail: string, extra: Partial<
 	op,
 	formerKey: null,
 	compiledOnly: false,
+	codeOnly: false,
 	detail,
 	columns: [],
 	...extra
@@ -526,8 +530,11 @@ export const DEPLOYS: DeploySpec[] = [
 		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('hourly_activity_ctx', 'renamed', 'Renamed from activity_hourly', { formerKey: 'activity_hourly' }),
+			node('asset:fx_rates', 'changed', 'Imported module python/rates/currencies.py changed', { codeOnly: true }),
+			node('check:fx_rates_fresh', 'changed', 'Imported module python/rates/currencies.py changed', { codeOnly: true }),
 			node('fact_orders', 'changed', 'SQL changed: is_first_order now uses the customer’s first order', { columns: [{ name: 'is_first_order', op: 'changed', detail: 'expression changed' }] })
 		],
+		modules: [{ path: 'python/rates/currencies.py', op: 'changed' }],
 		orchestration: [{ kind: 'sensor', key: 'on_fact_orders_rebuilt', op: 'added', detail: 'Node sensor: requests activity_microbatch when fact_orders is rebuilt' }],
 		roles: [],
 		environment: { before: 'env-3f1c9a', after: 'env-8b2d47', detail: 'Dependencies changed: uv.lock updated 2 packages' }

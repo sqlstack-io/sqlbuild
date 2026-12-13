@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 2
+reason = "Recording each Python node's code identity in the published snapshot."

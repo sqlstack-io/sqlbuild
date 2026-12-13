@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::declarations::main::publish_definitions::publish_definitions;
 use crate::declarations::main::snapshot_definitions::snapshot_definitions;
+use crate::snapshots::_helpers::code_changes::previous_code_changes;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::_helpers::publication::{store_changes, store_nodes};
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
@@ -29,11 +30,11 @@ pub(crate) async fn publish_snapshot_with_defaults(
         manifest_digest,
     } = prepare_snapshot(input)?;
     let transaction = begin(store, TransactionMode::Publish).await?;
-    let (transaction, previous) = query(transaction,
-        "SELECT s.generation FROM sqb_current_snapshots c JOIN sqb_snapshots s ON s.snapshot_id=c.snapshot_id \
+    let (transaction, current) = query(transaction,
+        "SELECT s.generation, s.snapshot_id FROM sqb_current_snapshots c JOIN sqb_snapshots s ON s.snapshot_id=c.snapshot_id \
          WHERE c.location_id=$1 AND c.target=$2",
         vec![Parameter::Id(input.location_id), Parameter::Text(input.target.clone())]).await?;
-    if previous
+    if current
         .first()
         .and_then(|row| row.get("generation"))
         .and_then(Value::as_i64)
@@ -81,7 +82,11 @@ pub(crate) async fn publish_snapshot_with_defaults(
             "INSERT INTO sqb_snapshot_documents (snapshot_id, kind, document_hash) VALUES ($1, $2, $3)",
             vec![Parameter::Id(record.snapshot_id), Parameter::Text(kind), Parameter::Text(hash)]).await?;
     }
-    transaction = store_changes(transaction, record.snapshot_id, &previous, &hashes).await?;
+    let code;
+    (transaction, code) =
+        previous_code_changes(transaction, current.first(), input, (&previous, &hashes)).await?;
+    transaction =
+        store_changes(transaction, record.snapshot_id, (&previous, &hashes), &code).await?;
     (transaction, _) = query(
         transaction,
         "INSERT INTO sqb_current_snapshots (location_id, target, snapshot_id) VALUES ($1,$2,$3) \

@@ -8,6 +8,7 @@ pub mod orchestration_selectors;
 pub mod providers_document;
 pub mod published_upstream;
 pub mod python_declarations;
+pub mod python_node_identities;
 pub mod register_snapshot;
 pub mod resource_nodes;
 pub mod saved_discovered_sets;

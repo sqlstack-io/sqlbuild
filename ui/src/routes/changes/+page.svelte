@@ -41,7 +41,7 @@
 			if (!hasArea(c, area)) return false;
 			const q = query.trim().toLowerCase();
 			if (!q) return true;
-			return [c.gitRevision ?? '', c.gitAuthor ?? '', String(c.generation), ...c.nodes.map((n) => n.key), ...c.nodes.map((n) => n.formerKey ?? ''), ...c.orchestration.map((o) => o.key), ...c.roles.map((r) => r.role)].some((s) => s.toLowerCase().includes(q));
+			return [c.gitRevision ?? '', c.gitAuthor ?? '', String(c.generation), ...c.nodes.map((n) => n.key), ...c.nodes.map((n) => n.formerKey ?? ''), ...c.modules.map((m) => m.path), ...c.orchestration.map((o) => o.key), ...c.roles.map((r) => r.role)].some((s) => s.toLowerCase().includes(q));
 		})
 	);
 	/** Deploys, by snapshot, whose long node list is shown in full. */
@@ -52,7 +52,7 @@
 	let openQuiet = $state<Record<string, boolean>>({});
 	const newest = $derived(all[0]?.snapshotId);
 	const hasBody = (c: SnapshotChange) =>
-		c.nodes.length > 0 || c.orchestration.length > 0 || c.roles.length > 0 || !!c.environment || !!c.costChanges?.length || c.followingRuns.length > 0;
+		c.nodes.length > 0 || c.modules.length > 0 || c.orchestration.length > 0 || c.roles.length > 0 || !!c.environment || !!c.costChanges?.length || c.followingRuns.length > 0;
 	const areaOptions: { value: Area; label: string }[] = [
 		{ value: 'all', label: 'All' },
 		{ value: 'nodes', label: 'Nodes' },
@@ -110,7 +110,7 @@
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[n.op]}>{changeOpLabel[n.op]}</span>
 								{#if href}<a class="key" href={to(href)}>{n.key}</a>{:else}<code class:gone={n.op === 'removed'}>{n.key}</code>{/if}
-								<span class="detail">{n.detail}{#if n.compiledOnly}<span class="sb-tag ml-2">compiled only</span>{/if}</span>
+								<span class="detail">{n.detail}{#if n.compiledOnly}<span class="sb-tag ml-2">compiled only</span>{/if}{#if n.codeOnly}<span class="sb-tag ml-2">code only</span>{/if}</span>
 							</div>
 							{#each n.columns as col (col.name)}
 								<div class="row sub">
@@ -119,6 +119,18 @@
 									<span class="detail">{col.detail}</span>
 								</div>
 							{/each}
+						{/each}
+					</section>
+				{/if}
+
+				{#if c.modules.length}
+					<section>
+						<h3>Python modules <span>{c.modules.length}</span></h3>
+						{#each c.modules as m (m.path)}
+							<div class="row">
+								<span class="op" style:--tone={changeOpTone[m.op]}>{changeOpLabel[m.op]}</span>
+								<code>{m.path}</code>
+							</div>
 						{/each}
 					</section>
 				{/if}

@@ -21,6 +21,7 @@ function nodeChange(change: Wire['PublishedChange']): NodeChange {
 		op: opOf(change.change_kind),
 		formerKey: null,
 		compiledOnly: false,
+		codeOnly: change.change_kind === 'code_changed',
 		detail: '',
 		columns: []
 	};
@@ -48,7 +49,10 @@ export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]
 			gitAuthor: snapshot.git_author ?? null,
 			publishedAt: snapshot.published_at,
 			publishedBy: null,
-			nodes: snapshot.changes.filter((c) => !c.subject_key.startsWith('role:')).map(nodeChange),
+			nodes: snapshot.changes.filter((c) => !c.subject_key.startsWith('role:') && !c.subject_key.startsWith('module:')).map(nodeChange),
+			modules: snapshot.changes
+				.filter((c) => c.subject_key.startsWith('module:'))
+				.map((c) => ({ path: c.subject_key.slice('module:'.length), op: opOf(c.change_kind) })),
 			orchestration: [],
 			roles: snapshot.changes.filter((c) => c.subject_key.startsWith('role:')).map(roleChange),
 			environment: environmentChanged

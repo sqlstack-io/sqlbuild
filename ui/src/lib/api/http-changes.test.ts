@@ -27,19 +27,23 @@ describe('change feed mapping', () => {
 	const newest = snapshot('s-2', 2, 'env-bbbbbbbbbbbbbbbb', [
 		['removed', 'model:stock'],
 		['changed', 'seed:regions'],
-		['added', 'role:analyst']
+		['code_changed', 'asset:daily'],
+		['added', 'role:analyst'],
+		['changed', 'module:python/consts.py']
 	]);
 	const oldest = snapshot('s-1', 1, 'env-aaaaaaaaaaaaaaaa', [['added', 'model:orders']]);
 	// Runs are listed newest first, as the server returns them.
 	const runs = [run('r-late', 's-2', '2026-11-02T11:00:00Z'), run('r-child', 's-2', '2026-11-02T10:30:00Z', 'r-early'), run('r-early', 's-2', '2026-11-02T10:00:00Z'), run('r-old', 's-1', '2026-11-01T10:00:00Z')];
 	const [second, first] = toSnapshotChanges([newest, oldest], runs);
 
-	it('splits roles from nodes and keeps each change kind', () => {
-		expect(second.nodes.map((n) => [n.op, n.key, n.kind])).toEqual([
-			['removed', 'model:stock', null],
-			['changed', 'seed:regions', 'seed']
+	it('splits roles and modules from nodes and keeps each change kind', () => {
+		expect(second.nodes.map((n) => [n.op, n.key, n.kind, n.codeOnly])).toEqual([
+			['removed', 'model:stock', null, false],
+			['changed', 'seed:regions', 'seed', false],
+			['changed', 'asset:daily', 'asset', true]
 		]);
 		expect(second.roles.map((r) => [r.op, r.role])).toEqual([['added', 'analyst']]);
+		expect(second.modules).toEqual([{ path: 'python/consts.py', op: 'changed' }]);
 	});
 
 	it('reports an environment change only against the previous publication', () => {

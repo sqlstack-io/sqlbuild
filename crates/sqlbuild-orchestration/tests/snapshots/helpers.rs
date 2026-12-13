@@ -14,7 +14,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::snapshots::tests::test_types::SchemaRejectionCase;
+use crate::snapshots::tests::test_types::{CaseNodes, SchemaRejectionCase};
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
@@ -620,4 +620,82 @@ pub(super) async fn needed_functions_on_snapshot(
     .expect("needed functions");
     close_test_store(test_store).await;
     Some(needed.into_iter().collect())
+}
+
+/// `(subject_key, change_kind)` of each change row from publishing `after` over `before` on SQLite.
+pub(super) async fn published_change_rows(
+    (before, after): (CaseNodes, CaseNodes),
+) -> Vec<(String, String)> {
+    let test_store = open_test_store(Backend::Sqlite)
+        .await
+        .expect("open SQLite test store");
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate test store");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("create test location");
+    let mut input = snapshot(location);
+    input.nodes = before
+        .into_iter()
+        .map(|(key, node)| (key.into(), node))
+        .collect();
+    publish_snapshot(store, &input)
+        .await
+        .expect("publish the first snapshot");
+    input.generation = 2;
+    input.nodes = after
+        .into_iter()
+        .map(|(key, node)| (key.into(), node))
+        .collect();
+    publish_snapshot(store, &input)
+        .await
+        .expect("publish the second snapshot");
+    let changes = current_snapshot(store, location, "development")
+        .await
+        .expect("read the second snapshot")
+        .expect("the second snapshot exists")
+        .changes;
+    close_test_store(test_store).await;
+    changes
+        .into_iter()
+        .map(|change| (change.subject_key, change.change_kind))
+        .collect()
+}
+
+/// A Python node of `kind` with decorator `tags` whose code identity hashes `modules`.
+pub(super) fn python_node(kind: &str, tags: &[&str], modules: &[(&str, &str)]) -> SnapshotNode {
+    let modules: BTreeMap<&str, &str> = modules.iter().copied().collect();
+    SnapshotNode {
+        kind: kind.into(),
+        definition: json!({
+            "name": "daily",
+            "tags": tags,
+            "planner_identity": {"version_hash": format!("{modules:?}"), "modules": modules},
+        }),
+        raw_sql: None,
+        compiled_sql: None,
+        python_source: Some("def daily(): ...".into()),
+    }
+}
+
+/// A model whose planner identity is `local_hash` and whose compiled SQL is `sql`.
+pub(super) fn model_node(local_hash: &str, sql: &str) -> SnapshotNode {
+    SnapshotNode {
+        kind: "model".into(),
+        definition: json!({"materialization": "table", "planner_identity": {"local_hash": local_hash}}),
+        raw_sql: Some(sql.into()),
+        compiled_sql: Some(sql.into()),
+        python_source: None,
+    }
+}
+
+/// An asset published before snapshots recorded Python code identities.
+pub(super) fn unidentified_asset() -> SnapshotNode {
+    SnapshotNode {
+        kind: "asset".into(),
+        definition: json!({"name": "daily", "tags": []}),
+        raw_sql: None,
+        compiled_sql: None,
+        python_source: Some("def daily(): ...".into()),
+    }
 }

@@ -652,6 +652,7 @@ export class MockBuild {
 				publishedAt: iso(d.publishedAt),
 				publishedBy: d.publishedBy,
 				nodes: d.nodes.map((n) => ({ ...n, kind: snapshotNode(n.key)?.kind ?? null, columns: [...n.columns] })),
+				modules: structuredClone(d.modules ?? []),
 				orchestration: d.orchestration.map((o) => ({ ...o, triggerId: (o.kind === 'trigger' || o.kind === 'sensor') && TRIGGER_DEFS.some((t) => t.name === o.key) ? triggerId(o.key) : null })),
 				roles: structuredClone(d.roles),
 				environment: d.environment ? { ...d.environment } : null,

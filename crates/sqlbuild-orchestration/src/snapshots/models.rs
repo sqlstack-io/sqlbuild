@@ -215,6 +215,13 @@ pub(crate) struct PreparedNode {
     pub(crate) sources: BTreeMap<&'static str, (String, Vec<u8>)>,
 }
 
+/// Changed Python nodes whose only change is their code, and each changed module's before and after hash.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct CodeChanges {
+    pub(crate) nodes: BTreeSet<String>,
+    pub(crate) modules: BTreeMap<String, (Option<String>, Option<String>)>,
+}
+
 #[derive(Debug)]
 pub(crate) struct PreparedSnapshot {
     pub(crate) nodes: BTreeMap<String, PreparedNode>,

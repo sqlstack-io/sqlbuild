@@ -364,6 +364,8 @@ export type NodeChange = {
 	formerKey: string | null;
 	/** Only the compiled SQL changed, e.g. through a macro or variable. */
 	compiledOnly: boolean;
+	/** Only its Python code changed, in its own module or one it imports. */
+	codeOnly: boolean;
 	detail: string;
 	columns: { name: string; op: ChangeOp; detail: string }[];
 };
@@ -406,6 +408,8 @@ export type SnapshotChange = {
 	/** Null when the server does not record who published. */
 	publishedBy: Principal | null;
 	nodes: NodeChange[];
+	/** Python modules whose code changed in the nodes that changed only in code, by project path. */
+	modules: { path: string; op: ChangeOp }[];
 	orchestration: OrchestrationChange[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;

@@ -14,7 +14,7 @@ describe('shortRevision', () => {
 	});
 });
 
-const change = (key: string, over: Partial<NodeChange> = {}): NodeChange => ({ key, kind: null, op: 'changed', formerKey: null, compiledOnly: false, detail: '', columns: [], ...over });
+const change = (key: string, over: Partial<NodeChange> = {}): NodeChange => ({ key, kind: null, op: 'changed', formerKey: null, compiledOnly: false, codeOnly: false, detail: '', columns: [], ...over });
 
 describe('nodeHref', () => {
 	it('links a changed model to its catalog page, and an audit, which has none, nowhere', () => {

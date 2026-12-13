@@ -43,3 +43,10 @@ pub(crate) const CLONE_NODE_KINDS: [&str; 5] = ["model", "seed", "source", "udf"
 
 /// The config key holding a model's tags, in `[defaults]`, a `[path_defaults]` entry and a model header.
 pub(crate) const TAGS_KEY: &str = "tags";
+
+/// The snapshot kind of each discovered Python node collection whose identity the snapshot records.
+pub(crate) const PYTHON_IDENTITY_NODES: [(&str, &str); 3] = [
+    ("asset", "asset_functions"),
+    ("loader", "loader_functions"),
+    ("check", "check_functions"),
+];

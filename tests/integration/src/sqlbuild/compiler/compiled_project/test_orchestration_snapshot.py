@@ -25,6 +25,7 @@ from sqlbuild.orchestration import compile_snapshot
 from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import (
     PythonCheckJobRejectionTestCase,
     PythonCheckJobTestCase,
+    PythonIdentitySnapshotTestCase,
     PythonJobGroupCycleTestCase,
     PythonJobGroupTestCase,
     PythonJobSelectionTestCase,
@@ -2649,3 +2650,80 @@ def test_given_a_job_matching_a_check_without_its_node_when_publishing_then_it_i
 ) -> None:
     with pytest.raises(ValueError, match=re.escape(test_case.expected_message)):
         python_pipeline_snapshot(tmp_path, {"nightly_orders_job": test_case.select})
+
+
+_PYTHON_IDENTITY_PROJECT: dict[str, str] = _PROVIDER_PROJECT | {
+    "python/nodes/helpers/__init__.py": "",
+    "python/nodes/helpers/scaling.py": "def scale(value):\n    return value * 2\n",
+    "python/nodes/daily/asset.py": (
+        "from python.nodes.helpers.scaling import scale\n"
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset(tags=['daily'])\n"
+        "def daily():\n"
+        '    """Publish the daily total."""\n'
+        "    return scale(1)\n"
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PythonIdentitySnapshotTestCase(
+            description="an imported helper's edit changes only that module's hash",
+            path="python/nodes/helpers/scaling.py",
+            before="value * 2",
+            after="value * 3",
+            expected_decorator_changed=False,
+            expected_changed_modules=["python/nodes/helpers/scaling.py"],
+        ),
+        PythonIdentitySnapshotTestCase(
+            description="a decorator edit changes the decorator hash",
+            path="python/nodes/daily/asset.py",
+            before="tags=['daily']",
+            after="tags=['hourly']",
+            expected_decorator_changed=True,
+            expected_changed_modules=["python/nodes/daily/asset.py"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_python_node_edits_when_publishing_then_the_snapshot_records_module_hashes(
+    test_case: PythonIdentitySnapshotTestCase, tmp_path: Path
+) -> None:
+    files: dict[str, str] = _PYTHON_IDENTITY_PROJECT
+    original: str = files[test_case.path]
+    assert test_case.before in original
+    changed: dict[str, str] = files | {
+        test_case.path: original.replace(test_case.before, test_case.after)
+    }
+    definitions: list[dict[str, Any]] = []
+    for label, inputs in (("original", files), ("changed", changed)):
+        directory: Path = tmp_path / label
+        write_files(project_dir=directory, files=inputs)
+        discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=directory)
+        project: CompiledProjectView = build_compiled_project(
+            discovered_inputs=discovered,
+            adapter=DuckDbAdapter(),
+            resolved_connection={"database": "warehouse", "schema": "main"},
+        )
+        snapshot: dict[str, Any] = json.loads(
+            build_orchestration_snapshot(
+                project, json.dumps(METADATA), directory, discovered_inputs=discovered
+            ).to_json()
+        )
+        definitions.append(snapshot["nodes"]["asset:daily"]["definition"])
+    before, after = definitions
+    modules_before: dict[str, str] = before["planner_identity"]["modules"]
+    modules_after: dict[str, str] = after["planner_identity"]["modules"]
+    assert set(modules_before) == {
+        "python/nodes/helpers/scaling.py",
+        "python/nodes/daily/asset.py",
+    }
+    assert (before["decorator_hash"] != after["decorator_hash"]) == (
+        test_case.expected_decorator_changed
+    )
+    assert (
+        sorted(path for path in modules_after if modules_before.get(path) != modules_after[path])
+        == test_case.expected_changed_modules
+    )

@@ -23,6 +23,11 @@ Create the location and its token with `sqb admin create-location orders` and
 captures it. The location reads it from `SQLBUILD_LOCATION_TOKEN` when it starts and never opens
 the control database.
 
+Each publish is one deploy on the server's Changes page, which counts the nodes it added, removed
+or changed. A Python asset, loader or check whose only change is code it runs, in its own module or
+in a project module it imports, counts as a code change, and the deploy lists those modules, such as
+`code changed in 7 nodes (2 modules)`. Decorator changes count as definition changes.
+
 To replace the token without stopping the location, run
 `sqb admin rotate-token "$TOKEN_ID" --overlap-minutes 30`. The old token keeps working for those
 minutes (up to `1440`), so you can set `SQLBUILD_LOCATION_TOKEN` to the new one and restart the
