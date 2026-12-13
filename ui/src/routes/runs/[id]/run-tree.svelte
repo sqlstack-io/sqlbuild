@@ -927,7 +927,7 @@
 		left: calc((var(--s) - var(--v0)) / var(--vspan) * 100%);
 		width: max(2px, calc((var(--e) - var(--s)) / var(--vspan) * 100%));
 		height: 11px;
-		border-radius: var(--radius);
+		border-radius: 1px;
 		background: var(--tone);
 	}
 	/* A job's or folder's first start to its last end, under its busy stretches: there, not work. */

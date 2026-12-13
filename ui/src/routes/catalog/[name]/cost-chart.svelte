@@ -47,7 +47,7 @@
 	.axis { align-self: center; color: var(--sb-text-faint); font-size: 11.5px; }
 	.strip { display: grid; grid-template-columns: repeat(var(--n), minmax(2px, 14px)); align-items: end; gap: 3px; height: 56px; border-bottom: 1px solid var(--inner-line); }
 	.strip.short { height: 28px; }
-	i { display: block; border-radius: var(--radius) var(--radius) 0 0; background: var(--primary); }
+	i { display: block; border-radius: 1px 1px 0 0; background: var(--primary); }
 	i.time { background: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
 	i.partial { background: color-mix(in srgb, var(--primary) 45%, transparent); }
 	i.empty { background: repeating-linear-gradient(135deg, var(--inner-line) 0 3px, transparent 3px 6px); }

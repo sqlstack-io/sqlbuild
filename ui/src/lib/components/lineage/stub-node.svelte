@@ -25,7 +25,7 @@
 		gap: 5px;
 		padding: 0 9px;
 		border: 1px dashed var(--node-border, var(--border));
-		border-radius: var(--radius);
+		border-radius: 13px;
 		background: var(--card);
 		color: var(--muted-foreground);
 		cursor: pointer;

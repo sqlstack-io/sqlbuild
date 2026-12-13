@@ -883,7 +883,7 @@
 		gap: 4px;
 		padding: 0 4px 0 9px;
 		border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
-		border-radius: var(--radius);
+		border-radius: 13px;
 		background: var(--sidebar-accent);
 		color: var(--primary);
 		font-size: 12px;
