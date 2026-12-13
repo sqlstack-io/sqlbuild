@@ -132,6 +132,13 @@ export type RealServerOptions = {
 	uiUser?: 'tester' | 'colleague';
 };
 
+/** How many bytes wait unread on process `pid`'s standard input pipe. */
+function unread(pid: number): number {
+	const script = 'import fcntl,os,struct,sys,termios\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nprint(struct.unpack("i",fcntl.ioctl(fd,termios.FIONREAD,b"\\0"*4))[0])';
+	const result = spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' });
+	return Number(result.stdout.trim() || '0');
+}
+
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
 	readonly dir: string;
@@ -388,8 +395,8 @@ export class RealServer {
 		this.locationChild!.kill('SIGCONT');
 	}
 
-	/** Pauses the location's oldest `sqb location runtime`, the compiler's, which its first plan slot takes, so the plan given to it stays unfinished while the rest of the location carries on; returns its process ID for `thawRuntime`. */
-	freezeCompilerRuntime(): number {
+	/** The location's `sqb location runtime` processes, oldest first, so the compiler's comes first. */
+	private runtimes(): number[] {
 		const rows = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' })
 			.stdout.split('\n')
 			.map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
@@ -404,15 +411,62 @@ export class RealServer {
 					grew = true;
 				}
 		}
-		const runtimes = rows.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args)).sort((a, b) => b.age - a.age || a.pid - b.pid);
-		if (!runtimes.length) throw new Error(`the location runs no runtime to freeze\n${this.tail()}`);
-		process.kill(runtimes[0].pid, 'SIGSTOP');
-		return runtimes[0].pid;
+		return rows
+			.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args))
+			.sort((a, b) => b.age - a.age || a.pid - b.pid)
+			.map((row) => row.pid);
 	}
 
-	/** Lets a runtime `freezeCompilerRuntime` paused carry on. */
-	thawRuntime(pid: number): void {
-		process.kill(pid, 'SIGCONT');
+	/**
+	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them: pauses each of its runtimes,
+	 * and each one it starts, until the plans are claimed and the requests runtimes have not read stay put for two
+	 * seconds, then lets every runtime without one carry on. Only plans reach a runtime other than the compiler's, so when
+	 * more than `count` runtimes hold a request, the compiler's holds other work and carries on too. Returns the paused
+	 * runtimes for `thawRuntimes`.
+	 */
+	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
+		const paused = new Set<number>();
+		const pause = () => {
+			for (const pid of this.runtimes())
+				if (!paused.has(pid)) {
+					process.kill(pid, 'SIGSTOP');
+					paused.add(pid);
+				}
+		};
+		pause();
+		const pausing = setInterval(pause, 50);
+		let holding: number[] = [];
+		try {
+			const plans = await queue();
+			const claimed = () =>
+				Number(this.query(`SELECT count(*) FROM sqb_location_work WHERE claim_id IS NOT NULL AND request_id IN (${plans.map((id) => `'${id}'`).join(', ')})`).trim());
+			await this.until(`the location to take ${count} plans`, async () => claimed() === count, 60_000);
+			let seen = '';
+			let since = Date.now();
+			await this.until(
+				`${count} runtimes to hold an unread plan`,
+				async () => {
+					holding = [...paused].filter((pid) => unread(pid) > 0);
+					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
+					return holding.length >= count && Date.now() - since >= 2_000;
+				},
+				60_000
+			);
+		} catch (error) {
+			this.thawRuntimes([...paused]);
+			throw error;
+		} finally {
+			clearInterval(pausing);
+		}
+		const compiler = this.runtimes()[0];
+		if (holding.length > count) holding = holding.filter((pid) => pid !== compiler);
+		this.thawRuntimes([...paused].filter((pid) => !holding.includes(pid)));
+		return holding;
+	}
+
+	/** Lets runtimes `holdPlans` paused carry on. */
+	thawRuntimes(pids: number[]): void {
+		for (const pid of pids) process.kill(pid, 'SIGCONT');
 	}
 
 	/** The API path of `path` on the location's target, such as `/plans`. */

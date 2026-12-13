@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
 
-// A slow plan holds only its own plan slot. While one person's plan is held, a connection test still finishes, and
-// another person's plan finishes too when the location has a second slot, or waits its turn when it has only one. The
-// plan is held by pausing the runtime the location's first plan slot takes, so the rest of the location carries on.
+// A slow plan holds only its own plan slot. While one person's plan is held, a connection test and a warehouse sync
+// still finish, and another person's plan finishes too when the location has a second slot, or waits its turn when it
+// has only one. While every slot holds a plan, a sync and a republish still finish. A plan is held by pausing the
+// runtime it was given, so the rest of the location carries on.
 
 /** Each piece of location work of `kind` asked for so far, oldest first: its ID, whether a location took it, and whether it finished. */
 function work(server: RealServer, kind: string): { id: string; claimed: boolean; finished: boolean }[] {
@@ -20,6 +21,19 @@ function work(server: RealServer, kind: string): { id: string; claimed: boolean;
 			const [id, claimed, finished] = line.split('|');
 			return { id, claimed: claimed === 't', finished: finished === 't' };
 		});
+}
+
+/** Asks the location, as the colleague, for a connection test or a warehouse sync, and returns its ID. */
+async function request(server: RealServer, kind: 'connection-tests' | 'warehouse-syncs'): Promise<string> {
+	const id = randomUUID();
+	const asked = await server.send('colleague', 'POST', server.targetPath(`/${kind}`), { request_id: id, reason: 'Asked while a plan is held' });
+	expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+	return id;
+}
+
+/** Whether the piece of location work of `kind` with ID `id` has finished. */
+function finished(server: RealServer, kind: string, id: string): boolean {
+	return work(server, kind).find((w) => w.id === id)?.finished === true;
 }
 
 /** Opens the Plan page on `command` and returns the plan the server queued for it. */
@@ -51,23 +65,19 @@ for (const { slots, othersPlanWaits } of [
 			await server?.down();
 		});
 
-		test(`while one plan is held, a connection test finishes and another person's plan ${othersPlanWaits ? 'waits its turn' : 'finishes'}`, async ({ page }) => {
+		test(`while one plan is held, a connection test and a sync finish, and another person's plan ${othersPlanWaits ? 'waits its turn' : 'finishes'}`, async ({ page }) => {
 			test.setTimeout(240_000);
 			const plan = (id: string) => work(server, 'plan').find((p) => p.id === id);
-			const runtime = server.freezeCompilerRuntime();
-			let held = true;
+			let mine = '';
+			const runtimes = await server.holdPlans(1, async () => [(mine = await ask(server, page, 'sqb build --select stg_orders'))]);
 			try {
-				const mine = await ask(server, page, 'sqb build --select stg_orders');
-				await server.until('the location to take the held plan', async () => plan(mine)?.claimed === true, 60_000);
-
 				const theirs = randomUUID();
 				const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: theirs, command: ['build', '--select', 'stg_payments'], fresh: false });
-				const testId = randomUUID();
-				const tested = await server.send('colleague', 'POST', server.targetPath('/connection-tests'), { request_id: testId, reason: 'Tested while a plan is held' });
-				expect([planned.status, tested.status], JSON.stringify([planned.body, tested.body])).toEqual([200, 200]);
+				expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+				const [tested, synced] = [await request(server, 'connection-tests'), await request(server, 'warehouse-syncs')];
 
-				const connection = () => work(server, 'check_connection').find((check) => check.id === testId);
-				await server.until('the connection test to finish', async () => connection()?.finished === true, 60_000);
+				await server.until('the connection test to finish', async () => finished(server, 'check_connection', tested), 60_000);
+				await server.until('the sync to finish', async () => finished(server, 'sync_warehouse', synced), 60_000);
 				if (othersPlanWaits) {
 					await page.waitForTimeout(10_000);
 					expect(plan(theirs), 'with one slot, the other plan waits for the held one').toMatchObject({ claimed: false, finished: false });
@@ -76,12 +86,39 @@ for (const { slots, othersPlanWaits } of [
 				}
 				expect(plan(mine), 'the held plan is still unfinished').toMatchObject({ claimed: true, finished: false });
 
-				server.thawRuntime(runtime);
-				held = false;
+				server.thawRuntimes(runtimes.splice(0));
 				await expect(page.getByTestId('index-will-run')).toBeVisible({ timeout: 60_000 });
 				await server.until("the other person's plan to finish once the held one has", async () => plan(theirs)?.finished === true, 60_000);
 			} finally {
-				if (held) server.thawRuntime(runtime);
+				server.thawRuntimes(runtimes);
+			}
+		});
+
+		test(`while ${slots === 1 ? 'its one slot holds a plan' : `all ${slots} slots hold plans`}, a sync and a republish finish`, async () => {
+			test.setTimeout(240_000);
+			const plans: string[] = [];
+			const runtimes = await server.holdPlans(slots, async () => {
+				for (const model of ['stg_orders', 'stg_payments'].slice(0, slots)) {
+					const id = randomUUID();
+					const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', model], fresh: true });
+					expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+					plans.push(id);
+				}
+				return plans;
+			});
+			const unfinished = () => work(server, 'plan').filter((p) => plans.includes(p.id) && !p.finished).length;
+			try {
+				const synced = await request(server, 'warehouse-syncs');
+				await server.until('the sync to finish', async () => finished(server, 'sync_warehouse', synced), 60_000);
+				const next = (await server.generation()) + 1;
+				server.edit('sql/models/staging/stg_orders.sql', 'SELECT order_id,', 'SELECT order_id AS order_id,');
+				await server.until(`version ${next} to publish`, async () => (await server.generation()) === next, 60_000);
+				expect(unfinished(), 'every held plan is still unfinished').toBe(slots);
+
+				server.thawRuntimes(runtimes.splice(0));
+				await server.until('the held plans to finish', async () => unfinished() === 0, 60_000);
+			} finally {
+				server.thawRuntimes(runtimes);
 			}
 		});
 	});
