@@ -6,6 +6,8 @@ pub const DEFAULT_STORE_FILE_NAME: &str = "recall.sqlite3";
 pub const DEFAULT_RETENTION_DAYS: u32 = 30;
 pub const DEFAULT_SHUTDOWN_TIMEOUT_MS: u64 = 3_000;
 pub const DEFAULT_DIAGNOSTICS_MIN_SEVERITY: &str = "info";
+/// The `sqb recall --backend` that reads the target's state tables through its own connection.
+pub const WAREHOUSE_BACKEND: &str = "warehouse";
 /// The connection key naming a connection's adapter; never passed to `connect()`.
 pub const CONNECTION_ADAPTER_KEY: &str = "adapter";
 pub const SQLITE_ADAPTER: &str = "sqlite";

@@ -41,8 +41,6 @@ pub const RECALL_QUERY_CODE: &str = "C974";
 
 pub const RECALL_SETTINGS_CODE: &str = "C975";
 
-pub const WAREHOUSE_BACKEND: &str = "warehouse";
-
 /// SQLBuild's state relations in the warehouse; a prefix comparison needs no `LIKE` escape, whose syntax differs by dialect.
 pub const WAREHOUSE_STATE_RELATIONS_SQL: &str = "SELECT table_schema, table_name, table_type \
      FROM information_schema.tables WHERE SUBSTRING(table_name, 1, 10) = '_sqlbuild_' \
