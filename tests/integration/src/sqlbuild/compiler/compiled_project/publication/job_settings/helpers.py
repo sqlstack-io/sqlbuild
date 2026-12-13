@@ -234,7 +234,7 @@ WAREHOUSE_HOOK: str = (
     "_connect = DuckDbAdapter.connect\n"
     "def connect(self, config):\n"
     '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-    '        log.write(f"CONNECT {config.get(\'warehouse\') or \'HOME_WH\'}\\n")\n'
+    "        log.write(f\"CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
     "    return _connect(self, config)\n"
     "DuckDbAdapter.connect = connect\n"
 )
@@ -532,8 +532,10 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
-def rerun_nodes(location: JobSettingsLocation, source_run_id: str, nodes: list[str]) -> dict[str, Any]:
-    """A person's rerun of `nodes` of run `source_run_id` through the rerun API, once it finished."""
+def rerun_nodes(
+    location: JobSettingsLocation, source_run_id: str, nodes: list[str]
+) -> dict[str, Any]:
+    """A person's rerun of `nodes` of run `source_run_id` through the rerun API, once finished."""
     api: SnapshotApi = location.api
     run_id: str = str(uuid4())
     _ = person_request(
@@ -555,7 +557,7 @@ def rerun_nodes(location: JobSettingsLocation, source_run_id: str, nodes: list[s
 def run_and_members(
     location: JobSettingsLocation, run_id: str
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Run `run_id` as a person's runs list shows it, and its member runs in the order they started."""
+    """Run `run_id` as a person's runs list shows it, and its member runs in start order."""
     api: SnapshotApi = location.api
     runs: list[dict[str, Any]] = person_read(
         api,
