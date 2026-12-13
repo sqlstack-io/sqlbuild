@@ -3,6 +3,8 @@
 use std::path::Path;
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
+use sqlbuild_orchestration::platform::constants::{PLAN_PROGRESS_KEY, PUBLISH_PROGRESS_KEY};
+use sqlbuild_orchestration::platform::models::LocationHealth;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -14,7 +16,7 @@ use crate::native_commands::_helpers::location::compiler_restart::restarted_for_
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::execution::exchange_reply;
 use crate::native_commands::_helpers::location::execution::{
-    open_location_runtime, stop_location_runtime,
+    open_location_runtime, report_location_health, stop_location_runtime,
 };
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
 use crate::native_commands::models::{
@@ -106,12 +108,34 @@ async fn publish(
         Some(active) => active,
         None => open_location_runtime(options, script, request.python_sources.clone())?,
     };
-    let result = tokio::select! {
-        _ = request.reply.closed() => return Ok((Some(active), false)),
-        result = exchange_reply::<LocationLoad>(&mut active, &publication, ("publication record", None)) => result,
+    let session = (bearer, session_id);
+    let generation: i64 = request.generation;
+    let (publishing, mut sending) = mpsc::unbounded_channel();
+    let result = {
+        let exchange = exchange_reply::<LocationLoad>(
+            &mut active,
+            &publication,
+            (
+                "publication record",
+                Some((PUBLISH_PROGRESS_KEY, &publishing)),
+            ),
+        );
+        tokio::pin!(exchange);
+        loop {
+            tokio::select! {
+                _ = request.reply.closed() => break None,
+                result = &mut exchange => break Some(result),
+                Some(_) = sending.recv() => {
+                    let health = LocationHealth::Publishing { generation };
+                    report_location_health(options, bearer, session_id, health).await;
+                }
+            }
+        }
+    };
+    let Some(result) = result else {
+        return Ok((Some(active), false));
     };
     if let Ok(load) = &result {
-        let session = (bearer, session_id);
         discovered(options, session, (request.generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
     }
@@ -142,7 +166,7 @@ async fn plan(
         let exchange = exchange_reply::<serde_json::Value>(
             &mut active,
             &request.request,
-            ("plan", Some(&request.progress)),
+            ("plan", Some((PLAN_PROGRESS_KEY, &request.progress))),
         );
         tokio::pin!(exchange);
         tokio::select! {

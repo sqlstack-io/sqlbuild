@@ -21,6 +21,18 @@ fn given_each_location_state_when_health_exits_then_only_healthy_or_an_allowed_s
             expected_code: 0,
         },
         HealthExitTestCase {
+            description: "the newest instance is sending its first load",
+            state: LocationState::Publishing,
+            allow_starting: false,
+            expected_code: 3,
+        },
+        HealthExitTestCase {
+            description: "the newest instance is sending its first load, for a container health check",
+            state: LocationState::Publishing,
+            allow_starting: true,
+            expected_code: 0,
+        },
+        HealthExitTestCase {
             description: "its load failed, for a container health check too",
             state: LocationState::FallingBack,
             allow_starting: true,

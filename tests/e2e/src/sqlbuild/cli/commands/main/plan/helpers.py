@@ -311,7 +311,7 @@ def plan_timing_table(output: str) -> PlanTimingTable:
 DUCKSHOP_10K_TARGET: str = "dev"
 DUCKSHOP_10K_GENERATOR: Path = REPO_ROOT / "benchmarks" / "duckshop-10k"
 DUCKSHOP_10K_SETUP_SECONDS: int = 600
-PREVIEW_PUBLISHED: str = "Location snapshot published."
+PREVIEW_PUBLISHED: str = "Location snapshot published in"
 PREVIEW_DONE: str = "Location work completed."
 _PAGE_RECORDS: int = 2000
 _PAGE_BYTES: int = 6 * 1024 * 1024

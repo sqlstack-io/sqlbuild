@@ -534,7 +534,13 @@ pub(super) fn through_scripted_runtime<T>(
             >(
                 &mut compiler,
                 &request.request,
-                ("plan", Some(&request.progress)),
+                (
+                    "plan",
+                    Some((
+                        sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY,
+                        &request.progress,
+                    )),
+                ),
             )
             .await;
             let _ = request.reply.send(reply.map_err(|error| error.to_string()));
