@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 3
+reason = "Registering the Python module import resolution for fingerprints."
