@@ -1,4 +1,4 @@
-//! Immutable body inserts shared by snapshot publication: each table's rows go in a few statements of bounded size, however many nodes there are.
+//! Snapshot publication rows: each table's rows go in a few statements of bounded size, however many nodes there are.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,42 +7,41 @@ use uuid::Uuid;
 
 use crate::snapshots::models::PreparedNode;
 use crate::store::errors::ControlError;
-use crate::store::main::insert_bodies::insert_bodies;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Store `nodes` for `snapshot_id`. A node whose hash the current snapshot `previous` already has keeps its stored definition and source texts, since its hash covers them, so their bodies aren't sent again.
+/// The compressed bodies `nodes` and `documents` reference, by hash, for each of `BODY_TABLES`: node definitions, source texts and documents.
+pub(crate) fn snapshot_bodies<'a>(
+    nodes: &'a BTreeMap<String, PreparedNode>,
+    documents: &'a BTreeMap<String, (String, Vec<u8>)>,
+) -> [BTreeMap<&'a str, &'a [u8]>; 3] {
+    let mut bodies: [BTreeMap<&str, &[u8]>; 3] = Default::default();
+    for node in nodes.values() {
+        bodies[0].insert(&node.hash, &node.definition);
+        for (hash, body) in node.sources.values() {
+            bodies[1].insert(hash, body);
+        }
+    }
+    for (hash, body) in documents.values() {
+        bodies[2].insert(hash, body);
+    }
+    bodies
+}
+
+/// Store which nodes and source texts make up `snapshot_id`; their bodies are already stored.
 pub(crate) async fn store_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
-    nodes: BTreeMap<String, PreparedNode>,
-    previous: &BTreeMap<String, String>,
+    nodes: &BTreeMap<String, PreparedNode>,
 ) -> Result<ControlTransaction, ControlError> {
-    let stored: BTreeSet<&String> = previous.values().collect();
-    let mut definitions: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    let mut texts: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut node_rows: Vec<Value> = Vec::with_capacity(nodes.len());
     let mut source_rows: Vec<Value> = Vec::new();
     for (key, node) in nodes {
-        let unstored = !stored.contains(&node.hash);
-        for (kind, (hash, body)) in node.sources {
+        for (kind, (hash, _)) in &node.sources {
             source_rows.push(json!({"node_key": key, "kind": kind, "text_hash": hash}));
-            if unstored {
-                texts.entry(hash).or_insert(body);
-            }
         }
         node_rows.push(json!({"node_key": key, "node_kind": node.kind, "node_hash": node.hash}));
-        if unstored {
-            definitions.entry(node.hash).or_insert(node.definition);
-        }
     }
-    let transaction = insert_bodies(
-        transaction,
-        ("sqb_node_definitions", "node_hash"),
-        definitions,
-    )
-    .await?;
-    let transaction = insert_bodies(transaction, ("sqb_source_texts", "text_hash"), texts).await?;
     let transaction = insert_rows(
         transaction,
         snapshot_id,
@@ -69,6 +68,28 @@ pub(crate) async fn store_nodes(
             ],
         ),
         source_rows,
+    )
+    .await
+}
+
+/// Store which document of each kind `snapshot_id` has; their bodies are already stored.
+pub(crate) async fn store_documents(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+    documents: &BTreeMap<String, (String, Vec<u8>)>,
+) -> Result<ControlTransaction, ControlError> {
+    let rows: Vec<Value> = documents
+        .iter()
+        .map(|(kind, (hash, _))| json!({"kind": kind, "document_hash": hash}))
+        .collect();
+    insert_rows(
+        transaction,
+        snapshot_id,
+        (
+            "sqb_snapshot_documents",
+            &[("kind", "TEXT"), ("document_hash", "TEXT")],
+        ),
+        rows,
     )
     .await
 }

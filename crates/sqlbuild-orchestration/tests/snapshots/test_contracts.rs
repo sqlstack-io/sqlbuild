@@ -12,3 +12,5 @@ mod retention;
 mod test_types;
 #[path = "test_whole_snapshot.rs"]
 mod whole_snapshot;
+#[path = "test_publication_turns.rs"]
+mod publication_turns;

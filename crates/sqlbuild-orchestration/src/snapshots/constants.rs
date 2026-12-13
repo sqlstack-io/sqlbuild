@@ -103,6 +103,12 @@ pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
         "",
     ),
 ];
+/// The content-addressed tables a publication's bodies go in, with their hash columns: node definitions, source texts and documents, in the order `snapshot_bodies` lists them.
+pub(crate) const BODY_TABLES: [(&str, &str); 3] = [
+    ("sqb_node_definitions", "node_hash"),
+    ("sqb_source_texts", "text_hash"),
+    ("sqb_documents", "document_hash"),
+];
 /// Node kinds a build writes when they are selected.
 pub(crate) const WRITER_NODE_KINDS: [&str; 4] = ["model", "seed", "udf", "table_fn"];
 /// Graph kinds in the order the CLI builds its project graph: models, sources, seeds, functions, then loads.
