@@ -563,15 +563,19 @@ const named = (r: TreeRow, n: Narrowing) =>
 /** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
 const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
 
+/** Jobs a job figure picked that have no nodes, such as jobs still waiting to start: what to say of them, and their runs. */
+export type NodelessJobs = { jobs: string; note: string; runs: ReadonlySet<string> };
+
 /**
- * The keys of the nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name
- * holds it and every node under a job or folder whose name does. The graph and the log narrow to these.
+ * The nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name holds it and every
+ * node under a job or folder whose name does. The graph and the log narrow to these. Each is `<job> <node key>`,
+ * its job empty for a run of no job, since two jobs of a group run can build the same node; keys hold no space.
  */
 export function narrowedKeys(rows: readonly TreeRow[], n: Narrowing): string[] {
 	const out: string[] = [];
 	const walk = (r: TreeRow, under: boolean) => {
 		if (r.kind === 'node') {
-			if (nodeIn(r, n, under)) out.push(r.node!.nodeKey);
+			if (nodeIn(r, n, under)) out.push(`${r.node!.jobKey ?? ''} ${r.node!.nodeKey}`);
 		} else for (const c of r.children) walk(c, under || named(r, n));
 	};
 	for (const r of rows) walk(r, false);
