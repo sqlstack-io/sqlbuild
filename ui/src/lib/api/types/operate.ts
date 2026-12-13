@@ -1249,6 +1249,8 @@ export type JobLaunchOptions = {
 	select?: string[];
 	/** Leaves the job's nodes these selectors select out of the run. */
 	exclude?: string[];
+	/** The run's ID, picked by the caller so it can open the run's page before the server answers; a new one when unset. */
+	runId?: string;
 };
 
 // ---- jobs and job groups ----
