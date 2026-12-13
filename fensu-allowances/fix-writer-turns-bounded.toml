@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 50
+lines = 52
 reason = "Build lifecycle and runtime plan code that counts a build's Python nodes toward the location's concurrency, with clone and janitor following the same writer turns."
