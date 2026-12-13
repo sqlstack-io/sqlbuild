@@ -10,14 +10,17 @@ use uuid::Uuid;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::work::connect_location_work::connect_location_work;
-use crate::platform::models::{LocationHealth, LocationHealthReport, LocationWorkClient};
+use crate::platform::models::{
+    LocationHealth, LocationHealthReport, LocationWorkClient, WarehouseSyncProgress,
+};
 use crate::runs::tests::load_gate_test_types::LocationSynced;
 use crate::store::models::ControlStore;
 use crate::warehouse_metadata::constants::{MAX_HISTORY_PAGE_RECORDS, RECORD_REMOVAL_CHUNK};
 use crate::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseRecordHashRead,
-    WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseStateLocation, WarehouseSyncDueRead,
+    WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseScanTokenSave,
+    WarehouseScanTokenState, WarehouseStateLocation, WarehouseSyncDueRead,
 };
 
 /// The target the load gate's location syncs.
@@ -94,13 +97,55 @@ pub(crate) async fn sync_after(
     })
 }
 
-/// A location's sync of the build records in `records`, from registering its session to removing what the table no longer holds.
+/// The health a location reports after each delivered page of its build records: `sent` records so far in `elapsed`, and on the report that completes the sync, the records the server then mirrored.
+fn sync_health(
+    (session_id, generation): (Uuid, i64),
+    (sent, elapsed): (u64, Duration),
+    mirrored: Option<u64>,
+) -> LocationHealthReport {
+    let elapsed_millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+    LocationHealthReport {
+        event_id: Uuid::now_v7(),
+        session_id,
+        target: TARGET.into(),
+        health: LocationHealth::WarehouseSync {
+            generation,
+            location: WarehouseStateLocation {
+                database: None,
+                schema: "main".into(),
+            },
+            table: WarehouseHistoryKind::Fingerprints,
+            failure: None,
+            records_sent: sent,
+            elapsed_millis,
+            error: None,
+            read_failure: None,
+            page_limit: None,
+            progress: Some(WarehouseSyncProgress {
+                position: 1,
+                kinds: 1,
+                rows: sent,
+                elapsed_millis,
+                completed: mirrored.is_some(),
+                halted: false,
+            }),
+            next_sync_at: None,
+            mirrored_records: mirrored,
+            failing_since: None,
+            retry_at: None,
+            retry_seconds: None,
+        },
+    }
+}
+
+/// A location's sync of the build records in `records`, from registering its session to removing what the table no longer holds, reporting its health after each page as a location does.
 pub(crate) async fn sync_history(
     client: &LocationWorkClient,
     generation: i64,
     records: &[Value],
 ) -> Result<LocationSynced, String> {
     let session_id = Uuid::now_v7();
+    let began = Instant::now();
     let kind = WarehouseHistoryKind::Fingerprints;
     let location = WarehouseStateLocation {
         database: None,
@@ -161,6 +206,7 @@ pub(crate) async fn sync_history(
     let pages: Vec<&[Value]> = records.chunks(MAX_HISTORY_PAGE_RECORDS).collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut sent = 0_u64;
+    let mut mirrored: Option<u64> = None;
     for (index, page) in pages.iter().enumerate() {
         let missing: Vec<Value> = page
             .iter()
@@ -173,7 +219,7 @@ pub(crate) async fn sync_history(
             .cloned()
             .collect();
         sent += missing.len() as u64;
-        client
+        mirrored = client
             .sync_metadata(
                 TARGET,
                 &MetadataBatch {
@@ -191,7 +237,17 @@ pub(crate) async fn sync_history(
                 },
             )
             .await
-            .map_err(|error| format!("send history page {index}: {error}"))?;
+            .map_err(|error| format!("send history page {index}: {error}"))?
+            .mirrored_records
+            .or(mirrored);
+        client
+            .report_health(&sync_health(
+                (session_id, generation),
+                (sent, began.elapsed()),
+                None,
+            ))
+            .await
+            .map_err(|error| format!("report the sync's health after page {index}: {error}"))?;
     }
     let mut gone: Vec<String> = held.difference(&seen).cloned().collect();
     gone.sort();
@@ -217,6 +273,32 @@ pub(crate) async fn sync_history(
             .await
             .map_err(|error| format!("remove records the table no longer holds: {error}"))?;
     }
+    client
+        .report_health(&sync_health(
+            (session_id, generation),
+            (sent, began.elapsed()),
+            Some(mirrored.unwrap_or_default()),
+        ))
+        .await
+        .map_err(|error| format!("report the completed sync's health: {error}"))?;
+    client
+        .save_scan_token(
+            TARGET,
+            &WarehouseScanTokenSave {
+                session_id,
+                generation,
+                location: location.clone(),
+                kind,
+                recorded: Some(WarehouseScanTokenState {
+                    token: format!("build-history-{scan_id}"),
+                    reconciled: true,
+                    delivered: true,
+                    mirrored,
+                }),
+            },
+        )
+        .await
+        .map_err(|error| format!("save the scan's change token: {error}"))?;
     Ok(LocationSynced {
         held: held.len() as u64,
         sent,

@@ -104,6 +104,12 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
         let synced = observed
             .location_sync
             .expect("the restarted location's sync ended");
+        assert!(
+            test_case.scenario.restart_after_ms.unwrap_or_default() + synced.sync_ms
+                < observed.wall_ms,
+            "{}: the location's restart and sync ran while the group did: {observed:?}",
+            test_case.description
+        );
         assert_eq!(
             (
                 synced.held,
