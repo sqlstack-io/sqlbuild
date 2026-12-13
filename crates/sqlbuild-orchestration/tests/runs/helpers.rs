@@ -42,6 +42,7 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
+use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::append_recall::append_recall;
@@ -468,18 +469,19 @@ async fn claim_logged_run(
     claim
 }
 
-/// Ad-hoc runs 1, 2, ... of `location`, each claimed through the scheduler with a worker log. Runs with hours finish through the worker lifecycle, one at a time because each writes `orders`, and are then dated that many hours ago; the null entries, which come last, keep running.
+/// Ad-hoc runs 1, 2, ... of `location`, each claimed through the scheduler with a worker log. Runs with hours finish through the worker lifecycle, one at a time because each writes `orders`, and are then dated that many hours ago; the null entries, which come last, keep running. The lease is renewed before each claim, as the scheduler's loop does, so seeding hundreds of runs on a slow machine never outlasts it.
 pub(crate) async fn seed_logged_runs(
     store: &ControlStore,
     scope: (Uuid, Uuid),
     ended_hours_ago: &[Value],
 ) {
-    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+    let mut lease = acquire_lease(store, (Uuid::now_v7(), None))
         .await
         .expect("elect")
         .expect("leader");
     let finished: Vec<i64> = ended_hours_ago.iter().filter_map(Value::as_i64).collect();
     for (position, hours) in finished.iter().enumerate() {
+        lease = renew_lease(store, &lease).await.expect("renew");
         let claim = claim_logged_run(store, scope, &lease, position as u128 + 1).await;
         succeed(store, &claim).await;
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
@@ -497,6 +499,7 @@ pub(crate) async fn seed_logged_runs(
         commit(transaction).await.expect("commit");
     }
     for position in finished.len()..ended_hours_ago.len() {
+        lease = renew_lease(store, &lease).await.expect("renew");
         claim_logged_run(store, scope, &lease, position as u128 + 1).await;
     }
 }
