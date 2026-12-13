@@ -6,6 +6,13 @@
 
 Online: https://sqlbuild.com/docs/concepts/observability/recall-clickhouse/
 
+## Contents
+
+- Reading a deployment's history from a laptop
+- Users and grants
+- Setup, upgrades, and concurrency
+- Retention and reading
+
 Point `write_connection` and `read_connection` at ClickHouse connections to share one Recall
 history across local machines, CI, and scheduled production runs. You can inspect production builds,
 audit failures, and output without access to the machine that ran them, and compare runs by
@@ -38,6 +45,37 @@ retention = "30d"
 - Set only `read_connection` on a machine (such as a laptop) that queries shared production history
   while keeping its own runs in the local SQLite store. Each side resolves only its own connection,
   so unused credentials need not be set.
+
+## Reading a deployment's history from a laptop
+
+A deployment target often loads its warehouse login from an `env_file` that exists only on the
+deployment host. Reading the store with `--target` needs only `read_connection`, so it works
+without that file:
+
+```toml
+[connections.history_reader]
+adapter = "clickhouse"
+host = "clickhouse.example.com"
+user = "recall_reader"            # SELECT only, no password
+database = "observability"
+
+[recall]
+read_connection = "history_reader"
+
+[targets.prod]
+schema = "analytics"
+env_file = "/etc/opt/sqlbuild/sqlbuild.env"   # present only on the deployment host
+```
+
+```bash
+sqb recall query --target prod \
+  "SELECT command, status FROM invocations ORDER BY invocation_started_at DESC LIMIT 5"
+```
+
+When `read_connection` references a variable that only the missing file sets, the read fails
+naming the variable, after a warning naming the file. `--backend warehouse` runs on the target's
+own connection and needs the file; to read the deployment's state tables with your own login, see
+[State tables with your own login](../../cli/recall.md#state-tables-with-your-own-login).
 
 ## Users and grants
 

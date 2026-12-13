@@ -346,15 +346,9 @@ pub(crate) fn blocked_nodes(
             .collect()
     };
     let everywhere = downstream(&failures);
-    let Some((group, declaration)) = group.and_then(|group| {
-        group
-            .parent
-            .request_json
-            .job_key
-            .as_ref()
-            .and_then(|parent| group.definitions.groups.get(parent))
-            .map(|declaration| (group, declaration))
-    }) else {
+    let Some((group, declaration)) =
+        group.and_then(|group| group.declaration().map(|declaration| (group, declaration)))
+    else {
         return everywhere;
     };
     let mut blocked = everywhere.clone();

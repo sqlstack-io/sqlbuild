@@ -9,19 +9,30 @@ import pytest
 from tests.integration.src.sqlbuild.cli.recall._test_types import (
     BehindStoreTestCase,
     LayeredConnectionsTestCase,
+    MissingEnvFileTestCase,
     ReadOnlyReaderTestCase,
     RecallConnectionErrorTestCase,
     SplitCredentialsTestCase,
     UnsetWriterVariableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
+    DEPLOYMENT_TARGET_TOML,
+    NATIVE_SQB,
+    OWN_LOGIN_LOCAL_TOML,
     SPLIT_CREDENTIALS_TOML,
     make_store_behind,
     recall_rows,
     run,
+    run_program,
     shared_store_project,
     store_schema,
     write_project,
+)
+
+_STORE: dict[str, str] = {"ORDERS_RECALL_STORE": "history.sqlite3"}
+_MISSING_FILE: str = (
+    "env file deploy/prod.env does not exist (set by [targets.prod] env_file in "
+    "sqlbuild_project.toml)"
 )
 
 
@@ -267,3 +278,138 @@ def test_given_an_unset_writer_variable_when_building_then_the_command_still_suc
 
     assert built.returncode == test_case.expected_exit_code, built.stderr.decode(errors="replace")
     assert not (project_dir / "history.sqlite3").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MissingEnvFileTestCase(
+            description="a store query of the deployment target runs without its env file",
+            command=(
+                "recall",
+                "query",
+                "--json",
+                "--target",
+                "prod",
+                "SELECT command FROM invocations",
+            ),
+            environment=_STORE,
+            expected_returncode=0,
+            expected_stdout_fragments=('"rows":[["build"]]',),
+            expected_stderr_fragments=(),
+            unexpected_stderr_fragments=("env file",),
+        ),
+        MissingEnvFileTestCase(
+            description="the store schema of the deployment target lists the views",
+            command=("recall", "schema", "--json", "--target", "prod"),
+            environment=_STORE,
+            expected_returncode=0,
+            expected_stdout_fragments=('"invocations"',),
+            expected_stderr_fragments=(),
+            unexpected_stderr_fragments=("env file",),
+        ),
+        MissingEnvFileTestCase(
+            description="the output of the deployment target's last run prints",
+            command=("recall", "output", "--target", "prod"),
+            environment=_STORE,
+            expected_returncode=0,
+            expected_stdout_fragments=("Completed successfully",),
+            expected_stderr_fragments=(),
+            unexpected_stderr_fragments=("env file",),
+        ),
+        MissingEnvFileTestCase(
+            description="a read connection that needs a variable from the file warns once",
+            command=("recall", "query", "--target", "prod", "SELECT 1"),
+            environment={},
+            expected_returncode=1,
+            expected_stdout_fragments=(),
+            expected_stderr_fragments=(
+                f"warning: {_MISSING_FILE}, so ORDERS_RECALL_STORE, which the Recall read "
+                "connection uses, is unset",
+                "references unset environment variable ORDERS_RECALL_STORE",
+            ),
+            unexpected_stderr_fragments=(),
+        ),
+        MissingEnvFileTestCase(
+            description="a warehouse read of the deployment target needs its env file",
+            command=("recall", "query", "--backend", "warehouse", "--target", "prod", "SELECT 1"),
+            environment=_STORE,
+            expected_returncode=1,
+            expected_stdout_fragments=(),
+            expected_stderr_fragments=(
+                f"error: {_MISSING_FILE}",
+                "add a target in sqlbuild_local.toml with your connection and its schema",
+            ),
+            unexpected_stderr_fragments=(),
+        ),
+        MissingEnvFileTestCase(
+            description="a warehouse read through an own-login local target reads its schema",
+            command=(
+                "recall",
+                "query",
+                "--json",
+                "--backend",
+                "warehouse",
+                "--target",
+                "prod_as_me",
+                "SELECT 41 + 1 AS answer",
+            ),
+            environment=_STORE,
+            expected_returncode=0,
+            expected_stdout_fragments=("42",),
+            expected_stderr_fragments=(),
+            unexpected_stderr_fragments=("env file",),
+        ),
+        MissingEnvFileTestCase(
+            description="compile of the deployment target still needs its env file",
+            command=("compile", "--target", "prod"),
+            environment=_STORE,
+            expected_returncode=1,
+            expected_stdout_fragments=(),
+            expected_stderr_fragments=(f"error: {_MISSING_FILE}",),
+            unexpected_stderr_fragments=("sqlbuild_local.toml",),
+        ),
+        MissingEnvFileTestCase(
+            description="plan of the deployment target still needs its env file",
+            command=("plan", "--target", "prod"),
+            environment=_STORE,
+            expected_returncode=1,
+            expected_stdout_fragments=(),
+            expected_stderr_fragments=(f"error: {_MISSING_FILE}",),
+            unexpected_stderr_fragments=(),
+        ),
+        MissingEnvFileTestCase(
+            description="build of the deployment target still needs its env file",
+            command=("build", "--target", "prod"),
+            environment=_STORE,
+            expected_returncode=1,
+            expected_stdout_fragments=(),
+            expected_stderr_fragments=(f"error: {_MISSING_FILE}",),
+            unexpected_stderr_fragments=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_deployment_target_env_file_missing_when_running_then_only_store_reads_go_on(
+    test_case: MissingEnvFileTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = write_project(tmp_path / "orders_shop", extra_toml=DEPLOYMENT_TARGET_TOML)
+    _ = (project_dir / "sqlbuild_local.toml").write_text(OWN_LOGIN_LOCAL_TOML, encoding="utf-8")
+    built: subprocess.CompletedProcess[bytes] = run_program(
+        NATIVE_SQB, project_dir, "build", **_STORE
+    )
+    assert built.returncode == 0, built.stderr.decode(errors="replace")
+
+    result: subprocess.CompletedProcess[bytes] = run_program(
+        NATIVE_SQB, project_dir, *test_case.command, **test_case.environment
+    )
+
+    stdout: str = result.stdout.decode(errors="replace")
+    stderr: str = result.stderr.decode(errors="replace")
+    assert result.returncode == test_case.expected_returncode, stderr
+    for fragment in test_case.expected_stdout_fragments:
+        assert fragment in stdout, stdout
+    for fragment in test_case.expected_stderr_fragments:
+        assert fragment in stderr, stderr
+    for fragment in test_case.unexpected_stderr_fragments:
+        assert fragment not in stderr, stderr

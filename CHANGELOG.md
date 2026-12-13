@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.354.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.353.0...v0.354.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* a job's run_event sensor no longer fires for a run of the job narrowed with select or exclude, and such a queued run no longer covers a schedule tick. RunEvent.scope now reports the scope of job runs too, so a rerun of a job reports RERUN_OF_FAILURES instead of FULL.
+
+### Features
+
+* run a server build naming jobs as those jobs' runs, and count narrowed job runs as partial ([#2299](https://github.com/sqlstack-io/sqlbuild/issues/2299)) ([0bb4014](https://github.com/sqlstack-io/sqlbuild/commit/0bb4014d22173868b5abb5a8ca2143dfc879b81d))
+
+
+### Bug Fixes
+
+* **ci:** compare pull requests with the main they are tested on ([#2297](https://github.com/sqlstack-io/sqlbuild/issues/2297)) ([be61d83](https://github.com/sqlstack-io/sqlbuild/commit/be61d83c646ace9cbdfc21bb4944984b790c238b))
+* **recall:** read a target's Recall store without its env file ([#2298](https://github.com/sqlstack-io/sqlbuild/issues/2298)) ([48228b9](https://github.com/sqlstack-io/sqlbuild/commit/48228b99d8b0af02882fa98633278fd4f24149ec))
+* **ui:** act on picked nodes from the run page, and record every page of the demo ([#2281](https://github.com/sqlstack-io/sqlbuild/issues/2281)) ([91fcd20](https://github.com/sqlstack-io/sqlbuild/commit/91fcd20b40364a7d7d76d6a3fc32a63eb92499c0))
+
+## [0.353.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.352.0...v0.353.0) (2026-12-13)
+
+
+### Features
+
+* record slow server requests in Recall's server_requests view ([#2225](https://github.com/sqlstack-io/sqlbuild/issues/2225)) ([7e93244](https://github.com/sqlstack-io/sqlbuild/commit/7e93244c9dfeb509564a5debcc828ea58f841781))
+
 ## [0.352.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.351.0...v0.352.0) (2026-12-13)
 
 

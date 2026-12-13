@@ -446,3 +446,10 @@ class ClickHouseMarkerUpgradeE2ETestCase:
     description: str
     expected_partition_counts: tuple[tuple[object, ...], ...]
     expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class ClickHouseRecallWithoutEnvFileTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_stdout_fragment: str

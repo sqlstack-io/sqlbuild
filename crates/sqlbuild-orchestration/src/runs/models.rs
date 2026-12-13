@@ -258,6 +258,10 @@ pub struct RunRequest {
     /// A group member's stale inputs, found when it started; empty for every other run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale_reads: Vec<StaleRead>,
+    /// The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub adhoc_group: Option<Box<crate::adhoc_groups::models::AdhocGroup>>,
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
@@ -476,6 +480,13 @@ pub struct RunRecord {
     /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
     #[serde(default, deserialize_with = "narrowing::frozen_stale_reads")]
     pub stale_reads: Vec<StaleRead>,
+    /// The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "narrowing::frozen_adhoc_jobs"
+    )]
+    pub adhoc_jobs: Vec<String>,
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]
     pub skipped_versions: Vec<SkippedVersion>,
@@ -1567,6 +1578,13 @@ pub(crate) struct JobGroupContext {
 }
 
 impl JobGroupContext {
+    /// The group the run runs, declared or ad hoc.
+    pub(crate) fn declaration(&self) -> Option<&crate::declarations::models::JobGroupDefinition> {
+        self.parent
+            .request_json
+            .group_declaration(&self.definitions)
+    }
+
     /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
     pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> {
         let readable = self.children.iter().filter_map(|child| {

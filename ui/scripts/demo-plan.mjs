@@ -3,6 +3,21 @@
 // it so the recording holds those reads, and the demo check does it so a read the recording lacks
 // shows up as a broken page.
 
+/**
+ * The plan page of a plan request's command, such as `plan?cmd=sqb%20build` for `['build']`. The demo has a plan
+ * page for each command its recording planned, so the recorder opens these and the demo check checks them.
+ */
+export const planPage = (command) => `plan?cmd=${encodeURIComponent(['sqb', ...command].join(' '))}`;
+
+/** A plan page's address in the form `planPage` writes, whichever way its link encodes the command; other pages as they are. */
+export function samePlanPage(path) {
+	if (!path.startsWith('plan?')) return path;
+	const query = new URLSearchParams(path.slice('plan?'.length));
+	const cmd = query.get('cmd');
+	if (cmd === null || query.size !== 1) return path;
+	return planPage(cmd.split(' ').slice(1));
+}
+
 /** Whatever a finished plan shows first: its sections, or a job group's member jobs. */
 export const PLAN_SHOWN = 'button.entry[data-section], [data-testid="group-plan"]';
 
@@ -32,8 +47,9 @@ async function openSections(page) {
 		}
 		// Each click shows 50 more rows, so a section of a few thousand stops well before this.
 		for (let more = 0; more < 200; more++) {
-			// The button is disabled, reading "Loading…", until the last page it asked for arrives.
-			await page.waitForFunction(() => !document.querySelector('.show-more[disabled]'));
+			// The button is disabled, reading "Loading…", until the last page it asked for arrives or fails; a page
+			// of a large full-refresh plan can take well over Playwright's default 30 s, so it gets the page load's budget.
+			await page.waitForFunction(() => !document.querySelector('.show-more[disabled]'), undefined, { timeout: 120_000 });
 			const button = page.locator('.show-more');
 			if (!(await button.count()) || (await page.getByText("Couldn't load more rows").count())) break;
 			await button.first().click();

@@ -11,6 +11,8 @@ Online: https://sqlbuild.com/docs/concepts/orchestration/jobs/
 - Declare a job
 - Clone and janitor jobs
 - Settings when a build names a job
+- A server build that names jobs
+- Running part of a job
 - Overlap and retries
 - Rename models in jobs
 
@@ -154,6 +156,41 @@ or `~`, or only needs to build its models, is built without them. `sqb plan --js
 `full_refresh_jobs`, `job_warehouses`, `job_concurrency`, `run_tests` and `build_functions`, which
 map what decided whether SQL unit tests run or functions are created (`job <name>`,
 `target <name>` or `project settings`) to its value.
+
+## A server build that names jobs
+
+On a server, an ad-hoc build whose every selector names a job, such as
+`sqb build --select job:orders_job job:inventory_job` on the Plan page or through the API, runs each
+job as its own run:
+
+| The build names | It runs as |
+| --- | --- |
+| One job, such as `job:orders_job` | A run of that job, listed in its history, with its retry policy |
+| One job narrowed, such as `job:orders_job,tag:finance` or with `--exclude` | A [partial run](#running-part-of-a-job) of that job |
+| Several jobs, or a pattern matching several | A group run labelled `ad hoc · orders_job + inventory_job`, with one member run per job |
+
+In a group run, each member is a run of its job, with the job's settings, warehouse and retry
+policy and the command's flags. A member waits for the members that build the nodes its nodes read;
+the others run side by side. A node two named jobs select is built once, by the first job in that
+order, and a job left with no node of its own isn't in the run. The Plan page plans each member on
+its own, in that order.
+
+A build that also selects other nodes, puts `+` on a job, names one job twice, or names jobs that
+read each other's nodes stays one ad-hoc run, which applies the jobs' settings as described above.
+
+## Running part of a job
+
+A manual or API run of a job with `select` or `exclude` (on the Plan page, a command such as
+`sqb build --select job:<job> --exclude <node>`) builds only the job's nodes they keep, with the
+job's settings. It is a partial run: the job's run history tags it **partial**, and it doesn't
+count as a run of the job.
+
+- A `run_event` sensor on the job never fires for it. Only a group's sensor can opt in to filtered
+  runs, with [`scopes`](sensors.md).
+- A queued partial run doesn't take the place of a schedule's tick; the tick queues its own run.
+
+A run page's **Rerun what didn't succeed + downstream** (`failed:<run>+,run:<run>`) isn't partial.
+A job's own `select` and `exclude` don't make its runs partial.
 
 ## Overlap and retries
 

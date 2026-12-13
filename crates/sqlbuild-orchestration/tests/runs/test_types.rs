@@ -73,6 +73,14 @@ pub(crate) struct CoalescedRunTestCase {
     pub(crate) expected_runs: usize,
 }
 
+/// A manual run of the job queued before its schedule's tick falls due, narrowed at launch to `select` when it names any.
+pub(crate) struct CoveringRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) select: &'static [&'static str],
+    pub(crate) expected_covered: bool,
+}
+
 pub(crate) struct ClaimFailureTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

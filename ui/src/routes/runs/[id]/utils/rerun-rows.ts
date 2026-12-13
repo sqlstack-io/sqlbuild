@@ -59,31 +59,6 @@ const BREAKDOWN: [RunNodeStatus, string][] = [
 ];
 
 /**
- * The run's nodes that succeeded downstream of `unfinished` along `edges`, such as a node that runs even when its
- * upstream failed: what `failed:<run>+,run:<run>` reruns beyond what didn't succeed. `inRun` holds the run's nodes.
- */
-export function succeededDownstream(unfinished: readonly string[], edges: readonly { from: string; to: string }[], inRun: ReadonlySet<string>): string[] {
-	const next = new Map<string, string[]>();
-	for (const e of edges) {
-		const known = next.get(e.from);
-		if (known) known.push(e.to);
-		else next.set(e.from, [e.to]);
-	}
-	const seen = new Set(unfinished);
-	const queue = [...unfinished];
-	const found: string[] = [];
-	for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-		for (const to of next.get(key) ?? []) {
-			if (seen.has(to)) continue;
-			seen.add(to);
-			queue.push(to);
-			if (inRun.has(to)) found.push(to);
-		}
-	}
-	return found.sort();
-}
-
-/**
  * A run's Rerun menu once it has ended: what didn't succeed and what depends on it, described by how many of its
  * nodes are in each state and how many downstream nodes succeeded; just what didn't succeed; the failed audit alone
  * when one failed; then the whole run. `downstream` is the run's nodes that succeeded downstream of what didn't, or
