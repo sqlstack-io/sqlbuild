@@ -357,7 +357,7 @@
 		align-items: center;
 		padding: 4px 6px;
 		border: 0;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: var(--foreground);
 		font: 12px var(--font-mono);
@@ -482,7 +482,7 @@
 		height: 28px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--foreground);
 		font-size: 12.5px;

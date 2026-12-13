@@ -946,7 +946,7 @@
 		gap: 10px;
 		padding: 1px 2px 1px 10px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.line > .faint {
@@ -1004,7 +1004,7 @@
 		margin-top: 4px;
 		padding: 4px 0;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--popover);
 		box-shadow: var(--sb-elev);
 	}
@@ -1122,7 +1122,7 @@
 		gap: 12px;
 		padding: 14px 18px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
@@ -1227,7 +1227,7 @@
 		min-height: 320px;
 		flex: 1;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.graph-note {
 		margin: 0 0 8px;
@@ -1287,7 +1287,7 @@
 		gap: 12px;
 		padding: 5px 9px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -1336,7 +1336,7 @@
 	.member-error {
 		padding: 10px 12px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 35%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-error) 7%, transparent);
 		color: var(--sb-error);
 		font-size: 12.5px;

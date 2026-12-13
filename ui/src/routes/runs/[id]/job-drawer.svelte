@@ -524,7 +524,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 3px 4px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font-size: 12px;
 		text-align: left;
 	}

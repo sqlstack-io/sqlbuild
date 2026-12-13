@@ -77,7 +77,7 @@
 		padding: 0;
 		overflow-y: auto;
 		border: 1px solid var(--border);
-		border-radius: 4px;
+		border-radius: var(--radius);
 		list-style: none;
 	}
 	.sensors li {
@@ -111,7 +111,7 @@
 		gap: 10px;
 		padding: 9px 11px;
 		border: 1px solid var(--border);
-		border-radius: 4px;
+		border-radius: var(--radius);
 		cursor: pointer;
 	}
 	.option:hover {
@@ -138,7 +138,7 @@
 	.code {
 		padding: 0 5px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);
 		font-size: 11px;

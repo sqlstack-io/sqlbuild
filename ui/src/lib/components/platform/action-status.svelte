@@ -81,7 +81,7 @@
 		margin: 4px 0 0 16px;
 		overflow: auto;
 		padding: 6px 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);

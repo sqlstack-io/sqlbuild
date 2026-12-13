@@ -107,7 +107,7 @@
 	input {
 		padding: 6px 10px;
 		border: 1px solid var(--border);
-		border-radius: var(--radius-md, 6px);
+		border-radius: var(--radius);
 		background: transparent;
 		font-size: 13px;
 	}

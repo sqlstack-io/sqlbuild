@@ -124,7 +124,7 @@
 		gap: 6px;
 		padding: 3px 8px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-text-faint);
 	}
 	input {

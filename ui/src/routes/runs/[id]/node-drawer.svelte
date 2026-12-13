@@ -398,7 +398,7 @@
 		overflow: auto;
 		max-height: 360px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font-size: 12px;
 	}
 	.code .file {

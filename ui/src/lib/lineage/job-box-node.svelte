@@ -106,7 +106,7 @@
 		width: 100%;
 		height: 100%;
 		border: 1px solid var(--border-strong);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--card) 45%, transparent);
 	}
 	/* An open discovered set's title sits on its frame, at a size that reads at any zoom. */
@@ -123,7 +123,7 @@
 		max-width: calc(100% / var(--sb-unzoom, 1));
 		border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border-strong));
 		border-bottom: 0;
-		border-radius: 3px 3px 0 0;
+		border-radius: var(--radius) var(--radius) 0 0;
 		background: var(--card);
 		transform: scale(var(--sb-unzoom, 1));
 		transform-origin: bottom left;
@@ -135,7 +135,7 @@
 		display: inline-flex;
 		margin-left: -6px;
 		padding: 2px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	.toggle:hover {

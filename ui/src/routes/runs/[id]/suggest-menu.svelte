@@ -44,7 +44,7 @@
 		overflow: auto;
 		padding: 4px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--popover, var(--card));
 		box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
 	}
@@ -59,7 +59,7 @@
 		align-items: baseline;
 		gap: 10px;
 		padding: 4px 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		text-align: left;
 		white-space: nowrap;
 	}

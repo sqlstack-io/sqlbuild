@@ -117,7 +117,7 @@
 		flex: none;
 		padding: 0 6px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-size: 11.5px;
 		line-height: 18px;
@@ -134,7 +134,7 @@
 		gap: 4px !important;
 		padding: 8px 10px !important;
 		overflow: auto;
-		border-radius: 2px !important;
+		border-radius: var(--radius) !important;
 		font-size: 12px !important;
 	}
 	.fit-pop-item {

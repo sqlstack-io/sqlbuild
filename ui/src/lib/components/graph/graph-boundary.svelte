@@ -43,7 +43,7 @@
 		margin: 16px;
 		padding: 12px 14px;
 		border: 1px solid var(--sb-error);
-		border-radius: 4px;
+		border-radius: var(--radius);
 		font-size: 13px;
 	}
 	.actions {

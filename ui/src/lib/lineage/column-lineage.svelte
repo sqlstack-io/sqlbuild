@@ -435,7 +435,7 @@
 		gap: 4px 8px;
 		padding: 8px;
 		border: 0;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: var(--foreground);
 		text-align: left;
@@ -484,7 +484,7 @@
 		grid-column: 2 / -1;
 		overflow: hidden;
 		padding: 3px 7px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--sb-mono, var(--foreground));
 		font: 11.5px/1.5 var(--font-mono);
@@ -497,14 +497,14 @@
 		overflow: auto;
 		padding: 10px 12px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--sb-mono, var(--foreground));
 		font: 11.5px/1.6 var(--font-mono);
 	}
 	.dv-sql mark {
 		padding: 0 2px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--primary) 26%, transparent);
 		color: inherit;
 	}

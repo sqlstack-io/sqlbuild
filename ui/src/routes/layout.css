@@ -239,7 +239,7 @@
 	}
 	*::-webkit-scrollbar-thumb {
 		background: var(--border-strong);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		border: 2px solid transparent;
 		background-clip: content-box;
 	}
@@ -418,7 +418,7 @@
 	gap: 5px;
 	background: var(--sb-hover);
 	border: 0;
-	border-radius: 2px;
+	border-radius: var(--radius);
 	padding: 2px 7px;
 	font-size: 11.5px;
 	line-height: 1.45;
@@ -457,7 +457,7 @@
 	width: 14px;
 	height: 14px;
 	border: 1.5px solid var(--border-strong);
-	border-radius: 2px;
+	border-radius: var(--radius);
 	background: transparent;
 	cursor: pointer;
 	position: relative;
@@ -593,7 +593,7 @@
 .sb-skeleton {
 	display: block;
 	height: 10px;
-	border-radius: 4px;
+	border-radius: var(--radius);
 	/* Mixed from the text colour, so the bar and its sheen stand out from any surface in both themes. */
 	background: linear-gradient(
 		90deg,
@@ -663,7 +663,7 @@
    in its own colour (`--pressed-tone`). One class, so every filter control reads as pressed alike. */
 .sb-pressed {
 	--pressed-tone: var(--primary);
-	border-radius: 2px;
+	border-radius: var(--radius);
 	background: color-mix(in srgb, var(--pressed-tone) 18%, transparent);
 	box-shadow:
 		inset 0 0 0 1px color-mix(in srgb, var(--pressed-tone) 55%, transparent),

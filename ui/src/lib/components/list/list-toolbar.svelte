@@ -95,7 +95,7 @@
 		margin-right: 6px;
 		padding: 0 9px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}

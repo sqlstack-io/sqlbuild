@@ -89,7 +89,7 @@
 	:global(.calendar .nav) {
 		display: inline-flex;
 		padding: 4px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	:global(.calendar .nav:hover) {

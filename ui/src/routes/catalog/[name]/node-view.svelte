@@ -286,7 +286,7 @@
 		height: 30px;
 		padding: 0 12px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--foreground);
 		font-size: 12.5px;
 		line-height: 28px;

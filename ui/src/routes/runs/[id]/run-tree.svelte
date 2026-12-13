@@ -710,7 +710,7 @@
 		gap: 3px;
 		padding: 0 5px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 45%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--sb-error);
 		font-size: 11px;
 		line-height: 16px;
@@ -748,7 +748,7 @@
 		flex: none;
 		padding: 0 5px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);
 		font-size: 11px;
@@ -784,7 +784,7 @@
 		gap: 6px;
 		padding: 3px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-text-faint);
 	}
 	.search input {
