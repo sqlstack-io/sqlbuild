@@ -96,7 +96,7 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
   `failed:<id>+,run:<id>` (or `failed:<id>` if only audits failed, which reruns those audits
   without rebuilding their models) once you confirm. When nodes downstream of a failure succeeded,
   **Rerun just what didn't succeed** adds `--exclude` with those nodes. Each choice shows how many
-  nodes it reruns, and a rerun of an ad-hoc build keeps that build's flags.
+  nodes it reruns, and starts a plain build without the original run's flags.
 - An audit selected with the model it checks runs once, after the model.
 - For a failed `clone`, retry failed items with
   `["clone", "--from", "production", "--select", "failed:<id>"]`. A `janitor` run's objects aren't

@@ -487,24 +487,26 @@ export function createRunDetailState(runId: string) {
 	 */
 	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string } = selection) {
 		if (!run) return;
-		await startRerun(run.kind === 'job_group' && run.jobKey ? run.jobKey : null, selectionRerun(picked, run.id, downstream));
+		await startRerun(run.kind === 'job_group' && run.jobKey ? run.jobKey : null, selectionRerun(picked, run.id, downstream), run.command);
 	}
 
 	/**
-	 * Starts the build `sqb build --select <select> --exclude <exclude>` straight away, as the Plan page's Run starts that
-	 * command, and opens the new run; a refusal is thrown for the dialog to show. A command naming a job group is a run
-	 * of the group filtered to the rest of its selection; any other is a build, carrying an ad-hoc build's own flags.
+	 * Starts the plain build `sqb build --select <select> --exclude <exclude>` straight away, as the Plan page's Run starts
+	 * that command, and opens the new run as `runId`, so a second press after a lost answer can't start a second run; a
+	 * refusal is thrown for the dialog to show. A command naming a job group is a run of the group filtered to the rest
+	 * of its selection; any other is a build. No flag of the run is carried: a rerun that starts unreviewed never
+	 * repeats a full refresh, and stays within what run.rerun covers.
 	 */
-	async function rerunCommand(select: string[], exclude: string[]) {
+	async function rerunCommand(select: string[], exclude: string[], runId: string) {
 		const named = commandJob({ verb: 'build', select, exclude, flags: {} });
-		await startRerun(named?.job ?? null, named ? { select: named.narrowing.select, exclude: named.narrowing.exclude } : { select, exclude });
+		await startRerun(named?.job ?? null, named ? { select: named.narrowing.select, exclude: named.narrowing.exclude } : { select, exclude }, null, runId);
 	}
 
-	/** Launches `job` narrowed to `words`, or with no job a build of them carrying this run's own flags, and opens the new run. */
-	async function startRerun(job: string | null, words: { select: string[]; exclude: string[] }) {
+	/** Launches `job` narrowed to `words`, or with no job a build of them with the flags `command` carries, and opens the new run. */
+	async function startRerun(job: string | null, words: { select: string[]; exclude: string[] }, command: readonly string[] | null, runId?: string) {
 		const scope = app.scope;
 		if (!scope || !run) return;
-		const started = job ? await app.client.launchJob(scope, job, words) : await app.client.launchAdhocRun(scope, { command: rerunBuildCommand(words, run.command), priority: 0 });
+		const started = job ? await app.client.launchJob(scope, job, { ...words, runId }) : await app.client.launchAdhocRun(scope, { command: rerunBuildCommand(words, command), priority: 0 }, runId);
 		await goto(to(`/runs/${started.id}`));
 	}
 

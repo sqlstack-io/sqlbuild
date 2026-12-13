@@ -3,6 +3,7 @@
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
@@ -47,8 +48,9 @@
 	);
 	// An ended group reruns as a run of the group: whole, or filtered to what didn't succeed.
 	const group = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? null) : null);
-	/** The row the person picked, asking to confirm it. */
-	let asked = $state<RerunRow | null>(null);
+	/** The row the person picked, asking to confirm it, and the ID its run takes: one per ask, so pressing Rerun again after a lost answer can't start a second run. */
+	let asked = $state<{ row: RerunRow; newRun: string } | null>(null);
+	const ask = (row: RerunRow | null) => (asked = row && { row, newRun: newRequestId() });
 	const whole = $derived(rows.find((r) => r.mode === 'all') ?? null);
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
@@ -108,7 +110,7 @@
 			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => (asked = r)}>
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => ask(r)}>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="text-[13px] font-medium">{r.label}</span>
 							<!-- Wraps rather than cut off: the breakdown is what tells the rows apart. -->
@@ -122,15 +124,18 @@
 	</span>
 {:else if view.nodes.length}
 	<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => (asked = whole)} disabled={!!blocked || !whole} title={blocked ?? 'Rerun the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => ask(whole)} disabled={!!blocked || !whole} title={blocked ?? 'Rerun the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {/if}
 {/if}
 
-<!-- What the choice reruns, counted as the menu counts it; Rerun starts it at once, and a refusal stays here. -->
-<ConfirmDialog
-	open={asked !== null}
-	title={asked ? `${asked.label}?` : ''}
-	body={asked ? `${asked.description} (${asked.count}). Starts a new run now.` : ''}
-	confirm="Rerun"
-	onconfirm={() => view.rerunCommand(presetText(asked!, runId, group).split(' '), asked!.exclude ?? [])}
-	onclose={() => (asked = null)} />
+<!-- What the choice reruns, counted as the menu counts it; Rerun starts it at once, and a refusal stays here, for this ask only. -->
+{#if asked}
+	{@const { row, newRun } = asked}
+	<ConfirmDialog
+		open
+		title="{row.label}?"
+		body="{row.description} ({row.count}). Starts a new run now."
+		confirm="Rerun"
+		onconfirm={() => view.rerunCommand(presetText(row, runId, group).split(' '), row.exclude ?? [], newRun)}
+		onclose={() => (asked = null)} />
+{/if}

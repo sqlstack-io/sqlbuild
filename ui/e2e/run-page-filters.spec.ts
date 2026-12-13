@@ -129,7 +129,7 @@ test('Rerun asks first, then starts a rerun of what failed without the plan page
 	await confirm.getByRole('button', { name: 'Rerun', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/, { timeout: 20_000 });
 	// It failed one audit and nothing depends on an audit, so the rerun is that failure alone.
-	await expect(page.getByText('from run pa93')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTitle('sqb build --select failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
 	expect(visited.filter((p) => p.endsWith('/plan')), 'no plan page on the way').toEqual([]);
 });
 
