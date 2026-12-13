@@ -117,7 +117,9 @@ async fn publish(
         discovered(options, session, (request.generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
         if load.published.is_some() {
-            *PUBLISHED_SETS.lock().unwrap_or_else(PoisonError::into_inner) =
+            *PUBLISHED_SETS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) =
                 Some((request.generation, Arc::new(load.discovered.clone())));
         }
     }

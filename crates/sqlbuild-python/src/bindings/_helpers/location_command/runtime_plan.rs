@@ -107,7 +107,7 @@ pub(super) fn plan_reply<'py>(
     }
 }
 
-/// The project a plan uses: the one this runtime published, else the one it compiled from the request's published `generation` and that generation's `discovered` sets, compiled once per generation; a plan without a generation, such as a clone's, compiles nothing here. A request for a generation this runtime hasn't compiled that comes without its sets is refused, as the location has published a newer one since.
+/// The project a plan uses: the one this runtime published, else the one it compiled from the request's published `generation` and that generation's `discovered` sets, compiled once per generation; a request without a generation, such as a clone or janitor preview, compiles nothing here. A request for a generation this runtime hasn't compiled that comes without its sets is refused, as the location has published a newer one since.
 fn plan_project<'a, 'py>(
     py: Python<'py>,
     (held, planned): (Option<&'a HeldProject<'py>>, &'a mut PlannedProject<'py>),
@@ -117,20 +117,24 @@ fn plan_project<'a, 'py>(
         return Ok(held);
     };
     if planned.as_ref().map(|(compiled, _)| *compiled) != Some(generation) {
-        *planned = None;
         let sets: DiscoveredSets = match request.get("discovered").filter(|sets| !sets.is_null()) {
-            Some(sets) => serde_json::from_value(sets.clone())
-                .map_err(|error| PyValueError::new_err(format!("invalid discovered sets: {error}")))?,
+            Some(sets) => serde_json::from_value(sets.clone()).map_err(|error| {
+                PyValueError::new_err(format!("invalid discovered sets: {error}"))
+            })?,
             None => {
                 return Err(PyException::new_err(format!(
                     "the location published a newer version than version {generation} while this plan waited; plan again"
                 )));
             }
         };
+        *planned = None;
         set_discovery_source(DiscoverySource::Saved(sets));
         let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
         let target: &str = request["target"].as_str().unwrap_or_default();
-        *planned = Some((generation, discovered_target_project(py, (directory, target))?));
+        *planned = Some((
+            generation,
+            discovered_target_project(py, (directory, target))?,
+        ));
     }
     Ok(planned.as_ref().and_then(|(_, project)| project.as_ref()))
 }

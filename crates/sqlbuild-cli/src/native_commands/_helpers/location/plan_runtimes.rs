@@ -14,7 +14,7 @@ pub(crate) static PLAN_RUNTIMES: PlanRuntimes = PlanRuntimes {
     returned: Notify::const_new(),
 };
 
-/// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first, the compiler's runtime, is lent first; the pool lets them go when the returned hold ends.
+/// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first is lent first and a plan goes to the runtime most likely to have compiled the published version; the pool lets them go when the returned hold ends.
 pub(crate) fn hold_runtimes(
     pool: &PlanRuntimes,
     runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>>,

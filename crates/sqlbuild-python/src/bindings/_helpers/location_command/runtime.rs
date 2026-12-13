@@ -153,9 +153,19 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     let held_discovered = held.as_ref().map(|(discovered, _)| discovered);
                     serde_json::to_string(&checked_set(&arguments, held_discovered, check)?)
                 } else if let Some(plan) = request.get(PLAN_REQUEST) {
-                    serde_json::to_string(&plan_reply(py, (held.as_ref(), &mut planned), plan, false)?)
+                    serde_json::to_string(&plan_reply(
+                        py,
+                        (held.as_ref(), &mut planned),
+                        plan,
+                        false,
+                    )?)
                 } else if let Some(group) = request.get(GROUP_PLAN_REQUEST) {
-                    serde_json::to_string(&plan_reply(py, (held.as_ref(), &mut planned), group, true)?)
+                    serde_json::to_string(&plan_reply(
+                        py,
+                        (held.as_ref(), &mut planned),
+                        group,
+                        true,
+                    )?)
                 } else if let Some(locations) = request.get(DYNAMIC_RESUME_REQUEST) {
                     serde_json::to_string(&match runtime_resume(py, &options, locations) {
                         Ok(resumed) => DynamicResumeReply::Resumed(resumed),

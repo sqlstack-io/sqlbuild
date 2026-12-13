@@ -369,7 +369,7 @@ pub(crate) struct PlanRuntimes {
     pub(crate) returned: tokio::sync::Notify,
 }
 
-/// One of a location's plan runtimes: its slot, where slot 0 is the compiler's runtime, which holds the published project, and the channel it plans from.
+/// One of a location's plan runtimes: its slot and the channel it plans from.
 #[derive(Debug)]
 pub(crate) struct PlanRuntime {
     pub(crate) slot: usize,
