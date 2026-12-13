@@ -5,7 +5,8 @@ import { RealServer } from './server';
 // A slow plan holds only its own plan slot. While one person's plan is held, a connection test and a warehouse sync
 // still finish, and another person's plan finishes too when the location has a second slot, or waits its turn when it
 // has only one. While every slot holds a plan, a sync and a republish still finish. A plan is held by pausing the
-// runtime it was given, so the rest of the location carries on.
+// runtime it was given, so the rest of the location carries on. A slot plans a discovered item from the sets the
+// publication discovered, and a plan held past the next version is superseded rather than reported as that version's.
 
 /** Each piece of location work of `kind` asked for so far, oldest first: its ID, whether a location took it, and whether it finished. */
 function work(server: RealServer, kind: string): { id: string; claimed: boolean; finished: boolean }[] {
@@ -36,6 +37,32 @@ function finished(server: RealServer, kind: string, id: string): boolean {
 	return work(server, kind).find((w) => w.id === id)?.finished === true;
 }
 
+/** How many warehouse syncs the location has reported finishing cleanly, each after reading the warehouse in its runtime. */
+function cleanSyncs(server: RealServer): number {
+	return Number(
+		server
+			.query(
+				`SELECT count(*) FROM recall_events WHERE event_type = 'location_health' ` +
+					`AND payload->'report'->'health'->>'kind' = 'warehouse_sync' AND payload->'report'->'health'->>'failure' IS NULL ` +
+					`AND payload->'report'->'health'->'read_failure' IS NULL`
+			)
+			.trim()
+	);
+}
+
+type PlanOutcome = { kind: string; document?: { error?: unknown; models?: { name: string }[]; python_nodes?: { name: string }[] } };
+type PlanRow = { generation: number; result_json: { outcome: PlanOutcome } };
+
+/** The plan `id` as the server keeps it, read as the colleague who asked for it. */
+async function planRow(server: RealServer, id: string): Promise<PlanRow> {
+	return (await server.send('colleague', 'GET', server.targetPath(`/plans/${id}`))).body as PlanRow;
+}
+
+/** What the location reported for a plan. */
+function outcome(row: PlanRow): PlanOutcome {
+	return row.result_json.outcome;
+}
+
 /** Opens the Plan page on `command` and returns the plan the server queued for it. */
 async function ask(server: RealServer, page: Page, command: string): Promise<string> {
 	const answered = page.waitForResponse((r) => r.request().method() === 'POST' && /\/plans$/.test(new URL(r.url()).pathname));
@@ -44,6 +71,23 @@ async function ask(server: RealServer, page: Page, command: string): Promise<str
 	await expect(page.getByTestId('plan-loading')).toBeVisible();
 	return request_id;
 }
+
+/** A discover function whose items, `pick` then `pack`, each get a `fulfil` node only once a publication discovers them. */
+const STEPS = `from sqlbuild.assets import asset
+from sqlbuild.discovery import Discovered, Item, discover
+
+
+@discover
+def steps() -> Discovered:
+    """Two fixed steps."""
+    return Discovered(items=[Item(id="pick"), Item(id="pack", depends_on=["pick"])])
+
+
+@asset(for_each=steps)
+def fulfil(ctx):
+    """Runs one step."""
+    return ctx.result(metadata={"step": ctx.discovered.item})
+`;
 
 for (const { slots, othersPlanWaits } of [
 	{ slots: 2, othersPlanWaits: false },
@@ -57,6 +101,7 @@ for (const { slots, othersPlanWaits } of [
 		test.beforeAll(async () => {
 			test.setTimeout(300_000);
 			server = new RealServer({ env: { SQLBUILD_CONTROL_PLAN_SLOTS: String(slots) } });
+			server.write('python/nodes/steps/asset.py', STEPS);
 			await server.up();
 			await server.assignRole('colleague', 'developer');
 		});
@@ -74,10 +119,11 @@ for (const { slots, othersPlanWaits } of [
 				const theirs = randomUUID();
 				const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: theirs, command: ['build', '--select', 'stg_payments'], fresh: false });
 				expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+				const syncs = cleanSyncs(server);
 				const [tested, synced] = [await request(server, 'connection-tests'), await request(server, 'warehouse-syncs')];
 
 				await server.until('the connection test to finish', async () => finished(server, 'check_connection', tested), 60_000);
-				await server.until('the sync to finish', async () => finished(server, 'sync_warehouse', synced), 60_000);
+				await server.until('the sync to read the warehouse', async () => finished(server, 'sync_warehouse', synced) && cleanSyncs(server) > syncs, 60_000);
 				if (othersPlanWaits) {
 					await page.waitForTimeout(10_000);
 					expect(plan(theirs), 'with one slot, the other plan waits for the held one').toMatchObject({ claimed: false, finished: false });
@@ -98,9 +144,10 @@ for (const { slots, othersPlanWaits } of [
 			test.setTimeout(240_000);
 			const plans: string[] = [];
 			const runtimes = await server.holdPlans(slots, async () => {
-				for (const model of ['stg_orders', 'stg_payments'].slice(0, slots)) {
+				// A person's new plan replaces their unfinished one, so each plan is a different person's.
+				for (const [person, model] of ([['tester', 'stg_orders'], ['colleague', 'stg_payments']] as const).slice(0, slots)) {
 					const id = randomUUID();
-					const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', model], fresh: true });
+					const planned = await server.send(person, 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', model], fresh: true });
 					expect(planned.status, JSON.stringify(planned.body)).toBe(200);
 					plans.push(id);
 				}
@@ -108,8 +155,9 @@ for (const { slots, othersPlanWaits } of [
 			});
 			const unfinished = () => work(server, 'plan').filter((p) => plans.includes(p.id) && !p.finished).length;
 			try {
+				const syncs = cleanSyncs(server);
 				const synced = await request(server, 'warehouse-syncs');
-				await server.until('the sync to finish', async () => finished(server, 'sync_warehouse', synced), 60_000);
+				await server.until('the sync to read the warehouse', async () => finished(server, 'sync_warehouse', synced) && cleanSyncs(server) > syncs, 60_000);
 				const next = (await server.generation()) + 1;
 				server.edit('sql/models/staging/stg_orders.sql', 'SELECT order_id,', 'SELECT order_id AS order_id,');
 				await server.until(`version ${next} to publish`, async () => (await server.generation()) === next, 60_000);
@@ -120,6 +168,53 @@ for (const { slots, othersPlanWaits } of [
 			} finally {
 				server.thawRuntimes(runtimes);
 			}
+		});
+
+		test('a plan of a discovered item plans the item the publication discovered', async () => {
+			test.setTimeout(120_000);
+			const id = randomUUID();
+			const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', 'fulfil[pack]'], fresh: true });
+			expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+			await server.until('the plan to finish', async () => finished(server, 'plan', id), 60_000);
+			const document = outcome(await planRow(server, id)).document;
+			expect(document?.error, 'the slot plans from the sets the publication discovered').toBeUndefined();
+			expect(document?.python_nodes?.map((node) => node.name)).toEqual(['fulfil[pack]']);
+		});
+
+		test('a plan held past the next version is superseded, and the next plan plans the new version', async () => {
+			test.setTimeout(180_000);
+			// A plan on this version first, so the runtime that plans next has compiled it; idle runtimes are lent last in, first out.
+			const warm = randomUUID();
+			const warmed = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: warm, command: ['build', '--select', 'stg_orders'], fresh: true });
+			expect(warmed.status, JSON.stringify(warmed.body)).toBe(200);
+			await server.until('a plan on this version to finish', async () => finished(server, 'plan', warm), 60_000);
+			let held = '';
+			const runtimes = await server.holdPlans(1, async () => {
+				held = randomUUID();
+				const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: held, command: ['build', '--select', 'stg_orders'], fresh: true });
+				expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+				return [held];
+			});
+			const next = (await server.generation()) + 1;
+			try {
+				// A SQL model leaves the runtimes' Python as it was, so the slot's runtime carries on with what it compiled.
+				server.write('sql/models/staging/stg_returns.sql', 'MODEL (description "Returns", materialized table);\n\nSELECT CAST(1 AS BIGINT) AS return_id\n');
+				await server.until(`version ${next} to publish`, async () => (await server.generation()) === next, 60_000);
+				server.thawRuntimes(runtimes.splice(0));
+				await server.until('the held plan to finish', async () => finished(server, 'plan', held), 60_000);
+			} finally {
+				server.thawRuntimes(runtimes);
+			}
+			expect(outcome(await planRow(server, held)).kind, 'a plan of the files before the change').toBe('superseded');
+
+			const id = randomUUID();
+			const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', 'stg_returns'], fresh: true });
+			expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+			await server.until('the next plan to finish', async () => finished(server, 'plan', id), 60_000);
+			const row = await planRow(server, id);
+			expect(row.generation).toBe(next);
+			expect(outcome(row).document?.error, 'the slot plans the new version, not what it compiled before').toBeUndefined();
+			expect(outcome(row).document?.models?.map((model) => model.name)).toEqual(['stg_returns']);
 		});
 	});
 }

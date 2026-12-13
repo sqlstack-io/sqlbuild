@@ -418,21 +418,25 @@ export class RealServer {
 	}
 
 	/**
-	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them: pauses each of its runtimes,
-	 * and each one it starts, until the plans are claimed and the requests runtimes have not read stay put for two
-	 * seconds, then lets every runtime without one carry on. Only plans reach a runtime other than the compiler's, so when
-	 * more than `count` runtimes hold a request, the compiler's holds other work and carries on too. Returns the paused
+	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them. Pauses each of its runtimes,
+	 * and each one it starts, and keeps paused those that hold a request they have not read. Only plans reach a runtime
+	 * other than the compiler's, so those hold plans. The compiler's holds one when it has an unread request once every
+	 * plan is claimed and the others hold all but one; it is let go within five seconds otherwise, before the location's
+	 * sink check gives up on it, since a sync it holds keeps the server from handing out plans. Returns the paused
 	 * runtimes for `thawRuntimes`.
 	 */
 	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
+		const compiler = this.runtimes()[0];
 		const paused = new Set<number>();
+		let compilerPaused = true;
 		const pause = () => {
 			for (const pid of this.runtimes())
-				if (!paused.has(pid)) {
+				if (!paused.has(pid) && (pid !== compiler || compilerPaused)) {
 					process.kill(pid, 'SIGSTOP');
 					paused.add(pid);
 				}
 		};
+		const started = Date.now();
 		pause();
 		const pausing = setInterval(pause, 50);
 		let holding: number[] = [];
@@ -440,15 +444,22 @@ export class RealServer {
 			const plans = await queue();
 			const claimed = () =>
 				Number(this.query(`SELECT count(*) FROM sqb_location_work WHERE claim_id IS NOT NULL AND request_id IN (${plans.map((id) => `'${id}'`).join(', ')})`).trim());
-			await this.until(`the location to take ${count} plans`, async () => claimed() === count, 60_000);
 			let seen = '';
 			let since = Date.now();
 			await this.until(
 				`${count} runtimes to hold an unread plan`,
 				async () => {
-					holding = [...paused].filter((pid) => unread(pid) > 0);
+					const others = [...paused].filter((pid) => pid !== compiler && unread(pid) > 0);
+					const withCompiler = compilerPaused && unread(compiler) > 0 && others.length === count - 1 && claimed() === count;
+					holding = withCompiler ? [compiler, ...others] : others;
 					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
-					return holding.length >= count && Date.now() - since >= 2_000;
+					if (holding.length >= count && Date.now() - since >= 1_000) return true;
+					if (compilerPaused && !withCompiler && Date.now() - started >= 5_000) {
+						compilerPaused = false;
+						paused.delete(compiler);
+						this.thawRuntimes([compiler]);
+					}
+					return false;
 				},
 				60_000
 			);
@@ -458,15 +469,18 @@ export class RealServer {
 		} finally {
 			clearInterval(pausing);
 		}
-		const compiler = this.runtimes()[0];
-		if (holding.length > count) holding = holding.filter((pid) => pid !== compiler);
 		this.thawRuntimes([...paused].filter((pid) => !holding.includes(pid)));
 		return holding;
 	}
 
-	/** Lets runtimes `holdPlans` paused carry on. */
+	/** Lets runtimes `holdPlans` paused carry on; one the location stopped meanwhile needs nothing. */
 	thawRuntimes(pids: number[]): void {
-		for (const pid of pids) process.kill(pid, 'SIGCONT');
+		for (const pid of pids)
+			try {
+				process.kill(pid, 'SIGCONT');
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+			}
 	}
 
 	/** The API path of `path` on the location's target, such as `/plans`. */
