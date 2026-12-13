@@ -135,6 +135,45 @@ pub(crate) struct MonitorBacklogTestCase {
     pub(crate) expected_batches: [usize; 3],
 }
 
+/// One monitor pass over each of `stale` silent running workers, on a fresh store each.
+pub(crate) struct MonitorTurnTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) stale: (usize, usize),
+    /// How many runs each pass marks unresponsive.
+    pub(crate) expected_marked: (usize, usize),
+}
+
+/// A job's schedule ticks while each of `retries` of its retries waits out its delay, on a fresh store each.
+pub(crate) struct TriggerQueueReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) retries: (usize, usize),
+    /// Whether each tick requests a new run, since a waiting retry never covers one.
+    pub(crate) expected_requested: (bool, bool),
+}
+
+/// A group of each of `members` queued member jobs whose snapshot becomes unreadable, on a fresh store each: the larger group's costliest writer turn issues `expected_added_statements` more than the smaller's, counting none when it issues fewer, and afterwards every member holds `expected_member_status` and the group `expected_group_status`, each as `kind status`.
+pub(crate) struct UnreadableGroupCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+    pub(crate) expected_member_status: &'static str,
+    pub(crate) expected_group_status: &'static str,
+}
+
+/// A group of `members` queued member jobs whose snapshot becomes unreadable, where the scheduler fails one page of it and stops: whether that page leaves `expected_more`, the statuses then, `expected_stopped`, and after the next scheduler pass, `expected_resumed`, each as `kind status` counts, and whether that pass's claim launches anything, `expected_claimed`.
+pub(crate) struct InterruptedUnreadableGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: usize,
+    pub(crate) expected_more: bool,
+    pub(crate) expected_stopped: &'static [(&'static str, usize)],
+    pub(crate) expected_resumed: &'static [(&'static str, usize)],
+    pub(crate) expected_claimed: bool,
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],
@@ -662,6 +701,14 @@ pub(crate) struct RetryChainTestCase {
     pub(crate) expected_attempts: Vec<u8>,
     /// The wait a one-hour retry delay shows while the retry is queued.
     pub(crate) expected_delayed_attempt: u8,
+}
+
+/// On SQLite, `history.0` and then `history.1` finished runs of one target with worker logs, whose logs are pruned to the newest 25 and then to the newest 20: the larger store's costliest writer turn of the second pruning takes at most `expected_most_growth_percent` percent of the smaller's VM steps, and each prunes `expected_pruned` logs.
+pub(crate) struct RunLogCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) history: (i64, i64),
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_pruned: usize,
 }
 
 pub(crate) struct RunLogRetentionTestCase {
@@ -1578,6 +1625,43 @@ pub(crate) struct CostBudgetTestCase {
     pub(crate) expected_hold_within: std::time::Duration,
 }
 
+/// A worker that reports two batches of node results, of `batches` changes each, for one member run.
+pub(crate) struct BatchTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) batches: (usize, usize),
+    /// Whether every node the batch names is stored with its result.
+    pub(crate) expected_stored: bool,
+    /// How many changes of the same batch, sent again, are new.
+    pub(crate) expected_new_on_retry: usize,
+    /// Whether a batch longer than one writer turn stores its changes with strictly later times in order while the store's clock stands still.
+    pub(crate) expected_ordered: bool,
+}
+
+/// The statements each writer turn of one batch issues on average, whether its nodes are stored, and how many of its changes are new when it is sent again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct BatchTurnCost {
+    pub(crate) statements_per_turn: usize,
+    pub(crate) stored: bool,
+    pub(crate) new_on_retry: usize,
+}
+
+/// A group of `members` jobs after one seed job, each skipped when the seed fails, ended either by cancelling the group or by failing the seed.
+pub(crate) struct MemberTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    /// Whether the scheduler's next pass ends every member the measured turn left, after each step.
+    pub(crate) expected_every_member_ended: bool,
+}
+
+/// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MemberTurnCost {
+    pub(crate) statements: usize,
+    pub(crate) every_member_ended: bool,
+}
+
 /// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
 pub(crate) struct GroupFinishCostTestCase {
     pub(crate) description: &'static str,
@@ -1588,8 +1672,8 @@ pub(crate) struct GroupFinishCostTestCase {
     pub(crate) expected_group: RunStatus,
     /// The status every node of the wide member ends with.
     pub(crate) expected_wide_status: &'static str,
-    /// The longest the scheduler may take to end the widest group.
-    pub(crate) expected_within: std::time::Duration,
+    /// How many times the SQLite VM steps of its costliest writer turn may grow from 50 nodes to 5,000, 100 times as many: linear work grows about 100 times.
+    pub(crate) expected_most_step_growth: u64,
 }
 
 /// What an ended group run stores of its nodes.
@@ -1615,7 +1699,8 @@ pub(crate) struct GroupFinishSummary {
 pub(crate) struct WideGroupEnd {
     pub(crate) status: RunStatus,
     pub(crate) statements: usize,
-    pub(crate) elapsed: std::time::Duration,
+    /// The statements and SQLite VM steps of the costliest writer turn that ended it; PostgreSQL counts no steps.
+    pub(crate) writer_turn: (usize, u64),
     pub(crate) wide_counts: BTreeMap<String, i64>,
     pub(crate) recorded_skips: usize,
 }
@@ -1723,4 +1808,26 @@ pub(crate) struct GroupAuditSkipTestCase {
     pub(crate) expected_status: RunStatus,
     /// Whether the rerun from failure selects the failed node, and how many member audits it holds.
     pub(crate) expected_from_failure: (bool, usize),
+}
+
+/// One size of the scenario, the `SQLBUILD_TEST_LOAD_GATE` value that runs it, and its limits.
+#[derive(Debug)]
+pub(crate) struct LoadGateTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) gate: &'static str,
+    pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
+    /// The slowest `/api/health` answer allowed while the group runs.
+    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// How long after its last member ends the group may take to end.
+    pub(crate) expected_finalised_ms_at_most: u64,
+}
+
+pub(crate) struct LoadCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) gate: &'static str,
+    pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
+    /// The slowest `/api/health` answer allowed while the group runs and winds down.
+    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
+    pub(crate) expected_settled_ms_at_most: u64,
 }

@@ -4,12 +4,14 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::scheduler::constants::NEAR_LEASE_END_SECONDS;
 use crate::scheduler::models::SchedulerLease;
+use crate::scheduler::types::StoredLease;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::main::refresh_clock::refresh_clock;
 use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
+use crate::store::types::Row;
 
-/// Fail with a fence naming `step` unless `lease` still holds; log a step that runs close to the stored lease's end, which a renewal since `lease` was read may have moved.
+/// Fail with a fence naming `step` unless `lease` still holds, logging how late its renewal came; log a step that runs close to the stored lease's end, which a renewal since `lease` was read may have moved.
 pub(crate) async fn check_lease(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
@@ -21,7 +23,14 @@ pub(crate) async fn check_lease(
         "SELECT epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>$3",
         vec![Parameter::Id(lease.holder), Parameter::Integer(lease.epoch), Parameter::Time(now)]).await?;
     let Some(row) = rows.first() else {
-        return Err(ControlError::Fenced(Some(step)));
+        let stored = query(
+            transaction,
+            "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
+            vec![],
+        )
+        .await
+        .and_then(|(_, rows)| stored_lease(&rows));
+        return Err(lease.fenced(step, (stored, now)));
     };
     let expires_at: DateTime<Utc> = serde_json::from_value(row["expires_at"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -36,4 +45,23 @@ pub(crate) async fn check_lease(
         );
     }
     Ok(transaction)
+}
+
+/// The holder, epoch and end of the stored lease in `rows`, read by `SELECT holder, epoch, expires_at`.
+fn stored_lease(rows: &[Row]) -> Result<Option<StoredLease>, ControlError> {
+    let Some(row) = rows.first() else {
+        return Ok(None);
+    };
+    let field = |name: &str| row.get(name).cloned().unwrap_or_default();
+    let decoded = (
+        serde_json::from_value(field("holder")),
+        serde_json::from_value(field("epoch")),
+        serde_json::from_value(field("expires_at")),
+    );
+    match decoded {
+        (Ok(holder), Ok(epoch), Ok(expires_at)) => Ok(Some((holder, epoch, expires_at))),
+        _ => Err(ControlError::Invalid(
+            "the scheduler lease row did not decode".into(),
+        )),
+    }
 }

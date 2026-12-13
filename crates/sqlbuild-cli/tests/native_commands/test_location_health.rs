@@ -32,6 +32,16 @@ fn given_location_health_reports_when_checking_health_then_down_falling_back_or_
             expected_exit: 3,
         },
         LocationHealthTestCase {
+            description: "a recent heartbeat while the instance sends its compiled first load",
+            reports: &[
+                r#"{"kind":"heartbeat"}"#,
+                r#"{"kind":"publishing","generation":2}"#,
+            ],
+            other_target_connections: 0,
+            expected_state: "publishing",
+            expected_exit: 3,
+        },
+        LocationHealthTestCase {
             description: "a recent heartbeat after the instance's own load connected",
             reports: &[
                 r#"{"kind":"heartbeat"}"#,

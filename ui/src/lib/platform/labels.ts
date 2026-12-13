@@ -26,6 +26,7 @@ import type {
 
 export const healthTone: Record<LocationHealth, string> = {
 	starting: 'var(--sb-running)',
+	publishing: 'var(--sb-running)',
 	healthy: 'var(--sb-success)',
 	degraded: 'var(--sb-error)',
 	missing_secrets: 'var(--sb-error)',
@@ -37,6 +38,7 @@ export const healthTone: Record<LocationHealth, string> = {
 
 export const healthLabel: Record<LocationHealth, string> = {
 	starting: 'Starting',
+	publishing: 'Publishing',
 	healthy: 'Healthy',
 	degraded: 'Needs attention',
 	missing_secrets: 'Missing provider secrets',
@@ -49,6 +51,7 @@ export const healthLabel: Record<LocationHealth, string> = {
 /** What each health means, for tooltips. */
 export const healthHelp: Record<LocationHealth, string> = {
 	starting: 'The newest instance is loading the project; earlier instances keep serving',
+	publishing: 'The newest instance loaded the project and is sending it to the server, then checking its connection; earlier instances keep serving',
 	healthy: 'Loaded and starting scheduled runs',
 	degraded: 'Running, with open problems',
 	missing_secrets: 'A provider setting is missing from the location environment',

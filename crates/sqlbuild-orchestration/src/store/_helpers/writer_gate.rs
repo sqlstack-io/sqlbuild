@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crate::health::main::note_request::note_request;
 use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, WriterHolder, WriterTurn};
+use crate::store::models::{ControlStore, WriterActivity, WriterHolder, WriterTurn, WriterWait};
 
 /// How long a writer waits for its turn; the same bound SQLite's busy handler gives it.
 const WRITER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -20,11 +20,12 @@ enum GateKey {
     Postgres(String),
 }
 
-/// One store's turn and who holds it since when; the holder lives only as long as the turn.
+/// One store's turn, who holds it since when, and its recent waits and holds; the holder lives only as long as the turn.
 #[derive(Clone, Default)]
 struct Gate {
     turn: Arc<tokio::sync::Mutex<()>>,
     holder: Arc<Mutex<Weak<WriterHolder>>>,
+    activity: Arc<WriterActivity>,
 }
 
 /// Wait for this process's turn to write `path`; the turn ends when it drops.
@@ -65,10 +66,6 @@ fn postgres_key(pool: &sqlx_postgres::PgPool) -> GateKey {
 
 /// `gate`'s turn once the writers before it have had theirs, held for the operation the current task serves; after `wait`, the writer that still held it, if any.
 async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
-    let turn = match tokio::time::timeout(wait, Arc::clone(&gate.turn).lock_owned()).await {
-        Ok(turn) => turn,
-        Err(tokio::time::error::Elapsed { .. }) => return Err(current(&gate)),
-    };
     let mut route: Option<String> = None;
     note_request(|timings| {
         route.clone_from(
@@ -78,10 +75,18 @@ async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<Writ
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
     });
+    let operation: String = route.unwrap_or_else(|| "background work".to_owned());
+    let waited: WriterWait = WriterWait::join(Arc::clone(&gate.activity), operation.clone());
+    let turn = tokio::time::timeout(wait, Arc::clone(&gate.turn).lock_owned()).await;
+    drop(waited);
+    let Ok(turn) = turn else {
+        return Err(current(&gate));
+    };
     let holder: Arc<WriterHolder> = Arc::new(WriterHolder {
-        operation: route.unwrap_or_else(|| "background work".to_owned()),
+        operation,
         taken: Instant::now(),
         locked: std::sync::OnceLock::new(),
+        activity: Arc::clone(&gate.activity),
     });
     *gate
         .holder
@@ -105,15 +110,36 @@ pub(crate) fn writer_held_for(path: &Path) -> Result<Duration, ControlError> {
 pub(crate) fn current_writer(
     store: &ControlStore,
 ) -> Result<Option<(String, Duration)>, ControlError> {
-    let key: GateKey = match store {
-        ControlStore::Sqlite(path) => GateKey::Sqlite(path.canonicalize()?),
-        ControlStore::Postgres(pool) => postgres_key(pool),
-    };
+    let key: GateKey = store_key(store)?;
     let gate: Option<Gate> = gates().get(&key).cloned();
     Ok(gate.and_then(|gate| current(&gate)).and_then(|holder| {
         let locked: Instant = *holder.locked.get()?;
         Some((holder.operation.clone(), locked.elapsed()))
     }))
+}
+
+/// This process's writer turns on `store` over the last minute; `None` before its first write.
+pub(crate) fn writer_activity(
+    store: &ControlStore,
+) -> Result<Option<Arc<WriterActivity>>, ControlError> {
+    let key: GateKey = store_key(store)?;
+    Ok(gates().get(&key).map(|gate| Arc::clone(&gate.activity)))
+}
+
+/// The writer turns over the last minute of every store this process writes.
+pub(crate) fn writer_activities() -> Vec<Arc<WriterActivity>> {
+    gates()
+        .values()
+        .map(|gate| Arc::clone(&gate.activity))
+        .collect()
+}
+
+/// The gate key of `store`.
+fn store_key(store: &ControlStore) -> Result<GateKey, ControlError> {
+    Ok(match store {
+        ControlStore::Sqlite(path) => GateKey::Sqlite(path.canonicalize()?),
+        ControlStore::Postgres(pool) => postgres_key(pool),
+    })
 }
 
 /// The writer holding `gate`'s turn now.

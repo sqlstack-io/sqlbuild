@@ -1,17 +1,20 @@
 use std::path::PathBuf;
 
 use crate::git_revisions::main::base_dependency_files::base_dependency_files;
+use crate::git_revisions::main::base_included_files::base_included_files;
 use crate::git_revisions::main::current_dependency_files::current_dependency_files;
+use crate::git_revisions::main::current_included_files::current_included_files;
 use crate::git_revisions::main::export_git_tree::export_git_tree;
+use crate::git_revisions::main::export_included_paths::export_included_paths;
 use crate::git_revisions::main::resolve_git_base::resolve_git_base;
 use crate::git_revisions::main::resolve_since_reference::resolve_since_reference;
 use crate::git_revisions::models::GitBase;
 use crate::git_revisions::tests::helpers::{
-    git, project_repository, read, scratch_directory, write,
+    git, included_repository, project_repository, read, scratch_directory, write,
 };
 use crate::git_revisions::tests::test_types::{
     AbsentProjectTestCase, DependencyFilesTestCase, ExportTreeTestCase, GitBaseFailureTestCase,
-    GitBaseTestCase, SinceReferenceTestCase,
+    GitBaseTestCase, IncludedFilesTestCase, SinceReferenceTestCase,
 };
 
 #[test]
@@ -359,6 +362,147 @@ fn given_dependency_files_when_reading_both_sides_then_lists_root_and_project_fi
         assert_eq!(
             current_files,
             owned(&test_case.expected_current),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_included_paths_when_exporting_then_writes_their_base_files_in_repository_layout() {
+    let (root, base) = included_repository();
+    let destination: PathBuf = scratch_directory("included").join("repository");
+    let included: Vec<String> = vec!["config".to_owned()];
+
+    export_included_paths(&base, &included, &destination).expect("the paths export");
+
+    let test_cases = [
+        ExportTreeTestCase {
+            description: "a file a later commit changed is exported as at the base",
+            relative_path: "config/app.conf",
+            expected_exported: Some("env = base\n"),
+            expected_working_tree: Some("env = base\n"),
+        },
+        ExportTreeTestCase {
+            description: "a nested file under the path is exported",
+            relative_path: "config/nested/keys.toml",
+            expected_exported: Some("key = 1\n"),
+            expected_working_tree: Some("key = 1\n"),
+        },
+        ExportTreeTestCase {
+            description: "a sibling path with the same prefix is not exported",
+            relative_path: "conf.d/other.conf",
+            expected_exported: None,
+            expected_working_tree: Some("other = 1\n"),
+        },
+        ExportTreeTestCase {
+            description: "the project is not exported by the included paths",
+            relative_path: "warehouse/models/orders.sql",
+            expected_exported: None,
+            expected_working_tree: Some("SELECT 2 AS order_id\n"),
+        },
+        ExportTreeTestCase {
+            description: "the private index file is removed",
+            relative_path: "../repository.included-index",
+            expected_exported: None,
+            expected_working_tree: None,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            (
+                read(&destination.join(test_case.relative_path)).as_deref(),
+                read(&root.join(test_case.relative_path)).as_deref()
+            ),
+            (test_case.expected_exported, test_case.expected_working_tree),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_included_paths_when_listing_files_then_checkout_matches_base_until_a_tracked_edit() {
+    let test_cases = [
+        IncludedFilesTestCase {
+            description: "files restored to their base text match the base",
+            included: &["config"],
+            edits: &[],
+            expected_paths: &[
+                "config/app.conf",
+                "config/crlf.txt",
+                "config/nested/keys.toml",
+            ],
+            expected_unchanged: true,
+        },
+        IncludedFilesTestCase {
+            description: "an uncommitted edit to a tracked file differs",
+            included: &["config"],
+            edits: &[("config/nested/keys.toml", "key = 2\n")],
+            expected_paths: &[
+                "config/app.conf",
+                "config/crlf.txt",
+                "config/nested/keys.toml",
+            ],
+            expected_unchanged: false,
+        },
+        IncludedFilesTestCase {
+            description: "an untracked file is not part of the comparison",
+            included: &["config"],
+            edits: &[("config/local.conf", "mine\n")],
+            expected_paths: &[
+                "config/app.conf",
+                "config/crlf.txt",
+                "config/nested/keys.toml",
+            ],
+            expected_unchanged: true,
+        },
+        IncludedFilesTestCase {
+            description: "a CRLF file git keeps as committed under text=auto matches the base",
+            included: &["config"],
+            edits: &[(".gitattributes", "* text=auto\n")],
+            expected_paths: &[
+                "config/app.conf",
+                "config/crlf.txt",
+                "config/nested/keys.toml",
+            ],
+            expected_unchanged: true,
+        },
+        IncludedFilesTestCase {
+            description: "a path is literal, never a glob",
+            included: &["conf*"],
+            edits: &[],
+            expected_paths: &[],
+            expected_unchanged: true,
+        },
+        IncludedFilesTestCase {
+            description: "a single file can be included",
+            included: &["conf.d/other.conf"],
+            edits: &[("conf.d/other.conf", "other = 2\n")],
+            expected_paths: &["conf.d/other.conf"],
+            expected_unchanged: false,
+        },
+    ];
+    for test_case in test_cases {
+        let (root, base) = included_repository();
+        for (path, text) in test_case.edits {
+            write(&root, path, text);
+        }
+        let included: Vec<String> = test_case
+            .included
+            .iter()
+            .map(|path| (*path).to_owned())
+            .collect();
+
+        let at_base: Vec<(String, String)> =
+            base_included_files(&base, &included).expect(test_case.description);
+        let current: Vec<(String, String)> =
+            current_included_files(&base, &included).expect(test_case.description);
+
+        let paths: Vec<&str> = at_base.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(
+            (paths.as_slice(), at_base == current),
+            (test_case.expected_paths, test_case.expected_unchanged),
             "{}",
             test_case.description
         );

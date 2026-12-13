@@ -90,6 +90,13 @@ pub(crate) fn sqlite_query(
         }
         result.push(mapped);
     }
+    #[cfg(test)]
+    {
+        drop(query);
+        crate::store::_helpers::statement_count::note_sqlite_steps(
+            statement.get_status(rusqlite::StatementStatus::VmStep),
+        );
+    }
     Ok(result)
 }
 

@@ -2224,10 +2224,22 @@ symbols = ["check_lease"]
 reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/scheduler/models.rs"
+symbols = ["SchedulerLease::log"]
+reason = "A lease renewal still waiting near the lease's end, and a lease lost at a renewal or step check, happen inside the scheduler's own loop, which has no caller to tell; the server log is where operators see what the renewal waited on and how late it came, before and when the scheduler is fenced. It logs the step name, run ID, holding route and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["unreadable_run_id"]
 reason = "A queued row whose run ID can't be read can't be failed, so it stays queued and every claim pass meets it again; this process-wide set of the rows already logged keeps the server log to one line per row."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/writer_summaries.rs"
+symbols = ["writer_summaries"]
+reason = "The writer summary runs as one of the server's roles with no caller to return to; the server log is where operators reconstruct a minute in which control database writers queued, by operation, after the fact. It logs route templates, counts and milliseconds only."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -2267,7 +2279,7 @@ reason = "Background work the control database stopped at its statement limit is
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_long_writer_hold.rs"
+path = "crates/sqlbuild-orchestration/src/health/_helpers/writer_summary.rs"
 symbols = ["log_long_writer_hold"]
 reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
 
@@ -3133,7 +3145,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/defer_clone.rs=16",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/execution.rs=9",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/invocation.rs=5",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=16",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=12",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/planning.rs=8",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/policies.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_command.rs=18",
@@ -3458,7 +3470,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/defer_clone.rs=6",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/execution.rs=6",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/invocation.rs=4",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=22",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=20",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_command.rs=10",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_core.rs=10",
     "crates/sqlbuild-python/src/bindings/_helpers/cli/argv.rs=1",

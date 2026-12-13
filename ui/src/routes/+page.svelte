@@ -70,6 +70,8 @@
 	// succeeded, and its nodes the current listing) when it began, so cleared acknowledgements are judged only
 	// from a read that can show them.
 	let lastRead = $state.raw<JudgedRead<Overview> | null>(null);
+	/** When Refresh was pressed (`performance.now()`): the checks are read again rather than taken as held. */
+	let refreshedAt = -Infinity;
 	const overview = createResource((client, scope) => {
 		const { nodes, error, scopeKey } = taken;
 		if (!nodes && !error) return new Promise<never>(() => {});
@@ -79,7 +81,7 @@
 			const sync = app.warehouseSync;
 			return nodesCurrent && (!client.supports('getWarehouseSync') || (sync !== null && !sync.syncing && !sync.lastError));
 		});
-		return client.overview(scope, nodes).then((read) => {
+		return client.overview(scope, nodes, refreshedAt).then((read) => {
 			if (!read) return read;
 			const readId = newRequestId();
 			const marked = { ...read, readId };
@@ -270,7 +272,7 @@
 
 <!-- The alerts below list every platform problem, so the banner would only repeat them. -->
 <AppTopbar title="Overview" events={() => false}>
-	<RefreshButton onclick={() => overview.refresh()} />
+	<RefreshButton onclick={() => ((refreshedAt = performance.now()), overview.refresh())} />
 </AppTopbar>
 
 
@@ -601,7 +603,8 @@
 	.metric strong { font: 600 24px/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 	.metric small { color: var(--muted-foreground); font-size: 12px; }
 	.metric > span:last-of-type { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
-	.metric .sample-note { margin-top: 3px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+	/* It says the figures are partly samples, so it wraps rather than being cut off. */
+	.metric .sample-note { margin-top: 3px; color: var(--sb-text-faint); font: 12px var(--font-sans); }
 	.metric .success-note { color: var(--sb-success); }
 	.metric .warning-note { color: var(--sb-warning); }
 	.stale-value { color: var(--sb-stale); }
@@ -637,6 +640,16 @@
 	.partial ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
 	.partial a { color: var(--primary); font-weight: 500; }
 	.error-note { padding: 10px 14px; border: 1px solid var(--sb-error); color: var(--sb-error); font-size: 12.5px; }
+	/* Below 1024px the cards share the width beside the sidebar (or a phone's), too little for one row. */
+	@media (max-width: 1023px) {
+		/* Two cards a row; an odd last card takes the whole row. */
+		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.metric { border-bottom: 1px solid var(--border); }
+		.metric:nth-child(even) { border-right: 0; }
+		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+		.metric > span:last-child { white-space: normal; }
+	}
 	@media (max-width: 1250px) {
 		.lower-grid { grid-template-columns: 1fr; }
 		.health-facts { display: none; }
@@ -651,13 +664,6 @@
 		.issue-copy { flex-basis: 100%; }
 		.issue small:empty, .issue-ack:empty { display: none; }
 		.issue-actions { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
-		/* Two cards a row; an odd last card takes the whole row. */
-		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.metric { border-bottom: 1px solid var(--border); }
-		.metric:nth-child(even) { border-right: 0; }
-		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
-		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
-		.metric > span:last-child { white-space: normal; }
 		.lower-grid { grid-template-columns: minmax(0, 1fr); }
 		/* A deploy's time goes under its summary, which then keeps the width. */
 		.change { grid-template-columns: 72px minmax(0, 1fr); row-gap: 2px; }

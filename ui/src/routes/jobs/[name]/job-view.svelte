@@ -677,8 +677,9 @@
 		color: color-mix(in srgb, var(--sb-warning) 70%, var(--foreground));
 		font-size: 12px;
 	}
-	/* Phones: the graph keeps a fixed height and the details follow it in one scroll. */
-	@media (max-width: 767px) {
+	/* Below 1024px the sidebar and the details leave the graph too little room beside each other: the graph
+	   keeps a fixed height and the details follow it in one scroll. */
+	@media (max-width: 1023px) {
 		.split {
 			flex-direction: column;
 			overflow-y: auto;

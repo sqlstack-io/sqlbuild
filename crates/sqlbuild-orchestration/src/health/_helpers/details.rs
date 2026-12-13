@@ -2,15 +2,15 @@
 
 use crate::health::models::{
     ComponentDetails, ComponentFailure, ComponentState, HealthComponent, HealthDetails,
-    ServerHealth,
+    ServerHealth, WriterSummary,
 };
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 
-/// The failing components' details, read from memory only, with the control database's long writer hold when this process has one: `(operation, held for)`; callers decide who may read them.
+/// The failing components' details, read from memory only, with the control database's long writer hold when this process has one, `(operation, held for)`, and this process's writer summary for the last minute; callers decide who may read them.
 #[must_use]
 pub(crate) fn health_details(
     health: &ServerHealth,
-    holder: Option<(String, std::time::Duration)>,
+    (holder, writer_summary): (Option<(String, std::time::Duration)>, Option<WriterSummary>),
 ) -> HealthDetails {
     let state = health.state();
     let host: Option<String> = state
@@ -32,6 +32,7 @@ pub(crate) fn health_details(
     let mut components: Vec<ComponentDetails> = vec![ComponentDetails {
         host,
         writer_hold,
+        writer_summary,
         ..details(HealthComponent::ControlDatabase, &state.control_database)
     }];
     components.extend(
@@ -57,5 +58,6 @@ fn details(component: HealthComponent, state: &ComponentState) -> ComponentDetai
             .map(|failure| failure.request_ids.iter().copied().collect())
             .unwrap_or_default(),
         writer_hold: None,
+        writer_summary: None,
     }
 }

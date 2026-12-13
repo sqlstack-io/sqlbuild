@@ -8,6 +8,7 @@ Online: https://sqlbuild.com/docs/cli/janitor/
 
 ## Contents
 
+- Run a janitor job
 - Usage
 - Flags
 - Lifecycle
@@ -39,6 +40,21 @@ Janitor is disabled until `enabled = true` is set under [`[janitor]`](#configura
 on a schedule via `sqb server`, define a
 [janitor job](../concepts/orchestration/jobs.md#clone-and-janitor-jobs).
 
+## Run a janitor job
+
+`sqb janitor --job <name>` does the cleanup a run of that janitor job does: it uses the job's
+`[janitor]` values and, when the job lists `targets`, cleans up the active target if it is one of
+them or else the job's only target. Flags you give override the job's values. It still asks for
+confirmation unless you pass `--auto-approve`.
+
+```bash
+sqb janitor --job weekly_cleanup_job
+sqb janitor --job weekly_cleanup_job --retention-days 30
+```
+
+Naming a build or clone job, a job that isn't declared, or a `--target` the job doesn't list is
+refused before anything changes.
+
 ## Usage
 
 ```bash
@@ -49,6 +65,7 @@ sqb janitor [flags]
 
 | Flag | Description |
 | --- | --- |
+| `--job <name>` | Run a janitor job's cleanup with its settings and target ([Run a janitor job](#run-a-janitor-job)) |
 | `--target <name>` | Clean another configured target using its connection and schemas |
 | `--as <name>` | Preview another target's cleanup through the active connection (read-only; incompatible with `--auto-approve`) |
 | `--auto-approve` | Execute without interactive confirmation |

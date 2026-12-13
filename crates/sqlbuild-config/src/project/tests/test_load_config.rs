@@ -2,7 +2,7 @@ use crate::project::errors::ConfigFailure;
 use crate::project::main::load_changes_config::load_changes_config;
 use crate::project::main::load_control_config::load_control_config;
 use crate::project::main::load_dynamic_config::load_dynamic_config;
-use crate::project::main::load_git_base_ref::load_git_base_ref;
+use crate::project::main::load_git_config::load_git_config;
 use crate::project::main::load_pool_limits::load_pool_limits;
 use crate::project::main::load_review_config::load_review_config;
 use crate::project::models::ConfigFile;
@@ -184,8 +184,38 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             local: "",
             expected_failure: failure_at(
                 ConfigFile::Project,
-                "git contains unknown key(s): base_rf. Allowed keys: base_ref",
+                "git contains unknown key(s): base_rf. Allowed keys: base_ref, since_include",
                 Some("did you mean 'base_ref'?"),
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a since_include path above the repository root is rejected",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = ['config', '../shared']\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "git.since_include must list paths relative to the repository root, such as 'config'; got '../shared'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "an absolute since_include path is rejected",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = ['/etc/config']\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "git.since_include must list paths relative to the repository root, such as 'config'; got '/etc/config'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a since_include that is not a list is rejected",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = 'config'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "git.since_include must be a list of strings",
+                None,
             ),
         },
         ProjectFailureTestCase {
@@ -338,21 +368,37 @@ fn given_git_section_when_reading_base_ref_then_returns_configured_ref() {
             description: "a configured base ref",
             project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nbase_ref = 'origin/main'\n",
             expected_base_ref: Some("origin/main"),
+            expected_since_include: &[],
+        },
+        GitBaseRefTestCase {
+            description: "included paths lose a trailing slash and keep their nesting",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[git]\nsince_include = ['config/', 'shared/env.toml']\n",
+            expected_base_ref: None,
+            expected_since_include: &["config", "shared/env.toml"],
         },
         GitBaseRefTestCase {
             description: "no git section",
             project: PROJECT,
             expected_base_ref: None,
+            expected_since_include: &[],
         },
     ];
     for test_case in test_cases {
         let (_directory, paths) = project_directory(test_case.project, "");
 
-        let base_ref = load_git_base_ref(&paths).expect(test_case.description);
+        let config = load_git_config(&paths).expect(test_case.description);
 
         assert_eq!(
-            base_ref.as_deref(),
-            test_case.expected_base_ref,
+            (config.base_ref.as_deref(), config.since_include.as_slice()),
+            (
+                test_case.expected_base_ref,
+                test_case
+                    .expected_since_include
+                    .iter()
+                    .map(|path| (*path).to_owned())
+                    .collect::<Vec<String>>()
+                    .as_slice()
+            ),
             "{}",
             test_case.description
         );

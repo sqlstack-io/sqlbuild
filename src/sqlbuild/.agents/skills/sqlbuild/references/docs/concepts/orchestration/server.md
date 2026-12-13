@@ -237,13 +237,18 @@ short ID and a reason. A statement still running when you confirm can overwrite 
 | --- | --- | --- |
 | `/livez` | None | `200 ok` while the process is running (use for load-balancer liveness) |
 | `/api/health` | None | `200` when all components are healthy, `503` if degraded/unavailable (use for monitoring) |
-| `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, and the route or background work holding the writer lock for over 5 s |
+| `/api/health/details` | `user.manage` | Control database location, detailed causes, failed request IDs, the route or background work holding the writer lock for over 5 s, and `writer_summary`: this server's writes over the last minute |
 
 `/api/health` tracks the server, control database, scheduler, Docker launcher, locations (degraded
 after 90s silent), and event webhooks. The scheduler fails when it loses its lease three times in a
 row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
 only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
-`scheduler_step_near_lease_end` with the step, run ID and time left. If the control database is
+`scheduler_step_near_lease_end` with the step, run ID and time left. A lease renewal still waiting
+after 2.5 s logs `slow_lease_renewal` with what it waits on (`writer turn` on SQLite, `lease
+session` on PostgreSQL) and the route or background work holding the writer lock. A lost lease
+logs `scheduler_fenced` with the step, whether the lease `expired`, was `taken_over` or is
+`missing` (`unread` when the lease couldn't be read), and how many milliseconds ago it was last
+renewed and ran out. If the control database is
 unreachable at start-up, the
 server still answers `/livez`, `/api/health`, and the UI Status page, returning `503` for API calls
 until the database reconnects. PostgreSQL server sessions enforce a 5-minute statement timeout and
@@ -259,7 +264,7 @@ blocking other writes, logs `long_writer_hold operation=<route or background wor
 when it ends; one that gave up waiting names the operation that held the lock.
 
 ```text
-slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
+slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35 writer_turns=0 writer_wait_ms=0 longest_writer_wait_ms=0
 ```
 
 | Field | Meaning |
@@ -271,6 +276,20 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for decoding whole snapshots; waiting for another read's decode of the same snapshot isn't counted |
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
+| `writer_turns`, `writer_wait_ms`, `longest_writer_wait_ms` | Writes the request made, the total time they waited for the writer lock and a connection before they could start, including a wait that gave up, and the longest single wait; a slow request with a high `writer_wait_ms` and a low `store_ms` was queued behind other writes |
+
+Each minute in which a write got its turn or gave up after waiting 1 s or longer, the server logs a
+writer summary: how many writes are waiting now and were at once, and the median, 95th percentile
+and longest wait for a turn and hold of the writer lock, in milliseconds. The five operations that
+waited and held longest follow, one line each. `writer_summary` in `/api/health/details` reports
+the same for every operation, whenever a write got its turn, gave up or let go of the lock in the
+last minute. A write still waiting appears once it stops. Under heavy load, both cover only the
+latest 20,000 waits and holds, which can span less than a minute.
+
+```text
+writer_summary window_s=60 waiting=3 peak_waiting=14 turns=212 wait_p50_ms=840 wait_p95_ms=12400 wait_max_ms=28100 hold_p50_ms=35 hold_p95_ms=4100 hold_max_ms=6290
+writer_summary_operation operation="/api/runs/{run_id}/heartbeat" turns=41 wait_p50_ms=1100 wait_p95_ms=15200 wait_max_ms=28100 hold_p50_ms=12 hold_p95_ms=40 hold_max_ms=55
+```
 
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
