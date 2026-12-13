@@ -9,6 +9,7 @@ use reqwest::header;
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use sqlx_postgres::{PgConnectOptions, PgPoolOptions};
+use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, HumanLogin};
@@ -115,8 +116,10 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
         database,
         stop.clone(),
     );
-    let published = publish_snapshot(store, &second)
+    let publishing = store.clone();
+    let published = tokio::spawn(async move { publish_snapshot(&publishing, &second).await })
         .await
+        .expect("join the republication")
         .expect("republication");
     let caught_up = states_show(&client, (&states_url, &admin), published.snapshot_id).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -250,7 +253,10 @@ fn sample_idle_transactions(
                     .expect("sampler connection");
                 let mut seen: HashMap<(i32, String), u64> = HashMap::new();
                 let (mut samples, mut longest) = (0_u64, 0_f64);
+                let mut tick = tokio::time::interval(SAMPLE_EVERY);
+                tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
                 for _ in 0_u64.. {
+                    tick.tick().await;
                     let false = stop.load(Ordering::SeqCst) else {
                         break;
                     };
@@ -267,12 +273,12 @@ fn sample_idle_transactions(
                         .into_iter()
                         .map(|(pid, since, idle_ms)| {
                             let count = seen.get(&(pid, since.clone())).copied().unwrap_or(0) + 1;
-                            samples = samples.max(count);
-                            longest = longest.max(idle_ms);
+                            if (count, idle_ms) > (samples, longest) {
+                                (samples, longest) = (count, idle_ms);
+                            }
                             ((pid, since), count)
                         })
                         .collect();
-                    tokio::time::sleep(SAMPLE_EVERY).await;
                 }
                 pool.close().await;
                 (samples, longest as u64)
