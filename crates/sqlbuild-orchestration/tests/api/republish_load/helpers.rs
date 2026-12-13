@@ -1,5 +1,6 @@
 //! A large synthetic project republished while people watch its node states and a load balancer polls `/livez`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -7,6 +8,7 @@ use std::time::{Duration, Instant};
 use reqwest::header;
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use sqlx_postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, HumanLogin};
@@ -19,15 +21,30 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::copy_count::take_copies;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, in_own_process, open_test_store, run};
+use crate::store::tests::store_helpers::{
+    close_test_store, in_own_process, open_test_store, shared,
+};
 use crate::store::tests::store_test_types::Backend;
 
 /// Concurrent readers of the node states while the republish lands.
 const READERS: usize = 4;
+/// The server runtime's worker threads.
+const SERVER_THREADS: usize = 4;
+/// How often the sampler looks for sessions idle in a transaction.
+const SAMPLE_EVERY: Duration = Duration::from_millis(50);
 
-/// The republish measured in a child process running only `test`, a test's full path; `None` without PostgreSQL.
+/// The republish measured in a child process running only `test`, a test's full path, on a runtime with worker threads of its own, as a server has, so one request's work never stalls another's open transaction; `None` without PostgreSQL.
 pub(crate) fn measured_in_own_process(test: &str, nodes: usize) -> Option<RepublishLoad> {
-    in_own_process(test, || run(republish_under_load(nodes)))
+    in_own_process(test, || {
+        shared(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(SERVER_THREADS)
+                .enable_all()
+                .build()
+                .expect("server runtime")
+                .block_on(Box::pin(republish_under_load(nodes)))
+        })
+    })
 }
 
 /// Publish a project of `nodes` models while its node states are watched, then republish every definition changed while `/livez` and node-state reads keep coming, counting the whole-snapshot copies the republish makes.
@@ -93,11 +110,11 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
         })
         .collect();
     let (admin_pool, database) = fixture.postgres.clone().expect("PostgreSQL fixture");
-    let idle = tokio::spawn(longest_idle_in_transaction(
-        admin_pool,
+    let idle = sample_idle_transactions(
+        (*admin_pool.connect_options()).clone(),
         database,
         stop.clone(),
-    ));
+    );
     let published = publish_snapshot(store, &second)
         .await
         .expect("republication");
@@ -108,7 +125,10 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
     for reader in readers {
         reader.await.expect("node-state reader");
     }
-    let longest_idle_in_transaction_ms = idle.await.expect("idle sampling");
+    let (idle_samples, longest_idle_in_transaction_ms) =
+        tokio::task::spawn_blocking(move || idle.join().expect("idle sampling"))
+            .await
+            .expect("join the idle sampler");
     let [decoded_snapshots, built_catalogs, states_bodies] = take_copies();
     drop(feed);
     stop_api(api).await;
@@ -120,6 +140,7 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
         states_bodies,
         slowest_livez_ms,
         livez_answers,
+        idle_samples,
         longest_idle_in_transaction_ms,
         caught_up,
     })
@@ -210,27 +231,51 @@ async fn time_livez(client: reqwest::Client, url: String, stop: Arc<AtomicBool>)
     (slowest, answers)
 }
 
-/// The longest any session of `database` sat idle in a transaction, in milliseconds, sampled every 50 ms until `stop`.
-async fn longest_idle_in_transaction(
-    admin: sqlx_postgres::PgPool,
+/// Sample every idle-in-transaction session of `database` every `SAMPLE_EVERY` until `stop`, on a thread and connection of its own: the most samples that saw one session idle between the same two statements, and that gap's longest in milliseconds. A server that blocks its own runtime can't stop the sampler, so a stuck transaction keeps being counted, while a paused test process or database server pauses the sampler too and adds at most a sample or two.
+fn sample_idle_transactions(
+    options: PgConnectOptions,
     database: String,
     stop: Arc<AtomicBool>,
-) -> u64 {
-    let mut longest = 0_f64;
-    for _ in 0_u64.. {
-        let false = stop.load(Ordering::SeqCst) else {
-            break;
-        };
-        let idle: Option<f64> = sqlx_core::query_scalar::query_scalar(
-            "SELECT MAX(EXTRACT(EPOCH FROM (clock_timestamp() - state_change)) * 1000)::float8 \
-             FROM pg_stat_activity WHERE datname=$1 AND state='idle in transaction'",
-        )
-        .bind(&database)
-        .fetch_one(&admin)
-        .await
-        .expect("sample sessions");
-        longest = longest.max(idle.unwrap_or_default());
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    longest as u64
+) -> std::thread::JoinHandle<(u64, u64)> {
+    std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("sampler runtime")
+            .block_on(async move {
+                let pool = PgPoolOptions::new()
+                    .max_connections(1)
+                    .connect_with(options)
+                    .await
+                    .expect("sampler connection");
+                let mut seen: HashMap<(i32, String), u64> = HashMap::new();
+                let (mut samples, mut longest) = (0_u64, 0_f64);
+                for _ in 0_u64.. {
+                    let false = stop.load(Ordering::SeqCst) else {
+                        break;
+                    };
+                    let idle: Vec<(i32, String, f64)> = sqlx_core::query_as::query_as(
+                        "SELECT pid, state_change::text, \
+                         (EXTRACT(EPOCH FROM (clock_timestamp() - state_change)) * 1000)::float8 \
+                         FROM pg_stat_activity WHERE datname=$1 AND state='idle in transaction'",
+                    )
+                    .bind(&database)
+                    .fetch_all(&pool)
+                    .await
+                    .expect("sample sessions");
+                    seen = idle
+                        .into_iter()
+                        .map(|(pid, since, idle_ms)| {
+                            let count = seen.get(&(pid, since.clone())).copied().unwrap_or(0) + 1;
+                            samples = samples.max(count);
+                            longest = longest.max(idle_ms);
+                            ((pid, since), count)
+                        })
+                        .collect();
+                    tokio::time::sleep(SAMPLE_EVERY).await;
+                }
+                pool.close().await;
+                (samples, longest as u64)
+            })
+    })
 }

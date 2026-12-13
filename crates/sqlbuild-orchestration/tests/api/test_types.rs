@@ -895,10 +895,11 @@ pub(crate) struct RepublishLoadTestCase {
     /// The whole-snapshot decodes, catalogs and node-state bodies the republish makes, whatever the readers do meanwhile; it must make one of each to catch up.
     pub(crate) expected_copies: [usize; 3],
     pub(crate) expected_slowest_livez_ms_at_most: u64,
-    pub(crate) expected_longest_idle_in_transaction_ms_at_most: u64,
+    /// The most consecutive samples, taken every 50 ms on the sampler's own thread, that may see one session idle between the same two statements.
+    pub(crate) expected_idle_samples_at_most: u64,
 }
 
-/// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer and the longest a session sat idle in a transaction.
+/// One republish under load: the whole-snapshot copies it made, `/livez`'s slowest answer, and the most samples that saw one session idle in a transaction between the same two statements, with that gap's longest wall time.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct RepublishLoad {
     pub(crate) nodes: usize,
@@ -910,6 +911,7 @@ pub(crate) struct RepublishLoad {
     pub(crate) states_bodies: usize,
     pub(crate) slowest_livez_ms: u64,
     pub(crate) livez_answers: u64,
+    pub(crate) idle_samples: u64,
     pub(crate) longest_idle_in_transaction_ms: u64,
     pub(crate) caught_up: bool,
 }

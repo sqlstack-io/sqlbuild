@@ -1,6 +1,6 @@
 //! Native database handles and bound values shared by control-plane operations.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -405,6 +405,28 @@ impl ControlTransaction {
         chunks
     }
 
+    /// `bytes` as lowercase hexadecimal text, which `unhex_value` reads back as bytes.
+    fn hex_text(bytes: &[u8]) -> String {
+        bytes
+            .iter()
+            .fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
+                let _ = write!(text, "{byte:02x}");
+                text
+            })
+    }
+
+    /// Each hash's body as a `{"hash", "body"}` row with the body in hexadecimal, serialized in JSON arrays of at most `JSON_STATEMENT_BYTES`, one per `insert_bodies` statement. The work grows with the bodies, so a publication runs it off the async workers before its writer turn opens and no transaction sits idle while it runs.
+    pub(crate) fn body_rows(bodies: BTreeMap<String, Vec<u8>>) -> Vec<String> {
+        let rows: Vec<Value> = bodies
+            .into_iter()
+            .map(|(hash, body)| serde_json::json!({"hash": hash, "body": Self::hex_text(&body)}))
+            .collect();
+        Self::json_chunks(rows)
+            .into_iter()
+            .map(|chunk| Value::Array(chunk).to_string())
+            .collect()
+    }
+
     /// The rows of the JSON array `parameter` as a table `j` of `columns`, each with the PostgreSQL type it binds as; fields come from `json_cell`.
     pub(crate) fn json_rows(&self, parameter: &str, columns: &[(&str, &str)]) -> String {
         if self.is_postgres() {
@@ -436,13 +458,7 @@ impl ControlTransaction {
             | Parameter::OptionalId(None)
             | Parameter::OptionalTime(None) => Value::Null,
             Parameter::Text(text) | Parameter::OptionalText(Some(text)) => Value::String(text),
-            Parameter::Bytes(bytes) => Value::String(bytes.iter().fold(
-                String::with_capacity(bytes.len() * 2),
-                |mut text, byte| {
-                    let _ = write!(text, "{byte:02x}");
-                    text
-                },
-            )),
+            Parameter::Bytes(bytes) => Value::String(Self::hex_text(&bytes)),
             Parameter::Integer(value) => Value::from(value),
             Parameter::Real(value) => Value::from(value),
             Parameter::Boolean(value) => Value::Bool(value),

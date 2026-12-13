@@ -70,10 +70,12 @@ fn given_sqlite_commit_cancellation_when_blocking_work_finishes_then_persisted_c
                             .await
                             .expect("write transaction"),
                         ("sqb_source_texts", "text_hash"),
-                        std::collections::BTreeMap::from([(
-                            hash.clone(),
-                            test_case.expected_body.to_vec(),
-                        )]),
+                        crate::store::models::ControlTransaction::body_rows(
+                            std::collections::BTreeMap::from([(
+                                hash.clone(),
+                                test_case.expected_body.to_vec(),
+                            )]),
+                        ),
                     )
                     .await
                     .expect("insert source");
