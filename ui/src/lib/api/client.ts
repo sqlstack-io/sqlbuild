@@ -94,7 +94,8 @@ export interface ApiClient extends PlatformApi {
 	 * Health, attention items, metrics, build status by group and recent changes; null when the
 	 * person may view only part of the target, because its listings need view on every node.
 	 */
-	overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null>;
+	/** `notBefore`: a held check list read before it (`performance.now()`), such as a refresh, is read again. */
+	overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null>;
 	/**
 	 * Every node in the current snapshot with its build state; also the lineage graph. Pages read it
 	 * through the shared catalog store (`$lib/state/catalog.svelte`), which reads it once per snapshot.
@@ -103,7 +104,8 @@ export interface ApiClient extends PlatformApi {
 	/** The current snapshot's discovered sets and the nodes their items became; none before a publication. */
 	readDiscovered(scope: Scope): Promise<DiscoveredSet[]>;
 	/** Every node's build state at the current status version, for applying `node_status` changes to a listing. */
-	listNodeStates(scope: Scope): Promise<NodeStates>;
+	/** `notBefore`: held states read before it (`performance.now()`), such as a refresh, are read again. */
+	listNodeStates(scope: Scope, notBefore?: number): Promise<NodeStates>;
 	/** `listing` and `checks` are current `listCatalogNodes` and `listChecks` results the caller already holds, so they aren't read again. */
 	getCatalogNode(scope: Scope, key: string, listing?: CatalogNode[], checks?: Check[]): Promise<CatalogNodeDetail | null>;
 	/** The snapshot's column lineage around one node; `listing` as for `getCatalogNode`. */

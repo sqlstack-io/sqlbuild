@@ -365,7 +365,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 	const implemented = {
 		supports: (method: keyof ApiClient) => !isUnavailable(method),
-		changes: changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized)),
+		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
 			if (response.status === 401) onUnauthorized();
@@ -749,13 +749,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		/** The server checks a full refresh against `run.rewrite_history` and refuses it with a window. */
 		launchJobFromScratch: (scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> => startJob(scope, key, options, true),
 		listCatalogNodes: (scope: Scope): Promise<CatalogNode[]> => shared(`nodes ${scope.locationId}`, () => catalogListing(scope)),
-		async listNodeStates(scope: Scope): Promise<NodeStates> {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/node-states', { params: { path: { location_id: locationId, target } } });
-			if (response.status === 401) onUnauthorized();
-			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return toNodeStates(data);
-		},
+		// Held until a node's state or the snapshot changes, so the catalog's read and a page's own listing with states share it.
+		listNodeStates: (scope: Scope, notBefore?: number): Promise<NodeStates> =>
+			keptRead(`node states ${scope.locationId}`, ['node_status', 'snapshot'], async () => {
+				const { locationId, target } = parseLocationKey(scope.locationId);
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/node-states', { params: { path: { location_id: locationId, target } } });
+				if (response.status === 401) onUnauthorized();
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				return toNodeStates(data);
+			}, { notBefore }),
 		async listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {
 			const nodes = await implemented.listCatalogNodes(scope);
 			return nodes.map((n) => ({ key: n.key, kind: n.kind, group: n.group ?? '', tags: n.tags, path: n.path, cursor: null, upstream: n.upstream }));
@@ -1180,11 +1182,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null
 			});
 		},
-		async overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null> {
+		async overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null> {
 			// A week of publications for the models metric; the server returns at most 100.
 			const reads = Promise.all([
 				runStatuses(scope).then((listing) => toRuns(listing.runs, scope.locationId)),
-				implemented.listChecks(scope),
+				implemented.listChecks(scope, notBefore),
 				listing ?? listingWithStates(scope),
 				implemented.listSnapshotChanges(scope, { limit: 100 }),
 				implemented.listPlatformEvents(),
@@ -1206,7 +1208,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const events = secrets.event ? [...listed, secrets.event] : listed;
 			return overviewOf({ healthRead: secrets.read, runs, checks, nodes, changes, events, triggers, acknowledgements, conditions, now: Date.now(), scopeKey: scope.locationId });
 		},
-		listChecks: (scope: Scope, notBefore?: number): Promise<Check[]> => shared(`checks ${scope.locationId}`, () => checkListing(scope), notBefore),
+		// Held until a change that can move a check's result, so reads that start after the first answer share it too.
+		listChecks: (scope: Scope, notBefore?: number): Promise<Check[]> =>
+			keptRead(`checks ${scope.locationId}`, CHECK_TOPICS, () => checkListing(scope), { notBefore }),
 		getCheck: async (scope: Scope, id: string): Promise<CheckDetail | null> => checkDetailOf(await checkResults(scope, id)),
 		async getCheckSql(scope: Scope, checkId: string): Promise<CheckSql> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
@@ -1289,13 +1293,22 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	 * minute, or `keepMs`, for what changes with no signal, such as a tick becoming overdue. A read that fails,
 	 * or whose answer `keeps` turns down, is not held: the next caller asks again.
 	 */
-	const kept = new Map<string, { at: number; read: Promise<unknown>; topics: readonly string[] }>();
+	const kept = new Map<string, { at: number; startedAt: number; read: Promise<unknown>; topics: readonly string[] }>();
+	/** What can move a check's result, as the checks feed reads them again for. */
+	const CHECK_TOPICS = ['checks', 'runs', 'node_status', 'snapshot', 'warehouse_sync'];
 	const KEEP_MS = 60_000;
-	function keptRead<T>(key: string, topics: readonly string[], load: () => Promise<T>, { keepMs = KEEP_MS, keeps = (_answer: T): boolean => true }: { keepMs?: number; keeps?: (answer: T) => boolean } = {}): Promise<T> {
+	/** `notBefore`: a read begun before it, such as a change signal (`performance.now()`), may have missed it, so isn't shared. */
+	function keptRead<T>(
+		key: string,
+		topics: readonly string[],
+		load: () => Promise<T>,
+		{ keepMs = KEEP_MS, keeps = (_answer: T): boolean => true, notBefore = -Infinity }: { keepMs?: number; keeps?: (answer: T) => boolean; notBefore?: number } = {}
+	): Promise<T> {
 		const held = kept.get(key);
-		if (held && Date.now() - held.at < keepMs) return held.read as Promise<T>;
+		if (held && Date.now() - held.at < keepMs && held.startedAt > notBefore) return held.read as Promise<T>;
+		const startedAt = performance.now();
 		const read = load();
-		const entry = { at: Date.now(), read: read as Promise<unknown>, topics };
+		const entry = { at: Date.now(), startedAt, read: read as Promise<unknown>, topics };
 		kept.set(key, entry);
 		const drop = () => kept.get(key) === entry && kept.delete(key);
 		read.then((answer) => keeps(answer) || drop(), drop);
@@ -1303,6 +1316,17 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 	/** A whole response worth holding: an answer, or a refusal, which stays a refusal until the person's grants change. */
 	const settledAnswer = (read: { response: Response }) => read.response.ok || read.response.status === 403;
+	/** The held reads stay current only while their location's feed is followed: following anew, which a move to another location does, drops them. */
+	function followedFeed(feed: ChangeSubscription): ChangeSubscription {
+		return {
+			subscribe: (handler) => feed.subscribe(handler),
+			onConnectionState: (handler) => feed.onConnectionState(handler),
+			follow(scope) {
+				kept.clear();
+				feed.follow(scope);
+			}
+		};
+	}
 	/** Drops the held reads a signal on `channel` may have changed. */
 	function forgetKept(channel: ChangedChannel) {
 		for (const [key, held] of kept) if (channelMatches(channel, held.topics)) kept.delete(key);
