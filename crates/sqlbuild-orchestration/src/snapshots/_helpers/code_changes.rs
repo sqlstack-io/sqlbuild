@@ -12,8 +12,7 @@ use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 use crate::store::types::Row;
 
-/// `code_changes` between the `current` snapshot and `input`, reading only the changed Python
-/// nodes that record a code identity; none when there is no current snapshot.
+/// `code_changes` between the `current` snapshot and `input`, reading only changed Python nodes that record a code identity.
 pub(crate) async fn previous_code_changes(
     transaction: ControlTransaction,
     current: Option<&Row>,
@@ -48,8 +47,7 @@ pub(crate) async fn previous_code_changes(
     Ok((transaction, code_changes(&before, &after)))
 }
 
-/// Of the Python nodes in both maps, those whose definitions differ only in their code identity, and
-/// each module path whose hash differs across those nodes with its before and after hash.
+/// The Python nodes whose definitions differ only in code identity, and each differing module, added or removed only when no such node had it.
 pub(crate) fn code_changes(
     previous: &BTreeMap<String, SnapshotNode>,
     current: &BTreeMap<String, SnapshotNode>,
@@ -76,7 +74,9 @@ pub(crate) fn code_changes(
         for path in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
             let pair = (old.get(path).cloned(), new.get(path).cloned());
             if pair.0 != pair.1 {
-                changes.modules.insert(path.clone(), pair);
+                let entry = changes.modules.entry(path.clone()).or_default();
+                entry.0 = entry.0.take().or(pair.0);
+                entry.1 = entry.1.take().or(pair.1);
             }
         }
     }
@@ -92,14 +92,16 @@ fn without_identity(definition: &Value) -> Value {
 }
 
 fn modules(identity: &Value) -> BTreeMap<String, String> {
-    identity
+    let mut modules: BTreeMap<String, String> = BTreeMap::new();
+    for (path, hash) in identity
         .get(CODE_MODULES_FIELD)
         .and_then(Value::as_object)
-        .map(|modules| {
-            modules
-                .iter()
-                .filter_map(|(path, hash)| Some((path.clone(), hash.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+    {
+        if let Some(hash) = hash.as_str() {
+            modules.insert(path.clone(), hash.to_owned());
+        }
+    }
+    modules
 }

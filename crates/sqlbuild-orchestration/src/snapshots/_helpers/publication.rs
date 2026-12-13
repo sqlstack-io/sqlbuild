@@ -5,12 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::snapshots::_helpers::code_changes::previous_code_changes;
 use crate::snapshots::constants::{CODE_CHANGED_KIND, MODULE_KEY_PREFIX};
-use crate::snapshots::models::{CodeChanges, PreparedNode};
+use crate::snapshots::models::{PreparedNode, SnapshotInput};
 use crate::store::errors::ControlError;
 use crate::store::main::insert_bodies::insert_bodies;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
 
 /// Store `nodes` for `snapshot_id`. A node whose hash the current snapshot `previous` already has keeps its stored definition and source texts, since its hash covers them, so their bodies aren't sent again.
 pub(crate) async fn store_nodes(
@@ -78,9 +80,11 @@ pub(crate) async fn store_nodes(
 pub(crate) async fn store_changes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
+    (current, input): (Option<&Row>, &SnapshotInput),
     (previous, hashes): (&BTreeMap<String, String>, &BTreeMap<String, String>),
-    code: &CodeChanges,
 ) -> Result<ControlTransaction, ControlError> {
+    let (transaction, code) =
+        previous_code_changes(transaction, current, input, (previous, hashes)).await?;
     let keys: BTreeSet<&String> = previous.keys().chain(hashes.keys()).collect();
     let nodes = keys.into_iter().filter_map(|key| {
         let (before, after) = (previous.get(key), hashes.get(key));

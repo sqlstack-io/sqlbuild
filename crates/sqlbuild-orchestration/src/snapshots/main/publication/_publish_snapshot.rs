@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use crate::declarations::main::publish_definitions::publish_definitions;
 use crate::declarations::main::snapshot_definitions::snapshot_definitions;
-use crate::snapshots::_helpers::code_changes::previous_code_changes;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::_helpers::publication::{store_changes, store_nodes};
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
@@ -82,11 +81,13 @@ pub(crate) async fn publish_snapshot_with_defaults(
             "INSERT INTO sqb_snapshot_documents (snapshot_id, kind, document_hash) VALUES ($1, $2, $3)",
             vec![Parameter::Id(record.snapshot_id), Parameter::Text(kind), Parameter::Text(hash)]).await?;
     }
-    let code;
-    (transaction, code) =
-        previous_code_changes(transaction, current.first(), input, (&previous, &hashes)).await?;
-    transaction =
-        store_changes(transaction, record.snapshot_id, (&previous, &hashes), &code).await?;
+    transaction = store_changes(
+        transaction,
+        record.snapshot_id,
+        (current.first(), input),
+        (&previous, &hashes),
+    )
+    .await?;
     (transaction, _) = query(
         transaction,
         "INSERT INTO sqb_current_snapshots (location_id, target, snapshot_id) VALUES ($1,$2,$3) \

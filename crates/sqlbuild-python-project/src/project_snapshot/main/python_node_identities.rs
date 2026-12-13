@@ -49,10 +49,12 @@ pub fn python_node_identities(
             let definition: Value =
                 serde_json::from_str(&field(&identity, "definition_json")?.extract::<String>()?)
                     .map_err(|error| PyValueError::new_err(error.to_string()))?;
-            node.definition["decorator_hash"] = json!(format!(
-                "{:x}",
-                Sha256::digest(definition["decorator_config"].to_string())
-            ));
+            let mut decorator = definition["decorator_config"].to_string();
+            for setting in unrecorded_settings(kind) {
+                decorator.push('\n');
+                decorator.push_str(&field(&item, setting)?.repr()?.to_string());
+            }
+            node.definition["decorator_hash"] = json!(format!("{:x}", Sha256::digest(decorator)));
             node.definition["planner_identity"] = json!({
                 "version_hash": field(&identity, "version_hash")?.extract::<String>()?,
                 "modules": modules,
@@ -60,4 +62,13 @@ pub fn python_node_identities(
         }
     }
     Ok(nodes)
+}
+
+/// Decorator settings that neither the snapshot definition nor `decorator_config` records, so a change to one is not read as a code change.
+fn unrecorded_settings(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "asset" => &["retry", "for_each", "targets"],
+        "loader" => &["description", "targets"],
+        _ => &["targets"],
+    }
 }

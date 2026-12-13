@@ -101,6 +101,22 @@ _PROVIDER_PROJECT: dict[str, str] = {
 }
 
 
+
+_PYTHON_IDENTITY_PROJECT: dict[str, str] = _PROVIDER_PROJECT | {
+    "python/nodes/helpers/__init__.py": "",
+    "python/nodes/helpers/scaling.py": "def scale(value):\n    return value * 2\n",
+    "python/nodes/daily/asset.py": (
+        "from python.nodes.helpers.scaling import scale\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.retries import RetryPolicy\n\n\n"
+        "@asset(tags=['daily'])\n"
+        "def daily():\n"
+        '    """Publish the daily total."""\n'
+        "    return scale(1)\n"
+    ),
+}
+
+
 _PRICE_MODELS: dict[str, str] = {
     "sql/models/stg_prices.sql": (
         'MODEL (description "Staged prices");\n'
@@ -484,7 +500,8 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
                 ),
                 "python/nodes/tasks/publish_orders/asset.py": (
                     "from python.providers.fulfillment import FulfillmentApi\n"
-                    "from sqlbuild.assets import asset\n\n\n"
+                    "from sqlbuild.assets import asset\n"
+        "from sqlbuild.retries import RetryPolicy\n\n\n"
                     "@asset\n"
                     "def publish_orders(fulfillment_api: FulfillmentApi):\n"
                     '    """Send orders to fulfillment."""\n'
@@ -2652,19 +2669,6 @@ def test_given_a_job_matching_a_check_without_its_node_when_publishing_then_it_i
         python_pipeline_snapshot(tmp_path, {"nightly_orders_job": test_case.select})
 
 
-_PYTHON_IDENTITY_PROJECT: dict[str, str] = _PROVIDER_PROJECT | {
-    "python/nodes/helpers/__init__.py": "",
-    "python/nodes/helpers/scaling.py": "def scale(value):\n    return value * 2\n",
-    "python/nodes/daily/asset.py": (
-        "from python.nodes.helpers.scaling import scale\n"
-        "from sqlbuild.assets import asset\n\n\n"
-        "@asset(tags=['daily'])\n"
-        "def daily():\n"
-        '    """Publish the daily total."""\n'
-        "    return scale(1)\n"
-    ),
-}
-
 
 @pytest.mark.parametrize(
     "test_case",
@@ -2682,6 +2686,14 @@ _PYTHON_IDENTITY_PROJECT: dict[str, str] = _PROVIDER_PROJECT | {
             path="python/nodes/daily/asset.py",
             before="tags=['daily']",
             after="tags=['hourly']",
+            expected_decorator_changed=True,
+            expected_changed_modules=["python/nodes/daily/asset.py"],
+        ),
+        PythonIdentitySnapshotTestCase(
+            description="a retry edit, which the decorator config omits, changes the decorator hash",
+            path="python/nodes/daily/asset.py",
+            before="tags=['daily']",
+            after="tags=['daily'], retry=RetryPolicy(max_attempts=2)",
             expected_decorator_changed=True,
             expected_changed_modules=["python/nodes/daily/asset.py"],
         ),
@@ -2724,6 +2736,6 @@ def test_given_python_node_edits_when_publishing_then_the_snapshot_records_modul
         test_case.expected_decorator_changed
     )
     assert (
-        sorted(path for path in modules_after if modules_before.get(path) != modules_after[path])
+        sorted(dict(set(modules_after.items()) - set(modules_before.items())))
         == test_case.expected_changed_modules
     )

@@ -92,6 +92,25 @@ fn given_python_nodes_when_only_their_code_changes_then_the_change_is_code_and_n
             ],
         },
         CodeChangeTestCase {
+            description: "a module one node newly imports and another node's copy changes stays changed, whichever node sorts last",
+            before: vec![
+                ("asset:daily", python_node("asset", &[], base)),
+                (
+                    "check:daily",
+                    python_node("check", &[], &[("python/daily.py", "d1")]),
+                ),
+            ],
+            after: vec![
+                ("asset:daily", python_node("asset", &[], edited)),
+                ("check:daily", python_node("check", &[], edited)),
+            ],
+            expected_changes: &[
+                ("asset:daily", "code_changed"),
+                ("check:daily", "code_changed"),
+                ("module:python/consts.py", "changed"),
+            ],
+        },
+        CodeChangeTestCase {
             description: "decorator configuration changing with the code is a definition change",
             before: vec![("asset:daily", python_node("asset", &[], base))],
             after: vec![("asset:daily", python_node("asset", &["daily"], edited))],
@@ -111,12 +130,15 @@ fn given_python_nodes_when_only_their_code_changes_then_the_change_is_code_and_n
         },
     ];
     for test_case in test_cases {
-        let observed = run(published_change_rows((test_case.before, test_case.after)));
-        let expected: Vec<(String, String)> = test_case
-            .expected_changes
+        let rows = run(published_change_rows((test_case.before, test_case.after)));
+        let observed: Vec<(&str, &str)> = rows
             .iter()
-            .map(|(key, kind)| ((*key).to_owned(), (*kind).to_owned()))
+            .map(|(key, kind)| (key.as_str(), kind.as_str()))
             .collect();
-        assert_eq!(observed, expected, "{}", test_case.description);
+        assert_eq!(
+            observed, test_case.expected_changes,
+            "{}",
+            test_case.description
+        );
     }
 }
