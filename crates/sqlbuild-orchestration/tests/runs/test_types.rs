@@ -1757,6 +1757,6 @@ pub(crate) struct LoadRetryTestCase {
     pub(crate) expected_slowest_health_ms_at_most: u64,
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
-    /// The longest a person's plan may take from request to answer while the group runs: an idle location polls every 2 s.
+    /// The longest a person's plan may take from request to answer while the group runs: an idle location polls every 2 s, and each of the request, claim, progress and answer waits for the busy control database writer.
     pub(crate) expected_slowest_plan_ms_at_most: u64,
 }

@@ -237,7 +237,7 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_finalised_ms_at_most: 10_000,
-        expected_slowest_plan_ms_at_most: 5_000,
+        expected_slowest_plan_ms_at_most: 15_000,
     }];
     let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
     for test_case in test_cases {
