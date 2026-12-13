@@ -9,3 +9,4 @@ pub mod job_settings_arguments;
 pub(crate) mod namespace_defaults;
 pub mod parse_cli_arguments;
 pub mod parse_dbt_execution_arguments;
+pub mod verb_position;

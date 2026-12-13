@@ -14,6 +14,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InheritedRunSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
+    UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     built_day,
@@ -136,14 +137,18 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    write_run_settings_project(tmp_path, record_settings=True)
+    write_run_settings_project(tmp_path)
     project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
     main([*project, "build", "--vars", '{"day": 7}', "--target", "dev"])
     [run_id] = recalled_run_ids(tmp_path)
     capsys.readouterr()
 
     exit_code: int = main(
-        [*project, "build", *(argument.replace("{run}", run_id) for argument in test_case.arguments)]
+        [
+            *project,
+            "build",
+            *(argument.replace("{run}", run_id) for argument in test_case.arguments),
+        ]
     )
     captured: CaptureResult[str] = capsys.readouterr()
 
@@ -158,11 +163,23 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
     ), captured.err
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnrecordedRunSettingsTestCase(
+            description="with recall.record_settings off, the rebuild says the run recorded none",
+            recall_toml="\n[recall]\nrecord_settings = false\n",
+            expected_error="has no recorded settings, so this command can't start from them",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_settings_recording_off_when_rebuilding_from_a_run_then_the_command_says_they_were_not_recorded(
+    test_case: UnrecordedRunSettingsTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    write_run_settings_project(tmp_path, record_settings=False)
+    write_run_settings_project(tmp_path, recall_toml=test_case.recall_toml)
     project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
     main([*project, "build", "--vars", '{"day": 7}'])
     [run_id] = recalled_run_ids(tmp_path)
@@ -172,7 +189,7 @@ def test_given_settings_recording_off_when_rebuilding_from_a_run_then_the_comman
     captured: CaptureResult[str] = capsys.readouterr()
 
     assert (
-        exit_code != 0,
-        f"run {run_id} has no recorded settings" in captured.err + captured.out,
+        exit_code,
+        f"run {run_id} {test_case.expected_error}" in captured.err + captured.out,
         recorded_build_settings(tmp_path),
-    ) == (True, True, [None]), captured.err
+    ) == (1, True, [None]), captured.err

@@ -5,35 +5,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value as Json;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 use sqlbuild_recall::store::main::open_sqlite_store::open_sqlite_store;
-use sqlbuild_recall::store::main::read_run_settings::read_run_settings;
+use sqlbuild_recall::store::main::read_run_results::read_run_results;
 use sqlbuild_recall::store::main::resolve_run::resolve_run;
 use sqlbuild_recall::store::models::OpenMode;
 
-use crate::adhoc::_helpers::planner::{parse, texts};
-use crate::adhoc::constants::{COMMAND_DEST, INHERIT_DEST};
-use crate::argv::models::Value;
+use crate::adhoc::main::inheriting_selectors::inheriting_selectors;
 use crate::run_selectors::_helpers::server_runs::server_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
 
-/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run, passes `--no-inherit` or does not parse. `source` is asked only when it selects from one.
+/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`. `source` is asked only when it selects from one.
 pub fn inherited_argv(
     argv: &[String],
     source: impl FnOnce() -> PastRunSource,
 ) -> Result<Option<Vec<String>>, String> {
-    let Ok(parsed) = parse(argv) else {
-        return Ok(None);
-    };
-    if !matches!(parsed.value(COMMAND_DEST), Value::Str(_)) {
-        return Ok(None);
-    }
-    if parsed.value(INHERIT_DEST) != Value::Bool(true) {
-        return Ok(None);
-    }
-    let mut select: Vec<String> = texts(&parsed.value("select"));
-    select.extend(texts(&parsed.value("positional_select")));
-    let ids: BTreeSet<String> = run_selector_ids(&select);
+    let ids: BTreeSet<String> = run_selector_ids(&inheriting_selectors(argv)?);
     if ids.is_empty() {
         return Ok(None);
     }
@@ -71,8 +58,9 @@ fn read_settings(
             let mut runs: BTreeMap<String, PastRunSettings> = BTreeMap::new();
             for id in ids {
                 let run_id = resolve_run(&store, id).map_err(|error| error.message)?;
-                let text = read_run_settings(&store, &run_id)
+                let text = read_run_results(&store, &run_id)
                     .map_err(|error| error.message)?
+                    .settings
                     .ok_or_else(|| {
                         format!(
                             "run {id} has no recorded settings, so this command can't start from them: it ran before sqb recorded run settings, or with recall.record_settings = false; pass --no-inherit to select its nodes with only this command's settings"

@@ -29,7 +29,7 @@ use crate::bindings::_helpers::cli::failure_cause::take_failure_cause;
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
-use sqlbuild_cli::run_selectors::main::recorded_settings::recorded_settings;
+use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
@@ -843,7 +843,13 @@ fn parsed_invocation<'py>(
     }
     let mut namespace: Bound<'py, PyDict> = namespace_of(&args)?;
     let mut argv: Bound<'py, PyAny> = argv.clone();
-    let typed: Option<Vec<String>> = argv.extract().ok();
+    let typed: Option<Vec<String>> = match argv.extract() {
+        Ok(typed) => Some(typed),
+        Err(undecodable) if undecodable.is_instance_of::<pyo3::exceptions::PyUnicodeError>(py) => {
+            None
+        }
+        Err(error) => return Err(error),
+    };
     let (inherited, refusal): (Option<Vec<String>>, Option<String>) = match &typed {
         Some(typed) => match inherited_command_argv(&args, typed)? {
             Ok(inherited) => (inherited, None),
@@ -864,8 +870,7 @@ fn parsed_invocation<'py>(
     }
     let run_settings: Option<String> = inherited
         .or(typed)
-        .and_then(|command| recorded_settings(&command))
-        .and_then(|settings| serde_json::to_string(&settings).ok());
+        .and_then(|command| recorded_run_settings(&command));
     let (given, job_argv) = job_settings_argv(&argv, &namespace)?;
     if let Some(job_argv) = job_argv {
         args = native_field(&parse_cli_invocation(py, job_argv, use_color)?, "args")?;
@@ -910,6 +915,14 @@ fn parsed_invocation<'py>(
     with_given_settings(given, || {
         execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
     })
+}
+
+/// The JSON object of the run settings `command` gives, for Recall to record; none for a command without run settings, or one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.
+fn recorded_run_settings(command: &[String]) -> Option<String> {
+    match recorded_settings(command) {
+        Ok(Some(settings)) => Some(serde_json::Value::from_iter(settings).to_string()),
+        Ok(None) | Err(_) => None,
+    }
 }
 
 /// Runtime stream routing must cover extension discovery, invocation scopes and their teardown.
