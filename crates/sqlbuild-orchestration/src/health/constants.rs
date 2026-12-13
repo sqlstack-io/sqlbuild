@@ -58,3 +58,10 @@ pub(crate) const SERVER_REQUEST_DRAIN: Duration = Duration::from_secs(10);
 pub(crate) const SERVER_STOPPED_REASON: &str = "the server stopped before storing them";
 /// Days the control database keeps recorded requests, unless `[retention] server_request_days` is set.
 pub(crate) const DEFAULT_SERVER_REQUEST_DAYS: u16 = 30;
+
+/// A minute in which some control database writer waited this long for its turn is logged as a writer summary.
+pub(crate) const CONTENDED_WRITER_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+/// How often the server logs its writer summary while writers are contended.
+pub(crate) const WRITER_SUMMARY_SECONDS: u64 = 60;
+/// The operations a logged writer summary lists, those that waited and held longest.
+pub(crate) const WRITER_SUMMARY_LOGGED_OPERATIONS: usize = 5;
