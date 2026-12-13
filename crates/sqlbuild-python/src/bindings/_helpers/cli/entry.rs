@@ -28,7 +28,9 @@ use crate::bindings::_helpers::cli::dispatch::{command_facts, dispatch_command};
 use crate::bindings::_helpers::cli::failure_cause::take_failure_cause;
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
+use sqlbuild_cli::run_selectors::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
+use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use crate::bindings::_helpers::cli::observability::{
     CliObservabilityScope, cli_observability_scope,
@@ -830,7 +832,28 @@ fn parsed_invocation<'py>(
         };
     }
     let mut namespace: Bound<'py, PyDict> = namespace_of(&args)?;
-    let (given, job_argv) = job_settings_argv(argv, &namespace)?;
+    let mut argv: Bound<'py, PyAny> = argv.clone();
+    let typed: Option<Vec<String>> = argv.extract().ok();
+    let inherited: Option<Vec<String>> = match &typed {
+        Some(typed) => inherited_command_argv(&args, typed)?,
+        None => None,
+    };
+    if let Some(inherited) = &inherited {
+        argv = PyList::new(py, inherited)?.into_any();
+        args = native_field(
+            &parse_cli_invocation(py, argv.extract()?, use_color)?,
+            "args",
+        )?;
+        if args.is_none() {
+            return exit(py, 1);
+        }
+        namespace = namespace_of(&args)?;
+    }
+    let run_settings: Option<String> = inherited
+        .or(typed)
+        .and_then(|command| recorded_settings(&command))
+        .and_then(|settings| serde_json::to_string(&settings).ok());
+    let (given, job_argv) = job_settings_argv(&argv, &namespace)?;
     if let Some(job_argv) = job_argv {
         args = native_field(&parse_cli_invocation(py, job_argv, use_color)?, "args")?;
         if args.is_none() {
@@ -867,12 +890,12 @@ fn parsed_invocation<'py>(
     }
     if command.as_deref() == Some("location") && location_command.as_deref() == Some("runtime") {
         return within(&redirect_stdout_to_stderr(py)?, |_| {
-            execute_parsed_invocation(args, handlers, identity, use_color)
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings))
         });
     }
     let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
-        execute_parsed_invocation(args, handlers, identity, use_color)
+        execute_parsed_invocation(args, handlers, identity, (use_color, run_settings))
     })
 }
 
@@ -881,13 +904,17 @@ fn execute_parsed_invocation<'py>(
     args: Bound<'py, PyAny>,
     handlers: Option<Bound<'py, PyAny>>,
     identity: &Bound<'py, PyAny>,
-    use_color: bool,
+    (use_color, run_settings): (bool, Option<String>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = args.py();
     let facts: CommandFacts = command_facts(&args)?;
     let policy: InvocationPolicy = invocation_policy(&facts);
     let recall: InvocationRecall = if policy.recalled {
-        start_invocation_recall(py, (&args, identity, &facts), env!("CARGO_PKG_VERSION"))?
+        start_invocation_recall(
+            py,
+            (&args, identity, &facts),
+            (env!("CARGO_PKG_VERSION"), run_settings.as_deref()),
+        )?
     } else {
         InvocationRecall::default()
     };

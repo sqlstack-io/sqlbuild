@@ -268,7 +268,10 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
     let mut past = past_runs();
     let first = past.get_mut("01a1d3b9").expect("the past run");
     first.settings = std::collections::BTreeMap::from([
-        ("vars".to_owned(), serde_json::json!({"day": 7, "region": "eu"})),
+        (
+            "vars".to_owned(),
+            serde_json::json!({"day": 7, "region": "eu"}),
+        ),
         ("warehouse".to_owned(), serde_json::json!("BIG")),
         ("full_refresh".to_owned(), serde_json::json!(true)),
     ]);
@@ -282,7 +285,10 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
                 "start_cursor".to_owned(),
                 serde_json::json!("2026-01-01"),
             )]),
-            window: Some(sqlbuild_orchestration::runs::models::RunWindow::Integer { start: 1, end: 9 }),
+            window: Some(sqlbuild_orchestration::runs::models::RunWindow::Integer {
+                start: 1,
+                end: 9,
+            }),
             ..Default::default()
         },
     );

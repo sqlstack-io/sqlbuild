@@ -1,5 +1,7 @@
+pub mod inherited_argv;
 pub mod inherited_command;
 pub mod names_audits_or_runs;
 pub mod past_run_source;
 pub mod read_past_run_keys;
+pub mod recorded_settings;
 pub mod selected_past_run;

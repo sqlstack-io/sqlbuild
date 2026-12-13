@@ -217,7 +217,7 @@ fn invocation_facts(
     py: Python<'_>,
     (args, facts): (&Bound<'_, PyAny>, &CommandFacts),
     (settings, project_dir): (&RecallSettings, &Path),
-    sqlbuild_version: &str,
+    (sqlbuild_version, run_settings): (&str, Option<&str>),
 ) -> PyResult<InvocationContext> {
     let fingerprint_source = format!(
         "{}\u{0}{}\u{0}{}",
@@ -256,6 +256,9 @@ fn invocation_facts(
         external_context,
         recall_filter_active: false,
         argv_digest: None,
+        settings: run_settings
+            .filter(|_| settings.record_settings)
+            .map(str::to_owned),
     })
 }
 
@@ -374,7 +377,7 @@ pub(crate) fn started_session(
     py: Python<'_>,
     (args, identity, facts): (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &CommandFacts),
     (settings, project_dir, hosted): (&RecallSettings, &Path, Option<SessionStore>),
-    sqlbuild_version: &str,
+    (sqlbuild_version, run_settings): (&str, Option<&str>),
 ) -> PyResult<Option<Arc<RecallSession>>> {
     let store: SessionStore = match hosted {
         Some(store) => store,
@@ -418,7 +421,12 @@ pub(crate) fn started_session(
     let Some(invocation_id) = text_value(&native_field(identity, "invocation_id")?)? else {
         return Ok(None);
     };
-    let context = invocation_facts(py, (args, facts), (settings, project_dir), sqlbuild_version)?;
+    let context = invocation_facts(
+        py,
+        (args, facts),
+        (settings, project_dir),
+        (sqlbuild_version, run_settings),
+    )?;
     let session = start_recall_session(SessionConfig {
         store,
         maintenance_owner: format!(

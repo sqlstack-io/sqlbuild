@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use crate::adhoc::tests::helpers::{audited_orders_publication, past_runs, past_runs_with_settings};
+use crate::adhoc::tests::helpers::{
+    audited_orders_publication, past_runs, past_runs_with_settings,
+};
 use crate::adhoc::tests::test_types::{
     InheritedSettingsTestCase, RunSelectorIdsTestCase, RunSelectorPlanTestCase,
 };
@@ -136,22 +138,36 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
         InheritedSettingsTestCase {
             description: "failed: takes every run-time setting the run was launched with",
             command: &["build", "--select", "failed:01a1d3b9"],
-            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#),
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
         },
         InheritedSettingsTestCase {
             description: "a typed --vars overrides one key and keeps the run's other vars",
-            command: &["build", "--select", "failed:01a1d3b9+", "--vars", r#"{"day": 30}"#],
-            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":30,"region":"eu"},"warehouse":"BIG"}"#),
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9+",
+                "--vars",
+                r#"{"day": 30}"#,
+            ],
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":30,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
         },
         InheritedSettingsTestCase {
             description: "a typed flag wins over the run's",
             command: &["build", "--select", "run:01a1d3b9", "--warehouse", "SMALL"],
-            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"SMALL"}"#),
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"SMALL"}"#,
+            ),
         },
         InheritedSettingsTestCase {
             description: "the same run named twice is one run",
             command: &["build", "--select", "failed:01a1d3b9+,run:01a1d3b9"],
-            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#),
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
         },
         InheritedSettingsTestCase {
             description: "a run's cursor window replaces its cursor flags",
@@ -164,8 +180,37 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
             expected_settings: Err("selects from runs 01a1d3b9 and 02b2e4c0"),
         },
         InheritedSettingsTestCase {
+            description: "--no-inherit takes the run's nodes and only the command's own settings",
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "--no-inherit",
+                "--warehouse",
+                "SMALL",
+            ],
+            expected_settings: Ok(r#"{"warehouse":"SMALL"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "--no-inherit selects from two different runs, as it starts from neither",
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "failed:02b2e4c0",
+                "--no-inherit",
+            ],
+            expected_settings: Ok("{}"),
+        },
+        InheritedSettingsTestCase {
             description: "excluding a run's nodes takes none of its settings",
-            command: &["build", "--select", "customers", "--exclude", "failed:01a1d3b9"],
+            command: &[
+                "build",
+                "--select",
+                "customers",
+                "--exclude",
+                "failed:01a1d3b9",
+            ],
             expected_settings: Ok("{}"),
         },
         InheritedSettingsTestCase {

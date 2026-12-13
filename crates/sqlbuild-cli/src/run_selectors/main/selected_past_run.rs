@@ -1,16 +1,15 @@
 //! The one past run a command selects from, whose settings it starts from.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_orchestration::runs::models::PastRunResults;
-use sqlbuild_orchestration::runs::types::PastRuns;
+use crate::run_selectors::models::PastRunSettings;
 
 /// The one past run the `typed` run IDs a command selects from name in `past`, if any; naming two different runs is refused, naming both.
 pub fn selected_past_run<'a>(
     typed: &BTreeSet<String>,
-    past: &'a PastRuns,
-) -> Result<Option<&'a PastRunResults>, String> {
-    let mut selected: Option<(&String, &PastRunResults)> = None;
+    past: &'a BTreeMap<String, PastRunSettings>,
+) -> Result<Option<&'a PastRunSettings>, String> {
+    let mut selected: Option<(&String, &PastRunSettings)> = None;
     for id in typed {
         let Some(run) = past.get(id) else {
             continue;

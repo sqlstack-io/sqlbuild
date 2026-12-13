@@ -12,6 +12,7 @@ pub mod quarantine_store;
 pub mod query_store;
 pub mod read_output_transcript;
 pub mod read_run_results;
+pub mod read_run_settings;
 pub mod relational_insert;
 pub mod relational_lookup;
 pub mod relational_row;

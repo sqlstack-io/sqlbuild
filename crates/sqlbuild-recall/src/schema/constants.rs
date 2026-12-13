@@ -48,7 +48,7 @@ const CORRELATIONS: [ColumnSpec; 5] = [
     ColumnSpec::optional("statement_id", ColumnType::Text),
 ];
 
-const INVOCATION_COLUMNS: [ColumnSpec; 24] = [
+const INVOCATION_COLUMNS: [ColumnSpec; 25] = [
     ColumnSpec::optional("command", ColumnType::Text),
     ColumnSpec::optional("subcommand", ColumnType::Text),
     ColumnSpec::optional("selection", ColumnType::Json),
@@ -73,6 +73,7 @@ const INVOCATION_COLUMNS: [ColumnSpec; 24] = [
     ColumnSpec::optional("selection_count", ColumnType::Integer),
     ColumnSpec::optional("selection_truncated", ColumnType::Boolean),
     ColumnSpec::optional("selector_files", ColumnType::Json),
+    ColumnSpec::optional("settings", ColumnType::Json),
 ];
 
 const OUTPUT_COLUMNS: [ColumnSpec; 11] = [

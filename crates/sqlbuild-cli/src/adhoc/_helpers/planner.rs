@@ -34,9 +34,9 @@ use crate::adhoc::models::Refusal;
 use crate::adhoc::constants::{
     ADHOC_VERBS, ALLOWED_DESTS, AUTO_APPROVE_DEST, BUILD_VERB, CHANGED_COUNTS_DEST, CHANGED_DEST,
     CLONE_KINDS, CLONE_ORIGIN_DEST, CLONE_ORIGIN_FLAG, CLONE_VERB, COMMAND_DEST, FRESHNESS_VERB,
-    INCLUDE_PYTHON_DEST, INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS, LOAD_SOURCES_DEST,
-    LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST, SEED_VERB, SELECTOR_DESTS,
-    SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
+    INCLUDE_PYTHON_DEST, INHERIT_DEST, INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS,
+    LOAD_SOURCES_DEST, LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST,
+    SEED_VERB, SELECTOR_DESTS, SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
 };
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::job_settings_arguments::job_settings_arguments;
@@ -45,6 +45,7 @@ use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
+use crate::run_selectors::models::PastRunSettings;
 
 /// The planner `sqb server` is built with; it keeps the publications it indexed.
 pub(crate) struct CliPlanner {
@@ -80,7 +81,17 @@ impl PreparedPublication for IndexedPublication {
         let (_, mut selectors, _) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
-        let command = match selected_past_run(&self.run_selector_ids(&select), past)? {
+        let inherits: bool = parse(command)?.value(INHERIT_DEST) != Value::Bool(false);
+        let recorded: BTreeMap<String, PastRunSettings> = past
+            .iter()
+            .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
+            .collect();
+        let run = if inherits {
+            selected_past_run(&self.run_selector_ids(&select), &recorded)?
+        } else {
+            None
+        };
+        let command = match run {
             Some(run) => inherited_command(command, run)?,
             None => command.to_vec(),
         };
@@ -187,12 +198,36 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
             "sqb {verb} is not available as an ad-hoc run; use build, test, seed, audit, freshness, load, clone or janitor"
         ));
     }
-    let parsed = parse(command)?;
+    let (selectors, settings) = parsed_parts(verb, &parse(command)?, false)?;
+    if verb == CLONE_VERB && !settings.contains_key(CLONE_ORIGIN_DEST) {
+        return Err("--from must name the target to copy from".into());
+    }
+    if verb == BUILD_VERB || verb == LOAD_VERB {
+        job_settings_arguments(&settings)?;
+    } else {
+        command_settings_arguments(verb, &settings)?;
+    }
+    Ok((verb.clone(), selectors, settings))
+}
+
+/// A parsed command's selectors and the settings a run of it records: its flags that differ from the verb's defaults, and the settings its verb implies. Flags that are not run settings refuse the command, or are left out with `drop_others`.
+pub(crate) fn parsed_parts(
+    verb: &str,
+    parsed: &Namespace,
+    drop_others: bool,
+) -> Result<(BTreeMap<&'static str, Vec<String>>, BTreeMap<String, Json>), String> {
     let bare = parse(&bare_command(verb))?;
     let mut selectors: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut settings: BTreeMap<String, Json> = BTreeMap::new();
     for (dest, value) in &parsed.entries {
-        if bare.value(dest) == *value || dest == COMMAND_DEST {
+        if bare.value(dest) == *value || dest == COMMAND_DEST || dest == INHERIT_DEST {
+            continue;
+        }
+        if drop_others
+            && !ALLOWED_DESTS.contains(&dest.as_str())
+            && !SELECTOR_DESTS.contains(&dest.as_str())
+            && dest != CHANGED_COUNTS_DEST
+        {
             continue;
         }
         if let Some(selector) = SELECTOR_DESTS.iter().find(|name| **name == dest) {
@@ -220,18 +255,10 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
             settings.remove(LOAD_SOURCES_DEST);
         }
     }
-    if verb == CLONE_VERB && !settings.contains_key(CLONE_ORIGIN_DEST) {
-        return Err("--from must name the target to copy from".into());
-    }
     if verb == JANITOR_VERB {
         settings.insert(AUTO_APPROVE_DEST.to_owned(), json!(true));
     }
-    if verb == BUILD_VERB || verb == LOAD_VERB {
-        job_settings_arguments(&settings)?;
-    } else {
-        command_settings_arguments(verb, &settings)?;
-    }
-    Ok((verb.clone(), selectors, settings))
+    Ok((selectors, settings))
 }
 
 /// The verb alone, with an empty `--from` for a clone, which the parser requires; its values are the defaults a flag must differ from.
@@ -280,7 +307,7 @@ impl ArgvHost for PlannerHost {
     }
 }
 
-fn parse(command: &[String]) -> Result<Namespace, String> {
+pub(crate) fn parse(command: &[String]) -> Result<Namespace, String> {
     let settings = ArgvSettings {
         columns: 100,
         use_color: false,
@@ -299,7 +326,7 @@ fn parse(command: &[String]) -> Result<Namespace, String> {
     })
 }
 
-fn texts(value: &Value) -> Vec<String> {
+pub(crate) fn texts(value: &Value) -> Vec<String> {
     match value {
         Value::List(items) => items
             .iter()

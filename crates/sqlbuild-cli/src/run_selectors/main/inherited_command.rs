@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use serde_json::Value as Json;
 use sqlbuild_orchestration::runs::main::requests::window_settings::window_settings;
-use sqlbuild_orchestration::runs::models::PastRunResults;
 
 use crate::adhoc::constants::ALLOWED_DESTS;
 use crate::argv::main::accepted_settings_arguments::accepted_settings_arguments;
+use crate::run_selectors::models::PastRunSettings;
 
 /// `command` with the run-time settings of the past run it selects from as flags right after its verb: a flag the command gives comes later and wins, and `--vars` merges key by key; settings its verb doesn't take are left out.
-pub fn inherited_command(command: &[String], run: &PastRunResults) -> Result<Vec<String>, String> {
+pub fn inherited_command(command: &[String], run: &PastRunSettings) -> Result<Vec<String>, String> {
     let Some((verb, flags)) = command.split_first() else {
         return Ok(Vec::new());
     };
