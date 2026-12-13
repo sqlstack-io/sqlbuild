@@ -29,6 +29,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
     ClickHouseRecallUnlimitedOutputTestCase,
     ClickHouseRecallUnrecordedBehindTestCase,
     ClickHouseRecallVersionRefreshTestCase,
+    ClickHouseRecallWithoutEnvFileTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     FIRST_RELEASE_EDITS,
@@ -38,23 +39,27 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     apply_printed_ddl,
     apply_printed_retention_fix,
     apply_script,
+    deployment_recall_project,
     duplicate_recall_rows,
     execute_clickhouse_sql,
     expire_recall_parts,
     fetch_clickhouse_rows,
     limited_user,
+    passwordless_reader,
     physical_rows,
     replicate_invocations,
     stored_ttl_days,
     write_recall_project,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
+    NATIVE_SQB,
     OUTPUT_LOG_SINK,
     concurrent_builds,
     killed_build,
     killed_during_discovery,
     recall_rows,
     run,
+    run_program,
     write_sinks,
 )
 
@@ -1136,3 +1141,46 @@ def test_given_older_views_and_an_expired_version_row_when_a_limited_writer_buil
         )
         == test_case.expected_version_rows
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseRecallWithoutEnvFileTestCase(
+            description="a query reads the deployment target's history",
+            command=("recall", "query", "--json", "SELECT command FROM invocations"),
+            expected_stdout_fragment='"rows":[["build"]]',
+        ),
+        ClickHouseRecallWithoutEnvFileTestCase(
+            description="schema lists the views",
+            command=("recall", "schema", "--json"),
+            expected_stdout_fragment='"invocations"',
+        ),
+        ClickHouseRecallWithoutEnvFileTestCase(
+            description="output prints the last run",
+            command=("recall", "output"),
+            expected_stdout_fragment="Completed successfully",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_deployment_env_file_missing_here_when_reading_recall_then_the_reader_answers(
+    test_case: ClickHouseRecallWithoutEnvFileTestCase,
+    tmp_path: Path,
+    clickhouse_e2e_config: dict[str, object],
+    recall_database: str,
+) -> None:
+    with passwordless_reader(config=clickhouse_e2e_config, database=recall_database) as reader:
+        project_dir: Path = deployment_recall_project(
+            parent=tmp_path, config=clickhouse_e2e_config, database=recall_database, reader=reader
+        )
+        built: subprocess.CompletedProcess[bytes] = run(project_dir, "build")
+        assert built.returncode == 0, built.stderr
+
+        read: subprocess.CompletedProcess[bytes] = run_program(
+            NATIVE_SQB, project_dir, *test_case.command, "--target", "prod"
+        )
+
+    assert read.returncode == 0, read.stderr.decode(errors="replace")
+    assert b"env file" not in read.stderr
+    assert test_case.expected_stdout_fragment in read.stdout.decode(errors="replace")

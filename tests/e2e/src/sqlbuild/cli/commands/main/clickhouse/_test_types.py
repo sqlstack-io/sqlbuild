@@ -431,3 +431,10 @@ class ClickHouseSeedFileMockE2ETestCase:
     expected_rows: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class ClickHouseRecallWithoutEnvFileTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_stdout_fragment: str
