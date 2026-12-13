@@ -477,6 +477,8 @@ export type RunCostStatus = 'complete' | 'partial' | 'pending' | 'collection_fai
 export type RunCostRow = {
 	/** The build's own run ID, which groups the rows of one collection. */
 	buildRunId: string;
+	/** The server run that spent it: the run, or one of a group run's job runs; null for a build no server run started. */
+	runId: string | null;
 	resourceType: string;
 	resourceName: string;
 	/** The resource's catalog node key; null on run rows. */
@@ -496,7 +498,8 @@ export type RunCostRow = {
 	statementsObserved: number;
 };
 
-export type RunCostResource = { nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
+/** One node's cost in one server run: a group run's jobs that build the same node each have their own. */
+export type RunCostResource = { runId: string | null; nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
 export type RunCostWarehouse = { name: string; size: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number };
 
 /** A run's estimated query cost, with its resources and warehouses most expensive first. */

@@ -310,12 +310,15 @@ export function createRunDetailState(runId: string) {
 		codeLine = null;
 	}
 
-	/** A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. */
-	function focusNode(key: string, nextTab: BottomTab) {
+	/**
+	 * A node picked for a tab: the log gets `node:<name>` in its text; Statements and Cost follow it as before. With
+	 * `job`, only that job's node, for a group run whose jobs build the same node key.
+	 */
+	function focusNode(key: string, nextTab: BottomTab, job?: string | null) {
 		if (nextTab === 'log') {
 			logQuery = toggleText(logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('node:')).join(' '), `node:${nodeLabel(key)}`);
 			focus = null;
-		} else focus = { label: nodeLabel(key), keys: [key], tab: nextTab };
+		} else focus = job ? { label: `${nodeLabel(key)} in ${job}`, keys: [key], tab: nextTab, job } : { label: nodeLabel(key), keys: [key], tab: nextTab };
 		tab = nextTab;
 	}
 
