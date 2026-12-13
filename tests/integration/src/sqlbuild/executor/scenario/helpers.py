@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import duckdb
 
 from sqlbuild._native import (
     CompiledObjectKey,
@@ -26,8 +29,13 @@ from sqlbuild._native import (
     discover_project_inputs,
     run_compile_pipeline,
 )
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run.models import HookContext
+from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
 from sqlbuild.runtime.contracts.models import ConnectionHooks
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
 from tests.integration.src.sqlbuild.executor.build.snowflake_metadata.helpers import (
     SimulatedSnowflakeWarehouse,
 )
@@ -390,3 +398,49 @@ def compile_offline_snowflake_project(*, project_dir: Path) -> CompilePipelineRe
         ),
         hooks=ConnectionHooks(),
     )
+
+
+def _no_op() -> None:
+    return None
+
+
+def _raise_interrupted() -> None:
+    raise duckdb.InterruptException("INTERRUPT Error: Interrupted!")
+
+
+class CancelDuringFirstDrop(DuckDbAdapter):
+    """DuckDB that runs a statement kind's one-shot hook, failing statements it interrupted."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.before_first: dict[str, Callable[[], None]] = {}
+        self._failures: dict[int, Callable[[], None]] = {}
+
+    def interrupt_connection(self, connection: Any) -> bool:
+        self._failures[id(connection)] = _raise_interrupted
+        return True
+
+    def _execute(self, *, connection: Any, sql: str) -> Any:
+        self.before_first.pop(sql.split(maxsplit=1)[0].upper(), _no_op)()
+        self._failures.pop(id(connection), _no_op)()
+        return super()._execute(connection=connection, sql=sql)
+
+
+def cancel_at_first_press(
+    _adapter: DuckDbAdapter, _connection: Any, _plan: ScenarioExecutionPlan
+) -> None:
+    cancel_running_statements(first_interrupt=True)
+
+
+def cancel_at_termination(
+    _adapter: DuckDbAdapter, _connection: Any, _plan: ScenarioExecutionPlan
+) -> None:
+    cancel_running_statements()
+
+
+def interrupt_at_repeat_press(
+    adapter: DuckDbAdapter, connection: Any, plan: ScenarioExecutionPlan
+) -> None:
+    running: RunningScenarios = RunningScenarios(adapter=adapter)
+    running.start(scenario_plan=plan, connection=connection)
+    running.interrupt(close_uncancellable=False)
