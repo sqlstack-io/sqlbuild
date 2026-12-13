@@ -33,7 +33,7 @@ use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
 use crate::native_commands::tests::test_types::{
-    HeldRuntimesTestCase, LendOrderTestCase, SplitGroupPlanTestCase,
+    HeldRuntimesTestCase, LendOrderTestCase, MemberStepsTestCase, SplitGroupPlanTestCase,
 };
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
@@ -597,7 +597,7 @@ fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them
     ];
     for test_case in test_cases {
         let ((jobs, steps), (at_once, left)) =
-            planned_across((test_case.idle, false), test_case.jobs);
+            planned_across((test_case.idle, &[]), test_case.jobs);
         let members: Vec<&str> = steps
             .iter()
             .filter_map(|step| step.split_once(':').map(|(member, _)| member))
@@ -627,8 +627,25 @@ fn given_members_planning_across_runtimes_when_they_report_steps_then_the_member
         "inventory_job",
         "refunds_job",
     ];
-    for idle in [0, 2, 4] {
-        let ((_, steps), _) = planned_across((idle, true), FIVE);
+    let test_cases = [
+        MemberStepsTestCase {
+            description: "the group's own runtime plans every member",
+            idle: 0,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+        MemberStepsTestCase {
+            description: "two idle runtimes share the members",
+            idle: 2,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+        MemberStepsTestCase {
+            description: "every other member gets an idle runtime",
+            idle: 4,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+    ];
+    for test_case in test_cases {
+        let ((_, steps), _) = planned_across((test_case.idle, &["Generating plan"]), FIVE);
         let shown: Vec<usize> = steps
             .iter()
             .filter_map(|step| {
@@ -643,13 +660,14 @@ fn given_members_planning_across_runtimes_when_they_report_steps_then_the_member
             .filter_map(|rest| rest.split_once(' ')?.0.parse().ok())
             .collect();
         assert!(
-            shown.windows(2).all(|pair| pair[0] <= pair[1]),
-            "{idle} idle runtimes: a step of an earlier member never follows a later member's start: {steps:?}"
+            shown.is_sorted(),
+            "{}: a step of an earlier member never follows a later member's start: {steps:?}",
+            test_case.description
         );
         assert_eq!(
-            started,
-            (1..=FIVE.len()).collect::<Vec<usize>>(),
-            "{idle} idle runtimes: every member is numbered once, in the order it starts"
+            started, test_case.expected_started,
+            "{}: every member is numbered once, in the order it starts",
+            test_case.description
         );
     }
 }
@@ -659,12 +677,12 @@ fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_lowest_idle_s
  {
     let test_cases = [
         LendOrderTestCase {
-            description: "a slot's first plan takes the compiler's runtime",
+            description: "a slot's first plan takes the first slot's runtime",
             group_borrows: 0,
             expected_slots: (0, 0),
         },
         LendOrderTestCase {
-            description: "the compiler's runtime comes back before a group's borrowed runtimes",
+            description: "the first slot's runtime comes back before a group's borrowed runtimes",
             group_borrows: 2,
             expected_slots: (0, 0),
         },
@@ -673,7 +691,7 @@ fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_lowest_idle_s
         assert_eq!(
             lent_slots(3, test_case.group_borrows),
             test_case.expected_slots,
-            "{}: a plan slot takes the compiler's runtime, which holds the published project, whenever it is idle",
+            "{}: a plan slot takes the first slot's runtime, the one most likely to have compiled the published version, whenever it is idle",
             test_case.description
         );
     }

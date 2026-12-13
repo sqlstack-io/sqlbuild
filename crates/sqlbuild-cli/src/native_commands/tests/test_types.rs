@@ -672,6 +672,15 @@ pub(super) struct HeldRuntimesTestCase {
     pub(super) expected_open: (&'static [bool], &'static [bool]),
 }
 
+/// A group's members planned across runtimes, each reporting a step after it starts.
+pub(super) struct MemberStepsTestCase {
+    pub(super) description: &'static str,
+    /// How many idle runtimes the group borrows besides its own.
+    pub(super) idle: usize,
+    /// The member numbers shown as each member starts, in order.
+    pub(super) expected_started: &'static [usize],
+}
+
 /// A plan slot taking a runtime from a location's plan runtimes, then taking one again after runtimes come back.
 pub(super) struct LendOrderTestCase {
     pub(super) description: &'static str,
