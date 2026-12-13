@@ -239,7 +239,7 @@ pub struct InvocationContext {
     pub origin: Option<String>,
     /// What a diagnostic command checked, from its flags; never its raw arguments.
     pub command_mode: Option<String>,
-    /// The run settings the command gave, as a JSON object by name, for a later command naming its run to start from; `None` for a command without run settings, or when `recall.record_settings` is off.
+    /// The run settings the command gave, as a JSON object by name, for a later command naming its run to start from; an empty object for a command without run settings; `None` when `recall.record_settings` is off or sqb couldn't read the command's flags.
     pub settings: Option<String>,
 }
 

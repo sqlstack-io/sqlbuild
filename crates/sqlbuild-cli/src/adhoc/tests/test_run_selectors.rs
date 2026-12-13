@@ -301,6 +301,21 @@ fn given_a_local_command_line_when_inheriting_then_only_one_naming_a_run_is_read
             ],
             expected_argv: Err("--vars"),
         },
+        InheritedArgvTestCase {
+            description: "a run named in an attached --select= is still found, and refused the same way",
+            argv: &[
+                "build",
+                "--select=failed:01a1d3b9",
+                "--vars",
+                r#"{"x": NaN}"#,
+            ],
+            expected_argv: Err("--vars"),
+        },
+        InheritedArgvTestCase {
+            description: "a run named in an attached -s is still found, and refused the same way",
+            argv: &["build", "-sfailed:01a1d3b9", "--vars", r#"{"x": NaN}"#],
+            expected_argv: Err("--vars"),
+        },
     ];
     for test_case in test_cases {
         let argv: Vec<String> = test_case

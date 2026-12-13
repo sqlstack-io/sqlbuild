@@ -22,7 +22,7 @@ pub fn inherited_argv(
 ) -> Result<Option<Vec<String>>, String> {
     let selectors: Vec<String> = match inheriting_selectors(argv) {
         Ok(selectors) => selectors,
-        Err(_) if run_selector_ids(argv).is_empty() => return Ok(None),
+        Err(_) if run_selector_ids(&attached_values(argv)).is_empty() => return Ok(None),
         Err(error) => return Err(error),
     };
     let ids: BTreeSet<String> = run_selector_ids(&selectors);
@@ -34,6 +34,24 @@ pub fn inherited_argv(
         Some(run) => inherited_command(argv, run).map(Some),
         None => Ok(None),
     }
+}
+
+/// Each of `argv`'s strings with any option name written onto its value, as in `--select=failed:X` or `-sfailed:X`, left off, so a raw scan sees the value.
+fn attached_values(argv: &[String]) -> Vec<String> {
+    let mut values: Vec<String> = Vec::new();
+    for token in argv {
+        let value: &str = match token.strip_prefix("--") {
+            Some(long) => long
+                .split_once('=')
+                .map_or(token.as_str(), |(_, value)| value),
+            None => token
+                .strip_prefix("-s")
+                .filter(|value| !value.is_empty())
+                .unwrap_or(token),
+        };
+        values.push(value.to_owned());
+    }
+    values
 }
 
 /// The settings each of the runs `ids` name recorded; a run that recorded none is refused, as the command can't start from them.
