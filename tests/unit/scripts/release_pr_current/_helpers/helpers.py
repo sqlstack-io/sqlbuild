@@ -143,7 +143,7 @@ elif arguments[:2] == ["api", "graphql"] and "autorelease: pending" in command:
     release |= {"isInMergeQueue": state["release_queued"], "headRefOid": state["release_head"]}
     reply = {"data": {"repository": {"pullRequests": {"nodes": [release]}}}}
 elif arguments[:2] == ["api", "graphql"] and "mergeQueue(" in command:
-    if state.get("merge_queue") is None:
+    if not state["merge_queue_readable"]:
         sys.exit(1)
     nodes = [{"enqueuedAt": at, "pullRequest": {"number": int(number)}}
              for number, at in state["merge_queue"].items()]
@@ -284,11 +284,10 @@ def freeze_state(
         "release_head": release_head,
         "verify": verify,
         "verify_description": verify_description,
-        "merge_queue": None
-        if merge_queue is None
-        else {
+        "merge_queue_readable": merge_queue is not None,
+        "merge_queue": {
             str(number): _iso(opened + timedelta(minutes=minutes))
-            for number, minutes in merge_queue
+            for number, minutes in merge_queue or ()
         },
         "started": _iso(started),
         "opened": _iso(opened),
@@ -421,3 +420,83 @@ class _Context(dict[str, Any]):
 
     def __getattr__(self, name: str) -> Any:
         return self.get(name, _Context())
+
+
+# How the release checks' wait ends, by its exit code.
+_WAIT_DECISIONS: dict[int, str] = {0: "wait", 1: "build"}
+
+
+class ReleaseReplay:
+    """A release pull request opened 10 minutes ago behind groups queued before it, each standing
+    in for the history's group #1769 when it merges, and the Release Please runs their pushes
+    start, each checking the release in turn."""
+
+    def __init__(self, harness: FreezeHarness, queued: tuple[tuple[int, int], ...]) -> None:
+        self.harness: FreezeHarness = harness
+        self.group: tuple[str, str] = (history_sha(harness, "HEAD^"), history_sha(harness, "HEAD"))
+        self.queue: dict[int, int] = dict(queued)
+        self.runs: list[int] = [100]
+        self.verify: str | None = None
+        self.merged: list[int] = []
+        self.decisions: list[str] = []
+        self.held: list[int] = []
+
+    def merge(self, number: int) -> None:
+        """The group of `number` passes its last hold under the release's Verify then, merges, and
+        its push starts a Release Please run; a held one stays out of the queue."""
+        others: dict[int, int] = dict(self.queue)
+        queued_at: int = others.pop(number)
+        held: subprocess.CompletedProcess[str] = run_freeze(
+            self.harness,
+            state=freeze_state(
+                verify=self.verify,
+                verify_description="Waiting for queued merges: #2297",
+                release_please_runs=tuple((run, "in_progress") for run in self.runs),
+                merge_queue=((1769, queued_at), *others.items()),
+                opened_minutes_ago=10,
+            ),
+            run_id=500,
+            arguments=("hold", *self.group),
+        )
+        self.held.extend([number] * held.returncode)
+        self.merged.extend([number] * (1 - held.returncode))
+        self.queue = others
+        self.runs.append(100 + len(self.runs) + len(self.merged))
+
+    def checks(self, _: int = 0) -> None:
+        """The oldest Release Please run's checks wait or build; then that run ends."""
+        run, *later = self.runs
+        waited: subprocess.CompletedProcess[str] = run_freeze(
+            self.harness,
+            state=freeze_state(
+                verify=None,
+                release_please_runs=(
+                    (run, "in_progress", self.group[1]),
+                    *((other, "queued", self.group[1]) for other in later),
+                ),
+                merge_queue=tuple(self.queue.items()),
+                opened_minutes_ago=10,
+            ),
+            run_id=run,
+            arguments=("wait",),
+            github_sha=self.group[0],
+        )
+        self.decisions.append(_WAIT_DECISIONS[waited.returncode])
+        self.runs = later
+        self.verify = "pending"
+
+    def late_hold(self) -> int:
+        """How hold exits for a group queued 20 minutes after the release opened, once the
+        release builds."""
+        return run_freeze(
+            self.harness,
+            state=freeze_state(
+                verify="pending",
+                verify_description="Validating trusted release metadata and distributions",
+                release_please_runs=((200, "in_progress"),),
+                merge_queue=((1769, 20),),
+                opened_minutes_ago=20,
+            ),
+            run_id=500,
+            arguments=("hold", *self.group),
+        ).returncode
