@@ -202,7 +202,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             format!("job_{member:02}"),
         ))
     });
-    // A person plans a command on another member's slice every few seconds, answered by a location session of its own.
+    // A person plans a command on a node of every fourth member, 10 s apart, answered by a location session of its own.
     let planning = (scenario.plans > 0).then(|| {
         let commands: Vec<Vec<String>> = nodes
             .iter()

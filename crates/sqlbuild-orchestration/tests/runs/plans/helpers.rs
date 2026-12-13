@@ -1,4 +1,4 @@
-//! A person's plans while a group runs, as a location answers them: it checks in, polls for work every few seconds when idle, reports progress on a claimed plan and posts its document, and the person reads each plan until it is answered.
+//! A person's plans while a group runs, as a location answers them: it checks in every 30 seconds, polls for work every few seconds when idle, reports progress on a claimed plan and posts its document, and the person reads each plan until it is answered.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,8 +25,8 @@ use crate::store::models::ControlStore;
 const TARGET: &str = "development";
 /// How long an idle location waits between polls for work, as `sqb location serve` does.
 const IDLE_POLL: Duration = Duration::from_secs(2);
-/// Idle polls between the location's check-ins, so it checks in about every 30 seconds.
-const POLLS_PER_CHECK_IN: u64 = 15;
+/// How often the location checks in, on its own timer as `sqb location serve` does.
+const CHECK_IN: Duration = Duration::from_secs(30);
 /// How long the location takes to plan one command.
 const PLAN_WORK: Duration = Duration::from_millis(200);
 /// How often the person reads whether their plan is answered.
@@ -71,16 +71,19 @@ async fn serve_plans(
     stop: Arc<AtomicBool>,
 ) -> Result<u64, String> {
     let mut served = 0;
-    for polled in 1_u64.. {
+    let mut checked_in = Instant::now();
+    for _ in 0_u64.. {
         let false = stop.load(Ordering::SeqCst) else {
             break;
         };
         let report = check_in(&poll);
-        let checks_in = polled % POLLS_PER_CHECK_IN == 0;
+        let checks_in = checked_in.elapsed() >= CHECK_IN;
         OptionFuture::from(checks_in.then(|| client.report_health(&report)))
             .await
             .transpose()
             .map_err(|error| format!("the planning location's check-in: {error}"))?;
+        let refreshed = checks_in.then(Instant::now);
+        checked_in = refreshed.unwrap_or(checked_in);
         let claim = client
             .poll(&poll)
             .await
