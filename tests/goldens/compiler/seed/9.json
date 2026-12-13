@@ -172,7 +172,7 @@
   "sql/models/analysis/unanalysed_stg_support_1.sql": [
    "SELECT a.id, a.amount",
    "FROM __ref(\"stg_support_1\") AS a",
-   "JOIN __ref(\"stg_support_1\") AS b NEAREST 1 BY DISTANCE abs(a.amount - b.amount)",
+   "JOIN __ref(\"stg_support_1\") AS b CLOSEST TO abs(a.amount - b.amount)",
    ""
   ],
   "sql/models/billing/marts/billing_summary_0.sql": [

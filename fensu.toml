@@ -2227,6 +2227,18 @@ reason = "A queued row whose run ID can't be read can't be failed, so it stays q
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs"
+symbols = ["relay"]
+reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/store/_helpers/postgres_pool.rs"
+symbols = ["refreshed_url"]
+reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."

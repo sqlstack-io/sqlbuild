@@ -43,7 +43,7 @@ impl std::fmt::Display for LeaseStep {
     }
 }
 
-/// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails.
+/// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails or goes unanswered past `limit` and the answer margin.
 #[derive(Clone, Debug)]
 pub(crate) struct DedicatedSession {
     pub(crate) pool: sqlx_postgres::PgPool,
@@ -63,15 +63,23 @@ impl DedicatedSession {
         >,
     ) -> Result<T, ControlError> {
         let mut session = self.session.lock().await;
+        let deadline = self.limit + crate::store::constants::ANSWER_MARGIN;
         let connection = match session.as_mut() {
             Some(connection) => connection,
-            None => session.insert(open_dedicated_session(&self.pool, self.limit).await?),
+            None => session.insert(
+                crate::store::_helpers::postgres_pool::within(
+                    deadline,
+                    open_dedicated_session(&self.pool, self.limit),
+                )
+                .await?,
+            ),
         };
-        let result = statement(connection).await;
+        let result =
+            crate::store::_helpers::postgres_pool::within(deadline, statement(connection)).await;
         if result.is_err() {
             *session = None;
         }
-        Ok(result?)
+        result
     }
 }
 
@@ -308,6 +316,26 @@ impl ControlStore {
             Self::Postgres(pool) => Some(dedicated_session(pool, (purpose, limit))),
             Self::Sqlite(_) => None,
         }
+    }
+
+    /// The control database URL in the file at `path`, such as a mounted secret, without one trailing newline; an unreadable or empty file is an error naming the file, never its contents.
+    pub fn read_url_file(path: &Path) -> Result<String, ControlError> {
+        crate::store::_helpers::postgres_pool::read_url_file(path)
+    }
+
+    /// When the database rejects this store's login, read `path` again and connect with the URL it holds if that changed; `url` is the one read there at start. A SQLite store has no login to reject.
+    pub fn follow_url_file(&self, (path, url): (&Path, &str)) {
+        if let Self::Postgres(pool) = self {
+            crate::store::_helpers::postgres_pool::watch(pool, (path, url));
+        }
+    }
+
+    /// `request`'s result, or an unreachable-database error once the database hasn't answered it within `limit`.
+    pub(crate) fn answered_within<T, E: Into<ControlError>>(
+        limit: std::time::Duration,
+        request: impl Future<Output = Result<T, E>>,
+    ) -> impl Future<Output = Result<T, ControlError>> {
+        crate::store::_helpers::postgres_pool::within(limit, request)
     }
 
     /// The operation in this process holding the store's writer lock, and for how long; `None` while no writer here has it.

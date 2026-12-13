@@ -6,11 +6,12 @@ use chrono::Utc;
 
 use crate::store::_helpers::long_transaction::long_transaction;
 use crate::store::_helpers::open_sqlite::sqlite_session;
+use crate::store::_helpers::postgres_pool::{login_rejected, refreshed_url};
 use crate::store::_helpers::writer_gate::{writer_held_for, writer_turn};
 use crate::store::_helpers::writer_hold::{holding, postgres_session};
 use crate::store::errors::ControlError;
 use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
+use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
 
 pub(crate) async fn begin(
     store: &ControlStore,
@@ -34,7 +35,7 @@ pub(crate) async fn begin(
             let path = path.clone();
             tokio::task::spawn_blocking(move || sqlite_session(&path, mode, writer)).await??
         }
-        ControlStore::Postgres(pool) => (postgres_session(pool, mode).await?, None),
+        ControlStore::Postgres(pool) => (postgres_session_after_rotation(pool, mode).await?, None),
     };
     let waited: Duration = waiting.elapsed();
     let taken: Instant = Instant::now();
@@ -55,4 +56,18 @@ pub(crate) async fn begin(
     };
     let transaction = refresh_clock(transaction).await?;
     Ok(holding(transaction, taken))
+}
+
+/// A session from `pool`; when PostgreSQL rejects the login and the pool's URL file now names another URL, one more try with it.
+async fn postgres_session_after_rotation(
+    pool: &sqlx_postgres::PgPool,
+    mode: TransactionMode,
+) -> Result<Connection, ControlError> {
+    let rejected = pool.connect_options();
+    match postgres_session(pool, mode).await {
+        Err(error) if login_rejected(&error) && refreshed_url(pool, &rejected).await => {
+            postgres_session(pool, mode).await
+        }
+        result => result,
+    }
 }

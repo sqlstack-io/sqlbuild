@@ -96,7 +96,7 @@ fn literal_type(literal: &Literal) -> &'static str {
         Literal::Datetime(_) => "datetime",
         Literal::TripleQuotedString(_, _) => "triple_quoted_string",
         Literal::EscapeString(_) => "escape_string",
-        Literal::DollarString(_) => "dollar_string",
+        Literal::DollarString(_) | Literal::TaggedDollarString(_, _) => "dollar_string",
         Literal::RawString(_) => "raw_string",
     }
 }

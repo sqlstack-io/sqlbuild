@@ -317,7 +317,7 @@ class AnalysisFeatureWriter:
             body=(
                 "SELECT a.id, a.amount\n"
                 f'FROM __ref("{base.name}") AS a\n'
-                f'JOIN __ref("{base.name}") AS b NEAREST 1 BY DISTANCE abs(a.amount - b.amount)\n'
+                f'JOIN __ref("{base.name}") AS b CLOSEST TO abs(a.amount - b.amount)\n'
             ),
         )
         self.settings_lines.append("require_sql_analysis = true")
