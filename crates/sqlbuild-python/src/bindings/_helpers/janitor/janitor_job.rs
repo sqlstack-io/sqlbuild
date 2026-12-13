@@ -111,7 +111,6 @@ pub(crate) fn with_janitor_job<'py>(
     };
     let selected: Option<String> = native_field(request, "selected_target")?.extract()?;
     let target: Option<String> = job_target(py, (&name, &job.run.targets), (&directory, selected))?;
-    // Typed values stay as given, so the janitor's own check refuses one out of range.
     let typed = |field: &str| -> PyResult<Option<i64>> { native_field(request, field)?.extract() };
     let retention_days: Option<i64> =
         typed("retention_days")?.or(options.retention_days.map(i64::from));
