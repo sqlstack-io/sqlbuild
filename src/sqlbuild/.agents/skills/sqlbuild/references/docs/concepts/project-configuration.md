@@ -214,8 +214,7 @@ Worker limit precedence for `build`, `test`, `audit`, `seed`, `load`, and `scena
 `sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named
 jobs, but defaults to `8` when no layer sets a value ([clone](../cli/clone.md)).
 
-Values must be integers >= 1 (`D001` otherwise). See [Concurrency](concurrency.md) for
-orchestrated run limits.
+Values must be integers >= 1 (`D001` otherwise); [Concurrency](concurrency.md) covers orchestrated run limits.
 
 ### Planning from synced state
 
@@ -523,11 +522,6 @@ See [Allowing known differences and overrides](testing-reference.md#allowing-kno
 base_ref = "origin/main"   # Git ref used by `--since @base` and `sqb review`
 since_include = ["config"] # Repository paths `--since` extracts with the base revision
 ```
-
-`since_include` lists paths relative to the repository root, outside the project directory, that
-the project reads during discovery. `--since` extracts them from the merge base beside the project,
-and a change under them selects every test and scenario. See
-[files outside the project](../cli/test.md#files-outside-the-project).
 
 ## Review
 
