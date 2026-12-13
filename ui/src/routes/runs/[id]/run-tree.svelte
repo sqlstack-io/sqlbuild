@@ -403,12 +403,14 @@
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
-		// A job's or folder's number is its nodes' work summed; the span is only in its bar and tooltip.
+		// A job's or folder's number is its elapsed time: from its first node's start to its last node's end, or to now
+		// while it is open in a live run, even between nodes. An ended run's nodes that never ran don't keep it counting.
+		// Its nodes' work summed is only in its tooltip.
 		const timing = r.kind === 'node' ? null : groupTiming(timesOf(r), now, [origin + ui.v0 * 1000, origin + (ui.v0 + span) * 1000], (2 / trackWidth) * span * 1000);
 		let words = r.end === null ? undefined : finishedWords.get(r);
 		if (!words) {
 			// A job still preparing has no node work yet: its time since its worker started.
-			const length = formatSpan(Math.max(0, timing && timing.start !== null ? timing.work / 1000 : e - s));
+			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
 			// A building node's rows so far ride on its bar.
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
