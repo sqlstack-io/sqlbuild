@@ -269,7 +269,7 @@
 		min-height: 30px;
 		padding: 3px 8px;
 		border: 1px solid var(--input);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		cursor: text;
 	}
@@ -304,7 +304,7 @@
 	.grp.and {
 		padding: 1px;
 		border: 1px dashed color-mix(in srgb, var(--sb-warning) 55%, transparent);
-		border-radius: 3px;
+		border-radius: var(--radius);
 	}
 	.grp.draft {
 		flex: 1 1 140px;
@@ -336,7 +336,7 @@
 		max-height: min(460px, 60vh);
 		overflow-y: auto;
 		border: 1px solid var(--border);
-		border-radius: 4px;
+		border-radius: var(--radius);
 		background: var(--popover);
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 		cursor: default;
@@ -420,7 +420,7 @@
 	kbd {
 		padding: 0 4px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font: 11px var(--font-mono);
 	}
 </style>

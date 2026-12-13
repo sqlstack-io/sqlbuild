@@ -43,7 +43,7 @@
 		flex: 0 0 auto;
 		padding: 3px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}

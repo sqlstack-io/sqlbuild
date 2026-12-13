@@ -111,6 +111,7 @@ pub(crate) const GRAPH_KINDS: [&str; 6] = ["model", "source", "seed", "udf", "ta
 pub(crate) const FUNCTION_NODE_KINDS: [&str; 2] = ["udf", "table_fn"];
 pub(crate) const MODEL_NODE_KIND: &str = "model";
 pub(crate) const SOURCE_NODE_KIND: &str = "source";
+pub(crate) const AUDIT_NODE_KIND: &str = "audit";
 pub(crate) const SOURCE_KEY_PREFIX: &str = "source:";
 /// A source with a non-null loader here is managed, so automatic source loading writes it.
 pub(crate) const LOADER_POINTER: &str = "/entry/loader";

@@ -477,7 +477,7 @@
 		height: 24px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--muted-foreground);
 		font-size: 12px;
@@ -643,7 +643,7 @@
 	.pools .pool.clamped {
 		padding: 4px 8px;
 		border-left: 3px solid var(--sb-warning);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 10%, transparent);
 		color: var(--sb-warning);
 	}

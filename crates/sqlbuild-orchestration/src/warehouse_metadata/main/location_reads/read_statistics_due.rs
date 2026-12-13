@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
-use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::_helpers::statistics::eligible_names;
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use crate::warehouse_metadata::models::{StatisticsDueRead, StatisticsRead};
@@ -22,8 +22,13 @@ pub async fn read_statistics_due(
             "statistics eligibility needs a namespace and a bounded page".into(),
         ));
     }
-    let transaction =
-        begin_ingestion(store, scope, (request.session_id, request.generation)).await?;
+    let transaction = begin_fenced(
+        store,
+        scope,
+        (request.session_id, request.generation),
+        TransactionMode::Read,
+    )
+    .await?;
     let mut parameters = vec![
         Parameter::Id(scope.0),
         Parameter::Text(scope.1.into()),

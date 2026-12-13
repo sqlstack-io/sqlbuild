@@ -181,6 +181,7 @@
 				<span>{kindLine(n)}</span>{#if n.group}<span>{n.group}</span>{/if}
 				{#if n.kind === 'source'}<span>{n.sourceFreshness?.loadedAt ? `Loaded ${formatAgo(n.sourceFreshness.loadedAt, app.now)}` : 'No freshness data'}</span>
 				{:else}<span>{n.statusAt ? `Last built ${formatAgo(n.statusAt, app.now)}` : 'Never built'}</span>{/if}
+				<a class="btn-ghost phone-only" href={to(`/lineage?focus=${encodeURIComponent(name)}`)}>View in lineage</a>
 			</div>
 		{/if}
 		<div class="mt-2.5"><PageTabs flush value={tab} tabs={tabs.map(([value, label]) => ({ value, label }))} onselect={setTab} /></div>
@@ -285,7 +286,7 @@
 		height: 30px;
 		padding: 0 12px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--foreground);
 		font-size: 12.5px;
 		line-height: 28px;
@@ -300,6 +301,24 @@
 		margin-top: 6px;
 		color: var(--muted-foreground);
 		font-size: 12.5px;
+	}
+	.phone-only {
+		display: none;
+	}
+	/* On a phone the button ends the meta line, so a long name never pushes it onto a row of its own. */
+	@media (max-width: 767px) {
+		.title-row .header-actions {
+			display: none;
+		}
+		.meta-row {
+			flex-wrap: wrap;
+			align-items: center;
+			row-gap: 8px;
+		}
+		.phone-only {
+			display: block;
+			margin-left: auto;
+		}
 	}
 	.meta-row span + span::before {
 		content: '·';

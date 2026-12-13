@@ -6,14 +6,13 @@ import json
 from contextvars import Context, copy_context
 from typing import Any
 
+from sqlbuild._native import sqlload_session_option_keys
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.executor.load_sessions.constants import (
     DATABRICKS_ADAPTER,
     DATABRICKS_VOLUME_KEY,
-    IN_PLACE_OPTION_KEYS,
     SESSION_CALLS,
-    SQLLOAD_OPTION_KEYS,
 )
 from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
@@ -26,10 +25,10 @@ def load_sessions(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
-    in_place: bool,
+    loads: str,
     table: str | None = None,
 ) -> dict[str, dict[str, object]]:
-    """`session` as `run_sqlload_project` takes it; files read in place only when `in_place`."""
+    """`session` for `run_sqlload_project`, with the keys SQLLoad's session takes for `loads`."""
 
     if adapter.adapter_name == DATABRICKS_ADAPTER and not connection_config.get(
         DATABRICKS_VOLUME_KEY
@@ -61,8 +60,7 @@ def load_sessions(
             "supports": list(SESSION_CALLS.get(adapter.adapter_name, ())),
             "options": json.dumps(
                 _options(
-                    keys=SQLLOAD_OPTION_KEYS.get(adapter.adapter_name, ())
-                    + (IN_PLACE_OPTION_KEYS.get(adapter.adapter_name, ()) if in_place else ()),
+                    keys=sqlload_session_option_keys(adapter=adapter.adapter_name, loads=loads),
                     connection_config=connection_config,
                 )
             ),
@@ -70,7 +68,7 @@ def load_sessions(
     }
 
 
-def _options(*, keys: tuple[str, ...], connection_config: dict[str, object]) -> dict[str, object]:
+def _options(*, keys: list[str], connection_config: dict[str, object]) -> dict[str, object]:
     """The connection's `keys` SQLLoad reads through the session, those it sets."""
 
     return {key: connection_config[key] for key in keys if connection_config.get(key) is not None}

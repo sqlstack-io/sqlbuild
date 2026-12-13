@@ -39,6 +39,7 @@ pub fn planned_loader_projects<'py>(
     };
     let source_files: Bound<'py, PyAny> = native_field(discovered, "source_files")?;
     let warehouse = project_load_warehouse(&config)?.map_err(PyValueError::new_err)?;
+    let sqlbuild_target: Option<&str> = target;
     let target = LoadTarget {
         name: target.unwrap_or(LOADER_TARGET).to_owned(),
         session: WAREHOUSE_SESSION.to_owned(),
@@ -49,7 +50,7 @@ pub fn planned_loader_projects<'py>(
         let connections = named_connection(
             &config,
             effective_vars.cast()?,
-            declaration.connection.as_deref(),
+            (declaration.connection.as_deref(), sqlbuild_target),
         )?;
         let text: String =
             run_project_text(None, connections, &target).map_err(PyValueError::new_err)?;

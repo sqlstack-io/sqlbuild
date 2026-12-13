@@ -7,7 +7,7 @@ import { RealServer } from './server';
 // paused in code and due in 2100, so nothing runs.
 
 let server: RealServer;
-const SCHEDULES = ['quick_pause_job', 'quick_back_job', 'quick_failed_job'];
+const SCHEDULES = ['quick_pause_job', 'quick_back_job', 'quick_failed_job', 'quick_leave_job'];
 
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
@@ -98,4 +98,27 @@ test('when the first save fails, the latest click is still sent, and the switch 
 	expect(s.sent[1]).toContain('"enable"');
 	await expect(s.pause).toHaveAttribute('aria-busy', 'false');
 	expect(await serverState(page, name)).toBe('on');
+});
+
+test('closing the page while a switch is still saving asks first, and staying lets the save finish', async ({ page }) => {
+	const name = 'quick_leave_job';
+	const s = await slowFirstSave(page, name);
+	await s.turnOn.click();
+	await expect(s.pause).toHaveAttribute('aria-busy', 'true');
+	const asked = page.waitForEvent('dialog');
+	await page.close({ runBeforeUnload: true });
+	const dialog = await asked;
+	expect(dialog.type()).toBe('beforeunload');
+	await dialog.dismiss();
+	expect(page.isClosed()).toBe(false);
+	s.release();
+	await expect.poll(s.answered).toBe(1);
+	await expect(s.pause).toHaveAttribute('aria-busy', 'false');
+	expect(await serverState(page, name)).toBe('on');
+	// With nothing saving, the page closes without asking.
+	let askedAgain = false;
+	page.on('dialog', (d) => ((askedAgain = true), void d.accept()));
+	await page.close({ runBeforeUnload: true });
+	await expect.poll(() => page.isClosed()).toBe(true);
+	expect(askedAgain).toBe(false);
 });

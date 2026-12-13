@@ -527,7 +527,7 @@
 </PageBody>
 
 <style>
-	.health, .metric-strip, .surface-panel { box-shadow: var(--panel-shadow); border: 1px solid var(--panel-border); border-radius: 2px; background: var(--card); }
+	.health, .metric-strip, .surface-panel { box-shadow: var(--panel-shadow); border: 1px solid var(--panel-border); border-radius: var(--radius); background: var(--card); }
 	/* The panel's edge and border take its worst item's tone, so how bad it is reads before any word does. */
 	.health { overflow: hidden; border-color: color-mix(in srgb, var(--tone) 45%, var(--panel-border)); border-left: 3px solid var(--tone); }
 	.health-head { display: flex; min-height: 49px; align-items: center; padding: 8px 13px; }
@@ -563,11 +563,11 @@
 	.ack-error { margin: 0; padding: 8px 17px; border-top: 1px solid var(--inner-line); color: var(--sb-error); font-size: 12px; }
 	.ack-error.standalone { border-top: 0; padding: 0; }
 	/* Only acknowledged items: a neutral line, not a panel. */
-	.quiet { border: 1px solid var(--panel-border); border-radius: 2px; background: var(--card); }
+	.quiet { border: 1px solid var(--panel-border); border-radius: var(--radius); background: var(--card); }
 	.quiet-head { display: flex; min-height: 32px; align-items: center; gap: 6px; padding: 0 8px 0 13px; color: var(--muted-foreground); font-size: 12px; }
 	.quiet-head .sep { color: var(--sb-text-faint); }
 	.quiet .handled-rows { border-top: 1px solid var(--inner-line); }
-	.issue-icon { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 2px; }
+	.issue-icon { display: grid; width: 22px; height: 22px; place-items: center; border-radius: var(--radius); }
 	.issue-icon.error { color: var(--sb-error); background: color-mix(in srgb, var(--sb-error) 12%, transparent); }
 	.issue-icon.warning { color: var(--sb-warning); background: color-mix(in srgb, var(--sb-warning) 12%, transparent); }
 	.issue-icon.stale { color: var(--sb-stale); background: color-mix(in srgb, var(--sb-stale) 12%, transparent); }
@@ -583,7 +583,7 @@
 	.change-copy strong { font-size: 12.5px; font-weight: 600; }
 	.change-copy span { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
 	.change small { color: var(--sb-text-faint); font-size: 12px; white-space: nowrap; }
-	.health-icon { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 2px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
+	.health-icon { display: grid; width: 29px; height: 29px; place-items: center; border-radius: var(--radius); color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); }
 	.health-copy { margin-left: 11px; }
 	.health-copy strong, .health-copy span { display: block; }
 	.health-copy strong { font-size: 13px; }
@@ -623,7 +623,7 @@
 	.group-row > span:first-child { color: var(--muted-foreground); }
 	.group-row b { color: var(--foreground); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 	.group-row.head span:not(:first-child) { text-align: right; }
-	.group-bar { display: flex; height: 7px; overflow: hidden; border-radius: 2px; background: var(--sb-hover); }
+	.group-bar { display: flex; height: 7px; overflow: hidden; border-radius: var(--radius); background: var(--sb-hover); }
 	.group-bar .fresh { background: var(--sb-success); }
 	.stale-segment { background: var(--sb-stale); }
 	.fail-segment { background: var(--sb-error); }

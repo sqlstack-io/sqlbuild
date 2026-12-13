@@ -47,7 +47,7 @@
 		width: 100%;
 		height: 100%;
 		border: 1px solid var(--border-strong);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--card) 45%, transparent);
 	}
 	.box.selected {
