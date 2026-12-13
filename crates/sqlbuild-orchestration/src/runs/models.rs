@@ -262,6 +262,9 @@ pub struct RunRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
     pub adhoc_group: Option<crate::adhoc_groups::models::AdhocGroup>,
+    /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub member_audits: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -277,12 +280,6 @@ impl RunRequest {
     #[must_use]
     pub fn due(&self, now: DateTime<Utc>) -> bool {
         self.retry.is_none_or(|retry| retry.not_before <= now)
-    }
-
-    /// Whether a person's command froze this run: an ad-hoc run, or the run of a job a build naming it froze, which pins the job as an ad-hoc build does; a published job's run pins none.
-    #[must_use]
-    pub fn person_build(&self) -> bool {
-        self.kind == RunKind::Adhoc || (self.kind == RunKind::Job && !self.jobs.is_empty())
     }
 }
 
@@ -1835,6 +1832,9 @@ pub struct PastRunResults {
     pub failed: BTreeSet<String>,
     /// The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building.
     pub skipped: BTreeSet<String>,
+    /// For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub audit_jobs: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// The past runs to read for a command's `run:`, `failed:` and `skipped:` selectors.

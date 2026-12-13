@@ -1,4 +1,4 @@
-//! A person, or a script with their session, asks a location to publish again and reads back its sets.
+//! A person, a script with their session, or anyone where the server opens anonymous republish, asks a location to publish again and reads back its sets.
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::api::errors::ApiError;
 use crate::api::models::RepublishWaitQuery;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::credentials::models::{AuditContext, DefaultRole, Republisher};
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::main::work::request_republish::request_republish;
@@ -29,19 +29,19 @@ pub(crate) async fn request(
         Path<(Uuid, String)>,
         Query<RepublishWaitQuery>,
     ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Republisher(principal): Republisher,
     Json(request): Json<PersonWorkRequest>,
 ) -> Result<Json<RepublishStatus>, ApiError> {
     request_republish(
         &store,
-        (&context, Some(principal)),
+        (&context, principal),
         (location_id, &target),
         &request,
     )
     .await?;
     let status = read_republish(
         &store,
-        (&context, Some(principal)),
+        (&context, principal),
         (location_id, &target, request.request_id),
         options.wait.unwrap_or_default(),
     )
@@ -62,12 +62,12 @@ pub(crate) async fn read(
         Path<(Uuid, String, Uuid)>,
         Query<RepublishWaitQuery>,
     ),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Republisher(principal): Republisher,
 ) -> Result<Json<Option<RepublishStatus>>, ApiError> {
     Ok(Json(
         read_republish(
             &store,
-            (&context, Some(principal)),
+            (&context, principal),
             (location_id, &target, request_id),
             options.wait.unwrap_or_default(),
         )
@@ -84,7 +84,7 @@ pub(crate) async fn discovered(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Republisher(principal): Republisher,
 ) -> Result<Json<Option<DiscoveredReadback>>, ApiError> {
     Ok(Json(
         read_person_discovered(

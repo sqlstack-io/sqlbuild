@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::{Definitions, JobGroupDefinition};
-use crate::runs::models::{PinnedJob, RunNarrowing, RunRequest};
+use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunRequest};
 
 /// A build that names jobs, run as a group of them: the group as a declaration would give it, and what each member builds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -73,5 +73,11 @@ impl RunRequest {
                     .as_ref()
                     .and_then(|name| definitions.groups.get(name))
             })
+    }
+
+    /// Whether a person's command froze this run: an ad-hoc run, or the run of a job a build naming it froze, which pins the job as an ad-hoc build does; a published job's run pins none.
+    #[must_use]
+    pub fn person_build(&self) -> bool {
+        self.kind == RunKind::Adhoc || (self.kind == RunKind::Job && !self.jobs.is_empty())
     }
 }

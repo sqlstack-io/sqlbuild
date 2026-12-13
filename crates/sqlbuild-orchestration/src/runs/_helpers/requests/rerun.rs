@@ -62,6 +62,7 @@ pub(crate) async fn frozen_retry(
     Ok((transaction, frozen))
 }
 
+/// The source run's request as its rerun: whole, of named nodes, or from failure. A rerun of named nodes or from failure leaves out the failed audits a group run reran alone in its members, which neither names.
 async fn freeze(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Option<Uuid>),
@@ -122,6 +123,9 @@ async fn freeze(
             .filter_map(|row| row["node_key"].as_str())
             .collect();
         frozen.selection.retain(|key| failed.contains(key.as_str()));
+    }
+    if !named.is_empty() || request.from_failure {
+        frozen.member_audits.clear();
     }
     let narrowed: usize = frozen.selection.len();
     (transaction, (frozen.selection, frozen.write_set)) =

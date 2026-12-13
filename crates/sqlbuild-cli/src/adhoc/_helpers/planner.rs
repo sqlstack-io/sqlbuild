@@ -95,7 +95,7 @@ impl PreparedPublication for IndexedPublication {
         command: &[String],
         past: &PastRuns,
     ) -> Result<Option<JobGroupBuild>, String> {
-        with_past_runs(past, || grouped_build(self, command))
+        with_past_runs(past, || grouped_build(self, command, past))
     }
 }
 

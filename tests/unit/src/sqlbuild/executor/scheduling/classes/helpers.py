@@ -31,6 +31,22 @@ class LostConnectionAdapter:
         del connection
 
 
+class IdleDroppedAdapter(LostConnectionAdapter):
+    """An adapter whose connection a network path dropped while it sat idle; reconnecting works."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.probes: int = 0
+
+    def execute(self, *, connection: Any, sql: str) -> None:
+        self.probes += 1
+        super().execute(connection=connection, sql=sql)
+
+    def connect(self) -> Any:
+        self.reconnect_attempts += 1
+        return object()
+
+
 def timed_out_execute(connection: Any) -> str:
     """An item whose statement a deadline interrupted on its connection."""
 

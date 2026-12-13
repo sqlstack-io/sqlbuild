@@ -1,0 +1,4 @@
+{
+  "description": "A nightly group's only failure is a singular audit that reads one member's customers and another member's products. Rerunning what didn't succeed runs that audit alone, once, in the member the failed run recorded running it, and rebuilds no model; a member skipped because a job it waits for failed reports no skipped audit.",
+  "audit": {"name": "customers_match_products", "reads": ["customers", "products"]}
+}

@@ -147,6 +147,7 @@ fn given_runs_when_run_selectors_name_them_then_full_ids_and_unique_prefixes_rea
                                 selected: keys(selected),
                                 failed: keys(failed),
                                 skipped: keys(skipped),
+                                ..Default::default()
                             }
                         ))
                         .collect())

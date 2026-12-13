@@ -1,4 +1,4 @@
-//! Who `sqb location republish` calls as: an API key over any transport, or a saved HTTPS session.
+//! Who `sqb location republish` calls as: an API key over any transport, a saved HTTPS session, or no one where the server allows anonymous republish.
 
 use std::io::Error;
 
@@ -10,7 +10,7 @@ use crate::native_commands::constants::API_KEY_VARIABLE;
 use crate::native_commands::models::RepublishCaller;
 use crate::person_login::main::call_republish::call_republish;
 
-/// The environment's API key when there is one, otherwise the saved `sqb login` session.
+/// The environment's API key when there is one, otherwise the saved `sqb login` session, or no credentials without one.
 pub(crate) fn republish_caller(
     server: String,
     ca: Option<std::path::PathBuf>,

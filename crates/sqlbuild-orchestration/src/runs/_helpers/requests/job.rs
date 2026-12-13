@@ -12,7 +12,7 @@ use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// Each member of group run `request` that builds a node, frozen from its job in the pinned snapshot; an ad hoc group's members build the nodes it froze for them that `request` still selects, with its command's settings and their job pinned to those nodes, as an ad hoc build of each job alone freezes it.
+/// The group run `request`'s members: each job's nodes within the run's selection, plus the failed audits the run reruns alone in the members that ran them; a job with neither is left out. An ad hoc group's members build the nodes it froze for them that `request` still selects, with its command's settings and their job pinned to those nodes, as an ad hoc build of each job alone freezes it.
 pub(crate) async fn frozen_group_children(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -53,9 +53,16 @@ pub(crate) async fn frozen_group_children(
             Some(_) => member.map(|member| &member.selection),
             None => Some(&job.selection),
         };
-        let selection: BTreeSet<String> = own
+        let mut selection: BTreeSet<String> = own
             .map(|own| own.intersection(&request.selection).cloned().collect())
             .unwrap_or_default();
+        selection.extend(
+            request
+                .member_audits
+                .iter()
+                .filter(|(_, jobs)| jobs.contains(name))
+                .map(|(audit, _)| audit.clone()),
+        );
         if selection.is_empty() {
             continue;
         }
@@ -98,6 +105,7 @@ pub(crate) async fn frozen_group_children(
                 None => request.narrowing.clone(),
             },
             adhoc_group: None,
+            member_audits: BTreeMap::new(),
             jobs,
             job_settings,
             ..request.clone()
