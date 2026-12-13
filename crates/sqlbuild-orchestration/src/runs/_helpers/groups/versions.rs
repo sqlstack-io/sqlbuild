@@ -359,11 +359,14 @@ fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
         .ok_or_else(|| ControlError::Invalid(format!("snapshot {column} is missing")))
 }
 
-/// The version policy of group run `group`, as its group declares it in the snapshot the run pinned; none for every other run or when that snapshot can't be read.
+/// The version policy of group run `group`, as its group declares it in the snapshot the run pinned, or as an ad hoc group keeps it; none for every other run or when that snapshot can't be read.
 async fn group_policy(
     transaction: ControlTransaction,
     group: &RunRequest,
 ) -> Result<(ControlTransaction, Option<VersionPolicy>), ControlError> {
+    if let Some(adhoc) = &group.adhoc_group {
+        return Ok((transaction, Some(declared_policy(&adhoc.declaration))));
+    }
     let Some(job_key) = group
         .job_key
         .as_ref()

@@ -118,3 +118,21 @@ pub(crate) struct ServiceAccountUpgradeTestCase {
     pub(crate) expected_objects_before: usize,
     pub(crate) expected_version: i64,
 }
+
+pub(crate) struct MigrationFilesTestCase {
+    pub(crate) description: &'static str,
+    /// SQL files to write to an empty directory, by file name.
+    pub(crate) files: &'static [&'static str],
+    /// How many of the shipped migrations the directory is compared with.
+    pub(crate) migrations: usize,
+    /// Each number whose files don't name exactly the migration at that version.
+    pub(crate) expected_mismatches: &'static [&'static str],
+}
+
+pub(crate) struct ShippedMigrationFilesTestCase {
+    pub(crate) description: &'static str,
+    /// The directory of shipped migration files, under the crate.
+    pub(crate) directory: &'static str,
+    /// Each number whose files don't name exactly the migration at that version.
+    pub(crate) expected_mismatches: &'static [&'static str],
+}

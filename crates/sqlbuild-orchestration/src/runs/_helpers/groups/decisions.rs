@@ -41,13 +41,7 @@ pub(crate) fn members_to_cancel(group: &JobGroupContext) -> Vec<Uuid> {
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
 pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {
-    let Some(declaration) = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|name| group.definitions.groups.get(name))
-    else {
+    let Some(declaration) = group.declaration() else {
         return Vec::new();
     };
     group

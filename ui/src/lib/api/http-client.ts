@@ -83,8 +83,10 @@ export function locationKey(locationId: string, target: string): string {
 	return `${locationId}:${target}`;
 }
 
+/** A key without a target, such as a bare location id typed into the address, keeps its whole id and no target. */
 export function parseLocationKey(key: string): { locationId: string; target: string } {
 	const split = key.indexOf(':');
+	if (split < 0) return { locationId: key, target: '' };
 	return { locationId: key.slice(0, split), target: key.slice(split + 1) };
 }
 
@@ -1177,7 +1179,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				sqlLocations.has(scope.locationId) && !sqlRefused.has(`${scope.locationId}|${node.key}`)
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { ...path, node_key: node.key } } })
 					: null,
-				checkList ?? implemented.listChecks(scope).catch((): Check[] => []),
+				checkList ?? implemented.listChecks(scope).catch((): null => null),
 				node.kind === 'source'
 					? null
 					: http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs', { params: { path: { ...path, node_key: node.key }, query: { limit: 100 } } }),

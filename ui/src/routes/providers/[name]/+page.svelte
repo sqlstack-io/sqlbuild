@@ -39,10 +39,10 @@
 </AppTopbar>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex items-center gap-3 border-b border-border px-6 py-3.5">
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-6 py-3.5">
 		<a href={to(`/providers`)} class="text-muted-foreground hover:text-foreground text-[13px]">← Providers</a>
 		<span class="font-display text-[17px] font-semibold">{name}</span>
-		{#if provider}<span class="text-muted-foreground font-mono text-[12px]">{provider.className}</span>{/if}
+		{#if provider}<span class="text-muted-foreground min-w-0 font-mono text-[12px] [overflow-wrap:anywhere]">{provider.className}</span>{/if}
 	</div>
 
 	{#if providers.error}
@@ -50,7 +50,7 @@
 	{:else if providers.data && !provider}
 		<div class="text-muted-foreground px-6 py-4 text-[13px]">No provider named <code>{name}</code> in {app.location?.name ?? 'this location'}.</div>
 	{:else if provider}
-		<div class="flex min-h-0 flex-1">
+		<div class="split flex min-h-0 flex-1">
 			<PageBody padding="0">
 				<PageTabs
 					bind:value={tab}
@@ -63,7 +63,7 @@
 					<div class="flex flex-col p-6">
 						<div class="text-[var(--sb-text-faint)] mb-4 flex max-w-[760px] items-center gap-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--sb-surface-low)] px-3 py-2 text-[11.5px]">
 							<LockIcon size={12} />
-							<span>Declared in <code>{provider.sourceFile}</code></span>
+							<span class="min-w-0 [overflow-wrap:anywhere]">Declared in <code>{provider.sourceFile}</code></span>
 							<HelpTip text="Values come from each location's environment and never reach the server" />
 						</div>
 						{#if provider.settings.length}
@@ -91,7 +91,7 @@
 				{/if}
 			</PageBody>
 
-			<aside class="w-[300px] shrink-0 overflow-auto border-l border-border p-5">
+			<aside class="rail w-[300px] shrink-0 overflow-auto border-l border-border p-5">
 				<div class="text-[var(--sb-text-faint)] mb-2 text-[12px] font-medium">Provider</div>
 				<KeyValues
 					rows={[
@@ -107,6 +107,23 @@
 </div>
 
 <style>
+	/* On a phone the details sit under the settings, and the page scrolls as one. */
+	@media (max-width: 767px) {
+		.split {
+			flex-direction: column;
+			overflow-y: auto;
+		}
+		.split > :global(.page-body) {
+			flex: none;
+			overflow: visible;
+		}
+		.rail {
+			width: auto;
+			overflow: visible;
+			border-top: 1px solid var(--border);
+			border-left: 0;
+		}
+	}
 	:global(table.settings) {
 		max-width: 960px;
 	}

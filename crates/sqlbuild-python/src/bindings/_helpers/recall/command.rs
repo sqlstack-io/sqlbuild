@@ -11,6 +11,7 @@ use sqlbuild_recall::schema::main::ddl_statements::ddl_statements;
 use sqlbuild_recall::schema::main::render_script::render_script;
 use sqlbuild_recall::schema::main::upgrade_statements::upgrade_statements;
 use sqlbuild_recall::schema::models::{DdlOptions, Dialect};
+use sqlbuild_recall::settings::constants::WAREHOUSE_BACKEND;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
 use sqlbuild_recall::settings::models::{
     RecallSettings, SettingsRequest, StoreLocation, StorePurpose,
@@ -41,7 +42,6 @@ use sqlbuild_python_output::recall::constants::RECALL_OPTIONS;
 use sqlbuild_python_output::recall::constants::RECALL_QUERY_CODE;
 use sqlbuild_python_output::recall::constants::RECALL_SETTINGS_CODE;
 use sqlbuild_python_output::recall::constants::RECALL_STORE_CODE;
-use sqlbuild_python_output::recall::constants::WAREHOUSE_BACKEND;
 use sqlbuild_python_output::recall::constants::WAREHOUSE_STATE_RELATIONS_SQL;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::main::write_stdout_bytes::write_stdout_bytes;

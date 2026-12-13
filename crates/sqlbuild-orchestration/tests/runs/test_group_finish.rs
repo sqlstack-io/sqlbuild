@@ -1,7 +1,6 @@
 //! A job group ends in statements that do not grow with its number of nodes, and stores each node as its members left it.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome, RunStatus};
 use crate::runs::tests::group_finish_helpers::{
@@ -13,11 +12,11 @@ use crate::runs::tests::test_types::{
     GroupFinishRowsTestCase,
 };
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run, run_alone};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
-fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_and_ends_it_in_seconds()
+fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_in_writer_turns_that_grow_linearly()
  {
     let test_cases = [
         GroupFinishCostTestCase {
@@ -27,7 +26,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             wide_runs: 1,
             expected_group: RunStatus::Success,
             expected_wide_status: "success",
-            expected_within: Duration::from_secs(5),
+            expected_most_step_growth: 200,
         },
         GroupFinishCostTestCase {
             description: "SQLite: the seed fails, so every node of the wide member is skipped",
@@ -36,7 +35,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             wide_runs: 0,
             expected_group: RunStatus::Failed,
             expected_wide_status: "skipped",
-            expected_within: Duration::from_secs(5),
+            expected_most_step_growth: 200,
         },
         GroupFinishCostTestCase {
             description: "PostgreSQL: every member succeeds",
@@ -45,7 +44,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             wide_runs: 1,
             expected_group: RunStatus::Success,
             expected_wide_status: "success",
-            expected_within: Duration::from_secs(5),
+            expected_most_step_growth: 200,
         },
         GroupFinishCostTestCase {
             description: "PostgreSQL: the seed fails, so every node of the wide member is skipped",
@@ -54,15 +53,14 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             wide_runs: 0,
             expected_group: RunStatus::Failed,
             expected_wide_status: "skipped",
-            expected_within: Duration::from_secs(5),
+            expected_most_step_growth: 200,
         },
     ];
     let mut completed = 0;
     for test_case in test_cases {
-        let mut ended: Vec<(usize, Duration)> = Vec::new();
+        let mut ended: Vec<(usize, (usize, u64))> = Vec::new();
         for width in [50, 5000] {
-            // Alone: on a slow runner, tests running beside it would slow the timed end past its bound.
-            let wide_end = run_alone(async {
+            let wide_end = run(async {
                 let fixture = open_test_store(test_case.backend)
                     .await
                     .expect("required backend");
@@ -100,20 +98,24 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
                 "{}: each skipped node names the seed and stores its end and finish",
                 test_case.description
             );
-            ended.push((wide_end.statements, wide_end.elapsed));
+            ended.push((wide_end.statements, wide_end.writer_turn));
         }
-        let [(narrow, _), (wide, elapsed)] = ended[..] else {
+        let [
+            (narrow, (narrow_turn, narrow_steps)),
+            (wide, (wide_turn, wide_steps)),
+        ] = ended[..]
+        else {
             panic!("{}: both widths end", test_case.description);
         };
         assert_eq!(
-            (narrow, wide),
-            (narrow, narrow),
-            "{}: ending 50 nodes and ending 5,000 issue the same statements",
+            (narrow, wide, wide_turn),
+            (narrow, narrow, narrow_turn),
+            "{}: ending 50 nodes and ending 5,000 issue the same statements, and the same in its costliest writer turn",
             test_case.description
         );
         assert!(
-            elapsed <= test_case.expected_within,
-            "{}: the scheduler took {elapsed:?} to end 5,000 nodes",
+            wide_steps <= narrow_steps * test_case.expected_most_step_growth,
+            "{}: the costliest writer turn took {wide_steps} SQLite VM steps for 5,000 nodes and {narrow_steps} for 50",
             test_case.description
         );
         completed += 1;

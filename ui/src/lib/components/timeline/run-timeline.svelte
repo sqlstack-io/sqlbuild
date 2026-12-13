@@ -124,7 +124,9 @@
 			});
 		}
 		if (out.length > 1 && out[0].left === 0 && out[1].left < 14) out.shift();
-		return out;
+		// A day's label is up to about 78px wide, as "Wed 30 Sept", from its line; one that starts nearer the right edge,
+		// as just after midnight, would be cut there, and the day before still names where the window starts.
+		return out.filter((d, i) => i === 0 || (scaleW ? (d.left / 100) * scaleW <= scaleW - 80 : d.left < 70));
 	});
 
 	type Marker = TimelineTickMarker & { atMs: number };

@@ -24,7 +24,7 @@ pub enum SensorCondition {
         kinds: BTreeSet<RunEventKind>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         executed_successfully: Option<BTreeSet<String>>,
-        /// Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do.
+        /// Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. A job's sensor takes none, so a partial run of the job never wakes it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scopes: Option<BTreeSet<RunScope>>,
     },
@@ -147,6 +147,28 @@ pub enum RunScope {
 }
 
 impl RunScope {
+    /// What part of its job or group a run narrowed by `narrowing` and rerunning `rerun_of` ran. Any narrowing at launch is a filter a person picked, except the one a run page's "Rerun what didn't succeed + downstream" writes: `failed:<run>+,run:<run>`.
+    #[must_use]
+    pub(crate) fn of(narrowing: Option<&RunNarrowing>, rerun_of: Option<Uuid>) -> Self {
+        let reruns_failures = |narrowing: &RunNarrowing| {
+            let ([only], true) = (narrowing.select.as_slice(), narrowing.exclude.is_empty()) else {
+                return false;
+            };
+            only.split_once(',').is_some_and(|(failed, run)| {
+                failed
+                    .strip_prefix("failed:")
+                    .and_then(|failed| failed.strip_suffix('+'))
+                    .is_some_and(|id| run.strip_prefix("run:") == Some(id))
+            })
+        };
+        match (narrowing, rerun_of) {
+            (None, Some(_)) => Self::RerunOfFailures,
+            (None, None) => Self::Full,
+            (Some(narrowing), Some(_)) if reruns_failures(narrowing) => Self::RerunOfFailures,
+            (Some(_), _) => Self::Filtered,
+        }
+    }
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -166,13 +188,26 @@ pub(crate) struct RunWatch<'a> {
     pub(crate) scopes: Option<&'a BTreeSet<RunScope>>,
 }
 
-/// The part of a stored run request that says what part of its group it ran.
+/// The part of a stored run request that says what part of its job or group it ran.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ScopedRequest {
     #[serde(default)]
     pub(crate) narrowing: Option<RunNarrowing>,
     #[serde(default)]
     pub(crate) rerun_of_run_id: Option<Uuid>,
+}
+
+impl ScopedRequest {
+    /// What part of its job or group the stored run request `request_json` ran.
+    pub(crate) fn scope_of(
+        request_json: &serde_json::Value,
+    ) -> Result<RunScope, serde_json::Error> {
+        let request: Self = serde_json::from_value(request_json.clone())?;
+        Ok(RunScope::of(
+            request.narrowing.as_ref(),
+            request.rerun_of_run_id,
+        ))
+    }
 }
 
 #[derive(Debug, Deserialize)]

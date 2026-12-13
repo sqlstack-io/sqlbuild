@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::platform::models::PlanMember;
+use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, group_refusal};
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
@@ -18,11 +20,12 @@ use crate::runs::models::{
 };
 use crate::runs::models::{PlanJob, PlanRequest};
 use crate::runs::types::{CommandPlanner, FrozenCommand, JobGroupBuild};
+use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// The frozen command, or why it cannot run; for a build naming one group, its members frozen one by one and joined into one request, with the group's name and each member's own request.
+/// The frozen command, or why it cannot run; for a build naming one group, or jobs with no group, its members frozen one by one and joined into one request, with each member's own request.
 pub(in crate::runs) async fn frozen_command(
     mut transaction: ControlTransaction,
     context: &AuditContext,
@@ -42,7 +45,7 @@ pub(in crate::runs) async fn frozen_command(
         prepared.grouped_build(&command, &past)
     })
     .await?;
-    let (group, commands) = match grouped {
+    let (group, commands, named) = match grouped {
         Err(refusal) => return Ok((transaction, Err(refusal))),
         Ok(None) => {
             let (transaction, frozen) = frozen_publication_request(
@@ -57,7 +60,14 @@ pub(in crate::runs) async fn frozen_command(
         Ok(Some(JobGroupBuild::Merged(groups))) => {
             return Ok((transaction, Err(group_refusal(&groups))));
         }
-        Ok(Some(JobGroupBuild::Members(group, commands))) => (group, commands),
+        Ok(Some(JobGroupBuild::Members(group, commands))) => (Some(group), commands, Vec::new()),
+        Ok(Some(JobGroupBuild::Jobs(named))) => {
+            let commands: Vec<(String, Vec<String>)> = named
+                .iter()
+                .map(|job| (job.job.clone(), job.command.clone()))
+                .collect();
+            (None, commands, named)
+        }
     };
     let mut together: Option<FrozenAdhoc> = None;
     let mut members: Vec<(String, RunRequest)> = Vec::new();
@@ -74,20 +84,49 @@ pub(in crate::runs) async fn frozen_command(
             (&member_request, run_id),
         )
         .await?;
-        let member: FrozenAdhoc = match frozen {
+        let mut member: FrozenAdhoc = match frozen {
             Ok(member) => member,
             Err(refusal) => return Ok((transaction, Err(format!("{job}: {refusal}")))),
         };
+        if let Some(named) = named.iter().find(|named| named.job == job) {
+            member.request = left_to(publication, member.request, &named.selection);
+        }
         members.push((job, member.request.clone()));
         together = Some(joined(together, member));
     }
     let Some(together) = together else {
         return Ok((
             transaction,
-            Err(format!("no member of {group} selects a node")),
+            Err(format!(
+                "no member of {} selects a node",
+                group.as_deref().unwrap_or("the named jobs")
+            )),
         ));
     };
-    Ok((transaction, Ok((together, Some((group, members))))))
+    let group = FrozenGroup {
+        group,
+        members,
+        named,
+    };
+    Ok((transaction, Ok((together, Some(group)))))
+}
+
+/// `member`, a named job's frozen request, building only `selection`, the nodes left to it once earlier members took theirs.
+fn left_to(
+    publication: &CachedPublication,
+    mut member: RunRequest,
+    selection: &BTreeSet<String>,
+) -> RunRequest {
+    if member.selection == *selection {
+        return member;
+    }
+    member.selection = member.selection.intersection(selection).cloned().collect();
+    for pinned in member.jobs.values_mut() {
+        pinned.selection = pinned.selection.intersection(selection).cloned().collect();
+    }
+    let effective = build_settings((&member.settings, &member.job_settings));
+    member.write_set = held_write_set(&publication.writers, (&member.selection, &effective));
+    member
 }
 
 /// `member` added to the members frozen so far: their nodes, writers, jobs and runs still under way together, a rerun only when every member is one.
@@ -111,7 +150,7 @@ fn joined(together: Option<FrozenAdhoc>, member: FrozenAdhoc) -> FrozenAdhoc {
     all
 }
 
-/// The frozen command; for a command naming one group, its members in the group's order, each with the nodes the members it waits for build before it.
+/// The frozen command; for a command naming one group or several jobs, its members in the order they run, each with the nodes the members it waits for build before it; a command naming one job plans as one build.
 pub(in crate::runs) async fn frozen_plan(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
@@ -145,7 +184,12 @@ pub(in crate::runs) async fn frozen_plan(
     )
     .await?;
     let (FrozenAdhoc { verb, request, .. }, group) = frozen.map_err(ControlError::Invalid)?;
-    let Some((group, frozen_members)) = group else {
+    let Some(FrozenGroup {
+        group,
+        members: frozen_members,
+        named,
+    }) = group.filter(|group| group.group.is_some() || group.members.len() > 1)
+    else {
         let plan = FrozenPlan {
             verb,
             request,
@@ -153,13 +197,26 @@ pub(in crate::runs) async fn frozen_plan(
         };
         return Ok((transaction, plan));
     };
-    let (transaction, mut definitions) = frozen_definitions(transaction, [snapshot_id]).await?;
-    let waits: BTreeMap<String, BTreeSet<String>> = definitions
-        .take(snapshot_id)?
-        .groups
-        .get(&group)
-        .map(|group| group.jobs.clone())
-        .unwrap_or_default();
+    let (transaction, waits) = match group {
+        Some(group) => {
+            let (transaction, mut definitions) =
+                frozen_definitions(transaction, [snapshot_id]).await?;
+            let waits: BTreeMap<String, BTreeSet<String>> = definitions
+                .take(snapshot_id)?
+                .groups
+                .get(&group)
+                .map(|group| group.jobs.clone())
+                .unwrap_or_default();
+            (transaction, waits)
+        }
+        None => (
+            transaction,
+            named
+                .into_iter()
+                .map(|named| (named.job, named.waits))
+                .collect(),
+        ),
+    };
     let stages: BTreeMap<String, u32> = member_stages(&waits);
     let selections: BTreeMap<&str, &BTreeSet<String>> = frozen_members
         .iter()

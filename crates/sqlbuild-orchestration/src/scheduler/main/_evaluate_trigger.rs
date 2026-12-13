@@ -8,6 +8,7 @@ use crate::scheduler::main::_plan_ticks::plan_ticks;
 use crate::scheduler::main::active_job_run::active_job_run;
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::{DueTrigger, SchedulerLease, TickPlan, TickState};
+use crate::sensors::models::{RunScope, ScopedRequest};
 use crate::snapshots::main::reads::decode_published_row::decode_published_row;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -47,9 +48,9 @@ pub(crate) async fn evaluate_trigger(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.run_id FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
+        "SELECT r.run_id, r.request_json FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
          AND r.status='queued' AND r.cancel_requested_at IS NULL \
-         AND r.worker_instance IS NULL AND r.request_json->>'retry' IS NULL ORDER BY r.queued_at, r.run_id LIMIT 1",
+         AND r.worker_instance IS NULL AND r.request_json->>'retry' IS NULL ORDER BY r.queued_at, r.run_id",
         vec![
             Parameter::Id(trigger.location_id),
             Parameter::Text(trigger.target.clone()),
@@ -57,7 +58,15 @@ pub(crate) async fn evaluate_trigger(
         ],
     )
     .await?;
-    let waiting_run = first_run(&rows)?;
+    let covering: Vec<_> = rows
+        .into_iter()
+        .filter(|row| {
+            ScopedRequest::scope_of(&row["request_json"])
+                .is_ok_and(|scope| scope != RunScope::Filtered)
+        })
+        .take(1)
+        .collect();
+    let waiting_run = first_run(&covering)?;
     let (transaction, active_run) = if trigger.job_json.overlap.is_queue() {
         (transaction, None)
     } else {

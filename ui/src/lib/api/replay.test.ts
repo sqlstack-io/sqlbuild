@@ -48,6 +48,18 @@ describe('demo replay', () => {
 		expect(await (await get(fetch, '/api/nothing-recorded')).json()).toEqual({ message: 'This demo has no recording of this page.' });
 	});
 
+	it('has no statistics newer than the newest recorded sample, but a first read still needs its recording', async () => {
+		const stats = (query: string) => `/api/l/statistics?name=orders&${query}`;
+		const nil = '00000000-0000-0000-0000-000000000000';
+		const sample = { records: [{ event_id: 'e1', record: { observed_at: '2026-11-13T11:00:00.000Z' } }], next_after: null };
+		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', stats(`after_event_id=${nil}`), sample)] }), () => now);
+		expect(await (await get(fetch, stats(`after_observed_at=2026-11-23T13:05:00.000Z&after_event_id=${nil}`))).json()).toEqual({ records: [{ event_id: 'e1', record: { observed_at: '2026-11-30T11:00:00.000Z' } }], next_after: null });
+		// The refresh from that sample, with its moved time, finds nothing newer.
+		expect(await (await get(fetch, stats('after_observed_at=2026-11-30T11:00:00.000Z&after_event_id=e1'))).json()).toEqual({ records: [], next_after: null });
+		// A relation the recording never read is still missing.
+		expect((await get(fetch, `/api/l/statistics?name=customers&after_event_id=${nil}`)).status).toBe(404);
+	});
+
 	it("answers a run's log read whatever event types it asks for, but only for that run and cursor", async () => {
 		const follow = (run: string, query: string) => `/api/l/runs/${run}/follow?${query}`;
 		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', follow('a', 'event_types=node_log&events_limit=5000'), { events: ['a'] })] }), () => now);

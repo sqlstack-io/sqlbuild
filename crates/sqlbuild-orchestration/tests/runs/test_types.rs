@@ -73,6 +73,14 @@ pub(crate) struct CoalescedRunTestCase {
     pub(crate) expected_runs: usize,
 }
 
+/// A manual run of the job queued before its schedule's tick falls due, narrowed at launch to `select` when it names any.
+pub(crate) struct CoveringRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) select: &'static [&'static str],
+    pub(crate) expected_covered: bool,
+}
+
 pub(crate) struct ClaimFailureTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1664,8 +1672,8 @@ pub(crate) struct GroupFinishCostTestCase {
     pub(crate) expected_group: RunStatus,
     /// The status every node of the wide member ends with.
     pub(crate) expected_wide_status: &'static str,
-    /// The longest the scheduler may take to end the widest group.
-    pub(crate) expected_within: std::time::Duration,
+    /// How many times the SQLite VM steps of its costliest writer turn may grow from 50 nodes to 5,000, 100 times as many: linear work grows about 100 times.
+    pub(crate) expected_most_step_growth: u64,
 }
 
 /// What an ended group run stores of its nodes.
@@ -1691,7 +1699,8 @@ pub(crate) struct GroupFinishSummary {
 pub(crate) struct WideGroupEnd {
     pub(crate) status: RunStatus,
     pub(crate) statements: usize,
-    pub(crate) elapsed: std::time::Duration,
+    /// The statements and SQLite VM steps of the costliest writer turn that ended it; PostgreSQL counts no steps.
+    pub(crate) writer_turn: (usize, u64),
     pub(crate) wide_counts: BTreeMap<String, i64>,
     pub(crate) recorded_skips: usize,
 }

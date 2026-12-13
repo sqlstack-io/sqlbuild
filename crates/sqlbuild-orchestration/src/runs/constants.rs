@@ -188,6 +188,9 @@ pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 /// The code refusing an ad-hoc build of one job group, which runs only as the group.
 pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
 
+/// How an ad hoc group of the jobs a build names starts its description, before the jobs.
+pub(crate) const ADHOC_GROUP_LABEL: &str = "ad hoc";
+
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
