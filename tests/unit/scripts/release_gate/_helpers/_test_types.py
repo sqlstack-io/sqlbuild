@@ -91,3 +91,13 @@ class RecheckTestCase:
     verify: str
     expected_dispatch: bool
     expected_message: str
+
+
+@dataclass(frozen=True)
+class UnchangedReleaseTestCase:
+    description: str
+    verify: str | None
+    verify_description: str
+    event_name: str
+    run_attempt: str
+    expected_branch: str
