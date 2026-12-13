@@ -56,10 +56,10 @@ Only `healthy` exits `0`. The command exits `2` when it cannot read the state: t
 missing, expired or for another location. It needs the location's token, not a person's sign-in.
 
 The state is the newest instance's: the one that started last among those that checked in within
-90 seconds. Until its first load finishes it is `starting`, then `publishing` while it sends the
-compiled project to the server and checks its warehouse connection, whatever an earlier instance loaded, so a deploy that restarts the
-location and polls `sqb location health` until it exits `0` waits for the new code. Once that load
-finishes, the state comes from it: `falling_back` if it failed, otherwise `healthy` or one of the
+90 seconds. Until its first load compiles it is `starting`, then `publishing` while it sends the
+compiled project to the server and checks its warehouse connection, whatever an earlier instance
+loaded, so a deploy that restarts the location and polls `sqb location health` until it exits `0`
+waits for the new code. Once that load finishes, the state comes from it: `falling_back` if it failed, otherwise `healthy` or one of the
 states above. For an instance that started more than 7 days ago, whose first reports are no longer
 kept, the state comes from the location's newest reports of any instance.
 
