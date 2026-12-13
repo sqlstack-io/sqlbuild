@@ -32,6 +32,7 @@ from sqlbuild._native import (
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.executor.run.models import HookContext
 from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
+from sqlbuild.executor.scenario.classes.scenario_interrupts import ScenarioInterrupts
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
@@ -444,3 +445,7 @@ def interrupt_at_repeat_press(
     running: RunningScenarios = RunningScenarios(adapter=adapter)
     running.start(scenario_plan=plan, connection=connection)
     running.interrupt(close_uncancellable=False)
+
+
+def leave_running(_interrupts: ScenarioInterrupts) -> None:
+    """Start cleanup with no stop requested, as a scenario that finished on its own does."""

@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlbuild._native import ScenarioExecutionPlan
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.scenario.classes.scenario_interrupts import ScenarioInterrupts
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -67,5 +68,6 @@ class ScenarioAssertionExpectationIntegrationTestCase:
 class ScenarioInterruptCleanupIntegrationTestCase:
     description: str
     cancel: Callable[[DuckDbAdapter, Any, ScenarioExecutionPlan], None]
+    stop: Callable[[ScenarioInterrupts], None]
     expected_status: ExecutionStatus
     expected_left_behind: bool

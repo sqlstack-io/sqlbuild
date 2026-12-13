@@ -23,6 +23,7 @@ from tests.integration.src.sqlbuild.executor.scenario.helpers import (
     cancel_at_termination,
     create_table,
     interrupt_at_repeat_press,
+    leave_running,
     relation_exists,
 )
 
@@ -40,18 +41,28 @@ _PLANNED_RELATIONS: tuple[str, ...] = (
         ScenarioInterruptCleanupIntegrationTestCase(
             description="the first press's late cancel lets every later drop finish",
             cancel=cancel_at_first_press,
+            stop=ScenarioInterrupts.request_stop,
             expected_status=ExecutionStatus.SUCCESS,
             expected_left_behind=False,
         ),
         ScenarioInterruptCleanupIntegrationTestCase(
+            description="cleanup no stop request started is still cancelled by a first press",
+            cancel=cancel_at_first_press,
+            stop=leave_running,
+            expected_status=ExecutionStatus.FAILED,
+            expected_left_behind=True,
+        ),
+        ScenarioInterruptCleanupIntegrationTestCase(
             description="a termination's cancel still stops cleanup",
             cancel=cancel_at_termination,
+            stop=ScenarioInterrupts.request_stop,
             expected_status=ExecutionStatus.FAILED,
             expected_left_behind=True,
         ),
         ScenarioInterruptCleanupIntegrationTestCase(
             description="a repeat press still interrupts the cleanup connection",
             cancel=interrupt_at_repeat_press,
+            stop=ScenarioInterrupts.request_stop,
             expected_status=ExecutionStatus.FAILED,
             expected_left_behind=True,
         ),
@@ -72,7 +83,7 @@ def test_given_interrupted_scenario_when_a_cancel_lands_during_cleanup_then_only
     )
     create_table(connection, "__sqb_51b385aebe20__model__daily_revenue")
     interrupts: ScenarioInterrupts = ScenarioInterrupts()
-    interrupts.request_stop()
+    test_case.stop(interrupts)
     adapter.before_first["DROP"] = lambda: test_case.cancel(adapter, connection, scenario_plan)
 
     try:
