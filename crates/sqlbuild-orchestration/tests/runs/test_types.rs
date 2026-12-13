@@ -8,6 +8,7 @@ use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    RunWindow,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -996,6 +997,15 @@ pub(crate) struct PastRunLookupTestCase {
     pub(crate) ids: &'static [&'static str],
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
+}
+
+/// A past run launched with cursor flags, and with or without a cursor window.
+pub(crate) struct PastRunSettingsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) window: Option<RunWindow>,
+    /// The settings a command selecting from the run starts from, as JSON.
+    pub(crate) expected_settings: &'static str,
 }
 
 /// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.

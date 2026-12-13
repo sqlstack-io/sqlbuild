@@ -170,7 +170,7 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
             ),
         },
         InheritedSettingsTestCase {
-            description: "a run's cursor window replaces its cursor flags",
+            description: "a run's cursor window carries over as its cursor flags",
             command: &["build", "--select", "failed:02b2e4c0"],
             expected_settings: Ok(r#"{"end_cursor_int":"9","start_cursor_int":"1"}"#),
         },

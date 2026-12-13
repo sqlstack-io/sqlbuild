@@ -2483,13 +2483,12 @@ export interface components {
                 run_id: string;
                 /** @description Every node the run selected. */
                 selected: string[];
-                /** @description The settings the run was launched with, by name, as its request froze them; a command selecting from the run starts from them. */
+                /** @description The settings the run was launched with, by name, as its request froze them with its cursor window in place of any cursor flags; a command selecting from the run starts from them. */
                 settings?: {
                     [key: string]: unknown;
                 };
                 /** @description The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building. */
                 skipped: string[];
-                window?: null | components["schemas"]["RunWindow"];
             };
         };
         /**

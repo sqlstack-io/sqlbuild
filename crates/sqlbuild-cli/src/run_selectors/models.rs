@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde_json::Value as Json;
-use sqlbuild_orchestration::runs::models::{PastRunResults, RunWindow};
+use sqlbuild_orchestration::runs::models::PastRunResults;
 use uuid::Uuid;
 
 /// Where a command's run selectors read past runs from.
@@ -31,13 +31,12 @@ pub struct PastRunKeys {
     pub skipped: BTreeSet<String>,
 }
 
-/// The settings a past run recorded, by setting name, with its cursor window; a command that selects from the run starts from them.
+/// The settings a past run recorded, by setting name, with its cursor window in place of any cursor flags; a command that selects from the run starts from them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PastRunSettings {
     /// The run the typed ID names, in full.
     pub run_id: String,
     pub settings: BTreeMap<String, Json>,
-    pub window: Option<RunWindow>,
 }
 
 impl From<&PastRunResults> for PastRunSettings {
@@ -45,7 +44,6 @@ impl From<&PastRunResults> for PastRunSettings {
         Self {
             run_id: run.run_id.to_string(),
             settings: run.settings.clone(),
-            window: run.window.clone(),
         }
     }
 }

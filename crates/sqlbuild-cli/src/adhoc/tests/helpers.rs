@@ -265,7 +265,7 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
     )])
 }
 
-/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, and run `02b2e4c0`, which failed `customers` over an integer cursor window, with a stale cursor flag the window replaces.
+/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, and run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings.
 pub(super) fn past_runs_with_settings() -> PastRuns {
     let mut past = past_runs();
     let first = past.get_mut("01a1d3b9").expect("the past run");
@@ -283,14 +283,10 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
             run_id: uuid::Uuid::from_u128(2),
             selected: BTreeSet::from(["model:customers".to_owned()]),
             failed: BTreeSet::from(["model:customers".to_owned()]),
-            settings: std::collections::BTreeMap::from([(
-                "start_cursor".to_owned(),
-                serde_json::json!("2026-01-01"),
-            )]),
-            window: Some(sqlbuild_orchestration::runs::models::RunWindow::Integer {
-                start: 1,
-                end: 9,
-            }),
+            settings: std::collections::BTreeMap::from([
+                ("start_cursor_int".to_owned(), serde_json::json!("1")),
+                ("end_cursor_int".to_owned(), serde_json::json!("9")),
+            ]),
             ..Default::default()
         },
     );

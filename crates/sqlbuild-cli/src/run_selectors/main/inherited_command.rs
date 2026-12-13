@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value as Json;
-use sqlbuild_orchestration::runs::main::requests::window_settings::window_settings;
 
 use crate::adhoc::constants::ALLOWED_DESTS;
 use crate::argv::main::accepted_settings_arguments::accepted_settings_arguments;
@@ -16,9 +15,11 @@ pub fn inherited_command(command: &[String], run: &PastRunSettings) -> Result<Ve
         return Ok(command.to_vec());
     };
     let verb: &String = &command[at];
-    let run_time: BTreeMap<String, Json> = window_settings(&run.settings, run.window.as_ref())
-        .into_iter()
+    let run_time: BTreeMap<String, Json> = run
+        .settings
+        .iter()
         .filter(|(name, _)| ALLOWED_DESTS.contains(&name.as_str()))
+        .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
     let mut inherited: Vec<String> = command[..=at].to_vec();
     inherited.extend(accepted_settings_arguments(verb, &run_time)?);

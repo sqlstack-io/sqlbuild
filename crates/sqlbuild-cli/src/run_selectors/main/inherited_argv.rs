@@ -68,14 +68,7 @@ fn read_settings(
                     })?;
                 let settings: BTreeMap<String, Json> = serde_json::from_str(&text)
                     .map_err(|error| format!("run {id}'s recorded settings: {error}"))?;
-                runs.insert(
-                    id.clone(),
-                    PastRunSettings {
-                        run_id,
-                        settings,
-                        window: None,
-                    },
-                );
+                runs.insert(id.clone(), PastRunSettings { run_id, settings });
             }
             Ok(runs)
         }
