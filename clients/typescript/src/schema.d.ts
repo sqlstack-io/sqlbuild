@@ -5885,6 +5885,8 @@ export interface components {
          */
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
+            /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
+            adhoc_jobs?: string[];
             /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
             cancel_forced?: boolean;
             /** @description The reason given with the cancel; null until a cancel is requested. */
@@ -5987,6 +5989,8 @@ export interface components {
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
+            /** @description The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included. */
+            adhoc_group?: Record<string, never> | null;
             /**
              * Format: uuid
              * @description The first run of this run's rerun chain, read as `ctx.root_run_id`; unset for the first run.
@@ -6308,7 +6312,7 @@ export interface components {
             /** @enum {string} */
             kind: "run_event";
             kinds: components["schemas"]["RunEventKind"][];
-            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do. */
+            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. A job's sensor takes none, so a partial run of the job never wakes it. */
             scopes?: components["schemas"]["RunScope"][] | null;
         } | {
             /** @enum {string} */

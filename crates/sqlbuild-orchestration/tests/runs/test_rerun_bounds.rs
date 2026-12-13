@@ -16,7 +16,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::{
     AdhocCheckRequest, AdhocRunRequest, JobRunRequest, NodeOutcome, PastRunResults,
-    PersonRunRequest, RerunFit, RunCommand, RunKind, RunOutcome, RunStatus,
+    PersonRunRequest, PinnedJob, RerunFit, RunCommand, RunKind, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
@@ -51,6 +51,8 @@ const GROUP_UNDER_WAY: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0005;
 const GROUP_REGARDLESS: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0006;
 /// A clone job's run that copied orders.
 const CLONED: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0007;
+/// The run of a job a person's build naming it froze, pinning the job with the variables it gives.
+const PERSON_JOB: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0008;
 
 const CUSTOMERS_WRITES: [&str; 3] = [
     "model:customers",
@@ -201,6 +203,22 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
                 ),
             )),
         },
+        RerunScopeTestCase {
+            description: "an Operator is refused a rerun of the job run a person's build of the job froze, which needs run.adhoc as rerunning that build did",
+            person: AdhocPerson::Operator,
+            command: &["build", "run:01a1e000-0000-7000-8000-000000000008"],
+            expected_check: json!({"selection": ["model:orders"], "write_set": ["model:orders"],
+                "permissions": [["run.adhoc", false]], "error": null, "launchable": false}),
+            expected_beyond: Some(
+                "run 01a1e000-0000-7000-8000-000000000008 was an ad-hoc run, and rerunning one needs run.adhoc",
+            ),
+            expected_launch: Err((
+                403,
+                Some(
+                    "run 01a1e000-0000-7000-8000-000000000008 was an ad-hoc run, and rerunning one needs run.adhoc",
+                ),
+            )),
+        },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
         run(async {
@@ -243,6 +261,16 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
                 (past.kind, past.command) = (kind, command);
                 queue(store, &past).await;
             }
+            let mut person_job = request(place, PERSON_JOB, 0, &["model:orders"]);
+            (person_job.kind, person_job.job_key) = (RunKind::Job, Some("orders_job".into()));
+            person_job.jobs = BTreeMap::from([(
+                "orders_job".to_owned(),
+                PinnedJob {
+                    selection: ["model:orders".to_owned()].into(),
+                    settings: BTreeMap::from([("vars".to_owned(), json!({"amount": "7"}))]),
+                },
+            )]);
+            queue(store, &person_job).await;
             set_node_status(
                 store,
                 (Uuid::from_u128(BOTH), "source:shop.customers"),

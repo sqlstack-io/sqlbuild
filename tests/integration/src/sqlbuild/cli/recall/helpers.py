@@ -124,8 +124,16 @@ def environment(**overrides: str) -> dict[str, str]:
 def run(project_dir: Path, *args: str, **env: str) -> subprocess.CompletedProcess[bytes]:
     """Run the Python CLI once in the project and capture exact streams, or fail with its stacks."""
 
+    return run_program(PYTHON_CLI, project_dir, *args, **env)
+
+
+def run_program(
+    program: Path, project_dir: Path, /, *args: str, **env: str
+) -> subprocess.CompletedProcess[bytes]:
+    """Run `program` once in the project and capture exact streams, or fail with its stacks."""
+
     process: subprocess.Popen[bytes] = start(
-        project_dir, *args, interrupts=signal.SIG_DFL, program=PYTHON_CLI, **env
+        project_dir, *args, interrupts=signal.SIG_DFL, program=program, **env
     )
     try:
         stdout, stderr = process.communicate(timeout=HANG_SECONDS)
@@ -776,3 +784,13 @@ def write_tested_project(project_dir: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(contents, encoding="utf-8")
     return project_dir
+
+
+# A deployment target whose env file exists only on the deployment host, a Recall store whose path
+# comes from the environment, and a developer's own target reading the deployment's schema.
+DEPLOYMENT_TARGET_TOML: str = (
+    '\n[connections.history]\nadapter = "sqlite"\npath = "${env:ORDERS_RECALL_STORE}"\n'
+    '\n[recall]\nwrite_connection = "history"\nread_connection = "history"\n'
+    '\n[targets.prod]\nconnection = "local"\nschema = "prod"\nenv_file = "deploy/prod.env"\n'
+)
+OWN_LOGIN_LOCAL_TOML: str = '[targets.prod_as_me]\nconnection = "local"\nschema = "prod"\n'

@@ -9,13 +9,13 @@ use sqlbuild_orchestration::runs::models::{RunCommand, RunRequest};
 use crate::job_settings::_helpers::pinned_build::pinned_build;
 use crate::job_settings::models::PinnedBuild;
 
-/// A build's pinned jobs, less the `settings` its command line gives; `None` for a job's run or another verb.
+/// A build's pinned jobs, less the `settings` its command line gives, a job's run that pins its job included; `None` for a published job's run or another verb.
 pub fn frozen_pins(
     project_dir: &Bound<'_, PyAny>,
     frozen: &RunRequest,
     settings: &BTreeMap<String, Value>,
 ) -> PyResult<Option<PinnedBuild>> {
-    if frozen.command != RunCommand::Build || frozen.job_key.is_some() {
+    if frozen.command != RunCommand::Build || (frozen.job_key.is_some() && !frozen.person_build()) {
         return Ok(None);
     }
     let directory = (project_dir.extract()?, Some(frozen.target.clone()));

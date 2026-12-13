@@ -13,7 +13,7 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
+	import { narrowingTag, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { parseCommand, shellQuote } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
@@ -87,9 +87,9 @@
 						<div class="line">
 							{#if r.jobKey}
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
-								{#if r.narrowing}<span class="part" title="Ran part of {r.jobKey}: sqb build {narrowingText(r.narrowing)}">part</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
+								{#if r.narrowing}{@const tag = narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: sqb ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
 							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>

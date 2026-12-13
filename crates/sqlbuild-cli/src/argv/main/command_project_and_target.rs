@@ -1,15 +1,13 @@
-//! The `--project-dir` and `--target` a command line names, read before the command runs.
+//! The `--project-dir`, `--target`, command and Recall backend a command line names, read before the command runs.
 
 use crate::argv::_helpers::job_settings::IntegerHost;
-use crate::argv::constants::UNSHOWN_COLUMNS;
+use crate::argv::constants::{COMMAND_DEST, UNSHOWN_COLUMNS};
 use crate::argv::main::namespace_defaults::namespace_defaults;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
-use crate::argv::models::{ArgvSettings, Value};
+use crate::argv::models::{ArgvSettings, CommandProject, Value};
 
-/// The named project directory and target as written, parsing numbers and defaults typed as the command's own parse does; `None` when the arguments don't parse, which the command reports.
-pub(crate) fn command_project_and_target(
-    arguments: &[String],
-) -> Option<(Option<String>, Option<String>)> {
+/// The named project directory, target, command and Recall backend, parsing numbers and defaults typed as the command's own parse does; `None` when the arguments don't parse, which the command reports.
+pub(crate) fn command_project_and_target(arguments: &[String]) -> Option<CommandProject> {
     let settings = ArgvSettings {
         columns: UNSHOWN_COLUMNS,
         use_color: false,
@@ -23,5 +21,10 @@ pub(crate) fn command_project_and_target(
         Some(Value::Str(text) | Value::Path(text)) => Some(text.clone()),
         _ => None,
     };
-    Some((text("project_dir"), text("target")))
+    Some(CommandProject {
+        project_dir: text("project_dir"),
+        target: text("target"),
+        command: text(COMMAND_DEST),
+        recall_backend: text("recall_backend"),
+    })
 }

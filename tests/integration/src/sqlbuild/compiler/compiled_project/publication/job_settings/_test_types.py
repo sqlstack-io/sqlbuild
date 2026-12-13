@@ -110,3 +110,26 @@ class InheritedSettingsTestCase:
     rerun_flags: tuple[str, ...]
     expected_settings: dict[str, Any]
     expected_amounts: list[tuple[int]]
+
+
+@dataclass(frozen=True)
+class AdhocJobGroupTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_kind: str
+    expected_job_key: str | None
+    expected_narrowing: dict[str, list[str]] | None
+    # Each member run's job and outcome, in the order they started.
+    expected_members: list[tuple[str, str]]
+    expected_status: str
+
+
+@dataclass(frozen=True)
+class AdhocGroupRerunTestCase:
+    description: str
+    command: tuple[str, ...]
+    # The nodes of the group run the rerun API is asked to run again.
+    nodes: list[str]
+    expected_status: str
+    # Each member run of the rerun's job and outcome, in the order they started.
+    expected_members: list[tuple[str, str]]

@@ -8,6 +8,7 @@ use crate::scheduler::main::_plan_ticks::plan_ticks;
 use crate::scheduler::main::active_job_run::active_job_run;
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::{DueTrigger, SchedulerLease, TickPlan, TickState};
+use crate::sensors::models::{RunScope, ScopedRequest};
 use crate::snapshots::main::reads::decode_published_row::decode_published_row;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -63,6 +64,8 @@ pub(crate) async fn evaluate_trigger(
             row["request_json"]
                 .get("retry")
                 .is_none_or(serde_json::Value::is_null)
+                && ScopedRequest::scope_of(&row["request_json"])
+                    .is_ok_and(|scope| scope != RunScope::Filtered)
         })
         .take(1)
         .collect();

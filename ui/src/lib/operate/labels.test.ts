@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeWaits, describeWait, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
+import { describeNodeWaits, describeWait, narrowingTag, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
 import type { QueueWait } from '$lib/api';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
@@ -13,6 +13,19 @@ describe('operate labels are short facts', () => {
 		const long = ['model:' + 'x'.repeat(55), 'seed:b'];
 		expect(selectionSummary(long, 'selector')).toEqual({ text: '2 selectors', full: long.join(' ') });
 		expect(selectionSummary([])).toEqual({ text: 'whole project', full: null });
+	});
+
+	it('tags a run narrowed at launch as partial, except a run page rerun of what one run didn’t succeed', () => {
+		const tag = (select: string[], exclude: string[] = []) => narrowingTag({ select, exclude }, 'orders_job').text;
+		expect(tag(['tag:finance'])).toBe('partial');
+		expect(tag([], ['customers'])).toBe('partial');
+		expect(tag(['failed:r-1+,run:r-1'])).toBe('failures');
+		expect(tag(['failed:r-1+,run:r-2'])).toBe('partial');
+		expect(tag(['failed:r-1+,run:r-1'], ['customers'])).toBe('partial');
+		expect(tag(['failed:r-1+,run:r-1', 'orders'])).toBe('partial');
+		expect(narrowingTag({ select: ['tag:finance'], exclude: [] }, 'orders_job').title).toBe(
+			'Ran part of orders_job: sqb build --select tag:finance. Sensors and schedules don’t count it as a run of orders_job'
+		);
 	});
 
 	it('words a retry policy beside its Retries key', () => {

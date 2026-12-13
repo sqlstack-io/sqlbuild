@@ -121,7 +121,7 @@ impl PreparedPublication for IndexedPublication {
 
 impl IndexedPublication {
     /// [`PreparedPublication::plan`] with the past runs in place.
-    fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
+    pub(crate) fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
         let (verb, mut selectors, settings) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
@@ -210,12 +210,14 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
     Ok((verb.clone(), selectors, settings))
 }
 
+type ParsedParts = (BTreeMap<&'static str, Vec<String>>, BTreeMap<String, Json>);
+
 /// A parsed command's selectors and the settings a run of it records: its flags that differ from the verb's defaults, and the settings its verb implies. Flags that are not run settings refuse the command, or are left out with `drop_others`.
 pub(crate) fn parsed_parts(
     verb: &str,
     parsed: &Namespace,
     drop_others: bool,
-) -> Result<(BTreeMap<&'static str, Vec<String>>, BTreeMap<String, Json>), String> {
+) -> Result<ParsedParts, String> {
     let bare = parse(&bare_command(verb))?;
     let mut selectors: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut settings: BTreeMap<String, Json> = BTreeMap::new();
