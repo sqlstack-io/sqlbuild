@@ -247,6 +247,11 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
             expected_settings: Ok("{}"),
         },
         InheritedSettingsTestCase {
+            description: "a clone naming a past run takes none of its settings, as only plan, build, test and audit start from them",
+            command: &["clone", "--select", "run:01a1d3b9", "--from", "prod"],
+            expected_settings: Ok(r#"{"from_target":"prod"}"#),
+        },
+        InheritedSettingsTestCase {
             description: "a command naming no past run keeps only its own settings",
             command: &["build", "--select", "orders", "--warehouse", "SMALL"],
             expected_settings: Ok(r#"{"warehouse":"SMALL"}"#),

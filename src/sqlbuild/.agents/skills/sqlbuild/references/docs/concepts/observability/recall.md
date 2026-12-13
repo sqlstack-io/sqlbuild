@@ -212,7 +212,7 @@ enabled = false
 | `diagnostics_min_severity` | `"info"` | `trace`, `debug`, `info`, `warning`, `error`, or `critical` |
 | `max_output_bytes` | `2097152` | Max bytes kept per stream (stdout/stderr); `0` keeps all |
 | `audit_evidence` | `"warn-and-error"` | `warn-and-error`, `error`, or `off` |
-| `record_settings` | `true` | Record each command's run settings, which a later [`failed:<id>`](../selectors.md#starting-from-the-runs-settings) command starts from |
+| `record_settings` | `true` | Record each command's run settings, including `--vars` values, which a later [`failed:<id>`](../selectors.md#starting-from-the-runs-settings) command starts from; `false` records none |
 
 ## Output limit
 

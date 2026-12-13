@@ -81,7 +81,7 @@ impl PreparedPublication for IndexedPublication {
         let (_, mut selectors, _) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
-        let inherits: bool = parse(command)?.value(INHERIT_DEST) != Value::Bool(false);
+        let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
         let recorded: BTreeMap<String, PastRunSettings> = past
             .iter()
             .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))

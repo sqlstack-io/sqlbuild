@@ -3581,18 +3581,6 @@
         "group": 1
        },
        {
-        "kind": "store_false",
-        "options": [
-         "--no-inherit"
-        ],
-        "dest": "inherit",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "take only the nodes of the past run the selection names, not that run's settings",
-        "group": 1
-       },
-       {
         "kind": "store",
         "options": [
          "--dbt-project-dir"
@@ -4893,18 +4881,6 @@
         "group": 1
        },
        {
-        "kind": "store_false",
-        "options": [
-         "--no-inherit"
-        ],
-        "dest": "inherit",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "take only the nodes of the past run the selection names, not that run's settings",
-        "group": 1
-       },
-       {
         "kind": "store",
         "options": [
          "--warehouse"
@@ -5070,18 +5046,6 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
-        "group": 1
-       },
-       {
-        "kind": "store_false",
-        "options": [
-         "--no-inherit"
-        ],
-        "dest": "inherit",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "take only the nodes of the past run the selection names, not that run's settings",
         "group": 1
        },
        {
@@ -5269,18 +5233,6 @@
          "dict": {}
         },
         "type": "parse_cli_vars",
-        "group": 1
-       },
-       {
-        "kind": "store_false",
-        "options": [
-         "--no-inherit"
-        ],
-        "dest": "inherit",
-        "nargs": 0,
-        "const": false,
-        "default": true,
-        "help": "take only the nodes of the past run the selection names, not that run's settings",
         "group": 1
        },
        {

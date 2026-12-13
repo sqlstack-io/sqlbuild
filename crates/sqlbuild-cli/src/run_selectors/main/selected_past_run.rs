@@ -18,7 +18,7 @@ pub fn selected_past_run<'a>(
             None => selected = Some((id, run)),
             Some((first_id, first)) if first.run_id != run.run_id => {
                 return Err(format!(
-                    "a command starts from one past run's settings, but this one selects from runs {first_id} and {id}; select from one run, or name the other run's nodes"
+                    "a command starts from one past run's settings, but this one selects from runs {first_id} and {id}; select from one run, or pass --no-inherit"
                 ));
             }
             Some(_) => {}

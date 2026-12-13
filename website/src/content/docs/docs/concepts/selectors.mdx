@@ -311,8 +311,9 @@ sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uu
 
 - A run selector inside `--exclude` takes nothing from its run's settings.
 - A rerun of a job's run on the server applies that job's settings, with or without `--no-inherit`.
-- Locally, the settings come from the run's Recall record. A run without one, because it ran
-  before SQLBuild recorded run settings or with
+- Locally, the settings come from the run's Recall record, which holds the flags typed for that
+  run, so a rerun of a job's build repeats those flags, not the job's settings. A run without a
+  record, because it ran before SQLBuild recorded run settings or with
   [`record_settings = false`](/docs/concepts/observability/recall#settings), is an `S000`
   error. Pass `--no-inherit` to select its nodes anyway.
 - The web UI's Plan page and the control API start from the run's settings in the same way.
