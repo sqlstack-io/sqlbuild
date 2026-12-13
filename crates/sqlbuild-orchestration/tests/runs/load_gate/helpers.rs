@@ -1,7 +1,7 @@
 //! A production-sized job group run on a PostgreSQL control store reached over a network with round-trip latency, while simulated workers report and people watch.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -139,7 +139,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         baseline: Arc::new(input),
         job_nodes: Arc::new(job_nodes),
         scenario,
-        running: Arc::new(AtomicUsize::new(0)),
+        active: Arc::new(Mutex::new(BTreeSet::new())),
         tally: Arc::new(Mutex::new(LoadTally::default())),
     };
     let group = Uuid::now_v7();
@@ -166,15 +166,22 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         );
         tokio::spawn(async move { run_scheduler(&store, state, stopping, launcher).await })
     };
-    let (group_status, ended) = group_end(&store, (group, &workers.tally)).await;
+    let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
-    shutdown.send(true).expect("stop the scheduler");
+    // A scheduler that already stopped on an error has dropped its end; its join reports why.
+    let _ = shutdown.send(true);
     scheduling
         .await
         .expect("join the scheduler")
         .expect("the scheduler stopped cleanly");
+    workers
+        .tally
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .failures
+        .extend(health_failures(&health));
     let observed = observed(&store, (group, roles.location_id), &workers.tally).await;
     // Requests still queued behind the writer finish first, so the server takes longer to stop than an idle one.
     api.shutdown.send(()).expect("request API shutdown");
@@ -323,13 +330,16 @@ pub(crate) async fn launch(
         .cloned()
         .unwrap_or_default();
     let workers = workers.clone();
-    workers.running.fetch_add(1, Ordering::SeqCst);
+    workers.active().insert(run_id);
     std::thread::spawn(move || {
-        let worked = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("worker runtime")
-            .block_on(work(&workers, (&token.bearer, (run_id, claim_id)), &nodes));
+        let worked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("worker runtime")
+                .block_on(work(&workers, (&token.bearer, (run_id, claim_id)), &nodes))
+        }))
+        .unwrap_or_else(|_| Err("the simulated worker panicked".into()));
         let mut tally = workers.tally.lock().unwrap_or_else(PoisonError::into_inner);
         tally.last_member_ended = worked
             .is_ok()
@@ -341,12 +351,12 @@ pub(crate) async fn launch(
                 .map(|failure| format!("worker for run {run_id}: {failure}")),
         );
         drop(tally);
-        workers.running.fetch_sub(1, Ordering::SeqCst);
+        workers.active().remove(&run_id);
     });
     Ok(())
 }
 
-/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, reporting its start and end through the outbox and its output in batches, then end the run as succeeded.
+/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches.
 async fn work(
     workers: &LoadWorkers,
     (bearer, (run_id, claim_id)): (&str, (Uuid, Uuid)),
@@ -367,7 +377,7 @@ async fn work(
     };
     for (index, node) in nodes.iter().enumerate() {
         outbox
-            .push(change(RunChange::NodeStarted {
+            .confirm(change(RunChange::NodeStarted {
                 node_key: node.clone(),
             }))
             .map_err(|error| error.to_string())?;
@@ -396,20 +406,16 @@ async fn work(
             .await
             .map_err(|error| error.to_string())?;
     }
+    outbox
+        .push(change(RunChange::Finished {
+            outcome: RunOutcome::Success,
+            reason: "every slice built".into(),
+            reason_code: None,
+            exit_code: Some(0),
+        }))
+        .map_err(|error| error.to_string())?;
     outbox.drain().map_err(|error| error.to_string())?;
     outbox.close();
-    client
-        .report(
-            Uuid::now_v7(),
-            RunChange::Finished {
-                outcome: RunOutcome::Success,
-                reason: "every slice built".into(),
-                reason_code: None,
-                exit_code: Some(0),
-            },
-        )
-        .await
-        .map_err(|error| error.to_string())?;
     drop(session);
     Ok(())
 }
@@ -442,10 +448,11 @@ async fn poll_health(url: String, stop: Arc<AtomicBool>) -> (u64, u64, u64) {
     (slowest, answers, failing)
 }
 
-/// Wait for the group run to end: its status, and when it was first seen ended; its last status and now when it doesn't end by `GROUP_DEADLINE`, or once the scheduler or a worker has failed, since the assertions fail then anyway.
-async fn group_end(
+/// Wait for the group run to end: its status, and when it was first seen ended; its last status and now when it doesn't end by `GROUP_DEADLINE`, or once a worker has failed or `scheduling` has stopped, since the assertions fail then anyway.
+async fn group_end<T>(
     store: &ControlStore,
     (group, tally): (Uuid, &Mutex<LoadTally>),
+    scheduling: &tokio::task::JoinHandle<T>,
 ) -> (String, Instant) {
     let polls = GROUP_DEADLINE.as_millis() / GROUP_POLL.as_millis();
     for _ in 0..polls {
@@ -458,7 +465,7 @@ async fn group_end(
             .unwrap_or_else(PoisonError::into_inner)
             .failures
             .is_empty();
-        let false = (status.is_terminal() || failed) else {
+        let false = (status.is_terminal() || failed || scheduling.is_finished()) else {
             return (status_name(status), Instant::now());
         };
         tokio::time::sleep(GROUP_POLL).await;
@@ -468,6 +475,29 @@ async fn group_end(
         .expect("observe the group run")
         .status;
     (status_name(status), Instant::now())
+}
+
+/// What the server's health recorded failing at any point: the control database, which a request's store failure marks and a later probe clears, and the scheduler.
+fn health_failures(health: &ServerHealth) -> Vec<String> {
+    let state = health.state();
+    [
+        (
+            "control database",
+            state.control_database.last_failure.as_ref(),
+        ),
+        (
+            "scheduler",
+            state
+                .scheduler
+                .as_ref()
+                .and_then(|scheduler| scheduler.last_failure.as_ref()),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(component, failure)| {
+        failure.map(|failure| format!("{component} failed: {}", failure.reason))
+    })
+    .collect()
 }
 
 /// `status` as the API spells it.

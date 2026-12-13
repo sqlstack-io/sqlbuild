@@ -45,15 +45,14 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
         let true = test_case.gate == gate else {
             continue;
         };
-        let Some(observed) = measured_in_own_process(
+        let observed = measured_in_own_process(
             concat!(
                 module_path!(),
                 "::given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_workers_run_it_then_it_ends_cleanly_without_pool_exhaustion_fences_or_late_heartbeats"
             ),
             test_case.scenario,
-        ) else {
-            continue;
-        };
+        )
+        .expect("SQLBUILD_TEST_LOAD_GATE needs SQLBUILD_TEST_CONTROL_POSTGRES_URL");
         eprintln!("{}: {observed:?}", test_case.description);
         let members = test_case.scenario.members as u64;
         let nodes = (test_case.scenario.nodes / test_case.scenario.members) as u64 * members;

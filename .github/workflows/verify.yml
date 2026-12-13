@@ -259,8 +259,9 @@ jobs:
             case "${path}" in
               # The control store load gate: a production-sized group run on PostgreSQL behind network
               # latency. The writer gate, pool and store; the scheduler, runs, claims and group
-              # admission; the worker client and the API routes it calls; and the gate itself.
-              .github/workflows/verify.yml|Cargo.lock|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/tests/runs/load_gate/*|crates/sqlbuild-orchestration/tests/runs/test_load_gate.rs)
+              # admission; the worker client, the API routes it calls and their token checks, output
+              # and snapshot reads; the server's health; and the gate itself.
+              .github/workflows/verify.yml|Cargo.lock|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/run_output/*|crates/sqlbuild-orchestration/src/credentials/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/router.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/tests/runs/load_gate/*|crates/sqlbuild-orchestration/tests/runs/test_load_gate.rs)
                 load_gate=true
                 ;;
             esac

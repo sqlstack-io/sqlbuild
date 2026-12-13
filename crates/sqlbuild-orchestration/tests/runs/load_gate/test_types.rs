@@ -1,7 +1,6 @@
 //! The sizes of the production-sized group run, the limits it keeps, and what one run of it measured.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -11,6 +10,7 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::tests::load_gate_helpers::launch;
 use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::renew_lease::renew_lease;
@@ -76,7 +76,8 @@ pub(crate) struct LoadWorkers {
     pub(crate) baseline: Arc<SnapshotInput>,
     pub(crate) job_nodes: Arc<BTreeMap<String, Vec<String>>>,
     pub(crate) scenario: LoadScenario,
-    pub(crate) running: Arc<AtomicUsize>,
+    /// The runs whose simulated workers are running.
+    pub(crate) active: Arc<Mutex<BTreeSet<Uuid>>>,
     pub(crate) tally: Arc<Mutex<LoadTally>>,
 }
 
@@ -86,6 +87,12 @@ pub(crate) struct LoadLauncher {
     /// Who the launcher issues each worker's run-scoped token as.
     pub(crate) context: AuditContext,
     pub(crate) workers: LoadWorkers,
+}
+
+impl LoadWorkers {
+    pub(crate) fn active(&self) -> std::sync::MutexGuard<'_, BTreeSet<Uuid>> {
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl LoadLauncher {
@@ -108,13 +115,18 @@ impl crate::scheduler::types::RunLauncher for LoadLauncher {
         };
         let scope = (self.location, "development");
         advance_groups(store, lease, (&BTreeMap::new(), scope)).await?;
+        // As the server's launcher does: read each active worker's run, then claim, renewing the lease every few seconds throughout.
         let mut renewed = Instant::now();
-        while self.workers.running.load(Ordering::SeqCst) < self.workers.scenario.workers {
-            // As the server's launcher does between claims.
-            if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
-                renew_lease(store, lease).await?;
-                renewed = Instant::now();
-            }
+        let active: Vec<Uuid> = self.workers.active().iter().copied().collect();
+        for run_id in active {
+            renewed = renewed_by(store, lease, renewed).await?;
+            observe_run(store, run_id).await?;
+        }
+        for _ in 0_u64.. {
+            let true = self.workers.active().len() < self.workers.scenario.workers else {
+                break;
+            };
+            renewed = renewed_by(store, lease, renewed).await?;
             let Some(claim) = claim_next_run(store, lease, &BTreeMap::new(), scope).await? else {
                 break;
             };
@@ -153,4 +165,17 @@ impl crate::scheduler::types::RunLauncher for LoadLauncher {
             other => tally.failures.push(format!("scheduler: {other}")),
         }
     }
+}
+
+/// `lease` renewed when it was last renewed at `renewed` or more than `RENEW_INTERVAL_SECONDS` ago, and when it was last renewed.
+async fn renewed_by(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    renewed: Instant,
+) -> Result<Instant, ControlError> {
+    let true = renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) else {
+        return Ok(renewed);
+    };
+    renew_lease(store, lease).await?;
+    Ok(Instant::now())
 }
