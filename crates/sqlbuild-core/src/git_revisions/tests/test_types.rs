@@ -40,3 +40,12 @@ pub(crate) struct DependencyFilesTestCase {
     pub(crate) expected_base: Vec<(&'static str, &'static str)>,
     pub(crate) expected_current: Vec<(&'static str, &'static str)>,
 }
+
+pub(crate) struct IncludedFilesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) included: &'static [&'static str],
+    /// Files written in the checkout after the last commit, by repository path.
+    pub(crate) edits: &'static [(&'static str, &'static str)],
+    pub(crate) expected_paths: &'static [&'static str],
+    pub(crate) expected_unchanged: bool,
+}

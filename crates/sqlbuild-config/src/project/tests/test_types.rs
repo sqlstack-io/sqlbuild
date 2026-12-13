@@ -19,6 +19,7 @@ pub(crate) struct GitBaseRefTestCase {
     pub(crate) description: &'static str,
     pub(crate) project: &'static str,
     pub(crate) expected_base_ref: Option<&'static str>,
+    pub(crate) expected_since_include: &'static [&'static str],
 }
 
 pub(crate) struct ChangesConfigTestCase {

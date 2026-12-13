@@ -215,21 +215,24 @@
 		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
+	/* The field keeps room to type in; when the row is short of it, as beside the sidebar at tablet width,
+	   the controls wrap whole onto a second line. */
 	.sb-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
 		padding: 6px 10px;
 	}
+	.sb-row > :global(.sel-field) {
+		flex: 1 1 200px;
+	}
 	.sb-row.second {
 		padding-top: 0;
 	}
-	/* At phone width the field takes most of a row and the controls wrap whole under it. */
+	/* At phone width the field takes most of a row. */
 	@media (max-width: 767px) {
-		.sb-row {
-			flex-wrap: wrap;
-		}
 		.sb-row > :global(.sel-field) {
 			flex: 1 1 240px;
 		}

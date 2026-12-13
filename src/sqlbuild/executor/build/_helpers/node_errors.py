@@ -7,10 +7,12 @@ from types import TracebackType
 from typing import Any
 
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
+from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
 from sqlbuild.executor.build.types import BuildNodeResult
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
@@ -82,6 +84,10 @@ def failed_node_result(
         )
     if key.resource_type == CompiledResourceType.SQL_TEST:
         return failed_result(SqlTestExecutionResult, test_name=key.name, **said)
+    if key.resource_type == CompiledResourceType.PYTHON:
+        return failed_result(
+            PythonNodeExecutionResult, node_name=key.name, kind=PythonNodeKind.ASSET, **said
+        )
     return failed_result(ModelExecutionResult, model_name=key.name, rows_affected=rows, **said)
 
 

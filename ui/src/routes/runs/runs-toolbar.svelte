@@ -140,9 +140,12 @@
 {/if}
 
 <style>
+	/* Both bars wrap whole controls onto another row when they run out of room, as beside the sidebar at tablet
+	   width, rather than squeezing one into a column. */
 	.tabs-bar {
 		display: flex;
 		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 0 20px;
@@ -189,6 +192,7 @@
 	.filter-bar {
 		display: flex;
 		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 9px 20px;
@@ -206,12 +210,8 @@
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}
-	/* At phone width the toolbars wrap whole controls, and the search fits the row. */
+	/* At phone width the search fits the row. */
 	@media (max-width: 767px) {
-		.tabs-bar,
-		.filter-bar {
-			flex-wrap: wrap;
-		}
 		.search {
 			width: 100%;
 		}

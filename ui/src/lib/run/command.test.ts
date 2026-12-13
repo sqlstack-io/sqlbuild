@@ -92,6 +92,22 @@ describe('the plan page command line', () => {
 		}
 	});
 
+	it("spells a janitor job's run as sqb janitor --job, which the CLI runs with the job's settings, and reads it back as a run of the job", () => {
+		const janitor = { command: 'janitor', settings: { auto_approve: true, retention_days: 3 } };
+		// Never `sqb build --select job:<janitor job>`, which the CLI refuses: a janitor job selects no nodes.
+		expect(jobCommandTokens('cleanup', parseCommand('sqb build'), janitor)).toEqual(['janitor', '--job', 'cleanup']);
+		expect(planHref([], 'build', { job: 'cleanup', work: janitor })).toBe(`/plan?cmd=${encodeURIComponent('sqb janitor --job cleanup')}`);
+		const job = (text: string) => commandJob(parseCommand(text));
+		const whole = { verb: 'build', select: [], exclude: [], flags: {} };
+		for (const text of ['sqb janitor --job cleanup', 'sqb janitor --job=cleanup']) {
+			expect(job(text), text).toEqual({ job: 'cleanup', jobGroup: false, narrowing: whole });
+		}
+		// A janitor naming no job, or with a flag typed on top, is an ad-hoc janitor.
+		for (const text of ['sqb janitor', 'sqb janitor --job', 'sqb janitor --job cleanup --retention-days 9', 'sqb janitor --job cleanup --keep-in-use', 'sqb janitor --retention-days 9']) {
+			expect(job(text), text).toBeNull();
+		}
+	});
+
 	it("spells a clone job's run as the sqb clone its run executes, and reads that command back as a run of the job", () => {
 		const clone = { command: 'clone', settings: { from_target: 'prod', hard_copy: true, concurrency: '4' } };
 		expect(jobCommandTokens('copy', parseCommand('sqb build'), clone)).toEqual(['clone', '--from', 'prod', '--hard-copy', '--concurrency', '4', '--select', 'job:copy']);

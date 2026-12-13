@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::observe_run::observe_run;
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::runs::tests::load_gate_helpers::launch;
 use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::renew_lease::renew_lease;
@@ -19,7 +21,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency.
+/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct LoadScenario {
     pub(crate) nodes: usize,
@@ -28,6 +30,7 @@ pub(crate) struct LoadScenario {
     pub(crate) workers: usize,
     pub(crate) node_work_ms: u64,
     pub(crate) latency_us: u64,
+    pub(crate) cancel_after_ms: Option<u64>,
 }
 
 /// What one run of the scenario measured, reported by the process that ran it alone.
@@ -54,6 +57,16 @@ pub(crate) struct LoadGateObserved {
     pub(crate) finalised_ms: u64,
     /// From the group's request to its end.
     pub(crate) wall_ms: u64,
+    pub(crate) members_cancelled: u64,
+    /// Members that started and then ended cancelled, so their own worker stopped them.
+    pub(crate) members_stopped_running: u64,
+    /// The members' nodes still pending or running once the group had ended.
+    pub(crate) nodes_unfinished: u64,
+    /// The members launched or running, and still queued, when the person cancelled the group.
+    pub(crate) running_at_cancel: u64,
+    pub(crate) queued_at_cancel: u64,
+    /// From the person's cancel to the group's end.
+    pub(crate) cancel_settled_ms: u64,
 }
 
 /// What the scheduler's loop and the simulated workers saw, shared with the test.
@@ -67,6 +80,8 @@ pub(crate) struct LoadTally {
     pub(crate) failures: Vec<String>,
     /// When the latest member's worker reported its end.
     pub(crate) last_member_ended: Option<Instant>,
+    /// The runs, with their claims, cancelled before their worker started, whose end the launcher reports as the server's does once a worker process exits without one.
+    pub(crate) unreported: Vec<(Uuid, Uuid)>,
 }
 
 /// What every simulated worker shares: the API, the published project, each job's nodes, and the tally.
@@ -114,6 +129,11 @@ impl crate::scheduler::types::RunLauncher for LoadLauncher {
             return Ok(());
         };
         let scope = (self.location, "development");
+        let unreported = self.tally().unreported.clone();
+        for run in unreported {
+            ended_before_start(store, lease, run).await?;
+            self.tally().unreported.retain(|ended| *ended != run);
+        }
         advance_groups(store, lease, (&BTreeMap::new(), scope)).await?;
         // As the server's launcher does: read each active worker's run, then claim, renewing the lease every few seconds throughout.
         let mut renewed = Instant::now();
@@ -165,6 +185,31 @@ impl crate::scheduler::types::RunLauncher for LoadLauncher {
             other => tally.failures.push(format!("scheduler: {other}")),
         }
     }
+}
+
+/// End a run cancelled before its worker started, as the server's launcher does when that worker exits.
+async fn ended_before_start(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    (run_id, claim_id): (Uuid, Uuid),
+) -> Result<(), ControlError> {
+    change_run(
+        store,
+        RunAuthority::Scheduler(lease),
+        &RunChangeRequest {
+            event_id: Uuid::new_v5(&claim_id, b"load-gate-unreported-end"),
+            run_id,
+            claim_id: Some(claim_id),
+            change: RunChange::Finished {
+                outcome: RunOutcome::Cancelled,
+                reason: "cancelled before its worker started".into(),
+                reason_code: Some(RunReasonCode::Cancelled),
+                exit_code: Some(1),
+            },
+        },
+    )
+    .await
+    .map(|_| ())
 }
 
 /// `lease` renewed when it was last renewed at `renewed` or more than `RENEW_INTERVAL_SECONDS` ago, and when it was last renewed.

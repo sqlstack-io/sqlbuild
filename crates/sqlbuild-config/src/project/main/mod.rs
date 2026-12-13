@@ -3,7 +3,7 @@ pub mod explicit_references_help;
 pub mod load_changes_config;
 pub mod load_control_config;
 pub mod load_dynamic_config;
-pub mod load_git_base_ref;
+pub mod load_git_config;
 pub mod load_local_config;
 pub mod load_pool_limits;
 pub mod load_project_config;

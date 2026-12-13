@@ -1,16 +1,23 @@
 //! A plan read only by the person who asked for it, and whether they may read SQL on every current node.
 
+use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::platform::_helpers::plans::plan_members::plans_mut;
+use crate::platform::constants::PLAN_READ_RECORD_SECONDS;
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkRecord};
 use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
 use crate::store::errors::ControlError;
+use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+
+/// An unfinished plan whose read is not recorded in the last `PLAN_READ_RECORD_SECONDS`, or whose requester had left its page, which a read undoes.
+const UNRECORDED_READ: &str = "request_id=$1 AND completed_at IS NULL \
+     AND (last_polled_at IS NULL OR last_polled_at<$2 OR left_at IS NOT NULL)";
 
 /// `read_person_plan`, and whether the reader may read SQL on every current node.
 pub(crate) async fn read_person_plan_with_sql(
@@ -40,11 +47,43 @@ pub(crate) async fn read_person_plan_with_sql(
         (Action::ViewSql, location_id, target),
     )
     .await?;
+    let now = transaction.now;
+    let (transaction, due) = query(
+        transaction,
+        &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
+        unrecorded_read(request_id, now),
+    )
+    .await?;
     commit(transaction).await?;
+    if !due.is_empty() {
+        drop(record_plan_read(store, request_id).await);
+    }
     if !sql {
         without_code_diffs(&mut record);
     }
     Ok(Some((record, sql)))
+}
+
+fn unrecorded_read(request_id: Uuid, now: chrono::DateTime<chrono::Utc>) -> Vec<Parameter> {
+    vec![
+        Parameter::Id(request_id),
+        Parameter::Time(now - TimeDelta::seconds(PLAN_READ_RECORD_SECONDS)),
+    ]
+}
+
+/// Record that the requester read their unfinished plan, so the plan reader takes the writer's turn only when a record is due and never fails a read on it.
+async fn record_plan_read(store: &ControlStore, request_id: Uuid) -> Result<(), ControlError> {
+    let transaction = begin(store, TransactionMode::Write).await?;
+    let now = transaction.now;
+    let (transaction, _) = query(
+        transaction,
+        &format!(
+            "UPDATE sqb_location_work SET last_polled_at=$3, left_at=NULL WHERE {UNRECORDED_READ}"
+        ),
+        [unrecorded_read(request_id, now), vec![Parameter::Time(now)]].concat(),
+    )
+    .await?;
+    commit(transaction).await
 }
 
 fn without_code_diffs(record: &mut LocationWorkRecord) {

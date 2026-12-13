@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldPlanTestCase,
     LocationCantRunTestCase,
     PlanPreviewTestCase,
+    RecordedMovePreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
 )
@@ -32,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalo
     request_warehouse_sync,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    INCREMENTAL_MOVE_HEADER,
     ORDER_SKEW_SECONDS,
     REGION_PROVIDER_FILES,
     changed_build_and_plan_from_copy,
@@ -40,6 +42,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     every_reason_files,
     live_plan,
     location_process,
+    moved_model_plans,
     plan_before_sync,
     plan_from_copy,
     plans_from_copy,
@@ -770,3 +773,57 @@ def test_given_a_provider_missing_secrets_when_the_location_plans_then_the_plan_
 
     assert outcome["kind"] == "plan", log
     assert outcome["document"].get("cant_run") == test_case.expected_cant_run, (outcome, log)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecordedMovePreviewTestCase(
+            description="a table whose move is recorded plans it done without its origin",
+            header="materialized table",
+            moved_builds=1,
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a view whose move is recorded plans it done without its origin",
+            header="materialized view",
+            moved_builds=1,
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+        ),
+        RecordedMovePreviewTestCase(
+            description="an incremental whose move is recorded plans it done without its origin",
+            header=INCREMENTAL_MOVE_HEADER,
+            moved_builds=1,
+            expected_decision="done",
+            expected_completed=True,
+            expected_code="M101",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a built origin dropped before any move is recorded still stops the build",
+            header="materialized table",
+            moved_builds=0,
+            expected_decision="origin_missing",
+            expected_completed=False,
+            expected_code="M102",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_moved_model_whose_origin_is_gone_when_the_location_previews_it_then_it_plans_as_live(
+    test_case: RecordedMovePreviewTestCase, tmp_path: Path
+) -> None:
+    expected: tuple[str, bool, list[str]] = (
+        test_case.expected_decision,
+        test_case.expected_completed,
+        [test_case.expected_code],
+    )
+
+    planned: list[tuple[str, bool, list[str]]] = moved_model_plans(
+        tmp_path, test_case.header, moved_builds=test_case.moved_builds
+    )
+
+    assert planned == [expected, expected], test_case.description

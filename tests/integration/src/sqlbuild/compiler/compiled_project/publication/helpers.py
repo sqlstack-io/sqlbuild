@@ -1130,6 +1130,8 @@ def held_items_execution(description: str, directory: Path, items: int) -> Worke
                 'name = "annual_orders_job"\n'
                 'description = "Fulfil the orders."\n'
                 'select = "orders fulfil"\n'
+                # Items in the build take its slots: enough for the 16 the outage waits on at once.
+                "[settings]\nconcurrency = 16\n"
             )
         },
     )
@@ -2439,9 +2441,15 @@ def create_raw_orders(warehouse: Path) -> None:
 
 
 def plan_from_copy(
-    tmp_path: Path, project: Path, selection: list[str], settings: dict[str, object]
+    tmp_path: Path,
+    project: Path,
+    selection: list[str],
+    settings: dict[str, object],
+    *,
+    synced: tuple[str, ...] = ("catalog", "consumption", "fingerprints", "observations"),
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any]]:
-    """Sync `project` to a location, lock its warehouse, then plan `selection` from the copy.
+    """Sync `project` to a location, lock its warehouse, then plan `selection` from the copy once
+    the `synced` state tables have synced.
 
     Returns the refused live plan run while the lock was held and the location's plan document.
     """
@@ -2472,7 +2480,7 @@ def plan_from_copy(
         _ = wait_for_generation(api, "development", 1, location, log)
         _ = wait_for_warehouse_sync_health(
             api,
-            {"failure": None, "tables": ["catalog", "consumption", "fingerprints", "observations"]},
+            {"failure": None, "tables": list(synced)},
             location,
             log,
             after=started,
@@ -2487,6 +2495,85 @@ def plan_from_copy(
     outcome: dict[str, Any] = result["result_json"]["outcome"]
     assert outcome["kind"] == "plan", outcome
     return refused, outcome["document"]
+
+
+INCREMENTAL_MOVE_HEADER: str = (
+    "materialized incremental, incremental_strategy append, cursor ordered_at, "
+    "cursor_type timestamp, cursor_grain second"
+)
+_MOVED_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n[connections.local]\ndatabase = "warehouse.db"\n'
+        '[targets.development]\nschema = "main"\n'
+    ),
+    "sql/seeds/raw_orders.csv": "id,ordered_at\n1,2026-01-01 00:00:00\n2,2026-01-01 01:00:00\n",
+    "sql/seeds/raw_orders.yml": (
+        "seeds:\n  - name: raw_orders\n    description: Raw orders.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n"
+        "      - name: ordered_at\n        type: TIMESTAMP\n"
+    ),
+}
+
+
+def _orders_model(header: str, extra: str = "", where: str = "") -> str:
+    return (
+        f'MODEL (description "Orders.", {header}{extra});\n\n'
+        f'SELECT id, ordered_at FROM __seed("raw_orders")\n{where}'
+    )
+
+
+def moved_model_plans(
+    tmp_path: Path, header: str, *, moved_builds: int
+) -> list[tuple[str, bool, list[str]]]:
+    """Build `orders_old`, rename it to `orders_new` with `migrate_from` and build that
+    `moved_builds` times, drop the old name outside SQLBuild and edit the model.
+
+    Returns the migration decision, whether it completed, and the warning codes, from a live plan
+    and from the location's plan of the synced copy.
+    """
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files={**_MOVED_PROJECT_FILES, "sql/models/orders_old.sql": _orders_model(header)},
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    (project / "sql/models/orders_old.sql").unlink()
+    moved: str = "sql/models/orders_new.sql"
+    write_files(
+        project_dir=project, files={moved: _orders_model(header, ", migrate_from orders_old")}
+    )
+    for _ in range(moved_builds):
+        built = run_sqb(project, "build", "--target", "development")
+        assert built.returncode == 0, built.stderr
+    with duckdb.connect(project / "warehouse.db") as warehouse:
+        drops: list[tuple[str]] = warehouse.execute(
+            "SELECT 'DROP ' || CASE table_type WHEN 'VIEW' THEN 'VIEW' ELSE 'TABLE' END "
+            "|| ' main.orders_old' FROM information_schema.tables WHERE table_name = 'orders_old'"
+        ).fetchall()
+        for (drop,) in drops:
+            _ = warehouse.execute(drop)
+    write_files(
+        project_dir=project,
+        files={moved: _orders_model(header, ", migrate_from orders_old", "WHERE id > 0\n")},
+    )
+    live_run: subprocess.CompletedProcess[str] = live_plan(project, ["model:orders_new"])
+    live: dict[str, Any] = json.loads(live_run.stdout)
+    _, preview = plan_from_copy(
+        tmp_path,
+        project,
+        ["model:orders_new"],
+        {},
+        synced=("catalog", "consumption", "fingerprints", "observations", "migrations"),
+    )
+    plans: list[tuple[str, bool, list[str]]] = []
+    for document in (live, preview):
+        migration: dict[str, Any] = document["migrations"][0]
+        codes: list[str] = list(
+            filter(None, (warning.get("code") for warning in document["warnings"]))
+        )
+        plans.append((migration["decision"], migration["completed_at"] is not None, codes))
+    return plans
 
 
 def changed_build_and_plan_from_copy(
@@ -3276,6 +3363,71 @@ def runtime_sink_totals(
     stdin.close()
     child.wait(timeout=60)
     return totals
+
+
+def runtime_plan_project(tmp_path: Path, files: dict[str, str], copy: dict[str, object]) -> Path:
+    """`files` as a project whose warehouse has `prod.orders`.
+
+    Its synced `copy` and a written plan stop marker, `stopped`, sit beside it.
+    """
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=files)
+    with duckdb.connect(project / "warehouse.duckdb") as warehouse:
+        _ = warehouse.execute("CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount")
+    _ = (tmp_path / "copy.json").write_text(json.dumps(copy))
+    _ = (tmp_path / "stopped").write_text("")
+    return project
+
+
+def runtime_plan_shared(project: Path) -> dict[str, object]:
+    """The fields every runtime plan request carries, planning `project` from its synced copy."""
+    return {
+        "copy": str(project.parent / "copy.json"),
+        "version": "v1",
+        "consumption": False,
+        "project_dir": str(project),
+        "target": "development",
+    }
+
+
+def runtime_plan_member(project: Path, command: list[str]) -> dict[str, object]:
+    """One plan's own request fields: `command`, with nothing selected, pinned or upstream."""
+    return {
+        "argv": ["--project-dir", str(project), *command],
+        "select": [],
+        "jobs": {},
+        "given": [],
+        "upstream": [],
+    }
+
+
+def runtime_plan_replies(
+    project: Path, request: dict[str, object]
+) -> tuple[list[dict[str, object]], dict[str, Any], str]:
+    """The location runtime's `plan_progress` lines for `request`, its reply, and its stderr."""
+    runtime: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "runtime",
+            "--server",
+            "http://127.0.0.1:1",
+            "--location-id",
+            str(uuid4()),
+            "--target",
+            "development",
+        ],
+        input=json.dumps(request) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    lines: list[str] = runtime.stdout.splitlines()
+    progress: list[dict[str, object]] = [json.loads(line)["plan_progress"] for line in lines[:-1]]
+    return progress, json.loads(lines[-1]), runtime.stderr
 
 
 def live_log_execution(description: str, steps: str) -> WorkerExecutionTestCase:
