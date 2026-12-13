@@ -25,10 +25,10 @@ pub fn inherited_argv(
     let Ok(parsed) = parse(argv) else {
         return Ok(None);
     };
-    let Value::Str(verb) = parsed.value(COMMAND_DEST) else {
+    if !matches!(parsed.value(COMMAND_DEST), Value::Str(_)) {
         return Ok(None);
-    };
-    if parsed.value(INHERIT_DEST) != Value::Bool(true) || argv.first() != Some(&verb) {
+    }
+    if parsed.value(INHERIT_DEST) != Value::Bool(true) {
         return Ok(None);
     }
     let mut select: Vec<String> = texts(&parsed.value("select"));

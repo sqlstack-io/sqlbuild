@@ -2276,6 +2276,48 @@ def write_run_selector_project(project_dir: Path) -> None:
         destination.write_text(contents, encoding="utf-8")
 
 
+def write_run_settings_project(project_dir: Path, *, record_settings: bool) -> None:
+    """One table holding the `day` var, 1 by default; Recall records run settings by default."""
+
+    recall: str = "" if record_settings else "\n[recall]\nrecord_settings = false\n"
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n\n'
+            f'[vars]\nday = "1"\n{recall}'
+        ),
+        "sql/models/days.sql": (
+            "MODEL (description 'Days.', materialized table);\nSELECT @@day AS day\n"
+        ),
+    }
+    for relative_path, contents in files.items():
+        destination: Path = project_dir / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+
+def built_day(project_dir: Path) -> int:
+    """The `day` the last build wrote to the `days` table."""
+
+    with duckdb.connect(str(project_dir / "demo.duckdb"), read_only=True) as connection:
+        row = connection.execute("SELECT day FROM dev.days").fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def recorded_build_settings(project_dir: Path) -> list[str | None]:
+    """The settings each recorded `sqb build` invocation holds, oldest first."""
+
+    with sqlite3.connect(
+        f"file:{project_dir / 'logs' / 'recall.sqlite3'}?mode=ro", uri=True
+    ) as store:
+        rows: list[tuple[str | None]] = store.execute(
+            "SELECT settings FROM recall_invocations WHERE command = 'build' "
+            "ORDER BY invocation_started_at"
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
 def recalled_run_ids(project_dir: Path) -> list[str]:
     """The run IDs the project's local Recall history holds, oldest first."""
 

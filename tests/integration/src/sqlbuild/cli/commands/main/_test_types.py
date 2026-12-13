@@ -1768,6 +1768,14 @@ class RunSelectorPlanTestCase:
 
 
 @dataclass(frozen=True)
+class InheritedRunSettingsTestCase:
+    description: str
+    # The rebuild's arguments after `build`; `{run}` is the first build's ID.
+    arguments: tuple[str, ...]
+    expected_day: int
+
+
+@dataclass(frozen=True)
 class RunSelectorRefusalTestCase:
     description: str
     # The plan's selectors; `{short}` is the failed run's first 7 characters.
