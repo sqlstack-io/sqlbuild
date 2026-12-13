@@ -1,6 +1,6 @@
 //! Source connections: the `[connections.*]` entries with a `kind` that no target, catalog or Recall uses, checked by SQLLoad.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
