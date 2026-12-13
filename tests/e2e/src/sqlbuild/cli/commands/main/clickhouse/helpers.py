@@ -571,6 +571,47 @@ def limited_user(
         execute_clickhouse_sql(config=config, statements=(f"DROP USER IF EXISTS {name}",))
 
 
+@contextmanager
+def passwordless_reader(*, config: dict[str, object], database: str) -> Iterator[str]:
+    """A `SELECT`-only user on `database` that signs in without a password."""
+
+    name: str = build_unique_schema_name(prefix="recall_reader")
+    execute_clickhouse_sql(
+        config=config,
+        statements=(
+            f"CREATE USER {name} IDENTIFIED WITH no_password",
+            f"GRANT SELECT ON {database}.* TO {name}",
+        ),
+    )
+    try:
+        yield name
+    finally:
+        execute_clickhouse_sql(config=config, statements=(f"DROP USER IF EXISTS {name}",))
+
+
+def deployment_recall_project(
+    *, parent: Path, config: dict[str, object], database: str, reader: str
+) -> Path:
+    """A project whose `prod` target loads a missing env file and reads Recall as `reader`."""
+
+    return write_project(
+        parent / "orders_shop",
+        extra_toml=(
+            recall_store_toml(config=config, database=database).replace(
+                'read_connection = "history"', 'read_connection = "history_reader"'
+            )
+            + "\n[connections.history_reader]\n"
+            'adapter = "clickhouse"\n'
+            f'host = "{config["host"]}"\n'
+            f"port = {config['port']}\n"
+            f'user = "{reader}"\n'
+            f'database = "{database}"\n'
+            '\n[targets.prod]\nconnection = "local"\nschema = "prod"\n'
+            'env_file = "/etc/opt/sqlbuild/sqlbuild.env"\n'
+        ),
+    )
+
+
 def replicate_invocations(
     *, config: dict[str, object], database: str, copies: int, spacing_minutes: int
 ) -> None:

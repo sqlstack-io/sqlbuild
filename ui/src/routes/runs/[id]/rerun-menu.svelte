@@ -10,7 +10,8 @@
 	import { isUnfinishedNode } from '$lib/status';
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
-	import { cloneRerunRows, presetText, rerunRows, succeededDownstream } from './utils/rerun-rows';
+	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
+	import { downstreamInRun } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -38,7 +39,7 @@
 			total: view.countedNodes.length,
 			// What the default row reruns beyond what didn't succeed: the run's nodes downstream of it that succeeded.
 			downstream: view.edgesKnown
-				? succeededDownstream(
+				? downstreamInRun(
 						unfinished.map((n) => n.nodeKey),
 						view.edges,
 						new Set(view.countedNodes.map((n) => n.nodeKey))

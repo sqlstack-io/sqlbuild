@@ -102,8 +102,32 @@ export function toNodeStatusDelta(data: unknown): NodeStatusDelta | null {
 export function toCatalogNodes(wire: Wire['CatalogNodeRecord'][]): CatalogNode[] {
 	const nodes = wire.flatMap((node) => toCatalogNode(node) ?? []);
 	const keys = new Set(nodes.map((node) => node.key));
-	const linked = nodes.map((node) => ({ ...node, upstream: node.upstream.filter((key) => keys.has(key)) }));
+	const audits = new Map<string, string[]>();
+	for (const audit of wire) if (audit.kind === 'audit') for (const owner of auditOwners(audit)) audits.set(owner, [...(audits.get(owner) ?? []), audit.node_key]);
+	const linked = nodes.map((node) => ({ ...node, upstream: node.upstream.filter((key) => keys.has(key)), audits: audits.get(node.key) ?? [] }));
 	return withBehind(linked);
+}
+
+/**
+ * The nodes an audit belongs to. Its key names the one it is attached to, `audit:<name>:<kind>:<node>[:<column>]`,
+ * though it may read others, as a relationships audit reads the model it points at. A cross-model audit's key is
+ * `audit:<name>`, so it belongs to each node it reads.
+ */
+function auditOwners(audit: Wire['CatalogNodeRecord']): string[] {
+	const [, , kind, name] = audit.node_key.split(':');
+	return name ? [`${kind}:${name}`] : audit.dependencies;
+}
+
+/**
+ * A check's audit key, as the node listing names the audit. A singular audit declares no target, so the listing keys
+ * it `audit:<name>`, though its result names the model or source it was attached to when it reads one.
+ */
+function auditKeyOf(check: Check, listed: ReadonlySet<string>): string {
+	const bare = `audit:${check.name}`;
+	if (!check.node) return bare;
+	const full = ['audit', check.name, check.attachment, check.node, ...(check.column ? [check.column] : [])].join(':');
+	// A generic audit may share a singular audit's name, so its own key wins where the listing has it.
+	return !listed.has(full) && listed.has(bare) ? bare : full;
 }
 
 /** Passing, warning and failing by each check's newest result; checks without one count only towards the total. */
@@ -200,11 +224,17 @@ export function nodeDetailOf(
 	node: CatalogNode,
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
-	checks: Check[],
+	checks: Check[] | null,
 	{ runs = null, jobs = null, statistics = [], microbatch = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null } = {}
 ): CatalogNodeDetail {
-	// Checks name their node without its kind, so the attachment tells a source from a model of the same name.
-	const own = checks.filter((c) => c.node === node.key || `${c.attachment}:${c.node}` === node.key);
+	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
+	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
+	// Unread checks (null) leave every audit's state unknown, so none is called unchecked.
+	const listed = new Set(node.audits ?? []);
+	const every = new Set(nodes.flatMap((n) => n.audits ?? []));
+	const keyOf = (c: Check) => auditKeyOf(c, every);
+	const own = (checks ?? []).filter((c) => c.node === node.key || `${c.attachment}:${c.node}` === node.key || listed.has(keyOf(c)));
+	const evaluated = new Set(own.map(keyOf));
 	const physical = status?.physical.status === 'observed' ? status.physical.observation.record : null;
 	return {
 		...node,
@@ -223,6 +253,7 @@ export function nodeDetailOf(
 		jobs,
 		runs,
 		checkResults: own,
+		uncheckedAudits: checks === null ? [] : [...listed].filter((key) => !evaluated.has(key)).map((key) => ({ key, name: key.split(':')[1], column: key.split(':')[4] ?? null })),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
 		history: null

@@ -18,6 +18,8 @@ mod test_function_cursor;
 mod test_group_filters;
 #[path = "test_group_members.rs"]
 mod test_group_members;
+#[path = "test_job_scopes.rs"]
+mod test_job_scopes;
 #[path = "test_nodes.rs"]
 mod test_nodes;
 #[path = "test_partial_upgrade.rs"]

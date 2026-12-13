@@ -1,17 +1,18 @@
-//! Freeze execution inputs from one published job or group in the caller's write transaction.
+//! Freeze execution inputs from one published job or group, or the jobs an ad hoc group names, in the caller's write transaction.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// The group run `request`'s members: each job's nodes within the run's selection, plus the failed audits the run reruns alone in the members that ran them; a job with neither is left out.
+/// The group run `request`'s members: each job's nodes within the run's selection, plus the failed audits the run reruns alone in the members that ran them; a job with neither is left out. An ad hoc group's members build the nodes it froze for them that `request` still selects, with its command's settings and their job pinned to those nodes, as an ad hoc build of each job alone freezes it.
 pub(crate) async fn frozen_group_children(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -20,14 +21,21 @@ pub(crate) async fn frozen_group_children(
     let definitions = frozen.take(request.snapshot_id);
     let definitions = definitions?;
     let group = request
-        .job_key
-        .as_ref()
-        .and_then(|name| definitions.groups.get(name))
+        .group_declaration(&definitions)
         .ok_or_else(|| ControlError::Invalid("group is absent from the pinned snapshot".into()))?;
+    let adhoc = request.adhoc_group.as_deref();
+    let pinned: BTreeSet<String> = match adhoc {
+        Some(adhoc) => adhoc
+            .members
+            .values()
+            .flat_map(|member| member.selection.iter().cloned())
+            .collect(),
+        None => group.job.selection.clone(),
+    };
     let selection_matches = if request.origin == RunOrigin::Rerun || request.narrowing.is_some() {
-        request.selection.is_subset(&group.job.selection)
+        request.selection.is_subset(&pinned)
     } else {
-        group.job.selection == request.selection
+        pinned == request.selection
     };
     if !selection_matches || !request.write_set.is_empty() {
         return Err(ControlError::Invalid(
@@ -37,12 +45,17 @@ pub(crate) async fn frozen_group_children(
     let mut transaction = transaction;
     let mut children: Vec<RunRequest> = Vec::new();
     for name in group.jobs.keys() {
-        let job = &definitions.jobs[name];
-        let mut selection: BTreeSet<_> = job
-            .selection
-            .intersection(&request.selection)
-            .cloned()
-            .collect();
+        let job = definitions.jobs.get(name).ok_or_else(|| {
+            ControlError::Invalid(format!("job {name} is absent from the pinned snapshot"))
+        })?;
+        let member = adhoc.and_then(|adhoc| adhoc.members.get(name));
+        let own: Option<&BTreeSet<String>> = match adhoc {
+            Some(_) => member.map(|member| &member.selection),
+            None => Some(&job.selection),
+        };
+        let mut selection: BTreeSet<String> = own
+            .map(|own| own.intersection(&request.selection).cloned().collect())
+            .unwrap_or_default();
         selection.extend(
             request
                 .member_audits
@@ -53,14 +66,25 @@ pub(crate) async fn frozen_group_children(
         if selection.is_empty() {
             continue;
         }
-        let mut settings = job.settings.clone();
-        if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
-            settings.insert(FULL_REFRESH_SETTING.into(), full_refresh.clone());
-        }
+        let (settings, jobs, job_settings) = match member {
+            Some(member) => (
+                request.settings.clone(),
+                member.jobs.clone(),
+                member.job_settings.clone(),
+            ),
+            None => {
+                let mut settings = job.settings.clone();
+                if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {
+                    settings.insert(FULL_REFRESH_SETTING.into(), full_refresh.clone());
+                }
+                (settings, BTreeMap::new(), BTreeMap::new())
+            }
+        };
+        let effective = build_settings((&settings, &job_settings));
         let write_set;
         (transaction, write_set) =
-            job_write_set(transaction, request.snapshot_id, (&selection, &settings)).await?;
-        children.push(RunRequest {
+            job_write_set(transaction, request.snapshot_id, (&selection, &effective)).await?;
+        let mut child = RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,
             command: RunCommand::Build,
@@ -76,9 +100,18 @@ pub(crate) async fn frozen_group_children(
             selection,
             settings,
             pools: job.pools.clone(),
+            narrowing: match adhoc {
+                Some(_) => member.and_then(|member| member.narrowing.clone()),
+                None => request.narrowing.clone(),
+            },
+            adhoc_group: None,
             member_audits: BTreeMap::new(),
+            jobs,
+            job_settings,
             ..request.clone()
-        });
+        };
+        narrow_pinned_jobs(&mut child);
+        children.push(child);
     }
     Ok((transaction, children))
 }
