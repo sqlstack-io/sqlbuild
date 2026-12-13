@@ -23,7 +23,7 @@ use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
-use crate::bindings::_helpers::location_command::types::HeldProject;
+use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
@@ -78,6 +78,25 @@ fn requested_state(
         state: Arc::clone(&state),
     });
     Ok(state)
+}
+
+/// The project a plan uses: the one this runtime published, else the one it compiled for the request's published `generation`, compiled once per generation; a plan without a generation, such as a clone's, compiles nothing here.
+pub(super) fn plan_project<'a, 'py>(
+    py: Python<'py>,
+    held: Option<&'a HeldProject<'py>>,
+    planned: &'a mut PlannedProject<'py>,
+    request: &Value,
+) -> PyResult<Option<&'a HeldProject<'py>>> {
+    let Some(generation) = request["generation"].as_i64().filter(|_| held.is_none()) else {
+        return Ok(held);
+    };
+    if planned.as_ref().map(|(compiled, _)| *compiled) != Some(generation) {
+        *planned = None;
+        let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
+        let target: &str = request["target"].as_str().unwrap_or_default();
+        *planned = Some((generation, discovered_target_project(py, (directory, target))?));
+    }
+    Ok(planned.as_ref().and_then(|(_, project)| project.as_ref()))
 }
 
 /// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built. A `plan_progress` line names each step as it starts.
@@ -200,13 +219,6 @@ pub(super) fn runtime_group_plan<'py>(
         "stop_marker",
     ];
     let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
-    let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
-    let target: &str = request["target"].as_str().unwrap_or_default();
-    let compiled: Option<HeldProject<'py>> = match held {
-        Some(_) => None,
-        None => discovered_target_project(py, (directory, target))?,
-    };
-    let held: Option<&HeldProject<'py>> = held.or(compiled.as_ref());
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {

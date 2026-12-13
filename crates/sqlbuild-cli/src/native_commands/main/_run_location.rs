@@ -62,9 +62,9 @@ pub(super) async fn run_location(
     };
     let (requests, receiver) = mpsc::channel(1);
     let (inputs, slot_inputs) = watch::channel(None);
-    let mut runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>> = vec![requests.clone()];
+    let mut runtimes: Vec<mpsc::Sender<LocationRuntimeRequest>> = Vec::new();
     let mut planned: Vec<mpsc::Receiver<LocationRuntimeRequest>> = Vec::new();
-    for _ in 1..options.plan_slots {
+    for _ in 0..options.plan_slots {
         let (runtime, requested) = mpsc::channel(1);
         runtimes.push(runtime);
         planned.push(requested);

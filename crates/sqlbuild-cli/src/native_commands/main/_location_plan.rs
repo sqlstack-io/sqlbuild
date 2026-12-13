@@ -128,6 +128,7 @@ async fn plan_one(
         "jobs": jobs,
         "given": given,
         "upstream": upstream,
+        "generation": generation,
         "project_dir": options.project_dir,
         "target": options.target,
         "stop_marker": pings.map(|pings| &pings.stop_marker),

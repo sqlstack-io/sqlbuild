@@ -81,6 +81,7 @@ pub(crate) async fn plan_group(
             "copy": held.path.to_string_lossy(),
             "version": held.version,
             "consumption": held.consumption,
+            "generation": generation,
             "project_dir": options.project_dir,
             "target": options.target,
             "stop_marker": pings.map(|pings| &pings.stop_marker),
