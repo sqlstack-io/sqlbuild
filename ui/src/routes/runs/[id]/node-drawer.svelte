@@ -174,7 +174,7 @@
 
 				</dl>
 				{#if checks.length}
-					<div class="checks-wrap"><CheckList checks={checksOf(checks)} runId={n.runId} statements={view.statements} onstatement={(id) => view.showStatement(id, key)} /></div>
+					<div class="checks-wrap" data-testid="node-checks"><CheckList checks={checksOf(checks)} runId={n.runId} statements={view.statements} onstatement={(id) => view.showStatement(id, key)} /></div>
 				{/if}
 			</InspectorSection>
 
