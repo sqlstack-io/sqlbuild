@@ -3,10 +3,12 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::api::models::ControlClient;
-use crate::runs::models::RunExecution;
+use crate::runs::models::{RunExecution, RunStatus};
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 #[derive(Clone, Debug)]
@@ -96,4 +98,23 @@ pub(crate) enum Unsent {
         grace: std::time::Duration,
         error: crate::api::errors::ClientError,
     },
+}
+
+/// A physical launcher uses the database clock and current liveness, never an old run event.
+#[derive(Debug, Deserialize)]
+pub struct RunObservation {
+    pub status: RunStatus,
+    pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
+    #[serde(default)]
+    pub force_cancel_requested: bool,
+    pub claimed_at: Option<DateTime<Utc>>,
+    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
+    #[serde(default)]
+    pub launch_interrupted_at: Option<DateTime<Utc>>,
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub observed_at: DateTime<Utc>,
+    /// When the last Python step its worker reported stopping reaches the end of its cancel grace; read from the steps' stopping events.
+    #[serde(default)]
+    pub stopping_until: Option<DateTime<Utc>>,
 }

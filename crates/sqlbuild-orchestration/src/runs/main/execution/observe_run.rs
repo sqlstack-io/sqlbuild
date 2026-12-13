@@ -4,10 +4,10 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::cancellations::stopping_until;
 use crate::runs::constants::FORCE_CANCEL_REQUESTED_EVENT;
-use crate::runs::models::RunObservation;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::worker::models::RunObservation;
 
 pub async fn observe_run(
     store: &ControlStore,
