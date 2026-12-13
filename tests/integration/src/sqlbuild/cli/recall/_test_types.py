@@ -433,3 +433,14 @@ class LocalStatementsTestCase:
     args: tuple[str, ...]
     sql: str
     expected_rows: list[list[object]]
+
+
+@dataclass(frozen=True)
+class MissingEnvFileTestCase:
+    description: str
+    command: tuple[str, ...]
+    environment: dict[str, str]
+    expected_returncode: int
+    expected_stdout_fragments: tuple[str, ...]
+    expected_stderr_fragments: tuple[str, ...]
+    unexpected_stderr_fragments: tuple[str, ...]

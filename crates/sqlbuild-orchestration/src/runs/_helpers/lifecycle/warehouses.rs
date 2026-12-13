@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::models::{RunKind, RunRequest};
+use crate::runs::models::RunRequest;
 use crate::snapshots::constants::{
     BUILD_WAREHOUSE_GROUP, CONNECTION_DOCUMENT, JOB_WAREHOUSE_SETTING,
 };
@@ -35,15 +35,14 @@ pub(crate) fn run_warehouses(
         });
         let mut rows: Vec<EffectiveWarehouse> = Vec::new();
         if let Some(warehouse) = setting(&request.settings) {
-            rows.push(match request.kind {
-                RunKind::Adhoc => {
-                    named_warehouse(warehouse, (None, WarehouseOrigin::Request), *connection)
-                }
-                _ => named_warehouse(
+            rows.push(if request.person_build() {
+                named_warehouse(warehouse, (None, WarehouseOrigin::Request), *connection)
+            } else {
+                named_warehouse(
                     warehouse,
                     (request.job_key.as_deref(), WarehouseOrigin::Job),
                     *connection,
-                ),
+                )
             });
         } else {
             rows.extend(request.jobs.iter().filter_map(|(job, pinned)| {

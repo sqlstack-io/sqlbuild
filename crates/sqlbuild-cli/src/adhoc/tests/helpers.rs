@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
+use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
+use sqlbuild_orchestration::runs::models::RunNarrowing;
 use sqlbuild_orchestration::runs::types::JobGroupBuild;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
@@ -269,6 +271,35 @@ pub(crate) fn split_group(group: &str, members: &[(&str, &[&str])]) -> JobGroupB
         ((*member).to_owned(), argv)
     });
     JobGroupBuild::Members(group.to_owned(), members.collect())
+}
+
+/// One job a build names with no group: its name, the command building it alone, its nodes, the members it waits for, and its narrowing's select and exclude when it has one.
+pub(crate) type Named<'a> = (
+    &'a str,
+    &'a [&'a str],
+    &'a [&'a str],
+    &'a [&'a str],
+    Option<(&'a [&'a str], &'a [&'a str])>,
+);
+
+/// Jobs a build names with no group, as the members of the ad hoc group it runs as, in the order they run.
+pub(crate) fn named_jobs(jobs: &[Named<'_>]) -> JobGroupBuild {
+    let texts =
+        |items: &[&str]| -> Vec<String> { items.iter().map(|item| (*item).to_owned()).collect() };
+    JobGroupBuild::Jobs(
+        jobs.iter()
+            .map(|(job, command, selection, waits, narrowing)| NamedJob {
+                job: (*job).to_owned(),
+                command: texts(command),
+                selection: texts(selection).into_iter().collect(),
+                waits: texts(waits).into_iter().collect(),
+                narrowing: narrowing.map(|(select, exclude)| RunNarrowing {
+                    select: texts(select),
+                    exclude: texts(exclude),
+                }),
+            })
+            .collect(),
+    )
 }
 
 /// Groups built merged with other groups or nodes.

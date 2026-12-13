@@ -32,6 +32,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _typed_scalar_payload,
     _validate_rectangular_typed_array,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_snapshot_sql import render_is_distinct_from
 from sqlbuild.adapter.contract.classes.microbatch import MicrobatchMixin
@@ -57,6 +58,7 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -106,7 +108,6 @@ from sqlbuild.adapters.clickhouse._helpers.output_columns import (
 )
 from sqlbuild.adapters.clickhouse._helpers.partition_rewrite import (
     artifact_relation,
-    generation_comment,
     rewrite_partitions,
 )
 from sqlbuild.adapters.clickhouse._helpers.query_ids import query_id_owner
@@ -132,8 +133,6 @@ from sqlbuild.adapters.clickhouse.constants import (
     EXACT_ROW_COUNT_ENGINES,
     EXCHANGE_UNSUPPORTED_CODES,
     EXPECTED_OUTPUT_COLUMNS_CONFIG_KEY,
-    FRESH_GENERATION_CLAUSE,
-    GENERATION_COMMENT_PREFIX,
     HIGHEST_TIMESTAMP_CURSOR,
     KILL_RUN_QUERY_SQL,
     LOCAL_PROCESSES,
@@ -175,6 +174,7 @@ _NOT_NULL_COLUMN_PATTERN: re.Pattern[str] = re.compile(
 
 
 class ClickHouseAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -185,6 +185,7 @@ class ClickHouseAdapter(
     """ClickHouse adapter that builds tables aside and rewrites whole partitions."""
 
     adapter_name: ClassVar[str] = BuiltinAdapter.CLICKHOUSE.value
+    comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "clickhouse"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(
         backslash_escape_quotes=frozenset({"'", '"', "`"}),
@@ -403,6 +404,19 @@ class ClickHouseAdapter(
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)
 
+    def render_relation_comments(
+        self, *, destination: str, comments: RelationComments
+    ) -> tuple[str, ...]:
+        """The relation's comment, then every column's in one `ALTER`; clears write ''."""
+
+        return comments.altered_statements(
+            alter=f"ALTER TABLE {destination}",
+            relation_clause=lambda text: f"MODIFY COMMENT {quote_string(text or '')}",
+            column_clause=lambda column, text: (
+                f"COMMENT COLUMN {self.render_identifier(column)} {quote_string(text or '')}"
+            ),
+        )
+
     def star_exclude_keyword(self) -> str:
         return "EXCEPT"
 
@@ -532,20 +546,6 @@ class ClickHouseAdapter(
             relation=relation,
             classify_not_found=_classify_relation_not_found,
         )
-
-    def physical_relation_generation(
-        self, *, connection: Any, database: str | None, schema: str | None, name: str
-    ) -> str | None:
-        """The table UUID, kept in the comment of copies a partition rewrite exchanges in."""
-
-        del database
-        row: Any = self.execute(
-            connection=connection,
-            sql=_table_generation_query(schema=schema, name=name),
-        ).fetchone()
-        if row is None:
-            return None
-        return generation_comment(tuple(row)).removeprefix(GENERATION_COMMENT_PREFIX)
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
@@ -910,7 +910,7 @@ class ClickHouseAdapter(
     ) -> tuple[str, ...]:
         return (
             f"DROP TABLE IF EXISTS {destination}",
-            f"CREATE TABLE {destination} AS {origin}{FRESH_GENERATION_CLAUSE}",
+            f"CREATE TABLE {destination} AS {origin}",
             f"INSERT INTO {destination} SELECT * FROM {origin}",
         )
 
@@ -929,7 +929,7 @@ class ClickHouseAdapter(
             return self.render_replace_table_from_relation(destination=destination, origin=origin)
         return (
             f"DROP TABLE IF EXISTS {destination}",
-            f"CREATE TABLE {destination} AS {origin}{FRESH_GENERATION_CLAUSE}",
+            f"CREATE TABLE {destination} AS {origin}",
             f"ALTER TABLE {destination} ATTACH PARTITION ALL FROM {origin}",
         )
 
@@ -952,7 +952,7 @@ class ClickHouseAdapter(
         return MigrationStagePlan(
             transfer=MigrationTransfer.COPY,
             statements=(
-                f"CREATE TABLE {stage} AS {origin}{FRESH_GENERATION_CLAUSE}",
+                f"CREATE TABLE {stage} AS {origin}",
                 f"INSERT INTO {stage} SELECT * FROM {origin}",
             ),
         )
@@ -1231,7 +1231,6 @@ class ClickHouseAdapter(
                 statement_recorder=statement_recorder,
                 partition_locks=self._partition_locks,
                 relation_locks=self._relation_locks,
-                generation_query=_generation_query(request.destination),
             ),
         )
 
@@ -2905,18 +2904,6 @@ def _split_relation(relation: str) -> tuple[str | None, str]:
     if len(parts) == 1:
         return None, name
     return parts[0].strip().strip('"`'), name
-
-
-def _generation_query(relation: str) -> str:
-    schema, name = _split_relation(relation)
-    return _table_generation_query(schema=schema, name=name)
-
-
-def _table_generation_query(*, schema: str | None, name: str) -> str:
-    return (
-        "SELECT toString(uuid), comment FROM system.tables WHERE "
-        f"{_database_filter(schema)} AND name = {quote_string(name)}"
-    )
 
 
 def _qualify_like(*, destination: str, origin: str) -> str:

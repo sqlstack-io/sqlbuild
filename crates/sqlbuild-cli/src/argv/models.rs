@@ -137,6 +137,16 @@ pub struct Namespace {
     pub unrecognized: Option<Vec<String>>,
 }
 
+/// The project directory and target as written, the command, and `sqb recall`'s backend.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandProject {
+    pub project_dir: Option<String>,
+    pub target: Option<String>,
+    pub command: Option<String>,
+    /// `sqb recall --backend`, or its default, which every command's parse sets.
+    pub recall_backend: Option<String>,
+}
+
 /// Where one write of the parse goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stream {

@@ -52,13 +52,15 @@ name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
   `sqlbuild.orchestration`.
 - A `run_event` on a job also fires when that job finishes inside a job group; a `run_event` on the
   group fires once when the whole group ends.
-- `RunEvent.scope` (`RunScope`) says what part of the group a group run ran: `FULL`,
+- `RunEvent.scope` (`RunScope`) says what part of its job or group a run ran: `FULL`,
   `RERUN_OF_FAILURES` (its page's **Rerun what didn't succeed + downstream**, or any retry or
-  rerun of an unfiltered group run), or `FILTERED` (any other
-  [filter](job-groups.md#running-part-of-a-group)). A group's
-  `run_event` fires for `FULL` and `RERUN_OF_FAILURES` runs; pass
+  rerun of an unfiltered run), or `FILTERED` (any other filter: a
+  [partial job run](jobs.md#running-part-of-a-job) or a
+  [filtered group run](job-groups.md#running-part-of-a-group)). A
+  `run_event` fires for `FULL` and `RERUN_OF_FAILURES` runs, so a job's sensor never fires for a
+  partial run. A group's sensor can pass
   `scopes=[RunScope.FULL, RunScope.RERUN_OF_FAILURES, RunScope.FILTERED]` to fire for filtered runs
-  too. A run of a job is always `FULL`, and `scopes` applies to groups only.
+  too; `scopes` applies to groups only.
 - `ctx.event.url` links to the run in the UI (`None` if the server has no sign-in origin).
 - `RunEvent.root_failures` holds `RootFailure` records (`job_key`, `node_key`, `blocked_jobs`,
   `blocked_nodes`, `blocked_node_count`): a group run's first 20 root failures, or for a member
