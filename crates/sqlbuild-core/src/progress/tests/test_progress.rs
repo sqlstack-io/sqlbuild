@@ -357,7 +357,7 @@ fn given_audits_of_an_enriched_seed_when_projecting_then_the_seed_row_takes_them
     };
     let test_cases = [
         SeedAuditHoldTestCase {
-            description: "an enriched seed's audits wait for its row, with outcomes and row counts",
+            description: "an enriched seed's audits wait for its row, with outcomes and row counts; all after the seed is the column, `:` included",
             hold: true,
             enriched: &["customers"],
             audits: vec![
