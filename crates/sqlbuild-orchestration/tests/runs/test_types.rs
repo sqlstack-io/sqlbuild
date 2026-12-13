@@ -1731,8 +1731,8 @@ pub(crate) struct LoadGateTestCase {
     pub(crate) description: &'static str,
     pub(crate) gate: &'static str,
     pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
-    /// The slowest `/api/health` answer allowed while the group runs.
-    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// The slowest `/api/health` or run list answer allowed while the group runs.
+    pub(crate) expected_slowest_answer_ms_at_most: u64,
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
     /// The restarted location's sync: the record hashes the server held, the records it sent and removed, and the builds mirrored after it.
@@ -1743,8 +1743,8 @@ pub(crate) struct LoadCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) gate: &'static str,
     pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
-    /// The slowest `/api/health` answer allowed while the group runs and winds down.
-    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// The slowest `/api/health` or run list answer allowed while the group runs and winds down.
+    pub(crate) expected_slowest_answer_ms_at_most: u64,
     /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
     pub(crate) expected_settled_ms_at_most: u64,
 }
@@ -1753,8 +1753,8 @@ pub(crate) struct LoadRetryTestCase {
     pub(crate) description: &'static str,
     pub(crate) gate: &'static str,
     pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
-    /// The slowest `/api/health` answer allowed while the group runs.
-    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// The slowest `/api/health` or run list answer allowed while the group runs.
+    pub(crate) expected_slowest_answer_ms_at_most: u64,
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
     /// The longest a person's plan may take from request to answer while the group runs: an idle location polls every 2 s, and each of the request, claim, progress and answer waits for the busy control database writer.

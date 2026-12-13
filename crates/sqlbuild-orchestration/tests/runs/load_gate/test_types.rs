@@ -74,6 +74,10 @@ pub(crate) struct LoadGateObserved {
     pub(crate) failures: Vec<String>,
     pub(crate) slowest_health_ms: u64,
     pub(crate) health_answers: u64,
+    /// A person's listings of the location's runs while the group ran: the slowest, those that listed runs, and those that failed.
+    pub(crate) slowest_run_list_ms: u64,
+    pub(crate) run_list_answers: u64,
+    pub(crate) run_list_failures: u64,
     /// From the last member's end to the group's.
     pub(crate) finalised_ms: u64,
     /// From the group's request to its end.

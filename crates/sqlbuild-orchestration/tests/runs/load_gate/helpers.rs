@@ -63,6 +63,8 @@ const LOAD_GROUP: &str = "nightly_load_group";
 const OUTPUT_EVERY: usize = 10;
 /// How often the poller asks `/api/health`.
 const HEALTH_POLL: Duration = Duration::from_millis(200);
+/// How often a person's open runs page lists the location's runs.
+const RUN_LIST_POLL: Duration = Duration::from_secs(1);
 /// How often the scenario reads whether the group has ended.
 const GROUP_POLL: Duration = Duration::from_millis(100);
 /// How long the group may take before the scenario stops waiting for it.
@@ -222,6 +224,14 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     });
     let stop = Arc::new(AtomicBool::new(false));
     let poller = tokio::spawn(poll_health(format!("{}/api/health", api.url), stop.clone()));
+    let lister = tokio::spawn(poll_run_lists(
+        format!(
+            "{}/api/control/locations/{}/targets/development/runs?limit=100",
+            api.url, roles.location_id
+        ),
+        format!("Session {}", roles.administrator.bearer),
+        stop.clone(),
+    ));
     let (shutdown, stopping) = watch::channel(false);
     let launcher = LoadLauncher {
         location: roles.location_id,
@@ -279,6 +289,8 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
+    let (slowest_run_list_ms, run_list_answers, run_list_failures) =
+        lister.await.expect("run list poller");
     // A scheduler that already stopped on an error has dropped its end; its join reports why.
     let _ = shutdown.send(true);
     scheduling
@@ -305,6 +317,9 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         control_database_failures,
         slowest_health_ms,
         health_answers,
+        slowest_run_list_ms,
+        run_list_answers,
+        run_list_failures,
         finalised_ms: observed.1.map_or(u64::MAX, |last| {
             millis(ended.saturating_duration_since(last))
         }),
@@ -691,6 +706,45 @@ async fn poll_health(url: String, stop: Arc<AtomicBool>) -> (u64, u64, u64) {
         tokio::time::sleep(HEALTH_POLL).await;
     }
     (slowest, answers, failing)
+}
+
+/// List the location's newest runs as a person's open runs page does, every `RUN_LIST_POLL` until `stop`: the slowest answer in milliseconds, the answers that listed runs, and the requests that failed or were refused.
+async fn poll_run_lists(
+    url: String,
+    authorization: String,
+    stop: Arc<AtomicBool>,
+) -> (u64, u64, u64) {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("HTTP client");
+    let (mut slowest, mut answers, mut failures) = (0, 0, 0);
+    for _ in 0_u64.. {
+        let false = stop.load(Ordering::SeqCst) else {
+            break;
+        };
+        let asked = Instant::now();
+        let listing: Option<Value> = async {
+            client
+                .get(&url)
+                .header(reqwest::header::AUTHORIZATION, &authorization)
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?
+                .json()
+                .await
+                .ok()
+        }
+        .await;
+        slowest = slowest.max(millis(asked.elapsed()));
+        let listed = listing.is_some_and(|listing| listing["runs"].is_array());
+        answers += u64::from(listed);
+        failures += u64::from(!listed);
+        tokio::time::sleep(RUN_LIST_POLL).await;
+    }
+    (slowest, answers, failures)
 }
 
 /// Wait for the group run to end: its status, and when it was first seen ended; its last status and now when it doesn't end by `GROUP_DEADLINE`, or once a worker has failed or `scheduling` has stopped, since the assertions fail then anyway.
