@@ -429,12 +429,14 @@ export function createRunDetailState(runId: string) {
 	// ---- actions ----
 	let busy = $state<'cancel' | 'retry' | null>(null);
 	/** What the last action couldn't do; a retry refusal names its jobs, and shows only while one of them can still be retried. */
-	let actionError = $state<{ text: string; jobs: string[] } | null>(null);
+	// `stopFirst` when a refused job was under way, so the refusal was of a rerun that stops it first.
+	let actionError = $state<{ text: string; jobs: string[]; stopFirst?: boolean } | null>(null);
 	// Read only while a retry refusal is shown.
-	// A job whose attempt is still stopping counts too, so "retry it once it ends" doesn't vanish while it stops; once it
-	// has ended it can be retried, and the message stays until the next action.
-	const retriable = $derived(new Set([...groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs), ...[...restartableJobs(detail?.children ?? []), ...latestAttempts(detail?.children ?? []).filter((r) => !!r.cancelRequestedAt && isActiveRun(r.status))].map((r) => r.jobKey ?? r.id)]));
-	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j))) ? actionError.text : null);
+	const retriable = $derived(new Set(groupRetryRows(detail?.children ?? [], nodes).flatMap((r) => r.jobs)));
+	// Jobs running or still stopping. A refused stop-first rerun stays while its job is one, so "retry it once it ends"
+	// doesn't vanish while it stops; once it has ended it can be retried, and the message stays until the next action.
+	const underWay = $derived(new Set([...restartableJobs(detail?.children ?? []), ...latestAttempts(detail?.children ?? []).filter((r) => !!r.cancelRequestedAt && isActiveRun(r.status))].map((r) => r.jobKey ?? r.id)));
+	const shownError = $derived(actionError && (!actionError.jobs.length || actionError.jobs.some((j) => retriable.has(j) || (actionError!.stopFirst && underWay.has(j)))) ? actionError.text : null);
 	// Once it no longer applies it is gone for good: when the job can be retried again, its attempt has ended anew.
 	$effect(() => {
 		if (actionError && !shownError) actionError = null;
@@ -524,7 +526,7 @@ export function createRunDetailState(runId: string) {
 				failed.push({ job, why: message(e) });
 			}
 		}
-		if (failed.length) actionError = { text: `Couldn't rerun ${failed.map((f) => `${f.job}: ${f.why}`).join('; ')}`, jobs: failed.map((f) => f.job) };
+		if (failed.length) actionError = { text: `Couldn't rerun ${failed.map((f) => `${f.job}: ${f.why}`).join('; ')}`, jobs: failed.map((f) => f.job), stopFirst: failed.some((f) => underWay.has(f.job)) };
 		detailRes.refresh();
 		busy = null;
 	}
