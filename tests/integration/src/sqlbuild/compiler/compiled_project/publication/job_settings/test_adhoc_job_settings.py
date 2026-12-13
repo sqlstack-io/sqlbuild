@@ -14,10 +14,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
-    InheritedSettingsTestCase,
     AdhocGroupRefusalTestCase,
     FrozenJobSelectorsTestCase,
     GroupPreviewTestCase,
+    InheritedSettingsTestCase,
     JobPreviewRunTestCase,
     LoaderWarehouseTestCase,
     LocationWarehouseTestCase,
