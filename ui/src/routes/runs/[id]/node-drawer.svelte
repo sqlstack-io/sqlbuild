@@ -34,8 +34,9 @@
 	let { view }: { view: RunDetailState } = $props();
 
 	const key = $derived(view.drawer);
-	// The node's latest attempt: a retried member's node shows what its retry did, as its card does.
-	const n = $derived(key ? (view.currentNodes.find((x) => x.nodeKey === key) ?? null) : null);
+	// The node's latest attempt: a retried member's node shows what its retry did, as its card does. A node two
+	// jobs build takes the last match, the entry its card keeps, so both show the same job's checks.
+	const n = $derived(key ? (view.currentNodes.findLast((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
 	const cause = $derived(n ? skipCauses(view.nodes, view.edges, [...(view.run ? [view.run] : []), ...(view.detail?.children ?? [])])(n) : null);
 	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key && e.runId === n?.runId) : []);

@@ -89,6 +89,7 @@ test("a run's Graph badges each node with this run's checks, and a badge opens t
 	await expect(card('model:order_counts')).toContainText('Skipped');
 	await expect(card('model:order_counts').locator('.checks')).toHaveCount(0);
 	await expect(card('model:order_counts')).toBeInViewport();
+	await expect(page.locator('.graph-canvas.unfitted')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('run-graph-checks.png') });
 
 	await card('model:checked_orders').locator('.checks').click();
