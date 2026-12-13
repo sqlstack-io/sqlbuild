@@ -33,3 +33,13 @@ test('a plan without timings shows no plan time', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Plan again' })).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('plan-timings')).toHaveCount(0);
 });
+
+test('a plan made before its synced copy finished syncing says so', async ({ page }) => {
+	await page.goto(PLAN);
+	await expect(page.getByRole('button', { name: 'Plan again' })).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByTestId('plan-partly-synced')).toHaveCount(0);
+	await page.addInitScript(() => ((window as unknown as { __sqbPlanPartlySynced: boolean }).__sqbPlanPartlySynced = true));
+	await page.goto(PLAN);
+	await expect(page.getByTestId('plan-partly-synced')).toHaveText('Planned from a copy not fully synced yet', { timeout: 30_000 });
+	if (shots) await page.screenshot({ path: `${shots}/plan-partly-synced.png` });
+});
