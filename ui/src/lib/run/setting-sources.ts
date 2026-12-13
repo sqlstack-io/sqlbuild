@@ -22,7 +22,9 @@ export function settingSourceRows(verb: LaunchVerb, sources: readonly SettingSou
 			flag = `${inVars ? ' '.repeat('--vars '.length) : '--vars '}${s.var}=${typed(shown)}`;
 		} else {
 			const spec = flags.find((f) => f.dest === s.setting && (f.type !== 'bool' || shown === true || f.flag.startsWith('--no-')));
-			flag = !spec ? `${s.setting}=${typed(shown)}` : spec.type === 'bool' ? spec.flag : `${spec.flag}=${typed(shown)}`;
+			// An attached flag alone means on, and takes a list as the comma-separated words the CLI reads.
+			const attached = shown === true ? '' : Array.isArray(shown) ? `=${shown.join(',')}` : `=${typed(shown)}`;
+			flag = !spec ? `${s.setting}=${typed(shown)}` : spec.type === 'bool' ? spec.flag : spec.type === 'attached' ? `${spec.flag}${attached}` : `${spec.flag}=${typed(shown)}`;
 		}
 		inVars = s.var !== null;
 		const same = s.value !== null && s.runValue !== null && JSON.stringify(s.value) === JSON.stringify(s.runValue);

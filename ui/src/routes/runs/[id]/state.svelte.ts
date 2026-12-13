@@ -491,10 +491,10 @@ export function createRunDetailState(runId: string) {
 		await goto(to(`/runs/${started.id}`));
 	}
 
-	/** The server's dry run of that rerun, which lists the settings it starts from; a group's launches its job, which starts from none, so it has none. */
+	/** The server's dry run of that rerun, which lists the settings it starts from; a declared group's launches the group, which starts from none, so it has none. */
 	async function checkRerun(downstream: boolean, picked: { select: string; exclude: string }): Promise<AdhocRunCheck | null> {
 		const scope = app.scope;
-		if (!scope || !run || run.kind === 'job_group') return null;
+		if (!scope || !run || (run.kind === 'job_group' && run.jobKey)) return null;
 		return app.client.checkAdhocRun(scope, { command: rerunCommand(picked, run.id, downstream), priority: 0 });
 	}
 

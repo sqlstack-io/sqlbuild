@@ -131,16 +131,18 @@
 		const body = adhoc
 			? `${c.label}: starts a new ad-hoc build with ${what}.`
 			: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`;
+		// A group run of a declared group launches that group, which starts from no past run's settings; any other run's rerun does.
+		const launchesJob = group && !!view.run?.jobKey;
 		const opened: Ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
-			body: group ? body : `${body} Reading the settings it starts from…`,
+			body: launchesJob ? body : `${body} Reading the settings it starts from…`,
 			confirm: 'Rerun',
-			disabled: !group,
+			disabled: !launchesJob,
 			go: () => view.rerunSelection(c.downstream, picked)
 		};
 		const mine = ++asked;
 		ask = opened;
-		if (group) return;
+		if (launchesJob) return;
 		const settle = (change: Partial<Ask>) => mine === asked && ask && (ask = { ...opened, ...change });
 		view.checkRerun(c.downstream, picked).then(
 			(check) => {

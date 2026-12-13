@@ -1672,6 +1672,7 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+    /// Where each setting came from, when the selection starts from a past run's settings; empty otherwise.
     pub sources: Vec<crate::setting_sources::models::SettingSource>,
 }
 

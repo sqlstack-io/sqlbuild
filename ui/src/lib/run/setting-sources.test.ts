@@ -21,6 +21,11 @@ describe('settingSourceRows', () => {
 		]);
 	});
 
+	it('writes an attached flag as the CLI reads it: alone when on, and a list joined by commas', () => {
+		expect(settingSourceRows('build', [row('changed', true, true)]).map((r) => r.flag)).toEqual(['--changed']);
+		expect(settingSourceRows('build', [row('changed', ['definition', 'source_data'], null)]).map((r) => r.flag)).toEqual(['--changed=definition,source_data']);
+	});
+
 	it("shows a run's setting a typed flag replaced with the run's value, and a typed one the run never had", () => {
 		expect(settingSourceRows('build', [row('start_cursor_int', 5, null), row('start_cursor_ts', null, '2026-12-01T00:00:00+00:00')])).toEqual([
 			{ flag: '--start-cursor-int=5', origin: 'from command line', fromRun: false },
