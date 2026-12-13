@@ -49,7 +49,7 @@
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
-	import { preparation, preparingSpan } from './utils/preparing';
+	import { preparation, preparations, preparingSpan } from './utils/preparing';
 
 	let { runId }: { runId: string } = $props();
 
@@ -118,11 +118,19 @@
 	const prepared = $derived(detail && !detail.children.length ? preparation(view.events, runId, nodes) : null);
 	// A tick moves only the end of a preparation still under way; the pass over the run's events and nodes is above.
 	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
-	/** The axis starts when the worker launched, or at the first node start, not at queue time. */
+	/** A group run's jobs' preparations, by run ID: each job's tree opens on its own Preparing line. */
+	const jobsPrepared = $derived(detail?.children.length ? preparations(view.events, nodes, new Set(detail.children.map((c) => c.id))) : null);
+	/** When a group run's first worker launched: a number, so an event that doesn't move it leaves the axis alone. */
+	const firstLaunch = $derived.by(() => {
+		let at = Infinity;
+		for (const p of jobsPrepared?.values() ?? []) at = Math.min(at, p.start);
+		return at;
+	});
+	/** The axis starts when the first worker launched, or at the first node start, not at queue time. */
 	const origin = $derived.by(() => {
 		if (preparing) return preparing.start;
 		const starts = nodes.map((n) => (n.startedAt ? Date.parse(n.startedAt) : Infinity));
-		const first = Math.min(...starts);
+		const first = Math.min(firstLaunch, ...starts);
 		if (Number.isFinite(first)) return first;
 		return view.run?.startedAt ? Date.parse(view.run.startedAt) : app.now;
 	});
@@ -387,7 +395,7 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} prepared={jobsPrepared} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
 									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
