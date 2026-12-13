@@ -2220,6 +2220,12 @@ symbols = ["check_lease"]
 reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/scheduler/models.rs"
+symbols = ["SchedulerLease::log"]
+reason = "A lease renewal still waiting near the lease's end, and a lease lost at a renewal or step check, happen inside the scheduler's own loop, which has no caller to tell; the server log is where operators see what the renewal waited on and how late it came, before and when the scheduler is fenced. It logs the step name, run ID, holding route and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["unreadable_run_id"]
