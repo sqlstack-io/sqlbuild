@@ -61,8 +61,9 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   same plan is hidden can cancel the plan after 30 seconds, and the hidden tab then shows it as
   cancelled.
 - A location runs up to `[control] plan_slots` plans at once, 4 by default, so a slow plan doesn't
-  hold up a quick one. Connection checks and syncs never wait behind plans. A plan waiting for a
-  free slot shows how many plans are ahead of it.
+  hold up a quick one. Plans run in Python runtimes of their own, so connection checks, syncs,
+  sensors, and republishing never wait behind them. A plan waiting for a free slot shows how many
+  plans are ahead of it.
 - Limits: `build`, `clone`, and `janitor` verbs only, 20 unfinished plans per target, 10-minute
   expiry, 8 MiB max plan size.
 
