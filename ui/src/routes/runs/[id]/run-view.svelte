@@ -219,8 +219,15 @@
 	 * the job's row or its panel while the group run is under way.
 	 */
 	const retryAlone = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') ? unstartedAttempts(view.detail?.children ?? [], view.nodes) : new Set<string>());
-	/** The running jobs a person can stop and run again from what they haven't built, by their latest attempt's run ID; that needs run.cancel too. */
-	const restartable = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') && app.can('run.cancel') ? new Set(restartableJobs(view.detail?.children ?? []).map((r) => r.id)) : new Set<string>());
+	/**
+	 * The running jobs a person can stop and run again from what they haven't built, by their latest attempt's run ID;
+	 * that needs run.cancel too. A finishing job that built every node has nothing left to run, so it isn't one.
+	 */
+	const builtWhole = (id: string) => {
+		const row = tree.find((r) => r.runId === id);
+		return row?.finishing !== undefined && row.counts.built === row.counts.total;
+	};
+	const restartable = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') && app.can('run.cancel') ? new Set(restartableJobs(view.detail?.children ?? []).filter((r) => !builtWhole(r.id)).map((r) => r.id)) : new Set<string>());
 	function retryJob(runId: string) {
 		const job = view.detail?.children.find((c) => c.id === runId)?.jobKey;
 		if (job && view.busy === null) void view.retryMembers([job], 'unfinished_nodes');
@@ -443,7 +450,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
