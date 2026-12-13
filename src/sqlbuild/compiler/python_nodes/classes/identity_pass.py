@@ -11,7 +11,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-from sqlbuild.compiler.python_nodes._helpers.module_imports import imported_files
+from sqlbuild._native import python_imported_files
 from sqlbuild.compiler.python_nodes._helpers.object_source import (
     called_references,
     class_starts,
@@ -71,8 +71,8 @@ class IdentityPass:
 
         imports: tuple[Path, ...] | None = self._imports.get(str(path))
         if imports is None:
-            imports = imported_files(
-                path=path, tree=self._tree(self._read(path)), search_roots=search_roots
+            imports = tuple(
+                python_imported_files(path=path, source=self._read(path), search_roots=search_roots)
             )
             self._imports[str(path)] = imports
         return imports
