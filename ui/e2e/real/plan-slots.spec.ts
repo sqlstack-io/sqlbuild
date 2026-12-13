@@ -6,7 +6,8 @@ import { RealServer } from './server';
 // still finish, and another person's plan finishes too when the location has a second slot, or waits its turn when it
 // has only one. While every slot holds a plan, a sync and a republish still finish. A plan is held by pausing the
 // runtime it was given, so the rest of the location carries on. A slot plans a discovered item from the sets the
-// publication discovered, and a plan held past the next version is superseded rather than reported as that version's.
+// publication discovered. A plan held past a change is superseded, and one held across a republish of the same files
+// plans the version it was asked on.
 
 /** Each piece of location work of `kind` asked for so far, oldest first: its ID, whether a location took it, and whether it finished. */
 function work(server: RealServer, kind: string): { id: string; claimed: boolean; finished: boolean }[] {
@@ -183,7 +184,7 @@ for (const { slots, othersPlanWaits } of [
 
 		test('a plan held past the next version is superseded, and the next plan plans the new version', async () => {
 			test.setTimeout(180_000);
-			// A plan on this version first, so the runtime that plans next has compiled it; idle runtimes are lent last in, first out.
+			// A plan on this version first, so the runtime that plans next has compiled it: idle runtimes are lent lowest slot first.
 			const warm = randomUUID();
 			const warmed = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: warm, command: ['build', '--select', 'stg_orders'], fresh: true });
 			expect(warmed.status, JSON.stringify(warmed.body)).toBe(200);
@@ -215,6 +216,37 @@ for (const { slots, othersPlanWaits } of [
 			expect(row.generation).toBe(next);
 			expect(outcome(row).document?.error, 'the slot plans the new version, not what it compiled before').toBeUndefined();
 			expect(outcome(row).document?.models?.map((model) => model.name)).toEqual(['stg_returns']);
+		});
+
+		test('a plan held across a republish of the same files plans its own version, and the next plan the new one', async () => {
+			test.setTimeout(180_000);
+			const before = await server.generation();
+			let held = '';
+			const runtimes = await server.holdPlans(1, async () => {
+				held = randomUUID();
+				const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: held, command: ['build', '--select', 'stg_orders'], fresh: true });
+				expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+				return [held];
+			});
+			try {
+				const republished = await server.send('tester', 'POST', server.targetPath('/republish'), { request_id: randomUUID(), reason: 'Republished while a plan is held' });
+				expect(republished.status, JSON.stringify(republished.body)).toBe(200);
+				await server.until(`version ${before + 1} to publish`, async () => (await server.generation()) === before + 1, 60_000);
+				server.thawRuntimes(runtimes.splice(0));
+				await server.until('the held plan to finish', async () => finished(server, 'plan', held), 60_000);
+			} finally {
+				server.thawRuntimes(runtimes);
+			}
+			const row = await planRow(server, held);
+			expect([row.generation, outcome(row).kind], 'the held plan is a plan of the version it was asked on').toEqual([before, 'plan']);
+			expect(outcome(row).document?.models?.map((model) => model.name)).toEqual(['stg_orders']);
+
+			const id = randomUUID();
+			const planned = await server.send('colleague', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', 'stg_orders'], fresh: true });
+			expect(planned.status, JSON.stringify(planned.body)).toBe(200);
+			await server.until('the next plan to finish', async () => finished(server, 'plan', id), 60_000);
+			const next = await planRow(server, id);
+			expect([next.generation, outcome(next).kind, outcome(next).document?.error]).toEqual([before + 1, 'plan', undefined]);
 		});
 	});
 }
