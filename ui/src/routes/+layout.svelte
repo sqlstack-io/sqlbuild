@@ -37,14 +37,14 @@
 		location.href = to.url.href;
 	});
 
-	// A page's stylesheet can still be loading when its code is ready: a link hovered before the click
-	// starts both, and the bundler's loader waits for the stylesheet only the first time it asks for it. The
-	// new page then waits for it here, rather than drawing unstyled and drawing again when it lands. A
-	// stylesheet that already failed has no sheet and fires nothing more, so the wait gives up after 3 s.
-	// Reading a style then applies the sheet to the page leaving, which none of its rules match, so the new
-	// page mounts with nothing of the sheet's still to apply.
+	// A page's stylesheet can still be loading when its code is ready: the router asks the bundler's loader
+	// for a page twice, and the loader waits for a stylesheet only the first time it asks for it. The new
+	// page then waits for it here, rather than drawing unstyled and drawing again when it lands. A disabled
+	// stylesheet never gets a sheet, so it is skipped, and the wait gives up after 3 s on anything else.
+	// Reading a style then applies the sheet to the page leaving, so the new page mounts with nothing of
+	// the sheet's still to apply.
 	onNavigate(async () => {
-		const loading = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((link) => !link.sheet);
+		const loading = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((link) => !link.sheet && !link.disabled);
 		if (!loading.length) return;
 		const landed = loading.map((link) => new Promise((done) => (link.addEventListener('load', done, { once: true }), link.addEventListener('error', done, { once: true }))));
 		await Promise.race([Promise.all(landed), new Promise((done) => setTimeout(done, 3_000))]);

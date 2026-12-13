@@ -14,8 +14,8 @@ const open = async (page: Page) => {
 const parentRow = (page: Page) => page.getByTestId('folder-tree').locator('tr[aria-level="1"]', { has: page.getByTestId('folder-toggle') }).first();
 
 test('the folder view opened from the Overview draws once its stylesheet has loaded, not before', async ({ page }) => {
-	// Stylesheets answer late from here on, as on a busy machine. Hovering the link starts loading the
-	// page's code and stylesheet, and the click that follows still has to wait for the stylesheet.
+	// Stylesheets answer late from here on, as on a busy machine, so the folder view's code is ready
+	// before its stylesheet, and the click has to wait for the stylesheet.
 	let late = false;
 	await page.route('**/*.css', async (route) => {
 		if (late) await new Promise((done) => setTimeout(done, 300));
