@@ -228,7 +228,6 @@ export type NodeHistory = {
 export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: string[] };
 
 /** The detail read reports build state, so its staleness and check counts are never unknown. */
-/** An audit the snapshot attaches to a node that has never been evaluated, from its key. */
 /** An audit as the node listing names it: its key, and its name and column as their own fields, since either may hold the `:` its key joins them with. */
 export type ListedAudit = { key: string; name: string; column: string | null };
 

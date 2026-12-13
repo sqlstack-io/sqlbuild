@@ -315,6 +315,12 @@ pub(crate) async fn node_status_reads(
         ),
         "an audit lists its node and column whole, though its key joins them with ':'"
     );
+    assert!(
+        orders
+            .as_object()
+            .is_some_and(|node| node.contains_key("target")),
+        "a node without a target lists it as null, which tells the UI the server lists targets"
+    );
     assert_eq!(
         orders["definition_changed"], true,
         "the listing compares definitions like the node status"

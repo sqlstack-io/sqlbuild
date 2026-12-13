@@ -109,7 +109,7 @@ export function toCatalogNodes(wire: Wire['CatalogNodeRecord'][]): CatalogNode[]
 		const listed: ListedAudit = { key: audit.node_key, name: audit.name, column: target?.column ?? null };
 		// The one its target names, though it may read others, as a relationships audit reads the model it points at.
 		// A cross-model audit has no target, so it belongs to each node it reads.
-		for (const owner of target ? [`${target.kind}:${target.name}`] : audit.dependencies) audits.set(owner, [...(audits.get(owner) ?? []), listed]);
+		for (const owner of new Set(target ? [`${target.kind}:${target.name}`] : audit.dependencies)) audits.set(owner, [...(audits.get(owner) ?? []), listed]);
 	}
 	const linked = nodes.map((node) => ({ ...node, upstream: node.upstream.filter((key) => keys.has(key)), audits: audits.get(node.key) ?? [] }));
 	return withBehind(linked);
