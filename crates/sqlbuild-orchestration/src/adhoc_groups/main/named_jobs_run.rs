@@ -79,7 +79,7 @@ pub(crate) async fn named_jobs_run(
         narrowing: None,
         jobs: BTreeMap::new(),
         job_settings: BTreeMap::new(),
-        adhoc_group: Some(group),
+        adhoc_group: Some(Box::new(group)),
         ..together.clone()
     };
     Ok((transaction, run))

@@ -261,7 +261,7 @@ pub struct RunRequest {
     /// The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
-    pub adhoc_group: Option<crate::adhoc_groups::models::AdhocGroup>,
+    pub adhoc_group: Option<Box<crate::adhoc_groups::models::AdhocGroup>>,
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,

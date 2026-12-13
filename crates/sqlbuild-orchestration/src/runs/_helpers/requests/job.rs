@@ -23,7 +23,7 @@ pub(crate) async fn frozen_group_children(
     let group = request
         .group_declaration(&definitions)
         .ok_or_else(|| ControlError::Invalid("group is absent from the pinned snapshot".into()))?;
-    let adhoc = request.adhoc_group.as_ref();
+    let adhoc = request.adhoc_group.as_deref();
     let pinned: BTreeSet<String> = match adhoc {
         Some(adhoc) => adhoc
             .members
