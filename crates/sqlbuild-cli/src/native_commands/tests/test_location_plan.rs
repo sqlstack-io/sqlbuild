@@ -592,7 +592,8 @@ fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them
         },
     ];
     for test_case in test_cases {
-        let ((jobs, steps), (at_once, left)) = planned_across(test_case.idle, test_case.jobs);
+        let ((jobs, steps), (at_once, left)) =
+            planned_across((test_case.idle, false), test_case.jobs);
         let members: Vec<&str> = steps
             .iter()
             .filter_map(|step| step.split_once(':').map(|(member, _)| member))
@@ -608,6 +609,43 @@ fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them
             ),
             "{}: each member's plan comes back in its place, members are numbered across the group as they start, no more runtimes plan than are idle, and each borrowed one goes back",
             test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_members_planning_across_runtimes_when_they_report_steps_then_the_member_shown_never_goes_back()
+ {
+    const FIVE: &[&str] = &[
+        "orders_job",
+        "customers_job",
+        "products_job",
+        "inventory_job",
+        "refunds_job",
+    ];
+    for idle in [0, 2, 4] {
+        let ((_, steps), _) = planned_across((idle, true), FIVE);
+        let shown: Vec<usize> = steps
+            .iter()
+            .filter_map(|step| {
+                let rest = step.strip_prefix("Planning member ")?;
+                rest.split_once(' ')?.0.parse().ok()
+            })
+            .collect();
+        let started: Vec<usize> = steps
+            .iter()
+            .filter(|step| !step.contains(" · "))
+            .filter_map(|step| step.strip_prefix("Planning member "))
+            .filter_map(|rest| rest.split_once(' ')?.0.parse().ok())
+            .collect();
+        assert!(
+            shown.windows(2).all(|pair| pair[0] <= pair[1]),
+            "{idle} idle runtimes: a step of an earlier member never follows a later member's start: {steps:?}"
+        );
+        assert_eq!(
+            started,
+            (1..=FIVE.len()).collect::<Vec<usize>>(),
+            "{idle} idle runtimes: every member is numbered once, in the order it starts"
         );
     }
 }

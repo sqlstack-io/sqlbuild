@@ -707,9 +707,9 @@ pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize
     (first_slot, again.runtimes[0].slot)
 }
 
-/// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
+/// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name, and with `stepped` reporting a step of each member a moment after starting it: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
 pub(super) fn planned_across(
-    idle: usize,
+    (idle, stepped): (usize, bool),
     jobs: &[&str],
 ) -> ((Vec<String>, Vec<String>), (usize, usize)) {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -724,7 +724,7 @@ pub(super) fn planned_across(
         let mut runtimes = Vec::new();
         for _ in 0..=idle {
             let (runtime, received) = tokio::sync::mpsc::channel(1);
-            tokio::spawn(fake_group_runtime(received, counts.clone()));
+            tokio::spawn(fake_group_runtime(received, counts.clone(), stepped));
             runtimes.push(runtime);
         }
         let own = runtimes.remove(0);
@@ -764,7 +764,7 @@ pub(super) fn planned_across(
     })
 }
 
-/// A runtime that answers one group plan after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`.
+/// A runtime that answers one group plan after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`; with `stepped` it starts its members one at a time, reporting a step of each before the next.
 async fn fake_group_runtime(
     mut received: tokio::sync::mpsc::Receiver<
         crate::native_commands::models::LocationRuntimeRequest,
@@ -773,8 +773,10 @@ async fn fake_group_runtime(
         std::sync::Arc<std::sync::atomic::AtomicUsize>,
         std::sync::Arc<std::sync::atomic::AtomicUsize>,
     ),
+    stepped: bool,
 ) {
     use std::sync::atomic::Ordering::SeqCst;
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(10));
     let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
         received.recv().await
     else {
@@ -790,6 +792,13 @@ async fn fake_group_runtime(
         let _ = request.progress.send(
             serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
         );
+        if stepped {
+            pause().await;
+            let _ = request
+                .progress
+                .send(serde_json::json!({"step": "Generating plan"}));
+            pause().await;
+        }
     }
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     planning.fetch_sub(1, SeqCst);

@@ -154,7 +154,7 @@ pub(crate) async fn plan_members(
     ))
 }
 
-/// One runtime's share of a group plan, the members at `share` of `total`: each member it starts numbered by `started` across the group. The share with its plans in its order.
+/// One runtime's share of a group plan, the members at `share` of `total`: each member it starts numbered by `started` across the group. A member's steps show only while no later member has started, so the member shown never goes back. The share with its plans in its order.
 async fn plan_share(
     runtime: &mpsc::Sender<LocationRuntimeRequest>,
     request: Value,
@@ -162,11 +162,16 @@ async fn plan_share(
     (started, on_step): (&Cell<usize>, &impl Fn(&str)),
 ) -> Result<(Vec<usize>, Vec<LocationPlan>), ControlError> {
     let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
+    let number: Cell<usize> = Cell::new(0);
     let on_progress = |reported: &Value| {
         let numbered: Value = if reported["step"].is_string() {
+            if number.get() != started.get() {
+                return;
+            }
             reported.clone()
         } else {
             started.set(started.get() + 1);
+            number.set(started.get());
             json!({"member": started.get(), "of": total, "job": reported["job"]})
         };
         let (current, step): (String, String) = group_step(member.take(), &numbered);
