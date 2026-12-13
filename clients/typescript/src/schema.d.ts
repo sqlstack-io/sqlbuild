@@ -2764,6 +2764,7 @@ export interface components {
             request_ids: string[];
             /** @description The control database's writer held longer than a location's progress ping interval in this server, such as `/api/locations/{location_id}/targets/{target}/metadata has held the writer lock for 12 s`. */
             writer_hold?: string | null;
+            writer_summary?: null | components["schemas"]["WriterSummary"];
         };
         /** @description One component as anyone may see it: its state, since when, and a short reason. */
         ComponentHealth: {
@@ -7405,6 +7406,53 @@ export interface components {
             /** Format: int64 */
             elapsed_seconds: number;
             step?: string | null;
+        };
+        /** @description One operation's control database writes over the last minute. */
+        WriterOperationSummary: {
+            hold_ms: components["schemas"]["WriterTimes"];
+            /** @description The API route the writes served, or `background work`. */
+            operation: string;
+            /** Format: int64 */
+            turns: number;
+            wait_ms: components["schemas"]["WriterTimes"];
+        };
+        /** @description One server's control database writes over the last minute: how many writers wait for a turn, and how long writers waited for their turn and held the writer lock, overall and by operation. */
+        WriterSummary: {
+            /** @description How long writers held the writer lock, in milliseconds. */
+            hold_ms: components["schemas"]["WriterTimes"];
+            /** @description The same by operation, the longest total wait and hold first. */
+            operations: components["schemas"]["WriterOperationSummary"][];
+            /**
+             * Format: int64
+             * @description The most writers waiting at once.
+             */
+            peak_waiting: number;
+            /**
+             * Format: int64
+             * @description Turns writers asked for.
+             */
+            turns: number;
+            /** @description How long writers waited for their turn, in milliseconds. */
+            wait_ms: components["schemas"]["WriterTimes"];
+            /**
+             * Format: int64
+             * @description Writers waiting for a turn now.
+             */
+            waiting: number;
+            /**
+             * Format: int64
+             * @description How far back the summary looks, in seconds.
+             */
+            window_seconds: number;
+        };
+        /** @description The median, 95th percentile and longest of some writer times, in whole milliseconds; all zero when there were none. */
+        WriterTimes: {
+            /** Format: int64 */
+            max: number;
+            /** Format: int64 */
+            p50: number;
+            /** Format: int64 */
+            p95: number;
         };
     };
     responses: never;

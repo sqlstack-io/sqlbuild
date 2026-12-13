@@ -85,10 +85,15 @@
 	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
 	/**
 	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
-	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc.
+	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc. A
+	 * `sqb janitor --job` naming a job that turns out not to be a janitor job is left to the server to refuse.
 	 */
 	const jobRun = $derived(
-		namedJob && settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings })) ? null : namedJob
+		namedJob &&
+			((settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings }))) ||
+				(settled.parts.verb === 'janitor' && namedDetail && namedDetail.work.command !== 'janitor'))
+			? null
+			: namedJob
 	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
@@ -114,8 +119,8 @@
 			: null
 	);
 	$effect(() => {
-		// Only the build spelling is rewritten: once it reads as a clone, what the reader types stays as typed.
-		if (jobCommand && jobWork === 'clone' && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+		// Only the build spelling is rewritten: once it reads as a clone or a janitor, what the reader types stays as typed.
+		if (jobCommand && jobWork && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
 	});
 	/** A job command waits for its job's kind before it is checked as a build. */
 	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);
@@ -923,8 +928,8 @@
 	.line:focus-within {
 		border-color: var(--primary);
 	}
-	/* At phone width the command line takes a row of its own under the verbs. */
-	@media (max-width: 767px) {
+	/* At phone and tablet width the command line takes a row of its own under the verbs. */
+	@media (max-width: 1023px) {
 		.cmd {
 			flex-wrap: wrap;
 		}

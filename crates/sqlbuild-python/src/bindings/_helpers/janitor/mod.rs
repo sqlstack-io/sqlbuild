@@ -1,6 +1,7 @@
 pub(crate) mod janitor_classification;
 pub(crate) mod janitor_command;
 pub(crate) mod janitor_facts;
+pub(crate) mod janitor_job;
 pub(crate) mod janitor_keys;
 pub(crate) mod janitor_old_names;
 pub(crate) mod janitor_phases;
