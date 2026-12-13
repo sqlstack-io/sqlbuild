@@ -21,8 +21,8 @@ use crate::warehouse_metadata::constants::{PREVIEW_REQUIRED_TABLES, RECORD_HASH_
 use crate::warehouse_metadata::models::{
     CleanSync, PreviewLatestRun, WarehouseCatalogColumn, WarehouseCatalogRecord,
     WarehouseConsumptionRecord, WarehouseFingerprintRecord, WarehouseHistoryKind,
-    WarehouseObservationRecord, WarehouseScanToken, WarehouseScanTokenState,
-    WarehouseStateLocation,
+    WarehouseMigrationRecord, WarehouseObservationRecord, WarehouseScanToken,
+    WarehouseScanTokenState, WarehouseStateLocation,
 };
 use sqlbuild_state::warehouse_state::models::{StateColumn, StateLocation, StateRelation};
 
@@ -44,17 +44,21 @@ const LATEST_RUNS_SQL: &str = "SELECT record_json FROM (SELECT record_json, ROW_
 /// Every consumption row the warehouse still keeps, which complete scans bound.
 const CONSUMPTION_SQL: &str = "SELECT record_json FROM sqb_warehouse_consumption \
     WHERE location_id=$1 AND target=$2 ORDER BY observed_at, event_id";
+/// Every recorded model move the mirror holds.
+const MIGRATIONS_SQL: &str = "SELECT record_json FROM sqb_warehouse_migrations \
+    WHERE location_id=$1 AND target=$2 ORDER BY observed_at, event_id";
 const OBSERVATIONS_SQL: &str = "SELECT record_json FROM (SELECT record_json, kind, node, ROW_NUMBER() OVER \
     (PARTITION BY state_database, state_schema, kind, node ORDER BY observed_at DESC, event_id DESC) AS newest \
     FROM sqb_warehouse_observations WHERE location_id=$1 AND target=$2) observations WHERE newest=1 \
     ORDER BY kind, node";
 
 /// The mirrored tables a preview copy reads; any write to them changes the mirror version.
-const MIRROR_TABLES: [&str; 4] = [
+const MIRROR_TABLES: [&str; 5] = [
     "sqb_warehouse_catalog",
     "sqb_warehouse_fingerprints",
     "sqb_warehouse_consumption",
     "sqb_warehouse_observations",
+    "sqb_warehouse_migrations",
 ];
 const CURRENT_SNAPSHOT_SQL: &str =
     "SELECT snapshot_id FROM sqb_current_snapshots WHERE location_id=$1 AND target=$2";
@@ -245,6 +249,14 @@ pub(crate) async fn preview_consumption(
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseConsumptionRecord>), ControlError> {
     mirrored(transaction, CONSUMPTION_SQL, scope).await
+}
+
+/// Every recorded model move.
+pub(crate) async fn preview_migrations(
+    transaction: ControlTransaction,
+    scope: (Uuid, &str),
+) -> Result<(ControlTransaction, Vec<WarehouseMigrationRecord>), ControlError> {
+    mirrored(transaction, MIGRATIONS_SQL, scope).await
 }
 
 /// Each node's newest observation of each kind.
