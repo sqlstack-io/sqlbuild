@@ -88,7 +88,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     discover_for_publication(&arguments, publication)?;
                     let mut error_text: Option<String> = None;
                     let (published, rules) =
-                        match with_set_retries(|| publish_location(py, &arguments)) {
+                        match with_set_retries(|| publish_location(py, (&arguments, true))) {
                             Ok(Ok((published, project, _))) => {
                                 held = Some(project);
                                 (Some(published), None)

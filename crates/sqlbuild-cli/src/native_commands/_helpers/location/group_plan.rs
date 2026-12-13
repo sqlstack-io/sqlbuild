@@ -308,6 +308,7 @@ pub(crate) async fn read_copy(
             generation,
             consumption: read_consumption,
             known_version: known.as_ref().map(|held| held.version.clone()),
+            migrations: true,
         };
         let copy = match client.preview_copy(&options.target, &read).await {
             Ok(copy) => copy,

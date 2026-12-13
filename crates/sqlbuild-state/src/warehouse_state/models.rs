@@ -88,6 +88,27 @@ pub struct StateConsumption {
     pub recorded_at: DateTime<Utc>,
 }
 
+/// One recorded model move as the migration state table holds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StateMigration {
+    pub location: StateLocation,
+    pub event_id: String,
+    pub target_name: Option<String>,
+    pub origin_model: Option<String>,
+    pub origin_database: Option<String>,
+    pub origin_schema: Option<String>,
+    pub origin_name: String,
+    pub destination_model: String,
+    pub destination_database: Option<String>,
+    pub destination_schema: String,
+    pub destination_name: String,
+    pub origin_version_hash: String,
+    pub discovery: String,
+    pub decision: String,
+    pub run_id: String,
+    pub created_at: DateTime<Utc>,
+}
+
 /// Where the facts come from: a synced copy of the warehouse state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncedProvenance {
@@ -109,6 +130,9 @@ pub struct WarehouseStateParts {
     pub consumption: Vec<StateConsumption>,
     /// Whether `consumption` holds the history, rather than the copy leaving it out.
     pub has_consumption: bool,
+    /// Every recorded model move; `None` when the copy leaves migration history out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migrations: Option<Vec<StateMigration>>,
 }
 
 /// The facts indexed by name; every lookup is a hash lookup over the folded identifier.

@@ -3,6 +3,7 @@ pub(crate) mod api_start;
 pub(crate) mod changed_build;
 pub(crate) mod compile_turn;
 pub(crate) mod compiler_discovery;
+pub(crate) mod compiler_publish;
 pub(crate) mod compiler_restart;
 pub(crate) mod dev_cancel;
 pub(crate) mod dev_exposure;

@@ -495,6 +495,31 @@ pub(super) async fn answering_server(
     (url, answered)
 }
 
+/// A server on a local port that applies every JSON request and keeps its body.
+pub(super) async fn recording_server() -> (
+    String,
+    std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("local port");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = bodies.clone();
+    let application = axum::Router::new().fallback(move |body: axum::body::Bytes| {
+        let kept = kept.clone();
+        async move {
+            let value: serde_json::Value = serde_json::from_slice(&body).expect("a JSON body");
+            kept.lock().expect("received bodies").push(value);
+            axum::Json(json!({ "applied": true }))
+        }
+    });
+    drop(tokio::spawn(async move {
+        axum::serve(listener, application).await
+    }));
+    (url, bodies)
+}
+
 /// `kafka`'s interval with `accepted`, `delivered` and `failed` events.
 pub(super) fn kafka(
     (accepted, delivered, failed): (u64, u64, u64),
@@ -536,7 +561,13 @@ pub(super) fn through_scripted_runtime<T>(
             >(
                 &mut compiler,
                 &request.request,
-                ("plan", Some(&request.progress)),
+                (
+                    "plan",
+                    Some((
+                        sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY,
+                        &request.progress,
+                    )),
+                ),
             )
             .await;
             let _ = request.reply.send(reply.map_err(|error| error.to_string()));

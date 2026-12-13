@@ -206,5 +206,7 @@ test("a janitor job's plan says what blocks it, as its run then does", async ({ 
 	await expect(page.getByTestId('work-plan-node')).toHaveCount(0);
 	await expect(page.getByTestId('plan-runs-job')).toHaveText('Runs the janitor job janitor_job');
 	await expect(page.getByRole('tablist', { name: 'Command' }).getByRole('tab', { selected: true })).toHaveText('janitor');
+	// The command to copy is the one the CLI runs the job with, not the build the link was written with.
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb janitor --job janitor_job');
 	await page.screenshot({ path: test.info().outputPath('janitor-plan.png') });
 });

@@ -1,7 +1,6 @@
 //! One task owns a warm interpreter; cancelled requests and source restarts always reap it.
 
 use std::path::Path;
-use std::sync::{Arc, PoisonError};
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -9,8 +8,9 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::native_commands::_helpers::location::compiler_discovery::{
-    check_discovered, discovered, sleep_until,
+    check_discovered, sleep_until,
 };
+use crate::native_commands::_helpers::location::compiler_publish::publish;
 use crate::native_commands::_helpers::location::compiler_restart::restarted_for_changes;
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
 use crate::native_commands::_helpers::location::execution::exchange_reply;
@@ -19,7 +19,6 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
 use crate::native_commands::_helpers::location::plan_compiler::plan_in_runtime;
-use crate::native_commands::_helpers::location::published_sets::PUBLISHED_SETS;
 use crate::native_commands::models::{
     LocationCompileRequest, LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
 };
@@ -90,46 +89,3 @@ pub(crate) async fn run_location_compiler(
     result
 }
 
-/// Publish one generation; false when its requester stopped waiting, which only shutdown does.
-async fn publish(
-    (options, script): (&LocationServe, &Path),
-    compiler: Option<LocationCompiler>,
-    (mut request, before): (LocationCompileRequest, &[PathStamp]),
-    (discovery, (republish, (bearer, session_id))): (&mut LocationDiscovery, DiscoveryControls<'_>),
-) -> Result<(Option<LocationCompiler>, bool), ControlError> {
-    let compiler: Option<LocationCompiler> =
-        restarted_for_changes(options, compiler, &request.python_sources).await?;
-    let publication = discovery.publish_request(
-        request.generation,
-        (before, &request.python_sources),
-        republish.borrow().rediscovers,
-    );
-    let mut active = match compiler {
-        Some(active) => active,
-        None => open_location_runtime(options, script, request.python_sources.clone())?,
-    };
-    let result = tokio::select! {
-        _ = request.reply.closed() => return Ok((Some(active), false)),
-        result = exchange_reply::<LocationLoad>(&mut active, &publication, ("publication record", None)) => result,
-    };
-    if let Ok(load) = &result {
-        let session = (bearer, session_id);
-        discovered(options, session, (request.generation, load, &*discovery)).await;
-        discovery.published(load, Instant::now());
-        if load.published.is_some() {
-            *PUBLISHED_SETS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner) =
-                Some((request.generation, Arc::new(load.discovered.clone())));
-        }
-    }
-    let failed = result.is_err();
-    let _ = request
-        .reply
-        .send(result.map_err(|error| error.to_string()));
-    if failed {
-        stop_location_runtime(Some(active)).await?;
-        return Ok((None, true));
-    }
-    Ok((Some(active), true))
-}

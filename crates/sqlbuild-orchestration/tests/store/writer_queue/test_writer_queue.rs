@@ -4,6 +4,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use crate::health::_helpers::details::health_details;
+use crate::health::_helpers::writer_summary::{contended_lines, writer_summary};
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
 use crate::health::tests::helpers::with_server_log;
@@ -15,7 +16,8 @@ use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::store::tests::writer_queue::test_types::{
-    WriterHolderTestCase, WriterQueueTestCase, WriterWaitTestCase, WriterWaitingForLockTestCase,
+    WriterHolderTestCase, WriterQueueTestCase, WriterSummaryTestCase, WriterWaitTestCase,
+    WriterWaitingForLockTestCase,
 };
 
 #[test]
@@ -118,8 +120,11 @@ fn given_a_writer_serving_a_route_when_it_holds_the_lock_then_the_server_names_t
             let detail = |held_for: u64| {
                 health_details(
                     &health,
-                    held.clone()
-                        .map(|(operation, _)| (operation, Duration::from_secs(held_for))),
+                    (
+                        held.clone()
+                            .map(|(operation, _)| (operation, Duration::from_secs(held_for))),
+                        None,
+                    ),
                 )
                 .components[0]
                     .writer_hold
@@ -274,6 +279,130 @@ fn given_a_request_queued_behind_another_writer_when_it_is_slow_then_its_log_lin
                 ),
                 test_case.expected_outcome,
                 "{}: {line}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_writers_queued_behind_a_long_hold_when_summarized_then_health_details_and_the_log_show_their_waits_and_the_hold()
+ {
+    let held = Duration::from_millis(1200);
+    let test_cases = [
+        WriterSummaryTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            held,
+            gave_up_after: Duration::from_millis(300),
+            expected_outcome: (1, true, ((1, true), (1, true), (1, true)), true, true),
+        },
+        WriterSummaryTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            held,
+            gave_up_after: Duration::from_millis(300),
+            expected_outcome: (1, true, ((1, true), (1, true), (1, true)), true, true),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            // Routes of their own, since PostgreSQL test stores share one database and its writer gate.
+            let unique = uuid::Uuid::now_v7().simple();
+            let routes = [
+                format!("/api/orders/{unique}/hold"),
+                format!("/api/orders/{unique}/first"),
+                format!("/api/orders/{unique}/second"),
+                format!("/api/orders/{unique}/gave-up"),
+            ];
+            let serving = |route: &str| {
+                let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
+                *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some(route.to_owned());
+                timings
+            };
+            let holder = within_request(serving(&routes[0]), begin(store, TransactionMode::Write))
+                .await
+                .expect("the holding writer takes the lock");
+            let waiter = |route: &str| {
+                within_request(serving(route), async {
+                    let transaction = begin(store, TransactionMode::Write)
+                        .await
+                        .expect("a waiting writer gets its turn");
+                    commit(transaction)
+                        .await
+                        .expect("the waiting writer commits");
+                })
+            };
+            let release = async {
+                tokio::time::sleep(test_case.held).await;
+                commit(holder).await.expect("the holding writer commits");
+            };
+            // Its client goes away while it waits, so the request it serves is dropped mid-wait.
+            let gives_up = async {
+                let waited = tokio::time::timeout(
+                    test_case.gave_up_after,
+                    within_request(serving(&routes[3]), begin(store, TransactionMode::Write)),
+                )
+                .await;
+                drop(waited);
+            };
+            tokio::join!(waiter(&routes[1]), waiter(&routes[2]), gives_up, release);
+            let summary = health_details(
+                &ServerHealth::new("1.0.0", false),
+                (
+                    None,
+                    store
+                        .writer_activity()
+                        .expect("activity")
+                        .and_then(|activity| writer_summary(&activity)),
+                ),
+            )
+            .components[0]
+                .writer_summary
+                .clone()
+                .expect("the server wrote in the last minute");
+            let operation = |route: &str| {
+                summary
+                    .operations
+                    .iter()
+                    .find(|operation| operation.operation == route)
+                    .cloned()
+                    .unwrap_or_else(|| panic!("{route} in {summary:?}"))
+            };
+            let held_ms = test_case.held.as_millis() as u64;
+            let (holding, (first, second), gave_up) = (
+                operation(&routes[0]),
+                (operation(&routes[1]), operation(&routes[2])),
+                operation(&routes[3]),
+            );
+            let gave_up_ms = test_case.gave_up_after.as_millis() as u64;
+            let lines = contended_lines(&summary);
+            assert_eq!(
+                (
+                    holding.turns,
+                    holding.hold_ms.max >= held_ms,
+                    (
+                        (first.turns, first.wait_ms.max >= held_ms - 100),
+                        (second.turns, second.wait_ms.max >= held_ms - 100),
+                        (gave_up.turns, gave_up.wait_ms.max >= gave_up_ms),
+                    ),
+                    summary.peak_waiting >= 3,
+                    lines
+                        .first()
+                        .is_some_and(|line| line.starts_with("writer_summary "))
+                        && lines[1..]
+                            .iter()
+                            .all(|line| line.starts_with("writer_summary_operation operation=\"")),
+                ),
+                test_case.expected_outcome,
+                "{}: {summary:?} {lines:?}",
                 test_case.description
             );
             close_test_store(fixture).await;

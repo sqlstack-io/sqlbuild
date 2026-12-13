@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
+use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::{mpsc, watch};
 
@@ -68,7 +69,7 @@ pub(crate) async fn plan_in_runtime(
         let exchange = exchange_reply::<serde_json::Value>(
             &mut active,
             &request.request,
-            ("plan", Some(&request.progress)),
+            ("plan", Some((PLAN_PROGRESS_KEY, &request.progress))),
         );
         tokio::pin!(exchange);
         tokio::select! {

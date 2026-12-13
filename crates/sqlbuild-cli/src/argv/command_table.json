@@ -259,7 +259,7 @@
         "nargs": 0,
         "const": true,
         "default": false,
-        "help": "for health, exit 0 while the newest instance is starting, for container health checks",
+        "help": "for health, exit 0 while the newest instance is starting or publishing, for container health checks",
         "group": 1
        },
        {
@@ -7760,6 +7760,15 @@
         ],
         "dest": "target",
         "help": "clean up this configured target instead of the active target",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--job"
+        ],
+        "dest": "job",
+        "help": "run this janitor job: clean up with its [janitor] settings and on its target; flags given here override them",
         "group": 1
        },
        {

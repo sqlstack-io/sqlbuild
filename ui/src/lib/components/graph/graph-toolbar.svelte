@@ -62,13 +62,16 @@
 </div>
 
 <style>
+	/* The controls wrap whole onto a second row when the graph is too narrow for them, as on a phone or
+	   beside the sidebar at tablet width; one row stays 46px. */
 	.graph-toolbar {
 		display: flex;
-		height: 46px;
-		flex: 0 0 46px;
+		min-height: 46px;
+		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px;
-		padding: 0 10px;
+		padding: 6px 10px;
 		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
@@ -87,15 +90,5 @@
 		display: flex;
 		align-items: center;
 		margin-left: auto;
-	}
-	/* At phone width the controls wrap whole onto a second row. */
-	@media (max-width: 767px) {
-		.graph-toolbar {
-			height: auto;
-			min-height: 46px;
-			flex: 0 0 auto;
-			flex-wrap: wrap;
-			padding-block: 6px;
-		}
 	}
 </style>

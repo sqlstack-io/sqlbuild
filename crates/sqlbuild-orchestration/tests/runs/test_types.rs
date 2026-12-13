@@ -1809,3 +1809,25 @@ pub(crate) struct GroupAuditSkipTestCase {
     /// Whether the rerun from failure selects the failed node, and how many member audits it holds.
     pub(crate) expected_from_failure: (bool, usize),
 }
+
+/// One size of the scenario, the `SQLBUILD_TEST_LOAD_GATE` value that runs it, and its limits.
+#[derive(Debug)]
+pub(crate) struct LoadGateTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) gate: &'static str,
+    pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
+    /// The slowest `/api/health` answer allowed while the group runs.
+    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// How long after its last member ends the group may take to end.
+    pub(crate) expected_finalised_ms_at_most: u64,
+}
+
+pub(crate) struct LoadCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) gate: &'static str,
+    pub(crate) scenario: crate::runs::tests::load_gate_test_types::LoadScenario,
+    /// The slowest `/api/health` answer allowed while the group runs and winds down.
+    pub(crate) expected_slowest_health_ms_at_most: u64,
+    /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
+    pub(crate) expected_settled_ms_at_most: u64,
+}
