@@ -249,7 +249,7 @@
 		margin-bottom: 8px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}

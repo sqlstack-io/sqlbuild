@@ -297,7 +297,7 @@
 		height: 28px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		font-size: 12.5px;
 	}

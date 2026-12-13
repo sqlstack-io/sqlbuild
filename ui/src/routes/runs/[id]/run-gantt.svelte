@@ -315,14 +315,14 @@
 		display: flex;
 		align-items: center;
 		border: 1px solid var(--input);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.zoom input {
 		width: 84px;
 		height: 3px;
 		margin: 0 6px;
 		appearance: none;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--border-strong);
 	}
 	.zoom input::-webkit-slider-thumb {
@@ -491,7 +491,7 @@
 		width: max(3px, calc((var(--e) - var(--s)) * var(--pps) * 1px));
 		height: 16px;
 		transform: translateY(-50%);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 	}
 	/* The worker's preparation: quiet, so the nodes stay the chart's subject. */

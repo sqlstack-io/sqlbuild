@@ -20,7 +20,7 @@
 	.sql-block {
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.bar {
 		display: flex;

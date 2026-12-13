@@ -128,7 +128,7 @@
 		gap: 6px;
 		padding: 1px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		line-height: 20px;
 	}
 	li a:hover {

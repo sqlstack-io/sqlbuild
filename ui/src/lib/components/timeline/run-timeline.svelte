@@ -370,7 +370,7 @@
 		gap: 7px;
 		padding: 0 9px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	.tl-search input {
@@ -455,7 +455,7 @@
 		top: 3px;
 		padding: 0 5px;
 		transform: translateX(-50%);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--primary);
 		color: var(--primary-foreground);
 		font: normal 600 10.5px/16px var(--font-sans);
@@ -471,7 +471,7 @@
 	.now-counts b {
 		min-width: 20px;
 		padding: 0 5px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--c) 18%, transparent);
 		color: var(--c);
 		font: 600 10.5px/16px var(--font-sans);
@@ -556,7 +556,7 @@
 		top: 7px;
 		height: 14px;
 		min-width: 3px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--c);
 	}
 	.bar.ok {
@@ -605,7 +605,7 @@
 		width: 240px;
 		padding: 9px 11px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--popover, var(--card));
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 		color: var(--foreground);

@@ -242,7 +242,7 @@
 		height: 32px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -267,7 +267,7 @@
 		margin-top: 14px;
 		padding: 12px 14px;
 		border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--border));
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--tone) 6%, var(--background));
 		font-size: 12.5px;
 	}

@@ -185,7 +185,7 @@
 		width: 236px;
 		overflow: hidden;
 		border: 1px solid var(--node-border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 		font-family: var(--font-sans);
@@ -252,7 +252,7 @@
 		gap: 3px;
 		padding: 0 5px;
 		border: 1px solid transparent;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-stale) 16%, transparent);
 		color: var(--sb-stale);
 		font-size: 10.5px;

@@ -456,7 +456,7 @@
 	}
 	.plan {
 		padding: 3px 10px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--primary);
 		color: var(--primary-foreground);
 		font-size: 12.5px;

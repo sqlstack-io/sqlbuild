@@ -677,7 +677,7 @@
 		gap: 3px;
 		padding: 0 5px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 45%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--sb-error);
 		font-size: 11px;
 		line-height: 16px;
@@ -715,7 +715,7 @@
 		flex: none;
 		padding: 0 5px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);
 		font-size: 11px;
@@ -751,7 +751,7 @@
 		gap: 6px;
 		padding: 3px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-text-faint);
 	}
 	.search input {
@@ -927,7 +927,7 @@
 		left: calc((var(--s) - var(--v0)) / var(--vspan) * 100%);
 		width: max(2px, calc((var(--e) - var(--s)) / var(--vspan) * 100%));
 		height: 11px;
-		border-radius: 1px;
+		border-radius: var(--radius);
 		background: var(--tone);
 	}
 	/* A job's or folder's first start to its last end, under its busy stretches: there, not work. */

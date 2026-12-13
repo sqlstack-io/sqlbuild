@@ -33,7 +33,7 @@
 		max-width: 420px;
 		padding: 20px 22px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		color: var(--muted-foreground);

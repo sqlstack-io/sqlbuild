@@ -48,7 +48,7 @@
 		overflow: hidden;
 		margin-bottom: 12px;
 		border: 1px solid var(--sidebar-border);
-		border-radius: 6px;
+		border-radius: var(--radius);
 	}
 	.switchers :global(.switch) {
 		display: flex;
@@ -74,7 +74,7 @@
 		height: 20px;
 		flex-shrink: 0;
 		place-items: center;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--secondary);
 		color: var(--muted-foreground);
 		font-size: 10px;

@@ -170,7 +170,7 @@
 	}
 	.mini-strip i {
 		width: 4px;
-		border-radius: 1px;
+		border-radius: var(--radius);
 		opacity: 0.8;
 	}
 	.ignored {

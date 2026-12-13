@@ -827,7 +827,7 @@
 	.sb-flow :global(.svelte-flow__controls) {
 		box-shadow: var(--sb-elev);
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	.sb-flow :global(.svelte-flow__controls-button) {
@@ -868,7 +868,7 @@
 	}
 	.sb-flow :global(.svelte-flow__controls) {
 		box-shadow: none;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.sb-flow :global(.svelte-flow__controls-button) {
 		width: 28px;
@@ -883,7 +883,7 @@
 		gap: 4px;
 		padding: 0 4px 0 9px;
 		border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
-		border-radius: 13px;
+		border-radius: var(--radius);
 		background: var(--sidebar-accent);
 		color: var(--primary);
 		font-size: 12px;
@@ -898,7 +898,7 @@
 		max-width: 420px;
 		padding: 20px 22px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		color: var(--muted-foreground);

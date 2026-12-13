@@ -179,7 +179,7 @@
 		bottom: 6px;
 		left: 0;
 		width: 3px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.run-id {
 		display: flex;
@@ -214,7 +214,7 @@
 		max-width: 100%;
 		padding: 0 7px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--foreground);
 		font-size: 12px;
 		line-height: 18px;

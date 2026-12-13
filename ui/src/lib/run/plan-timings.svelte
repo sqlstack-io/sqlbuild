@@ -82,7 +82,7 @@
 	.bar {
 		display: block;
 		height: 100%;
-		border-radius: 1px;
+		border-radius: var(--radius);
 		background: var(--primary);
 	}
 	.pct {

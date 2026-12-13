@@ -231,7 +231,7 @@
 		margin-left: auto;
 		padding: 0 9px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		font-size: 12.5px;
 	}

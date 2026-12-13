@@ -61,7 +61,7 @@
 				/>
 				{#if tab === 'settings'}
 					<div class="flex flex-col p-6">
-						<div class="text-[var(--sb-text-faint)] mb-4 flex max-w-[760px] items-center gap-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--sb-surface-low)] px-3 py-2 text-[11.5px]">
+						<div class="text-[var(--sb-text-faint)] mb-4 flex max-w-[760px] items-center gap-2 rounded-(--radius) border border-[var(--border-subtle)] bg-[var(--sb-surface-low)] px-3 py-2 text-[11.5px]">
 							<LockIcon size={12} />
 							<span>Declared in <code>{provider.sourceFile}</code></span>
 							<HelpTip text="Values come from each location's environment and never reach the server" />
