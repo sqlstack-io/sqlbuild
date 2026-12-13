@@ -1,11 +1,13 @@
 ---
 title: "Server operations"
-description: "Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades."
+description: "Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades."
 ---
 
 The control server (`sqb server --config server.toml`) serves the Web UI, API, and scheduler
 without loading project Python. Code locations publish compiled snapshots to it and workers run
-builds on its behalf. See [`sqb server`](/docs/cli/server) for CLI flags and `sqb admin` commands.
+builds on its behalf. See [`sqb server`](/docs/cli/server) for CLI flags and `sqb admin` commands,
+and [Server access](/docs/concepts/orchestration/server-access) for sign-in, service accounts, and
+project roles.
 
 ## Configure the server
 
@@ -38,9 +40,9 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](/docs/cli/location#republish-without-credentials) |
-| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
+| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
@@ -61,107 +63,58 @@ variables already in the launcher environment win.
 `https://` URL to code locations, workers, `sqb login`, and service-account clients. Connections to
 non-loopback `http://` URLs print a warning because bearer tokens and API keys travel unencrypted.
 
-## Authentication and access
+### Rotate the control database password
 
-Choose one human sign-in method (`password_origin`, `[oidc]`, or `[trusted_proxy]`); they cannot be
-combined.
+Put the control database URL in a file and set `SQLBUILD_CONTROL_DATABASE_URL_FILE` to its path,
+instead of setting `SQLBUILD_CONTROL_DATABASE_URL`. You can then rotate the password without
+restarting the server: change it in PostgreSQL and in the file. When PostgreSQL rejects the server's
+login, the server reads the file again. New connections use the new URL, and work already running
+finishes on its open connections.
 
-### Passwords
+A Kubernetes secret mounted as a directory:
 
-With `[server] password_origin` set, someone with `user.manage` adds users under **People → Add
-person** (minimum 12-character initial password; users can change it after signing in).
-
-### Reverse proxy (`[trusted_proxy]`)
-
-A reverse proxy (nginx, Apache, etc.) can authenticate users and forward identity headers. The
-server trusts those headers only from socket peers in `trusted_peers` (never `X-Forwarded-For`), so
-firewall the server port or bind it to `127.0.0.1`.
-
-```toml
-[trusted_proxy]
-origin = "https://control.example.com"
-username_header = "X-SQB-User"
-display_name_header = "X-SQB-Display-Name"
-proxy_logout_url = "https://sign-in.example.com/logout"
+```yaml
+containers:
+  - name: server
+    env:
+      - name: SQLBUILD_CONTROL_DATABASE_URL_FILE
+        value: /run/secrets/control-database/url
+    volumeMounts:
+      - name: control-database
+        mountPath: /run/secrets/control-database
+        readOnly: true
+volumes:
+  - name: control-database
+    secret:
+      secretName: sqlbuild-control-database
 ```
 
-- Always have the proxy explicitly set `username_header` and set or unset optional
-  `display_name_header` / `email_header` on every request so browsers cannot spoof them.
-- Usernames are case-insensitive (1–128 chars of `a-z`, `0-9`, `.`, `_`, `@`, `+`, `-`).
-- `unknown_users = "provision_viewer"` (default) auto-creates new users as `viewer`; `"reject"`
-  refuses unknown users. Bind existing principals under `[trusted_proxy.identities]`.
-- Set `allowed_hosts` if the proxy preserves another `Host` header. Browser writes require
-  `X-SQB-CSRF` or matching `Origin`.
-- The live-update SSE stream sends `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering:
-  no` with 15s keep-alives so proxies do not buffer or compress it.
-- `sqb login` still requires an `https://` URL; code locations and workers use bearer tokens.
+A Docker Compose secret:
 
-### OIDC groups (beta)
-
-Map signed ID-token group claims to roles in `[oidc]` (groups grant roles only to users listed in
-`[oidc.identities]` and never grant `admin`):
-
-```toml
-[oidc]
-origin = "https://control.example.com"
-issuer = "https://login.example.com"
-client_id = "orders-control"
-groups_claim = "groups"
-
-[[oidc.group_roles]]
-group = "orders-operators"
-role = "operator"
-location_id = "0190c3c1-6b2f-7c3d-8e44-5f1a2b3c4d5e"
+```yaml
+services:
+  server:
+    environment:
+      SQLBUILD_CONTROL_DATABASE_URL_FILE: /run/secrets/control_database_url
+    secrets:
+      - control_database_url
+secrets:
+  control_database_url:
+    file: ./control_database_url
 ```
 
-Groups are refreshed on each sign-in; editing `group_roles` and restarting the server takes effect
-immediately. Servers sharing a control database must use identical `[oidc]` settings.
+Details:
 
-### Service accounts
-
-Use service accounts for scripts and CI pipelines (`Authorization: Bearer $SQB_SERVICE_KEY`). Keys
-start with `sqbk_` and are shown only once on creation or rotation:
-
-```bash
-sqb admin create-service-account orders-deploy --role developer --description "Release pipeline"
-```
-
-| Command | Effect |
-| --- | --- |
-| `sqb admin create-service-account NAME --role ROLE` | Creates an account (`viewer`, `operator`, `developer`, or `admin`) and prints its key (or import one with `--key-from-env VAR`) |
-| `sqb admin rotate-service-account NAME` | Issues a new key; optional `--overlap-minutes` (up to `1440`) keeps the previous key working |
-| `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Revokes or restores the account's keys |
-| `sqb admin list-service-accounts` | Lists accounts, roles, and key prefixes |
-
-Service accounts do not inherit `default_role`, cannot sign in to the browser or `sqb login`, and
-log all actions in the security audit log.
-
-### Define project roles
-
-Declare node-scoped roles in `roles.toml` at the project root. `sqb location publish` resolves
-selectors on each publish and applies updated grants immediately:
-
-```toml
-[roles.orders_support]
-description = "Answer order questions"
-
-[[roles.orders_support.grants]]
-nodes = ["tag:orders"]
-permissions = ["view.sql", "run.adhoc"]
-
-[[roles.orders_support.grants]]
-nodes = ["tag:orders,tag:pii"]
-permissions = ["view.evidence"]
-```
-
-- Selectors follow job `select` grammar; administrative permissions (`user.manage`, `role.assign`,
-  `audit.view`) are rejected.
-- `job.run`, `run.rerun`, `run.rewrite_history`, and ad-hoc commands require the permission on every
-  affected node (or every node of the target for `janitor`). Catalog, statistics, provider, and
-  run-list pages require `view` on every node of the publication.
-- `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
-  writes (or every node of the target for sensors). `location.republish` covers republishing.
-- Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.
+- The file holds only the URL; one trailing newline is ignored.
+- A missing, unreadable or empty file stops start-up with an error naming the file, never its contents.
+- Setting both `SQLBUILD_CONTROL_DATABASE_URL` and `SQLBUILD_CONTROL_DATABASE_URL_FILE` stops
+  start-up with an error naming both.
+- With `database_env` or `--database-env`, the file variable is that name followed by `_FILE`.
+- Mount a Kubernetes secret as a directory, not with `subPath`: Kubernetes never updates a `subPath`
+  mount. Logins rejected until the new file arrives fail as during any control database outage.
+- A server that reads its URL from `SQLBUILD_CONTROL_DATABASE_URL` reads it only at start-up, so
+  restart it after rotating the password.
+- Workers inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
 
 ## Worker limits, pools, and resilience
 
@@ -287,11 +240,12 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 
 ### Find slow API requests
 
-The server writes one line to its log for each API request that takes `slow_request_ms` (default
-`1000`) or longer, with where the time went, including a request that ended unanswered. Set it to
-`0` to log every request. A write that holds the control database's writer lock for over 5 s, which
-makes every other write wait, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
-when it ends, and a write that gave up waiting names the operation that held the lock.
+The server logs each API request of `slow_request_ms` (default `1000`; `0` logs all) or longer,
+with where the time went, including unanswered ones, and Recall's
+[`server_requests`](/docs/concepts/observability/recall#querying-history) view stores each of
+`server_request_threshold_ms` (default `1000`) or longer. A write holding the writer lock over 5 s,
+blocking other writes, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
+when it ends; one that gave up waiting names the operation that held the lock.
 
 ```text
 slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
@@ -309,17 +263,16 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
-least recently read snapshot is dropped, and its next reader decodes it again; the two most
-recently read snapshots are always kept, however large. Raise it when the server serves many
-targets or development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes
-in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary line:
+least recently read snapshot is dropped, and its next reader decodes it again; the two most recently
+read snapshots are always kept, however large. Raise it when the server serves many targets or
+development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes in which
+`sqb server` or `sqb scheduler` read snapshots, it logs one summary line, where `misses` counts
+decodes, including each new publication's background decode, and `evictions` counts snapshots
+dropped for room:
 
 ```text
 snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
 ```
-
-`misses` counts decodes, including each new publication's background decode; `evictions` counts
-snapshots dropped for room, and `decode_wait_ms` is the time reads waited for the decode budget.
 
 ### Receive platform events
 
@@ -392,6 +345,7 @@ a control database should use identical values):
 | Synced builds and audit results per node | `state_history_versions` | `--state-history-retention-versions` | `5` (SQLite), `20` (PostgreSQL) |
 | Finished run output | `run_output_days` | — | `run_log_days` |
 | Local launcher snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
+| Recorded API requests (`server_requests`) | `server_request_days` | — | `30` |
 | Covered/skipped schedule ticks | — | — | `30` days (fixed) |
 
 Audit records are retained past `audit_days` while pending delivery to the audit webhook or

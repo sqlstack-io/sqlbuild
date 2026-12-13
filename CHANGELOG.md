@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.352.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.351.0...v0.352.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* ClickHouse tables no longer carry a `sqlbuild generation` table comment; the model description replaces it. Dropping and recreating a ClickHouse microbatch target outside SQLBuild no longer starts a new ledger generation.
+
+### Features
+
+* write warehouse comments on ClickHouse, MotherDuck and SQL Server ([#2238](https://github.com/sqlstack-io/sqlbuild/issues/2238)) ([53ac197](https://github.com/sqlstack-io/sqlbuild/commit/53ac197842b42511a82ca05ea209d07d78383a27))
+
+## [0.351.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.350.0...v0.351.0) (2026-12-13)
+
+
+### Features
+
+* read the control database URL from SQLBUILD_CONTROL_DATABASE_URL_FILE and follow a rotated password without a restart ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* sqb admin rotate-token --overlap-minutes keeps the old location token working for a window ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+
+### Bug Fixes
+
+* a worker launched while its control server restarts waits for it instead of failing the run ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* live updates recover from a silent or broken LISTEN session ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* the control server stops waiting on a control database that no longer answers ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+## [0.350.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.349.0...v0.350.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290))
+
+### Features
+
+* --vars takes KEY=VALUE and repeats, and the Plan page reads quotes as a shell does ([#2286](https://github.com/sqlstack-io/sqlbuild/issues/2286)) ([488d3fc](https://github.com/sqlstack-io/sqlbuild/commit/488d3fc00dab91e806b0f30def3d58178d4548ba))
+* let a server open republish to requests without credentials ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+
+
+### Bug Fixes
+
+* a republish requested while another of its target waits joins it ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290)) ([d505a8b](https://github.com/sqlstack-io/sqlbuild/commit/d505a8ba8cebe79e7fa4c7a821a1fd381ac7d73b))
+* rerun a job group's failed singular audit in the member that ran it ([#2291](https://github.com/sqlstack-io/sqlbuild/issues/2291)) ([32bec87](https://github.com/sqlstack-io/sqlbuild/commit/32bec879cf684b38e7d8e9d7c4216206aa3026d2))
+* **server:** list the nodes each SQL test reads ([#2289](https://github.com/sqlstack-io/sqlbuild/issues/2289)) ([80a74ed](https://github.com/sqlstack-io/sqlbuild/commit/80a74ed87cd2f7802ac5320b66f9124dadb110ab))
+
 ## [0.349.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.348.0...v0.349.0) (2026-12-12)
 
 

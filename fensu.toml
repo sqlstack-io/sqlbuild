@@ -2227,6 +2227,18 @@ reason = "A queued row whose run ID can't be read can't be failed, so it stays q
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs"
+symbols = ["relay"]
+reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/store/_helpers/postgres_pool.rs"
+symbols = ["refreshed_url"]
+reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
@@ -2266,6 +2278,12 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/_log_slow_request.rs"
 symbols = ["log_slow_request"]
 reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/_helpers/dropped_requests.rs"
+symbols = ["log_dropped_requests"]
+reason = "Recording a request in Recall must never slow or fail it, so a request the queue or the control database refused, or that a stopping server did not store in time, is dropped; the server log is where operators see how many were dropped and why. The writer runs in the background with no caller to return it to, and it logs counts and the store's error, never a path or SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"

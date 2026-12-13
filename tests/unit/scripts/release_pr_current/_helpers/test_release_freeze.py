@@ -14,6 +14,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
     RefreshedReleaseTestCase,
+    RequeueOrderTestCase,
     RequeueTestCase,
     VerifyConcurrencyTestCase,
     WatchRunTestCase,
@@ -175,17 +176,8 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     "test_case",
     [
         QueuedBeforeReleaseTestCase(
-            description="groups queued before the release opened merge under every refresh",
+            description="groups queued before the release opened are held under every refresh",
             queued_minutes=(-25, -10, -1),
-            refreshes=(8, 5, 2),
-            expected_let_through=9,
-            expected_held=0,
-        ),
-        QueuedBeforeReleaseTestCase(
-            description="groups queued after the release opened are held, even before a refresh",
-            # 10 minutes after it opened is before each refreshed Verify started, so a start
-            # that moved with the refreshes would let that group through.
-            queued_minutes=(1, 10, 25),
             refreshes=(8, 5, 2),
             expected_let_through=0,
             expected_held=9,
@@ -193,7 +185,7 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     ],
     ids=lambda case: case.description,
 )
-def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_only_those_queued_after_it_opened_wait(
+def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_each_waits_however_early_it_was_queued(
     tmp_path: Path, test_case: QueuedBeforeReleaseTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -206,40 +198,21 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
         test_case.expected_held,
     ), test_case.description
     assert len(logged(harness, _LABELLED)) == test_case.expected_held, test_case.description
+    assert "mergeQueueEntry" not in harness.log.read_text()
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         GroupQueueTimeTestCase(
-            description="a group whose pull requests were all queued before the release merges",
+            description="a group whose pull requests were all queued before the release is held",
             enqueued=((1769, -5), (1770, -1)),
-            unreadable=(),
-            expected_exit_code=0,
-            expected_labelled=(),
-            expected_warning=False,
-        ),
-        GroupQueueTimeTestCase(
-            description="a group with one pull request queued after the release opened is held",
-            # The late one is read first, so reading only the last would let the group through.
-            enqueued=((1769, 10), (1770, -5)),
-            unreadable=(),
-            expected_exit_code=1,
             expected_labelled=("1769", "1770"),
-            expected_warning=False,
-        ),
-        GroupQueueTimeTestCase(
-            description="a group whose queue time can't be read is held, with a warning",
-            enqueued=((1769, -5),),
-            unreadable=(1770,),
-            expected_exit_code=1,
-            expected_labelled=("1769", "1770"),
-            expected_warning=True,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_the_release_opened_holds_it(
+def test_given_a_group_queued_before_the_release_opened_when_holding_then_it_is_held_without_reading_queue_times(
     tmp_path: Path, test_case: GroupQueueTimeTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -252,17 +225,43 @@ def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_t
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
             enqueued=test_case.enqueued,
-            unreadable=test_case.unreadable,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("hold", history_sha(harness, "HEAD^"), head),
     )
-    output: str = result.stdout + result.stderr
-    assert result.returncode == test_case.expected_exit_code, test_case.description + output
+    assert result.returncode == 1, test_case.description + result.stdout + result.stderr
     assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled, test_case.description
-    assert (
-        "Could not read when this group's pull requests were queued" in output
-    ) == test_case.expected_warning, test_case.description + output
+    assert "mergeQueueEntry" not in harness.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RequeueOrderTestCase(
+            description="held pull requests return oldest first",
+            held=(1769, 1985, 1771),
+            expected_requeued=("1769", "1771", "1985"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_several_held_pull_requests_when_requeueing_then_the_oldest_returns_first(
+    tmp_path: Path, test_case: RequeueOrderTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="failure",
+            release_please_runs=((_REQUEUEING_RUN, "in_progress"),),
+            held=test_case.held,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("requeue",),
+    )
+    assert result.returncode == 0, test_case.description + result.stdout + result.stderr
+    requeued: tuple[str, ...] = tuple(number for number, _ in logged(harness, _REQUEUED))
+    assert requeued == test_case.expected_requeued, test_case.description
 
 
 @pytest.mark.parametrize(

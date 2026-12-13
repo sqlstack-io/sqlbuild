@@ -1054,6 +1054,62 @@ pub(crate) struct ReleaseHandshakeTestCase {
     pub(crate) expected_refusal_shown: bool,
 }
 
+/// One request against a server with a Recall threshold, and what Recall kept of it.
+pub(crate) struct ServerRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The server's `server_request_threshold_ms`; `None` keeps the default.
+    pub(crate) threshold: Option<std::time::Duration>,
+    /// Statements run on the store before the request, such as a trigger that refuses Recall's row.
+    pub(crate) store_setup: &'static [&'static str],
+    /// The request's status, the `server_requests` rows of its route, and the requests the server dropped.
+    pub(crate) expected_observed: (reqwest::StatusCode, Vec<RecordedRequest>, u64),
+}
+
+/// A Recall writer stopped while it stores one request and two more wait in its queue.
+pub(crate) struct StoppedWriterTestCase {
+    pub(crate) description: &'static str,
+    /// The requests it counted as dropped, the `server_requests` rows it left, and whether it finished at once.
+    pub(crate) expected_observed: (u64, usize, bool),
+}
+
+/// One `server_requests` row, with the location's ID in its path written `{location_id}`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct RecordedRequest {
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) status: Option<i64>,
+    pub(crate) person_id: Option<String>,
+    pub(crate) target: Option<String>,
+    /// The row names this server, under its `server/<id>` invocation, and the snapshot the request read.
+    pub(crate) names_server_and_snapshot: bool,
+    /// Its breakdown counts store statements and response bytes.
+    pub(crate) counted: bool,
+}
+
+/// A proxy to the test PostgreSQL whose flows can be silenced: they stop forwarding but stay open, as a half-open connection does.
+pub(crate) struct SilencingProxy {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) silence: tokio::sync::watch::Sender<bool>,
+    pub(crate) task: tokio::task::JoinHandle<()>,
+}
+
+pub(crate) struct ChangeRelayTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) payloads: &'static [&'static str],
+    pub(crate) silence_listener: bool,
+    pub(crate) expected_relay_running: bool,
+}
+
+/// A run claimed and launched on a store, with a token its worker can start it with.
+pub(crate) struct LaunchedRun {
+    pub(crate) location: Uuid,
+    pub(crate) baseline: crate::snapshots::models::SnapshotInput,
+    pub(crate) identity: (Uuid, Uuid),
+    pub(crate) bearer: String,
+    pub(crate) holder: tokio::task::JoinHandle<()>,
+}
+
 pub(crate) struct ReissuedCredentialTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

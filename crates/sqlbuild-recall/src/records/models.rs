@@ -1,5 +1,6 @@
 //! Recall record inputs and the rows they become.
 
+use crate::records::_helpers::rows::{finish_row, integer, optional_text, text};
 use crate::schema::models::Table;
 
 /// One stored value.
@@ -76,6 +77,66 @@ pub struct RowEnvelope {
     pub invocation_id: String,
     pub invocation_started_at: String,
     pub producer_version: String,
+}
+
+/// One API request a server recorded: what it asked and answered, and where its time went. Times are Recall timestamp text; `decoded_mib` is the compressed size of the snapshot nodes it decoded, and `snapshot_id` and `target` name the first whole snapshot it read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerRequestFacts {
+    pub request_id: String,
+    pub requested_at: String,
+    pub server_id: String,
+    pub method: String,
+    pub route: String,
+    pub path: String,
+    /// `None` when the client went away before the answer.
+    pub status: Option<u16>,
+    pub duration_ms: f64,
+    pub response_bytes: Option<u64>,
+    pub person_id: Option<String>,
+    pub decode_wait_ms: f64,
+    pub decoded_nodes: u64,
+    pub decoded_mib: f64,
+    pub store_statements: u64,
+    pub store_ms: f64,
+    pub snapshot_id: Option<String>,
+    pub target: Option<String>,
+}
+
+impl ServerRequestFacts {
+    /// This request as a `recall_server_requests` row under the server's `envelope`.
+    #[must_use]
+    pub fn row(&self, envelope: &RowEnvelope) -> RecallRow {
+        finish_row(
+            Table::ServerRequests,
+            envelope,
+            vec![
+                ("request_id", text(&self.request_id)),
+                ("requested_at", text(&self.requested_at)),
+                ("server_id", text(&self.server_id)),
+                ("method", text(&self.method)),
+                ("route", text(&self.route)),
+                ("path", text(&self.path)),
+                (
+                    "status",
+                    self.status
+                        .map_or(RecallValue::Null, |status| integer(u64::from(status))),
+                ),
+                ("duration_ms", RecallValue::Real(self.duration_ms)),
+                (
+                    "response_bytes",
+                    self.response_bytes.map_or(RecallValue::Null, integer),
+                ),
+                ("person_id", optional_text(self.person_id.as_deref())),
+                ("decode_wait_ms", RecallValue::Real(self.decode_wait_ms)),
+                ("decoded_nodes", integer(self.decoded_nodes)),
+                ("decoded_mib", RecallValue::Real(self.decoded_mib)),
+                ("store_statements", integer(self.store_statements)),
+                ("store_ms", RecallValue::Real(self.store_ms)),
+                ("snapshot_id", optional_text(self.snapshot_id.as_deref())),
+                ("target", optional_text(self.target.as_deref())),
+            ],
+        )
+    }
 }
 
 /// A process output stream.
