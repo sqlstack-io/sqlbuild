@@ -1,4 +1,4 @@
-//! Time every routed API request, and log one that runs past the server's limit with where its time went.
+//! Time every routed API request; log one that runs past the server's limit with where its time went, and record one past the Recall threshold.
 
 use std::sync::{Arc, PoisonError};
 use std::time::Instant;
@@ -10,11 +10,11 @@ use axum::response::Response;
 
 use crate::api::models::RequestId;
 use crate::health::main::within_request::within_request;
-use crate::health::models::{RequestTimings, SlowRequestLimit, TimedRequest};
+use crate::health::models::{RequestRecording, RequestTimings, TimedRequest};
 
-/// Run `request` with fresh timings that the code it runs adds to, and log it when it takes `limit` or longer, even if its client goes away first; sending the response body after the handler returns it is not counted.
+/// Run `request` with fresh timings that the code it runs adds to, and log or record it when it takes `recording`'s limits or longer, even if its client goes away first; sending the response body after the handler returns it is not counted.
 pub(crate) async fn time_request(
-    State(SlowRequestLimit(limit)): State<SlowRequestLimit>,
+    State(recording): State<RequestRecording>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -24,8 +24,9 @@ pub(crate) async fn time_request(
         .get::<MatchedPath>()
         .map(|path| path.as_str().to_owned());
     let mut timed = TimedRequest {
-        limit,
+        recording,
         started: Instant::now(),
+        requested_at: chrono::Utc::now(),
         asked: (
             request.method().to_string(),
             request.uri().path().to_owned(),

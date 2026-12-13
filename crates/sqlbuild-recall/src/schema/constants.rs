@@ -3,7 +3,7 @@
 use crate::schema::models::{ColumnSpec, ColumnType, Table, TableSpec};
 
 /// The Recall schema version this build writes. Raise it when a column or view is added.
-pub const RECALL_SCHEMA_VERSION: i64 = 8;
+pub const RECALL_SCHEMA_VERSION: i64 = 9;
 /// Text that only older schema versions wrote into ClickHouse view definitions, with the last version that wrote it. Version 3 changed only view bodies, so view columns cannot tell version 2 views, which set `join_use_nulls`, from current ones.
 pub const SUPERSEDED_CLICKHOUSE_VIEW_MARKERS: [(&str, i64); 1] = [("join_use_nulls", 2)];
 /// The oldest SQLite library the store's views run on (ordered `group_concat`).
@@ -194,6 +194,27 @@ const CONFLICT_COLUMNS: [ColumnSpec; 5] = [
     ColumnSpec::required("detected_at", ColumnType::Timestamp),
 ];
 
+/// One API request a server recorded: when, by which server, what it asked and answered, and where its time went. `decoded_mib` is the compressed size of the whole-snapshot nodes it decoded, and `snapshot_id` and `target` name the first whole snapshot it read.
+const SERVER_REQUEST_COLUMNS: [ColumnSpec; 17] = [
+    ColumnSpec::required("request_id", ColumnType::Text),
+    ColumnSpec::required("requested_at", ColumnType::Timestamp),
+    ColumnSpec::required("server_id", ColumnType::Text),
+    ColumnSpec::required("method", ColumnType::Text),
+    ColumnSpec::required("route", ColumnType::Text),
+    ColumnSpec::required("path", ColumnType::Text),
+    ColumnSpec::optional("status", ColumnType::Integer),
+    ColumnSpec::required("duration_ms", ColumnType::Real),
+    ColumnSpec::optional("response_bytes", ColumnType::Integer),
+    ColumnSpec::optional("person_id", ColumnType::Text),
+    ColumnSpec::required("decode_wait_ms", ColumnType::Real),
+    ColumnSpec::required("decoded_nodes", ColumnType::Integer),
+    ColumnSpec::required("decoded_mib", ColumnType::Real),
+    ColumnSpec::required("store_statements", ColumnType::Integer),
+    ColumnSpec::required("store_ms", ColumnType::Real),
+    ColumnSpec::optional("snapshot_id", ColumnType::Text),
+    ColumnSpec::optional("target", ColumnType::Text),
+];
+
 pub(crate) const INVOCATIONS_TABLE: TableSpec = TableSpec {
     name: "recall_invocations",
     clickhouse_version: None,
@@ -313,8 +334,20 @@ pub(crate) const CONFLICTS_TABLE: TableSpec = TableSpec {
     expiry_column: "invocation_started_at",
 };
 
+pub(crate) const SERVER_REQUESTS_TABLE: TableSpec = TableSpec {
+    name: "recall_server_requests",
+    clickhouse_version: None,
+    columns: &SERVER_REQUEST_COLUMNS,
+    key: &["request_id"],
+    sqlite_indexes: &[("requested", &["requested_at"])],
+    clickhouse_engine: REPLACING_ENGINE,
+    clickhouse_order_by: &["requested_at", "request_id"],
+    ttl_extra_days: 0,
+    expiry_column: "requested_at",
+};
+
 /// Every table, in creation order.
-pub const ALL_TABLES: [Table; 10] = [
+pub const ALL_TABLES: [Table; 11] = [
     Table::Meta,
     Table::Invocations,
     Table::Output,
@@ -325,6 +358,7 @@ pub const ALL_TABLES: [Table; 10] = [
     Table::Heartbeats,
     Table::Delivery,
     Table::Conflicts,
+    Table::ServerRequests,
 ];
 /// Tables whose rows belong to one invocation and expire with it.
 pub const INVOCATION_TABLES: [Table; 8] = [
@@ -338,7 +372,7 @@ pub const INVOCATION_TABLES: [Table; 8] = [
     Table::Conflicts,
 ];
 /// The supported views, in creation order.
-pub const VIEW_NAMES: [&str; 10] = [
+pub const VIEW_NAMES: [&str; 11] = [
     "invocations",
     "statements",
     "audit_results",
@@ -349,6 +383,7 @@ pub const VIEW_NAMES: [&str; 10] = [
     "diagnostics",
     "artifacts",
     "conflicts",
+    "server_requests",
 ];
 /// The ClickHouse engine that collapses copies of a key; views read it with `FINAL`.
 pub(crate) const REPLACING_ENGINE: &str = "ReplacingMergeTree";
