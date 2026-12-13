@@ -32,6 +32,8 @@ SQLBUILD_ALLOW_HELP: str = (
 TIMEZONE_PARAMETER: str = "TIMEZONE"
 SESSION_PARAMETERS_KEY: str = "session_parameters"
 UTC_TIME_ZONE: str = "UTC"
+DUCKDB_27205_SESSION_SQL: str = "SET disabled_optimizers = 'statistics_propagation'"
+LOCAL_SESSION_SQL: tuple[str, ...] = (f"SET TimeZone = '{UTC_TIME_ZONE}'", DUCKDB_27205_SESSION_SQL)
 
 STATEMENT_CONSTRUCT: str = "statement"
 

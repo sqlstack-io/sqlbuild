@@ -1,4 +1,8 @@
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
+
+use crate::run_on::main::read_local_refusal::read_local_refusal;
 
 use crate::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use crate::run_on::main::with_run_on_json::with_run_on_json;
@@ -286,4 +290,38 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
         },
     );
     decisions
+}
+
+/// A test only the project can fix, one also blocked by a tool gap, and one DuckDB failed on.
+pub(super) fn fixable_gap_and_defect() -> Vec<RunOnDecision> {
+    let fixable: LocalRefusal = many_causes()[0].refusals[0].clone();
+    let gap: LocalRefusal =
+        refused_with_code("test_mixed", "FN_GAP", "SBL0002").refusals[0].clone();
+    let (_, defect) = read_local_refusal(HashMap::from([
+        ("test".to_owned(), "test_defect".to_owned()),
+        ("category".to_owned(), "DuckDB internal error".to_owned()),
+        (
+            "construct".to_owned(),
+            "BoundReferenceExpression should not be used here yet!".to_owned(),
+        ),
+        (
+            "reason".to_owned(),
+            "DuckDB defect: it failed internally on the converted SQL: \
+             BoundReferenceExpression should not be used here yet!"
+                .to_owned(),
+        ),
+    ]));
+    [
+        ("test_fixable", vec![fixable.clone()]),
+        ("test_mixed", vec![fixable, gap]),
+        ("test_defect", vec![defect]),
+    ]
+    .into_iter()
+    .map(|(name, refusals)| RunOnDecision {
+        name: name.to_owned(),
+        run_on: "warehouse".to_owned(),
+        refusals,
+        relied_on: Vec::new(),
+    })
+    .collect()
 }
