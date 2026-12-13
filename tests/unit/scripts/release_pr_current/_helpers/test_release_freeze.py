@@ -912,6 +912,59 @@ def test_given_a_waiting_release_when_requeueing_then_nothing_held_returns_until
             expected_decisions=("wait", "wait", "wait", "wait", "build"),
             expected_late_exit_code=1,
         ),
+        ReleaseReplayTestCase(
+            # 13 December: release 0.355.1 opened at 14:31 and its checks waited at 14:36 for the
+            # groups queued before it. #2293 failed at 15:12, so the groups behind it rebuilt and
+            # reached hold only at 16:03, after the 90-minute cap, where every one was held although
+            # nothing had built; #2328, queued at 15:05, is a later arrival.
+            description="the 16:03 cycle: a group queued before the release merges past the cap",
+            queued=((2325, -87), (2316, -47), (2329, -22), (2326, -6), (2330, -2)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 34),
+                ("late", 2328),
+                ("at", 92),
+                ("merge", 2326),
+                ("checks", 0),
+                ("merge", 2325),
+            ),
+            expected_merged=(2326,),
+            expected_decisions=("wait", "build"),
+            expected_late_exit_code=1,
+            expected_held=(2328, 2325),
+        ),
+        ReleaseReplayTestCase(
+            description="past the cap, the first later group to reach hold starts the build",
+            queued=((2325, -87), (2316, -47)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 95),
+                ("fail", 2325),
+                ("late", 2328),
+                ("checks", 0),
+            ),
+            expected_merged=(),
+            expected_decisions=("wait", "start", "build"),
+            expected_late_exit_code=1,
+            expected_held=(2328,),
+        ),
+        ReleaseReplayTestCase(
+            description="past the cap, groups that fail or keep rebuilding never stall the build",
+            queued=((2325, -87), (2316, -47)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 95),
+                ("fail", 2325),
+                ("restart", 0),
+                ("checks", 0),
+            ),
+            expected_merged=(),
+            expected_decisions=("wait", "start", "build"),
+            expected_late_exit_code=1,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -919,11 +972,19 @@ def test_given_a_release_cycle_when_replayed_then_groups_queued_before_it_merge_
     tmp_path: Path, test_case: ReleaseReplayTestCase
 ) -> None:
     replay: ReleaseReplay = ReleaseReplay(freeze_harness(tmp_path), test_case.queued)
-    actions: dict[str, Callable[[int], None]] = {"merge": replay.merge, "checks": replay.checks}
+    actions: dict[str, Callable[[int], None]] = {
+        "at": replay.at,
+        "merge": replay.merge,
+        "fail": replay.fail,
+        "late": replay.late,
+        "restart": replay.restart,
+        "checks": replay.checks,
+    }
     for action, number in test_case.steps:
         actions[action](number)
     assert tuple(replay.merged) == test_case.expected_merged, replay.held
     assert tuple(replay.decisions) == test_case.expected_decisions
+    assert tuple(replay.held) == test_case.expected_held
     assert replay.late_hold() == test_case.expected_late_exit_code
 
 
