@@ -40,7 +40,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::main::{migrate_store::migrate_store, open_server_store::open_server_store};
 use crate::store::models::{ControlPool, ControlStore, Parameter};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, shared};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 use crate::worker::main::{
     connect_worker::connect_worker, open_outbox::open_outbox, start_worker::start_worker,
@@ -98,14 +98,12 @@ pub(crate) fn measured_in_own_process(
 
 /// The scenario run in this process on a runtime with threads of its own, as a server has, also written to standard output for the parent.
 fn measured_here(scenario: LoadScenario) -> Option<LoadGateObserved> {
-    let measured = shared(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
-            .enable_all()
-            .build()
-            .expect("server runtime")
-            .block_on(group_under_load(scenario))
-    })?;
+    let measured = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .expect("server runtime")
+        .block_on(group_under_load(scenario))?;
     println!(
         "{MEASUREMENT_MARKER}{}",
         serde_json::to_string(&measured).expect("measurement JSON")
