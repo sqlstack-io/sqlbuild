@@ -494,12 +494,12 @@ export function createRunDetailState(runId: string) {
 	 * Starts the plain build `sqb build --select <select> --exclude <exclude>` straight away, as the Plan page's Run starts
 	 * that command, and opens the new run as `runId`, so a second press after a lost answer can't start a second run; a
 	 * refusal is thrown for the dialog to show. A command naming a job group is a run of the group filtered to the rest
-	 * of its selection; any other is a build. No flag of the run is carried: a rerun that starts unreviewed never
-	 * repeats a full refresh, and stays within what run.rerun covers.
+	 * of its selection; any other is a build with this run's flags. The menu starts only a run that repeats no flag
+	 * beyond its job's settings this way; one that does is reviewed on the Plan page first.
 	 */
 	async function rerunCommand(select: string[], exclude: string[], runId: string) {
 		const named = commandJob({ verb: 'build', select, exclude, flags: {} });
-		await startRerun(named?.job ?? null, named ? { select: named.narrowing.select, exclude: named.narrowing.exclude } : { select, exclude }, null, runId);
+		await startRerun(named?.job ?? null, named ? { select: named.narrowing.select, exclude: named.narrowing.exclude } : { select, exclude }, run?.command ?? null, runId);
 	}
 
 	/** Launches `job` narrowed to `words`, or with no job a build of them with the flags `command` carries, and opens the new run. */

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { to } from '$lib/paths';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -10,7 +12,7 @@
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
-	import { downstreamInRun } from './utils/selection-rerun';
+	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -51,6 +53,17 @@
 	/** The row the person picked, asking to confirm it, and the ID its run takes: one per ask, so pressing Rerun again after a lost answer can't start a second run. */
 	let asked = $state<{ row: RerunRow; newRun: string } | null>(null);
 	const ask = (row: RerunRow | null) => (asked = row && { row, newRun: newRequestId() });
+	// A rerun repeats the run faithfully. One that repeats flags beyond its job's settings, such as --full-refresh, opens on
+	// the Plan page with them, to be reviewed before it runs; without the permission they need it says so, and runs nothing.
+	const repeats = $derived(view.run ? repeatedFlags(view.run) : []);
+	const repeated = $derived(repeats.filter((w) => w.startsWith('-')).join(' '));
+	const needs = $derived(group ? 'job.run' : 'run.adhoc');
+	const flagsBlocked = $derived(repeats.length && !app.can(needs) ? app.refusal(`Repeats ${repeated}, which needs ${needs}`) : null);
+	/** Opens `row` on the Plan page with the run's flags, or asks to start it when it repeats none. */
+	const pick = (row: RerunRow | null) => {
+		if (row && repeats.length) void goto(to(rerunPlanHref(view.run?.command?.[0] ?? 'build', presetText(row, runId, group), row.exclude ?? [], repeats)));
+		else ask(row);
+	};
 	const whole = $derived(rows.find((r) => r.mode === 'all') ?? null);
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
@@ -110,11 +123,12 @@
 			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => ask(r)}>
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" disabled={!!flagsBlocked} onSelect={() => pick(r)}>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="text-[13px] font-medium">{r.label}</span>
 							<!-- Wraps rather than cut off: the breakdown is what tells the rows apart. -->
 							<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]">{r.description}</small>
+							{#if repeats.length}<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]" data-testid="rerun-repeats">{flagsBlocked ?? `Repeats ${repeated}: review on the Plan page`}</small>{/if}
 						</span>
 						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
 					</DropdownMenu.Item>
@@ -124,7 +138,7 @@
 	</span>
 {:else if view.nodes.length}
 	<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => ask(whole)} disabled={!!blocked || !whole} title={blocked ?? 'Rerun the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => pick(whole)} disabled={!!blocked || !!flagsBlocked || !whole} title={blocked ?? flagsBlocked ?? (repeats.length ? `Repeats ${repeated}: review on the Plan page` : 'Rerun the whole run')} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {/if}
 {/if}
 

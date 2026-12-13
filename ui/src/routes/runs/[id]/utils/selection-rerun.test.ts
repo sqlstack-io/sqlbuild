@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, selectionRerun } from './selection-rerun';
+import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun } from './selection-rerun';
 
 describe('rerunning the selection', () => {
 	it('keeps every word within the run, so the new run is linked as its rerun, and keeps the excludes as written', () => {
@@ -63,5 +63,22 @@ describe('rerun choices for picked nodes', () => {
 		expect(nodeRerunChoices(['b', 'd'], nodes, edges).map((c) => c.key)).toEqual(['from_selected', 'selected_only']);
 		const live = [{ nodeKey: 'a', status: 'running' as const }, { nodeKey: 'b', status: 'pending' as const }];
 		expect(nodeRerunChoices(['a', 'b'], live, edges)).toMatchObject([{ key: 'from_selected', succeeded: 0 }, { key: 'selected_only', succeeded: 0 }]);
+	});
+});
+
+// A rerun repeats its run faithfully: whatever goes beyond the job's own settings is named, to be reviewed before it runs.
+describe('what a rerun repeats', () => {
+	const job = { command: null, rewriteHistory: false, window: null };
+	it("names an ad-hoc build's flags, a job run's full refresh, and its cursor window by the kind of cursor", () => {
+		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": 1}'], rewriteHistory: true })).toEqual(['--full-refresh', '--vars', '{"a": 1}']);
+		expect(repeatedFlags({ ...job, rewriteHistory: true })).toEqual(['--full-refresh']);
+		expect(repeatedFlags({ ...job, rewriteHistory: true, window: { start: '100', end: '250' } })).toEqual(['--start-cursor-int', '100', '--end-cursor-int', '250']);
+		expect(repeatedFlags({ ...job, rewriteHistory: true, window: { start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' } })).toEqual(['--start-cursor-ts', '2026-12-01T00:00:00Z', '--end-cursor-ts', '2026-12-02T00:00:00Z']);
+		expect(repeatedFlags(job), "a plain job run repeats nothing beyond the job's settings").toEqual([]);
+	});
+
+	it('opens the Plan page on the selection with every flag, a value holding a space kept one word', () => {
+		const href = rerunPlanHref('build', 'job_group:nightly,failed:r1+,run:r1', ['orders_notify'], ['--full-refresh', '--vars', '{"a": 1}']);
+		expect(decodeURIComponent(href.slice('/plan?cmd='.length))).toBe(`sqb build -s job_group:nightly,failed:r1+,run:r1 --exclude orders_notify --full-refresh --vars '{"a": 1}'`);
 	});
 });
