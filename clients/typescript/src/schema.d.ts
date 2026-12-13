@@ -2350,6 +2350,7 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id?: string | null;
+            sources?: components["schemas"]["SettingSource"][];
             /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
             still_running?: components["schemas"]["RunSoFar"][];
             verb?: string | null;
@@ -6622,6 +6623,19 @@ export interface components {
             principal_id: string;
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description One of a command's settings, or one of its vars, and where its value came from when the command starts from a past run's settings: the run's own value when the two are equal, otherwise the command line's. */
+        SettingSource: {
+            /** @description The past run the command starts from. */
+            run: string;
+            /** @description What that run had; null when the command line adds the setting. */
+            run_value?: unknown;
+            /** @description The setting's name, such as `full_refresh`. */
+            setting: string;
+            /** @description What the command runs with; null when a flag the command line gives replaces the run's setting. */
+            value?: unknown;
+            /** @description The var, when the row is one of `vars`' keys; the command line's vars merge into the run's key by key. */
+            var?: string | null;
         };
         /** @description One lifecycle event sink's deliveries in a run. */
         SinkDelivery: {

@@ -30,6 +30,7 @@ use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
+use sqlbuild_cli::run_selectors::main::setting_source_lines::setting_source_lines;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
@@ -852,7 +853,16 @@ fn parsed_invocation<'py>(
     };
     let (inherited, refusal): (Option<Vec<String>>, Option<String>) = match &typed {
         Some(typed) => match inherited_command_argv(&args, typed)? {
-            Ok(inherited) => (inherited, None),
+            Ok(Some(inherited)) => match setting_source_lines(&inherited) {
+                Ok(lines) => {
+                    if !lines.is_empty() {
+                        write_stderr(py, &format!("{}\n\n", lines.join("\n")))?;
+                    }
+                    (Some(inherited.argv), None)
+                }
+                Err(refusal) => (None, Some(refusal)),
+            },
+            Ok(None) => (None, None),
             Err(refusal) => (None, Some(refusal)),
         },
         None => (None, None),

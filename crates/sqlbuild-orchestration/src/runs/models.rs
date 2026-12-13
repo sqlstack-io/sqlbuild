@@ -1672,6 +1672,7 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+    pub sources: Vec<crate::setting_sources::models::SettingSource>,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
@@ -1700,6 +1701,7 @@ pub(crate) struct FrozenAdhoc {
     pub request: RunRequest,
     pub fit: RerunFit,
     pub still_running: Vec<RunSoFar>,
+    pub sources: Vec<crate::setting_sources::models::SettingSource>,
 }
 
 /// One permission the run needs and whether the person holds it on every resolved node.
@@ -1720,6 +1722,8 @@ pub struct AdhocCheck {
     pub write_set: Vec<String>,
     pub settings: BTreeMap<String, serde_json::Value>,
     pub permissions: Vec<AdhocPermission>,
+    #[serde(default)]
+    pub sources: Vec<crate::setting_sources::models::SettingSource>,
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
     pub error: Option<String>,
     pub launchable: bool,

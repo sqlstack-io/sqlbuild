@@ -30,6 +30,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
+	import { settingSourceRows } from '$lib/run/setting-sources';
 	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
@@ -335,6 +336,8 @@
 	// ---- what a non-build verb picks, from the catalog ----
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const picked = $derived(shown?.selection ?? []);
+	/** Each setting and where it came from, when the selection starts from a past run's settings; they replace the plain setting tags. */
+	const sourceRows = $derived(shown?.verb ? settingSourceRows(shown.verb, shown.sources) : []);
 	let view = $state<'plan' | 'graph' | 'checks'>('plan');
 	/** The most rows one read brings, as the server pages them. */
 	const ROWS_READ = 1000;
@@ -695,7 +698,7 @@
 					{#if shown.verb !== 'build'}
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
-					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
+					{#if !sourceRows.length}{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
 					<div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
@@ -707,6 +710,12 @@
 						<Button variant="ghost" size="sm" class={(members ? answeredSeconds !== null : shownPlan?.timings) ? '' : 'ml-auto'} onclick={replan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
 					{/if}
 				</div>
+				{#if sourceRows.length}
+					<div class="sources" class:capped={shown.verb === 'build'} data-testid="plan-setting-sources">
+						<p>Settings for this {shown.verb}</p>
+						<dl>{#each sourceRows as row, i (i)}<dt>{row.flag}</dt><dd class:typed={!row.fromRun}>{row.origin}</dd>{/each}</dl>
+					</div>
+				{/if}
 			{/if}
 			{#if tab === 'graph' && shown?.verb === 'build' && members && (groupWaits || jobDetail.loading || jobDetail.error)}
 				{#if groupWaits && memberJobs.data}
@@ -1150,6 +1159,35 @@
 	}
 	.summary span {
 		color: var(--sb-text-faint);
+	}
+	.sources {
+		margin: -4px 0 12px;
+		font-size: 12px;
+	}
+	.sources.capped {
+		max-width: calc(230px + 24px + 1100px);
+	}
+	.sources p {
+		margin: 0 0 4px;
+		color: var(--muted-foreground);
+	}
+	.sources dl {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 2px 18px;
+		margin: 0;
+	}
+	.sources dt {
+		font-family: var(--font-mono);
+		white-space: pre;
+	}
+	.sources dd {
+		margin: 0;
+		color: var(--sb-text-faint);
+		overflow-wrap: anywhere;
+	}
+	.sources dd.typed {
+		color: var(--foreground);
 	}
 	.within {
 		margin: 0;

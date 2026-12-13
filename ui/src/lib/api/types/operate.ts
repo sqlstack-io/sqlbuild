@@ -949,12 +949,27 @@ export type AdhocRunCheck = {
 	writeSet: string[];
 	/** Accepted flags as the worker receives them, by setting name. */
 	settings: Record<string, unknown>;
+	/** Where each setting came from, when the selection starts from a past run's settings; empty otherwise. */
+	sources: SettingSource[];
 	permissions: AdhocPermission[];
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
 	launchable: boolean;
 	/** The runs the selection names that are still under way: `failed:` and `skipped:` take only what ended before the request. */
 	stillRunning: RunSoFar[];
+};
+
+/** One setting of a command that starts from a past run's settings, or one of its vars, and where its value came from. */
+export type SettingSource = {
+	setting: string;
+	/** The var, when the row is one of `vars`' keys. */
+	var: string | null;
+	/** What the command runs with; null when a flag the command gives replaces the run's setting. */
+	value: unknown;
+	/** The past run the command starts from. */
+	run: string;
+	/** What that run had; null when the command adds the setting. */
+	runValue: unknown;
 };
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */

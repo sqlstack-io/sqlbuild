@@ -235,6 +235,7 @@ pub(crate) async fn frozen_publication_request(
             request: frozen,
             fit,
             still_running,
+            sources: plan.sources,
         }),
     ))
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adhocRerunCommand, carriedFlags, downstreamInRun, nodeRerunChoices, selectionRerun } from './selection-rerun';
+import { downstreamInRun, nodeRerunChoices, rerunCommand, selectionRerun } from './selection-rerun';
 
 describe('rerunning the selection', () => {
 	it('keeps every word within the run, so the new run is linked as its rerun, and keeps the excludes as written', () => {
@@ -13,17 +13,8 @@ describe('rerunning the selection', () => {
 		expect(selectionRerun({ select: 'fct_orders stg_orders+', exclude: '' }, 'r1', true).select).toEqual(['fct_orders+,run:r1', 'stg_orders+,run:r1']);
 	});
 
-	it('reruns an ad-hoc build with its own flags, but the new selection in place of its own', () => {
-		const ran = ['build', '--select', 'tag:marts', '--full-refresh', '--exclude', 'dim_x', '--max-microbatches', '4'];
-		expect(adhocRerunCommand({ select: 'fct_orders', exclude: '' }, 'r1', true, ran)).toEqual(['build', '--select', 'fct_orders+,run:r1', '--full-refresh', '--max-microbatches', '4']);
-		// A job's run has no command of its own: the job's settings apply.
-		expect(adhocRerunCommand({ select: 'fct_orders', exclude: '' }, 'r1', false, null)).toEqual(['build', '--select', 'fct_orders,run:r1']);
-		expect(carriedFlags(['build', '-s', 'a', 'b'])).toEqual([]);
-	});
-
-	it('replays every run-time flag word for word, with only the selection changed', () => {
-		const ran = ['build', 'tag:marts', '--select=dim_x', '--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S', '-s', 'more'];
-		expect(carriedFlags(ran)).toEqual(['--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S']);
+	it("sends only the selection, which the server starts from the run's own settings", () => {
+		expect(rerunCommand({ select: 'fct_orders', exclude: 'dim_x' }, 'r1', true)).toEqual(['build', '--select', 'fct_orders+,run:r1', '--exclude', 'dim_x']);
 	});
 
 	it('finds the run’s nodes downstream, through nodes outside the run, without the seeds', () => {

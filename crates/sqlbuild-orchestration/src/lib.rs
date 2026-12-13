@@ -36,6 +36,8 @@ pub mod scheduler;
 
 pub mod sensors;
 
+pub mod setting_sources;
+
 pub mod snapshots;
 
 pub mod store;

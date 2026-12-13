@@ -66,6 +66,7 @@ pub async fn check_adhoc_run(
             request: frozen,
             fit,
             still_running,
+            sources,
         },
         group,
     ) = match frozen {
@@ -79,6 +80,7 @@ pub async fn check_adhoc_run(
                 write_set: Vec::new(),
                 settings: Default::default(),
                 permissions: Vec::new(),
+                sources: Vec::new(),
                 error: Some(refusal),
                 launchable: false,
                 still_running: Vec::new(),
@@ -100,6 +102,7 @@ pub async fn check_adhoc_run(
         selection: frozen.selection.into_iter().collect(),
         write_set: frozen.write_set.into_iter().collect(),
         settings: frozen.settings,
+        sources,
         permissions,
         error: None,
         still_running,

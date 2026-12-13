@@ -6,17 +6,18 @@ use pyo3::exceptions::PyOSError;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_cli::run_selectors::main::inherited_argv::inherited_argv;
 use sqlbuild_cli::run_selectors::main::past_run_source::past_run_source;
+use sqlbuild_cli::run_selectors::models::InheritedCommand;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text;
 use sqlbuild_recall::settings::main::resolve_recall_settings::resolve_recall_settings;
 use sqlbuild_recall::settings::models::{SettingsRequest, StoreLocation, StorePurpose};
 
 use crate::planner_selection::constants::RUN_SELECTOR_COMMANDS;
 
-/// `argv`, parsed as `args`, with the settings of the past run it selects from: from its `--server`, else the local SQLite Recall store. `None` when it selects from no past run or passes `--no-inherit`; the refusal to report when that run can't be read or recorded no settings.
+/// `argv`, parsed as `args`, with the settings of the past run it selects from, and where each of its settings came from: from its `--server`, else the local SQLite Recall store. `None` when it selects from no past run or passes `--no-inherit`; the refusal to report when that run can't be read or recorded no settings.
 pub fn inherited_command_argv(
     args: &Bound<'_, PyAny>,
     argv: &[String],
-) -> PyResult<Result<Option<Vec<String>>, String>> {
+) -> PyResult<Result<Option<InheritedCommand>, String>> {
     let text = |name: &str| attribute_text(args, name);
     if !text("command")?.is_some_and(|command| RUN_SELECTOR_COMMANDS.contains(&command.as_str())) {
         return Ok(Ok(None));

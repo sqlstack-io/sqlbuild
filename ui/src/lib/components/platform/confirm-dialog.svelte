@@ -12,10 +12,12 @@
 		destructive?: boolean;
 		/** The action can't be taken now; the dialog says why in its body. */
 		disabled?: boolean;
+		/** Lines listed under the body, as typed, such as the flags a rerun starts from. */
+		list?: readonly string[];
 		onconfirm: () => Promise<unknown>;
 		onclose: () => void;
 	};
-	let { open, title, body, confirm, destructive = false, disabled = false, onconfirm, onclose }: Props = $props();
+	let { open, title, body, confirm, destructive = false, disabled = false, list = [], onconfirm, onclose }: Props = $props();
 
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -35,6 +37,7 @@
 
 <Modal {open} {title} onclose={() => ((error = null), onclose())} testid="confirm-dialog">
 	<p class="body">{body}</p>
+	{#if list.length}<ul class="list" data-testid="confirm-dialog-list">{#each list as line, i (i)}<li>{line}</li>{/each}</ul>{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 	{#snippet footer()}
 		<Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
@@ -47,6 +50,19 @@
 		margin: 0;
 		font-size: 13px;
 		line-height: 1.55;
+	}
+	.list {
+		margin: 0;
+		padding: 8px 10px;
+		list-style: none;
+		border-radius: 6px;
+		background: var(--sb-surface-low);
+		border: 1px solid var(--border);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		line-height: 1.6;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 	.err {
 		margin: 0;

@@ -326,6 +326,7 @@ fn given_a_local_command_line_when_inheriting_then_only_one_naming_a_run_is_read
         let actual = inherited_argv(&argv, || {
             PastRunSource::Unavailable("no past run is read".to_owned())
         })
+        .map(|inherited| inherited.map(|inherited| inherited.argv))
         .map_err(|error| {
             test_case
                 .expected_argv
@@ -375,7 +376,7 @@ fn given_an_abbreviated_option_before_the_verb_when_inheriting_then_the_settings
             .map(|token| (*token).to_owned())
             .collect();
         assert_eq!(
-            inherited_command(&command, &run),
+            inherited_command(&command, &run).map(|inherited| inherited.argv),
             Ok(test_case
                 .expected_command
                 .iter()

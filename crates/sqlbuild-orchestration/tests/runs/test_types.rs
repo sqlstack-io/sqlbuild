@@ -398,6 +398,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             settings: Default::default(),
             jobs: Default::default(),
             job_settings: Default::default(),
+            sources: Vec::new(),
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;

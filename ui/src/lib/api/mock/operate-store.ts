@@ -12,6 +12,7 @@ import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
 	GroupRootFailure,
+	SettingSource,
 	MemberRetryScope,
 	Acknowledgement,
 	AttentionAcknowledgement,
@@ -131,6 +132,8 @@ function plainTick(t: TickRecord): Tick {
 	return tick;
 }
 const HOLDING = new Set(['launched', 'running', 'unresponsive']);
+/** The flag that takes a past run's nodes without its settings. */
+const NO_INHERIT = '--no-inherit';
 const UNRESPONSIVE_MS = 45_000;
 /** How long a quiet worker stays unresponsive before its launcher reports it gone. */
 const WORKER_GONE_MS = 600_000;
@@ -1437,11 +1440,11 @@ export class MockOperate {
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
+		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, sources: [], permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
-		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
+		const unknownFlag = Object.keys(parts.flags).find((f) => f !== NO_INHERIT && !flagSpec(parts.verb, f));
 		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
 		const pastToken = (t: string) => /^\+?(failed|skipped|run|audit):/.test(t);
@@ -1503,11 +1506,16 @@ export class MockOperate {
 			...gates.map((action) => decide(action, this.#ctx.can(action))),
 			...(request.priority > 0 ? [decide('run.prioritise', this.#ctx.can('run.prioritise'))] : [])
 		];
+		delete settings.no_inherit;
+		// As on the server: selecting from one past run starts from its settings, under the command's own.
+		const named = [...new Set(this.#namedRuns(parts.select).map((n) => n.id))];
+		const sources = named.length === 1 && !(NO_INHERIT in parts.flags) ? this.#inherit(scope, named[0], settings) : [];
 		return {
 			verb: parts.verb,
 			selection: [...selection, ...audits],
 			writeSet,
 			settings,
+			sources,
 			permissions,
 			error: null,
 			launchable: permissions.every((p) => p.allowed),
@@ -1517,6 +1525,27 @@ export class MockOperate {
 				return results ? [{ run: written, failed: results.failed.length + results.failedAudits.length, skipped: results.skipped.length }] : [];
 			})
 		};
+	}
+
+	/**
+	 * Merges past run `id`'s settings under `settings`, in place, vars key by key, and returns where each came from, as
+	 * the server's setting sources do: an ad-hoc run's settings are its own command's, a job's run's those it ran with.
+	 */
+	#inherit(scope: Scope, id: string, settings: Record<string, string | boolean>): SettingSource[] {
+		const run = this.#require(id).run;
+		const recorded: Record<string, unknown> = run.command ? this.#check(scope, { command: run.command, priority: 0 }).settings : { ...run.settings };
+		const asVars = (v: unknown): Record<string, unknown> | null => (v === undefined ? null : typeof v === 'string' ? JSON.parse(v) : (v as Record<string, unknown>));
+		const own: Record<string, unknown> = { ...settings };
+		for (const [name, value] of Object.entries(recorded)) if (!(name in settings)) settings[name] = value as string | boolean;
+		const [ranVars, typedVars] = [asVars(recorded.vars), asVars(own.vars)];
+		if (ranVars || typedVars) settings.vars = JSON.stringify({ ...ranVars, ...typedVars });
+		const mergedVars = asVars(settings.vars) ?? {};
+		const row = (setting: string, v: string | null, value: unknown, runValue: unknown): SettingSource => ({ setting, var: v, value: value ?? null, run: id, runValue: runValue ?? null });
+		return [...new Set([...Object.keys(recorded), ...Object.keys(settings)])].sort().flatMap((name) =>
+			name === 'vars'
+				? [...new Set([...Object.keys(mergedVars), ...Object.keys(ranVars ?? {})])].sort().map((k) => row(name, k, mergedVars[k], ranVars?.[k]))
+				: [row(name, null, settings[name], recorded[name])]
+		);
 	}
 
 	// ---- internals: jobs ----

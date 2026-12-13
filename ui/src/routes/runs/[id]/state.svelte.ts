@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation';
 import { to } from '$lib/paths';
-import { DEMO, type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { DEMO, type AdhocRunCheck, type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followRun, followedStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
@@ -8,7 +8,7 @@ import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
-import { adhocRerunCommand, selectionRerun } from './utils/selection-rerun';
+import { rerunCommand, selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
@@ -487,8 +487,15 @@ export function createRunDetailState(runId: string) {
 		const { select, exclude } = selectionRerun(picked, run.id, downstream);
 		const started = run.kind === 'job_group' && run.jobKey
 			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
-			: await app.client.launchAdhocRun(scope, { command: adhocRerunCommand(picked, run.id, downstream, run.command), priority: 0 });
+			: await app.client.launchAdhocRun(scope, { command: rerunCommand(picked, run.id, downstream), priority: 0 });
 		await goto(to(`/runs/${started.id}`));
+	}
+
+	/** The server's dry run of that rerun, which lists the settings it starts from; a group's launches its job, which starts from none, so it has none. */
+	async function checkRerun(downstream: boolean, picked: { select: string; exclude: string }): Promise<AdhocRunCheck | null> {
+		const scope = app.scope;
+		if (!scope || !run || run.kind === 'job_group') return null;
+		return app.client.checkAdhocRun(scope, { command: rerunCommand(picked, run.id, downstream), priority: 0 });
 	}
 
 	/** Runs this ended run's request again and opens the new run; a refusal says why here. */
@@ -738,6 +745,7 @@ export function createRunDetailState(runId: string) {
 		tick,
 		clearSelection,
 		rerunSelection,
+		checkRerun,
 		focusNode,
 		get busy() {
 			return busy;

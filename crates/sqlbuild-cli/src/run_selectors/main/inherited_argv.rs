@@ -13,13 +13,13 @@ use crate::adhoc::main::inheriting_selectors::inheriting_selectors;
 use crate::run_selectors::_helpers::server_runs::server_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
-use crate::run_selectors::models::{PastRunSettings, PastRunSource};
+use crate::run_selectors::models::{InheritedCommand, PastRunSettings, PastRunSource};
 
-/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run. `source` is asked only when it selects from one.
+/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags, and where each of its settings came from; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run. `source` is asked only when it selects from one.
 pub fn inherited_argv(
     argv: &[String],
     source: impl FnOnce() -> PastRunSource,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<InheritedCommand>, String> {
     let selectors: Vec<String> = match inheriting_selectors(argv) {
         Ok(selectors) => selectors,
         Err(_) if run_selector_ids(&attached_values(argv)).is_empty() => return Ok(None),

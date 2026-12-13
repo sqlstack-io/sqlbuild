@@ -13,7 +13,9 @@
 	import { retriableJobs } from './utils/group-retry-rows';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
-	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
+	import { errorMessage } from '$lib/platform/labels';
+	import { settingSourceRows } from '$lib/run/setting-sources';
+	import { nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
 
 	// The run page's right-click menu, on a row of the tree or the timeline or a card of the graph. A right-click on
 	// something unselected selects it alone; on the selection, the menu is for the whole selection. An ended run
@@ -36,8 +38,10 @@
 
 	type Menu = { x: number; y: number; label: string; keys: string[]; jobs: string[] };
 	let menu = $state<Menu | null>(null);
-	type Ask = { title: string; body: string; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
+	type Ask = { title: string; body: string; confirm: string; destructive?: boolean; list?: string[]; disabled?: boolean; go: () => Promise<unknown> };
 	let ask = $state<Ask | null>(null);
+	/** Counts the dialogs opened, so a rerun's dry run that answers after its dialog was replaced changes nothing. */
+	let asked = 0;
 
 	/** What an element names: a tree row (a node, or a job's or folder's nodes), a timeline row or a graph card. */
 	function targetOf(el: Element): { label: string; keys: string[]; row: TreeRow | null; job: string | null } | null {
@@ -115,22 +119,44 @@
 		const failed = c.nodes.length - c.succeeded;
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
-	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
-	const carried = $derived(adhoc ? carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
 
+	/**
+	 * Asks before rerunning a choice. The rerun sends only its selection and the server starts it from this run's
+	 * settings, so the dialog lists them from the server's dry run, and can't be confirmed until they are listed.
+	 */
 	function rerun(c: NodeRerunChoice) {
 		const what = counted(c) ? breakdown(c) : `${plural(c.from.length, 'node')} and what depends on them in this run`;
-		ask = {
+		const picked = { select: c.from.map(nodeLabel).join(' '), exclude: '' };
+		const body = adhoc
+			? `${c.label}: starts a new ad-hoc build with ${what}.`
+			: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`;
+		const opened: Ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
-			body: adhoc
-				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
-				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
+			body: group ? body : `${body} Reading the settings it starts from…`,
 			confirm: 'Rerun',
-			go: () => view.rerunSelection(c.downstream, { select: c.from.map(nodeLabel).join(' '), exclude: '' })
+			disabled: !group,
+			go: () => view.rerunSelection(c.downstream, picked)
 		};
+		const mine = ++asked;
+		ask = opened;
+		if (group) return;
+		const settle = (change: Partial<Ask>) => mine === asked && ask && (ask = { ...opened, ...change });
+		view.checkRerun(c.downstream, picked).then(
+			(check) => {
+				if (check?.error) return settle({ body: `${body} It can't start: ${check.error}` });
+				const rows = check ? settingSourceRows(check.verb ?? 'build', check.sources) : [];
+				settle({
+					body: rows.length ? `${body} It runs with this run's settings:` : body,
+					list: rows.map((r) => (r.fromRun ? r.flag : `${r.flag}  ${r.origin}`)),
+					disabled: false
+				});
+			},
+			(e) => settle({ body: `${body} Couldn't read the settings it starts from: ${errorMessage(e)}` })
+		);
 	}
 	function retry(jobs: string[], scope: 'unfinished_nodes' | 'whole_job') {
+		asked++;
 		ask = {
 			title: `Retry ${names(jobs)}?`,
 			body: `${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`,
@@ -139,6 +165,7 @@
 		};
 	}
 	function cancel(jobs: string[], force: boolean) {
+		asked++;
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
 			body: force
@@ -206,4 +233,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
+<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} list={ask?.list} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} disabled={ask?.disabled} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />

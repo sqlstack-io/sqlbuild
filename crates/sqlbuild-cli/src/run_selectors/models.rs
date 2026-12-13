@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::Value as Json;
 use sqlbuild_orchestration::runs::models::PastRunResults;
+use sqlbuild_orchestration::setting_sources::models::SettingSource;
 use uuid::Uuid;
 
 /// Where a command's run selectors read past runs from.
@@ -46,4 +47,11 @@ impl From<&PastRunResults> for PastRunSettings {
             settings: run.settings.clone(),
         }
     }
+}
+
+/// A command with the settings of the past run it selects from as flags, and where each of its settings came from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InheritedCommand {
+    pub argv: Vec<String>,
+    pub sources: Vec<SettingSource>,
 }
