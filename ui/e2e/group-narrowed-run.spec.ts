@@ -13,5 +13,6 @@ test('a job group filtered to some nodes offers Run, which starts one run of the
 	await expect(page.getByTestId('plan-runs-job')).toHaveText(`Runs as a run of ${GROUP}`);
 	await run.click();
 	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 30_000 });
-	await expect(page.locator('.foot .problem')).toHaveCount(0);
+	await expect(page.getByTestId('run-tree')).toBeVisible({ timeout: 10_000 });
+	await expect(page.getByTestId('run-starting')).toHaveCount(0);
 });
