@@ -43,7 +43,8 @@ pub(crate) async fn frozen_group_children(
             "group scope differs from its pinned membership".into(),
         ));
     }
-    let mut members = Vec::new();
+    let mut children: Vec<RunRequest> = Vec::new();
+    let mut effective: Vec<BTreeMap<String, Value>> = Vec::new();
     for name in group.jobs.keys() {
         let job = definitions.jobs.get(name).ok_or_else(|| {
             ControlError::Invalid(format!("job {name} is absent from the pinned snapshot"))
@@ -80,25 +81,7 @@ pub(crate) async fn frozen_group_children(
                 (settings, BTreeMap::new(), BTreeMap::new())
             }
         };
-        let effective = build_settings((&settings, &job_settings));
-        members.push((
-            name,
-            job,
-            member,
-            (selection, settings),
-            (jobs, job_settings),
-            effective,
-        ));
-    }
-    let listed: Vec<(&BTreeSet<String>, &BTreeMap<String, Value>)> = members
-        .iter()
-        .map(|(_, _, _, (selection, _), _, effective)| (selection, effective))
-        .collect();
-    let (transaction, write_sets) =
-        job_write_sets(transaction, request.snapshot_id, &listed).await?;
-    let mut children: Vec<RunRequest> = Vec::with_capacity(members.len());
-    let scoped = members.into_iter().zip(write_sets);
-    for ((name, job, member, (selection, settings), (jobs, job_settings), _), write_set) in scoped {
+        effective.push(build_settings((&settings, &job_settings)));
         let mut child = RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,
@@ -111,7 +94,7 @@ pub(crate) async fn frozen_group_children(
             chain_run_id: request
                 .chain_run_id
                 .map(|id| Uuid::new_v5(&id, name.as_bytes())),
-            write_set,
+            write_set: BTreeSet::new(),
             selection,
             settings,
             pools: job.pools.clone(),
@@ -127,6 +110,16 @@ pub(crate) async fn frozen_group_children(
         };
         narrow_pinned_jobs(&mut child);
         children.push(child);
+    }
+    let listed: Vec<(&BTreeSet<String>, &BTreeMap<String, Value>)> = children
+        .iter()
+        .zip(&effective)
+        .map(|(child, effective)| (&child.selection, effective))
+        .collect();
+    let (transaction, write_sets) =
+        job_write_sets(transaction, request.snapshot_id, &listed).await?;
+    for (child, write_set) in children.iter_mut().zip(write_sets) {
+        child.write_set = write_set;
     }
     Ok((transaction, children))
 }
