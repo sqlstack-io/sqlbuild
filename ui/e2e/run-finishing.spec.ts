@@ -43,7 +43,15 @@ test("a job whose nodes have all ended reads as finishing until its run ends", a
 	// The job's panel names it finishing too.
 	await row('load_orders').getByRole('button', { name: 'load_orders', exact: true }).click();
 	await expect(page.getByTestId('job-detail').locator('.outcome')).toHaveText('finishing');
+	// It built every node, so a rerun that stops it first would have nothing left to run: none is offered.
+	await expect(page.getByTestId('job-restart')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('finishing.png') });
+
+	// A finishing job with a failed node has that node left to run again, so it keeps the rerun.
+	await row('orders_mart').getByRole('button', { name: 'orders_mart', exact: true }).click();
+	await expect(page.getByTestId('job-detail').locator('.outcome')).toHaveText('finishing');
+	await expect(page.getByTestId('job-restart')).toBeVisible();
+	await row('load_orders').getByRole('button', { name: 'load_orders', exact: true }).click();
 
 	// The run ends: its row shows its nodes' state again, with no finishing stretch, and its panel how the run ended.
 	done.failed = true;
