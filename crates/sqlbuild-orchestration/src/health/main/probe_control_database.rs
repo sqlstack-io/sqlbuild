@@ -5,7 +5,7 @@ use chrono::Utc;
 use tokio::sync::watch;
 
 use crate::health::_helpers::diagnose_pool_wait::diagnose_pool_wait;
-use crate::health::constants::HEALTH_PROBE_INTERVAL;
+use crate::health::constants::{HEALTH_PROBE_ANSWER_LIMIT, HEALTH_PROBE_INTERVAL};
 use crate::health::main::control_cause::control_cause;
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
@@ -15,7 +15,7 @@ use crate::store::main::query_records::query_records;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
 
-/// Probe `store` until `stopped` turns true, recording each result in `health`.
+/// Probe `store` until `stopped` turns true, recording each result in `health`; a read the database doesn't answer in time counts as the database being unreachable.
 pub async fn probe_control_database(
     store: ControlStore,
     health: ServerHealth,
@@ -36,7 +36,9 @@ pub async fn probe_control_database(
                 true
             }
         };
-        match active_locations(&store).await {
+        match ControlStore::answered_within(HEALTH_PROBE_ANSWER_LIMIT, active_locations(&store))
+            .await
+        {
             Ok(locations) => {
                 health.note_pool_wait(None);
                 if !cut_off {
