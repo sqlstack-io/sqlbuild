@@ -170,13 +170,40 @@ pub(crate) async fn finish_run(
     nodes: [NodeOutcome; 2],
     started: [bool; 2],
 ) -> Uuid {
-    let run_id = request_test_run(store, scope, job_key).await;
+    let run_id = request_test_run(store, scope, job_key, &[]).await;
     finish_claimed_run(store, lease, scope, run_id, outcome, nodes, started).await;
     run_id
 }
 
-/// Queue a manual run of `job_key` as the test administrator.
-async fn request_test_run(store: &ControlStore, scope: (Uuid, &str), job_key: &str) -> Uuid {
+/// A manual run of `job_key` narrowed at launch to `select`, finished successfully.
+pub(crate) async fn finish_narrowed_run(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    scope: (Uuid, &str),
+    job_key: &str,
+    select: &[&str],
+) -> Uuid {
+    let run_id = request_test_run(store, scope, job_key, select).await;
+    finish_claimed_run(
+        store,
+        lease,
+        scope,
+        run_id,
+        RunOutcome::Success,
+        [NodeOutcome::Success; 2],
+        [true; 2],
+    )
+    .await;
+    run_id
+}
+
+/// Queue a manual run of `job_key`, narrowed to `select` by node key when it names any, as the test administrator.
+async fn request_test_run(
+    store: &ControlStore,
+    scope: (Uuid, &str),
+    job_key: &str,
+    select: &[&str],
+) -> Uuid {
     let run_id = Uuid::now_v7();
     let context = AuditContext {
         actor: "test-admin".into(),
@@ -186,7 +213,10 @@ async fn request_test_run(store: &ControlStore, scope: (Uuid, &str), job_key: &s
     };
     request_job_run(
         store,
-        (&context, None),
+        (
+            &context,
+            Some(&crate::runs::tests::test_types::ExactKeyPlanner),
+        ),
         &JobRunRequest {
             run_id,
             location_id: scope.0,
@@ -196,7 +226,7 @@ async fn request_test_run(store: &ControlStore, scope: (Uuid, &str), job_key: &s
             priority: 10,
             window: None,
             full_refresh: false,
-            select: Vec::new(),
+            select: select.iter().map(|selector| (*selector).into()).collect(),
             exclude: Vec::new(),
         },
     )
@@ -257,7 +287,7 @@ pub(crate) async fn finish_run_with_checks(
     outcome: RunOutcome,
     checks: &[(&str, NodeOutcome)],
 ) -> Uuid {
-    let run_id = request_test_run(store, scope, job_key).await;
+    let run_id = request_test_run(store, scope, job_key, &[]).await;
     finish_checked_run(
         store,
         lease,

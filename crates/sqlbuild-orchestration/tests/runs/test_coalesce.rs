@@ -13,9 +13,12 @@ use crate::store::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::CoalescedRunTestCase;
+use crate::runs::tests::test_types::{CoalescedRunTestCase, CoveringRunTestCase, ExactKeyPlanner};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -218,6 +221,115 @@ fn given_a_skip_overlap_job_when_a_tick_falls_due_during_its_run_then_the_tick_i
                     .len(),
                 test_case.expected_runs,
                 "{}: a skipped tick creates no run",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_queued_manual_run_of_a_job_when_its_schedule_ticks_then_only_a_run_of_the_whole_job_covers_the_tick()
+ {
+    let test_cases = [
+        CoveringRunTestCase {
+            description: "SQLite: a run of the whole job covers the tick",
+            backend: Backend::Sqlite,
+            select: &[],
+            expected_covered: true,
+        },
+        CoveringRunTestCase {
+            description: "SQLite: a run narrowed at launch is partial and leaves the tick its own run",
+            backend: Backend::Sqlite,
+            select: &["orders"],
+            expected_covered: false,
+        },
+        CoveringRunTestCase {
+            description: "PostgreSQL: a run of the whole job covers the tick",
+            backend: Backend::Postgres,
+            select: &[],
+            expected_covered: true,
+        },
+        CoveringRunTestCase {
+            description: "PostgreSQL: a run narrowed at launch is partial and leaves the tick its own run",
+            backend: Backend::Postgres,
+            select: &["orders"],
+            expected_covered: false,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            input.documents.insert(
+                "jobs".into(),
+                json!({"orders": {"description": "Build orders", "selection": ["orders", "customers"]}}),
+            );
+            input.documents.insert("triggers".into(), json!({"daily_orders": {"description": "Refresh orders", "job_key": "orders", "starts_at": calendar_text(0),
+                "schedule": {"kind": "calendar", "times": [calendar_text(0)], "refresh_at": "2030-01-01T00:00:00Z"}}}));
+            publish_snapshot(store, &input)
+                .await
+                .expect("calendar publication");
+            let manual = Uuid::now_v7();
+            request_job_run(
+                store,
+                (
+                    &AuditContext {
+                        actor: "test-admin".into(),
+                        granting_role: "control-store-owner".into(),
+                        request_id: Uuid::now_v7(),
+                        ip_address: None,
+                    },
+                    Some(&ExactKeyPlanner),
+                ),
+                &JobRunRequest {
+                    run_id: manual,
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "orders".into(),
+                    reason: "Run orders by hand".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: test_case
+                        .select
+                        .iter()
+                        .map(|selector| (*selector).into())
+                        .collect(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("queue the manual run");
+            let trigger = list_triggers(store, location, "development")
+                .await
+                .expect("trigger")[0]
+                .trigger_id;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let plan = evaluate_trigger(store, &lease, trigger)
+                .await
+                .expect("tick")
+                .expect("active trigger");
+            assert_eq!(
+                plan.actions
+                    .iter()
+                    .map(|action| action.decision
+                        == TickDecision::Covered {
+                            covered_by_run_id: manual
+                        })
+                    .collect::<Vec<_>>(),
+                vec![test_case.expected_covered],
+                "{}",
                 test_case.description
             );
             close_test_store(fixture).await;

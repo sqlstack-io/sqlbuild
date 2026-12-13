@@ -99,6 +99,7 @@ pub(crate) async fn frozen_job_request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        adhoc_group: None,
         member_audits,
     };
     link_group_rerun(transaction, source, frozen).await
