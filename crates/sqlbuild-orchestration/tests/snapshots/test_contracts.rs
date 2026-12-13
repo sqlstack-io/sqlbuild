@@ -6,11 +6,11 @@ mod connection_details;
 mod contract;
 #[path = "helpers.rs"]
 mod helpers;
+#[path = "test_publication_turns.rs"]
+mod publication_turns;
 #[path = "test_retention.rs"]
 mod retention;
 #[path = "test_types.rs"]
 mod test_types;
 #[path = "test_whole_snapshot.rs"]
 mod whole_snapshot;
-#[path = "test_publication_turns.rs"]
-mod publication_turns;

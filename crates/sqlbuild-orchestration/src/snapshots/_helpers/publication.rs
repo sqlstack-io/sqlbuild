@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::snapshots::models::PreparedNode;
+use crate::snapshots::models::{PreparedNode, PreparedSnapshot};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -28,8 +28,20 @@ pub(crate) fn snapshot_bodies<'a>(
     bodies
 }
 
-/// Store which nodes and source texts make up `snapshot_id`; their bodies are already stored.
-pub(crate) async fn store_nodes(
+/// Store which nodes, source texts and documents of `prepared` make up `snapshot_id`, whose bodies are already stored, and how its node hashes changed from `previous`.
+pub(crate) async fn store_contents(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+    prepared: &PreparedSnapshot,
+    previous: &BTreeMap<String, String>,
+) -> Result<ControlTransaction, ControlError> {
+    let transaction = store_nodes(transaction, snapshot_id, &prepared.nodes).await?;
+    let transaction = store_documents(transaction, snapshot_id, &prepared.documents).await?;
+    store_changes(transaction, snapshot_id, previous, &prepared.hashes).await
+}
+
+/// Store which nodes and source texts make up `snapshot_id`.
+async fn store_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     nodes: &BTreeMap<String, PreparedNode>,
@@ -72,8 +84,8 @@ pub(crate) async fn store_nodes(
     .await
 }
 
-/// Store which document of each kind `snapshot_id` has; their bodies are already stored.
-pub(crate) async fn store_documents(
+/// Store which document of each kind `snapshot_id` has.
+async fn store_documents(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     documents: &BTreeMap<String, (String, Vec<u8>)>,
@@ -94,7 +106,7 @@ pub(crate) async fn store_documents(
     .await
 }
 
-pub(crate) async fn store_changes(
+async fn store_changes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     previous: &BTreeMap<String, String>,
