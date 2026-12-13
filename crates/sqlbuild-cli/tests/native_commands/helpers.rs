@@ -171,7 +171,11 @@ pub(crate) fn latest_store_version() -> u32 {
         .filter_map(|entry| {
             let name = entry.expect("a store migration").file_name();
             let name = name.to_string_lossy();
-            name.strip_suffix(".sqlite.sql")?.split_once('_')?.0.parse::<u32>().ok()
+            name.strip_suffix(".sqlite.sql")?
+                .split_once('_')?
+                .0
+                .parse::<u32>()
+                .ok()
         })
         .max()
         .expect("at least one store migration")

@@ -377,13 +377,16 @@ fn given_a_control_store_when_running_server_migrate_then_dry_run_lists_and_migr
         StoreMigrationCommandTestCase {
             description: "dry run without a store creates nothing",
             arguments: &["server", "migrate", "--dry-run"],
-            expected_stdout: "No control store at ./.sqlbuild/control.sqlite3: would create one.\n".to_owned(),
+            expected_stdout: "No control store at ./.sqlbuild/control.sqlite3: would create one.\n"
+                .to_owned(),
             expected_store: false,
         },
         StoreMigrationCommandTestCase {
             description: "migrate an empty store",
             arguments: &["server", "migrate"],
-            expected_stdout: format!("The control store is empty: created schema version {latest}.\n"),
+            expected_stdout: format!(
+                "The control store is empty: created schema version {latest}.\n"
+            ),
             expected_store: true,
         },
         StoreMigrationCommandTestCase {
@@ -411,11 +414,7 @@ fn given_a_control_store_when_running_server_migrate_then_dry_run_lists_and_migr
                 String::from_utf8_lossy(&output.stdout).into_owned(),
                 directory.path().join(".sqlbuild/control.sqlite3").exists(),
             ),
-            (
-                true,
-                test_case.expected_stdout,
-                test_case.expected_store
-            ),
+            (true, test_case.expected_stdout, test_case.expected_store),
             "{}: {}",
             test_case.description,
             String::from_utf8_lossy(&output.stderr)
