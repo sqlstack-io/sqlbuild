@@ -4934,6 +4934,8 @@ export interface components {
             consumption?: components["schemas"]["WarehouseConsumptionRecord"][];
             fingerprints: components["schemas"]["WarehouseFingerprintRecord"][];
             latest_runs: components["schemas"]["PreviewLatestRun"][];
+            /** @description Every mirrored model move when asked for; omitted otherwise, as older locations reject it. */
+            migrations?: components["schemas"]["WarehouseMigrationRecord"][] | null;
             observations: components["schemas"]["WarehouseObservationRecord"][];
             relations: components["schemas"]["WarehouseCatalogRecord"][];
             /** Format: date-time */
@@ -4951,6 +4953,8 @@ export interface components {
             generation: number;
             /** @description The mirror version of the copy the location holds; an unchanged mirror returns no records. */
             known_version?: string | null;
+            /** @description Whether the copy carries recorded model moves; sent only when set, as older servers reject it. */
+            migrations?: boolean;
             /** Format: uuid */
             session_id: string;
         };
