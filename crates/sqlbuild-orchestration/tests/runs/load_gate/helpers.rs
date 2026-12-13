@@ -787,7 +787,7 @@ async fn observed(
     let started_during_retry = count(
         rows(
             store,
-            "SELECT COUNT(*) AS count FROM sqb_runs m JOIN sqb_runs r ON r.parent_run_id=m.parent_run_id \
+            "SELECT COUNT(DISTINCT m.run_id) AS count FROM sqb_runs m JOIN sqb_runs r ON r.parent_run_id=m.parent_run_id \
              AND r.rerun_of_run_id IS NOT NULL WHERE m.parent_run_id=$1 AND m.rerun_of_run_id IS NULL \
              AND m.started_at > r.queued_at AND m.started_at < r.ended_at",
             vec![Parameter::Id(group)],
