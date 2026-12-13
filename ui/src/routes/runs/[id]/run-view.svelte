@@ -13,6 +13,8 @@
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
+	import RunStarting from './run-starting.svelte';
+	import { launches } from '$lib/run/launches.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -58,6 +60,11 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	/** The Plan page's start of this run, until the server lists it. */
+	const launch = $derived(launches.get(runId));
+	$effect(() => {
+		if (detail && launches.has(runId)) launches.delete(runId);
+	});
 	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
 	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
 	// menu; 3, the tabs below the view, the log among them.
@@ -309,7 +316,8 @@
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
-	<RunHeader {view} {runId} rerun={painted > 1} />
+	<!-- A run still starting has no header yet: the server doesn't list it, which the header would call a missing run. -->
+	{#if detail || !launch}<RunHeader {view} {runId} rerun={painted > 1} />{/if}
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
@@ -404,8 +412,10 @@
 		</div>
 		</div>
 
+	{:else if launch}
+		<RunStarting {runId} {launch} />
 	{:else if view.detailRes.loading}
-		<div class="empty"><Loading lines={4} /></div>
+		<div class="empty" data-testid="run-loading"><Loading lines={4} /></div>
 	{:else if view.detailRes.error}
 		<div class="empty">Couldn't load this run: {view.detailRes.error}</div>
 	{:else}

@@ -487,9 +487,10 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.checkAdhocRun(scope, request);
 	}
 
-	async launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+	async launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 		this.#location(scope);
-		return this.#operate.launchAdhocRun(scope, request);
+		await (globalThis as { __sqbHoldLaunch?: Promise<void> }).__sqbHoldLaunch;
+		return this.#operate.launchAdhocRun(scope, request, runId);
 	}
 
 	async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
@@ -531,7 +532,7 @@ export class MockApiClient implements ApiClient {
 
 	async launchJob(scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> {
 		this.#location(scope);
-		// The browser suite sets `window.__sqbHoldLaunch` to a promise to hold the launch until it settles, or fail it with its error.
+		// The browser suite sets `window.__sqbHoldLaunch` to a promise to hold a launch until it settles, or fail it with its error.
 		await (globalThis as { __sqbHoldLaunch?: Promise<void> }).__sqbHoldLaunch;
 		return this.#operate.launchJob(scope, key, options);
 	}

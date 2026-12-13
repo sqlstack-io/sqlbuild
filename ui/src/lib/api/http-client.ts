@@ -783,9 +783,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toAdhocCheck(data);
 		},
-		async launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+		async launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
-			const body = { run_id: newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
+			const body = { run_id: runId ?? newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
 			const { error, response } = await http.POST('/api/control/runs/adhoc', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 			forgetPending();
 			if (response.status === 401) onUnauthorized();
@@ -1776,7 +1776,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		const narrowed = !!(options?.select?.length || options?.exclude?.length);
 		const reason = fullRefresh ? 'Full refresh started from the web UI' : window ? 'Backfill started from the web UI' : narrowed ? 'Part of the job started from the web UI' : 'Started from the web UI';
 		const body = {
-			run_id: newRequestId(),
+			run_id: options?.runId ?? newRequestId(),
 			location_id: locationId,
 			target,
 			job_key: key,
