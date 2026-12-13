@@ -388,6 +388,38 @@ export class RealServer {
 		this.locationChild!.kill('SIGCONT');
 	}
 
+	/** Pauses the location's oldest `sqb location runtime`, the compiler's, which its first plan slot takes, so the plan given to it stays unfinished while the rest of the location carries on; returns its process ID for `thawRuntime`. */
+	freezeCompilerRuntime(): number {
+		const rows = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' })
+			.stdout.split('\n')
+			.map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+			.filter((match) => match !== null)
+			.map(([, pid, ppid, age, args]) => ({ pid: Number(pid), ppid: Number(ppid), age: Number(age), args }));
+		const descendants = new Set([this.locationChild!.pid!]);
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const row of rows)
+				if (descendants.has(row.ppid) && !descendants.has(row.pid)) {
+					descendants.add(row.pid);
+					grew = true;
+				}
+		}
+		const runtimes = rows.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args)).sort((a, b) => b.age - a.age || a.pid - b.pid);
+		if (!runtimes.length) throw new Error(`the location runs no runtime to freeze\n${this.tail()}`);
+		process.kill(runtimes[0].pid, 'SIGSTOP');
+		return runtimes[0].pid;
+	}
+
+	/** Lets a runtime `freezeCompilerRuntime` paused carry on. */
+	thawRuntime(pid: number): void {
+		process.kill(pid, 'SIGCONT');
+	}
+
+	/** The API path of `path` on the location's target, such as `/plans`. */
+	targetPath(path: string): string {
+		return `/api/control/locations/${this.locationId}/targets/${TARGET}${path}`;
+	}
+
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
