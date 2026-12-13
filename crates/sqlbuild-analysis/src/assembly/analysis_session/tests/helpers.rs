@@ -815,3 +815,23 @@ pub(crate) fn sharing_lines(
 ) -> (Vec<Vec<String>>, Vec<(&'static str, u64)>) {
     analysed(sources_request(&shapes(relations), models))
 }
+
+/// How dynamic pivot renders the target of the cast in the Snowflake `SELECT <cast_sql> AS c`.
+pub(crate) fn rendered_snowflake_cast(cast_sql: &str) -> Option<String> {
+    let sql: String = format!("SELECT {cast_sql} AS c");
+    let statements = sqlbabel_parse::parse_statements_with(
+        &sql,
+        sqlbabel_syntax::Dialect::Snowflake,
+        &crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options(),
+        sqlbabel_syntax::CallMode::Faithful,
+    )
+    .expect("the cast parses");
+    let tree: serde_json::Value =
+        serde_json::to_value(&statements[0]).expect("the tree serializes");
+    crate::assembly::analysis_session::_helpers::dict_walk::render_type(
+        tree.pointer(RENDERED_CAST_TARGET),
+    )
+}
+
+/// Where the cast's target type sits in the tree of `SELECT <cast> AS c`.
+const RENDERED_CAST_TARGET: &str = "/select/expressions/0/alias/this/cast/to";

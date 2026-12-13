@@ -65,7 +65,8 @@ pub(crate) enum ControlAdmin {
 pub(crate) enum TokenAdmin {
     Issue(CredentialScope, DateTime<Utc>),
     Revoke(Uuid),
-    Rotate(Uuid),
+    /// The token to replace, and the minutes it keeps working.
+    Rotate(Uuid, i64),
 }
 
 /// The service account commands, which name accounts rather than numbering them.

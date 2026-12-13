@@ -169,7 +169,9 @@ elif arguments[0] == "api" and "--method" not in arguments and path:
     elif "/actions/runs" in route:
         reply = {"workflow_runs": state["runs"]}
     elif "/issues" in route:
-        reply = [{"number": int(number), "pull_request": {}} for number in state["held"]]
+        # GitHub lists issues newest first unless asked otherwise.
+        numbers = sorted(map(int, state["held"]), reverse="direction=asc" not in route)
+        reply = [{"number": number, "pull_request": {}} for number in numbers]
     elif re.search(r"/pulls/\d+$", route):
         number = route.rsplit("/", 1)[1]
         reply = {"head": {"sha": f"head-{number}"}, "draft": number in state["drafts"]}
@@ -248,14 +250,12 @@ def freeze_state(
     release_queued: bool = False,
     release_head: str = "release-head",
     enqueued: tuple[tuple[int, int], ...] = (),
-    unreadable: tuple[int, ...] = (),
     verify_minutes_ago: int = 5,
 ) -> dict[str, object]:
     """GitHub as gh sees it: release #1775, opened 30 minutes ago, and its Verify, which started
     `verify_minutes_ago`, or none for `verify=None`; Release Please runs created before it started,
     and later ones for other pushes; each pull request in `enqueued` queued that many minutes after
-    the release opened, each in `unreadable` with no readable queue time, and others 20 minutes
-    after; and the rest."""
+    the release opened, and others 20 minutes after; and the rest."""
     now: datetime = datetime.now(tz=UTC)
     opened: datetime = now - timedelta(minutes=30)
     started: datetime = now - timedelta(minutes=verify_minutes_ago)
@@ -275,8 +275,7 @@ def freeze_state(
         "opened": _iso(opened),
         "enqueued": {
             str(number): _iso(opened + timedelta(minutes=minutes)) for number, minutes in enqueued
-        }
-        | dict.fromkeys(map(str, unreadable)),
+        },
         "enqueued_by_default": _iso(opened + timedelta(minutes=20)),
         "release_please_runs": earlier + later,
         "held": [str(number) for number in held],

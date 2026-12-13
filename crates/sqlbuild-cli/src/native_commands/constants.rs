@@ -354,3 +354,7 @@ pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
 pub(crate) const ENABLE_CHANGE: &str = "enable";
 
 pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";
+/// The variable holding the control database URL unless `database_env` or `--database-env` names another.
+pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
+/// Added to the control database variable's name, the variable naming a file that holds the URL instead.
+pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";

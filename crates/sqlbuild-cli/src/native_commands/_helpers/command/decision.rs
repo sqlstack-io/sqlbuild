@@ -1,5 +1,8 @@
 //! Resolve native invocations and control-service settings from parsed arguments.
 
+use crate::native_commands::constants::{
+    CONTROL_URL_FILE_SUFFIX, DEFAULT_CONTROL_DATABASE_VARIABLE,
+};
 use crate::server_config::constants::BYTE_UNITS;
 use crate::server_config::models::ByteCount;
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;
@@ -297,7 +300,10 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
             )))
         }
         Some("revoke-token") => Ok(ControlAdmin::Token(TokenAdmin::Revoke(id))),
-        Some("rotate-token") => Ok(ControlAdmin::Token(TokenAdmin::Rotate(id))),
+        Some("rotate-token") => Ok(ControlAdmin::Token(TokenAdmin::Rotate(
+            id,
+            overlap_minutes(namespace)?,
+        ))),
         Some("set-password") => Ok(ControlAdmin::SetPassword(id, read_password()?)),
         Some("grant-admin") => Ok(ControlAdmin::GrantAdmin(id)),
         _ => Err(ControlError::Invalid(
@@ -521,13 +527,27 @@ fn control_authentication(
 pub(crate) fn control_database_variable(namespace: &Namespace, server: &ServerSection) -> String {
     text(namespace, "control_database_env")
         .or_else(|| server.database_env.clone())
-        .unwrap_or_else(|| "SQLBUILD_CONTROL_DATABASE_URL".into())
+        .unwrap_or_else(|| DEFAULT_CONTROL_DATABASE_VARIABLE.into())
 }
 
+/// The control database URL: `variable`, or the file `variable` with `_FILE` names, which is read again when the database rejects the server's login; the project's SQLite store without either. Setting both is an error.
 pub(crate) fn control_database(
     namespace: &Namespace,
     variable: &str,
 ) -> Result<String, ControlError> {
+    let file_variable = format!("{variable}{CONTROL_URL_FILE_SUFFIX}");
+    match (
+        std::env::var_os(variable).is_some(),
+        control_url_file(variable),
+    ) {
+        (true, Some(_)) => {
+            return Err(ControlError::Invalid(format!(
+                "both {variable} and {file_variable} are set; set only one of them"
+            )));
+        }
+        (false, Some(path)) => return ControlStore::read_url_file(&path),
+        (_, None) => {}
+    }
     match std::env::var(variable) {
         Ok(value) => Ok(value),
         Err(std::env::VarError::NotPresent) => Ok(PathBuf::from(
@@ -540,6 +560,11 @@ pub(crate) fn control_database(
             "control database variable must be UTF-8".into(),
         )),
     }
+}
+
+/// The file `variable` with `_FILE` names, holding the control database URL.
+pub(crate) fn control_url_file(variable: &str) -> Option<PathBuf> {
+    std::env::var_os(format!("{variable}{CONTROL_URL_FILE_SUFFIX}")).map(PathBuf::from)
 }
 
 /// The service account command `action` names, or none for the other admin commands.
@@ -568,12 +593,7 @@ fn service_account_admin(
         },
         Some("rotate-service-account") => ServiceAccountAdmin::Rotate {
             name: named()?,
-            overlap_minutes: match namespace.get("admin_overlap_minutes") {
-                Some(Value::Int(minutes)) => minutes.parse::<i64>().map_err(|_| {
-                    ControlError::Invalid("--overlap-minutes must be a whole number".into())
-                })?,
-                _ => 0,
-            },
+            overlap_minutes: overlap_minutes(namespace)?,
         },
         Some("disable-service-account") => ServiceAccountAdmin::SetDisabled {
             name: named()?,
@@ -587,6 +607,16 @@ fn service_account_admin(
         _ => return Ok(None),
     };
     Ok(Some(ControlAdmin::ServiceAccount(admin)))
+}
+
+/// `--overlap-minutes`, the minutes a rotated credential keeps working; 0 without it.
+fn overlap_minutes(namespace: &Namespace) -> Result<i64, ControlError> {
+    match namespace.get("admin_overlap_minutes") {
+        Some(Value::Int(minutes)) => minutes
+            .parse::<i64>()
+            .map_err(|_| ControlError::Invalid("--overlap-minutes must be a whole number".into())),
+        _ => Ok(0),
+    }
 }
 
 /// The built-in role `--role` names.

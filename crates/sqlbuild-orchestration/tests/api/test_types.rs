@@ -1054,6 +1054,29 @@ pub(crate) struct ReleaseHandshakeTestCase {
     pub(crate) expected_refusal_shown: bool,
 }
 
+/// A proxy to the test PostgreSQL whose flows can be silenced: they stop forwarding but stay open, as a half-open connection does.
+pub(crate) struct SilencingProxy {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) silence: tokio::sync::watch::Sender<bool>,
+    pub(crate) task: tokio::task::JoinHandle<()>,
+}
+
+pub(crate) struct ChangeRelayTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) payloads: &'static [&'static str],
+    pub(crate) silence_listener: bool,
+    pub(crate) expected_relay_running: bool,
+}
+
+/// A run claimed and launched on a store, with a token its worker can start it with.
+pub(crate) struct LaunchedRun {
+    pub(crate) location: Uuid,
+    pub(crate) baseline: crate::snapshots::models::SnapshotInput,
+    pub(crate) identity: (Uuid, Uuid),
+    pub(crate) bearer: String,
+    pub(crate) holder: tokio::task::JoinHandle<()>,
+}
+
 pub(crate) struct ReissuedCredentialTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

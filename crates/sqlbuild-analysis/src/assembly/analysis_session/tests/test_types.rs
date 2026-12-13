@@ -254,3 +254,10 @@ pub(crate) struct NativeSharingTestCase {
     pub(crate) expected_lines: &'static [&'static [&'static str]],
     pub(crate) expected_shares: [(&'static str, u64); 2],
 }
+
+/// One Snowflake cast and how dynamic pivot renders its target type.
+pub(crate) struct RenderTypeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) cast_sql: &'static str,
+    pub(crate) expected_rendered: Option<&'static str>,
+}
