@@ -233,10 +233,11 @@ after 90s silent), and event webhooks. The scheduler fails when it loses its lea
 row in the same step, naming the step, and recovers once it completes another cycle; the cycle that
 only finds the lease gone doesn't count. A step that runs with under 10 s of lease left logs
 `scheduler_step_near_lease_end` with the step, run ID and time left. A lease renewal still waiting
-then logs `slow_lease_renewal` with how long it has waited, the lease time left, what it waits on
-(`writer turn` on SQLite, `lease session` on PostgreSQL) and the route or background work holding
-the writer lock. A lost lease logs `scheduler_fenced` with the step, whether the lease `expired` or
-was `taken_over`, and how many milliseconds ago it was last renewed and ran out. If the control database is
+after 2.5 s logs `slow_lease_renewal` with what it waits on (`writer turn` on SQLite, `lease
+session` on PostgreSQL) and the route or background work holding the writer lock. A lost lease
+logs `scheduler_fenced` with the step, whether the lease `expired`, was `taken_over` or is
+`missing` (`unread` when the lease couldn't be read), and how many milliseconds ago it was last
+renewed and ran out. If the control database is
 unreachable at start-up, the
 server still answers `/livez`, `/api/health`, and the UI Status page, returning `503` for API calls
 until the database reconnects. PostgreSQL server sessions enforce a 5-minute statement timeout and

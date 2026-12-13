@@ -1,4 +1,4 @@
-//! A lease renewal still waiting near the lease's end says what it waits on, and a lost lease says how late its renewal came.
+//! A lease renewal kept waiting says what it waits on, and a lost lease says how late its renewal came.
 
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -9,9 +9,8 @@ use uuid::Uuid;
 use crate::health::main::within_request::within_request;
 use crate::health::models::RequestTimings;
 use crate::health::tests::helpers::with_server_log;
-use crate::scheduler::constants::NEAR_LEASE_END_SECONDS;
+use crate::scheduler::constants::SLOW_RENEWAL;
 use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
@@ -24,7 +23,7 @@ use crate::store::tests::store_test_types::Backend;
 const HOLDING_ROUTE: &str = "/api/runs/{run_id}/output/batches";
 
 #[test]
-fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_it_waits_on() {
+fn given_a_renewal_kept_waiting_when_it_passes_the_warning_point_then_it_logs_what_it_waits_on() {
     let test_cases = [
         SlowRenewalTestCase {
             description: "SQLite renews in its writer turn",
@@ -33,7 +32,7 @@ fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_i
                 true,
                 1,
                 vec![("writer turn".into(), HOLDING_ROUTE.into())],
-                true,
+                vec![SLOW_RENEWAL.as_millis() as u64],
             ),
         },
         SlowRenewalTestCase {
@@ -43,12 +42,12 @@ fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_i
                 true,
                 1,
                 vec![("lease session".into(), HOLDING_ROUTE.into())],
-                true,
+                vec![SLOW_RENEWAL.as_millis() as u64],
             ),
         },
     ];
-    // The renewal starts this long before the warning point and is held this long.
-    let (warn_after, held) = (Duration::from_millis(300), Duration::from_millis(900));
+    // Longer than the warning point, and short of the PostgreSQL lease session's statement limit.
+    let held = Duration::from_millis(3500);
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(test_case.backend).await else {
@@ -60,12 +59,6 @@ fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_i
                 .await
                 .expect("acquire")
                 .expect("the only contender leads");
-            let near_end = SchedulerLease {
-                expires_at: Utc::now()
-                    + TimeDelta::seconds(NEAR_LEASE_END_SECONDS)
-                    + TimeDelta::from_std(warn_after).expect("delta"),
-                ..lease
-            };
             let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
             *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
                 Some(HOLDING_ROUTE.to_owned());
@@ -79,8 +72,7 @@ fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_i
                 commit(writer).await.expect("the writer commits");
             };
             let ((renewed, ()), logged) =
-                with_server_log(async { tokio::join!(renew_lease(store, &near_end), release) })
-                    .await;
+                with_server_log(async { tokio::join!(renew_lease(store, &lease), release) }).await;
             let warnings: Vec<&String> = logged
                 .iter()
                 .filter(|line| line.starts_with("slow_lease_renewal "))
@@ -108,10 +100,7 @@ fn given_a_renewal_kept_waiting_when_the_lease_nears_its_end_then_it_logs_what_i
                         .iter()
                         .map(|line| (quoted(line, "waiting_on"), quoted(line, "writer_holder")))
                         .collect::<Vec<(String, String)>>(),
-                    waited.iter().all(|waited| {
-                        *waited + 50 >= warn_after.as_millis() as u64
-                            && *waited < held.as_millis() as u64
-                    }),
+                    waited,
                 ),
                 test_case.expected_outcome,
                 "{}: {logged:?}",

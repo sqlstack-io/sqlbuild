@@ -200,13 +200,13 @@ pub(crate) struct HeldLeaseRowTestCase {
     pub(crate) expected_outcome: (bool, bool),
 }
 
-/// A lease renewal kept waiting as the lease nears its end, and the warning it logs.
+/// A lease renewal kept waiting past the warning point, and the warning it logs.
 #[derive(Debug)]
 pub(crate) struct SlowRenewalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether the renewal succeeded, how many warnings it logged, what each says it waited on and which writer held the lock, and whether its wait was past the lease's warning point and short of the hold.
-    pub(crate) expected_outcome: (bool, usize, Vec<(String, String)>, bool),
+    /// Whether the renewal succeeded, how many warnings it logged, what each says it waited on and which writer held the lock, and how long each says it had waited.
+    pub(crate) expected_outcome: (bool, usize, Vec<(String, String)>, Vec<u64>),
 }
 
 /// A lease renewed too late, and the fence line it logs.

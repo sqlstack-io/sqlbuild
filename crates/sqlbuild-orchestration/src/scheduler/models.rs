@@ -18,18 +18,25 @@ pub struct SchedulerLease {
 }
 
 impl SchedulerLease {
-    /// The fence `step` met holding this lease, after logging how late its renewal came at `now` on the database clock: by the `stored` lease row when it is still this lease, expired; otherwise by the end this server last renewed it to, with whether another holder took it over or the row is gone. `last_renewal_ms_ago` is how long ago that renewal was, and `expired_ms_ago` how long the lease had been over.
+    /// The fence `step` met holding this lease, after logging how late its renewal came at `now` on the database clock: by the `stored` lease row when it is still this lease, expired; otherwise by the end this server last renewed it to, with whether another holder took it over, the row is gone, or it couldn't be read, which still fences. `last_renewal_ms_ago` is how long ago that renewal was, and `expired_ms_ago` how long the lease had been over.
     pub(crate) fn fenced(
         &self,
         step: crate::store::models::LeaseStep,
-        (stored, now): (Option<crate::scheduler::types::StoredLease>, DateTime<Utc>),
+        (stored, now): (
+            Result<
+                Option<crate::scheduler::types::StoredLease>,
+                crate::store::errors::ControlError,
+            >,
+            DateTime<Utc>,
+        ),
     ) -> crate::store::errors::ControlError {
         let (state, ends_at): (&str, DateTime<Utc>) = match stored {
-            Some((holder, epoch, ends_at)) if holder == self.holder && epoch == self.epoch => {
+            Ok(Some((holder, epoch, ends_at))) if holder == self.holder && epoch == self.epoch => {
                 ("expired", ends_at)
             }
-            Some(_) => ("taken_over", self.expires_at),
-            None => ("missing", self.expires_at),
+            Ok(Some(_)) => ("taken_over", self.expires_at),
+            Ok(None) => ("missing", self.expires_at),
+            Err(_) => ("unread", self.expires_at),
         };
         let renewed_at: DateTime<Utc> =
             ends_at - chrono::TimeDelta::seconds(crate::scheduler::constants::LEASE_TTL_SECONDS);
@@ -44,7 +51,7 @@ impl SchedulerLease {
         crate::store::errors::ControlError::Fenced(Some(step))
     }
 
-    /// Log a renewal of this lease that has waited `waited` and still hasn't finished: how long it has waited, how long the lease has left by this server's clock, what the renewal waits on, and the operation in this process holding the writer lock and for how long, `-` when none does.
+    /// Log a renewal of this lease that has waited `waited` and still hasn't finished: how long it has waited, the lease's epoch, what the renewal waits on, and the operation in this process holding the writer lock and for how long, `-` when none does.
     pub(crate) fn log_slow_renewal(
         &self,
         store: &crate::store::models::ControlStore,
@@ -59,9 +66,9 @@ impl SchedulerLease {
             _ => ("-".to_owned(), "-".to_owned()),
         };
         Self::log(&format!(
-            "slow_lease_renewal waited_ms={} lease_left_ms={} waiting_on=\"{waiting_on}\" writer_holder=\"{holder}\" writer_held_ms={held}",
+            "slow_lease_renewal waited_ms={} epoch={} waiting_on=\"{waiting_on}\" writer_holder=\"{holder}\" writer_held_ms={held}",
             waited.as_millis(),
-            (self.expires_at - Utc::now()).num_milliseconds(),
+            self.epoch,
         ));
     }
 

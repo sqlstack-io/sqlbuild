@@ -23,13 +23,14 @@ pub(crate) async fn check_lease(
         "SELECT epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>$3",
         vec![Parameter::Id(lease.holder), Parameter::Integer(lease.epoch), Parameter::Time(now)]).await?;
     let Some(row) = rows.first() else {
-        let (_, rows) = query(
+        let stored = query(
             transaction,
             "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
             vec![],
         )
-        .await?;
-        return Err(lease.fenced(step, (stored_lease(&rows)?, now)));
+        .await
+        .and_then(|(_, rows)| stored_lease(&rows));
+        return Err(lease.fenced(step, (stored, now)));
     };
     let expires_at: DateTime<Utc> = serde_json::from_value(row["expires_at"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
