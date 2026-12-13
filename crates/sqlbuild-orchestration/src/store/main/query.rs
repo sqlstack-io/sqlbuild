@@ -5,11 +5,14 @@ use std::sync::atomic::Ordering;
 use crate::health::main::note_request::note_request;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
+use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::errors::ControlError;
-use crate::store::models::{Connection, ControlTransaction, Parameter, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, Parameter, PostgresSession, TransactionMode,
+};
 use crate::store::types::Row;
 
-/// Runs `sql` in `transaction`. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
+/// Runs `sql` in `transaction`. A PostgreSQL statement unanswered past its limit and margin fails as an unreachable database, and its session leaves no hold to record, since nothing more can be sent on it. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
 pub(crate) async fn query(
     mut transaction: ControlTransaction,
     sql: &str,
@@ -33,20 +36,13 @@ pub(crate) async fn query(
             transaction.connection = Some(Connection::Sqlite(connection));
             result
         }
-        Connection::Postgres(mut connection) => {
-            let result = match postgres_query(connection.transaction()?, sql, parameters).await {
-                Err(ControlError::Database(error))
-                    if transaction.mode == TransactionMode::Read
-                        && ControlError::statement_timed_out(&error) =>
-                {
-                    Err(ControlError::ReadTimedOut(error))
-                }
-                Err(ControlError::Database(error)) => {
-                    note_session_cut_off(&transaction.store, &error);
-                    Err(ControlError::Database(error))
-                }
-                other => other,
-            };
+        Connection::Postgres(connection) => {
+            let (connection, result) = postgres_statement(
+                connection,
+                (transaction.mode, &transaction.store),
+                (sql, parameters),
+            )
+            .await;
             transaction.connection = Some(Connection::Postgres(connection));
             result
         }
@@ -57,4 +53,38 @@ pub(crate) async fn query(
         timings.store.1.fetch_add(micros, Ordering::Relaxed);
     });
     Ok((transaction, rows?))
+}
+
+/// Run `sql` on `session`, answered within its mode's limit, and hand the session back; a session that stops answering leaves no hold to record.
+async fn postgres_statement(
+    mut session: PostgresSession,
+    (mode, store): (TransactionMode, &ControlStore),
+    (sql, parameters): (&str, Vec<Parameter>),
+) -> (PostgresSession, Result<Vec<Row>, ControlError>) {
+    let statement = match session.transaction() {
+        Ok(transaction) => {
+            within(
+                answer_deadline(mode),
+                postgres_query(transaction, sql, parameters),
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
+    let result = match statement {
+        Err(ControlError::Database(error))
+            if mode == TransactionMode::Read && ControlError::statement_timed_out(&error) =>
+        {
+            Err(ControlError::ReadTimedOut(error))
+        }
+        Err(ControlError::Database(error)) => {
+            note_session_cut_off(store, &error);
+            Err(ControlError::Database(error))
+        }
+        other => other,
+    };
+    if result.as_ref().is_err_and(connection_lost) {
+        session.hold = None;
+    }
+    (session, result)
 }

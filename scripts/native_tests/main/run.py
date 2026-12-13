@@ -8,7 +8,7 @@ import sys
 
 from testcontainers.postgres import PostgresContainer
 
-from scripts.native_tests.constants import POSTGRES_IMAGE
+from scripts.native_tests.constants import PASSWORDS_CHECKED_VARIABLE, POSTGRES_IMAGE
 
 
 def run_native_tests(argv: list[str] | None = None) -> int:
@@ -23,6 +23,7 @@ def run_native_tests(argv: list[str] | None = None) -> int:
                 env=os.environ
                 | {
                     "SQLBUILD_TEST_CONTROL_POSTGRES_URL": postgres.get_connection_url(),
+                    PASSWORDS_CHECKED_VARIABLE: "1",
                 },
                 check=False,
             )

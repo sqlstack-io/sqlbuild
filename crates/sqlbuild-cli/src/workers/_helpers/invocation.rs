@@ -1,5 +1,8 @@
 //! Both launchers hand off the same scoped invocation and exclude privileged credentials.
 
+use crate::native_commands::constants::{
+    CONTROL_URL_FILE_SUFFIX, DEFAULT_CONTROL_DATABASE_VARIABLE,
+};
 use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_orchestration::platform::constants::PLATFORM_WEBHOOK_VARIABLE;
@@ -29,7 +32,12 @@ pub(in crate::workers) fn arguments(scope: &LauncherScope<'_>, claim: &RunClaim)
 }
 
 pub(in crate::workers) fn excluded(name: &str, control_variable: &str) -> bool {
-    name == control_variable
+    let control =
+        |name: &str| name == control_variable || name == DEFAULT_CONTROL_DATABASE_VARIABLE;
+    control(name)
+        || name
+            .strip_suffix(CONTROL_URL_FILE_SUFFIX)
+            .is_some_and(control)
         || name == PLATFORM_WEBHOOK_VARIABLE
         || name == SECURITY_AUDIT_WEBHOOK_VARIABLE
         || matches!(

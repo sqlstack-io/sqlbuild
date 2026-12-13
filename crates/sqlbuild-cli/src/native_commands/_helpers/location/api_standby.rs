@@ -15,7 +15,9 @@ use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable,
 };
 use crate::native_commands::_helpers::command::terminal::write_output;
-use crate::native_commands::_helpers::location::execution::open_migrated_store;
+use crate::native_commands::_helpers::location::execution::{
+    following_url_file, open_migrated_store,
+};
 use crate::native_commands::constants::{
     OPENING_STORE, STORE_READY, STORE_RETRY_FIRST, STORE_RETRY_MAX,
 };
@@ -61,7 +63,8 @@ pub(crate) async fn open_store_waiting(
     server: &ServerSection,
     (health, pool): (&ServerHealth, ControlPool),
 ) -> Result<ControlStore, ControlError> {
-    let url = control_database(namespace, &control_database_variable(namespace, server))?;
+    let variable = control_database_variable(namespace, server);
+    let url = control_database(namespace, &variable)?;
     let target = control_target(&url, pool.connections);
     health.set_target(target.clone());
     drop(write_output(&[(Stream::Stderr, OPENING_STORE)]));
@@ -70,7 +73,7 @@ pub(crate) async fn open_store_waiting(
         let error = match open_migrated_store(&url, pool).await {
             Ok(store) => {
                 drop(write_output(&[(Stream::Stderr, STORE_READY)]));
-                return Ok(store);
+                return Ok(following_url_file(store, (&variable, &url)));
             }
             Err(error) => error,
         };
