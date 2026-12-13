@@ -928,8 +928,8 @@
 	.line:focus-within {
 		border-color: var(--primary);
 	}
-	/* At phone width the command line takes a row of its own under the verbs. */
-	@media (max-width: 767px) {
+	/* At phone and tablet width the command line takes a row of its own under the verbs. */
+	@media (max-width: 1023px) {
 		.cmd {
 			flex-wrap: wrap;
 		}

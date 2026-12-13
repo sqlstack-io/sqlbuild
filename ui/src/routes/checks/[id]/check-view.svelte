@@ -267,8 +267,9 @@
 	:global(.evidence) td {
 		font-size: 12px;
 	}
-	/* Phones: the header wraps under the back link, and the side panel follows the page in one scroll. */
-	@media (max-width: 767px) {
+	/* Below 1024px the sidebar and the side panel leave the page too little room beside each other: the header
+	   wraps under the back link, and the side panel follows the page in one scroll. */
+	@media (max-width: 1023px) {
 		.head {
 			flex-wrap: wrap;
 			gap: 6px 12px;
