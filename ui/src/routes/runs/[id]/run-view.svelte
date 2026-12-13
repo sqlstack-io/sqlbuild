@@ -63,13 +63,20 @@
 	/** The Plan page's start of this run, until the server lists it. */
 	const launch = $derived(launches.get(runId));
 	/** Starting until the server answers and the read after it does: the page then shows what that read found, errors among it. */
-	const starting = $derived(!detail && !!launch && (!launch.started || view.detailRes.loading));
+	const starting = $derived(!detail && !!launch);
 	$effect(() => {
 		if (detail && launches.has(runId)) launches.delete(runId);
 	});
-	// The server's answer reads the run again, so a run that started shows even while the change feed is down.
+	// The server's answer reads the run again, so a run that started shows even while the change feed is down. The
+	// launch goes once that read settles, so a later reload of a run it couldn't read doesn't bring the card back.
+	let readAfterStart = false;
 	$effect(() => {
-		if (launch?.started) untrack(() => view.detailRes.refresh());
+		const loading = view.detailRes.loading;
+		if (!launch?.started) return;
+		if (!readAfterStart) {
+			readAfterStart = true;
+			untrack(() => view.detailRes.refresh());
+		} else if (!loading) launches.delete(runId);
 	});
 	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
 	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun

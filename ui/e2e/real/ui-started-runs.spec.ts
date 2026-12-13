@@ -151,3 +151,26 @@ test('a run that starts while the change feed is down shows once the server answ
 	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
 	await server.until('the group run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
 });
+
+// A start the server took whose run can't be read: the page says the read failed, not that the start did, and the
+// Starting card doesn't come back as the run's progress reloads the page.
+test("a run that started but can't be read shows the read's error, steadily", async ({ page }) => {
+	test.setTimeout(240_000);
+	const run = await openGroupPlan(page);
+	await page.route('**/runs/*/family**', (route) => route.fulfill({ status: 503, json: { error: 'the control store is busy' } }));
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/);
+	await expect(page.getByText("Couldn't load this run: the control store is busy").first()).toBeVisible({ timeout: 15_000 });
+	await page.evaluate(() => {
+		const w = window as unknown as { __cardBack: boolean };
+		w.__cardBack = false;
+		new MutationObserver(() => (w.__cardBack ||= !!document.querySelector('[data-testid=run-starting]'))).observe(document.body, { childList: true, subtree: true });
+	});
+	// The group run builds meanwhile, and each of its signals reloads the page's read.
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the group run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	await page.waitForTimeout(2_000);
+	expect(await page.evaluate(() => (window as unknown as { __cardBack: boolean }).__cardBack), 'the Starting card never comes back').toBe(false);
+	await expect(page.getByText("Couldn't start")).toHaveCount(0);
+	await page.unroute('**/runs/*/family**');
+});
