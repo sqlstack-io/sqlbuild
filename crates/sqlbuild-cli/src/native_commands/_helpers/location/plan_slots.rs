@@ -99,6 +99,18 @@ async fn claim_plan(
     Ok(claim)
 }
 
+/// The location's named work, requested holding `polling`, the refusals its work loop and plan slots count together so a refusal is logged once for all of them, and the refusals after the server's answer.
+pub(crate) async fn poll_counted(
+    client: &LocationWorkClient,
+    poll: &LocationWorkPoll,
+    polling: &tokio::sync::Mutex<WorkRefusals>,
+) -> Result<(Option<LocationWorkClaim>, WorkRefusals), ControlError> {
+    let mut refusals = polling.lock().await;
+    let (claim, counted) = poll_work(client, poll, *refusals).await?;
+    *refusals = counted;
+    Ok((claim, counted))
+}
+
 /// Share the inputs plan slots plan against: the published `generation` and the watch's current files, or nothing while no generation serves them.
 pub(crate) fn share_plan_inputs(
     inputs: &PlanInputsSender,

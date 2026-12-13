@@ -355,7 +355,7 @@ pub(crate) struct PlanSlotInputs {
     pub(crate) observed: Vec<PathStamp>,
 }
 
-/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold, and they count refused polls together, so a refusal is logged once for all of them.
+/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold, and they count refused polls together with the location's work loop, so a refusal is logged once for all of them.
 #[derive(Debug, Default)]
 pub(crate) struct PlanSlotClaims {
     pub(crate) polling: tokio::sync::Mutex<WorkRefusals>,

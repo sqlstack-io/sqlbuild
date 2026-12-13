@@ -27,13 +27,14 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
-use crate::native_commands::_helpers::location::plan_slots::{run_plan_slot, share_plan_inputs};
+use crate::native_commands::_helpers::location::plan_slots::{
+    poll_counted, run_plan_slot, share_plan_inputs,
+};
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
 use crate::native_commands::_helpers::location::shutdown::shutdown_signal;
 use crate::native_commands::_helpers::location::sync_report::report_recovery;
 use crate::native_commands::_helpers::location::work::next_work_check;
-use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_changed_build::report_changed_build;
 use crate::native_commands::main::_location_compiler::run_location_compiler;
@@ -41,7 +42,7 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     DevControlState, LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch,
-    LocationWorkTurn, PlanSlotClaims,
+    LocationWorkTurn, PlanSlotClaims, WorkRefusals,
 };
 use crate::native_commands::types::PlanInputsSender;
 
@@ -78,7 +79,7 @@ pub(super) async fn run_location(
     let serving = async {
         let _held = held;
         tokio::select! {
-            result = watch_location(&options, script, (bearer, &client, &poll), ((requests, &inputs), controls, &republisher)) => result,
+            result = watch_location(&options, script, (bearer, &client, (&poll, &claims.polling)), ((requests, &inputs), controls, &republisher)) => result,
             result = try_join_all((0..options.plan_slots).map(|_| run_plan_slot(
                 (&options, script, &PLAN_RUNTIMES),
                 (&client, &slot_poll, &claims),
@@ -108,7 +109,11 @@ pub(super) async fn run_location(
 async fn watch_location(
     options: &LocationServe,
     script: &Path,
-    (bearer, client, poll): (&str, &LocationWorkClient, &LocationWorkPoll),
+    (bearer, client, (poll, polling)): (
+        &str,
+        &LocationWorkClient,
+        (&LocationWorkPoll, &tokio::sync::Mutex<WorkRefusals>),
+    ),
     ((requests, inputs), mut controls, republisher): (
         (mpsc::Sender<LocationRuntimeRequest>, &PlanInputsSender),
         watch::Receiver<DevControlState>,
@@ -158,7 +163,7 @@ async fn watch_location(
             let connected: bool = controls.borrow().warehouse == Some(true);
             let Some(idle) = poll_location(
                 (options, script, (&requests, connected)),
-                (client, poll, (published_generation, republisher)),
+                (client, (poll, polling), (published_generation, republisher)),
                 (watch, work_at, metadata),
                 stopped.as_mut(),
             )
@@ -192,9 +197,9 @@ async fn poll_location(
         &Path,
         (&mpsc::Sender<LocationRuntimeRequest>, bool),
     ),
-    (client, poll, (generation, republisher)): (
+    (client, (poll, polling), (generation, republisher)): (
         &LocationWorkClient,
-        &LocationWorkPoll,
+        (&LocationWorkPoll, &tokio::sync::Mutex<WorkRefusals>),
         (Option<i64>, &watch::Sender<DevControlState>),
     ),
     (mut watch, mut work_at, mut metadata): (LocationWatch, Instant, Option<LocationMetadataSync>),
@@ -213,7 +218,7 @@ async fn poll_location(
             };
             let (claim, refusals) = tokio::select! {
                 result = &mut stopped => { result?; return Ok(None); },
-                polled = poll_work(client, &poll, watch.refusals) => polled?,
+                polled = poll_counted(client, &poll, polling) => polled?,
             };
             watch.refusals = refusals;
             let turn = match claim {
