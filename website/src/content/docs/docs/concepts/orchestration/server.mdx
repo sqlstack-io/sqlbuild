@@ -40,9 +40,9 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](/docs/cli/location#republish-without-credentials) |
-| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
+| `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
@@ -240,11 +240,12 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 
 ### Find slow API requests
 
-The server writes one line to its log for each API request that takes `slow_request_ms` (default
-`1000`) or longer, with where the time went, including a request that ended unanswered. Set it to
-`0` to log every request. A write that holds the control database's writer lock for over 5 s, which
-makes every other write wait, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
-when it ends, and a write that gave up waiting names the operation that held the lock.
+The server logs each API request of `slow_request_ms` (default `1000`; `0` logs all) or longer,
+with where the time went, including unanswered ones, and Recall's
+[`server_requests`](/docs/concepts/observability/recall#querying-history) view stores each of
+`server_request_threshold_ms` (default `1000`) or longer. A write holding the writer lock over 5 s,
+blocking other writes, logs `long_writer_hold operation=<route or background work> held_ms=<ms>`
+when it ends; one that gave up waiting names the operation that held the lock.
 
 ```text
 slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
@@ -262,17 +263,16 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 
 Pages that read a whole snapshot, such as Jobs and node pages, share the snapshots the server has
 already decoded, up to `snapshot_cache` (default `"512MiB"`) of estimated decoded size. Past it, the
-least recently read snapshot is dropped, and its next reader decodes it again; the two most
-recently read snapshots are always kept, however large. Raise it when the server serves many
-targets or development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes
-in which `sqb server` or `sqb scheduler` read snapshots, it logs one summary line:
+least recently read snapshot is dropped, and its next reader decodes it again; the two most recently
+read snapshots are always kept, however large. Raise it when the server serves many targets or
+development sessions and `decoded_nodes` appears on most slow requests. Every 5 minutes in which
+`sqb server` or `sqb scheduler` read snapshots, it logs one summary line, where `misses` counts
+decodes, including each new publication's background decode, and `evictions` counts snapshots
+dropped for room:
 
 ```text
 snapshot_cache hits=412 misses=6 evictions=1 held_snapshots=5 held_mib=290.4 capacity_mib=512.0 decode_wait_ms=0
 ```
-
-`misses` counts decodes, including each new publication's background decode; `evictions` counts
-snapshots dropped for room, and `decode_wait_ms` is the time reads waited for the decode budget.
 
 ### Receive platform events
 
@@ -345,6 +345,7 @@ a control database should use identical values):
 | Synced builds and audit results per node | `state_history_versions` | `--state-history-retention-versions` | `5` (SQLite), `20` (PostgreSQL) |
 | Finished run output | `run_output_days` | — | `run_log_days` |
 | Local launcher snapshot file copies | `snapshot_files_days` | `--snapshot-files-retention-days` | `7` |
+| Recorded API requests (`server_requests`) | `server_request_days` | — | `30` |
 | Covered/skipped schedule ticks | — | — | `30` days (fixed) |
 
 Audit records are retained past `audit_days` while pending delivery to the audit webhook or

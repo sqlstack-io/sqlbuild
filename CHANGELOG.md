@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.353.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.352.0...v0.353.0) (2026-12-13)
+
+
+### Features
+
+* record slow server requests in Recall's server_requests view ([#2225](https://github.com/sqlstack-io/sqlbuild/issues/2225)) ([7e93244](https://github.com/sqlstack-io/sqlbuild/commit/7e93244c9dfeb509564a5debcc828ea58f841781))
+
+## [0.352.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.351.0...v0.352.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* ClickHouse tables no longer carry a `sqlbuild generation` table comment; the model description replaces it. Dropping and recreating a ClickHouse microbatch target outside SQLBuild no longer starts a new ledger generation.
+
+### Features
+
+* write warehouse comments on ClickHouse, MotherDuck and SQL Server ([#2238](https://github.com/sqlstack-io/sqlbuild/issues/2238)) ([53ac197](https://github.com/sqlstack-io/sqlbuild/commit/53ac197842b42511a82ca05ea209d07d78383a27))
+
 ## [0.351.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.350.0...v0.351.0) (2026-12-13)
 
 

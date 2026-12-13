@@ -43,6 +43,10 @@ const PLATFORM_EVENTS: &str = "DELETE FROM recall_events WHERE storage_id IN (SE
     WHERE producer='platform' AND occurred_at<CASE WHEN event_type='platform_heartbeat' \
     THEN $1 ELSE $2 END ORDER BY storage_id LIMIT $3) RETURNING storage_id";
 
+/// Recorded server requests go by age alone; no invocation owns them.
+const SERVER_REQUESTS: &str = "DELETE FROM recall_server_requests WHERE request_id IN (SELECT request_id \
+    FROM recall_server_requests WHERE requested_at<$1 ORDER BY requested_at LIMIT $2) RETURNING request_id";
+
 /// The diffs of expired plans go before their work, a page of plans at a time.
 const PLAN_DIFFS: &str = "DELETE FROM sqb_plan_diffs WHERE request_id IN (SELECT w.request_id \
     FROM sqb_location_work w WHERE w.expires_at<$1 AND EXISTS (SELECT 1 FROM sqb_plan_diffs d \
@@ -89,6 +93,7 @@ pub(crate) async fn retain(
         snapshots,
         run_logs,
         state_history,
+        server_requests,
         run_output,
     }: RetentionPolicies,
     sinks: &[String],
@@ -111,6 +116,10 @@ pub(crate) async fn retain(
             Parameter::Time(now - TimeDelta::days(HEARTBEAT_RETENTION_DAYS)),
             Parameter::Time(now - TimeDelta::days(PLATFORM_ALERT_RETENTION_DAYS)),
         ]
+    })
+    .await?;
+    drain(store, SERVER_REQUESTS, |now| {
+        vec![Parameter::Time(server_requests.cutoff(now))]
     })
     .await?;
     for sql in [PLAN_DIFFS, LOCATION_WORK, LOCATION_INSTANCES] {
