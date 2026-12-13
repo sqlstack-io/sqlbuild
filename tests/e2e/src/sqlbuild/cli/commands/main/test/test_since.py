@@ -8,6 +8,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     SinceBrokenBaseE2ETestCase,
+    SinceIncludeE2ETestCase,
     SinceJsonOutputE2ETestCase,
     SinceSelectionE2ETestCase,
     SinceShallowCloneE2ETestCase,
@@ -18,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import (
     build_since_indirect_files,
     build_since_project_files,
     build_since_sql_macro_files,
+    commit_project_on_main,
     delete_project_files,
     prepare_since_repository,
     run_git,
@@ -76,6 +78,21 @@ _SLOT_FILES: dict[str, str] = {
         "SELECT 1\n"
     ),
 }
+
+
+# The macro reads its divisor from `config/` beside the project, as at import time in discovery.
+_CONFIG_MACRO: str = (
+    "from pathlib import Path\n\n"
+    '_CONFIG: Path = Path(__file__).resolve().parents[4].parent / "config" / "money.txt"\n'
+    "_DIVISOR: int = int(_CONFIG.read_text().strip())\n\n\n"
+    "def cents_to_dollars(expression: str) -> str:\n"
+    '    return f"CAST({expression} AS DOUBLE) / {_DIVISOR}"\n'
+)
+_FLOAT_MACRO: str = _CONFIG_MACRO.replace("int(_CONFIG", "float(_CONFIG").replace(
+    "_DIVISOR: int", "_DIVISOR: float"
+)
+_INCLUDE_CONFIG: str = '\n[git]\nsince_include = ["config"]\n'
+_PROJECT_DIR: str = "since_orders"
 
 
 @pytest.mark.parametrize(
@@ -969,3 +986,73 @@ def test_given_slot_changes_since_ref_when_testing_then_selects_tests_like_colum
         assert fragment in output, output
     for fragment in test_case.unexpected_fragments:
         assert fragment not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SinceIncludeE2ETestCase(
+            description="the base compiles with the base revision's included files, not HEAD's",
+            git_section=_INCLUDE_CONFIG,
+            committed={"config/money.txt": "100.0\n", f"{_PROJECT_DIR}/{_MACRO}": _FLOAT_MACRO},
+            edits={},
+            expected_exit_code=0,
+            expected_fragments=("Compiled base revision ", "PASS="),
+        ),
+        SinceIncludeE2ETestCase(
+            description="an uncommitted edit under an included path selects every test",
+            git_section=_INCLUDE_CONFIG,
+            committed={},
+            edits={"config/money.txt": "100\n\n"},
+            expected_exit_code=0,
+            expected_fragments=(
+                "Changed since main: 1 included repository path changed\n",
+                "Selected 3 of 3 tests",
+                "uses included repository path (changed)",
+            ),
+        ),
+        SinceIncludeE2ETestCase(
+            description="without the setting the base cannot read ../config and the help names it",
+            git_section="",
+            committed={},
+            edits={},
+            expected_exit_code=1,
+            expected_fragments=(
+                "error[C484]: Cannot compile the project at merge base ",
+                "money.txt",
+                'since_include = ["config"]',
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_project_reading_beside_itself_when_testing_since_then_since_include_extracts_it(
+    tmp_path: Path, test_case: SinceIncludeE2ETestCase
+) -> None:
+    repository: Path = tmp_path / "repository"
+    files: dict[str, str] = build_since_project_files()
+    files[_MACRO] = _CONFIG_MACRO
+    files[_PROJECT_CONFIG] += test_case.git_section
+    write_project_files(
+        project_dir=repository,
+        files={
+            "config/money.txt": "100\n",
+            **{f"{_PROJECT_DIR}/{path}": text for path, text in files.items()},
+        },
+    )
+    commit_project_on_main(repository=repository)
+    write_project_files(project_dir=repository, files=test_case.committed)
+    run_git(
+        repository=repository,
+        arguments=("commit", "--quiet", "--all", "--allow-empty", "-m", "edit"),
+    )
+    write_project_files(project_dir=repository, files=test_case.edits)
+
+    result: CompletedProcess[str] = run_sqb(
+        command=_EXPLAINED_TESTS, project_dir=repository / _PROJECT_DIR
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output

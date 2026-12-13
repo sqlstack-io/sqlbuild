@@ -3,6 +3,7 @@ pub mod configured_changes;
 pub mod configured_dynamic;
 pub mod configured_dynamic_grace;
 pub mod configured_git_base_ref;
+pub mod configured_git_since_include;
 pub mod configured_review;
 pub mod discover_configured_providers;
 pub mod discover_connection_configuration;

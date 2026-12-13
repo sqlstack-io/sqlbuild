@@ -19,6 +19,8 @@ pub const SETTINGS_KIND: &str = "settings";
 pub const CONNECTION_KIND: &str = "connection";
 /// Python dependency manifests and lock files of the project and its repository.
 pub const DEPENDENCIES_KIND: &str = "dependencies";
+/// Repository files outside the project that `[git] since_include` names.
+pub const INCLUDED_FILES_KIND: &str = "included_files";
 /// The one node of each project-wide kind.
 pub const PROJECT_NODE_NAME: &str = "project";
 /// Python nodes by decorator.
@@ -51,7 +53,7 @@ pub(crate) const ASPECT_LABELS: [(&str, &str); 7] = [
 ];
 
 /// How each node kind reads in summaries: singular, plural.
-pub(crate) const KIND_LABELS: [(&str, &str, &str); 22] = [
+pub(crate) const KIND_LABELS: [(&str, &str, &str); 23] = [
     (SETTINGS_KIND, "project settings", "project settings"),
     (
         CONNECTION_KIND,
@@ -62,6 +64,11 @@ pub(crate) const KIND_LABELS: [(&str, &str, &str); 22] = [
         DEPENDENCIES_KIND,
         "Python environment",
         "Python environments",
+    ),
+    (
+        INCLUDED_FILES_KIND,
+        "included repository path",
+        "included repository paths",
     ),
     (MODEL_KIND, "model", "models"),
     (SOURCE_KIND, "source", "sources"),

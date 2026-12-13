@@ -36,7 +36,8 @@ sqb scenario test [flags]
 selecting scenarios whose own file, executed models/seeds/sources/functions/audits/declarations,
 mocked fixture column schemas, or [project-wide inputs](test.md#project-wide-inputs)
 changed. Shares the cached base compile with `sqb test --since` when using the default target and
-no `--vars`.
+no `--vars`. A project whose discovery reads files beside it lists them in `[git] since_include`
+([files outside the project](test.md#files-outside-the-project)).
 
 ### Where scenarios run
 
