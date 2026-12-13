@@ -12,9 +12,7 @@ use crate::module_imports::_helpers::module_files::{
     absolute_files, dotted, enclosing_inits, from_import_files,
 };
 
-/// The package initializers enclosing `path`, then the files its imports run, resolved from
-/// `search_roots` as the import system would; in first-seen order without repeats. Source that
-/// does not parse contributes only the initializers.
+/// The enclosing package inits, then the files `source`'s imports run from `search_roots`, once each.
 pub fn imported_files(
     path: &Path,
     source: &str,

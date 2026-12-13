@@ -6,8 +6,7 @@ use pyo3::prelude::Python;
 use pyo3::pyfunction;
 use sqlbuild_pysource::module_imports::main::imported_files::imported_files;
 
-/// The package initializers enclosing `path`, then the files `source`'s imports run from
-/// `search_roots`, in first-seen order without repeats.
+/// The enclosing package inits, then the files `source`'s imports run from `search_roots`, once each.
 #[pyfunction]
 #[pyo3(signature = (*, path, source, search_roots))]
 pub fn python_imported_files(
