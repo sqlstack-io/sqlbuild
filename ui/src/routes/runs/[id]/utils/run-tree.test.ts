@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, prepLineId, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
+import type { Preparation } from './preparing';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -31,7 +32,8 @@ function rollup(row: TreeRow, below = false): Pick<TreeRow, 'counts' | 'start' |
 }
 
 const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
-const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.row.label}`);
+const labels = (rows: VisibleRow[]) =>
+	rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.kind === 'row' ? r.row.label : r.kind === 'prep' ? 'Preparing' : `step ${r.index}`}`);
 
 describe('runTree', () => {
 	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
@@ -264,6 +266,19 @@ describe('visibleRows', () => {
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
 		const parts = queueParts({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
 		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
+	});
+
+	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
+		const part = { start: 0, end: 1, name: 'compile', done: 'compiled', label: 'Compiled project' };
+		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }] }]]);
+		const open = new Set(['j:big', 'j:small']);
+		// Only the job that launched has the line; the queued one opens straight on its nodes.
+		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(0, 4)).toEqual(['big_job', '  Preparing', '  core/staging', '  core/marts']);
+		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(-4)).toEqual(['small_job', '  a', '  b', '  c']);
+		expect(labels(visibleRows(tree, view({ open: new Set([...open, prepLineId('big')]), prepared }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
+		// A closed job draws none of it, and a state or search, which narrow to nodes, leaves it out.
+		expect(labels(visibleRows(tree, view({ prepared })))).toEqual(['big_job', 'small_job']);
+		expect(labels(visibleRows(tree, view({ state: 'failed', prepared })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
 	});
 
 	it('narrows to one state, opening the branches that hold it', () => {

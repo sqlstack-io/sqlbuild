@@ -34,15 +34,50 @@ const STEP_NAMES: Record<string, [string, string]> = {
 
 /** One run's preparation, or null before its worker launched or when it has no events of its own. */
 export function preparation(events: readonly RunEvent[], runId: string, nodes: readonly RunNode[]): Preparation | null {
-	const own = events.filter((e) => e.runId === runId);
-	const launched = own.find((e) => e.type === 'launched');
+	return preparations(events, nodes, new Set([runId])).get(runId) ?? null;
+}
+
+/**
+ * The preparation of each of `runIds` whose worker launched, by run ID: a group run's jobs each have their own. One
+ * pass over the events and one over the nodes, in loops, so a group run's update costs no call per event or node.
+ */
+export function preparations(events: readonly RunEvent[], nodes: readonly RunNode[], runIds: ReadonlySet<string>): Map<string, Preparation> {
+	const own = new Map<string, RunEvent[]>();
+	for (const e of events) {
+		if (!runIds.has(e.runId)) continue;
+		const list = own.get(e.runId);
+		if (list) list.push(e);
+		else own.set(e.runId, [e]);
+	}
+	const firstStarts = new Map<string, number>();
+	for (const n of nodes) {
+		if (!n.startedAt || !own.has(n.runId)) continue;
+		const at = Date.parse(n.startedAt);
+		const first = firstStarts.get(n.runId);
+		if (first === undefined || at < first) firstStarts.set(n.runId, at);
+	}
+	const out = new Map<string, Preparation>();
+	for (const [runId, list] of own) {
+		const p = prepared(list, firstStarts.get(runId) ?? null);
+		if (p) out.set(runId, p);
+	}
+	return out;
+}
+
+/** A run's preparation from its own events, or null before its worker launched. */
+function prepared(own: readonly RunEvent[], firstStart: number | null): Preparation | null {
+	let launched: RunEvent | undefined;
+	for (const e of own) if (e.type === 'launched') (launched ??= e);
 	if (!launched) return null;
 	const start = Date.parse(launched.occurredAt);
-	let firstStart: number | null = null;
-	for (const n of nodes) if (n.runId === runId && n.startedAt) firstStart = Math.min(firstStart ?? Infinity, Date.parse(n.startedAt));
-	const ended = own.some((e) => e.type === 'terminated');
-	const last = own.reduce((at, e) => Math.max(at, Date.parse(e.occurredAt)), start);
-	const phases = own.filter((e) => e.type === 'invocation_phase' && e.phase);
+	let ended = false;
+	let last = start;
+	const phases: RunEvent[] = [];
+	for (const e of own) {
+		if (e.type === 'terminated') ended = true;
+		else if (e.type === 'invocation_phase' && e.phase) phases.push(e);
+		last = Math.max(last, Date.parse(e.occurredAt));
+	}
 	const steps = phases.map((e) => phaseSummary(e.phase!));
 	// A step's event is written as it finishes, so it covers its duration back from then; one without a duration is a moment.
 	const timed = phases.flatMap((e, i) => {
