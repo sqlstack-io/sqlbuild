@@ -86,8 +86,8 @@ pub(crate) struct LoadGateObserved {
     /// A person retried the failing member, and the member runs that then ended failed.
     pub(crate) retried: bool,
     pub(crate) members_failed: u64,
-    /// First attempts of other members that started after the person's retry.
-    pub(crate) started_after_retry: u64,
+    /// First attempts of other members that started between the person's retry request and the retry's end.
+    pub(crate) started_during_retry: u64,
 }
 
 /// What the scheduler's loop and the simulated workers saw, shared with the test.

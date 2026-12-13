@@ -265,8 +265,8 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
             test_case.description
         );
         assert!(
-            observed.started_after_retry > 0,
-            "{}: other members kept starting while the retry was pending: {observed:?}",
+            observed.started_during_retry > 0,
+            "{}: other members kept starting between the retry request and its end: {observed:?}",
             test_case.description
         );
         assert_eq!(

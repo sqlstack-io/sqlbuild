@@ -216,9 +216,17 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
+    // A group that ended or gave up before its member failed never gets the retry, so the person stops waiting for the failure then.
     let retried = async {
-        retrying?.await.expect("join the retry");
-        Some(true)
+        let retrying = retrying?;
+        retrying.abort();
+        Some(retrying.await.map_or_else(
+            |error| {
+                assert!(error.is_cancelled(), "join the retry: {error}");
+                false
+            },
+            |()| true,
+        ))
     }
     .await
     .unwrap_or_default();
@@ -775,13 +783,13 @@ async fn observed(
         )
         .await,
     );
-    // Members other than the retry that started once the person asked for it: the rest of the group kept going.
-    let started_after_retry = count(
+    // Members other than the retry that started between the person asking for it and its end: the rest of the group kept going meanwhile.
+    let started_during_retry = count(
         rows(
             store,
-            "SELECT COUNT(*) AS count FROM sqb_runs m WHERE m.parent_run_id=$1 AND m.rerun_of_run_id IS NULL \
-             AND m.started_at > (SELECT MIN(r.queued_at) FROM sqb_runs r WHERE r.parent_run_id=$1 \
-             AND r.rerun_of_run_id IS NOT NULL)",
+            "SELECT COUNT(*) AS count FROM sqb_runs m JOIN sqb_runs r ON r.parent_run_id=m.parent_run_id \
+             AND r.rerun_of_run_id IS NOT NULL WHERE m.parent_run_id=$1 AND m.rerun_of_run_id IS NULL \
+             AND m.started_at > r.queued_at AND m.started_at < r.ended_at",
             vec![Parameter::Id(group)],
         )
         .await,
@@ -799,7 +807,7 @@ async fn observed(
         LoadGateObserved {
             mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
             members_failed: u64::try_from(members_failed).unwrap_or_default(),
-            started_after_retry: u64::try_from(started_after_retry).unwrap_or_default(),
+            started_during_retry: u64::try_from(started_during_retry).unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),
