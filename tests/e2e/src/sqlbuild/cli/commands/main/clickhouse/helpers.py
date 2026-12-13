@@ -366,6 +366,7 @@ RECALL_TABLES: tuple[str, ...] = (
     "recall_heartbeats",
     "recall_delivery",
     "recall_conflicts",
+    "recall_server_requests",
 )
 _TTL_DAYS: re.Pattern[str] = re.compile(r" TTL \w+ \+ toIntervalDay\((\d+)\)")
 _AGED_TABLES: tuple[tuple[str, str], ...] = (
@@ -918,6 +919,7 @@ RECALL_VIEWS: tuple[str, ...] = (
     "diagnostics",
     "artifacts",
     "conflicts",
+    "server_requests",
 )
 
 

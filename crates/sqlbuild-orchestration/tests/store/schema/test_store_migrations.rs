@@ -130,7 +130,11 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         25,
-        "c4e44e50fa15de703f61766773fda5fb96d596148221032aac8fe720065aae82",
+        "706fd6928954652a8412be4f09b60389d8b1685677ee675064146329f56f9e20",
+    ),
+    (
+        26,
+        "28838a4391f2c297d363e5a660a7485efaafeea65694586f512851370196e81b",
     ),
 ];
 const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
@@ -233,7 +237,11 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         25,
-        "a9bd5958d2d9b7516bfac327d969a166483fd13968a1ae85b2d0d333a2268b13",
+        "d854922eead33cdc2cc8971b489d85d0ed2e7f9118f4e0b7542a27250fb2c955",
+    ),
+    (
+        26,
+        "473c004361fab0ab4ce60389d14b01ccf29392efe66b42f276173d9e2593a483",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
@@ -554,6 +562,7 @@ fn given_a_migration_rebuilding_a_referenced_table_when_migrating_then_rows_and_
                 sqlite: rebuilt_runs_table(store).await,
                 postgres: WIDEN_RUN_STATUS_POSTGRES,
                 step: None,
+                rebuilds_recall_views: false,
             };
 
             migrate_with(store, &[migration])
@@ -733,6 +742,7 @@ fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_c
                 sqlite: "",
                 postgres: "",
                 step: None,
+                rebuilds_recall_views: false,
             });
             let after = (
                 plan_store_migration(&baseline.store)
@@ -846,6 +856,7 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
                 sqlite: DANGLING_RUN_NODE,
                 postgres: DANGLING_RUN_NODE,
                 step: None,
+                rebuilds_recall_views: false,
             };
 
             let error = migrate_with(store, &[migration])

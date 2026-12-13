@@ -29,16 +29,16 @@ pub struct RetentionPolicies {
     pub snapshots: SnapshotRetention,
     pub run_logs: RunLogRetention,
     pub state_history: StateHistoryRetention,
+    pub server_requests: crate::health::models::ServerRequestRetention,
     /// The output store and how many days a finished run's output stays in it; `None` keeps no output.
     pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
 }
 
-/// Progress reports on one claimed plan or republish, sent from their own thread until dropped.
+/// Progress reports on one claimed plan or republish, sent from their own thread until dropped; `stop_marker` appears once the server fences the work, so a plan in another process stops at its next step, and is removed on drop.
 #[derive(Debug)]
 pub struct WorkProgressPings {
     pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
     pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// The file that appears once the server fences the work, so a plan running in another process stops at its next step; removed on drop.
     pub stop_marker: std::path::PathBuf,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
