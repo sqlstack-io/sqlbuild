@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect, type Page } from '@playwright/test';
 import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
@@ -662,4 +663,18 @@ export class RealServer {
 		const result = spawnSync('pkill', [`-${signal}`, '-f', `run-id ${runId}`]);
 		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to signal ${signal} (pkill exit ${result.status})`);
 	}
+}
+
+/**
+ * On the run page `page` has open, picks `row` from the Rerun menu, or presses the plain Rerun when `row` is null,
+ * confirms, and returns the new run's ID once its page is open.
+ */
+export async function confirmRerun(page: Page, row: RegExp | null): Promise<string> {
+	const from = page.url();
+	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
+	if (row) await page.getByRole('menuitem', { name: row }).click();
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).not.toHaveURL(from, { timeout: 30_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	return page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
 }
