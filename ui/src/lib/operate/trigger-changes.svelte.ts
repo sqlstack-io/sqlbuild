@@ -14,6 +14,15 @@ const chosen = new SvelteMap<string, Choice>();
  * to the same state change the server differently.
  */
 const making = new Map<string, Promise<string | null>>();
+/** The change each trigger was last given by a click, so a confirmation of an earlier one leaves out the triggers clicked since. */
+const latest = new Map<string, PendingChange>();
+
+// Reloading or closing the tab cancels a change still saving, while its switch already shows it: the browser asks
+// first. Moving to another page of the app leaves the request to finish.
+if (typeof window !== 'undefined')
+	addEventListener('beforeunload', (e) => {
+		if ([...chosen.values()].some((c) => c.answeredAt === null)) e.preventDefault();
+	});
 
 /** The state to show for a trigger: the one chosen here, else the one read. */
 export function shownState(t: { id: string; state: TriggerState }): TriggerState {
@@ -53,10 +62,12 @@ export function needsResumeChoice(paused: { backlog: { events: number; more: boo
 	return !!paused && (paused.backlog.events > 0 || paused.backlog.more);
 }
 
-/** Sends a trigger change; `resume` is the choice for each paused sensor that missed events. */
-export type ChangeSender = (resume?: Record<string, SensorResume>) => Promise<unknown>;
+/** Sends a trigger change; `resume` is the choice for each paused sensor that missed events, and `ids` narrows a change to
+ *  several triggers to those it still makes, once some were clicked again before it was confirmed. */
+export type ChangeSender = (resume?: Record<string, SensorResume>, ids?: string[]) => Promise<unknown>;
 /** A change to make: the dialog's button word, how to send it, the state it gives which triggers, and what to do once it's made. */
 export type PendingChange = { action: string; send: ChangeSender; shows?: { ids: string[]; state: TriggerState }; done?: () => void };
+type Asked = PendingChange & { sensors: WaitingSensor[]; clicked: PendingChange };
 export type WaitingSensor = SensorChoiceNeeded['sensors'][number];
 
 /**
@@ -71,7 +82,7 @@ export class TriggerChanges {
 		return this.#sending > 0;
 	}
 	error = $state<string | null>(null);
-	choosing = $state<(PendingChange & { sensors: WaitingSensor[] }) | null>(null);
+	choosing = $state<Asked | null>(null);
 	choiceError = $state<string | null>(null);
 
 	readonly #refresh: () => void;
@@ -82,7 +93,12 @@ export class TriggerChanges {
 
 	/** Asks before sending, when the page already knows these sensors missed events. */
 	ask(pending: PendingChange, sensors: WaitingSensor[]) {
-		this.choosing = { ...pending, sensors };
+		for (const id of pending.shows?.ids ?? []) latest.set(id, pending);
+		this.#ask(pending, sensors);
+	}
+
+	#ask(clicked: PendingChange, sensors: WaitingSensor[]) {
+		this.choosing = { ...clicked, sensors, clicked };
 		this.choiceError = null;
 		this.error = null;
 	}
@@ -94,6 +110,7 @@ export class TriggerChanges {
 		this.#sending++;
 		// This change's own choices: a later change to the same trigger replaces them, and this one then leaves it be.
 		const { ids, state } = pending.shows ?? { ids: [], state: 'running' };
+		if (!resend) for (const id of ids) latest.set(id, pending);
 		const mine = ids.map((id): [string, Choice] => [id, { state, answeredAt: null }]);
 		for (const [id, choice] of mine) chosen.set(id, choice);
 		// A click while an earlier change to the same trigger is still saving waits for it, so the server gets the changes
@@ -139,7 +156,7 @@ export class TriggerChanges {
 				this.choiceError = `${error.sensors.map((s) => s.name).join(', ')} also missed events. Nothing changed yet.`;
 			} else if (error instanceof SensorChoiceNeeded) {
 				// Unless a later click replaced it: the switch shows that click, so asking would contradict it.
-				if (!replaced) this.ask(pending, error.sensors);
+				if (!replaced) this.#ask(pending, error.sensors);
 			} else if (resend && this.choosing) {
 				this.choiceError = message;
 			} else {
@@ -155,12 +172,26 @@ export class TriggerChanges {
 		}
 	}
 
-	/** Makes the asked-about change again with one choice for every sensor it named. */
+	/**
+	 * Makes the asked-about change again with one choice for every sensor it named, to the triggers no click has
+	 * changed since: confirming a bulk turn-on mustn't undo a switch clicked while it was saving.
+	 */
 	resume(choice: SensorResume): Promise<void> {
 		const choosing = this.choosing;
 		if (!choosing) return Promise.resolve();
 		this.choiceError = null;
-		return this.make(choosing, Object.fromEntries(choosing.sensors.map((s) => [s.id, choice])));
+		const shows = choosing.shows;
+		if (!shows) return this.make(choosing, Object.fromEntries(choosing.sensors.map((s) => [s.id, choice])));
+		const ids = shows.ids.filter((id) => latest.get(id) === choosing.clicked);
+		if (!ids.length) {
+			this.close();
+			return Promise.resolve();
+		}
+		const sensors = choosing.sensors.filter((s) => ids.includes(s.id));
+		const still = ids.length === shows.ids.length;
+		const change: Asked = still ? choosing : { ...choosing, sensors, shows: { ids, state: shows.state }, send: (resume) => choosing.send(resume, ids) };
+		this.choosing = change;
+		return this.make(change, Object.fromEntries(change.sensors.map((s) => [s.id, choice])));
 	}
 
 	close() {
