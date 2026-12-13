@@ -1,4 +1,6 @@
 import { recordPlanRows } from './plan-rows-log';
+import { jobDef, jobNodes } from './operate';
+import { clonePlanOf } from './clone-plan';
 import type { ApiClient } from '../client';
 import { ApiError } from '../client';
 import { LocalChangeBus, type ConnectionState } from '../signals';
@@ -494,8 +496,13 @@ export class MockApiClient implements ApiClient {
 
 	async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
 		this.#location(scope);
-		// Every demo job builds, so the page never asks the demo for a clone or janitor job's plan.
-		if (options.job) return { plan: null, error: `The demo has no clone or janitor job ${options.job.jobKey} to plan` };
+		// A clone job plans the nodes it selects; the mock has no janitor job to plan.
+		if (options.job) {
+			const key = options.job.jobKey;
+			if (jobDef(key)?.work?.command !== 'clone') return { plan: null, error: `The mock has no janitor job ${key} to plan` };
+			const selected = new Set(jobNodes(key));
+			return { plan: null, work: clonePlanOf((await this.#build.listCatalogNodes(scope)).filter((n) => selected.has(n.key)), 'prod'), error: null };
+		}
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.
 		const changed = command.some((t) => t === '--changed' || t.startsWith('--changed='))
 			? new Map((await this.#build.listCatalogNodes(scope)).filter((n) => n.stale?.some((r) => r.reason === 'changed')).map((n) => [n.key, 'definition changed']))
