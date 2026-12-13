@@ -433,6 +433,8 @@
 		}
 		return { s, e, label: words.label, title: words.title, before, room: Math.max(0, before ? ahead : after), segments };
 	}
+	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
+	const markOf = (r: TreeRow) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
 	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
@@ -622,8 +624,8 @@
 									<!-- The status mark, and in its place the tick box on hover, focus, or once anything is ticked; the
 									     whole 24 px square ticks, so a tap on the mark works without hover. -->
 									<label class="pick" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out (Ctrl/⌘-click a row; Shift-click for a range)' : 'Add to the selection, or take it out (Ctrl/⌘-click a row; Shift-click for a range)'}
-										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={r.finishing === undefined ? r.worst : 'finishing'}></span></label>
-								{:else}<span class="sb-mark" data-state={r.finishing === undefined ? r.worst : 'finishing'}></span>{/if}
+										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={markOf(r)}></span></label>
+								{:else}<span class="sb-mark" data-state={markOf(r)}></span>{/if}
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}

@@ -632,9 +632,14 @@
 	background: var(--sb-running);
 	animation: sb-pulse 1.6s ease-in-out infinite;
 }
-/* Every node done while its run goes on: filled as built, and pulsing as running until the run ends. */
+/* Every node done while its run goes on: filled as built, or as failed when a node failed or didn't run, and
+   pulsing as running until the run ends. */
 .sb-mark[data-state='finishing'] {
 	background: var(--sb-success);
+	animation: sb-pulse 1.6s ease-in-out infinite;
+}
+.sb-mark[data-state='finishing_failed'] {
+	background: var(--sb-error);
 	animation: sb-pulse 1.6s ease-in-out infinite;
 }
 .sb-mark[data-state='waiting'] {
@@ -660,7 +665,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.sb-mark[data-state='running'],
-	.sb-mark[data-state='finishing'] {
+	.sb-mark[data-state='finishing'],
+	.sb-mark[data-state='finishing_failed'] {
 		animation: none;
 	}
 }
