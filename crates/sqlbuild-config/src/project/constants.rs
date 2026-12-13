@@ -293,6 +293,9 @@ pub(crate) const SYNC_INTERVAL_HELP: &str =
 /// Shortest wait after a failed warehouse read.
 pub(crate) const MIN_SYNC_RETRY_SECONDS: u64 = 1;
 pub(crate) const SYNC_RETRY_HELP: &str = "must be a duration of at least '1s' such as '30s'";
+/// `[git]` key listing repository paths `--since` extracts with the base revision.
+pub(crate) const SINCE_INCLUDE_KEY: &str = "since_include";
+pub(crate) const GIT_KEYS: [&str; 2] = ["base_ref", SINCE_INCLUDE_KEY];
 pub(crate) const DYNAMIC_KEYS: [&str; 2] = ["allow_ignore_grace", "heartbeat_grace"];
 /// How long a paused dynamic model's heartbeat may be silent before another build takes over.
 pub(crate) const DEFAULT_HEARTBEAT_GRACE_SECONDS: u64 = 1_800;

@@ -369,6 +369,11 @@ pub(crate) fn failed(generation: i64) -> LocationHealth {
     }
 }
 
+/// The location compiled the generation and is sending it to the server.
+pub(crate) const fn publishing(generation: i64) -> LocationHealth {
+    LocationHealth::Publishing { generation }
+}
+
 /// The server's record that the plan of what changed on the generation failed.
 pub(crate) fn change_plan_failed(generation: i64) -> LocationHealth {
     LocationHealth::ChangePlanFailed {

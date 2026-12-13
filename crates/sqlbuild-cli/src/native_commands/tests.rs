@@ -45,3 +45,6 @@ mod test_lookup_failures;
 mod test_types;
 #[path = "tests/test_work_refusals.rs"]
 mod test_work_refusals;
+#[cfg(target_os = "linux")]
+#[path = "tests/test_write_script.rs"]
+mod write_script;

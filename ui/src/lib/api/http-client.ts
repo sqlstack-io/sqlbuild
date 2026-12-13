@@ -2,7 +2,7 @@ import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
 import type { components, paths } from '$control/schema.d.ts';
-import { ApiError, isUnsupported, SensorChoiceNeeded, type ApiClient } from './client';
+import { ApiError, isUnsupported, RunStartedError, SensorChoiceNeeded, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
 import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -365,7 +365,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 	const implemented = {
 		supports: (method: keyof ApiClient) => !isUnavailable(method),
-		changes: changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized)),
+		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
 			if (response.status === 401) onUnauthorized();
@@ -749,13 +749,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		/** The server checks a full refresh against `run.rewrite_history` and refuses it with a window. */
 		launchJobFromScratch: (scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> => startJob(scope, key, options, true),
 		listCatalogNodes: (scope: Scope): Promise<CatalogNode[]> => shared(`nodes ${scope.locationId}`, () => catalogListing(scope)),
-		async listNodeStates(scope: Scope): Promise<NodeStates> {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/node-states', { params: { path: { location_id: locationId, target } } });
-			if (response.status === 401) onUnauthorized();
-			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return toNodeStates(data);
-		},
+		// Held until a node's state or the snapshot changes, so the catalog's read and a page's own listing with states share it.
+		listNodeStates: (scope: Scope, notBefore?: number): Promise<NodeStates> =>
+			keptRead(`node states ${scope.locationId}`, ['node_status', 'snapshot'], async () => {
+				const { locationId, target } = parseLocationKey(scope.locationId);
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/node-states', { params: { path: { location_id: locationId, target } } });
+				if (response.status === 401) onUnauthorized();
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				return toNodeStates(data);
+			}, { notBefore }),
 		async listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {
 			const nodes = await implemented.listCatalogNodes(scope);
 			return nodes.map((n) => ({ key: n.key, kind: n.kind, group: n.group ?? '', tags: n.tags, path: n.path, cursor: null, upstream: n.upstream }));
@@ -783,21 +785,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toAdhocCheck(data);
 		},
-		async launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+		async launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
-			const body = { run_id: newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
+			const body = { run_id: runId ?? newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
 			const { error, response } = await http.POST('/api/control/runs/adhoc', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 			forgetPending();
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
-			return requireRun(scope, body.run_id);
+			return startedRun(scope, body.run_id);
 		},
 		/**
 		 * Queues the plan, or follows this person's plan of the same command still under way, then waits for the location's
 		 * summary: changed models in full and the large sections counted.
 		 * The first page of each large section loads with it; a plan the location could not make is a result, not a throw.
 		 */
-		async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+		async cancelPlan(scope: Scope, requestId: string): Promise<void> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { error, response } = await http.POST('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel', {
+				params: { path: { location_id: locationId, target, request_id: requestId }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+		},
+		leavePlan(scope: Scope, requestId: string): void {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			// Kept alive so it still goes out as the page closes; nothing waits for its answer.
+			void http
+				.POST('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave', {
+					params: { path: { location_id: locationId, target, request_id: requestId }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } },
+					keepalive: true
+				})
+				.catch(() => undefined);
+		},
+		async planBuild(scope: Scope, command: string[], options: PlanOptions = {}): Promise<PlanResult> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
 			const job = options.job && { job_key: options.job.jobKey, select: options.job.select, exclude: options.job.exclude };
@@ -810,10 +830,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!asked.data) throw new ApiError(errorText(asked.error, asked.response), asked.response.status);
 			// The server may answer with the plan of the same command this person left under way, which the page then follows.
 			const requestId = asked.data.request_id;
+			options.onRequest?.(requestId);
 			for (;;) {
 				await new Promise((resolve) => setTimeout(resolve, PLAN_POLL_MS));
+				// A page that stopped waiting reads the plan no more, so the server can tell no one waits for it.
+				options.signal?.throwIfAborted();
 				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/summary', {
-					params: { path: { ...path, request_id: requestId } }
+					params: { path: { ...path, request_id: requestId } },
+					signal: options.signal
 				});
 				if (response.status === 401) onUnauthorized();
 				if (!response.ok) throw new ApiError(errorText(error, response), response.status);
@@ -1180,11 +1204,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null
 			});
 		},
-		async overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null> {
+		async overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null> {
 			// A week of publications for the models metric; the server returns at most 100.
 			const reads = Promise.all([
 				runStatuses(scope).then((listing) => toRuns(listing.runs, scope.locationId)),
-				implemented.listChecks(scope),
+				implemented.listChecks(scope, notBefore),
 				listing ?? listingWithStates(scope),
 				implemented.listSnapshotChanges(scope, { limit: 100 }),
 				implemented.listPlatformEvents(),
@@ -1206,7 +1230,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const events = secrets.event ? [...listed, secrets.event] : listed;
 			return overviewOf({ healthRead: secrets.read, runs, checks, nodes, changes, events, triggers, acknowledgements, conditions, now: Date.now(), scopeKey: scope.locationId });
 		},
-		listChecks: (scope: Scope, notBefore?: number): Promise<Check[]> => shared(`checks ${scope.locationId}`, () => checkListing(scope), notBefore),
+		// Held until a change that can move a check's result, so reads that start after the first answer share it too.
+		listChecks: (scope: Scope, notBefore?: number): Promise<Check[]> =>
+			keptRead(`checks ${scope.locationId}`, CHECK_TOPICS, () => checkListing(scope), { notBefore }),
 		getCheck: async (scope: Scope, id: string): Promise<CheckDetail | null> => checkDetailOf(await checkResults(scope, id)),
 		async getCheckSql(scope: Scope, checkId: string): Promise<CheckSql> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
@@ -1289,13 +1315,22 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	 * minute, or `keepMs`, for what changes with no signal, such as a tick becoming overdue. A read that fails,
 	 * or whose answer `keeps` turns down, is not held: the next caller asks again.
 	 */
-	const kept = new Map<string, { at: number; read: Promise<unknown>; topics: readonly string[] }>();
+	const kept = new Map<string, { at: number; startedAt: number; read: Promise<unknown>; topics: readonly string[] }>();
+	/** What can move a check's result, as the checks feed reads them again for. */
+	const CHECK_TOPICS = ['checks', 'runs', 'node_status', 'snapshot', 'warehouse_sync'];
 	const KEEP_MS = 60_000;
-	function keptRead<T>(key: string, topics: readonly string[], load: () => Promise<T>, { keepMs = KEEP_MS, keeps = (_answer: T): boolean => true }: { keepMs?: number; keeps?: (answer: T) => boolean } = {}): Promise<T> {
+	/** `notBefore`: a read begun before it, such as a change signal (`performance.now()`), may have missed it, so isn't shared. */
+	function keptRead<T>(
+		key: string,
+		topics: readonly string[],
+		load: () => Promise<T>,
+		{ keepMs = KEEP_MS, keeps = (_answer: T): boolean => true, notBefore = -Infinity }: { keepMs?: number; keeps?: (answer: T) => boolean; notBefore?: number } = {}
+	): Promise<T> {
 		const held = kept.get(key);
-		if (held && Date.now() - held.at < keepMs) return held.read as Promise<T>;
+		if (held && Date.now() - held.at < keepMs && held.startedAt > notBefore) return held.read as Promise<T>;
+		const startedAt = performance.now();
 		const read = load();
-		const entry = { at: Date.now(), read: read as Promise<unknown>, topics };
+		const entry = { at: Date.now(), startedAt, read: read as Promise<unknown>, topics };
 		kept.set(key, entry);
 		const drop = () => kept.get(key) === entry && kept.delete(key);
 		read.then((answer) => keeps(answer) || drop(), drop);
@@ -1303,6 +1338,17 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 	/** A whole response worth holding: an answer, or a refusal, which stays a refusal until the person's grants change. */
 	const settledAnswer = (read: { response: Response }) => read.response.ok || read.response.status === 403;
+	/** The held reads stay current only while their location's feed is followed: following anew, which a move to another location does, drops them. */
+	function followedFeed(feed: ChangeSubscription): ChangeSubscription {
+		return {
+			subscribe: (handler) => feed.subscribe(handler),
+			onConnectionState: (handler) => feed.onConnectionState(handler),
+			follow(scope) {
+				kept.clear();
+				feed.follow(scope);
+			}
+		};
+	}
 	/** Drops the held reads a signal on `channel` may have changed. */
 	function forgetKept(channel: ChangedChannel) {
 		for (const [key, held] of kept) if (channelMatches(channel, held.topics)) kept.delete(key);
@@ -1776,7 +1822,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		const narrowed = !!(options?.select?.length || options?.exclude?.length);
 		const reason = fullRefresh ? 'Full refresh started from the web UI' : window ? 'Backfill started from the web UI' : narrowed ? 'Part of the job started from the web UI' : 'Started from the web UI';
 		const body = {
-			run_id: newRequestId(),
+			run_id: options?.runId ?? newRequestId(),
 			location_id: locationId,
 			target,
 			job_key: key,
@@ -1791,7 +1837,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		forgetPending();
 		if (response.status === 401) onUnauthorized();
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
-		return requireRun(scope, body.run_id);
+		return startedRun(scope, body.run_id);
+	}
+
+	/** The run a start the server took; a failed read of it still means the run is under way. */
+	async function startedRun(scope: Scope, runId: string): Promise<Run> {
+		try {
+			return await requireRun(scope, runId);
+		} catch (e) {
+			throw new RunStartedError(e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.status : 0);
+		}
 	}
 
 	async function requireRun(scope: Scope, runId: string): Promise<Run> {

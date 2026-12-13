@@ -1,8 +1,8 @@
-//! A location's health is its newest instance's: starting until that instance's first load ends, then from that load.
+//! A location's health is its newest instance's: starting, then publishing, until that instance's first load ends, then from that load.
 
 use crate::platform::models::LocationState;
 use crate::platform::tests::helpers::{
-    change_plan_failed, check_in, failed, health_history, published, reported,
+    change_plan_failed, check_in, failed, health_history, published, publishing, reported,
 };
 use crate::platform::tests::test_types::{
     Instance, LocationStateTestCase, Reported, ReportedHealth,
@@ -26,6 +26,38 @@ fn given_a_location_restart_when_reading_health_then_the_newest_instance_decides
             ],
             later_reports: 0,
             expected_state: LocationState::Starting,
+        },
+        LocationStateTestCase {
+            description: "a restarted instance sending its compiled first load is publishing, though the previous one published",
+            reported: vec![
+                PREVIOUS_PUBLISHED,
+                PREVIOUS_CHECKED_IN,
+                RESTARTED_CHECKED_IN,
+                reported(Instance::Restarted, 4, ReportedHealth(publishing, 12)),
+            ],
+            later_reports: 0,
+            expected_state: LocationState::Publishing,
+        },
+        LocationStateTestCase {
+            description: "its publication connected: healthy",
+            reported: vec![
+                PREVIOUS_PUBLISHED,
+                RESTARTED_CHECKED_IN,
+                reported(Instance::Restarted, 4, ReportedHealth(publishing, 12)),
+                reported(Instance::Restarted, 3, ReportedHealth(published, 12)),
+            ],
+            later_reports: 0,
+            expected_state: LocationState::Healthy,
+        },
+        LocationStateTestCase {
+            description: "an instance that loaded sends a later generation: it keeps the state of the load it serves",
+            reported: vec![
+                RESTARTED_CHECKED_IN,
+                reported(Instance::Restarted, 4, ReportedHealth(published, 12)),
+                reported(Instance::Restarted, 3, ReportedHealth(publishing, 13)),
+            ],
+            later_reports: 0,
+            expected_state: LocationState::Healthy,
         },
         LocationStateTestCase {
             description: "its first load failed: falling back to the previous snapshot",

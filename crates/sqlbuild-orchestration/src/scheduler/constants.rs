@@ -4,6 +4,9 @@
 pub const RENEW_INTERVAL_SECONDS: u64 = 5;
 /// A stopped holder cannot delay failover for more than this database-clock interval.
 pub const LEASE_TTL_SECONDS: i64 = 30;
+/// A lease renewal that has waited this long logs what it waits on: half the renewal interval, before the next renewal is due and long before the lease can lapse.
+pub(crate) const SLOW_RENEWAL: std::time::Duration =
+    std::time::Duration::from_millis(RENEW_INTERVAL_SECONDS * 500);
 /// A lease check with less than this left logs its step: the step runs long enough to risk a fence.
 pub(crate) const NEAR_LEASE_END_SECONDS: i64 = 10;
 /// The same step fenced this many times in a row fails the Scheduler row of server health and backs off.

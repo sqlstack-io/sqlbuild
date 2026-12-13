@@ -25,7 +25,7 @@ use crate::bindings::_helpers::change_selection::base_snapshot::BaseComparison;
 use crate::bindings::_helpers::change_selection::definition_snapshot::{
     declaration_uses, definition_snapshot, project_wide_keys,
 };
-use crate::bindings::_helpers::change_selection::environment_nodes::with_current_dependencies;
+use crate::bindings::_helpers::change_selection::environment_nodes::with_dependencies;
 use crate::bindings::_helpers::scenario_command::setup::{flush, write};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_planner::planner_scenario::main::plan_scenario_graph::plan_scenario_graph;
@@ -59,9 +59,9 @@ pub(crate) fn changed_project(
     project_dir: &Path,
     base: BaseComparison,
 ) -> PyResult<ChangedProject> {
-    let current: DefinitionSnapshot = with_current_dependencies(
+    let current: DefinitionSnapshot = with_dependencies(
         project.py(),
-        &base.base,
+        (&base.base, &base.included, false),
         &definition_snapshot(project, discovered, project_dir)?,
     )?;
     let changes: DefinitionChanges = compare_definitions(&base.snapshot, &current);

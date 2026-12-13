@@ -26,14 +26,11 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     };
     std::env::var_os("SQLBUILD_TEST_CONTROL_POSTGRES_URL")?;
     let name = test.split_once("::").map_or(test, |(_, path)| path);
-    // Held while the child runs: its work shares the machine like any other store test's.
-    let output = shared(|| {
-        std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .args([name, "--exact", "--nocapture", "--test-threads", "1"])
-            .env(OWN_PROCESS_CHILD, "1")
-            .output()
-    })
-    .expect("run the measurement alone");
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args([name, "--exact", "--nocapture", "--test-threads", "1"])
+        .env(OWN_PROCESS_CHILD, "1")
+        .output()
+        .expect("run the measurement alone");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
@@ -50,37 +47,39 @@ pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     Some(serde_json::from_str(line).expect("measurement"))
 }
 
-/// Held shared by every test's `run` and alone by `run_alone`, so a timed step shares the machine with no other store test.
-static ALONE: std::sync::RwLock<()> = std::sync::RwLock::new(());
+/// The stack a store test's future is polled on, on the test's own thread. An unoptimised build gives scheduler steps poll frames of up to about 200 KiB each, so the deepest test paths need about 1.5 MiB, close to a test thread's 2 MiB.
+const TEST_STACK_BYTES: usize = 8 * 1024 * 1024;
 
-/// `future` on a runtime of its own while no `run_alone` step runs. Boxed first, as in `run_alone`, so a large test future is not copied into each frame below it, which overflows the test thread's stack in an unoptimised build.
+/// `future` on a runtime of its own. Boxed first, so a large test future is not copied into each frame below it, which overflows the test thread's stack in an unoptimised build.
 pub(crate) fn run<T>(future: impl std::future::Future<Output = T>) -> T {
-    let future = Box::pin(future);
-    shared(|| block_on(future))
-}
-
-/// `work` run while no `run_alone` step runs: for a test that drives a store without `run`, such as one with a runtime of its own or one waiting on a child process.
-pub(crate) fn shared<T>(work: impl FnOnce() -> T) -> T {
-    let _shared = ALONE
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    work()
-}
-
-/// `future` run once every other test's `run` has finished and before any other starts: for a step timed against a fixed bound, which tests running beside it on a slow runner would slow down.
-pub(crate) fn run_alone<T>(future: impl std::future::Future<Output = T>) -> T {
-    let _alone = ALONE
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     block_on(Box::pin(future))
 }
 
+/// `future` polled on a stack of `TEST_STACK_BYTES`.
 fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("create control-store test runtime")
-        .block_on(future)
+    stacker::grow(TEST_STACK_BYTES, || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("create control-store test runtime")
+            .block_on(future)
+    })
+}
+
+/// `future`'s result, with the statements and SQLite VM steps of the costliest writer turn it ran; PostgreSQL counts no steps.
+pub(crate) async fn costliest_writer_turn<T>(
+    future: impl std::future::Future<Output = T>,
+) -> (T, (usize, u64)) {
+    let counted = async {
+        let value = Box::pin(future).await;
+        let most = crate::store::_helpers::statement_count::WRITER_TURN
+            .with(std::cell::Cell::get)
+            .most;
+        (value, most)
+    };
+    crate::store::_helpers::statement_count::WRITER_TURN
+        .scope(std::cell::Cell::new(Default::default()), counted)
+        .await
 }
 
 pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {

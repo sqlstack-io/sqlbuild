@@ -403,7 +403,10 @@ pub(crate) fn catalog_where(
                 file: Some(path.clone()),
             },
             None => JobSelection::Unselectable {
-                reason: JANITOR_JOB_SELECTION.to_owned(),
+                reason: format!(
+                    "{JANITOR_JOB_SELECTION}; run it with `sqb janitor --job {}`",
+                    job.run.name.value
+                ),
             },
         };
         add(&job.run, selection);

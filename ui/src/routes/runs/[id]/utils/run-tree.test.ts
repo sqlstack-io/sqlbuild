@@ -114,6 +114,20 @@ describe('runTree', () => {
 		expect([failedJob.worst, failedJob.start, failedJob.counts.failed]).toEqual(['running', Date.parse(at(0)), 1]);
 	});
 
+	it('reads a job whose nodes have all ended while its run goes on as finishing, from its last node, until the run ends', () => {
+		const nodes = [node('fin', 'a', 'success', 1, 4), node('fin', 'b', 'failed', 2, 6), node('fin', 'c', 'skipped', 2, 3)];
+		const jobOf = (status: Run['status'], more: RunNode[] = []) => runTree([{ ...run('fin', 'fin_job', status), startedAt: at(0) } as Run], [...nodes, ...more], new Map())[0];
+		const finishing = jobOf('running');
+		expect([finishing.worst, finishing.end, finishing.finishing]).toEqual(['running', null, Date.parse(at(6))]);
+		// One node still waiting or running keeps it running, as does a worker not yet started.
+		expect(jobOf('running', [node('fin', 'd', 'pending')]).finishing).toBeUndefined();
+		expect(jobOf('running', [node('fin', 'd', 'running', 5)]).finishing).toBeUndefined();
+		expect(jobOf('launched').finishing).toBeUndefined();
+		// Once the run ends, the row shows how it ended.
+		const ended = jobOf('failed');
+		expect([ended.worst, ended.end, ended.finishing]).toEqual(['failed', Date.parse(at(6)), undefined]);
+	});
+
 	it("counts nodes its stopped worker never reached as not run, apart from skipped, and shows them before the skipped", () => {
 		const nodes = [node('crash', 'built', 'success', 1, 2), node('crash', 'lost', 'not_run'), node('crash', 'cut', 'cancelled'), node('crash', 'after', 'skipped')];
 		const [crashed] = runTree([{ ...run('crash', 'crash_job', 'failed'), startedAt: at(0), endedAt: at(3) } as Run], nodes, new Map());

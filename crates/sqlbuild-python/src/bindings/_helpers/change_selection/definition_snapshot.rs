@@ -8,9 +8,9 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods};
 use serde_json::{Map, Value};
 use sqlbuild_analysis::definition_changes::constants::{
     AUDITS_ASPECT, COLUMNS_ASPECT, CONFIG_ASPECT, CONNECTION_KIND, DEFINITION_ASPECT,
-    DEFINITION_SNAPSHOT_FORMAT, DEPENDENCIES_KIND, FILE_ASPECT, MACRO_KIND, MATERIALIZATION_KIND,
-    MODEL_KIND, PROJECT_NODE_NAME, PYTHON_NODE_KINDS, SCENARIO_KIND, SEED_KIND, SETTINGS_KIND,
-    SOURCE_KIND, SQL_ASPECT, TEST_FILE_KIND, VARS_ASPECT,
+    DEFINITION_SNAPSHOT_FORMAT, DEPENDENCIES_KIND, FILE_ASPECT, INCLUDED_FILES_KIND, MACRO_KIND,
+    MATERIALIZATION_KIND, MODEL_KIND, PROJECT_NODE_NAME, PYTHON_NODE_KINDS, SCENARIO_KIND,
+    SEED_KIND, SETTINGS_KIND, SOURCE_KIND, SQL_ASPECT, TEST_FILE_KIND, VARS_ASPECT,
 };
 use sqlbuild_analysis::definition_changes::main::definition_digest::definition_digest;
 use sqlbuild_analysis::definition_changes::main::node_key::node_key;
@@ -379,10 +379,15 @@ fn seed_node(
 
 /// Keys of the project-wide nodes that every compiled definition depends on.
 pub(crate) fn project_wide_keys() -> Vec<String> {
-    [SETTINGS_KIND, CONNECTION_KIND, DEPENDENCIES_KIND]
-        .iter()
-        .map(|kind| node_key(kind, PROJECT_NODE_NAME))
-        .collect()
+    [
+        SETTINGS_KIND,
+        CONNECTION_KIND,
+        DEPENDENCIES_KIND,
+        INCLUDED_FILES_KIND,
+    ]
+    .iter()
+    .map(|kind| node_key(kind, PROJECT_NODE_NAME))
+    .collect()
 }
 
 /// The adapter, connections and targets as configured, the selected target, and adapter modules.

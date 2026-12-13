@@ -55,6 +55,7 @@ def test_given_regular_primary_work_when_scheduler_submits_then_identity_is_prop
     scheduler._microbatch_coordinators = set()
     scheduler._microbatch_subworkers = 0
     scheduler._completion_queue = Queue()
+    scheduler._python_nodes = None
     scheduler._is_concurrent_microbatch = lambda _key: False
     scheduler._pre_dispatch = lambda _key: True
     scheduler._mark_complete = lambda _key: None
@@ -115,6 +116,7 @@ def test_given_microbatch_primary_work_when_scheduler_submits_then_identity_is_p
     scheduler._microbatch_coordinators = set()
     scheduler._microbatch_subworkers = 0
     scheduler._completion_queue = Queue()
+    scheduler._python_nodes = None
     scheduler._is_concurrent_microbatch = lambda _key: True
     scheduler._pre_dispatch = lambda _key: True
     scheduler._mark_complete = lambda _key: None

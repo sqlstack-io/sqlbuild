@@ -1,8 +1,13 @@
 pub mod base_dependency_files;
+pub mod base_included_files;
+pub mod base_tree;
 pub mod current_dependency_files;
+pub mod current_included_files;
 pub mod export_git_tree;
+pub mod export_included_paths;
 pub mod head_commit;
 pub mod is_dependency_file;
+pub mod names_outside_tree;
 pub mod resolve_git_base;
 pub mod resolve_since_reference;
 pub mod short_commit;

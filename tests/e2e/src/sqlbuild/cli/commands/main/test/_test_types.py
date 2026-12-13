@@ -512,6 +512,20 @@ class SharedPartialFixtureE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SinceIncludeE2ETestCase:
+    """A project that reads `../config` in discovery, its `[git]` setting and the changes made."""
+
+    description: str
+    git_section: str
+    # Repository files changed and committed on the feature branch.
+    committed: Mapping[str, str]
+    # Repository files changed in the checkout and left uncommitted.
+    edits: Mapping[str, str]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SinceSelectionE2ETestCase:
     """Edits made after the base commit and what `--since` must select and say."""
 

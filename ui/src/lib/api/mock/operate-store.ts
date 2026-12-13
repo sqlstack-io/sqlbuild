@@ -825,7 +825,7 @@ export class MockOperate {
 		const rewrite = !!options.fullRefresh || !!options.window;
 		if (rewrite) this.#need('run.rewrite_history');
 		const user = this.#ctx.user();
-		const id = this.#newId();
+		const id = options.runId ?? this.#newId();
 		const named = (names: string[] | undefined, node: string) => !!names?.includes(node.slice(node.indexOf(':') + 1));
 		const narrowed = !!(options.select?.length || options.exclude?.length);
 		const kept = (nodes: string[]) => nodes.filter((n) => (!options.select?.length || named(options.select, n)) && !named(options.exclude, n));
@@ -857,7 +857,7 @@ export class MockOperate {
 		return this.#ctx.reply(this.#check(scope, request));
 	}
 
-	launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
@@ -869,7 +869,7 @@ export class MockOperate {
 		const jobs = named.every((j) => j && jobDef(j)?.kind === 'job') ? (named as string[]) : [];
 		if (jobs.length > 1) {
 			const by = this.#ctx.user();
-			const id = this.#newId();
+			const id = runId ?? this.#newId();
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
 			parent.run.kind = 'job_group';
 			parent.run.adhocJobs = jobs;
@@ -882,7 +882,7 @@ export class MockOperate {
 			return this.#ctx.reply(this.#view(parent, scope));
 		}
 		const rec = this.#create(scope, {
-			id: this.#newId(),
+			id: runId ?? this.#newId(),
 			origin: fit && !fit.beyond ? 'rerun' : 'manual',
 			jobKey: null,
 			by: this.#ctx.user(),

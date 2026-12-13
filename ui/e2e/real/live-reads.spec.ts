@@ -76,6 +76,21 @@ async function listingAnswersFirst(page: Page): Promise<void> {
 	});
 }
 
+/** Holds the node listing's answer until the checks have answered: the order that read both twice. */
+async function checksAnswerFirst(page: Page): Promise<void> {
+	let answered = () => {};
+	const checks = new Promise<void>((resolve) => (answered = resolve));
+	const checksDone = (request: Request) => {
+		if (/\/targets\/[^/]+\/checks$/.test(new URL(request.url()).pathname)) answered();
+	};
+	page.on('requestfinished', checksDone);
+	page.on('requestfailed', checksDone);
+	await page.route(/\/targets\/[^/]+\/nodes$/, async (route) => {
+		await checks;
+		await route.continue();
+	});
+}
+
 /** Waits until the page has made no read for 1.5 s, so a first load is over before a stretch is measured. */
 async function quiet(page: Page, reads: { count: () => number }): Promise<void> {
 	await expect.poll(async () => {
@@ -145,6 +160,19 @@ test('a cold open of a run page with a node open reads its detail once, and once
 	const detail = { status: first[`node-status`] ?? 0, sql: first[`nodes/${key}/sql`] ?? 0, builds: first[`nodes/${key}/runs`] ?? 0 };
 	expect(detail.sql, JSON.stringify(first)).toBeGreaterThanOrEqual(1);
 	expect(Math.max(...Object.values(detail)), JSON.stringify(first)).toBeLessThanOrEqual(2);
+});
+
+// A cold open of a catalog node page whose checks answer before the node listing: the nav counts, the node detail and
+// its column lineage share the checks and node states already read, rather than each reading them again.
+test('a cold open of a catalog node page reads the checks and the node states once, whichever answers first', async ({ page }) => {
+	const reads = apiReads(page);
+	await holdFeed(page);
+	await checksAnswerFirst(page);
+	await page.goto(`${server.uiUrl}/catalog/model:stg_orders`);
+	await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	expect({ checks: first['checks'], states: first['node-states'], listing: first['nodes'] }, JSON.stringify(first)).toEqual({ checks: 1, states: 1, listing: 1 });
 });
 
 // A node's state changes elsewhere in the location, as the held run reports on its node, concern a catalog node page

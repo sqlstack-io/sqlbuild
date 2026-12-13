@@ -18,7 +18,6 @@
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
@@ -47,6 +46,9 @@
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import SpinnerCard from '$lib/components/spinner-card.svelte';
+	import { trackLaunch } from '$lib/run/launches.svelte';
+	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
@@ -83,10 +85,15 @@
 	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
 	/**
 	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
-	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc.
+	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc. A
+	 * `sqb janitor --job` naming a job that turns out not to be a janitor job is left to the server to refuse.
 	 */
 	const jobRun = $derived(
-		namedJob && settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings })) ? null : namedJob
+		namedJob &&
+			((settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings }))) ||
+				(settled.parts.verb === 'janitor' && namedDetail && namedDetail.work.command !== 'janitor'))
+			? null
+			: namedJob
 	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
@@ -112,8 +119,8 @@
 			: null
 	);
 	$effect(() => {
-		// Only the build spelling is rewritten: once it reads as a clone, what the reader types stays as typed.
-		if (jobCommand && jobWork === 'clone' && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+		// Only the build spelling is rewritten: once it reads as a clone or a janitor, what the reader types stays as typed.
+		if (jobCommand && jobWork && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
 	});
 	/** A job command waits for its job's kind before it is checked as a build. */
 	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);
@@ -135,9 +142,9 @@
 
 	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
 	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
-	// Run drops the one waiting, and a launch that fails brings it back.
+	// Run drops the one waiting.
 	$effect(() => {
-		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		const href = planHref;
 		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
@@ -189,7 +196,7 @@
 		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
 	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
-	let workError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
+	let workError = $state<{ key: string; message: string; replacedBy?: string; cancelled?: boolean } | null>(null);
 	let workPlanning = $state(false);
 	/** The location's step while the job's plan waits, and how long ago it was asked for. */
 	let workProgress = $state<PlanProgress | null>(null);
@@ -204,6 +211,7 @@
 		const mine = ++workSeq;
 		const timer = setTimeout(async () => {
 			workPlanning = true;
+			const stop = new AbortController();
 			const fresh = workFresh;
 			workFresh = false;
 			workProgress = null;
@@ -211,14 +219,17 @@
 				const result = await app.client.planBuild(scope, [], {
 					fresh,
 					job: { jobKey: jobRun.job, select: narrowing.select, exclude: narrowing.exclude },
-					onProgress: (progress) => mine === workSeq && (workProgress = progress)
+					onProgress: (progress) => mine === workSeq && (workProgress = progress),
+					onRequest: (id) => (waitedPlan = { id, stop }),
+					signal: stop.signal
 				});
 				if (mine !== workSeq) return;
 				if (result.work) work = { key, plan: result.work };
-				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
+				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy), cancelled: result.cancelled };
 			} catch (e) {
-				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
+				if (mine === workSeq && !stop.signal.aborted) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
+				if (waitedPlan?.stop === stop) waitedPlan = null;
 				workPlanning = false;
 				workProgress = null;
 			}
@@ -243,6 +254,8 @@
 	let members = $state<GroupPlanMember[] | null>(null);
 	/** The member whose plan shows; none until one is picked, or the address names one. */
 	let member = $state<string | null>(page.url.searchParams.get('member'));
+	/** This plan's address: its command, and the section and member open in it. */
+	const planHref = $derived(`/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`);
 	/** The member card under the pointer or focused, whose waits light up over the selected member's. */
 	let hovered = $state<string | null>(null);
 	/** Seconds the whole of a group's plan took to answer. */
@@ -267,7 +280,7 @@
 	let planning = $state(false);
 	/** The location's step while the plan waits, and how long ago it was asked for. */
 	let planProgress = $state<PlanProgress | null>(null);
-	let planError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
+	let planError = $state<{ key: string; message: string; replacedBy?: string; cancelled?: boolean } | null>(null);
 	/** Set by "Plan again": the next plan skips the plan the location kept for the same command. */
 	let planFresh = false;
 	const wantsPlan = $derived(fresh && check?.verb === 'build' && !check.error);
@@ -277,13 +290,16 @@
 		if (!scope || !wantsPlan || planning || plannedKey === key || planError?.key === key) return;
 		const timer = setTimeout(async () => {
 			planning = true;
+			const stop = new AbortController();
 			try {
 				const replanned = planFresh;
 				planFresh = false;
 				planProgress = null;
 				const result = await app.client.planBuild(scope, request.command, {
 					fresh: replanned,
-					onProgress: (progress) => (planProgress = progress)
+					onProgress: (progress) => (planProgress = progress),
+					onRequest: (id) => (waitedPlan = { id, stop }),
+					signal: stop.signal
 				});
 				if (result.plan || result.members) {
 					plan = result.plan;
@@ -296,10 +312,11 @@
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
-				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
+				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy), cancelled: result.cancelled };
 			} catch (e) {
-				planError = { key, message: e instanceof Error ? e.message : String(e) };
+				if (!stop.signal.aborted) planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
+				if (waitedPlan?.stop === stop) waitedPlan = null;
 				planning = false;
 				planProgress = null;
 			}
@@ -338,6 +355,47 @@
 		planFresh = true;
 		plannedKey = '';
 		planError = null;
+	}
+	/** The plan the page waits for, by ID once the server names it, and how to stop waiting for it. */
+	let waitedPlan = $state<{ id: string; stop: AbortController } | null>(null);
+	/** Leaving the page, or closing it, stops reading the plan it waits for and tells the server, which cancels it unless this person comes back to it soon. */
+	function leaveWaitedPlan() {
+		const waited = waitedPlan;
+		const scope = app.scope;
+		if (!waited || !scope) return;
+		waitedPlan = null;
+		waited.stop.abort();
+		app.client.leavePlan(scope, waited.id);
+	}
+	$effect(() => {
+		addEventListener('pagehide', leaveWaitedPlan);
+		return () => {
+			removeEventListener('pagehide', leaveWaitedPlan);
+			leaveWaitedPlan();
+		};
+	});
+	/** Cancel the plan the page waits for; the location stops it, and the page shows it cancelled. */
+	let cancellingPlan = $state(false);
+	/** Why Cancel failed on a plan, shown beside it while that plan carries on, and never on a later plan. */
+	let cancelError = $state<{ id: string; message: string } | null>(null);
+	async function cancelWaitedPlan() {
+		const waited = waitedPlan;
+		const scope = app.scope;
+		if (!waited || !scope) return;
+		cancellingPlan = true;
+		cancelError = null;
+		try {
+			await app.client.cancelPlan(scope, waited.id);
+		} catch (e) {
+			cancelError = { id: waited.id, message: e instanceof Error ? e.message : String(e) };
+		} finally {
+			cancellingPlan = false;
+		}
+	}
+	/** Plan a cancelled plan's command again. */
+	function planAgain() {
+		if (jobWork) workError = null;
+		else planError = null;
 	}
 	const planCurrent = $derived(plannedKey === requestKey && !planning);
 
@@ -489,16 +547,6 @@
 
 	// ---- run ----
 	let launching = $state(false);
-	let launchError = $state<string | null>(null);
-	/** A group run asked for: its members wait in the plan's card until the run page takes over, or the request fails. */
-	let starting = $state<{ members: GroupPlanMember[]; failed: boolean } | null>(null);
-	/** Members the starting card names before "+N more". */
-	const STARTING_NAMED = 8;
-	// A refused start belongs to the command it was for: editing the command or opening another plan clears it.
-	$effect(() => {
-		void requestKey;
-		starting = null;
-	});
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
 	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
@@ -527,10 +575,12 @@
 	);
 	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
 	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
+	/** The plan on screen was cancelled, by this person or because no one was waiting for it. */
+	const cancelled = $derived(jobWork ? workError?.key === workKey && !!workError.cancelled : planError?.key === requestKey && !!planError.cancelled);
 	const problem = $derived(
 		jobWork
-			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy ? workError.message : null))
-			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy ? planError.message : null))
+			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy && !workError.cancelled ? workError.message : null))
+			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy && !planError.cancelled ? planError.message : null))
 	);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -550,9 +600,11 @@
 					? 'Finish the option you are typing'
 					: replacedBy
 						? 'Replaced by a newer plan'
-						: !workShown && !workMissing && !problem
-							? 'Waiting for the plan'
-							: undefined
+						: cancelled
+							? 'The plan was cancelled'
+							: !workShown && !workMissing && !problem
+								? 'Waiting for the plan'
+								: undefined
 				: !mayRun
 				? app.refusal(
 						launchAction === 'job.run'
@@ -588,25 +640,19 @@
 		return false;
 	}
 
+	/** Opens the run's page at once with the ID the page picks, while the server starts the run; its page shows it starting, or the server's refusal. */
 	async function launch() {
 		const scope = app.scope;
-		if (!scope || !(canLaunch || runsUnplanned)) return;
+		// Run and the confirm dialog's Run both land here, and only the first press starts a run.
+		if (launching || !scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
-		launchError = null;
-		// Starting a large group takes a moment: its members show as waiting right away, in the order they run.
-		starting = planCurrent && shown?.verb === 'build' && members?.length ? { members: planStages(members).flatMap((stage) => stage.members), failed: false } : null;
-		try {
-			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
-			const run = jobRun && narrowing
-				? await (fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing))
-				: await app.client.launchAdhocRun(scope, request);
-			await goto(to(`/runs/${run.id}`));
-		} catch (e) {
-			launchError = e instanceof Error ? e.message : String(e);
-			if (starting) starting = { ...starting, failed: true };
-		} finally {
-			launching = false;
-		}
+		const runId = newRequestId();
+		const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined, runId };
+		const start = jobRun && narrowing
+			? fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing)
+			: app.client.launchAdhocRun(scope, request, runId);
+		trackLaunch(runId, { what: jobRun?.jobGroup ? 'group run' : 'run', at: Date.now(), back: planHref }, start);
+		await goto(to(`/runs/${runId}`));
 	}
 	const checkColumns: TableColumn[] = [
 		{ id: 'check', label: 'Check', minWidth: 200 },
@@ -692,6 +738,11 @@
 	{:else if replacedBy}
 		<div class="replaced-bar" data-testid="plan-replaced">
 			<p>Replaced by a newer plan. <a href={to(`/plan?cmd=${encodeURIComponent(replacedBy)}`)} data-sveltekit-reload>Open the newer plan</a></p>
+		</div>
+	{:else if cancelled}
+		<div class="replaced-bar" data-testid="plan-cancelled">
+			<p>The plan was cancelled.</p>
+			<Button variant="outline" size="sm" onclick={planAgain}><RotateCwIcon />Plan again</Button>
 		</div>
 	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
@@ -853,37 +904,19 @@
 			{/if}
 		</PageBody>
 
-		{#if starting}
-			{@const named = starting.members.slice(0, STARTING_NAMED)}
-			<div class="overlay" role="status" data-testid="group-starting">
-				<div class="spinner-card starting">
-					{#if starting.failed}<CircleAlertIcon size={16} class="failed-icon" />{:else}<RotateCwIcon size={16} class="animate-spin" />{/if}
-					<div>
-						{#if starting.failed}
-							<div>Couldn't start the group run</div>
-							<p class="starting-error" role="alert" data-testid="group-starting-error">{launchError}</p>
-							<Button variant="outline" size="sm" onclick={() => (starting = null)}>Back to the plan</Button>
-						{:else}
-							<div>Starting group run…</div>
-							<ul class="starting-members" aria-label="Jobs waiting to start">
-								{#each named as m (m.job)}<li><span class="mono">{m.job}</span><span>waiting</span></li>{/each}
-							</ul>
-							{#if starting.members.length > named.length}<div class="progress-step">+{(starting.members.length - named.length).toLocaleString()} more</div>{/if}
-						{/if}
-					</div>
-				</div>
-			</div>
-		{:else if waiting}
+		{#if waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
-				<div class="spinner-card">
-					<RotateCwIcon size={16} class="animate-spin" />
-					<div>
-						<div>{waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}</div>
-						{#if waiting === 'plan' && shownProgress}
-							<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
+				<SpinnerCard title={waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}>
+					{#if waiting === 'plan' && shownProgress}
+						<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
+					{/if}
+					{#if waiting === 'plan' && cancelError && cancelError.id === waitedPlan?.id}<p class="progress-step cancel-error" role="alert" data-testid="plan-cancel-error">{cancelError.message}</p>{/if}
+					{#snippet action()}
+						{#if waiting === 'plan' && waitedPlan}
+							<Button variant="outline" size="sm" onclick={cancelWaitedPlan} disabled={cancellingPlan} data-testid="plan-cancel">{cancellingPlan ? 'Cancelling…' : 'Cancel'}</Button>
 						{/if}
-					</div>
-				</div>
+					{/snippet}
+				</SpinnerCard>
 			</div>
 		{/if}
 		</div>
@@ -892,8 +925,7 @@
 
 	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
-			{#if launchError && !starting}<span class="problem">{launchError}</span>
-			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
+			{#if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
 				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
 						class="failed-name mono"
@@ -930,6 +962,10 @@
 </div>
 
 <style>
+	/* A refused cancel can name a long unbroken value, which wraps inside the card. */
+	.cancel-error {
+		overflow-wrap: anywhere;
+	}
 	.cmd {
 		display: flex;
 		align-items: center;
@@ -960,8 +996,8 @@
 	.line:focus-within {
 		border-color: var(--primary);
 	}
-	/* At phone width the command line takes a row of its own under the verbs. */
-	@media (max-width: 767px) {
+	/* At phone and tablet width the command line takes a row of its own under the verbs. */
+	@media (max-width: 1023px) {
 		.cmd {
 			flex-wrap: wrap;
 		}
@@ -1089,6 +1125,9 @@
 		white-space: pre-wrap;
 	}
 	.replaced-bar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
 		padding: 7px 24px;
 		border-bottom: 1px solid var(--border);
 		color: var(--muted-foreground);
@@ -1110,66 +1149,6 @@
 		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
-	}
-	.progress-step {
-		margin-top: 2px;
-		color: var(--muted-foreground);
-		font-size: 11.5px;
-	}
-	.spinner-card {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 14px 18px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--card);
-		box-shadow: var(--sb-elev);
-		font-size: 12.5px;
-	}
-	/* The starting card lists the group's members under its title, so its icon sits by the title. */
-	.spinner-card.starting {
-		align-items: flex-start;
-		width: min(420px, calc(100% - 48px));
-	}
-	.spinner-card.starting > div {
-		flex: 1;
-		min-width: 0;
-	}
-	.spinner-card.starting > :global(svg) {
-		margin-top: 2px;
-		flex: none;
-	}
-	.spinner-card :global(.failed-icon) {
-		color: var(--destructive);
-	}
-	.starting-members {
-		margin: 8px 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.starting-members li {
-		display: flex;
-		gap: 12px;
-		justify-content: space-between;
-		padding: 1px 0;
-		font-size: 12px;
-	}
-	.starting-members .mono {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.starting-members li > span:last-child {
-		flex: none;
-		color: var(--muted-foreground);
-	}
-	.starting-error {
-		margin: 4px 0 10px;
-		color: var(--muted-foreground);
-		font-size: 12px;
-		overflow-wrap: anywhere;
 	}
 	.summary {
 		display: flex;
@@ -1383,9 +1362,6 @@
 	.faint {
 		color: var(--sb-text-faint);
 		font-size: 12px;
-	}
-	.problem {
-		color: var(--sb-error);
 	}
 	a:hover {
 		color: var(--primary);

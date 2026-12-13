@@ -1,4 +1,4 @@
-//! The newest location instance and whether its own first load has finished, from one target's observations.
+//! The newest location instance and whether its own first load has finished or is being published, from one target's observations.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
@@ -10,13 +10,15 @@ use crate::platform::models::{LocationHealth, LocationHealthObservation};
 pub(crate) enum CurrentInstance {
     /// Its first load has not finished: judge nothing from earlier instances.
     Starting,
+    /// Its first load compiled and is being sent to the server: judge nothing from earlier instances.
+    Publishing,
     /// Its first load finished; its own reports from that load on are its health.
     Loaded(Uuid),
     /// The observations can't tell: an older location, or one whose start has left the history.
     Unknown,
 }
 
-/// The newest live instance, by its time-ordered session ID, and whether its first load finished.
+/// The newest live instance, by its time-ordered session ID, and whether its first load finished or is being published.
 pub(crate) fn current_instance(
     (own, read): (&[&LocationHealthObservation], usize),
     (silence, now): (TimeDelta, DateTime<Utc>),
@@ -38,10 +40,16 @@ pub(crate) fn current_instance(
     let Some(started) = session_started(session) else {
         return CurrentInstance::Unknown;
     };
-    if history_covers((own, read), (started, now)) {
-        CurrentInstance::Starting
+    if !history_covers((own, read), (started, now)) {
+        return CurrentInstance::Unknown;
+    }
+    if own.iter().any(|observation| {
+        observation.report.session_id == session
+            && matches!(observation.report.health, LocationHealth::Publishing { .. })
+    }) {
+        CurrentInstance::Publishing
     } else {
-        CurrentInstance::Unknown
+        CurrentInstance::Starting
     }
 }
 

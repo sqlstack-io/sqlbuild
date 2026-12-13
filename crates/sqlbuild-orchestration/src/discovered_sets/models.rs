@@ -7,6 +7,7 @@ use crate::discovered_sets::types::DiscoveredSets;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 /// One discover function's set: its newest attempt, and the last result that succeeded.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,4 +113,49 @@ pub struct DiscoveredSetChecked {
     /// `None` when the runtime holds no compiled project, or the function no longer exists.
     pub set: Option<DiscoveredSet>,
     pub changed: bool,
+}
+
+/// One discovered set of the current snapshot, as a deploy reads it back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiscoveredSetReadback {
+    pub name: String,
+    pub status: DiscoveredSetStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetched_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_good_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
+    /// The tags of the result the set serves (its newest, or its last good one), each as text.
+    pub tags: std::collections::BTreeMap<String, String>,
+    pub items: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_every_seconds: Option<u64>,
+    /// The `for_each` assets that read the set.
+    pub assets: Vec<String>,
+    /// The node each served item became under each of `assets`, or each asset's placeholder.
+    pub nodes: Vec<DiscoveredNodeReadback>,
+}
+
+/// The node one item of a discovered set became under one `for_each` asset.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiscoveredNodeReadback {
+    /// The node key, `asset:<asset>[<item>]`.
+    pub key: String,
+    pub asset: String,
+    /// The item's ID, or `*` for the placeholder of a set that never succeeded.
+    pub step: String,
+    /// The item's arguments; one that is not a string reads as its JSON text.
+    pub args: std::collections::BTreeMap<String, String>,
+}
+
+/// The discovered sets of a target's current snapshot; empty when it saved none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DiscoveredReadback {
+    pub snapshot_id: Uuid,
+    pub generation: i64,
+    pub published_at: DateTime<Utc>,
+    pub sets: Vec<DiscoveredSetReadback>,
 }

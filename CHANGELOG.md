@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.356.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.355.1...v0.356.0) (2026-12-13)
+
+
+### Features
+
+* run a janitor job's settings with sqb janitor --job ([#2325](https://github.com/sqlstack-io/sqlbuild/issues/2325)) ([ee3ef3d](https://github.com/sqlstack-io/sqlbuild/commit/ee3ef3d829c0376643bea99eef590f3ad5cbb111))
+* **test:** extract [git] since_include paths with the --since base revision ([#2328](https://github.com/sqlstack-io/sqlbuild/issues/2328)) ([30207ce](https://github.com/sqlstack-io/sqlbuild/commit/30207ce9a337c7887a894464b7855d9c553ad620))
+* **ui:** show a job as finishing once its nodes have all ended and its run hasn't ([#2316](https://github.com/sqlstack-io/sqlbuild/issues/2316)) ([9b4f0e5](https://github.com/sqlstack-io/sqlbuild/commit/9b4f0e5313796ada69c9eff345072f8bb1cbbbf0))
+
+
+### Bug Fixes
+
+* summarize control database writer waits and holds each contended minute and in health details ([#2324](https://github.com/sqlstack-io/sqlbuild/issues/2324)) ([fc6fb1a](https://github.com/sqlstack-io/sqlbuild/commit/fc6fb1a05d1dcb850fcb5520507214fc033d335f))
+* **ui:** fit tablet widths and long names across pages ([#2326](https://github.com/sqlstack-io/sqlbuild/issues/2326)) ([5b6945d](https://github.com/sqlstack-io/sqlbuild/commit/5b6945da4c64ccbd35102c1829d0056062d566af))
+
+## [0.355.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.355.0...v0.355.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **cli:** suggest a mistyped attached audit by its own name ([#2322](https://github.com/sqlstack-io/sqlbuild/issues/2322)) ([e4ecaec](https://github.com/sqlstack-io/sqlbuild/commit/e4ecaece02d9925b14c1b142809c26a8db5023a9))
+* log writer waits per request, slow lease renewals and how late a lost lease was renewed ([#2323](https://github.com/sqlstack-io/sqlbuild/issues/2323)) ([58ab466](https://github.com/sqlstack-io/sqlbuild/commit/58ab4662b817976bd451970af35c4198692e9c98))
+* **ui:** open the run page as soon as Run is pressed, with a Starting card until the server has the run ([#2315](https://github.com/sqlstack-io/sqlbuild/issues/2315)) ([23844aa](https://github.com/sqlstack-io/sqlbuild/commit/23844aa9b387d38395c3f0b8e4b43b90efbb987f))
+* **ui:** read the checks and node states once on a cold page load, whichever answers first ([#2317](https://github.com/sqlstack-io/sqlbuild/issues/2317)) ([a770054](https://github.com/sqlstack-io/sqlbuild/commit/a7700542a235a8a94b3522f5a2ad20c05234080e))
+* **ui:** the demo recorder opens only the pages a visitor can reach ([#2320](https://github.com/sqlstack-io/sqlbuild/issues/2320)) ([acb9c53](https://github.com/sqlstack-io/sqlbuild/commit/acb9c53f7ae8222b9d12dd3185abd75410502a66))
+
+## [0.355.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.354.0...v0.355.0) (2026-12-13)
+
+
+### Features
+
+* **load:** pass SQLLoad's published session options and set source connections per target ([#2302](https://github.com/sqlstack-io/sqlbuild/issues/2302)) ([5c8356c](https://github.com/sqlstack-io/sqlbuild/commit/5c8356cbae85190c2e11d2abcf2275e48419d803))
+* **ui:** a run's Graph badges each node with that run's checks ([#2308](https://github.com/sqlstack-io/sqlbuild/issues/2308)) ([91055cc](https://github.com/sqlstack-io/sqlbuild/commit/91055cc502357dc33486c0981e1754ec4fe3da61))
+* **ui:** rerun a running job from the run page, stopping it first ([#2310](https://github.com/sqlstack-io/sqlbuild/issues/2310)) ([00e005c](https://github.com/sqlstack-io/sqlbuild/commit/00e005c657920f28b3fd4fc68ab1cf83e02ccd2a))
+
+
+### Bug Fixes
+
+* list each audit's node and column as fields, so a column holding ':' stays whole ([#2313](https://github.com/sqlstack-io/sqlbuild/issues/2313)) ([1544588](https://github.com/sqlstack-io/sqlbuild/commit/154458816bd57dff949a4f297504002b64d6b060))
+* location reads, the watchdog's failing-location scan and state-history pruning keep writer turns bounded ([#2305](https://github.com/sqlstack-io/sqlbuild/issues/2305)) ([3429758](https://github.com/sqlstack-io/sqlbuild/commit/3429758fc6822a83e68cf2f37100e5cbd2a198d3))
+* **location:** reconnect the history sync once when the warehouse login has expired ([#2300](https://github.com/sqlstack-io/sqlbuild/issues/2300)) ([4fb8316](https://github.com/sqlstack-io/sqlbuild/commit/4fb8316e7298c21bba797af9f5c17aeb8b1b5719))
+* **ui:** a live log shows no row half under its header, and trigger switches keep clicks made during a save ([#2303](https://github.com/sqlstack-io/sqlbuild/issues/2303)) ([5914ff7](https://github.com/sqlstack-io/sqlbuild/commit/5914ff72a0a6226961fcf683fbf8e3681ac4a973))
+* **ui:** every corner follows the theme, and check badges read in light theme ([#2312](https://github.com/sqlstack-io/sqlbuild/issues/2312)) ([14ec6cb](https://github.com/sqlstack-io/sqlbuild/commit/14ec6cba6ac7ac324e6152e327cb312996f1f551))
+* **ui:** show a timeline row's elapsed time, with its node work in the tooltip ([#2314](https://github.com/sqlstack-io/sqlbuild/issues/2314)) ([c8e1f37](https://github.com/sqlstack-io/sqlbuild/commit/c8e1f37f000da737d436964089fe15a3bd9eb0a5))
+* **ui:** show row counts, fit phone widths, group clone plans and note partly synced plans ([#2311](https://github.com/sqlstack-io/sqlbuild/issues/2311)) ([ef7599d](https://github.com/sqlstack-io/sqlbuild/commit/ef7599db5b3a1c070b55b480fa67fa9dbb847a60))
+
 ## [0.354.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.353.0...v0.354.0) (2026-12-13)
 
 
