@@ -20,10 +20,18 @@ export type CloneRow =
 	| { kind: 'group'; group: CloneGroup; expanded: boolean }
 	| { kind: 'node'; node: PlannedNode; depth: number };
 
+/** A relation's parts, unquoted: dots inside "double" or `backtick` quotes stay in their part. */
+function partsOf(relation: string): string[] {
+	const tokens = relation.match(/"(?:[^"]|"")*"|`[^`]*`|[^.]+/g) ?? [];
+	// BigQuery quotes its whole path in one pair of backticks, such as `project.dataset.table`.
+	if (tokens.length === 1 && /^`.*`$/.test(tokens[0])) return tokens[0].slice(1, -1).split('.');
+	return tokens.map((t) => (t.startsWith('"') ? t.slice(1, -1).replace(/""/g, '"') : t.startsWith('`') ? t.slice(1, -1) : t));
+}
+
 /** The schema of a relation such as `DB.ANALYTICS.ORDERS` or `analytics.orders`: the part before its name. */
 export function schemaOf(relation: string | null | undefined): string | null {
 	if (!relation) return null;
-	const parts = relation.split('.').map((p) => p.replace(/^"|"$/g, ''));
+	const parts = partsOf(relation);
 	return parts.length > 1 ? parts[parts.length - 2] : null;
 }
 

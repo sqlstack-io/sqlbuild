@@ -704,7 +704,8 @@
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if jobWork}
-				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />
+				<!-- Keyed by the plan asked for, so another narrowing or a republish starts with no search, filter or open groups. -->
+				{#key workKey}<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />{/key}
 			{:else}
 			{#if shown?.verb}
 				<div class="summary" class:capped={shown.verb === 'build' && tab !== 'graph'}>

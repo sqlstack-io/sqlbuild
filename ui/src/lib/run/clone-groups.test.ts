@@ -17,6 +17,11 @@ describe('clone plan groups', () => {
 		expect(schemaOf('DB."Sales".ORDERS')).toBe('Sales');
 		expect(schemaOf('analytics.orders')).toBe('analytics');
 		expect(schemaOf('orders')).toBeNull();
+		expect(schemaOf('DB."my.schema".ORDERS')).toBe('my.schema');
+		expect(schemaOf('DB.SALES."a.b"')).toBe('SALES');
+		expect(schemaOf('`cat`.`sales`.`orders`')).toBe('sales');
+		expect(schemaOf('`proj.dataset.orders`')).toBe('dataset');
+		expect(schemaOf('`dataset.orders`')).toBe('dataset');
 		expect(schemaOf(null)).toBeNull();
 	});
 

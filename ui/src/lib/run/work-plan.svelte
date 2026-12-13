@@ -56,16 +56,15 @@
 	);
 	// ---- a clone: its nodes by the schema they go into, then by folder, with a search and an action filter ----
 	const catalog = useCatalogNodes();
-	/** Each catalog node's folder, by its key and by its bare name. */
+	// Read from the listing, not the node states, so a state change during a run doesn't regroup the plan.
+	const listing = $derived(catalog.listing);
+	/** Each catalog node's folder, by the key a clone plan names it with: a function as `function:<name>`. */
 	const folders = $derived.by(() => {
 		const out = new Map<string, string>();
-		for (const c of catalog.data ?? []) {
-			const f = folderOf(c);
-			out.set(c.key, f);
-			out.set(nameOf(c.key), f);
-		}
+		for (const c of listing ?? []) out.set(c.kind === 'udf' || c.kind === 'table_fn' ? `function:${nameOf(c.key)}` : c.key, folderOf(c));
 		return out;
 	});
+	// A catalog key without its kind, as some listings give, is found by the plan's bare name.
 	const folderOfNode = (key: string) => folders.get(key) ?? folders.get(nameOf(key)) ?? '';
 	let query = $state('');
 	let action = $state('all');
@@ -149,7 +148,7 @@
 							</tr>
 						{:else}
 							{@const n = r.node}
-							<tr data-testid="work-plan-node" data-node={n.node} data-action={n.action}>
+							<tr data-testid="work-plan-node" data-node={n.node} data-action={n.action} aria-level={r.depth + 1}>
 								<td><div class="inner" style:padding-left="{r.depth * INDENT + 22}px"><a href={to(`/catalog/${n.node}`)} class="mono">{nameOf(n.node)}</a></div></td>
 								<td>{plannedActionLabel[n.action] ?? n.action}</td>
 								<td class="faint mono" title={n.origin ? undefined : `No relation in ${work?.command === 'clone' ? work.from : 'the origin'} is known for it yet`}>{n.origin ?? '—'} → {n.destination ?? '—'}</td>
