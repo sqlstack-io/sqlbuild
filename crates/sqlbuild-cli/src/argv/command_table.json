@@ -7765,6 +7765,15 @@
        {
         "kind": "store",
         "options": [
+         "--job"
+        ],
+        "dest": "job",
+        "help": "run this janitor job: clean up with its [janitor] settings and on its target; flags given here override them",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
          "--as"
         ],
         "dest": "as_target",

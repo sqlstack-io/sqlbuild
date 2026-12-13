@@ -34,6 +34,7 @@ use crate::bindings::_helpers::cli::machine_output::report_machine_output_writte
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use crate::bindings::_helpers::command_runtime::preview_target::validate_preview_target;
 use crate::bindings::_helpers::diff_report::support::cli_error;
+use crate::bindings::_helpers::janitor::janitor_job::with_janitor_job;
 use crate::bindings::_helpers::janitor::janitor_phases::JanitorCompiled;
 use crate::bindings::_helpers::janitor::janitor_phases::build_janitor_execution_plan;
 use crate::bindings::_helpers::janitor::janitor_phases::close_janitor_warehouse;
@@ -393,7 +394,7 @@ fn clean(
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
-    run_janitor(py, request, None)
+    run_janitor(py, &with_janitor_job(py, request)?, None)
 }
 
 /// The project's `[janitor]` settings, from the request's discovered inputs.
