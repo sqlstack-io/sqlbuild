@@ -169,7 +169,7 @@ export function toNodeRuns(wire: Wire['NodeRunRecord'][]): NodeRunEntry[] {
 				outcome,
 				startedAt: started,
 				durationMs: r.started_at && r.ended_at ? Date.parse(r.ended_at) - Date.parse(r.started_at) : null,
-				rows: r.rows_affected ?? null,
+				rows: r.rows_affected ?? r.table_rows ?? null,
 				message: r.skipped_because_of ? `Skipped because ${shortName(r.skipped_because_of)} did not succeed` : (r.error_code ?? null)
 			}
 		];

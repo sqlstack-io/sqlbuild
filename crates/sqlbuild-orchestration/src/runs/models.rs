@@ -984,6 +984,8 @@ pub struct NodeRunRecord {
     pub started_at: Option<DateTime<Utc>>,
     pub ended_at: Option<DateTime<Utc>>,
     pub rows_affected: Option<i64>,
+    /// Rows in a table the build rebuilt, counted after it; None for other builds.
+    pub table_rows: Option<i64>,
     pub error_code: Option<String>,
     pub skipped_because_of: Option<String>,
 }

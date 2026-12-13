@@ -4008,6 +4008,11 @@ export interface components {
             /** Format: date-time */
             started_at?: string | null;
             status: string;
+            /**
+             * Format: int64
+             * @description Rows in a table the build rebuilt, counted after it; None for other builds.
+             */
+            table_rows?: number | null;
         };
         /** @description SQL inspection never returns Python source, execution artifacts or unrelated node metadata. */
         NodeSql: {
