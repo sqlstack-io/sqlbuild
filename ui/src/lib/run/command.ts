@@ -301,6 +301,7 @@ export type JobCommandWork = { command: string; settings: Record<string, unknown
  * selection narrowed by `parts`. `work` is the job's command and run settings; null until they are known.
  */
 export function jobCommandTokens(job: string, parts: CommandParts, work: JobCommandWork | null): string[] {
+	if (work?.command === 'janitor') return ['janitor', JANITOR_JOB_FLAG, job];
 	if (work?.command !== 'clone') return jobBuildTokens(job, parts);
 	const flags = verbSpec('clone').flags.flatMap((f) => {
 		const value = work.settings?.[f.dest];
@@ -317,6 +318,7 @@ export function jobCommandTokens(job: string, parts: CommandParts, work: JobComm
  */
 export function commandJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
 	if (parts.verb === 'clone') return cloneJob(parts);
+	if (parts.verb === 'janitor') return janitorJob(parts);
 	if (parts.verb !== 'build' || !parts.select.length || parts.vars?.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
 	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
@@ -340,6 +342,18 @@ function cloneJob(parts: CommandParts): { job: string; jobGroup: boolean; narrow
 	const run = commandJob({ ...parts, verb: 'build', flags: {} });
 	return run && !run.jobGroup ? { ...run, narrowing: { ...run.narrowing, flags: {} } } : null;
 }
+/** The flag naming the janitor job `sqb janitor` runs with its own settings. */
+const JANITOR_JOB_FLAG = '--job';
+
+/** `sqb janitor --job <name>` alone: a run of that janitor job, which cleans up with the job's own settings. */
+function janitorJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
+	const named = parts.flags[JANITOR_JOB_FLAG];
+	// The ad-hoc table has no `--job`, so a spaced value reads as the command's one selector.
+	const job = named === true ? (parts.select.length === 1 ? parts.select[0] : null) : named !== undefined && !parts.select.length ? named : null;
+	if (!job || parts.exclude.length || parts.vars?.length || Object.keys(parts.flags).length !== 1) return null;
+	return { job, jobGroup: false, narrowing: { verb: 'build', select: [], exclude: [], flags: {} } };
+}
+
 /** Clone flags a job's run settings never set, so a clone giving them is an ad-hoc clone. */
 const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 

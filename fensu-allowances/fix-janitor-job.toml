@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 132
+reason = "sqb janitor --job reads a janitor job's settings and target, and refuses other jobs."

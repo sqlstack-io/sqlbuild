@@ -358,3 +358,23 @@ class JanitorUsageFailureE2ETestCase:
     description: str
     failure: str
     expected_ordered_lines: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JanitorJobE2ETestCase:
+    """Test case for running a janitor job's settings with `sqb janitor --job`."""
+
+    description: str
+    janitor_command: tuple[str, ...]
+    expected_archived_original_names: tuple[str, ...]
+    expected_kept_names: tuple[str, ...]
+    expected_fingerprint_probe_count_after: int
+
+
+@dataclass(frozen=True)
+class JanitorJobRefusalE2ETestCase:
+    """Test case for a `sqb janitor --job` that is refused before anything changes."""
+
+    description: str
+    janitor_command: tuple[str, ...]
+    expected_output_fragments: tuple[str, ...]
