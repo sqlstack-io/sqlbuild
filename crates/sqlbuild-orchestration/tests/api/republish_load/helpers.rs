@@ -273,9 +273,11 @@ fn sample_idle_transactions(
                         .into_iter()
                         .map(|(pid, since, idle_ms)| {
                             let count = seen.get(&(pid, since.clone())).copied().unwrap_or(0) + 1;
-                            if (count, idle_ms) > (samples, longest) {
-                                (samples, longest) = (count, idle_ms);
-                            }
+                            (samples, longest) = std::cmp::max_by(
+                                (samples, longest),
+                                (count, idle_ms),
+                                |(a, a_ms), (b, b_ms)| a.cmp(b).then(a_ms.total_cmp(b_ms)),
+                            );
                             ((pid, since), count)
                         })
                         .collect();
