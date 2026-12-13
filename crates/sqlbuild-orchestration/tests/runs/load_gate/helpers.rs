@@ -33,10 +33,12 @@ use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::load_gate_test_types::{
     LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers, LocationSynced,
+    PlansAnswered,
 };
 use crate::runs::tests::location_sync_helpers::{
     build_history, location_client, sync_after, sync_history,
 };
+use crate::runs::tests::plans_helpers::plan_while_running;
 use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -67,6 +69,8 @@ const GROUP_POLL: Duration = Duration::from_millis(100);
 const GROUP_DEADLINE: Duration = Duration::from_secs(2_700);
 /// How long the API may take to stop once its requests have drained.
 const API_STOP: Duration = Duration::from_secs(60);
+/// How far apart the person's plans are.
+const PLAN_EVERY: Duration = Duration::from_secs(10);
 /// The bytes one direction of a proxied connection reads at once.
 const PROXY_CHUNK: usize = 64 * 1024;
 
@@ -198,6 +202,24 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             format!("job_{member:02}"),
         ))
     });
+    // A person plans a command on another member's slice every few seconds, answered by a location session of its own.
+    let planning = (scenario.plans > 0).then(|| {
+        let commands: Vec<Vec<String>> = nodes
+            .iter()
+            .step_by(nodes.len() / scenario.plans)
+            .take(scenario.plans)
+            .map(|node| vec!["build".to_owned(), node.clone()])
+            .collect();
+        tokio::spawn(plan_while_running(
+            (store.clone(), location.clone()),
+            (
+                roles.context.clone(),
+                roles.administrator.identity.principal_id,
+                roles.location_id,
+            ),
+            (commands, PLAN_EVERY),
+        ))
+    });
     let stop = Arc::new(AtomicBool::new(false));
     let poller = tokio::spawn(poll_health(format!("{}/api/health", api.url), stop.clone()));
     let (shutdown, stopping) = watch::channel(false);
@@ -230,6 +252,16 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     }
     .await
     .unwrap_or_default();
+    // Plans still unanswered once the group ended are a failure, not a wait.
+    let planned: Option<Result<PlansAnswered, String>> = async {
+        let planning = planning?;
+        planning.abort();
+        Some(planning.await.unwrap_or_else(|error| {
+            assert!(error.is_cancelled(), "join the plans: {error}");
+            Err("the person's plans weren't all answered before the group ended".into())
+        }))
+    }
+    .await;
     let synced: Option<Result<LocationSynced, String>> =
         async { Some(syncing?.await.expect("join the location sync")) }.await;
     workers
@@ -237,7 +269,13 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .failures
-        .extend(synced.clone().and_then(Result::err));
+        .extend(
+            synced
+                .clone()
+                .and_then(Result::err)
+                .into_iter()
+                .chain(planned.clone().and_then(Result::err)),
+        );
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
@@ -278,6 +316,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         }),
         location_sync: synced.and_then(Result::ok),
         retried,
+        plans: planned.and_then(Result::ok),
         ..observed.0
     })
 }

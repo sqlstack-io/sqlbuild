@@ -1,4 +1,4 @@
-//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, a member a person retries after it fails resumes without holding up the rest, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
+//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, a member a person retries after it fails resumes without holding up the rest while the person's plans are answered promptly, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
 use crate::runs::tests::load_gate_test_types::LoadScenario;
@@ -25,6 +25,7 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 history_builds: 7,
                 restart_after_ms: Some(30_000),
                 failed_member: None,
+                plans: 0,
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
@@ -44,6 +45,7 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 history_builds: 7,
                 restart_after_ms: Some(30_000),
                 failed_member: None,
+                plans: 0,
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
@@ -143,6 +145,7 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             history_builds: 0,
             restart_after_ms: None,
             failed_member: None,
+            plans: 0,
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_settled_ms_at_most: 30_000,
@@ -230,9 +233,11 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
             history_builds: 0,
             restart_after_ms: None,
             failed_member: Some(0),
+            plans: 5,
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_finalised_ms_at_most: 10_000,
+        expected_slowest_plan_ms_at_most: 5_000,
     }];
     let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
     for test_case in test_cases {
@@ -263,6 +268,20 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
             (true, "success", 1, members, nodes, 0, 0),
             "{}: the failed attempt stays failed, its retry and every other member succeed, every node is built once, and nothing is left open: {observed:?}",
             test_case.description
+        );
+        let plans = observed
+            .plans
+            .expect("the person's plans were all answered");
+        assert!(
+            (plans.answered, plans.served)
+                == (
+                    test_case.scenario.plans as u64,
+                    test_case.scenario.plans as u64
+                )
+                && plans.slowest_ms <= test_case.expected_slowest_plan_ms_at_most,
+            "{}: the location answered each of the person's plans once, the slowest in {} ms: {observed:?}",
+            test_case.description,
+            plans.slowest_ms
         );
         assert!(
             observed.started_during_retry > 0,

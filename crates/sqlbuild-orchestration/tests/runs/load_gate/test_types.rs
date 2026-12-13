@@ -21,7 +21,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `failed_member`, that member's first attempt fails halfway and a person retries its unfinished nodes while the group runs. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
+/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `failed_member`, that member's first attempt fails halfway and a person retries its unfinished nodes while the group runs. With `plans`, a person plans that many commands one after another while the group runs, and a location session of its own answers them. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct LoadScenario {
     pub(crate) nodes: usize,
@@ -34,6 +34,7 @@ pub(crate) struct LoadScenario {
     pub(crate) history_builds: usize,
     pub(crate) restart_after_ms: Option<u64>,
     pub(crate) failed_member: Option<usize>,
+    pub(crate) plans: usize,
 }
 
 /// What a location's warehouse history sync read and sent: the record hashes the server held, the records it lacked, the ones it removed, and from the location's start to its last removal.
@@ -43,6 +44,14 @@ pub(crate) struct LocationSynced {
     pub(crate) sent: u64,
     pub(crate) removed: u64,
     pub(crate) sync_ms: u64,
+}
+
+/// What a person's plans during the group saw: the plans answered, those the location served, and the slowest from request to answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PlansAnswered {
+    pub(crate) answered: u64,
+    pub(crate) served: u64,
+    pub(crate) slowest_ms: u64,
 }
 
 /// What one run of the scenario measured, reported by the process that ran it alone.
@@ -88,6 +97,8 @@ pub(crate) struct LoadGateObserved {
     pub(crate) members_failed: u64,
     /// First attempts of other members that started between the person's retry request and the retry's end.
     pub(crate) started_during_retry: u64,
+    /// The person's plans, once they all were answered.
+    pub(crate) plans: Option<PlansAnswered>,
 }
 
 /// What the scheduler's loop and the simulated workers saw, shared with the test.
