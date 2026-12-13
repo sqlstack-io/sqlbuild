@@ -24,9 +24,10 @@ use crate::run_output::tests::helpers::{output_store, segment};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-    RunReasonCode, RunStatus,
+    JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope, RunAuthority, RunChange,
+    RunChangeRequest, RunClaim, RunOutcome, RunReasonCode, RunStatus,
 };
 use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
@@ -186,6 +187,17 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             Duration::from_millis(after),
         ))
     });
+    let retrying = scenario.failed_member.map(|member| {
+        tokio::spawn(retry_failed_member(
+            store.clone(),
+            (
+                group,
+                roles.context.clone(),
+                roles.administrator.identity.principal_id,
+            ),
+            format!("job_{member:02}"),
+        ))
+    });
     let stop = Arc::new(AtomicBool::new(false));
     let poller = tokio::spawn(poll_health(format!("{}/api/health", api.url), stop.clone()));
     let (shutdown, stopping) = watch::channel(false);
@@ -204,6 +216,12 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
+    let retried = async {
+        retrying?.await.expect("join the retry");
+        Some(true)
+    }
+    .await
+    .unwrap_or_default();
     let synced: Option<Result<LocationSynced, String>> =
         async { Some(syncing?.await.expect("join the location sync")) }.await;
     workers
@@ -251,6 +269,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             millis(ended.saturating_duration_since(asked))
         }),
         location_sync: synced.and_then(Result::ok),
+        retried,
         ..observed.0
     })
 }
@@ -387,6 +406,44 @@ async fn cancel_group(
     (asked, count("running"), count("queued"))
 }
 
+/// Once the first attempt of `job_key` has failed, a person retries its unfinished nodes inside the still-running group, as from the web UI.
+async fn retry_failed_member(
+    store: ControlStore,
+    (group, context, person): (Uuid, AuditContext, Uuid),
+    job_key: String,
+) {
+    for _ in 0_u64.. {
+        let failed = rows(
+            &store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND job_key=$2 AND status='failed'",
+            vec![Parameter::Id(group), Parameter::Text(job_key.clone())],
+        )
+        .await;
+        let true = failed
+            .first()
+            .and_then(|row| row["count"].as_i64())
+            .is_some_and(|count| count > 0)
+        else {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            continue;
+        };
+        break;
+    }
+    request_member_retry(
+        &store,
+        (&context, person),
+        &RetryMemberRequest {
+            run_id: Uuid::now_v7(),
+            job_group_run_id: group,
+            job_key,
+            scope: RetryMemberScope::UnfinishedNodes,
+            reason: "Retried from the web UI".into(),
+        },
+    )
+    .await
+    .expect("retry the failed member while the group runs");
+}
+
 /// Record that the scheduler launched `claim`, issue its worker a run-scoped token as `context`, and start a simulated worker for it on a thread of its own, as a worker process runs apart from the server.
 pub(crate) async fn launch(
     (store, lease): (&ControlStore, &SchedulerLease),
@@ -413,13 +470,25 @@ pub(crate) async fn launch(
         Utc::now() + TimeDelta::hours(2),
     )
     .await?;
-    let nodes: Vec<String> = claim
+    let job_nodes: Vec<String> = claim
         .request
         .job_key
         .as_ref()
         .and_then(|job| workers.job_nodes.get(job))
         .cloned()
         .unwrap_or_default();
+    // A person's retry builds only what its selection names; the failing member's first attempt fails halfway.
+    let retried = claim.request.member_attempt.is_some();
+    let fails = !retried
+        && workers
+            .scenario
+            .failed_member
+            .map(|member| format!("job_{member:02}"))
+            == claim.request.job_key;
+    let fail_at = fails.then_some(job_nodes.len() / 2);
+    let retry_nodes: Option<Vec<String>> =
+        retried.then(|| claim.request.selection.iter().cloned().collect());
+    let nodes = retry_nodes.unwrap_or(job_nodes);
     let workers = workers.clone();
     workers.active().insert(run_id);
     std::thread::spawn(move || {
@@ -428,7 +497,11 @@ pub(crate) async fn launch(
                 .enable_all()
                 .build()
                 .expect("worker runtime")
-                .block_on(work(&workers, (&token.bearer, (run_id, claim_id)), &nodes))
+                .block_on(work(
+                    &workers,
+                    (&token.bearer, (run_id, claim_id)),
+                    (&nodes, fail_at),
+                ))
         }))
         .unwrap_or_else(|_| Err("the simulated worker panicked".into()));
         let mut tally = workers.tally.lock().unwrap_or_else(PoisonError::into_inner);
@@ -453,11 +526,11 @@ pub(crate) async fn launch(
     Ok(())
 }
 
-/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
+/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, failed at node `fail_at`, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
 async fn work(
     workers: &LoadWorkers,
     (bearer, (run_id, claim_id)): (&str, (Uuid, Uuid)),
-    nodes: &[String],
+    (nodes, fail_at): (&[String], Option<usize>),
 ) -> Result<bool, String> {
     let client = connect_worker(&workers.api_url, bearer, (run_id, claim_id))
         .map_err(|error| error.to_string())?;
@@ -474,7 +547,7 @@ async fn work(
         claim_id: Some(claim_id),
         change,
     };
-    let mut stopped = false;
+    let (mut stopped, mut failed) = (false, false);
     for (index, node) in nodes.iter().enumerate() {
         stopped = session.cancel_requested();
         let false = stopped else {
@@ -486,14 +559,20 @@ async fn work(
             }))
             .map_err(|error| error.to_string())?;
         tokio::time::sleep(Duration::from_millis(workers.scenario.node_work_ms)).await;
+        failed = fail_at == Some(index);
+        let failure = failed.then_some(NodeOutcome::Failed);
+        let outcome = failure.unwrap_or(NodeOutcome::Success);
         outbox
             .push(change(node_finished(
                 node,
-                (NodeOutcome::Success, Some(1)),
-                (None, None, None),
+                (outcome, Some(1)),
+                (None, failed.then_some("the slice's query failed"), None),
                 None,
             )))
             .map_err(|error| error.to_string())?;
+        let false = failed else {
+            break;
+        };
         let batch = (index + 1) / OUTPUT_EVERY;
         let true = (index + 1) % OUTPUT_EVERY == 0 else {
             continue;
@@ -510,18 +589,26 @@ async fn work(
             .await
             .map_err(|error| error.to_string())?;
     }
+    let ended_failed = failed.then(|| RunChange::Finished {
+        outcome: RunOutcome::Failed,
+        reason: "a slice failed".into(),
+        reason_code: None,
+        exit_code: Some(1),
+    });
     let cancelled = stopped.then(|| RunChange::Finished {
         outcome: RunOutcome::Cancelled,
         reason: "cancelled before its next slice".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: Some(1),
     });
-    let finished = cancelled.unwrap_or_else(|| RunChange::Finished {
-        outcome: RunOutcome::Success,
-        reason: "every slice built".into(),
-        reason_code: None,
-        exit_code: Some(0),
-    });
+    let finished = ended_failed
+        .or(cancelled)
+        .unwrap_or_else(|| RunChange::Finished {
+            outcome: RunOutcome::Success,
+            reason: "every slice built".into(),
+            reason_code: None,
+            exit_code: Some(0),
+        });
     outbox
         .push(change(finished))
         .map_err(|error| error.to_string())?;
@@ -680,6 +767,25 @@ async fn observed(
         )
         .await,
     );
+    let members_failed = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND status='failed'",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
+    // Members other than the retry that started once the person asked for it: the rest of the group kept going.
+    let started_after_retry = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs m WHERE m.parent_run_id=$1 AND m.rerun_of_run_id IS NULL \
+             AND m.started_at > (SELECT MIN(r.queued_at) FROM sqb_runs r WHERE r.parent_run_id=$1 \
+             AND r.rerun_of_run_id IS NOT NULL)",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
     let mirrored_builds = count(
         rows(
             store,
@@ -692,6 +798,8 @@ async fn observed(
     (
         LoadGateObserved {
             mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
+            members_failed: u64::try_from(members_failed).unwrap_or_default(),
+            started_after_retry: u64::try_from(started_after_retry).unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),

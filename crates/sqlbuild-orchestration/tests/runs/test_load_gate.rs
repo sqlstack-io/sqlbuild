@@ -1,8 +1,8 @@
-//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
+//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, a member a person retries after it fails resumes without holding up the rest, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
 use crate::runs::tests::load_gate_test_types::LoadScenario;
-use crate::runs::tests::test_types::{LoadCancelTestCase, LoadGateTestCase};
+use crate::runs::tests::test_types::{LoadCancelTestCase, LoadGateTestCase, LoadRetryTestCase};
 
 /// Selects which size of the scenario runs; unset, none does.
 const GATE_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE";
@@ -24,6 +24,7 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 cancel_after_ms: None,
                 history_builds: 7,
                 restart_after_ms: Some(30_000),
+                failed_member: None,
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
@@ -42,6 +43,7 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 cancel_after_ms: None,
                 history_builds: 7,
                 restart_after_ms: Some(30_000),
+                failed_member: None,
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
@@ -140,6 +142,7 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             cancel_after_ms: Some(20_000),
             history_builds: 0,
             restart_after_ms: None,
+            failed_member: None,
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_settled_ms_at_most: 30_000,
@@ -206,6 +209,91 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             "{}: the group ended {} ms after the cancel",
             test_case.description,
             observed.cancel_settled_ms
+        );
+    }
+}
+
+#[test]
+fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_retried_then_the_rest_keep_going_and_the_group_succeeds()
+ {
+    let test_cases = [LoadRetryTestCase {
+        description: "the pull-request slice with a first-layer member failing halfway, retried by a person",
+        gate: "pull_request",
+        scenario: LoadScenario {
+            nodes: 1_000,
+            members: 20,
+            layer_width: 5,
+            workers: 8,
+            node_work_ms: 20,
+            latency_us: 2_500,
+            cancel_after_ms: None,
+            history_builds: 0,
+            restart_after_ms: None,
+            failed_member: Some(0),
+        },
+        expected_slowest_health_ms_at_most: 1_000,
+        expected_finalised_ms_at_most: 10_000,
+    }];
+    let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
+    for test_case in test_cases {
+        let true = test_case.gate == gate else {
+            continue;
+        };
+        let observed = measured_in_own_process(
+            concat!(
+                module_path!(),
+                "::given_a_production_sized_group_running_under_load_when_a_failed_member_is_retried_then_the_rest_keep_going_and_the_group_succeeds"
+            ),
+            test_case.scenario,
+        )
+        .expect("SQLBUILD_TEST_LOAD_GATE needs SQLBUILD_TEST_CONTROL_POSTGRES_URL");
+        eprintln!("{}: {observed:?}", test_case.description);
+        let members = test_case.scenario.members as u64;
+        let nodes = (test_case.scenario.nodes / test_case.scenario.members) as u64 * members;
+        assert_eq!(
+            (
+                observed.retried,
+                observed.group_status.as_str(),
+                observed.members_failed,
+                observed.members_succeeded,
+                observed.nodes_succeeded,
+                observed.left_open,
+                observed.nodes_unfinished,
+            ),
+            (true, "success", 1, members, nodes, 0, 0),
+            "{}: the failed attempt stays failed, its retry and every other member succeed, every node is built once, and nothing is left open: {observed:?}",
+            test_case.description
+        );
+        assert!(
+            observed.started_after_retry > 0,
+            "{}: other members kept starting while the retry was pending: {observed:?}",
+            test_case.description
+        );
+        assert_eq!(
+            (
+                observed.fences,
+                observed.pool_timeouts,
+                observed.control_database_failures,
+                observed.unresponsive,
+                observed.failures.len(),
+            ),
+            (0, 0, 0, 0, 0),
+            "{}: no fence, pool timeout, control database failure, late heartbeat or worker failure: {observed:?}",
+            test_case.description
+        );
+        assert!(
+            observed.health_answers > 0
+                && observed.slowest_health_ms <= test_case.expected_slowest_health_ms_at_most,
+            "{}: /api/health answered {} times, the slowest in {} ms",
+            test_case.description,
+            observed.health_answers,
+            observed.slowest_health_ms
+        );
+        assert!(
+            observed.finalised_ms <= test_case.expected_finalised_ms_at_most,
+            "{}: the group ended {} ms after its last member",
+            test_case.description,
+            observed.finalised_ms
         );
     }
 }
