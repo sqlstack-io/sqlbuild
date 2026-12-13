@@ -5,17 +5,14 @@ from __future__ import annotations
 import atexit
 import os
 import sys
-import threading
 
-from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
+from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandoned_steps_running
 
 
 def exit_past_abandoned_steps(*, exit_code: int, last_line: str | None = None) -> None:
     """End at once after the exit hooks and `last_line`, if an item's thread outlived its pool."""
 
-    if not any(
-        thread.name.startswith(ABANDONABLE_THREAD_PREFIX) for thread in threading.enumerate()
-    ):
+    if not abandoned_steps_running():
         return
     atexit._run_exitfuncs()
     _ = sys.stdout.flush()

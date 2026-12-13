@@ -125,6 +125,13 @@ class UnreportedNodeTestCase:
 
 
 @dataclass(frozen=True)
+class FailedNodeKindTestCase:
+    description: str
+    resource_type: CompiledResourceType
+    expected_type: type[object]
+
+
+@dataclass(frozen=True)
 class MidFlightRecordingFailureTestCase:
     description: str
     expected_message: str

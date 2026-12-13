@@ -117,6 +117,7 @@ def test_given_python_only_steps_when_the_worker_gets_one_ctrl_c_then_each_is_re
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\ndescription = "Run the steps."\nselect = "fulfil"\n'
+                "[settings]\nconcurrency = 3\n"
             )
         },
     )

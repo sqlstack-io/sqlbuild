@@ -1,5 +1,7 @@
 //! People who may view a target evaluate selections and read selector values against its current publication.
 
+use std::time::Duration;
+
 use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
@@ -11,12 +13,14 @@ use crate::runs::tests::helpers::{
     adhoc_fixture, launch_outcome, owned_selection, selection_outcome,
 };
 use crate::runs::tests::test_types::{AdhocPerson, ExactKeyPlanner, SelectionRequestTestCase};
-use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
-fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and_refusals() {
+fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and_refusals_without_waiting_for_a_writer()
+ {
     let test_cases = [
         SelectionRequestTestCase {
             description: "a viewer pages through the selected keys in order",
@@ -57,6 +61,37 @@ fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and
                 ip_address: None,
             };
             let (location_id, _, people) = adhoc_fixture(store, &context).await;
+            let test_case = &test_cases[0];
+            let query = SelectionQuery {
+                select: test_case.select.into(),
+                exclude: test_case.exclude.into(),
+                offset: None,
+                limit: test_case.limit,
+            };
+            let writer = begin(store, TransactionMode::Write).await.expect("writer");
+            let during = tokio::time::timeout(
+                Duration::from_secs(20),
+                evaluate_selection(
+                    store,
+                    (&ExactKeyPlanner, (&context, people.of(test_case.person))),
+                    (location_id, "development", &query),
+                    DefaultRole::None,
+                ),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("{backend:?}: the selection queued behind a writer"));
+            commit(writer).await.expect("writer commits after the read");
+            assert_eq!(
+                during
+                    .map(|evaluation| selection_outcome(&evaluation))
+                    .map_err(|error| launch_outcome(Err(error)).err()),
+                test_case
+                    .expected_outcome
+                    .map(owned_selection)
+                    .map_err(Some),
+                "{backend:?}: {} while a writer holds the store",
+                test_case.description
+            );
             for test_case in &test_cases {
                 let query = SelectionQuery {
                     select: test_case.select.into(),

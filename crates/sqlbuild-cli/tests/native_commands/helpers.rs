@@ -161,3 +161,22 @@ pub(crate) async fn wait_for_exit(control: &mut TestControl) -> ExitStatus {
     .await
     .expect("control process exits promptly")
 }
+
+/// The schema version this build's control store reaches: the number of its newest migration file, which names the version it brings a store to.
+pub(crate) fn latest_store_version() -> u32 {
+    let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sqlbuild-orchestration/src/store_migrations/sql");
+    std::fs::read_dir(&migrations)
+        .expect("the store migrations")
+        .filter_map(|entry| {
+            let name = entry.expect("a store migration").file_name();
+            let name = name.to_string_lossy();
+            name.strip_suffix(".sqlite.sql")?
+                .split_once('_')?
+                .0
+                .parse::<u32>()
+                .ok()
+        })
+        .max()
+        .expect("at least one store migration")
+}

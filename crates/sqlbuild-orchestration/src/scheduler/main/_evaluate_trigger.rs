@@ -50,7 +50,7 @@ pub(crate) async fn evaluate_trigger(
         transaction,
         "SELECT r.run_id, r.request_json FROM sqb_runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key=$3 \
          AND r.status='queued' AND r.cancel_requested_at IS NULL \
-         AND r.worker_instance IS NULL ORDER BY r.queued_at, r.run_id",
+         AND r.worker_instance IS NULL AND r.request_json->>'retry' IS NULL ORDER BY r.queued_at, r.run_id",
         vec![
             Parameter::Id(trigger.location_id),
             Parameter::Text(trigger.target.clone()),
@@ -61,11 +61,8 @@ pub(crate) async fn evaluate_trigger(
     let covering: Vec<_> = rows
         .into_iter()
         .filter(|row| {
-            row["request_json"]
-                .get("retry")
-                .is_none_or(serde_json::Value::is_null)
-                && ScopedRequest::scope_of(&row["request_json"])
-                    .is_ok_and(|scope| scope != RunScope::Filtered)
+            ScopedRequest::scope_of(&row["request_json"])
+                .is_ok_and(|scope| scope != RunScope::Filtered)
         })
         .take(1)
         .collect();

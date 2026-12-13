@@ -345,11 +345,13 @@ pub(crate) struct StoredSegment {
     pub(crate) read_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// A node's line count and its marks so far in one stream, before a segment adds to them.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
-pub(crate) struct StoredNodeLines {
-    pub(crate) node_lines: i64,
-    pub(crate) stream_marks: i64,
+/// One node's lines and marks so far in one stream, before a chunk adds to them.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct StoredStream {
+    pub(crate) node_key: String,
+    pub(crate) stream: String,
+    pub(crate) line_count: i64,
+    pub(crate) mark_count: i64,
 }
 
 /// A run's next chunk number and the bytes kept in its first and last parts.

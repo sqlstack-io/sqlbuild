@@ -72,17 +72,25 @@ pub(crate) const CREDENTIAL_KEY_METHODS: [(&str, &str); 7] = [
     ("password", "password"),
 ];
 
-/// Beyond the newest generations, any retained reference keeps a snapshot.
-pub(crate) const EXPIRED_SNAPSHOTS: &str = "SELECT s.snapshot_id FROM sqb_snapshots s \
-    WHERE (SELECT COUNT(*) FROM sqb_snapshots newer WHERE newer.location_id=s.location_id \
-        AND newer.target=s.target AND newer.generation>s.generation)>=$1 \
-    AND NOT EXISTS (SELECT 1 FROM sqb_current_snapshots c WHERE c.snapshot_id=s.snapshot_id) \
-    AND NOT EXISTS (SELECT 1 FROM sqb_runs r WHERE r.snapshot_id=s.snapshot_id) \
-    AND NOT EXISTS (SELECT 1 FROM sqb_jobs j WHERE j.snapshot_id=s.snapshot_id) \
-    AND NOT EXISTS (SELECT 1 FROM sqb_triggers t WHERE t.snapshot_id=s.snapshot_id \
-        OR t.removed_in_snapshot_id=s.snapshot_id) \
-    AND NOT EXISTS (SELECT 1 FROM sqb_location_work w WHERE w.snapshot_id=s.snapshot_id) \
-    ORDER BY s.published_at, s.snapshot_id LIMIT $2";
+/// The first location and target with snapshots, in index order.
+pub(crate) const FIRST_SNAPSHOT_TARGET: &str =
+    "SELECT location_id, target FROM sqb_snapshots ORDER BY location_id, target LIMIT 1";
+/// The next location and target with snapshots after `($1, $2)`, in index order.
+pub(crate) const NEXT_SNAPSHOT_TARGET: &str = "SELECT location_id, target FROM sqb_snapshots \
+    WHERE (location_id, target) > ($1, $2) ORDER BY location_id, target LIMIT 1";
+/// Up to `$5` snapshots of one location `$1` and target `$2` after generation `$3`, oldest first, that at least `$4` newer generations follow, each with whether a current snapshot, run, job, trigger or location work still references it. The bound reads one index position, so a page costs the same however many snapshots the target holds.
+pub(crate) const SNAPSHOT_CANDIDATES: &str = "SELECT s.snapshot_id, s.generation, \
+    CASE WHEN EXISTS (SELECT 1 FROM sqb_current_snapshots c WHERE c.location_id=$1 AND c.target=$2 AND c.snapshot_id=s.snapshot_id) \
+    OR EXISTS (SELECT 1 FROM sqb_runs r WHERE r.snapshot_id=s.snapshot_id) \
+    OR EXISTS (SELECT 1 FROM sqb_jobs j WHERE j.snapshot_id=s.snapshot_id) \
+    OR EXISTS (SELECT 1 FROM sqb_triggers t WHERE t.snapshot_id=s.snapshot_id) \
+    OR EXISTS (SELECT 1 FROM sqb_triggers t WHERE t.removed_in_snapshot_id=s.snapshot_id) \
+    OR EXISTS (SELECT 1 FROM sqb_location_work w WHERE w.snapshot_id=s.snapshot_id) \
+    THEN 1 ELSE 0 END AS referenced FROM sqb_snapshots s \
+    WHERE s.location_id=$1 AND s.target=$2 AND s.generation>$3 \
+    AND s.generation<=(SELECT n.generation FROM sqb_snapshots n WHERE n.location_id=$1 AND n.target=$2 \
+        ORDER BY n.generation DESC LIMIT 1 OFFSET $4) \
+    ORDER BY s.generation LIMIT $5";
 
 /// Content-addressed bodies of the expiring snapshots, removed once nothing else references them.
 pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
