@@ -1,5 +1,9 @@
 //! Recall storage integration contracts for SQLite and PostgreSQL.
 
+#[path = "answer_deadline/test_contracts.rs"]
+mod answer_deadline;
+#[path = "answer_deadline/helpers.rs"]
+pub(crate) mod answer_deadline_helpers;
 #[path = "clock/helpers.rs"]
 pub(crate) mod clock_helpers;
 #[path = "faults/helpers.rs"]
@@ -34,5 +38,7 @@ mod test_run_statements;
 mod test_types;
 #[path = "recall/test_views.rs"]
 mod test_views;
+#[path = "url_file/test_contracts.rs"]
+mod url_file;
 #[path = "writer_queue/test_contracts.rs"]
 mod writer_queue;
