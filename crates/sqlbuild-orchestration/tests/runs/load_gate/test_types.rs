@@ -21,7 +21,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it.
+/// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct LoadScenario {
     pub(crate) nodes: usize,
@@ -31,6 +31,17 @@ pub(crate) struct LoadScenario {
     pub(crate) node_work_ms: u64,
     pub(crate) latency_us: u64,
     pub(crate) cancel_after_ms: Option<u64>,
+    pub(crate) history_builds: usize,
+    pub(crate) restart_after_ms: Option<u64>,
+}
+
+/// What a location's warehouse history sync read and sent: the record hashes the server held, the records it lacked, the ones it removed, and from the location's start to its last removal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct LocationSynced {
+    pub(crate) held: u64,
+    pub(crate) sent: u64,
+    pub(crate) removed: u64,
+    pub(crate) sync_ms: u64,
 }
 
 /// What one run of the scenario measured, reported by the process that ran it alone.
@@ -67,6 +78,10 @@ pub(crate) struct LoadGateObserved {
     pub(crate) queued_at_cancel: u64,
     /// From the person's cancel to the group's end.
     pub(crate) cancel_settled_ms: u64,
+    /// The restarted location's sync, once it ended without an error.
+    pub(crate) location_sync: Option<LocationSynced>,
+    /// The location's build records the server mirrors once the group has ended.
+    pub(crate) mirrored_builds: u64,
 }
 
 /// What the scheduler's loop and the simulated workers saw, shared with the test.
