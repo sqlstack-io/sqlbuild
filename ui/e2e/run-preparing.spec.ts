@@ -174,12 +174,25 @@ test("a group run's jobs each open on their own worker's Preparing line, which n
 		await expect(under.getByTestId('prep-label')).toContainText(label);
 	}
 	await expect(page.getByTestId('prep-row')).toHaveCount(0);
+	// The axis starts at the first worker's launch, so no preparation begins left of it.
+	for (const line of await lines.all()) {
+		const [bar, track] = [(await line.locator('.prep-bar').boundingBox())!, (await line.locator('.track').boundingBox())!];
+		expect(bar.x, 'a Preparing bar starts on the axis').toBeGreaterThanOrEqual(track.x - 0.5);
+	}
 	await page.screenshot({ path: test.info().outputPath('group-preparing.png') });
 
 	const live = tree.locator(`[data-row="j:${loading.id}"] + [role=treeitem]`);
-	await live.getByRole('button', { name: 'Open Preparing' }).click();
+	await live.getByRole('button', { name: `Open Preparing of ${loading.jobKey}` }).click();
 	await expect(live.getByTestId('prep-label')).toHaveText('Preparing');
 	await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(NAMES.slice(0, 3));
 	await expect(page.getByTestId('prep-row').locator('.note')).toHaveText(DURATIONS.slice(0, 3));
 	await page.screenshot({ path: test.info().outputPath('group-preparing-open.png') });
+
+	// The worker reports its next step: the open line grows a line for it, with no reload.
+	const events = fake.runEvents[loading.id];
+	const launched = Date.parse(events[0].occurred_at as string);
+	const step = STEPS[3];
+	events.push({ ...events[3], storage_id: 5, event_id: `${loading.id}-4`, occurred_at: new Date(launched + step.at * 1000).toISOString(), phase: step.phase, duration_ms: step.ms });
+	fake.notify(`run:${loading.id}`);
+	await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(NAMES.slice(0, 4));
 });

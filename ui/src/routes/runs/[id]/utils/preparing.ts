@@ -53,7 +53,8 @@ export function preparations(events: readonly RunEvent[], nodes: readonly RunNod
 	for (const n of nodes) {
 		if (!n.startedAt || !own.has(n.runId)) continue;
 		const at = Date.parse(n.startedAt);
-		if (!(firstStarts.get(n.runId)! <= at)) firstStarts.set(n.runId, at);
+		const first = firstStarts.get(n.runId);
+		if (first === undefined || at < first) firstStarts.set(n.runId, at);
 	}
 	const out = new Map<string, Preparation>();
 	for (const [runId, list] of own) {

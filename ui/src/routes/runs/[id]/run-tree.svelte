@@ -351,7 +351,10 @@
 	/** Closed, a Preparing line names the last step done while it prepares, and how many steps it took once done. */
 	const prepLabel = (p: PreparingSpan, open: boolean) =>
 		open ? 'Preparing' : p.live ? `Preparing · ${p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
-	/** A group run's job's preparation as it stands now, for its lines in view: only those read the clock. */
+	/**
+	 * A group run's job's preparation as it stands now, for its lines in view: only those read the clock. `lines` has a
+	 * job's Preparing line only while `prepShape` names it, so `prepared` has it whenever one is drawn.
+	 */
 	const jobPreparing = (runId: string) => preparingSpan(prepared!.get(runId)!, () => now);
 	/** The Preparing line's height above the rows, with its steps' lines when open, in the timeline of a single job's run. */
 	const prepTop = $derived(mode === 'timeline' && prep ? ROW * (1 + (prepOpen ? prep.parts.length : 0)) : 0);
@@ -475,7 +478,7 @@
 <!-- A worker's start, compile, connection and plan before its first node runs: a single job's run's first line, and
      the first line under each open job of a group run. Its steps are in the log too. A click anywhere on the line opens
      or closes its steps; its caret is the keyboard's way. -->
-{#snippet prepLine(p: PreparingSpan, open: boolean, toggle: () => void, depth: number)}
+{#snippet prepLine(p: PreparingSpan, open: boolean, toggle: () => void, depth: number, job: string | null)}
 	{@const s = sec(p.start)!}
 	{@const e = sec(p.end)!}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
@@ -483,7 +486,7 @@
 		<div class="name" style:--depth={depth}>
 			{#if p.parts.length}
 				<!-- raw-button: opens or closes the preparation's steps -->
-				<button class="caret" aria-label={open ? 'Close Preparing' : 'Open Preparing'} onclick={toggle}><ChevronRightIcon size={13} class={open ? 'open' : ''} /></button>
+				<button class="caret" aria-label="{open ? 'Close' : 'Open'} Preparing{job ? ` of ${job}` : ''}" onclick={toggle}><ChevronRightIcon size={13} class={open ? 'open' : ''} /></button>
 			{:else}<span class="caret"></span>{/if}
 			<span class="label" data-testid="prep-label">{prepLabel(p, open)}</span>
 		</div>
@@ -605,13 +608,13 @@
 		tabindex="0">
 		<div style:height="{prepTop + lines.length * ROW}px" class="space">
 			{#if prepTop && prep}
-				{@render prepLine(prep, prepOpen, () => toggleOpen(PREP, prepOpen), 0)}
+				{@render prepLine(prep, prepOpen, () => toggleOpen(PREP, prepOpen), 0, null)}
 				{#if prepOpen}{#each prep.parts as step, i (i)}{@render stepLine(prep, step, 1)}{/each}{/if}
 			{/if}
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
 					{#if line.kind === 'prep'}
-						{@render prepLine(jobPreparing(line.runId), line.open, () => toggleOpen(line.id, line.open), line.depth)}
+						{@render prepLine(jobPreparing(line.runId), line.open, () => toggleOpen(line.id, line.open), line.depth, jobNames.get(line.runId) ?? null)}
 					{:else if line.kind === 'step'}
 						{@const p = jobPreparing(line.runId)}
 						{@render stepLine(p, p.parts[line.index], line.depth)}

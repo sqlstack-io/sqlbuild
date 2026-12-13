@@ -120,9 +120,13 @@
 	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
 	/** A group run's jobs' preparations, by run ID: each job's tree opens on its own Preparing line. */
 	const jobsPrepared = $derived(detail?.children.length ? preparations(view.events, nodes, new Set(detail.children.map((c) => c.id))) : null);
-	/** When a group run's first worker launched: a number, so an event that doesn't move it leaves the axis alone. */
+	/**
+	 * When a group run's first worker launched, from its jobs' runs, which come with the run, and their events, which may
+	 * come later: a number, so a read that doesn't move it leaves the axis alone.
+	 */
 	const firstLaunch = $derived.by(() => {
 		let at = Infinity;
+		for (const c of detail?.children ?? []) if (c.launchedAt) at = Math.min(at, Date.parse(c.launchedAt));
 		for (const p of jobsPrepared?.values() ?? []) at = Math.min(at, p.start);
 		return at;
 	});
