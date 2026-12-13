@@ -55,6 +55,7 @@ jobs:
       podman: ${{ steps.scope.outputs.podman }}
       ui_real: ${{ steps.scope.outputs.ui_real }}
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
+      load_gate: ${{ steps.scope.outputs.load_gate }}
       e2e_matrix: ${{ steps.focus.outputs.e2e_matrix }}
       website: ${{ steps.website.outputs.website }}
       base_sha: ${{ steps.base.outputs.sha }}
@@ -101,11 +102,12 @@ jobs:
               echo "podman=${12}"
               echo "ui_real=${13}"
               echo "ui_faults=${14}"
+              echo "load_gate=${15}"
             } >> "${GITHUB_OUTPUT}"
           }
 
           if [[ "${EVENT_NAME}" != "pull_request" && "${EVENT_NAME}" != "merge_group" ]]; then
-            write_scope true true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -117,7 +119,7 @@ jobs:
           if [[ -z "${BASE_SHA}" || -z "${HEAD_SHA}" ]] || \
              ! git diff --name-only -z "${BASE_SHA}...${HEAD_SHA}" > "${changed_paths}"; then
             echo "Could not diff ${BASE_SHA:-<none>}...${HEAD_SHA:-<none>}; running every suite" >&2
-            write_scope true true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -166,7 +168,7 @@ jobs:
                 && "${HEAD_REF}" == release-please--branches--* ]]; } && release_metadata_only; then
             echo "The change is only release metadata; skipping the suites" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
-            write_scope false false false false false false false false false false false false false
+            write_scope false false false false false false false false false false false false false false false
             exit 0
           fi
 
@@ -183,6 +185,7 @@ jobs:
           podman=false
           ui_real=false
           ui_faults=false
+          load_gate=false
           broad=false
           changed=false
           # A change that only touches the website, root-level Markdown, the README demo GIFs or the
@@ -251,6 +254,15 @@ jobs:
               # and on the changes that can break them.
               .github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/*|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/store/errors.rs|crates/sqlbuild-orchestration/src/store/constants.rs|crates/sqlbuild-orchestration/src/store/main/open_store.rs|crates/sqlbuild-orchestration/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
                 ui_faults=true
+                ;;
+            esac
+            case "${path}" in
+              # The control store load gate: a production-sized group run on PostgreSQL behind network
+              # latency. The writer gate, pool and store; the scheduler, runs, claims and group
+              # admission; the worker client, the API routes it calls and their token checks, output
+              # and snapshot reads; the server's health; and the gate itself.
+              .github/workflows/verify.yml|Cargo.lock|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/worker/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/run_output/*|crates/sqlbuild-orchestration/src/credentials/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/router.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/tests/runs/load_gate/*|crates/sqlbuild-orchestration/tests/runs/test_load_gate.rs)
+                load_gate=true
                 ;;
             esac
             case "${path}" in
@@ -332,7 +344,7 @@ jobs:
           done < "${changed_paths}"
 
           if [[ "${changed}" != "true" ]]; then
-            write_scope true true true true true true true true true true true true true true
+            write_scope true true true true true true true true true true true true true true true
             exit 0
           fi
 
@@ -362,7 +374,8 @@ jobs:
             "${ui}" \
             "${podman}" \
             "${ui_real}" \
-            "${ui_faults}"
+            "${ui_faults}" \
+            "${load_gate}"
 
       # The Website workflow builds and checks the site on pull requests, but path filters do not
       # apply to merge groups, so a group that changes the site, its docs or the UI builds it here,
@@ -962,6 +975,36 @@ jobs:
       - name: PostgreSQL server log
         if: failure()
         run: cat "${RUNNER_TEMP}/postgres.log" || true
+
+  load_gate:
+    # A production-sized job group run on a PostgreSQL control database behind network latency,
+    # with the real scheduler and simulated workers reporting through the API: it must end cleanly
+    # with no pool exhaustion, no scheduler fence and no late heartbeat while /api/health answers
+    # within 1 s. Pull requests and merge groups that change the control store, scheduler, runs or
+    # worker paths run a smaller slice; the nightly run runs the production size.
+    name: Control store load gate
+    needs: [changes, lockfile]
+    if: needs.changes.outputs.load_gate == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-load-gate
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Start a PostgreSQL server for the control database
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
+      - name: A job group run under production load
+        env:
+          SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          SQLBUILD_TEST_LOAD_GATE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'nightly' || 'pull_request' }}
+        run: cargo test --locked -p sqlbuild-orchestration --lib -- runs::tests::test_load_gate --nocapture
 
   format_performance:
     name: Formatter performance guards
@@ -1853,6 +1896,7 @@ jobs:
         ui,
         ui_real,
         ui_faults,
+        load_gate,
         website,
       ]
     runs-on: ubuntu-24.04
@@ -1888,6 +1932,7 @@ jobs:
           UI_RESULT: ${{ needs.ui.result }}
           UI_REAL_RESULT: ${{ needs.ui_real.result }}
           UI_FAULTS_RESULT: ${{ needs.ui_faults.result }}
+          LOAD_GATE_RESULT: ${{ needs.load_gate.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           CARRIED: ${{ needs.carry_verify.outputs.verified }}
           PARTIAL: ${{ needs.changes.outputs.partial }}
@@ -1902,6 +1947,7 @@ jobs:
           PODMAN_SELECTED: ${{ needs.changes.outputs.podman }}
           UI_REAL_SELECTED: ${{ needs.changes.outputs.ui_real }}
           UI_FAULTS_SELECTED: ${{ needs.changes.outputs.ui_faults }}
+          LOAD_GATE_SELECTED: ${{ needs.changes.outputs.load_gate }}
           WEBSITE_SELECTED: ${{ needs.changes.outputs.website }}
           WEBSITE_RESULT: ${{ needs.website.result }}
         run: |
@@ -1955,6 +2001,7 @@ jobs:
             "${COMPOSE_RESULT}" \
             "${UI_REAL_RESULT}" \
             "${UI_FAULTS_RESULT}" \
+            "${LOAD_GATE_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
               echo "A selected verification suite did not pass: ${result}" >&2
@@ -1981,6 +2028,11 @@ jobs:
           # The real outages run whenever the change selects them, fast core or full.
           if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
             echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
+            exit 1
+          fi
+          # The control store load gate runs whenever the change selects it, fast core or full.
+          if [[ "${LOAD_GATE_SELECTED}" == "true" && "${LOAD_GATE_RESULT}" != "success" ]]; then
+            echo "The control store load gate did not run to success: ${LOAD_GATE_RESULT}" >&2
             exit 1
           fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
