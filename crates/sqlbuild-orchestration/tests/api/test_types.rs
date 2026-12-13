@@ -655,6 +655,14 @@ pub(crate) struct PoolCapHealthTestCase {
     pub(crate) expected_warnings: &'static [(&'static str, &'static str, u32, u32, &'static str)],
 }
 
+/// Pruning many builds on one backend: one ranking for the whole pass, and bounded writer turns.
+pub(crate) struct StateHistoryPruneTurnsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) builds: i64,
+    pub(crate) expected_writer_turns: usize,
+}
+
 pub(crate) struct StateHistoryRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -904,6 +912,13 @@ pub(crate) struct RepublishLoad {
     pub(crate) livez_answers: u64,
     pub(crate) longest_idle_in_transaction_ms: u64,
     pub(crate) caught_up: bool,
+}
+
+pub(crate) struct LocationReadTransactionsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The writer turns a watermark, sync-due, statistics-due or preview-copy read by the location's reader takes.
+    pub(crate) expected_writer_turns: usize,
 }
 
 pub(crate) struct ReadTransactionTestCase {

@@ -60,6 +60,8 @@ pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
 /// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
 pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+/// The failing locations the watchdog records in one writer turn.
+pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.
 pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
 /// A claimed republish fails once its location has reported no progress on it for this long.

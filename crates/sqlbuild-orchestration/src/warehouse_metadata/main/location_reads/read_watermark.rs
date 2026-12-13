@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::Parameter;
-use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
+use crate::store::models::{Parameter, TransactionMode};
+use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseWatermarkRead};
 
 pub async fn read_watermark(
@@ -14,8 +14,13 @@ pub async fn read_watermark(
     scope: (Uuid, &str),
     request: &WarehouseWatermarkRead,
 ) -> Result<Option<DateTime<Utc>>, ControlError> {
-    let transaction =
-        begin_ingestion(store, scope, (request.session_id, request.generation)).await?;
+    let transaction = begin_fenced(
+        store,
+        scope,
+        (request.session_id, request.generation),
+        TransactionMode::Read,
+    )
+    .await?;
     if matches!(
         request.kind,
         WarehouseHistoryKind::Catalog | WarehouseHistoryKind::Statistics
