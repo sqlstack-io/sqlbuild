@@ -112,7 +112,7 @@
 		width: 100%;
 		height: 90px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.spark-axis {
@@ -135,7 +135,7 @@
 	}
 	.batch {
 		height: 18px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		opacity: 0.8;
 	}
 	.batch:hover {
@@ -156,7 +156,7 @@
 	.legend i {
 		width: 8px;
 		height: 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.sr-only {
 		position: absolute;

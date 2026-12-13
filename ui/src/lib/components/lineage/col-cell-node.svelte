@@ -32,7 +32,7 @@
 </script>
 
 <div
-	class="overflow-hidden rounded-[2px] border bg-[var(--card)]"
+	class="overflow-hidden rounded-(--radius) border bg-[var(--card)]"
 	data-colid={id}
 	style:min-width="190px"
 	style:max-width="320px"

@@ -75,3 +75,8 @@ pub(super) struct RenamedTableTestCase {
     /// `Ok(())`, or the message.
     pub(super) expected_result: Result<(), &'static str>,
 }
+
+pub(super) struct TargetOptionsTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_unaccounted: &'static [&'static str],
+}

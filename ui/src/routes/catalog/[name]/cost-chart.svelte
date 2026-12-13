@@ -39,7 +39,7 @@
 </section>
 
 <style>
-	.chart { margin-bottom: 14px; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: 2px; }
+	.chart { margin-bottom: 14px; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 	header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
 	h3 { margin: 0; font-size: 12.5px; font-weight: 600; }
 	header span { color: var(--muted-foreground); font-size: 12px; }

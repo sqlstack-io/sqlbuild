@@ -369,7 +369,7 @@
 	.search {
 		padding: 3px 8px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		font-size: 12px;
 	}
@@ -447,7 +447,7 @@
 		font-weight: 500;
 	}
 	mark {
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 40%, transparent);
 		color: inherit;
 	}

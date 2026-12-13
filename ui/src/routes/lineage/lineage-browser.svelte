@@ -174,7 +174,7 @@
 		gap: 8px;
 		padding: 6px 8px;
 		border: 0;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		text-align: left;
 	}
@@ -218,7 +218,7 @@
 	}
 	.browser-row {
 		min-height: 32px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.browser-row strong {
 		font: 500 12.5px var(--font-sans);
@@ -230,7 +230,7 @@
 		gap: 2px;
 		margin-top: 6px;
 		padding: 1px 6px 1px 2px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-size: 12px;
 		font-weight: 600;
@@ -253,7 +253,7 @@
 		height: 22px;
 		flex: 0 0 20px;
 		place-items: center;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.tree-chevron:hover {
 		background: var(--sb-hover);

@@ -15,8 +15,8 @@ SESSION_CALLS: dict[str, tuple[str, ...]] = {
     "databricks": ("query_named", "volume_files"),
 }
 DATABRICKS_VOLUME_KEY: str = "volume"
-SQLLOAD_OPTION_KEYS: dict[str, tuple[str, ...]] = {"databricks": (DATABRICKS_VOLUME_KEY,)}
-IN_PLACE_OPTION_KEYS: dict[str, tuple[str, ...]] = {"snowflake": ("load_method",)}
+SOURCE_LOADS: str = "sources"
+PYTHON_TABLE_LOADS: str = "python_tables"
 DATABRICKS_ADAPTER: str = "databricks"
 DARWIN_USER_TEMP_DIR: str = "CS_DARWIN_USER_TEMP_DIR"
 PRIVILEGE_SQLSTATE: str = "42501"

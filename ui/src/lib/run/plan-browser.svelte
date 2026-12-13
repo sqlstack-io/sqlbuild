@@ -473,7 +473,7 @@
 		gap: 8px;
 		padding: 5px 8px;
 		border-left: 2px solid transparent;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		cursor: pointer;
 		text-align: left;
@@ -524,7 +524,7 @@
 		margin-bottom: 8px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}
@@ -621,7 +621,7 @@
 		padding: 6px 10px;
 		overflow-x: auto;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);

@@ -48,8 +48,9 @@ function staleBadge(node: CatalogNode): CardStale | undefined {
 export function checksBadge(node: CatalogNode): { checks?: string; checksColor?: string } {
 	const c = node.checks;
 	if (!c?.total) return {};
-	if (c.failing) return { checks: `✕ ${c.failing}`, checksColor: 'var(--sb-error)' };
-	if (c.warning) return { checks: `! ${c.warning}`, checksColor: 'var(--sb-warning)' };
+	// Mixed toward the text colour, as other warning and error text is, so the small badge reads on a tinted row.
+	if (c.failing) return { checks: `✕ ${c.failing}`, checksColor: 'color-mix(in srgb, var(--sb-error) 75%, var(--foreground))' };
+	if (c.warning) return { checks: `! ${c.warning}`, checksColor: 'color-mix(in srgb, var(--sb-warning) 75%, var(--foreground))' };
 	return c.passing === c.total ? { checks: `✓ ${c.passing}` } : { checks: `${c.passing}/${c.total}` };
 }
 

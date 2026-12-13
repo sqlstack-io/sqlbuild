@@ -61,7 +61,7 @@
 		overflow: hidden;
 		border: 1px solid var(--panel-border);
 		box-shadow: var(--panel-shadow);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.head {

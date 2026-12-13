@@ -73,7 +73,7 @@
 	.tags code {
 		padding: 1px 5px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	.error {

@@ -1487,9 +1487,9 @@ connection = "   "
             expected_error_fragment="connections contains an empty name",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when target contains connections typo",
+            description="raises when target connections is not a table",
             project_file_contents='name = "demo"\nadapter = "duckdb"\n[targets.dev]\nconnections = "developer"',
-            expected_error_fragment=r"targets.dev contains unknown key\(s\): connections",
+            expected_error_fragment=r"targets\.dev\.connections must be a mapping",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when clone contains unknown key",

@@ -22,7 +22,7 @@
 		gap: 12px;
 		padding: 14px 18px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::observations::observe;
-use crate::platform::constants::LOCATION_SILENCE_SECONDS;
+use crate::platform::constants::{FAILING_LOCATION_PAGE, LOCATION_SILENCE_SECONDS};
 use crate::platform::models::{LastCheckIn, PlatformEvent, WatchdogLocation};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -65,33 +65,38 @@ pub(crate) async fn scan_location_page(
     Ok(next)
 }
 
-/// Every failing location once per failure: the time it was reported tells one failure from the next.
+/// Every failing location once per failure: the time it was reported tells one failure from the next. Finding them reads every live location, so it takes a read turn; each writer turn records one page.
 pub(crate) async fn observe_failing_locations(
     store: &ControlStore,
     installation_id: Uuid,
 ) -> Result<(), ControlError> {
-    let (mut transaction, failing) =
-        failing_locations(begin(store, TransactionMode::Write).await?).await?;
-    for location in failing.locations {
-        let incident = Some(location.failed_at);
-        transaction = observe(
-            transaction,
-            installation_id,
-            (
-                PlatformEvent::LocationFailing {
-                    location_id: location.location_id,
-                    target: location.target,
-                    state: location.state,
-                    failed_at: location.failed_at,
-                    error: location.error,
-                    serving_generation: location.serving.map(|snapshot| snapshot.generation),
-                },
-                incident,
-            ),
-        )
-        .await?;
-    }
+    let (transaction, failing) =
+        failing_locations(begin(store, TransactionMode::Read).await?).await?;
     commit(transaction).await?;
+    let mut locations = failing.locations.into_iter().peekable();
+    while locations.peek().is_some() {
+        let mut transaction = begin(store, TransactionMode::Write).await?;
+        for location in locations.by_ref().take(FAILING_LOCATION_PAGE) {
+            let incident = Some(location.failed_at);
+            transaction = observe(
+                transaction,
+                installation_id,
+                (
+                    PlatformEvent::LocationFailing {
+                        location_id: location.location_id,
+                        target: location.target,
+                        state: location.state,
+                        failed_at: location.failed_at,
+                        error: location.error,
+                        serving_generation: location.serving.map(|snapshot| snapshot.generation),
+                    },
+                    incident,
+                ),
+            )
+            .await?;
+        }
+        commit(transaction).await?;
+    }
     Ok(())
 }
 

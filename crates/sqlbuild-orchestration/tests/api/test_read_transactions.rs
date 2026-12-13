@@ -1,4 +1,4 @@
-//! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction.
+//! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction; the location reader's reads take no writer turn.
 
 use std::time::Duration;
 
@@ -11,14 +11,19 @@ use crate::acknowledgements::main::list_person_acknowledgements::list_person_ack
 use crate::api::models::{ApiAuthentication, HumanLogin};
 use crate::api::tests::denials_helpers::audited_scope;
 use crate::api::tests::helpers::{begun, start_api_with_authentication, stop_api};
-use crate::api::tests::test_types::{ReadTransactionTestCase, RecordedTransactionsTestCase};
+use crate::api::tests::test_types::{
+    LocationReadTransactionsTestCase, ReadTransactionTestCase, RecordedTransactionsTestCase,
+};
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::list_triggers::list_triggers;
+use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;
+use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::run_output::constants::SEGMENT_BATCH;
 use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
@@ -43,6 +48,14 @@ use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
+use crate::warehouse_metadata::main::location_reads::{
+    read_preview_copy::read_preview_copy, read_statistics_due::read_statistics_due,
+    read_sync_due::read_sync_due, read_watermark::read_watermark,
+};
+use crate::warehouse_metadata::models::{
+    PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
+    WarehouseSyncDueRead, WarehouseWatermarkRead,
+};
 
 #[test]
 fn given_person_reads_when_roles_change_audits_fail_or_a_writer_holds_the_store_then_reads_stay_authorized_audited_and_unqueued()
@@ -599,6 +612,121 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 "{}: an acknowledgement listing",
                 test_case.description
             );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_location_reads_when_recording_their_transactions_then_none_takes_a_writer_turn_and_a_stale_reader_is_still_fenced()
+ {
+    let test_cases = [
+        LocationReadTransactionsTestCase {
+            description: "SQLite location reads",
+            backend: Backend::Sqlite,
+            expected_writer_turns: 0,
+        },
+        LocationReadTransactionsTestCase {
+            description: "PostgreSQL location reads",
+            backend: Backend::Postgres,
+            expected_writer_turns: 0,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("orders snapshot");
+            let session_id = Uuid::now_v7();
+            report_location_health(
+                store,
+                location,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id,
+                    target: "development".into(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("reader");
+            let scope = (location, "development");
+            let namespace = WarehouseStateLocation {
+                database: None,
+                schema: "main".into(),
+            };
+
+            for generation in [1, 2] {
+                let watermark = WarehouseWatermarkRead {
+                    session_id,
+                    generation,
+                    location: namespace.clone(),
+                    kind: WarehouseHistoryKind::NodeResults,
+                };
+                let (read, modes) = begun(read_watermark(store, scope, &watermark)).await;
+                let sync_due = WarehouseSyncDueRead {
+                    session_id,
+                    generation,
+                };
+                let (due, due_modes) = begun(read_sync_due(store, scope, (&sync_due, 1))).await;
+                let statistics_due = StatisticsDueRead {
+                    session_id,
+                    generation,
+                    location: namespace.clone(),
+                    after: None,
+                    limit: 100,
+                };
+                let (statistics, statistics_modes) =
+                    begun(read_statistics_due(store, scope, &statistics_due)).await;
+                let preview = PreviewCopyRead {
+                    session_id,
+                    generation,
+                    consumption: true,
+                    known_version: None,
+                };
+                let (copy, copy_modes) = begun(read_preview_copy(store, scope, &preview)).await;
+                for (name, modes) in [
+                    ("watermark", modes),
+                    ("sync due", due_modes),
+                    ("statistics due", statistics_modes),
+                    ("preview copy", copy_modes),
+                ] {
+                    assert_eq!(
+                        (
+                            modes.first().copied(),
+                            modes.iter().filter(|mode| **mode != Read).count()
+                        ),
+                        (Some(Read), test_case.expected_writer_turns),
+                        "{}: a {name} read at generation {generation} takes only read turns, not {modes:?}",
+                        test_case.description
+                    );
+                }
+                let answered = [
+                    read.map(|_| ()),
+                    due.map(|_| ()),
+                    statistics.map(|_| ()),
+                    copy.map(|_| ()),
+                ];
+                for result in answered {
+                    assert_eq!(
+                        (
+                            result.is_ok(),
+                            matches!(result, Err(ControlError::Fenced(_)))
+                        ),
+                        (generation == 1, generation != 1),
+                        "{}: the current reader is answered and a reader of a generation never published is fenced, not {result:?} at generation {generation}",
+                        test_case.description
+                    );
+                }
+            }
             close_test_store(fixture).await;
         });
     }
