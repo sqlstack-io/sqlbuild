@@ -1735,6 +1735,8 @@ pub(crate) struct LoadGateTestCase {
     pub(crate) expected_slowest_health_ms_at_most: u64,
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
+    /// The restarted location's sync: the record hashes the server held, the records it sent and removed, and the builds mirrored after it.
+    pub(crate) expected_history: (u64, u64, u64, u64),
 }
 
 pub(crate) struct LoadCancelTestCase {
