@@ -110,9 +110,9 @@ describe('CatalogFeed', () => {
 		expect(feed.version).toBe(1);
 	});
 
-	// The client holds the states between changes; a refresh, or a return from another scope whose changes weren't followed,
-	// asks for states read from then on, while the first read of the first scope joins any already under way.
-	it('asks for fresh states on a refresh and on a return from another scope, not on the first read', async () => {
+	// The client holds the states between changes; a refresh asks for states read from then on, while the first read
+	// joins any already under way.
+	it('asks for fresh states on a refresh, not on the first read', async () => {
 		const s = server();
 		const { feed } = feedOver(s.client);
 		feed.ensure(SCOPE);
@@ -120,14 +120,8 @@ describe('CatalogFeed', () => {
 		const pressed = performance.now();
 		feed.refresh();
 		await settle();
-		feed.ensure(OTHER);
-		await settle();
-		const back = performance.now();
-		feed.ensure(SCOPE);
-		await settle();
 		expect(s.statesFrom[0]).toBe(-Infinity);
 		expect(s.statesFrom[1]).toBeGreaterThanOrEqual(pressed);
-		expect(s.statesFrom[3]).toBeGreaterThanOrEqual(back);
 	});
 
 	it('applies a node_status change in place, without reading anything', async () => {

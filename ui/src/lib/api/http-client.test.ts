@@ -370,6 +370,11 @@ describe('check list', () => {
 		changes.emit(`node_status:${ORDERS.locationId}`);
 		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
 		expect([reads('/checks'), reads('/node-states')]).toEqual([2, 2]);
+		// While another location is followed, this one's changes go unheard: back on it, both are read again.
+		client.changes.follow({ locationId: 'loc-inventory:development' });
+		client.changes.follow(ORDERS);
+		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
+		expect([reads('/checks'), reads('/node-states')]).toEqual([3, 3]);
 	});
 
 	it('starts a new read for a caller that needs one begun after a signal, rather than joining an older one', async () => {

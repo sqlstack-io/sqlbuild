@@ -42,7 +42,7 @@ export class CatalogFeed {
 	#epoch = 0;
 	#listingRead = 0;
 	#statesRead = 0;
-	/** When the reader asked for fresh states, by refreshing or opening the scope (`performance.now()`): held ones read before it aren't taken. */
+	/** When the reader last refreshed (`performance.now()`): held states read before it aren't taken. */
 	#freshFrom = -Infinity;
 	/** The listing as read, before states are applied. */
 	#base: CatalogNode[] | null = null;
@@ -98,9 +98,7 @@ export class CatalogFeed {
 
 	#reset(scope: Scope) {
 		this.#epoch += 1;
-		// Back from another scope, what is held for this one may predate changes its feed didn't send meanwhile. The first
-		// scope's first read still joins one already under way, such as the navigation counts'.
-		this.#freshFrom = this.#scope ? performance.now() : -Infinity;
+		this.#freshFrom = -Infinity;
 		this.#scope = scope;
 		this.#base = null;
 		this.#overlay = {};

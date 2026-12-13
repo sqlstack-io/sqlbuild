@@ -365,7 +365,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 
 	const implemented = {
 		supports: (method: keyof ApiClient) => !isUnavailable(method),
-		changes: changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized)),
+		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
 			if (response.status === 401) onUnauthorized();
@@ -1316,6 +1316,17 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 	/** A whole response worth holding: an answer, or a refusal, which stays a refusal until the person's grants change. */
 	const settledAnswer = (read: { response: Response }) => read.response.ok || read.response.status === 403;
+	/** The held reads stay current only while their location's feed is followed: following anew, which a move to another location does, drops them. */
+	function followedFeed(feed: ChangeSubscription): ChangeSubscription {
+		return {
+			subscribe: (handler) => feed.subscribe(handler),
+			onConnectionState: (handler) => feed.onConnectionState(handler),
+			follow(scope) {
+				kept.clear();
+				feed.follow(scope);
+			}
+		};
+	}
 	/** Drops the held reads a signal on `channel` may have changed. */
 	function forgetKept(channel: ChangedChannel) {
 		for (const [key, held] of kept) if (channelMatches(channel, held.topics)) kept.delete(key);
