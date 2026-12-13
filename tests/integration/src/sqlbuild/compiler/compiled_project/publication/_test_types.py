@@ -1063,9 +1063,11 @@ class RecordedMovePreviewTestCase:
     description: str
     header: str
     moved_builds: int
+    dropped_types: tuple[str, ...]
     expected_decision: str
     expected_completed: bool
     expected_code: str
+    expected_old_name_action: str | None
 
 
 @dataclass(frozen=True)
