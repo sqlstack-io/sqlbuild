@@ -61,7 +61,9 @@ People with `run.adhoc` can run `sqb` commands against the current publication f
 **Plan** page or via the API:
 
 - Dry run: `POST /api/control/runs/adhoc/check` returns `selection`, `write_set`, `settings`,
-  `permissions`, and `launchable` without queuing a run.
+  `permissions`, and `launchable` without queuing a run. When the selection starts from a past
+  run's settings, `sources` lists each setting, or each of its vars, with its `value`, the `run`
+  and that run's `run_value`.
 - Launch: `POST /api/control/runs/adhoc` with a `reason` and a fresh UUIDv4 or UUIDv7 `run_id`
   (idempotent on `run_id`; UUIDv5 is reserved for server-started runs).
 

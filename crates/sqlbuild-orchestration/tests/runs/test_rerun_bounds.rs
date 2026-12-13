@@ -16,7 +16,7 @@ use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::{
     AdhocCheckRequest, AdhocRunRequest, JobRunRequest, NodeOutcome, PastRunResults,
-    PersonRunRequest, PinnedJob, RerunFit, RunCommand, RunKind, RunOutcome, RunStatus,
+    PersonRunRequest, PinnedJob, RunCommand, RunKind, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
@@ -29,6 +29,7 @@ use crate::runs::tests::test_types::{
     RerunAuditTestCase, RerunScopeTestCase, RunSoFarTestCase,
 };
 use crate::runs::types::PastRuns;
+use crate::runs::types::RerunFit;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;

@@ -7,8 +7,8 @@ use sqlbuild_orchestration::runs::constants::WINDOW_CURSOR_SETTINGS;
 use sqlbuild_orchestration::setting_sources::main::setting_sources::setting_sources;
 
 use crate::adhoc::constants::ALLOWED_DESTS;
-use crate::adhoc::main::recorded_settings::recorded_settings;
-use crate::argv::_helpers::table::command_parser;
+use crate::adhoc::main::run_settings::run_settings;
+use crate::argv::main::command_dests::command_dests;
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::exclusive_dests::exclusive_dests;
 use crate::argv::main::given_setting_dests::given_setting_dests;
@@ -27,11 +27,7 @@ pub fn inherited_command(
         });
     };
     let verb: &String = &command[at];
-    let defined: BTreeSet<&str> = command_parser(verb)?
-        .actions
-        .iter()
-        .filter_map(|action| action.dest.as_deref())
-        .collect();
+    let defined: BTreeSet<&str> = command_dests(verb)?;
     let given: BTreeSet<String> = given_setting_dests(command).unwrap_or_default();
     let excluded: BTreeSet<String> = exclusive_dests(verb, &given)?;
     let cursor_given: bool = WINDOW_CURSOR_SETTINGS
@@ -53,9 +49,6 @@ pub fn inherited_command(
     let mut argv: Vec<String> = command[..=at].to_vec();
     argv.extend(command_settings_arguments(verb, &run_time)?);
     argv.extend(command[at + 1..].iter().cloned());
-    let sources = match recorded_settings(&argv)? {
-        Some(settings) => setting_sources((&run.run_id, &offered), &settings),
-        None => Vec::new(),
-    };
+    let sources = setting_sources((&run.run_id, &offered), &run_settings(verb, &argv)?);
     Ok(InheritedCommand { argv, sources })
 }

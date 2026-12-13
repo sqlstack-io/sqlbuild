@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::models::{PastRunResults, RerunFit, RunRequest};
+use crate::runs::models::{PastRunResults, RunRequest};
 use crate::runs::types::PastRuns;
+use crate::runs::types::RerunFit;
 
 /// The selector types that name a past run.
 const RUN_SELECTOR_TYPES: [&str; 3] = ["run", "failed", "skipped"];

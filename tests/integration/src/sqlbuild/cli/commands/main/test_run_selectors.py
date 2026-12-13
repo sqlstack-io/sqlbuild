@@ -15,6 +15,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
+    SettingSourcesTestCase,
     UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
@@ -220,4 +221,55 @@ def test_given_a_command_without_run_settings_when_recalled_then_it_records_an_e
     assert (exit_code, recorded_build_settings(tmp_path, test_case.command[0])) == (
         0,
         test_case.expected_settings,
+    ), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SettingSourcesTestCase(
+            description="a plan names the run for its own settings and the run's value a typed var replaced",
+            first=("--vars", '{"day": 7, "note": "late run"}', "--full-refresh"),
+            command=("plan", "--select", "run:{run}", "--vars", '{"day": 30}'),
+            expected_lines=(
+                "Settings for this plan",
+                "  --full-refresh        from run {run}",
+                "  --vars day=30         from command line (run {run} had 7)",
+                "         note=late run  from run {run}",
+            ),
+        ),
+        SettingSourcesTestCase(
+            description="--no-inherit starts from nothing, so nothing is listed",
+            first=(
+                "--vars",
+                '{"day": 7}',
+            ),
+            command=("plan", "--select", "run:{run}", "--no-inherit"),
+            expected_lines=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_build_with_settings_when_a_command_starts_from_its_run_then_it_lists_where_each_setting_came_from(
+    test_case: SettingSourcesTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path)
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    main([*project, "build", *test_case.first])
+    [run_id] = recalled_run_ids(tmp_path)
+    capsys.readouterr()
+
+    exit_code: int = main(
+        [*project, *(word.replace("{run}", run_id) for word in test_case.command)]
+    )
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    expected: list[str] = [line.replace("{run}", run_id) for line in test_case.expected_lines]
+    listed: list[str] = captured.err.splitlines()[: len(expected)]
+    assert (exit_code, listed, "Settings for this" in captured.err) == (
+        0,
+        expected,
+        bool(expected),
     ), captured.err

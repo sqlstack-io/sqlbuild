@@ -11,8 +11,9 @@ use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permi
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
+    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RunCommand, RunRequest,
 };
+use crate::runs::types::RerunFit;
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;

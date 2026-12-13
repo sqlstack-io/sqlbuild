@@ -6,10 +6,8 @@ use serde_json::Value as Json;
 
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::verb_position::verb_position;
+use crate::run_selectors::constants::VARS_FLAG;
 use crate::run_selectors::models::InheritedCommand;
-
-/// The flag that leads each of a run's vars, which the vars after the first line up under.
-const VARS_FLAG: &str = "--vars ";
 
 /// Each setting `inherited` runs with as the flag that gives it, and where it came from: the past run, or the command line with the value it replaced; each of the run's settings a flag it gives replaced is listed too. Empty when it traces none.
 pub fn setting_source_lines(inherited: &InheritedCommand) -> Result<Vec<String>, String> {

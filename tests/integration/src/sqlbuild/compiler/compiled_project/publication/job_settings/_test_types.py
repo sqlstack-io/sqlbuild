@@ -138,6 +138,8 @@ class InheritedSettingsTestCase:
     first: tuple[str, ...]
     rerun_flags: tuple[str, ...]
     expected_settings: dict[str, Any]
+    # Where the check says each setting came from, as (setting, var, value, the first run's value).
+    expected_sources: list[tuple[str, str | None, Any, Any]]
     expected_amounts: list[tuple[int]]
 
 

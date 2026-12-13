@@ -136,3 +136,14 @@ pub(crate) enum GroupVerdict {
     Warn,
     Success,
 }
+
+/// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RerunFit {
+    /// It names no past run: an ad-hoc build under `run.adhoc`.
+    NotRerun,
+    /// It reruns within the runs it names, under `run.rerun`.
+    Within,
+    /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
+    Beyond(String),
+}

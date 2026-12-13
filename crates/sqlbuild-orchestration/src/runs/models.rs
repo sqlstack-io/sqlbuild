@@ -1675,17 +1675,6 @@ pub struct CommandPlan {
     pub sources: Vec<crate::setting_sources::models::SettingSource>,
 }
 
-/// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum RerunFit {
-    /// It names no past run: an ad-hoc build under `run.adhoc`.
-    NotRerun,
-    /// It reruns within the runs it names, under `run.rerun`.
-    Within,
-    /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
-    Beyond(String),
-}
-
 /// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
 #[derive(Debug)]
 pub(crate) struct FrozenPlan {
@@ -1694,12 +1683,12 @@ pub(crate) struct FrozenPlan {
     pub members: Vec<crate::platform::models::PlanMember>,
 }
 
-/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
+/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, which of those are still under way, and where its settings came from.
 #[derive(Debug)]
 pub(crate) struct FrozenAdhoc {
     pub verb: String,
     pub request: RunRequest,
-    pub fit: RerunFit,
+    pub fit: crate::runs::types::RerunFit,
     pub still_running: Vec<RunSoFar>,
     pub sources: Vec<crate::setting_sources::models::SettingSource>,
 }

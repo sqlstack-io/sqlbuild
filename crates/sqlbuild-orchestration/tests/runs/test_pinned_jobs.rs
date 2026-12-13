@@ -286,7 +286,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 let (transaction, decided) = permission_decisions(
                     transaction,
                     roles.member_id,
-                    (&launched, &crate::runs::models::RerunFit::NotRerun),
+                    (&launched, &crate::runs::types::RerunFit::NotRerun),
                 )
                 .await
                 .expect("decide");

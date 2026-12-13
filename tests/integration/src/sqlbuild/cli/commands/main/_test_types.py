@@ -1925,3 +1925,14 @@ class BigQueryQueryTagCompileTestCase:
     query_tag: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SettingSourcesTestCase:
+    description: str
+    # The flags of the first build, whose run the command names with `run:<id>`.
+    first: tuple[str, ...]
+    # The command after `sqb`; `{run}` is the first build's run.
+    command: tuple[str, ...]
+    # The lines it prints before it runs; `{run}` is the first build's run.
+    expected_lines: tuple[str, ...]

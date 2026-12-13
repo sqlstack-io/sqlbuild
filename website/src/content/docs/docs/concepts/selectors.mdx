@@ -280,6 +280,14 @@ sqb build failed:01a1d3b9+ --full-refresh --vars '{"region": "eu"}'
 | Nothing for a setting | The run's value applies |
 | `--no-inherit` | Only the run's nodes, with only the flags you type |
 
+Before it runs, the command lists each setting and where it came from:
+
+```text
+Settings for this build
+  --full-refresh    from run 01a1d3b9
+  --vars region=us  from command line (run 01a1d3b9 had eu)
+```
+
 The run's cursor window carries over as its cursor flags. Settings the command's verb doesn't
 take are left out, for example a build's `--full-refresh` when you `sqb test` its failures.
 
@@ -315,7 +323,9 @@ sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uu
   before SQLBuild recorded run settings or with
   [`record_settings = false`](/docs/concepts/observability/recall#settings), is an `S000`
   error. Pass `--no-inherit` to select its nodes anyway.
-- The web UI's Plan page and the control API start from the run's settings in the same way.
+- The web UI's Plan page and the control API start from the run's settings in the same way. The
+  Plan page lists each setting with where it came from, and the run page's **Rerun** dialog lists
+  the settings a rerun starts from before you confirm it.
 
 ## Error handling
 

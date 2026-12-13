@@ -99,6 +99,13 @@ pub(super) struct InheritedCommandTestCase {
     pub(super) expected_command: &'static [&'static str],
 }
 
+/// A command selecting from a past run launched with `--full-refresh` and `--vars {"day": 7}`, and each setting's source as the API serializes it.
+pub(super) struct InheritedSourcesTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_sources: serde_json::Value,
+}
+
 /// Command tokens and the run IDs their selectors name.
 pub(super) struct RunSelectorIdsTestCase {
     pub(super) description: &'static str,

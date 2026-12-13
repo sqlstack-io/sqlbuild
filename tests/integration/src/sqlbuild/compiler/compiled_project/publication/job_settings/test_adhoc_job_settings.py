@@ -630,6 +630,7 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
             first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
             rerun_flags=(),
             expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_sources=[("full_refresh", None, True, True), ("vars", "amount", "5", "5")],
             expected_amounts=[(5,)],
         ),
         InheritedSettingsTestCase(
@@ -637,6 +638,7 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
             first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
             rerun_flags=("--vars", '{"amount": "9"}'),
             expected_settings={"full_refresh": True, "vars": {"amount": "9"}},
+            expected_sources=[("full_refresh", None, True, True), ("vars", "amount", "9", "5")],
             expected_amounts=[(9,)],
         ),
     ],
@@ -660,6 +662,10 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
         test_case.expected_settings,
         test_case.expected_settings,
     ), (checked, rerun)
+    assert [
+        (source["setting"], source.get("var"), source["value"], source["run_value"], source["run"])
+        for source in checked.get("sources", [])
+    ] == [(*row, first["run_id"]) for row in test_case.expected_sources], checked
     assert amounts == test_case.expected_amounts
 
 

@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 10
+reason = "A local command that starts from a past run's settings lists each setting and where it came from before it runs."

@@ -5,7 +5,7 @@ use crate::adhoc::tests::helpers::{
 };
 use crate::adhoc::tests::test_types::{
     InheritedArgvTestCase, InheritedCommandTestCase, InheritedSettingsTestCase,
-    RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+    InheritedSourcesTestCase, RunSelectorIdsTestCase, RunSelectorPlanTestCase,
 };
 use crate::run_selectors::main::inherited_argv::inherited_argv;
 use crate::run_selectors::main::inherited_command::inherited_command;
@@ -382,6 +382,60 @@ fn given_an_abbreviated_option_before_the_verb_when_inheriting_then_the_settings
                 .iter()
                 .map(|token| (*token).to_owned())
                 .collect::<Vec<String>>()),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_past_run_with_settings_when_a_plan_or_build_starts_from_it_then_each_setting_names_its_source()
+ {
+    let sources = serde_json::json!([
+        {"setting": "full_refresh", "value": true, "run": "01a1d3b9", "run_value": true},
+        {"setting": "vars", "var": "day", "value": 30, "run": "01a1d3b9", "run_value": 7},
+    ]);
+    let test_cases = [
+        InheritedSourcesTestCase {
+            description: "a plan traces the run's settings and the var its command line replaced",
+            command: &[
+                "plan",
+                "--select",
+                "run:01a1d3b9",
+                "--vars",
+                r#"{"day": 30}"#,
+            ],
+            expected_sources: sources.clone(),
+        },
+        InheritedSourcesTestCase {
+            description: "a build traces them the same way",
+            command: &[
+                "build",
+                "--select",
+                "run:01a1d3b9",
+                "--vars",
+                r#"{"day": 30}"#,
+            ],
+            expected_sources: sources,
+        },
+    ];
+    let run = PastRunSettings {
+        run_id: "01a1d3b9".to_owned(),
+        settings: std::collections::BTreeMap::from([
+            ("full_refresh".to_owned(), serde_json::json!(true)),
+            ("vars".to_owned(), serde_json::json!({"day": 7})),
+        ]),
+    };
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let inherited = inherited_command(&command, &run).expect("inherits");
+        assert_eq!(
+            serde_json::to_value(inherited.sources).expect("sources serialize"),
+            test_case.expected_sources,
             "{}",
             test_case.description
         );

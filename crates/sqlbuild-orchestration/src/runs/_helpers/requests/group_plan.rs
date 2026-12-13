@@ -16,9 +16,10 @@ use crate::runs::_helpers::requests::prepared_calls::off_worker;
 use crate::runs::constants::PLAN_REASON;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::models::{
-    AdhocCheckRequest, FrozenAdhoc, FrozenPlan, JobRunRequest, RerunFit, RunKind, RunRequest,
+    AdhocCheckRequest, FrozenAdhoc, FrozenPlan, JobRunRequest, RunKind, RunRequest,
 };
 use crate::runs::models::{PlanJob, PlanRequest};
+use crate::runs::types::RerunFit;
 use crate::runs::types::{CommandPlanner, FrozenCommand, JobGroupBuild};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;

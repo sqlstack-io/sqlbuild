@@ -1529,11 +1529,13 @@ export class MockOperate {
 
 	/**
 	 * Merges past run `id`'s settings under `settings`, in place, vars key by key, and returns where each came from, as
-	 * the server's setting sources do: an ad-hoc run's settings are its own command's, a job's run's those it ran with.
+	 * the server's setting sources do: an ad-hoc run's settings are its own command's, a job's run's the flags it ran with.
 	 */
 	#inherit(scope: Scope, id: string, settings: Record<string, string | boolean>): SettingSource[] {
-		const run = this.#require(id).run;
-		const recorded: Record<string, unknown> = run.command ? this.#check(scope, { command: run.command, priority: 0 }).settings : { ...run.settings };
+		const rec = this.#require(id);
+		const recorded: Record<string, unknown> = rec.run.command
+			? this.#check(scope, { command: rec.run.command, priority: 0 }).settings
+			: Object.fromEntries(Object.entries(rec.script.flags).map(([f, v]) => [f.replace(/^--/, '').replaceAll('-', '_'), v]));
 		const asVars = (v: unknown): Record<string, unknown> | null => (v === undefined ? null : typeof v === 'string' ? JSON.parse(v) : (v as Record<string, unknown>));
 		const own: Record<string, unknown> = { ...settings };
 		for (const [name, value] of Object.entries(recorded)) if (!(name in settings)) settings[name] = value as string | boolean;
