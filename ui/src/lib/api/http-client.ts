@@ -83,8 +83,10 @@ export function locationKey(locationId: string, target: string): string {
 	return `${locationId}:${target}`;
 }
 
+/** A key without a target, such as a bare location id typed into the address, keeps its whole id and no target. */
 export function parseLocationKey(key: string): { locationId: string; target: string } {
 	const split = key.indexOf(':');
+	if (split < 0) return { locationId: key, target: '' };
 	return { locationId: key.slice(0, split), target: key.slice(split + 1) };
 }
 

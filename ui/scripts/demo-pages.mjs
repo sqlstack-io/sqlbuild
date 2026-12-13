@@ -40,7 +40,7 @@ const ITEM_LISTS = [
 	[/\/targets\/[^/]+\/triggers$/, 'triggers', 'triggers', (item) => [item.trigger_id]],
 	[/\/targets\/[^/]+\/nodes$/, 'catalog', 'nodes', (item) => (hasCatalogPage(item) ? [item.node_key, item.name] : [])],
 	[/\/targets\/[^/]+\/providers$/, 'providers', 'providers', (item) => [item.name]],
-	[/^\/api\/control\/bootstrap$/, 'locations', 'locations', (item) => [item.location_id, `${item.location_id}:${item.target}`]]
+	[/^\/api\/control\/bootstrap$/, 'locations', 'locations', (item) => [`${item.location_id}:${item.target}`]]
 ];
 /** Check pages only for the checks the recording holds, the ones that didn't pass. */
 const RECORDED_CHECK = /\/targets\/[^/]+\/checks\/([^/?]+)$/;
