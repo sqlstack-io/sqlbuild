@@ -73,3 +73,25 @@ pub(crate) fn locations(
         },
     ]);
 }
+
+tokio::task_local! {
+    /// The server log lines the current test task has written, while it collects them.
+    static SERVER_LOG: std::cell::RefCell<Vec<String>>;
+}
+
+/// Keep `line` when the current task collects server log lines.
+pub(crate) fn note_server_log(line: &str) {
+    let _ = SERVER_LOG.try_with(|lines| lines.borrow_mut().push(line.to_owned()));
+}
+
+/// What `future` returns, with the server log lines it wrote in its own task.
+pub(crate) async fn with_server_log<T>(
+    future: impl std::future::Future<Output = T>,
+) -> (T, Vec<String>) {
+    SERVER_LOG
+        .scope(std::cell::RefCell::new(Vec::new()), async {
+            let value = future.await;
+            (value, SERVER_LOG.with(|lines| lines.take()))
+        })
+        .await
+}
