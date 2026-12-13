@@ -13,29 +13,113 @@ use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration, Sourc
 
 const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 
-/// Reject a source connection whose settings SQLLoad refuses, naming the file that defines it.
+/// Reject a source connection whose settings SQLLoad refuses, as defined and as each target overrides it, naming the file that sets them.
 pub(crate) fn reject_invalid_source_connections(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<()> {
-    let py: Python<'_> = config.project_dir.py();
-    for connection in connection_roles(config)?.sources {
-        let mut table = toml::Table::new();
-        table.insert(
-            connection.name.clone(),
-            toml::Value::Table(connection.settings),
-        );
-        if let Err(message) = source_connections(table) {
-            let path: Bound<'_, PyAny> = config.project_dir.div(connection.file)?;
-            let message: String = format!("{} {}", path.str()?, message.trim_end());
-            return Err(new_error(
-                py,
-                ErrorId::ProjectConfig,
-                &message,
-                (None, None),
-            ));
+    let mut targets: Vec<Option<String>> = vec![None];
+    for document in [config.project_config, config.local_config] {
+        for name in native_field(document, "targets")?
+            .cast::<PyDict>()?
+            .keys()
+            .extract::<Vec<String>>()?
+        {
+            if !targets.contains(&Some(name.clone())) {
+                targets.push(Some(name));
+            }
+        }
+    }
+    for target in targets {
+        for connection in target_connection_roles(config, target.as_deref())?.sources {
+            let mut table = toml::Table::new();
+            table.insert(
+                connection.name.clone(),
+                toml::Value::Table(connection.settings),
+            );
+            if let Err(message) = source_connections(table) {
+                let scope: String = match &target {
+                    Some(target) => format!(" (target {target})"),
+                    None => String::new(),
+                };
+                return Err(project_error(
+                    config,
+                    connection.file,
+                    &format!("{scope} {}", message.trim_end()),
+                )?);
+            }
         }
     }
     Ok(())
+}
+
+/// The project's connections by use, each source connection's settings with `target`'s `[targets.<target>.connections.<name>]` keys over them, the project file's and then the local file's; as defined without a target.
+pub(crate) fn target_connection_roles(
+    config: &ProjectConfiguration<'_, '_>,
+    target: Option<&str>,
+) -> PyResult<ConnectionRoles> {
+    let mut roles: ConnectionRoles = connection_roles(config)?;
+    let Some(target) = target else {
+        return Ok(roles);
+    };
+    for (document, file) in [
+        (config.project_config, PROJECT_CONFIG_FILENAME),
+        (config.local_config, LOCAL_CONFIG_FILENAME),
+    ] {
+        let Some(entry) = native_field(document, "targets")?
+            .cast::<PyDict>()?
+            .get_item(target)?
+        else {
+            continue;
+        };
+        for (name, settings) in native_field(&entry, "connections")?
+            .cast::<PyDict>()?
+            .iter()
+        {
+            let name: String = name.extract()?;
+            let Some(source) = roles.sources.iter_mut().find(|source| source.name == name) else {
+                return Err(project_error(
+                    config,
+                    file,
+                    &format!(
+                        " targets.{target}.connections.{name} overrides no source connection; \
+                         define [connections.{name}] with a `kind` that no target uses"
+                    ),
+                )?);
+            };
+            let Some(toml::Value::Table(settings)) = toml_value(&settings)? else {
+                continue;
+            };
+            if settings.contains_key(CONNECTION_KIND_KEY) {
+                return Err(project_error(
+                    config,
+                    file,
+                    &format!(
+                        " targets.{target}.connections.{name} sets `{CONNECTION_KIND_KEY}`; \
+                         a target changes a source connection's values, not its kind"
+                    ),
+                )?);
+            }
+            source.settings.extend(settings);
+            source.file = file;
+        }
+    }
+    Ok(roles)
+}
+
+/// The project configuration error `message`, after the path of `file`.
+fn project_error(
+    config: &ProjectConfiguration<'_, '_>,
+    file: &str,
+    message: &str,
+) -> PyResult<PyErr> {
+    let path: Bound<'_, PyAny> = config.project_dir.div(file)?;
+    let message: String = format!("{}{message}", path.str()?);
+    Ok(new_error(
+        config.project_dir.py(),
+        ErrorId::ProjectConfig,
+        &message,
+        (None, None),
+    ))
 }
 
 /// The project's connections by use: each source connection's merged settings and defining file, and each SQLBuild connection.

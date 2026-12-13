@@ -12,6 +12,7 @@ from sqlbuild.executor.load._helpers.engine_runs import engine_result, engine_ru
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.constants import LOADER_SESSION, NOT_CALLED
 from sqlbuild.executor.load.models import LoaderRunState, LoadExecutionResult, LoadRuntimeParams
+from sqlbuild.executor.load_sessions.constants import PYTHON_TABLE_LOADS
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 
@@ -52,7 +53,7 @@ def run_on_engine(
                         if source_entry.database is not None
                         else runtime.default_database
                     ),
-                    in_place=False,
+                    loads=PYTHON_TABLE_LOADS,
                     table=sqlbuild.destination,
                 ),
                 on_rows=rows_reporter(

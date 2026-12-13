@@ -2,23 +2,29 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 import sqlbuild.executor.build._helpers.load_node as load_node_module
+import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
     DeltaCompileTestCase,
     DependsOnEdgeTestCase,
     DependsOnRefusalTestCase,
+    InPlaceRouteTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
+    TargetConnectionTestCase,
     UnmatchedTableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
@@ -28,7 +34,23 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     run_sqb,
     write_project,
 )
+from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    RecordingSnowflake,
+    stub_bucket,
+)
 
+_LAKE_LOAD: str = """load:
+  name: lake
+  kind: files
+  connection: lake
+  path: src/
+  format: csv
+  write_strategy: append
+  table_name: lake__orders
+sources:
+  - name: lake__orders
+    description: Orders in the lake
+"""
 _SOURCES: str = """load:
   name: shop
   kind: files
@@ -169,6 +191,76 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
 @pytest.mark.parametrize(
     "test_case",
     [
+        InPlaceRouteTestCase(
+            description="no load_method: no stage covers the bucket, so the plan prints "
+            "SQLLoad's refusal and its fix",
+            connection_config={},
+            expected_line_fragment="no external stage covers it",
+        ),
+        InPlaceRouteTestCase(
+            description="an existing stage over the bucket: the plan prints the in-place route "
+            "(endpoint is the stub bucket's)",
+            connection_config={
+                "load_method": {
+                    "type": "external_stage",
+                    "url": "s3://lake-bucket/",
+                    "name": "DB.RAW.LAKE_STAGE",
+                    "region": "us-east-1",
+                    "endpoint": "ENDPOINT",
+                }
+            },
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_sqlloads_route(
+    test_case: InPlaceRouteTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    snowflake: RecordingSnowflake = RecordingSnowflake()
+    connection_config: dict[str, object] = {}
+
+    def snowflake_sessions(**arguments: Any) -> dict[str, dict[str, object]]:
+        return load_sessions(
+            **{
+                **arguments,
+                "adapter": cast(BaseAdapter, snowflake),
+                "connection_config": connection_config,
+                "base_connection": None,
+                "database": "DB",
+            }
+        )
+
+    monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
+    with stub_bucket("lake-bucket", {"src/1.csv": "id,amount\n1,10\n"}) as endpoint:
+        connection_config.update(
+            json.loads(json.dumps(test_case.connection_config).replace("ENDPOINT", endpoint))
+        )
+        project_dir: Path = write_project(root=tmp_path, sources_yml=_LAKE_LOAD, models={})
+        with (project_dir / "sqlbuild_project.toml").open("a") as project_file:
+            project_file.write(
+                '\n[connections.lake]\nkind = "s3"\nbucket = "lake-bucket"\n'
+                f'region = "us-east-1"\nendpoint = "{endpoint}"\n'
+            )
+        run: CliRun = run_sqb(
+            project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
+        )
+
+    lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
+    sent: str = re.sub(r"(?m)^.*/sqlload/probe/.*$", "", "\n".join(snowflake.sent))
+    assert run.exit_code == 0, run.output
+    assert any(test_case.expected_line_fragment in line for line in lines), lines
+    assert ("COPY INTO" in sent, "PUT 'file://" in sent) == (False, False), sent
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         LoadBuildTestCase(
             description="a build loads the files, then the model reads them",
             landed=((("1.csv", "id,name\n1,first\n2,second\n"),),),
@@ -208,6 +300,47 @@ def test_given_a_model_reading_a_loaded_source_when_building_then_the_load_runs_
     assert [run.exit_code for run in runs] == [0] * len(runs), [run.output for run in runs]
     assert tuple(rows) == test_case.expected_rows, test_case.description
     assert results == [("shop", "success")] * len(runs), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TargetConnectionTestCase(
+            description="the project's target points the load at a staging folder",
+            roots=(("sqlbuild_project.toml", "staging"),),
+            expected_rows=((1, "staging"),),
+        ),
+        TargetConnectionTestCase(
+            description="the local target's value applies over the project target's",
+            roots=(("sqlbuild_project.toml", "staging"), ("sqlbuild_local.toml", "mine")),
+            expected_rows=((1, "mine"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_target_overriding_a_source_connection_when_building_then_the_load_reads_its_value(
+    test_case: TargetConnectionTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    land_file(root=tmp_path, name="1.csv", text="id,name\n1,landing\n")
+    for folder in ("staging", "mine"):
+        (tmp_path / folder / "orders").mkdir(parents=True)
+        (tmp_path / folder / "orders" / "1.csv").write_text(f"id,name\n1,{folder}\n")
+    for config_file, folder in test_case.roots:
+        with (project_dir / config_file).open("a") as config:
+            config.write(
+                f'\n[targets.dev.connections.landing]\nroot = "{(tmp_path / folder).as_posix()}"\n'
+            )
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    rows: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id, name FROM dev.order_names ORDER BY id"
+    )
+
+    assert run.exit_code == 0, run.output
+    assert tuple(rows) == test_case.expected_rows, test_case.description
 
 
 @pytest.mark.parametrize(
