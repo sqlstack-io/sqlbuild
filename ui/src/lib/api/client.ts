@@ -214,7 +214,8 @@ export interface ApiClient extends PlatformApi {
 	selectionVocabulary(scope: Scope): Promise<SelectionVocabulary>;
 	/** The server's pre-launch check: resolution, write set and authorization. */
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck>;
-	launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run>;
+	/** `runId` is the run's ID, picked by the caller so it can open the run's page before the server answers; a new one when unset. */
+	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run>;
 	/**
 	 * Asks the location to run `sqb plan` on a build command against the warehouse, and waits for it.
 	 * The location may answer with the plan it kept for the same command; `fresh` makes it plan again.
@@ -268,6 +269,14 @@ export class ApiError extends Error {
 	) {
 		super(message);
 		this.name = 'ApiError';
+	}
+}
+
+/** The server took the run, but reading it back failed: the run is under way, so it isn't a refusal. */
+export class RunStartedError extends ApiError {
+	constructor(message: string, status: number) {
+		super(message, status);
+		this.name = 'RunStartedError';
 	}
 }
 

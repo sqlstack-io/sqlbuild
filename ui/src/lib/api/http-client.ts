@@ -2,7 +2,7 @@ import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
 import type { components, paths } from '$control/schema.d.ts';
-import { ApiError, isUnsupported, SensorChoiceNeeded, type ApiClient } from './client';
+import { ApiError, isUnsupported, RunStartedError, SensorChoiceNeeded, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
 import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
@@ -785,14 +785,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toAdhocCheck(data);
 		},
-		async launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+		async launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
-			const body = { run_id: newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
+			const body = { run_id: runId ?? newRequestId(), location_id: locationId, target, command: request.command, priority: request.priority, reason: 'Started from the web UI' };
 			const { error, response } = await http.POST('/api/control/runs/adhoc', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 			forgetPending();
 			if (response.status === 401) onUnauthorized();
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
-			return requireRun(scope, body.run_id);
+			return startedRun(scope, body.run_id);
 		},
 		/**
 		 * Queues the plan, or follows this person's plan of the same command still under way, then waits for the location's
@@ -1800,7 +1800,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		const narrowed = !!(options?.select?.length || options?.exclude?.length);
 		const reason = fullRefresh ? 'Full refresh started from the web UI' : window ? 'Backfill started from the web UI' : narrowed ? 'Part of the job started from the web UI' : 'Started from the web UI';
 		const body = {
-			run_id: newRequestId(),
+			run_id: options?.runId ?? newRequestId(),
 			location_id: locationId,
 			target,
 			job_key: key,
@@ -1815,7 +1815,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		forgetPending();
 		if (response.status === 401) onUnauthorized();
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
-		return requireRun(scope, body.run_id);
+		return startedRun(scope, body.run_id);
+	}
+
+	/** The run a start the server took; a failed read of it still means the run is under way. */
+	async function startedRun(scope: Scope, runId: string): Promise<Run> {
+		try {
+			return await requireRun(scope, runId);
+		} catch (e) {
+			throw new RunStartedError(e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.status : 0);
+		}
 	}
 
 	async function requireRun(scope: Scope, runId: string): Promise<Run> {
