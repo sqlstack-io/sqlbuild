@@ -540,6 +540,12 @@ pub(crate) struct RequestTimings {
     pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
     /// The first whole snapshot the request read, decoded or already cached.
     pub(crate) snapshot: Mutex<Option<Uuid>>,
+    /// Control store writer turns the request took, the microseconds it waited for them in all, and its longest single wait; a wait counts until the writer could start, or until it failed to.
+    pub(crate) writer: (
+        std::sync::atomic::AtomicU64,
+        std::sync::atomic::AtomicU64,
+        std::sync::atomic::AtomicU64,
+    ),
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
@@ -624,7 +630,7 @@ impl Drop for TimedRequest {
         }
         let request = crate::health::main::_request_facts::request_facts(self, took);
         if took >= slow {
-            crate::health::main::_log_slow_request::log_slow_request(&request);
+            crate::health::main::_log_slow_request::log_slow_request(&request, &self.timings);
         }
         if took >= recall && self.recording.queue.try_send(request).is_err() {
             self.recording

@@ -18,13 +18,14 @@ export function pages(root) {
 			const [route, ...query] = path.split('?');
 			return `${base.origin}${prefix}/${route.split('/').map(encodeURIComponent).join('/')}${query.length ? `?${query.join('?')}` : ''}`;
 		},
-		/** The page a link opens, whichever tab, or null when it leaves the UI or is a file or the API. */
+		/** The page a link opens, whichever tab, or null when it leaves the UI or is a file or the API. Its query is sorted, so one state is one page. */
 		pageOf(href) {
 			const url = new URL(href, base);
 			if (url.origin !== base.origin || (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`))) return null;
 			const path = decodeURIComponent(url.pathname.slice(prefix.length)).replace(/^\/|\/$/g, '');
 			if (/\.[a-z0-9]+$/i.test(path) || /^(api|login|logout)(\/|$)/.test(path)) return null;
 			url.searchParams.delete('tab');
+			url.searchParams.sort();
 			return path + (url.searchParams.size ? `?${url.searchParams}` : '');
 		}
 	};
@@ -36,11 +37,11 @@ export function pages(root) {
  * runs once it has loaded and again after each of its tabs is opened, and `failed(path, error)` when a page
  * can't be loaded or a tab opened. `same(path)` names the page an address shows, so two addresses of one page,
  * such as a catalog node by its key and by its bare name, are opened once. `seen` holds the pages already opened,
- * by `same`, so a later crawl opens only pages new to it. `retried(path, tab, why)` runs each time a tab that failed
- * to open is tried again on a fresh page, so a page that needed it stays visible. Returns each page found with the
- * page that first linked to it, null for a seed.
+ * by `same`, so a later crawl opens only pages new to it. `reaches(path)` says whether to follow a link to a page.
+ * `retried(path, tab, why)` runs each time a tab that failed to open is tried again on a fresh page, so a page that
+ * needed it stays visible. Returns each page found with the page that first linked to it, null for a seed.
  */
-export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, retried = (path, tab, why) => console.error(`Retried ${path} tab ${tab}: ${why}`), same = (path) => path, seen = new Set(), workers = 4, progress = false }) {
+export async function crawl({ root, seeds, newPage, open, look = async () => {}, failed, retried = (path, tab, why) => console.error(`Retried ${path} tab ${tab}: ${why}`), same = (path) => path, reaches = () => true, seen = new Set(), workers = 4, progress = false }) {
 	const { pageOf } = pages(root);
 	const linkedFrom = new Map();
 	const queue = [];
@@ -95,7 +96,7 @@ export async function crawl({ root, seeds, newPage, open, look = async () => {},
 		}
 		for (const href of links) {
 			const linked = pageOf(href);
-			if (linked !== null) add(linked, path);
+			if (linked !== null && reaches(linked)) add(linked, path);
 		}
 	}
 

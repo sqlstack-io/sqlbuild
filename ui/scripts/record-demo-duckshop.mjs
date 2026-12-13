@@ -248,11 +248,19 @@ try {
 	const keyOf = new Map(nodes.map((n) => [`catalog/${n.name}`, `catalog/${n.node_key}`]));
 	const same = (path) => keyOf.get(path) ?? samePlanPage(path);
 	const seen = new Set();
+	// `sqb dev` links every selection, such as the Cost page's drill into each job, folder and model. The demo selects
+	// nothing and shows none of these links, so the crawl leaves them, opening only the pages a visitor can reach. The
+	// parameters are SELECT_PARAM and EXCLUDE_PARAM of src/lib/selection/command.ts.
+	const reaches = (path) => {
+		const query = new URLSearchParams(path.split('?')[1] ?? '');
+		return !query.has('select') && !query.has('exclude');
+	};
 	const visit = (seeds) =>
 		crawl({
 			root: server,
 			seeds,
 			same,
+			reaches,
 			seen,
 			workers: 2,
 			progress: true,

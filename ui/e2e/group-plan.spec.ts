@@ -143,35 +143,66 @@ test('an address that names a job on a plan of no group drops it once the plan a
 	await expect(page).not.toHaveURL(/member=/);
 });
 
-// Run on the deep group with every member planned (`?mock&deepgroup=clean`): the launch is held, so the starting card names the
-// group's members as waiting, in the order they run, until the run's page takes over. A refused launch
-// says why in the card, and Run below it starts the group again.
-test('Run on a group names its members as waiting until the run opens, and a refused start can be run again', async ({ page }) => {
+/** Holds the mock's next launches until the test settles them: `release()` lets them start, `refuse(message)` fails them. */
+async function holdLaunches(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __sqbHoldLaunch?: Promise<void>; __sqbRelease?: () => void; __sqbRefuse?: (e: Error) => void };
+		w.__sqbHoldLaunch = new Promise((release, refuse) => ((w.__sqbRelease = release), (w.__sqbRefuse = refuse)));
+		w.__sqbHoldLaunch.catch(() => {});
+	});
+	return {
+		release: () => page.evaluate(() => (window as unknown as { __sqbRelease: () => void }).__sqbRelease()),
+		refuse: (message: string) => page.evaluate((m) => (window as unknown as { __sqbRefuse: (e: Error) => void }).__sqbRefuse(new Error(m)), message),
+		stop: () => page.evaluate(() => delete (window as unknown as { __sqbHoldLaunch?: unknown }).__sqbHoldLaunch)
+	};
+}
+
+// Run on the deep group with every member planned (`?mock&deepgroup=clean`), its launch held: the run's page opens at once
+// and says the group run is starting, naming none of its members, since the server has recorded none yet. A refused
+// start says why there, Back to plan returns to the same plan, and Run starts the group from it.
+test('Run on a group opens its run page at once, and a refused start goes back to the plan to run again', async ({ page }) => {
 	await page.goto(PLAN.replace('deepgroup', 'deepgroup=clean'));
 	const run = page.getByRole('button', { name: 'Run', exact: true });
 	await expect(run).toBeEnabled({ timeout: 30_000 });
 	await expect(page.getByTestId('group-plan')).toBeVisible({ timeout: 30_000 });
-	const order = await page.getByTestId('plan-member').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-job')));
-	expect(order.length).toBeGreaterThan(1);
+	const cmd = new URL(page.url()).searchParams.get('cmd');
 
-	await page.evaluate(() => {
-		const w = window as unknown as { __sqbHoldLaunch?: Promise<void>; __sqbRefuse?: (e: Error) => void };
-		w.__sqbHoldLaunch = new Promise((_, refuse) => (w.__sqbRefuse = refuse));
-		w.__sqbHoldLaunch.catch(() => {});
-	});
+	const held = await holdLaunches(page);
 	await run.click();
-	const card = page.getByTestId('group-starting');
-	await expect(card).toContainText('Starting group run…');
-	expect(await card.locator('li').evaluateAll((rows) => rows.map((r) => [r.children[0].textContent, r.children[1].textContent]))).toEqual(order.slice(0, 8).map((job) => [job, 'waiting']));
-	if (order.length > 8) await expect(card).toContainText(`+${order.length - 8} more`);
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 5_000 });
+	const card = page.getByTestId('run-starting');
+	await expect(card).toContainText('Starting the group run…');
+	await expect(card).toContainText(/Sent to the server · \d+s/);
+	await expect(card.locator('li')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('group-starting.png') });
 
-	await page.evaluate(() => (window as unknown as { __sqbRefuse: (e: Error) => void }).__sqbRefuse(new Error('the control store is unavailable')));
-	await expect(page.getByTestId('group-starting-error')).toHaveText('the control store is unavailable');
-	await expect(page).toHaveURL(/\/plan\?/);
+	await held.refuse('the control store is unavailable');
+	await expect(card).toContainText("Couldn't start the group run");
+	await expect(page.getByTestId('run-starting-error')).toHaveText('the control store is unavailable');
 	await page.screenshot({ path: test.info().outputPath('group-starting-failed.png') });
+	await card.getByRole('button', { name: 'Back to plan' }).click();
+	await expect(page).toHaveURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe(cmd);
+	await expect(page.getByTestId('group-plan')).toBeVisible({ timeout: 30_000 });
 
-	await page.evaluate(() => delete (window as unknown as { __sqbHoldLaunch?: unknown }).__sqbHoldLaunch);
+	await held.stop();
+	await expect(run).toBeEnabled({ timeout: 30_000 });
 	await run.click();
-	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 10_000 });
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 5_000 });
+	await expect(page.getByTestId('run-tree')).toBeVisible({ timeout: 10_000 });
+	await expect(page.getByTestId('run-starting')).toHaveCount(0);
+});
+
+// An ad-hoc build opens its run's page at once too, and the run takes the card's place once the server has it.
+test('Run on an ad-hoc command opens its run page at once, which shows the run once it starts', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select stg_orders')}`);
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 30_000 });
+	const held = await holdLaunches(page);
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[^/?]+/, { timeout: 5_000 });
+	await expect(page.getByTestId('run-starting')).toContainText('Starting the run…');
+	await held.release();
+	await expect(page.getByTestId('run-starting')).toHaveCount(0, { timeout: 10_000 });
+	await expect(page.getByText('stg_orders').first()).toBeVisible();
 });
