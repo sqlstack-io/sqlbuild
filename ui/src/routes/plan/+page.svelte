@@ -128,7 +128,7 @@
 
 	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
 	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
-	// Run drops the one waiting, and a launch that fails brings it back.
+	// Run drops the one waiting.
 	$effect(() => {
 		const href = planHref;
 		if (launching) return;
@@ -574,7 +574,8 @@
 	/** Opens the run's page at once with the ID the page picks, while the server starts the run; its page shows it starting, or the server's refusal. */
 	async function launch() {
 		const scope = app.scope;
-		if (!scope || !(canLaunch || runsUnplanned)) return;
+		// Run and the confirm dialog's Run both land here, and only the first press starts a run.
+		if (launching || !scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		const runId = newRequestId();
 		const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined, runId };

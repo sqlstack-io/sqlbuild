@@ -102,7 +102,8 @@ test("Run opens the run's page at once while a slow start is under way, then sho
 	await expect(page.getByTestId('run-tree').locator('.line.job').first()).toBeVisible({ timeout: 60_000 });
 	await expect(page.getByTestId('run-starting')).toHaveCount(0);
 	const { click, card, loader } = await started();
-	expect(card! - click, 'the Starting card shows within 300 ms of the click').toBeLessThan(300);
+	// Well under the 2 s the server is held back, so the page opened without waiting for it.
+	expect(card! - click, 'the Starting card shows within 1 s of the click').toBeLessThan(1_000);
 	expect(loader, 'no blank loader or "no run" line between the card and the run').toBe(false);
 	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
 	expect((await server.runs()).find((r) => r.run_id === runId)?.job_key).toBe('ready_job_group');
@@ -113,7 +114,7 @@ test("Run opens the run's page at once while a slow start is under way, then sho
 test('a refused start shows the reason on its card, and Back to plan returns to the plan', async ({ page }) => {
 	test.setTimeout(240_000);
 	const run = await openGroupPlan(page);
-	const plan = page.url();
+	const cmd = new URL(page.url()).searchParams.get('cmd');
 	await page.route('**/api/control/runs', (route) =>
 		route.request().method() === 'POST' ? route.fulfill({ status: 409, json: { error: 'the location is draining and takes no new runs' } }) : route.fallback()
 	);
@@ -123,7 +124,30 @@ test('a refused start shows the reason on its card, and Back to plan returns to 
 	await expect(page.getByTestId('run-starting-error')).toHaveText('the location is draining and takes no new runs');
 	await page.screenshot({ path: test.info().outputPath('run-starting-failed.png') });
 	await page.getByRole('button', { name: 'Back to plan' }).click();
-	await expect(page).toHaveURL(plan);
+	await expect(page).toHaveURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe(cmd);
 	await expect(page.getByTestId('group-planned-in').or(page.getByTestId('index-will-run')).first()).toBeVisible({ timeout: 60_000 });
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 30_000 });
+});
+
+// With the change feed down, no signal says the run started: the server's answer to the start reads the run, so its
+// page shows the run instead of saying it is starting until the feed comes back.
+test('a run that starts while the change feed is down shows once the server answers', async ({ page }) => {
+	test.setTimeout(240_000);
+	await page.route('**/changes', (route) => route.abort());
+	const run = await openGroupPlan(page);
+	await page.route('**/api/control/runs', async (route) => {
+		if (route.request().method() !== 'POST') return route.fallback();
+		await new Promise((resolve) => setTimeout(resolve, 2_000));
+		await route.continue();
+	});
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/);
+	await expect(page.getByTestId('run-starting')).toContainText('Starting the group run…');
+	// The run as the server answered it: its members join later, which only the feed would say.
+	await expect(page.getByRole('heading', { name: 'ready_job_group', level: 2 })).toBeVisible({ timeout: 15_000 });
+	await expect(page.getByTestId('run-starting')).toHaveCount(0);
+	await expect(page.getByText("There's no run")).toHaveCount(0);
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the group run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
 });

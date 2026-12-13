@@ -62,8 +62,14 @@
 	const detail = $derived(view.detail);
 	/** The Plan page's start of this run, until the server lists it. */
 	const launch = $derived(launches.get(runId));
+	/** Starting until the server answers and the read after it does: the page then shows what that read found, errors among it. */
+	const starting = $derived(!detail && !!launch && (!launch.started || view.detailRes.loading));
 	$effect(() => {
 		if (detail && launches.has(runId)) launches.delete(runId);
+	});
+	// The server's answer reads the run again, so a run that started shows even while the change feed is down.
+	$effect(() => {
+		if (launch?.started) untrack(() => view.detailRes.refresh());
 	});
 	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
 	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
@@ -317,7 +323,7 @@
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
 	<!-- A run still starting has no header yet: the server doesn't list it, which the header would call a missing run. -->
-	{#if detail || !launch}<RunHeader {view} {runId} rerun={painted > 1} />{/if}
+	{#if !starting}<RunHeader {view} {runId} rerun={painted > 1} />{/if}
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
@@ -412,7 +418,7 @@
 		</div>
 		</div>
 
-	{:else if launch}
+	{:else if starting && launch}
 		<RunStarting {runId} {launch} />
 	{:else if view.detailRes.loading}
 		<div class="empty" data-testid="run-loading"><Loading lines={4} /></div>

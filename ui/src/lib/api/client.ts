@@ -270,6 +270,14 @@ export class ApiError extends Error {
 	}
 }
 
+/** The server took the run, but reading it back failed: the run is under way, so it isn't a refusal. */
+export class RunStartedError extends ApiError {
+	constructor(message: string, status: number) {
+		super(message, status);
+		this.name = 'RunStartedError';
+	}
+}
+
 /** Nothing changed: these paused sensors would turn on with missed events, and neither the change nor their code says what to do with them. */
 export class SensorChoiceNeeded extends ApiError {
 	constructor(

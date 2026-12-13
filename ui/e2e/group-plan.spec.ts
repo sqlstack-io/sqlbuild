@@ -165,7 +165,7 @@ test('Run on a group opens its run page at once, and a refused start goes back t
 	const run = page.getByRole('button', { name: 'Run', exact: true });
 	await expect(run).toBeEnabled({ timeout: 30_000 });
 	await expect(page.getByTestId('group-plan')).toBeVisible({ timeout: 30_000 });
-	const plan = page.url();
+	const cmd = new URL(page.url()).searchParams.get('cmd');
 
 	const held = await holdLaunches(page);
 	await run.click();
@@ -181,7 +181,8 @@ test('Run on a group opens its run page at once, and a refused start goes back t
 	await expect(page.getByTestId('run-starting-error')).toHaveText('the control store is unavailable');
 	await page.screenshot({ path: test.info().outputPath('group-starting-failed.png') });
 	await card.getByRole('button', { name: 'Back to plan' }).click();
-	await expect(page).toHaveURL(plan);
+	await expect(page).toHaveURL(/\/plan\?/);
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe(cmd);
 	await expect(page.getByTestId('group-plan')).toBeVisible({ timeout: 30_000 });
 
 	await held.stop();
