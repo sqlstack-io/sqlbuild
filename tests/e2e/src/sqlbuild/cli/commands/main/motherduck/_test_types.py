@@ -11,3 +11,11 @@ class MotherDuckBuildE2ETestCase:
     expected_row_count: int
     expected_stdout_fragments: tuple[str, ...]
     expected_return_code: int = 0
+
+
+@dataclass(frozen=True)
+class MotherDuckWarehouseCommentsE2ETestCase:
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]
