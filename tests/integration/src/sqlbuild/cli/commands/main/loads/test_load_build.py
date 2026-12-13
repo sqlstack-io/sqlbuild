@@ -225,15 +225,17 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
     snowflake: RecordingSnowflake = RecordingSnowflake()
     connection_config: dict[str, object] = {}
 
-    def snowflake_sessions(**arguments: Any) -> dict[str, dict[str, object]]:
+    def snowflake_sessions(
+        *, session: str, loads: str, table: str | None = None, **_: Any
+    ) -> dict[str, dict[str, object]]:
         return load_sessions(
-            **{
-                **arguments,
-                "adapter": cast(BaseAdapter, snowflake),
-                "connection_config": connection_config,
-                "base_connection": None,
-                "database": "DB",
-            }
+            session=session,
+            adapter=cast(BaseAdapter, snowflake),
+            connection_config=connection_config,
+            base_connection=None,
+            database="DB",
+            loads=loads,
+            table=table,
         )
 
     monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
