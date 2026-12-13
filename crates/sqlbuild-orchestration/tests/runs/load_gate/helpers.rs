@@ -428,11 +428,11 @@ async fn work(
 ) -> Result<bool, String> {
     let client = connect_worker(&workers.api_url, bearer, (run_id, claim_id))
         .map_err(|error| error.to_string())?;
-    let session = match start_worker(&client, &workers.baseline).await {
-        Ok(session) => session,
-        Err(WorkerError::Cancelled) => return Ok(false),
-        Err(error) => return Err(error.to_string()),
+    let started = start_worker(&client, &workers.baseline).await;
+    let false = matches!(started, Err(WorkerError::Cancelled)) else {
+        return Ok(false);
     };
+    let session = started.map_err(|error| error.to_string())?;
     let outbox = open_outbox(&client, (session.grace, session.control_lost()))
         .map_err(|error| error.to_string())?;
     let change = |change: RunChange| RunChangeRequest {
@@ -477,20 +477,18 @@ async fn work(
             .await
             .map_err(|error| error.to_string())?;
     }
-    let finished = match stopped {
-        false => RunChange::Finished {
-            outcome: RunOutcome::Success,
-            reason: "every slice built".into(),
-            reason_code: None,
-            exit_code: Some(0),
-        },
-        true => RunChange::Finished {
-            outcome: RunOutcome::Cancelled,
-            reason: "cancelled before its next slice".into(),
-            reason_code: Some(RunReasonCode::Cancelled),
-            exit_code: Some(1),
-        },
-    };
+    let cancelled = stopped.then(|| RunChange::Finished {
+        outcome: RunOutcome::Cancelled,
+        reason: "cancelled before its next slice".into(),
+        reason_code: Some(RunReasonCode::Cancelled),
+        exit_code: Some(1),
+    });
+    let finished = cancelled.unwrap_or_else(|| RunChange::Finished {
+        outcome: RunOutcome::Success,
+        reason: "every slice built".into(),
+        reason_code: None,
+        exit_code: Some(0),
+    });
     outbox
         .push(change(finished))
         .map_err(|error| error.to_string())?;
