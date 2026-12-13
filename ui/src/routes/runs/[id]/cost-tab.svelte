@@ -12,6 +12,7 @@
 		cost,
 		shown: narrowed,
 		jobOf,
+		attemptOf,
 		onnode
 	}: {
 		cost: RunCostBreakdown;
@@ -19,6 +20,8 @@
 		shown: RunCostResource[] | null;
 		/** A group run's job of each of its job runs; null for a run of one job. */
 		jobOf: ReadonlyMap<string, string | null> | null;
+		/** A retried job's attempt of each of its job runs, so the rows of two attempts tell apart. */
+		attemptOf?: (runId: string) => { k: number; n: number } | null;
 		onnode?: (key: string, job: string | null) => void;
 	} = $props();
 
@@ -69,10 +72,11 @@
 		<DataTable class="static compact" embedded columns={nodeColumns} rows={shown} key={(r) => `${r.runId ?? ''} ${r.nodeKey}`} empty="No cost for the selected nodes.">
 			{#snippet row(r)}
 					{@const job = jobOfRow(r)}
+					{@const attempt = job && r.runId !== null ? (attemptOf?.(r.runId) ?? null) : null}
 					<tr>
-						<td class="mono" title={job ? `${r.nodeKey} in ${job}` : undefined}>
+						<td class="mono" title={job ? `${r.nodeKey} in ${job}${attempt ? `, attempt ${attempt.k} of ${attempt.n}` : ''}` : undefined}>
 							{#if runStatements(r.nodeKey)}<span class="faint" title="Statements outside any node, such as creating schemas">Run statements</span>{:else if onnode}<Button variant="link" size="inline" class="font-mono" onclick={() => onnode(r.nodeKey, job ?? null)}>{r.nodeKey}</Button>{:else}{r.nodeKey}{/if}
-							{#if job}<span class="job">{job}</span>{:else if job === undefined}<span class="job unnamed" title="Its row names none of this run's job runs">no job run</span>{/if}
+							{#if job}<span class="job">{job}{#if attempt}{` · attempt ${attempt.k}/${attempt.n}`}{/if}</span>{:else if job === undefined}<span class="job unnamed" title="Its row names none of this run's job runs">no job run</span>{/if}
 						</td>
 						<td class="num" title={costTitle(r)}>{formatQueryCost(r)}</td>
 						<td class="num faint">{share(r.credits)}</td>

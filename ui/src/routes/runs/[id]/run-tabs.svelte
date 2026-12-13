@@ -385,7 +385,7 @@
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
-			<CostTab cost={view.cost} shown={costShown} jobOf={grouped ? jobByRun : null} onnode={(key, job) => view.focusNode(key, 'cost', job)} />
+			<CostTab cost={view.cost} shown={costShown} jobOf={grouped ? jobByRun : null} {attemptOf} onnode={(key, job) => view.focusNode(key, 'cost', job)} />
 		{:else if view.costRes.error}
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
