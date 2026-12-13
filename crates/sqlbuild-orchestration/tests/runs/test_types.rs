@@ -1744,3 +1744,41 @@ pub(crate) struct LoadGateTestCase {
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
 }
+
+/// A group of each of `members` queued member jobs whose snapshot becomes unreadable, on a fresh store each: the larger group's costliest writer turn issues `expected_added_statements` more than the smaller's, counting none when it issues fewer, and afterwards every member holds `expected_member_status` and the group `expected_group_status`, each as `kind status`.
+pub(crate) struct UnreadableGroupCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+    pub(crate) expected_member_status: &'static str,
+    pub(crate) expected_group_status: &'static str,
+}
+
+/// A group of `members` queued member jobs whose snapshot becomes unreadable, where the scheduler fails one page of it and stops: whether that page leaves `expected_more`, the statuses then, `expected_stopped`, and after the next scheduler pass, `expected_resumed`, each as `kind status` counts, and whether that pass's claim launches anything, `expected_claimed`.
+pub(crate) struct InterruptedUnreadableGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: usize,
+    pub(crate) expected_more: bool,
+    pub(crate) expected_stopped: &'static [(&'static str, usize)],
+    pub(crate) expected_resumed: &'static [(&'static str, usize)],
+    pub(crate) expected_claimed: bool,
+}
+
+/// A group of `members` jobs after one seed job, each skipped when the seed fails, ended either by cancelling the group or by failing the seed.
+pub(crate) struct MemberTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    /// Whether the scheduler's next pass ends every member the measured turn left, after each step.
+    pub(crate) expected_every_member_ended: bool,
+}
+
+/// One scheduler writer turn that ends a group's members: its statements and the rows they returned, and whether the scheduler's next pass ended every member that was left.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MemberTurnCost {
+    pub(crate) statements: usize,
+    pub(crate) rows: usize,
+    pub(crate) every_member_ended: bool,
+}

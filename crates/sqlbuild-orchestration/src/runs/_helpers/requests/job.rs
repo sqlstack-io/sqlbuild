@@ -81,7 +81,14 @@ pub(crate) async fn frozen_group_children(
             }
         };
         let effective = build_settings((&settings, &job_settings));
-        members.push((name, job, member, (selection, settings), (jobs, job_settings), effective));
+        members.push((
+            name,
+            job,
+            member,
+            (selection, settings),
+            (jobs, job_settings),
+            effective,
+        ));
     }
     let listed: Vec<(&BTreeSet<String>, &BTreeMap<String, Value>)> = members
         .iter()

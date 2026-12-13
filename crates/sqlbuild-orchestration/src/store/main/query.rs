@@ -47,6 +47,10 @@ pub(crate) async fn query(
             result
         }
     };
+    #[cfg(test)]
+    if let Ok(rows) = &rows {
+        crate::store::_helpers::statement_count::count_rows(rows.len());
+    }
     note_request(|timings| {
         timings.store.0.fetch_add(1, Ordering::Relaxed);
         let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
