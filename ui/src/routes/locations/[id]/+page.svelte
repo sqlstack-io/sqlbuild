@@ -248,13 +248,12 @@
 		font-size: 12.5px;
 		font-weight: 500;
 	}
-	/* A narrow page wraps the title line between its parts, not inside them; on a phone the back link takes a
-	   row of its own, as on a trigger's or a check's page. */
+	/* A narrow page wraps the title line between its parts first; the target and adapter wrap inside only when
+	   longer than a row. On a phone the back link takes a row of its own, as on a trigger's or a check's page. */
 	.title-line {
 		flex-wrap: wrap;
 		gap: 4px 10px;
 	}
-	.title-line > .muted,
 	.back {
 		white-space: nowrap;
 	}

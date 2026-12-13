@@ -77,7 +77,7 @@
 		     Below 390px the wordmark would push a page's actions off the bar, such as a paused trigger's Reset to code,
 		     so there the link crops to the logo's stacked mark, and below 340px even that would, so it stays in the drawer. -->
 		{#if DEMO}
-			<a href="https://sqlbuild.com/" title="sqlbuild.com" class="block shrink-0 overflow-hidden max-[389px]:w-4 max-[339px]:hidden" data-testid="demo-home-bar">
+			<a href="https://sqlbuild.com/" title="sqlbuild.com" class="block shrink-0 overflow-hidden max-[390px]:w-4 max-[340px]:hidden" data-testid="demo-home-bar">
 				<img src={logoForLight} alt="SQLBuild" class="h-[18px] w-auto max-w-none dark:hidden" />
 				<img src={logoForDark} alt="SQLBuild" class="hidden h-[18px] w-auto max-w-none dark:block" />
 			</a>
@@ -110,8 +110,8 @@
 			<!-- Beside the sidebar below 1024px the version would push a page's actions, such as Lineage's Build, off the bar;
 			     the indicator's title still gives it. -->
 			{#if snapshot !== undefined && !narrow}
-				<span class="text-[var(--sb-text-faint)] max-[1023px]:hidden">·</span>
-				<span class="whitespace-nowrap max-[1023px]:hidden">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
+				<span class="text-[var(--sb-text-faint)] max-lg:hidden">·</span>
+				<span class="whitespace-nowrap max-lg:hidden">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
 			{/if}
 		</span>
 		{#if dropped}
