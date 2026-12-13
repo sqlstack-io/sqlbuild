@@ -2804,6 +2804,30 @@ EVENT_FILES: dict[str, str] = {
         ")\n"
         "SELECT 1\n"
     ),
+    "sql/models/marts/event_time_lists.sql": (
+        "MODEL (\n"
+        "  description 'The times of each day, in order.',\n"
+        "  columns (event_day (type DATE), event_times (type ARRAY)),\n"
+        ");\n\n"
+        "SELECT s.event_at::DATE AS event_day,\n"
+        "  ARRAY_AGG(s.event_at) WITHIN GROUP (ORDER BY s.event_at)::ARRAY AS event_times\n"
+        'FROM __ref("stg_events") AS s\n'
+        "GROUP BY s.event_at::DATE\n"
+    ),
+    "tests/unit/test_event_time_lists.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 2 AS event_id, '2026-01-01 11:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "  UNION ALL\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__event_time_lists AS (\n"
+        "  SELECT '2026-01-01'::DATE AS event_day,\n"
+        '    PARSE_JSON(\'["2026-01-01 10:00:00.000", '
+        '"2026-01-01 11:00:00.000"]\')::ARRAY AS event_times\n'
+        ")\n"
+        "SELECT 1\n"
+    ),
     "tests/unit/test_event_times.sql": (
         "TEST();\n\nWITH\n"
         "__source__raw_events AS (\n"

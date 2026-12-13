@@ -4,6 +4,7 @@ use crate::compiler::tests::helpers::{
     ordered_comparison_batch_preserves_order, partial_expected_columns_project_both_sides,
     snowflake_plan_keeps_quoted_expected_columns,
     sqlserver_difference_sample_projects_bracketed_columns,
+    variant_expected_columns_compare_as_json,
 };
 use crate::compiler::tests::helpers::{
     generated_with_bodies_stay_nested_verbatim, repeated_model_sql_renders_like_separate_batches,
@@ -83,6 +84,11 @@ fn given_sql_rendering_cases_when_rendering_native_batches_then_expected_behavio
         SqlTestRenderingTestCase {
             description: "partial expected columns project both comparison sides",
             run: partial_expected_columns_project_both_sides,
+            expected_success: true,
+        },
+        SqlTestRenderingTestCase {
+            description: "VARIANT, OBJECT and ARRAY expected columns compare by their JSON text on both sides",
+            run: variant_expected_columns_compare_as_json,
             expected_success: true,
         },
         SqlTestRenderingTestCase {

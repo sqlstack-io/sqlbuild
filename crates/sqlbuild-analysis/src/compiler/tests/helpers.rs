@@ -967,6 +967,27 @@ pub(crate) fn partial_expected_columns_project_both_sides() -> bool {
     true
 }
 
+pub(crate) fn variant_expected_columns_compare_as_json() -> bool {
+    let sql = render_single(json!({
+        "chain": [{
+            "modelName": "zones",
+            "resolvedSql": "SELECT 'UTC' AS zone, ARRAY_CONSTRUCT(1) AS wall_times",
+            "expectedCteSql": "SELECT 'UTC' AS zone, PARSE_JSON('[1]')::ARRAY AS wall_times",
+            "expectedColumns": ["zone", "WALL_TIMES"],
+            "variantColumns": ["wall_times"]
+        }],
+        "sqlAnalysisEnabled": false,
+        "sqlAnalysisDialect": "snowflake"
+    }));
+    assert!(sql.contains(
+        "(SELECT zone, TO_JSON(WALL_TIMES) AS WALL_TIMES FROM __actual__zones EXCEPT SELECT zone, TO_JSON(WALL_TIMES) AS WALL_TIMES FROM __expected__zones) AS __sqlbuild_mismatch"
+    ), "{sql}");
+    assert!(sql.contains(
+        "(SELECT zone, TO_JSON(WALL_TIMES) AS WALL_TIMES FROM __expected__zones EXCEPT SELECT zone, TO_JSON(WALL_TIMES) AS WALL_TIMES FROM __actual__zones) AS __sqlbuild_missing"
+    ), "{sql}");
+    true
+}
+
 pub(crate) fn actual_probe_selects_zero_rows_from_step() -> bool {
     let sql = render_single(json!({
         "chain": [partial_expected_step()],

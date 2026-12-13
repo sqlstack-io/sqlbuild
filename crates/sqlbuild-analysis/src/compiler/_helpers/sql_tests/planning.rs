@@ -163,6 +163,7 @@ impl SqlTestPatterns {
 struct ModelInputOwned {
     query_sql: String,
     model_dependencies: Vec<String>,
+    variant_columns: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -475,6 +476,7 @@ pub(crate) fn resolve_chains(request: SqlTestChainBatch) -> Result<Vec<Vec<Strin
                 ModelInputOwned {
                     query_sql: String::new(),
                     model_dependencies: model.model_dependencies,
+                    variant_columns: Vec::new(),
                 },
             )
         })
@@ -566,6 +568,7 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
                     ModelInputOwned {
                         query_sql: model.query_sql,
                         model_dependencies: model.model_dependencies,
+                        variant_columns: model.variant_columns,
                     },
                 )
             })
@@ -726,6 +729,7 @@ fn plan_direct_test(
             lifted_ctes: Vec::new(),
             comparison_body_sql: None,
             expected_columns: None,
+            variant_columns: Vec::new(),
         }],
         assertions: Vec::new(),
         sql_analysis_enabled: context.sql_analysis_enabled,
@@ -937,6 +941,11 @@ fn plan_model_test(
             expected_lifted_ctes,
             lifted_ctes,
             comparison_body_sql,
+            variant_columns: context
+                .models
+                .get(model_name)
+                .map(|model| model.variant_columns.clone())
+                .unwrap_or_default(),
         });
     }
 
@@ -1233,6 +1242,7 @@ fn omit_unrendered_step_sql(
                     lifted_ctes: Vec::new(),
                     comparison_body_sql: None,
                     expected_columns: step.expected_columns,
+                    variant_columns: step.variant_columns,
                 }
             }
         })

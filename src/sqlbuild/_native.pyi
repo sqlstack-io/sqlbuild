@@ -14676,6 +14676,7 @@ class ChainStep(NativeRecord):
     comparison_body_sql: str | None
     expected_columns: tuple[str, ...] | None
     expected_lifted_ctes: tuple[tuple[str, str], ...]
+    variant_columns: tuple[str, ...]
     def __init__(
         self,
         model_name: str,
@@ -14685,6 +14686,7 @@ class ChainStep(NativeRecord):
         comparison_body_sql: str | None = ...,
         expected_columns: tuple[str, ...] | None = ...,
         expected_lifted_ctes: tuple[tuple[str, str], ...] = ...,
+        variant_columns: tuple[str, ...] = ...,
     ) -> None: ...
 
 class SqlTestPlanEntry(NativeRecord):

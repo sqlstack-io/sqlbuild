@@ -833,6 +833,7 @@ const R_CHAIN_STEP: RecordSpec = RecordSpec {
         FieldSpec::new("comparison_body_sql", FieldDefault::None),
         FieldSpec::new("expected_columns", FieldDefault::None),
         FieldSpec::new("expected_lifted_ctes", FieldDefault::EmptyTuple),
+        FieldSpec::new("variant_columns", FieldDefault::EmptyTuple),
     ],
 };
 const R_SQL_TEST_PLAN_ENTRY: RecordSpec = RecordSpec {
