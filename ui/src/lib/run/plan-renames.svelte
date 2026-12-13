@@ -4,7 +4,7 @@
 	// elsewhere, by kind, each naming its node and what it does. A row says only what its heading doesn't.
 	// Each section's rows load from the server's plan a page at a time, as they are shown; the filter asks
 	// the server for each section's rows by name (a renamed model by its old name too).
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import { breakable } from '$lib/lineage/discovered-labels';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -135,6 +135,9 @@
 	}
 </script>
 
+<!-- Long names wrap after `_ . [ / :`, as BreakableName does, without loading another file on the Plan page. -->
+{#snippet wrapping(text: string)}{#each breakable(text) as part, i (i)}{#if i}<wbr />{/if}{part}{/each}{/snippet}
+
 {#snippet showMore_(s: PlanPageSection, shown: number)}
 	{@const rest = total(s) - shown}
 	{#if rest > 0}
@@ -147,7 +150,7 @@
 		{#each rows as r (r.to)}
 			<div class="row">
 				<span class="name">{#if r.from}<span class="from">{r.from}</span><span class="arrow">→</span>{/if}<a href={href(r.to)}>{r.to}</a></span>
-				<span class="detail"><BreakableName text={r.detail.join(' · ')} /></span>
+				<span class="detail">{@render wrapping(r.detail.join(' · '))}</span>
 			</div>
 		{/each}
 	</div>
@@ -159,7 +162,7 @@
 		{#each rows as r, i (i)}
 			<div class="row">
 				<span class="name">{#if r.node.includes(' ') || r.node.includes(',')}{r.node}{:else}<a href={href(r.node)}>{r.node}</a>{/if}</span>
-				<span class="detail"><span class="what"><BreakableName text={r.what} /></span>{#if r.detail.length}<span class="sep">·</span><BreakableName text={r.detail.join(' · ')} />{/if}{#if r.warning && warningsOf(rows).length > 1}<span class="mark" title={r.warning}>⚠</span>{/if}</span>
+				<span class="detail"><span class="what">{@render wrapping(r.what)}</span>{#if r.detail.length}<span class="sep">·</span>{@render wrapping(r.detail.join(' · '))}{/if}{#if r.warning && warningsOf(rows).length > 1}<span class="mark" title={r.warning}>⚠</span>{/if}</span>
 			</div>
 		{/each}
 	</div>
@@ -347,6 +350,7 @@
 	.detail {
 		min-width: 0;
 		color: var(--muted-foreground);
+		overflow-wrap: break-word;
 		font-size: 12px;
 	}
 	.what {

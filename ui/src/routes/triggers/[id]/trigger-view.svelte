@@ -4,7 +4,7 @@
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
-	import PathTail from '$lib/components/names/path-tail.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { TriggerState } from '$lib/api';
@@ -156,7 +156,7 @@
 					{#if full?.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({full.catchUp.mode}): {full.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${full.catchUp.max}`}">{full.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${full.catchUp.max}`}</dd></div>{/if}
 					{#if full?.targets}<div><dt>Targets</dt><dd>{full.targets.join(', ')}</dd></div>{/if}
 					<div><dt>In the code</dt><dd>{t.defaultState === 'running' ? 'on' : 'paused'}</dd></div>
-					{#if t.sourceFile}<div><dt>Defined in</dt><dd class="path"><PathTail path={t.sourceFile} /></dd></div>{/if}
+					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code><BreakableName text={t.sourceFile} /></code></dd></div>{/if}
 				</dl>
 
 				{#if isSchedule && (!full || full.upcoming)}
@@ -302,9 +302,6 @@
 		min-width: 0;
 		text-align: right;
 		overflow-wrap: anywhere;
-	}
-	dd.path {
-		flex: 1;
 	}
 	dd.warn {
 		color: var(--sb-warning);

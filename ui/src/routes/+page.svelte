@@ -418,7 +418,7 @@
 				<p class="ack-error standalone">{acknowledgeError}</p>
 			{/if}
 
-			<div class="metric-fit"><section class="metric-strip" style:--metrics={3 + (m?.stale ? 1 : 0) + (weekCost ? 1 : 0)}>
+			<section class="metric-strip" style:--metrics={3 + (m?.stale ? 1 : 0) + (weekCost ? 1 : 0)}>
 				{#if m}
 					<div class="metric">
 						<span class="metric-label">Models</span>
@@ -452,7 +452,7 @@
 						</div>
 					{/if}
 				{/if}
-			</section></div>
+			</section>
 
 			<div class="lower-grid" class:single={!showGroups}>
 				{#if showGroups}<section class="surface-panel">
@@ -638,9 +638,8 @@
 	.partial ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
 	.partial a { color: var(--primary); font-weight: 500; }
 	.error-note { padding: 10px 14px; border: 1px solid var(--sb-error); color: var(--sb-error); font-size: 12.5px; }
-	/* The cards share the width beside the sidebar, so their row breaks on its own width, not the window's. */
-	.metric-fit { container: metrics / inline-size; }
-	@container metrics (max-width: 699px) {
+	/* Below 1024px the cards share the width beside the sidebar (or a phone's), too little for one row. */
+	@media (max-width: 1023px) {
 		/* Two cards a row; an odd last card takes the whole row. */
 		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.metric { border-bottom: 1px solid var(--border); }
