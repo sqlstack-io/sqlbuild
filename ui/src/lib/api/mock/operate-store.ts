@@ -166,6 +166,8 @@ export type OperateContext = {
 
 /** The end-to-end tests' stand-in for a plan recorded without timings: `window.__sqbPlanWithoutTimings`. */
 const withoutTimings = () => typeof window !== 'undefined' && !!(window as unknown as { __sqbPlanWithoutTimings?: boolean }).__sqbPlanWithoutTimings;
+/** The end-to-end tests' stand-in for a plan made before every table it reads had synced: `window.__sqbPlanPartlySynced`. */
+const partlySynced = () => typeof window !== 'undefined' && !!(window as unknown as { __sqbPlanPartlySynced?: boolean }).__sqbPlanPartlySynced;
 
 /** What a rerun from failure runs, as on the server. */
 const unfinished = (n: RunNode) => isUnfinishedNode(n.status);
@@ -893,7 +895,7 @@ export class MockOperate {
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
-			synced_at: new Date(Date.now() - 300_000).toISOString(),
+			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
 			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
