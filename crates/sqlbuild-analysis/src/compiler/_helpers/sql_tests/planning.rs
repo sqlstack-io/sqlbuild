@@ -1,5 +1,6 @@
 //! Coarse project-level planning for SQL-native test artifacts.
 
+use crate::compiler::constants::JSON_COMPARED_DIALECT;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -944,6 +945,7 @@ fn plan_model_test(
             variant_columns: context
                 .models
                 .get(model_name)
+                .filter(|_| context.dialect == JSON_COMPARED_DIALECT)
                 .map(|model| model.variant_columns.clone())
                 .unwrap_or_default(),
         });

@@ -12,6 +12,7 @@ use crate::compiler::_helpers::sql_tests::cte_slices::{
     used_ctes,
 };
 use crate::compiler::_helpers::sql_tests::cte_sql::{cte_definition_sql, leading_with_prefix_end};
+use crate::compiler::_helpers::sql_tests::expected_columns::normalized_identifier;
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
 use crate::compiler::_helpers::sql_tests::planning::REF_PREFIX;
 use crate::compiler::models::{SqlTestAssertionStep, SqlTestChainStep};
@@ -792,10 +793,11 @@ fn compared_projection(step: &SqlTestChainStep) -> String {
     };
     let mut compared: Vec<String> = Vec::with_capacity(columns.len());
     for column in columns {
+        let folded = normalized_identifier(column);
         let variant = step
             .variant_columns
             .iter()
-            .any(|name| name.eq_ignore_ascii_case(column));
+            .any(|name| normalized_identifier(name) == folded);
         compared.push(if variant {
             format!("TO_JSON({column}) AS {column}")
         } else {
