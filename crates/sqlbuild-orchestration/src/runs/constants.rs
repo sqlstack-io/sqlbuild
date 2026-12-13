@@ -184,3 +184,12 @@ pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
+/// The cursor settings a frozen run's window replaces.
+pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
+    "start_cursor",
+    "end_cursor",
+    "start_cursor_ts",
+    "end_cursor_ts",
+    "start_cursor_int",
+    "end_cursor_int",
+];

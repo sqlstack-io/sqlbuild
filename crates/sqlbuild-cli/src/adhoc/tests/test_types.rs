@@ -77,6 +77,14 @@ pub(super) struct RunSelectorPlanTestCase {
     pub(super) expected_selection: Result<&'static [&'static str], &'static str>,
 }
 
+/// A command that may select from a past run, and the settings it plans with or why it is refused.
+pub(super) struct InheritedSettingsTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    /// The planned settings as JSON, or a fragment of the refusal.
+    pub(super) expected_settings: Result<&'static str, &'static str>,
+}
+
 /// Command tokens and the run IDs their selectors name.
 pub(super) struct RunSelectorIdsTestCase {
     pub(super) description: &'static str,

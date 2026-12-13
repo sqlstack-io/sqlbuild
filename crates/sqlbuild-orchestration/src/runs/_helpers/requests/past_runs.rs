@@ -147,7 +147,7 @@ async fn run_results(
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT kind, status, snapshot_id FROM sqb_runs WHERE run_id=$1",
+        "SELECT kind, status, snapshot_id, request_json FROM sqb_runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -166,8 +166,13 @@ async fn run_results(
         vec![Parameter::Id(run_id)],
     )
     .await?;
+    let stored = &run["request_json"];
     let mut results = PastRunResults {
         run_id,
+        settings: serde_json::from_value(stored["settings"].clone())
+            .map_err(|error| ControlError::Schema(format!("stored run settings: {error}")))?,
+        window: serde_json::from_value(stored["window"].clone())
+            .map_err(|error| ControlError::Schema(format!("stored run window: {error}")))?,
         ..PastRunResults::default()
     };
     for (key, _) in counted(&rows) {

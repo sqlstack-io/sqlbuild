@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
-use crate::adhoc::tests::helpers::{audited_orders_publication, past_runs};
-use crate::adhoc::tests::test_types::{RunSelectorIdsTestCase, RunSelectorPlanTestCase};
+use crate::adhoc::tests::helpers::{audited_orders_publication, past_runs, past_runs_with_settings};
+use crate::adhoc::tests::test_types::{
+    InheritedSettingsTestCase, RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+};
 
 #[test]
 fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_exact_keys() {
@@ -122,6 +124,80 @@ fn given_command_texts_when_scanned_then_the_run_ids_they_name_are_listed() {
                 .iter()
                 .map(|id| (*id).to_owned())
                 .collect::<BTreeSet<String>>(),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_that_runs_settings() {
+    let test_cases = [
+        InheritedSettingsTestCase {
+            description: "failed: takes every run-time setting the run was launched with",
+            command: &["build", "--select", "failed:01a1d3b9"],
+            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a typed --vars overrides one key and keeps the run's other vars",
+            command: &["build", "--select", "failed:01a1d3b9+", "--vars", r#"{"day": 30}"#],
+            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":30,"region":"eu"},"warehouse":"BIG"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a typed flag wins over the run's",
+            command: &["build", "--select", "run:01a1d3b9", "--warehouse", "SMALL"],
+            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"SMALL"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "the same run named twice is one run",
+            command: &["build", "--select", "failed:01a1d3b9+,run:01a1d3b9"],
+            expected_settings: Ok(r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a run's cursor window replaces its cursor flags",
+            command: &["build", "--select", "failed:02b2e4c0"],
+            expected_settings: Ok(r#"{"end_cursor_int":"9","start_cursor_int":"1"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "selecting from two different runs is refused, naming both",
+            command: &["build", "--select", "failed:01a1d3b9", "failed:02b2e4c0"],
+            expected_settings: Err("selects from runs 01a1d3b9 and 02b2e4c0"),
+        },
+        InheritedSettingsTestCase {
+            description: "excluding a run's nodes takes none of its settings",
+            command: &["build", "--select", "customers", "--exclude", "failed:01a1d3b9"],
+            expected_settings: Ok("{}"),
+        },
+        InheritedSettingsTestCase {
+            description: "a command naming no past run keeps only its own settings",
+            command: &["build", "--select", "orders", "--warehouse", "SMALL"],
+            expected_settings: Ok(r#"{"warehouse":"SMALL"}"#),
+        },
+    ];
+    let publication = audited_orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let actual: Result<serde_json::Value, String> = publication
+            .plan(&command, &past_runs_with_settings())
+            .map(|plan| serde_json::json!(plan.settings))
+            .map_err(|error| {
+                test_case
+                    .expected_settings
+                    .err()
+                    .filter(|fragment| error.contains(fragment))
+                    .unwrap_or(error.as_str())
+                    .to_owned()
+            });
+        assert_eq!(
+            actual,
+            test_case
+                .expected_settings
+                .map(|json| serde_json::from_str(json).expect("expected settings"))
+                .map_err(str::to_owned),
             "{}",
             test_case.description
         );

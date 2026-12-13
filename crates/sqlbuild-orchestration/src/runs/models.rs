@@ -1817,6 +1817,12 @@ pub struct PastRunResults {
     /// For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub audit_jobs: BTreeMap<String, BTreeSet<String>>,
+    /// The settings the run was launched with, by name, as its request froze them; a command selecting from the run starts from them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, serde_json::Value>,
+    /// The cursor window the run was launched with, if it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<RunWindow>,
 }
 
 /// The past runs to read for a command's `run:`, `failed:` and `skipped:` selectors.

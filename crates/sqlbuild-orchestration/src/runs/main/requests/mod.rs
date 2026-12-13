@@ -14,3 +14,4 @@ pub mod request_person_plan;
 pub mod request_person_run;
 pub mod request_rerun;
 pub mod select_viewed_nodes;
+pub mod window_settings;

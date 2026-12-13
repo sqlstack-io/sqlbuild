@@ -43,6 +43,8 @@ use crate::argv::main::job_settings_arguments::job_settings_arguments;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
+use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::main::selected_past_run::selected_past_run;
 
 /// The planner `sqb server` is built with; it keeps the publications it indexed.
 pub(crate) struct CliPlanner {
@@ -75,7 +77,14 @@ impl PreparedPublication for IndexedPublication {
     }
 
     fn plan(&self, command: &[String], past: &PastRuns) -> Result<CommandPlan, String> {
-        with_past_runs(past, || self.planned(command))
+        let (_, mut selectors, _) = command_parts(command)?;
+        let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
+        select.extend(selectors.remove("positional_select").unwrap_or_default());
+        let command = match selected_past_run(&self.run_selector_ids(&select), past)? {
+            Some(run) => inherited_command(command, run)?,
+            None => command.to_vec(),
+        };
+        with_past_runs(past, || self.planned(&command))
     }
 
     fn evaluate(

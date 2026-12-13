@@ -18,14 +18,5 @@ pub const AUDIT_SELECTOR: &str = "audit:";
 pub const LOAD_NODE_KIND: &str = "load";
 /// The job setting, `[settings]` key and target key that turns building functions on or off.
 pub const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
-/// The cursor settings a frozen run's window replaces.
-pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
-    "start_cursor",
-    "end_cursor",
-    "start_cursor_ts",
-    "end_cursor_ts",
-    "start_cursor_int",
-    "end_cursor_int",
-];
 /// Why a janitor job cannot be selected: it cleans up its whole target instead of building nodes.
 pub const JANITOR_JOB_SELECTION: &str = "selects no nodes: it is a janitor job, which cleans up its whole target; `sqb janitor` does the same work";
