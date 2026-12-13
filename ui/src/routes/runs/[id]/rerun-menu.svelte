@@ -57,7 +57,11 @@
 	// A rerun repeats the run faithfully. One that repeats flags beyond its job's settings, such as --full-refresh, opens on
 	// the Plan page with them, to be reviewed before it runs; without the permission they need it says so, and runs nothing.
 	// The job's own settings, to tell a full refresh it sets from one asked for; until they're read, one counts as asked for.
-	const jobRes = createResource((client, scope) => (view.run?.jobKey ? client.getJob(scope, view.run.jobKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	// Read once, and only for a job run that ran with a full refresh: the job's detail also reads the runs list and triggers.
+	const jobRes = createResource((client, scope) => {
+		const run = view.run;
+		return run?.jobKey && !run.command && !run.window && run.settings.full_refresh === true ? client.getJob(scope, run.jobKey) : Promise.resolve(null);
+	});
 	const repeats = $derived(view.run ? repeatedFlags(view.run, jobRes.data?.settings ?? null) : []);
 	// An ad-hoc run of another verb, such as `sqb test`, reruns as that verb, which the Plan page shows first too.
 	const verb = $derived(view.run?.command?.[0] ?? 'build');
