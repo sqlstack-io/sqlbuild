@@ -68,13 +68,19 @@ describe('rerun choices for picked nodes', () => {
 
 // A rerun repeats its run faithfully: whatever goes beyond the job's own settings is named, to be reviewed before it runs.
 describe('what a rerun repeats', () => {
-	const job = { command: null, rewriteHistory: false, window: null };
-	it("names an ad-hoc build's flags, a job run's full refresh, and its cursor window by the kind of cursor", () => {
-		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": 1}'], rewriteHistory: true })).toEqual(['--full-refresh', '--vars', '{"a": 1}']);
-		expect(repeatedFlags({ ...job, rewriteHistory: true })).toEqual(['--full-refresh']);
-		expect(repeatedFlags({ ...job, rewriteHistory: true, window: { start: '100', end: '250' } })).toEqual(['--start-cursor-int', '100', '--end-cursor-int', '250']);
-		expect(repeatedFlags({ ...job, rewriteHistory: true, window: { start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' } })).toEqual(['--start-cursor-ts', '2026-12-01T00:00:00Z', '--end-cursor-ts', '2026-12-02T00:00:00Z']);
-		expect(repeatedFlags(job), "a plain job run repeats nothing beyond the job's settings").toEqual([]);
+	const job = { command: null, settings: {}, window: null };
+	it("names an ad-hoc build's flags, a job run's cursor window by the kind of cursor, and a full refresh the job doesn't set", () => {
+		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": 1}'] }, null)).toEqual(['--full-refresh', '--vars', '{"a": 1}']);
+		expect(repeatedFlags({ ...job, window: { start: '100', end: '250' } }, {})).toEqual(['--start-cursor-int', '100', '--end-cursor-int', '250']);
+		expect(repeatedFlags({ ...job, window: { start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' } }, {})).toEqual(['--start-cursor-ts', '2026-12-01T00:00:00Z', '--end-cursor-ts', '2026-12-02T00:00:00Z']);
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, {})).toEqual(['--full-refresh']);
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, null), 'kept while the job is unknown').toEqual(['--full-refresh']);
+	});
+
+	it("repeats nothing the job's own settings give", () => {
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, { full_refresh: true }), "the job's own full refresh").toEqual([]);
+		expect(repeatedFlags({ ...job, settings: { start_cursor_ts: '2026-12-01' } }, { start_cursor_ts: '2026-12-01' }), 'a cursor setting is no full refresh').toEqual([]);
+		expect(repeatedFlags(job, null)).toEqual([]);
 	});
 
 	it('opens the Plan page on the selection with every flag, a value holding a space kept one word', () => {
