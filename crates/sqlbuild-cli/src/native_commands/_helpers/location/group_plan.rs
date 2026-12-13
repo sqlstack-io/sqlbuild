@@ -27,6 +27,7 @@ use crate::native_commands::_helpers::location::plan_request::{
 };
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, borrow_idle};
+use crate::native_commands::_helpers::location::published_sets::{PUBLISHED_SETS, published_sets};
 use crate::native_commands::constants::{PLAN_NOT_PRODUCED, PLANNING_STEP};
 use crate::native_commands::models::{
     HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey,
@@ -82,6 +83,7 @@ pub(crate) async fn plan_group(
             "version": held.version,
             "consumption": held.consumption,
             "generation": generation,
+            "discovered": published_sets(&PUBLISHED_SETS, generation).as_deref(),
             "project_dir": options.project_dir,
             "target": options.target,
             "stop_marker": pings.map(|pings| &pings.stop_marker),

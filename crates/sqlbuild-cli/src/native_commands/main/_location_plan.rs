@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::group_plan::{member_input, plan_group, read_copy};
+use crate::native_commands::_helpers::location::published_sets::{PUBLISHED_SETS, published_sets};
 use crate::native_commands::_helpers::location::plan_request::run_plan;
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
 use crate::native_commands::constants::PLANNING_STEP;
@@ -129,6 +130,7 @@ async fn plan_one(
         "given": given,
         "upstream": upstream,
         "generation": generation,
+        "discovered": published_sets(&PUBLISHED_SETS, generation).as_deref(),
         "project_dir": options.project_dir,
         "target": options.target,
         "stop_marker": pings.map(|pings| &pings.stop_marker),

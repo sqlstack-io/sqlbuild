@@ -26,6 +26,7 @@ pub(crate) mod plan_reuse;
 pub(crate) mod plan_runtimes;
 pub(crate) mod plan_slots;
 pub(crate) mod provider_secrets;
+pub(crate) mod published_sets;
 pub(crate) mod recall_delivery;
 pub(crate) mod republish;
 pub(crate) mod republish_caller;

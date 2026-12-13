@@ -1,6 +1,7 @@
 //! One task owns a warm interpreter; cancelled requests and source restarts always reap it.
 
 use std::path::Path;
+use std::sync::{Arc, PoisonError};
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -18,6 +19,7 @@ use crate::native_commands::_helpers::location::execution::{
 };
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
 use crate::native_commands::_helpers::location::plan_compiler::plan_in_runtime;
+use crate::native_commands::_helpers::location::published_sets::PUBLISHED_SETS;
 use crate::native_commands::models::{
     LocationCompileRequest, LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
 };
@@ -114,6 +116,10 @@ async fn publish(
         let session = (bearer, session_id);
         discovered(options, session, (request.generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
+        if load.published.is_some() {
+            *PUBLISHED_SETS.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some((request.generation, Arc::new(load.discovered.clone())));
+        }
     }
     let failed = result.is_err();
     let _ = request
