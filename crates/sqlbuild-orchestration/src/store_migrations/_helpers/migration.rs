@@ -186,9 +186,16 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         rebuilds_recall_views: true,
     },
     StoreMigration {
+        name: "plan_polls",
+        sqlite: include_str!("../sql/0026_plan_polls.sqlite.sql"),
+        postgres: include_str!("../sql/0026_plan_polls.postgres.sql"),
+        step: None,
+        rebuilds_recall_views: false,
+    },
+    StoreMigration {
         name: "recall_run_settings",
-        sqlite: include_str!("../sql/0026_recall_run_settings.sqlite.sql"),
-        postgres: include_str!("../sql/0026_recall_run_settings.postgres.sql"),
+        sqlite: include_str!("../sql/0027_recall_run_settings.sqlite.sql"),
+        postgres: include_str!("../sql/0027_recall_run_settings.postgres.sql"),
         step: None,
         rebuilds_recall_views: false,
     },

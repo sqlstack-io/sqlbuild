@@ -1,7 +1,7 @@
 //! Public records of planner phases.
 
 use crate::planner_phases::_helpers::timing::timings::timings_of;
-use crate::planner_phases::_helpers::timing::timings::{LISTENER, STEPS};
+use crate::planner_phases::_helpers::timing::timings::{LISTENER, STEPS, STOP_MARKER};
 use crate::planner_phases::constants::MILLISECONDS;
 use crate::planner_phases::constants::PERCENT;
 use crate::planner_phases::constants::{
@@ -142,6 +142,27 @@ impl PlanStepListener {
         Self {
             previous: LISTENER.replace(Some(listener)),
         }
+    }
+}
+
+/// While held, the plan on this thread stops before its next step once `marker` exists, such as when its server stops waiting for it.
+#[derive(Debug)]
+pub struct PlanStopMarker {
+    previous: Option<std::path::PathBuf>,
+}
+
+impl PlanStopMarker {
+    pub fn enter(marker: Option<std::path::PathBuf>) -> Self {
+        Self {
+            previous: STOP_MARKER.with(|current| current.replace(marker)),
+        }
+    }
+}
+
+impl Drop for PlanStopMarker {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        STOP_MARKER.with(|current| *current.borrow_mut() = previous);
     }
 }
 

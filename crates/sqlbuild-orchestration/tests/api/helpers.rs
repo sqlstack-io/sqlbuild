@@ -308,6 +308,30 @@ pub(crate) async fn begun<T>(
         .await
 }
 
+/// `work`'s value and each transaction it began, in order, by mode with the statements it issued.
+pub(crate) async fn turns<T>(
+    work: impl std::future::Future<Output = T>,
+) -> (T, Vec<(crate::store::models::TransactionMode, usize)>) {
+    use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
+    let recorded = TURNS.scope(std::cell::RefCell::new(Vec::new()), async {
+        let value = Box::pin(work).await;
+        (value, TURNS.with(std::cell::RefCell::take))
+    });
+    STATEMENTS.scope(std::cell::Cell::new(0), recorded).await
+}
+
+/// The most statements any writer turn in `turns` issued.
+pub(crate) fn widest_writer_turn(
+    turns: &[(crate::store::models::TransactionMode, usize)],
+) -> usize {
+    turns
+        .iter()
+        .filter(|(mode, _)| *mode != crate::store::models::TransactionMode::Read)
+        .map(|(_, statements)| *statements)
+        .max()
+        .unwrap_or(0)
+}
+
 /// A run on `backend` claimed under a credential, then given a new one as a relaunch is: whether a report from a worker holding the earlier credential is refused as unauthenticated, and whether the same report on the new credential is applied; `None` without the backend.
 pub(crate) async fn reports_after_reissue(
     backend: crate::store::tests::store_test_types::Backend,

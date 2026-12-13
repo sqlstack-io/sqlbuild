@@ -135,6 +135,10 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         26,
+        "28838a4391f2c297d363e5a660a7485efaafeea65694586f512851370196e81b",
+    ),
+    (
+        27,
         "56e24ae69c526c0bde94952e2d966889ab79bf7c77c7c2f096cb1d3d253af37f",
     ),
 ];
@@ -242,6 +246,10 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         26,
+        "473c004361fab0ab4ce60389d14b01ccf29392efe66b42f276173d9e2593a483",
+    ),
+    (
+        27,
         "1458f52d0bcfc518cf846ea503bc8371455e1b60eee97d77d81df4dfa9d00845",
     ),
 ];

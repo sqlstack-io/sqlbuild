@@ -4168,6 +4168,7 @@ def loader_projects(
     target: str | None = None,
     schema: str | None = None,
 ) -> dict[str, tuple[str, str]]: ...
+def sqlload_session_option_keys(*, adapter: str, loads: str) -> list[str]: ...
 def run_sqlload_loader(
     *,
     loader: object,
@@ -9187,6 +9188,7 @@ class CompiledResourceType(StrEnum):
     SQL_TEST = "sql_test"
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
+    PYTHON = "python"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -12164,6 +12166,7 @@ class TargetConfig(NativeRecord):
     connection: dict[str, object]
     connection_name: str | None
     vars: dict[str, str]
+    connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12202,6 +12205,7 @@ class TargetConfig(NativeRecord):
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
         vars: dict[str, str] = ...,
+        connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -12243,6 +12247,7 @@ class LocalTargetConfig(NativeRecord):
     connection: dict[str, object]
     connection_name: str | None
     vars: dict[str, str]
+    connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12281,6 +12286,7 @@ class LocalTargetConfig(NativeRecord):
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
         vars: dict[str, str] = ...,
+        connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,

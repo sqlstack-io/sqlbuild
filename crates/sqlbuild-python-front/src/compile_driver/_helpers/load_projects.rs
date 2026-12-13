@@ -8,7 +8,7 @@ use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 
-use crate::compile_driver::_helpers::source_connections::{connection_roles, toml_value};
+use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration};
 use crate::model_config::main::config::expanded_template_data::expanded_template_data;
 
@@ -35,22 +35,26 @@ pub(crate) fn load_project_text(
         Some(toml::Value::String(name)) => Some(name.clone()),
         _ => None,
     };
-    let connections = named_connection(config, effective_vars, named.as_deref())?;
+    let connections = named_connection(
+        config,
+        effective_vars,
+        (named.as_deref(), Some(&target.name)),
+    )?;
     run_project_text(Some((load, settings)), connections, target).map_err(PyValueError::new_err)
 }
 
-/// The source connection `name`, its templates expanded with the project's vars, as SQLLoad's `[connections]`; empty without one.
+/// The source connection `name` as `target` overrides it, its templates expanded with the project's vars, as SQLLoad's `[connections]`; empty without one.
 pub(crate) fn named_connection(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
-    name: Option<&str>,
+    (name, target): (Option<&str>, Option<&str>),
 ) -> PyResult<toml::Table> {
     let py: Python<'_> = config.project_dir.py();
     let mut connections = toml::Table::new();
     let Some(name) = name else {
         return Ok(connections);
     };
-    let roles: ConnectionRoles = connection_roles(config)?;
+    let roles: ConnectionRoles = target_connection_roles(config, target)?;
     let Some(connection) = roles.sources.into_iter().find(|source| source.name == name) else {
         return Ok(connections);
     };

@@ -116,6 +116,15 @@ pub(crate) struct LocationStateTestCase {
     pub(crate) expected_state: crate::platform::models::LocationState,
 }
 
+/// The watchdog recording failing locations on one backend: its widest writer turn at a few failing locations and at many.
+pub(crate) struct FailingLocationPagesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) failing: [usize; 2],
+    /// The failing-location events recorded after each scan: one per failing location.
+    pub(crate) expected_events: [usize; 2],
+}
+
 pub(crate) struct FailingLocationTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store::tests::store_test_types::Backend,

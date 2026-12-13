@@ -54,7 +54,7 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
-use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
+use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 use sqlbuild_python_project::planner_phases::main::object::object;
 
 const COMMAND_NAME: &str = "janitor";
@@ -139,7 +139,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    started_step(DISCOVERING);
+    checked_step(DISCOVERING)?;
     let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
         supplied if !supplied.is_none() => supplied,
         _ => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,

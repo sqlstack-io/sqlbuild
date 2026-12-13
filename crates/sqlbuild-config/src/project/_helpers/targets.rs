@@ -47,25 +47,22 @@ fn none() -> Built {
     Built::Value(ConfigValue::Null)
 }
 
-/// `_load_connections`.
-pub(crate) fn load_connections(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
-    let mapping = coerce_mapping(
-        payload,
-        Place {
-            file,
-            label: "connections",
-        },
-    )?;
+/// `_load_connections`: the `[connections]` table at `label`, the project's or a target's.
+pub(crate) fn load_connections(
+    payload: Option<&ConfigValue>,
+    (file, label): (ConfigFile, &str),
+) -> Loaded<Built> {
+    let mapping = coerce_mapping(payload, Place { file, label })?;
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for (key, value) in mapping {
         let name = key_name(key);
         if str::trim(name).is_empty() {
             return Err(ConfigFailure::at(
                 file,
-                "connections contains an empty name",
+                format!("{label} contains an empty name"),
             ));
         }
-        let label = format!("connections.{name}");
+        let label = format!("{label}.{name}");
         let entries = coerce_mapping(
             Some(value),
             Place {
@@ -495,6 +492,13 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         ("connection", connection),
         ("connection_name", connection_name),
         ("vars", string_mapping(get(mapping, "vars"), target.file)?),
+        (
+            "connections",
+            load_connections(
+                get(mapping, "connections"),
+                (target.file, &format!("{label}.connections")),
+            )?,
+        ),
     ];
     fields.extend(text_fields(mapping)?);
     fields.extend(retention_fields(mapping, target)?);

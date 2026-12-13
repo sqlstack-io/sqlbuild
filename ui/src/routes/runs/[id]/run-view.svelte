@@ -13,6 +13,8 @@
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
+	import RunStarting from './run-starting.svelte';
+	import { launches } from '$lib/run/launches.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -35,7 +37,7 @@
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
-	import { unstartedAttempts } from './utils/group-retry-rows';
+	import { restartableJobs, unstartedAttempts } from './utils/group-retry-rows';
 	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
@@ -58,6 +60,24 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	/** The Plan page's start of this run, until the server lists it. */
+	const launch = $derived(launches.get(runId));
+	/** Starting until the server answers and the read after it does: the page then shows what that read found, errors among it. */
+	const starting = $derived(!detail && !!launch);
+	$effect(() => {
+		if (detail && launches.has(runId)) launches.delete(runId);
+	});
+	// The server's answer reads the run again, so a run that started shows even while the change feed is down. The
+	// launch goes once that read settles, so a later reload of a run it couldn't read doesn't bring the card back.
+	let readAfterStart = false;
+	$effect(() => {
+		const loading = view.detailRes.loading;
+		if (!launch?.started) return;
+		if (!readAfterStart) {
+			readAfterStart = true;
+			untrack(() => view.detailRes.refresh());
+		} else if (!loading) launches.delete(runId);
+	});
 	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
 	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
 	// menu; 3, the tabs below the view, the log among them.
@@ -199,9 +219,16 @@
 	 * the job's row or its panel while the group run is under way.
 	 */
 	const retryAlone = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') ? unstartedAttempts(view.detail?.children ?? [], view.nodes) : new Set<string>());
+	/** The running jobs a person can stop and run again from what they haven't built, by their latest attempt's run ID; that needs run.cancel too. */
+	const restartable = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') && app.can('run.cancel') ? new Set(restartableJobs(view.detail?.children ?? []).map((r) => r.id)) : new Set<string>());
 	function retryJob(runId: string) {
 		const job = view.detail?.children.find((c) => c.id === runId)?.jobKey;
 		if (job && view.busy === null) void view.retryMembers([job], 'unfinished_nodes');
+	}
+	/** Stopping a running job asks first, as the node menu does. */
+	function restartJob(runId: string) {
+		const job = view.detail?.children.find((c) => c.id === runId)?.jobKey;
+		if (job && view.busy === null) nodeMenu?.restartJob(job);
 	}
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
@@ -309,7 +336,8 @@
 <div class="flex min-h-0 min-w-0 flex-1">
 <!-- The page scrolls when the window is too short for the graph and the log; otherwise it fits the window as before. -->
 <PageBody padding="0" class="flex flex-col overflow-x-hidden!" inner="flex min-w-0 flex-1 flex-col {graphShown ? 'min-h-auto' : 'min-h-0'}">
-	<RunHeader {view} {runId} rerun={painted > 1} />
+	<!-- A run still starting has no header yet: the server doesn't list it, which the header would call a missing run. -->
+	{#if !starting}<RunHeader {view} {runId} rerun={painted > 1} />{/if}
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
@@ -327,7 +355,7 @@
 
 		<div class="flex min-h-0 flex-1" class:grows={graphShown}>
 		{#if columnMode && viewShown}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:grows={graphShown} class:select-none={dragging}>
 			{#if nodes.length}
@@ -359,10 +387,10 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
@@ -404,8 +432,10 @@
 		</div>
 		</div>
 
+	{:else if starting && launch}
+		<RunStarting {runId} {launch} />
 	{:else if view.detailRes.loading}
-		<div class="empty"><Loading lines={4} /></div>
+		<div class="empty" data-testid="run-loading"><Loading lines={4} /></div>
 	{:else if view.detailRes.error}
 		<div class="empty">Couldn't load this run: {view.detailRes.error}</div>
 	{:else}
@@ -413,7 +443,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} onretry={() => retryJob(jobRow.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>

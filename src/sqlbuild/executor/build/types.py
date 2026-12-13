@@ -9,6 +9,10 @@ if TYPE_CHECKING:
     from sqlbuild._native import ModelPlanEntry, SeedPlanEntry
     from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
     from sqlbuild.executor.load.models import LoadExecutionResult
+    from sqlbuild.executor.python_nodes.classes.read_side_python_execution_tracker import (
+        ReadSidePythonExecutionTracker,
+    )
+    from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
     from sqlbuild.executor.run.models import ModelExecutionResult
     from sqlbuild.executor.testing.models import SqlTestExecutionResult
 
@@ -21,7 +25,10 @@ type BuildNodeResult = (
     | FunctionExecutionResult
     | SqlTestExecutionResult
     | LoadExecutionResult
+    | PythonNodeExecutionResult
 )
+
+type ScheduledPythonNodes = ReadSidePythonExecutionTracker
 
 
 class BeforeNodeWriteCallback(Protocol):

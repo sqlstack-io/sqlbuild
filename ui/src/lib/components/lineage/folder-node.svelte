@@ -54,7 +54,7 @@
 		position: relative;
 		width: 236px;
 		border: 1px solid var(--node-border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--card) 70%, var(--sb-inset));
 		box-shadow: 3px 3px 0 -1px var(--card), 3px 3px 0 0 var(--node-border);
 		color: var(--foreground);
@@ -101,7 +101,7 @@
 		flex: 0 0 28px;
 		margin-right: -8px;
 		place-items: center;
-		border-radius: 3px;
+		border-radius: var(--radius);
 		transform: scale(var(--sb-unzoom, 1));
 		transform-origin: center right;
 	}

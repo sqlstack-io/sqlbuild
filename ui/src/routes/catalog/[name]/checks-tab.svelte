@@ -2,7 +2,7 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import { openRow, to } from '$lib/paths';
-	import { opensCheck, type CatalogNodeDetail, type Check, type UncheckedAudit } from '$lib/api';
+	import { opensCheck, type CatalogNodeDetail, type Check, type ListedAudit } from '$lib/api';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -22,7 +22,7 @@
 		{ id: 'checked', label: 'Last checked', width: '130px' }
 	];
 	// Audits that have never run follow the evaluated ones, so the tab lists every audit on the node.
-	const rows = $derived<(Check | UncheckedAudit)[]>([...node.checkResults, ...node.uncheckedAudits]);
+	const rows = $derived<(Check | ListedAudit)[]>([...node.checkResults, ...node.uncheckedAudits]);
 </script>
 
 <DataTable embedded columns={checkColumns} {rows} key={(c) => ('id' in c ? c.id : c.key)} empty="No checks.">

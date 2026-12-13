@@ -80,6 +80,7 @@ def _bare_scheduler(
     scheduler._completion_queue = Queue()
     scheduler._session_warehouses = None
     scheduler._node_warehouses = {}
+    scheduler._python_nodes = None
     scheduler._init_job_limits(
         BuildRuntimeParams(
             run_id="run",

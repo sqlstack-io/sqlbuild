@@ -72,7 +72,7 @@
 		height: 82px;
 		overflow: hidden;
 		border: 1px solid var(--node-border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 		font-family: var(--font-sans);

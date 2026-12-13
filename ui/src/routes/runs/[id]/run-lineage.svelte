@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '@xyflow/svelte/dist/style.css';
 	import type { Edge, Node } from '@xyflow/svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -14,11 +14,12 @@
 	import { folderTree, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
-	import type { CatalogNode, RunNode } from '$lib/api';
+	import type { CatalogNode, CheckCounts, RunNode } from '$lib/api';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { latestAttempts } from './utils';
+	import { checksOf } from './utils/checks';
 	import { picks } from '$lib/selection/graph-pick';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
@@ -30,8 +31,34 @@
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
 	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
-	/** Each run node's catalog node, kept while the run node (kept as one object while it doesn't change) and its catalog node are the same. */
-	const made = new WeakMap<RunNode, { from: CatalogNode; added: readonly string[] | undefined; node: CatalogNode }>();
+	/** Each run node's catalog node, kept while the run node (kept as one object while it doesn't change), its catalog node and its checks are the same. */
+	const made = new WeakMap<RunNode, { from: CatalogNode; added: readonly string[] | undefined; checked: string; node: CatalogNode }>();
+	/**
+	 * This run's checks on each node, from the same results the node's panel lists, for the card's badge: failing, then
+	 * warning, then passing. A node no check ran on in this run has none, so the catalog's own results never show here.
+	 * Keyed by the job run as well, so a retried member's node counts only its latest attempt's checks, as its card shows.
+	 */
+	const checkKey = (runId: string, nodeKey: string) => `${runId}\u0000${nodeKey}`;
+	const runChecks = $derived.by(() => {
+		const byNode = new Map<string, typeof view.events>();
+		for (const e of view.events) {
+			if (e.type !== 'audit_completed' || !e.nodeKey) continue;
+			const key = checkKey(e.runId, e.nodeKey);
+			const own = byNode.get(key);
+			if (own) own.push(e);
+			else byNode.set(key, [e]);
+		}
+		const counts = new Map<string, CheckCounts>();
+		for (const [key, events] of byNode) {
+			const results = checksOf(events);
+			const n = (o: string) => results.filter((r) => r.outcome === o).length;
+			counts.set(key, { total: results.length, failing: n('failed'), warning: n('warned'), passing: n('passed') });
+		}
+		return counts;
+	});
+	const checkedText = (c: CheckCounts | undefined) => (c ? `${c.failing}/${c.warning}/${c.passing}/${c.total}` : '');
+	/** The counts as text: a live run's log lines make new events without changing them, and shouldn't redraw the graph. */
+	const checkSig = $derived([...runChecks].map(([k, c]) => `${k}=${checkedText(c)}`).join('|'));
 	/**
 	 * What the run's own lineage adds to each node's upstream. A managed source reads what its loader reads, which
 	 * the catalog lists under the loader, a node no run holds. The catalog's links stay, so a job's lines through
@@ -52,20 +79,24 @@
 		const byKey = catalogByKey;
 		const keep = narrowed;
 		const adds = runAdded;
+		void checkSig;
+		const checksNow = untrack(() => runChecks);
 		const out: CatalogNode[] = [];
 		for (const r of view.currentNodes) {
 			if (keep && !keep.has(r.nodeKey)) continue;
 			const c = byKey.get(r.nodeKey);
 			if (!c) continue;
 			const added = adds.get(r.nodeKey);
+			const checks = checksNow.get(checkKey(r.runId, r.nodeKey));
+			const checked = checkedText(checks);
 			const had = made.get(r);
-			if (had?.from === c && had.added === added) {
+			if (had?.from === c && had.added === added && had.checked === checked) {
 				out.push(had.node);
 				continue;
 			}
 			const upstream = added ? [...c.upstream, ...added] : c.upstream;
-			const node: CatalogNode = { ...c, upstream, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
-			made.set(r, { from: c, added, node });
+			const node: CatalogNode = { ...c, upstream, checks: checks ?? null, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
+			made.set(r, { from: c, added, checked, node });
 			out.push(node);
 		}
 		return out;
@@ -119,9 +150,13 @@
 		}
 		if (node.type !== 'asset') return;
 		// Cmd or Ctrl and click ticks the node into the bar, as its tick box does; a plain click opens it.
-		if (picks(event)) view.selectNode(node.id);
-		else view.clickNode(node.id);
+		if (picks(event)) return view.selectNode(node.id);
+		view.clickNode(node.id);
+		if (onBadge(event)) showChecks();
 	}
+	/** A click on a card's checks badge also brings the node's checks into view in its panel. */
+	const onBadge = (event: Event) => !!(event.target as Element | null)?.closest?.('.checks');
+	const showChecks = () => void tick().then(() => document.querySelector('[data-testid="node-checks"]')?.scrollIntoView({ block: 'nearest' }));
 
 	// ---- a group run: the group's lineage, coloured by this run ----
 	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
@@ -171,16 +206,20 @@
 		memberGraph?.reset();
 	}
 	let memberSelection = $state<MemberSelection | null>(null);
+	/** Whether the last click in the group's graph was on a checks badge; the member graph reports only the node. */
+	let badgeClicked = false;
 	$effect(() => {
 		const node = memberSelection?.node;
-		if (node) untrack(() => view.clickNode(node));
+		if (!node) return;
+		untrack(() => view.clickNode(node));
+		if (badgeClicked) showChecks();
 	});
 </script>
 
 {#if narrowed?.size === 0}
 	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
 {:else if isGroup}
-	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
+	<div class="sb-flow relative flex min-h-0 flex-1 flex-col" onclickcapture={(e) => (badgeClicked = onBadge(e))}>
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
 		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->

@@ -56,6 +56,7 @@ from sqlbuild.executor.pipeline.models import (
     BuildConnectionPreparation,
     ResolvedBuildInputs,
 )
+from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandoned_steps_running
 from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
 from sqlbuild.runtime.observability.main.create_lifecycle_event import create_lifecycle_event
 from sqlbuild.runtime.observability.main.current_event_dispatcher import current_event_dispatcher
@@ -214,9 +215,9 @@ def _run_build_pipeline(
         execution_seconds = time.monotonic() - execution_start
         if timing_tracker is not None:
             timing_tracker.execution_seconds = execution_seconds
-        cleanup_connections: tuple[Any, ...] = preparation.worker_connections + (
-            preparation.scheduler_connection,
-        )
+        cleanup_connections: tuple[Any, ...] = (
+            () if abandoned_steps_running() else preparation.worker_connections
+        ) + (preparation.scheduler_connection,)
         _ = close_connections(
             adapter=adapter,
             connections=cleanup_connections,

@@ -269,7 +269,7 @@
 		display: inline-block;
 		width: 18px;
 		height: 18px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		vertical-align: middle;
 	}
 	a.sq:hover {

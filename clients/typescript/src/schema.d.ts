@@ -873,6 +873,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/diff": {
         parameters: {
             query?: never;
@@ -883,6 +899,22 @@ export interface paths {
         get: operations["readPlanDiff"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leavePlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2530,6 +2562,13 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        /** @description The node an audit is attached to, and its column. */
+        CatalogAuditTarget: {
+            column?: string | null;
+            /** @description The node's kind: `model`, `seed` or `source`. */
+            kind: string;
+            name: string;
+        };
         /** @description A fingerprint row's build identity; the `sqb` run that wrote it, not a scheduler run. */
         CatalogNodeBuild: {
             /** Format: date-time */
@@ -2575,6 +2614,7 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             tags: string[];
+            target?: null | components["schemas"]["CatalogAuditTarget"];
         };
         CatalogObservation: {
             /** Format: uuid */
@@ -4012,6 +4052,11 @@ export interface components {
             /** Format: date-time */
             started_at?: string | null;
             status: string;
+            /**
+             * Format: int64
+             * @description Rows in a table the build rebuilt, counted after it; None for other builds.
+             */
+            table_rows?: number | null;
         };
         /** @description SQL inspection never returns Python source, execution artifacts or unrelated node metadata. */
         NodeSql: {
@@ -9792,6 +9837,45 @@ export interface operations {
             };
         };
     };
+    cancelPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unfinished plan is cancelled: a waiting plan never runs and a running one stops at its next step; nothing happens for a finished plan or anyone else's */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPlanDiff: {
         parameters: {
             query: {
@@ -9839,6 +9923,45 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    leavePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Noted: the unfinished plan is cancelled unless it is read again within 30 seconds; nothing happens for a finished plan or anyone else's */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

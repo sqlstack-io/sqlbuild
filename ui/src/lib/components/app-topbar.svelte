@@ -15,6 +15,9 @@
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import { navDrawer } from '$lib/state/nav-drawer.svelte';
+	import { DEMO } from '$lib/api';
+	import logoForDark from '$website/src/assets/logo-dark.png';
+	import logoForLight from '$website/src/assets/logo-light.png';
 
 	/**
 	 * `events` picks the platform problems the banner shows on this page; by default, all of them.
@@ -70,6 +73,14 @@
 <div class="app-topbar flex h-[52px] shrink-0 items-center border-b border-border {narrow ? 'gap-2 px-3' : 'gap-3 px-5'}">
 	{#if narrow}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
+		<!-- On a phone the demo's sidebar is folded away, so its bar carries the logo that leads back to the website.
+		     Below 390px it would push a page's actions off the bar, such as a paused trigger's Reset to code, so there it stays in the drawer. -->
+		{#if DEMO}
+			<a href="https://sqlbuild.com/" title="sqlbuild.com" class="hidden shrink-0 min-[390px]:block" data-testid="demo-home-bar">
+				<img src={logoForLight} alt="SQLBuild" class="h-[18px] w-auto dark:hidden" />
+				<img src={logoForDark} alt="SQLBuild" class="hidden h-[18px] w-auto dark:block" />
+			</a>
+		{/if}
 		<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
 	{:else}
 		<h1 class="text-[15px] font-semibold">{title}</h1>

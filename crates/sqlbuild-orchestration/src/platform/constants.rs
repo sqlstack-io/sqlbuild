@@ -60,6 +60,8 @@ pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
 /// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
 pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+/// The failing locations the watchdog records in one writer turn.
+pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.
 pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
 /// A claimed republish fails once its location has reported no progress on it for this long.
@@ -75,6 +77,14 @@ pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
 /// The plan error code of a plan its requester replaced by planning another command on the target.
 pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
+/// The plan error code of a plan its requester cancelled, or that no one was waiting for.
+pub(crate) const PLAN_CANCELLED_CODE: &str = "plan_cancelled";
+/// An unfinished plan no one has read for this long is cancelled; background browser tabs read about once a minute.
+pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
+/// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
+pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
+/// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
+pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
 pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 

@@ -178,7 +178,7 @@
 	.overview { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-width, clamp(260px, 26vw, 460px)); min-height: 100%; }
 	.overview.resizing { user-select: none; }
 	.overview-main { min-width: 0; padding: 20px 24px 48px; }
-	.panel { padding: 16px; border: 1px solid var(--panel-border); box-shadow: var(--panel-shadow); border-radius: 2px; background: var(--card); }
+	.panel { padding: 16px; border: 1px solid var(--panel-border); box-shadow: var(--panel-shadow); border-radius: var(--radius); background: var(--card); }
 	.status-top { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
 	.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
 	.stat-grid.five { grid-template-columns: repeat(5, 1fr); }
@@ -193,7 +193,7 @@
 	.section-head { display: flex; align-items: baseline; margin-bottom: 8px; }
 	.section-head h3 { margin: 0; }
 	.description { max-width: 88ch; margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
-	.rows { border: 1px solid var(--border); border-radius: 2px; }
+	.rows { border: 1px solid var(--border); border-radius: var(--radius); }
 	.row { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 	a.row:hover { background: var(--sb-hover); }
 	.row:last-child { border-bottom: 0; }
@@ -218,7 +218,7 @@
 	.job-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 4px 0; }
 	.job-row span { min-width: 0; color: var(--primary); }
 	.job-row small { margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
-	.drift-hint { display: flex; width: 100%; align-items: center; gap: 9px; margin-top: 12px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--sb-stale) 35%, var(--border)); border-radius: 2px; background: transparent; color: var(--foreground); font-size: 12.5px; text-align: left; }
+	.drift-hint { display: flex; width: 100%; align-items: center; gap: 9px; margin-top: 12px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--sb-stale) 35%, var(--border)); border-radius: var(--radius); background: transparent; color: var(--foreground); font-size: 12.5px; text-align: left; }
 	.drift-hint:not(:disabled):hover { background: var(--sb-hover); }
 	.drift-hint :global(svg) { flex: 0 0 auto; color: var(--sb-stale); }
 	.drift-hint.changed_upstream { border-style: dashed; }

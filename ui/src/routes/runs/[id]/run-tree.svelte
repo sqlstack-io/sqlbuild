@@ -76,7 +76,9 @@
 		onselector,
 		retriable = new Set(),
 		retrying = false,
-		onretryjob
+		onretryjob,
+		restartable = new Set(),
+		onrestartjob
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -131,6 +133,9 @@
 		/** A retry or cancel is being sent: the row's retry waits for it. */
 		retrying?: boolean;
 		onretryjob?: (runId: string) => void;
+		/** The running jobs whose row offers to stop and run them again, by the run ID of their latest attempt. */
+		restartable?: ReadonlySet<string>;
+		onrestartjob?: (runId: string) => void;
 	} = $props();
 
 	const ROW = 27;
@@ -403,12 +408,14 @@
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
-		// A job's or folder's number is its nodes' work summed; the span is only in its bar and tooltip.
+		// A job's or folder's number is its elapsed time: from its first node's start to its last node's end, or to now
+		// while it is open in a live run, even between nodes. An ended run's nodes that never ran don't keep it counting.
+		// Its nodes' work summed is only in its tooltip.
 		const timing = r.kind === 'node' ? null : groupTiming(timesOf(r), now, [origin + ui.v0 * 1000, origin + (ui.v0 + span) * 1000], (2 / trackWidth) * span * 1000);
 		let words = r.end === null ? undefined : finishedWords.get(r);
 		if (!words) {
 			// A job still preparing has no node work yet: its time since its worker started.
-			const length = formatSpan(Math.max(0, timing && timing.start !== null ? timing.work / 1000 : e - s));
+			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
 			// A building node's rows so far ride on its bar.
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
@@ -642,12 +649,16 @@
 									{#if q?.retry}<span class="retry" data-testid="retry-mark" title="Retries attempt {q.retry.prior.memberAttempt ?? 1}: {queueNote(q, r.run!, now)}"><RotateCwIcon size={11} />retry</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
-								{#if r.kind === 'job' && retriable.has(r.runId)}
-									<!-- A job that built nothing retries on its own here; the Rerun menu retries every failed job at once. -->
+								{#if r.kind === 'job' && (retriable.has(r.runId) || restartable.has(r.runId))}
+									<!-- A job that built nothing retries on its own here, and a running one stops and runs again; the Rerun menu retries every failed job at once. -->
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-xs' })} aria-label="Actions for {r.label}" data-testid="job-menu"><EllipsisIcon /></DropdownMenu.Trigger>
-										<DropdownMenu.Content align="end" class="w-36">
-											<DropdownMenu.Item disabled={retrying} onSelect={() => onretryjob?.(r.runId)}>Retry job</DropdownMenu.Item>
+										<DropdownMenu.Content align="end" class={retriable.has(r.runId) ? 'w-36' : 'w-60'}>
+											{#if retriable.has(r.runId)}
+												<DropdownMenu.Item disabled={retrying} onSelect={() => onretryjob?.(r.runId)}>Retry job</DropdownMenu.Item>
+											{:else}
+												<DropdownMenu.Item disabled={retrying} onSelect={() => onrestartjob?.(r.runId)}>Rerun (stops this job first)</DropdownMenu.Item>
+											{/if}
 										</DropdownMenu.Content>
 									</DropdownMenu.Root>
 								{/if}
@@ -710,7 +721,7 @@
 		gap: 3px;
 		padding: 0 5px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 45%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--sb-error);
 		font-size: 11px;
 		line-height: 16px;
@@ -748,7 +759,7 @@
 		flex: none;
 		padding: 0 5px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);
 		font-size: 11px;
@@ -784,7 +795,7 @@
 		gap: 6px;
 		padding: 3px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-text-faint);
 	}
 	.search input {

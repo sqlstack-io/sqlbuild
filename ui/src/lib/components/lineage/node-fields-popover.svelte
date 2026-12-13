@@ -24,7 +24,7 @@
 			{#each NODE_FIELDS as field (field.key)}
 				<!-- raw-button: a checkable item in the popover's menu -->
 				<button
-					class="hover:bg-[var(--sb-hover)] flex items-center gap-2.5 rounded-[2px] px-2 py-1.5 text-left text-[12.5px]"
+					class="hover:bg-[var(--sb-hover)] flex items-center gap-2.5 rounded-(--radius) px-2 py-1.5 text-left text-[12.5px]"
 					onclick={() => nodeFields.toggle(field.key)}
 				>
 					<Checkbox checked={nodeFields.value[field.key]} class="pointer-events-none size-3.5" />

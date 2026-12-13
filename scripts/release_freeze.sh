@@ -13,9 +13,20 @@
 # Please leaves out of the changelog keep merging. A draft release pull request starts no attempt,
 # so main keeps merging while a release is held back on purpose.
 #
+# The release checks wait for merges already in flight: while the merge queue holds pull requests
+# queued before the release pull request opened, the checks post a pending Verify that says they
+# are waiting and build nothing. That Verify is no attempt, so those groups merge, and each merge
+# refreshes the release and checks again. They also wait while another Release Please run is
+# queued, since it checks main as it will be then. The checks build once neither is left, or once
+# the release pull request has been open RELEASE_WAIT_MINUTES (default 90). Only the groups they
+# wait for merge during the wait: hold holds groups queued after the release opened, so new
+# arrivals can't hold a release back. A waiting Verify is only ever pending, so it never lets the
+# release merge, and requeue returns nothing during it.
+#
 #   release_freeze.sh relevant BASE HEAD  print the commits in BASE..HEAD that change the release
 #   release_freeze.sh attempt             succeed while a release attempt is under way; exit 1
-#                                         when none is, and 2 when GitHub cannot tell
+#                                         when none is, 2 when GitHub cannot tell, and 3 while
+#                                         the release checks wait for queued merges
 #   release_freeze.sh hold BASE HEAD      for a merge group: fail, label its pull requests, take
 #                                         them out of the queue and cancel its other runs, when it
 #                                         would change the release under an attempt; for the release
@@ -25,6 +36,11 @@
 #                                         back in the merge queue
 #   release_freeze.sh dequeue HEAD        for Release Please on main at HEAD: take the release pull
 #                                         request out of the merge queue when HEAD changes it
+#   release_freeze.sh wait                for the release checks: print the queued pull requests
+#                                         they wait for and succeed; exit 1 when they build now
+#   release_freeze.sh restart             once a waiting release has nothing left to wait for and
+#                                         no push to main follows, as when the last group it waited
+#                                         for fails, start Release Please to check it again
 #
 # A gate that cannot tell whether an attempt is under way must not stop merges or releases: hold
 # lets a merge group through and requeue keeps what it holds for its next run, each with a
@@ -47,6 +63,9 @@ set -euo pipefail
 readonly LABEL="release-freeze"
 readonly RELEASE_LABEL="autorelease: pending"
 readonly FREEZE_MINUTES="${RELEASE_FREEZE_MINUTES:-180}"
+readonly WAIT_MINUTES="${RELEASE_WAIT_MINUTES:-90}"
+# How a waiting Verify's description starts; release-please.yml posts it.
+readonly WAITING="Waiting for queued merges"
 
 relevant() {
   python3 -m scripts.list_release_pr_changes --base "$1" --head "$2"
@@ -62,24 +81,154 @@ workflow_api() {
   fi
 }
 
-# Prints "<pull request> <minutes since its checks started>" while an attempt is under way.
+# Prints "<number> <head> <opened at>" for the open release pull request, or nothing without one.
+# A draft release pull request is on hold and won't merge, so it is none here.
+open_release() {
+  gh pr list --repo "${GITHUB_REPOSITORY}" --state open --label "${RELEASE_LABEL}" \
+    --json number,headRefOid,isDraft,createdAt \
+    --jq 'map(select(.isDraft | not)) | .[0] // empty | "\(.number) \(.headRefOid) \(.createdAt)"'
+}
+
+# For release pull request $1, opened at $2: prints the pull requests in the merge queue that were
+# queued before it opened, whose merges its checks wait for, and succeeds. Exits 1, saying why on
+# stderr, when the checks build now: nothing is left to wait for, or the release has been open
+# WAIT_MINUTES. Exits 2 when the queue can't be read.
+queue_wait() {
+  local number="$1" opened="$2" entries
+  if capped "${opened}"; then
+    echo "Release pull request #${number} has been open RELEASE_WAIT_MINUTES (${WAIT_MINUTES})" \
+      "or longer; building without waiting for queued merges" >&2
+    return 1
+  fi
+  # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+  entries="$(gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+    -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+      mergeQueue(branch: "main") { entries(first: 100) {
+        nodes { enqueuedAt pullRequest { number } } } } } }' \
+    --jq "[.data.repository.mergeQueue.entries.nodes[]
+      | select(.pullRequest.number != ${number} and .enqueuedAt < \"${opened}\")
+      | \"#\(.pullRequest.number)\"] | join(\" \")")" || return 2
+  if [[ -z "${entries}" ]]; then
+    echo "No pull request queued before release pull request #${number} opened is still queued" >&2
+    return 1
+  fi
+  echo "${entries}"
+}
+
+wait_for_queue() {
+  local release number opened later run main_head changes status=0
+  if ! release="$(open_release)"; then
+    echo "::warning::Could not read the release pull request; building without waiting"
+    return 1
+  fi
+  if [[ -z "${release}" ]]; then
+    echo "No ready release pull request is open; building without waiting" >&2
+    return 1
+  fi
+  read -r number _ opened <<< "${release}"
+  queue_wait "${number}" "${opened}" || status=$?
+  if (( status == 2 )); then
+    echo "::warning::Could not read the merge queue; building without waiting for queued merges"
+    return 1
+  fi
+  if (( status == 1 )) && ! capped "${opened}"; then
+    # A group that merged after this run's Release Please step left the queue, but this run's
+    # release pull request, built from GITHUB_SHA, lacks it; the queued run for its push
+    # refreshes and checks it. A later run for commits that change nothing in the release, such
+    # as docs, is no reason to wait. When that can't be read, wait: the cap bounds it.
+    later="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
+      --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != ${GITHUB_RUN_ID:-0})]
+        | max_by(.created_at) // empty | \"\\(.id) \\(.head_sha)\"")" || later=""
+    if [[ -n "${later}" ]]; then
+      read -r run main_head <<< "${later}"
+      if ! changes="$(landed "${main_head}")" || [[ -n "${changes}" ]]; then
+        echo "Release Please run ${run}"
+        return 0
+      fi
+    fi
+  fi
+  return $(( status == 0 ? 0 : 1 ))
+}
+
+# Prints the commits that change the release between this run's main, GITHUB_SHA, and main at $1.
+landed() {
+  [[ -n "${GITHUB_SHA:-}" ]] || return 1
+  git cat-file -e "$1^{commit}" 2> /dev/null || git fetch -q --filter=blob:none origin "$1" \
+    || return 1
+  relevant "${GITHUB_SHA}" "$1"
+}
+
+# Whether the release pull request, opened at $1, has been open WAIT_MINUTES.
+capped() {
+  (( ($(date -u +%s) - $(date -u -d "$1" +%s)) / 60 >= WAIT_MINUTES ))
+}
+
+restart() {
+  local release number head opened state working status=0
+  if ! release="$(open_release)"; then
+    echo "::warning::Could not read the release pull request; not restarting its checks"
+    return 0
+  fi
+  [[ -n "${release}" ]] || return 0
+  read -r number head opened <<< "${release}"
+  state="$(workflow_api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100" \
+    --jq "[.[] | select(.context == \"Verify\")][0] // {}
+      | .state == \"pending\" and ((.description // \"\") | startswith(\"${WAITING}\"))")" \
+    || { echo "::warning::Could not read release pull request #${number}'s Verify"; return 0; }
+  [[ "${state}" == "true" ]] || return 0
+  queue_wait "${number}" "${opened}" > /dev/null || status=$?
+  (( status == 1 )) || return 0
+  # A run already queued or running checks the release again by itself.
+  working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
+    --jq '[.workflow_runs[] | select(.status != "completed")] | length')" || return 0
+  (( working == 0 )) || return 0
+  if workflow_api --method POST \
+    "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/dispatches" -f ref=main \
+    > /dev/null; then
+    echo "Started Release Please to check release pull request #${number}, which was waiting" \
+      "for queued merges with none left to wait for" >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+  else
+    echo "::warning::Could not start Release Please for release pull request #${number}"
+  fi
+}
+
+# For release pull request $1, opened at $2, whose checks wait: prints "<number> <queued pull
+# requests they wait for>" and exits 3, or exits 2 when the queue can't be read.
+waiting_for() {
+  local entries status=0
+  entries="$(queue_wait "$1" "$2" 2> /dev/null)" || status=$?
+  (( status != 2 )) || return 2
+  echo "$1 ${entries}"
+  return 3
+}
+
+# Prints "<pull request> <minutes since its checks started>" while an attempt is under way, and
+# "<pull request> <queued pull requests>" while its checks wait for those to merge.
 attempt() {
-  local release number head statuses state started working elapsed
-  # A draft release pull request is on hold and won't merge, so it starts no attempt.
-  release="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --label "${RELEASE_LABEL}" \
-    --json number,headRefOid,isDraft \
-    --jq 'map(select(.isDraft | not)) | .[0] // empty | "\(.number) \(.headRefOid)"')" \
-    || return 2
+  local release number head opened statuses state started working elapsed status
+  release="$(open_release)" || return 2
   [[ -n "${release}" ]] || return 1
-  read -r number head <<< "${release}"
-  # Newest first: the latest Verify is the attempt's state, the latest pending Verify its start.
+  read -r number head opened <<< "${release}"
   statuses="$(workflow_api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100")" \
     || return 2
-  state="$(jq -r '[.[] | select(.context == "Verify")][0].state // ""' <<< "${statuses}")"
+  # Newest first: the latest Verify is the attempt's state, the latest pending Verify its start.
+  # Checks waiting for queued merges build nothing yet, so they are no attempt.
+  state="$(jq -r --arg waiting "${WAITING}" '[.[] | select(.context == "Verify")][0]
+    | if . == null then "" elif .state == "pending" and ((.description // "") | startswith($waiting))
+      then "waiting" else .state end' <<< "${statuses}")"
+  if [[ "${state}" == "waiting" ]]; then
+    waiting_for "${number}" "${opened}"
+    return
+  fi
   if [[ -z "${state}" ]]; then
     working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
       --jq '[.workflow_runs[] | select(.status != "completed")] | length')" || return 2
     (( working > 0 )) || return 1
+    # The refreshed release's checks will wait, not build, while groups queued before it opened
+    # are still in the queue; the group asking is likely one of them.
+    status=0
+    waiting_for "${number}" "${opened}" || status=$?
+    (( status != 3 )) || return 3
     echo "${number} 0"
     return 0
   fi
@@ -106,13 +255,19 @@ group_pull_requests() {
 }
 
 hold() {
-  local base="$1" head="$2" current changes number own status=0
+  local base="$1" head="$2" current changes number waited own status=0
   current="$(attempt)" || status=$?
   if (( status == 2 )); then
     echo "::warning::Could not tell whether a release attempt is under way; not holding"
   fi
-  (( status == 0 )) || return 0
-  read -r number _ <<< "${current}"
+  (( status == 0 || status == 3 )) || return 0
+  read -r number waited <<< "${current}"
+  own="$(git log -1 --format=%s "${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)')"
+  # While the checks wait, the groups queued before the release opened merge into it; later ones
+  # are held as under an attempt.
+  if (( status == 3 )) && [[ -n "${own}" && " ${waited} " == *" #${own} "* ]]; then
+    return 0
+  fi
   if group_pull_requests "${base}" "${head}" | grep -x "${number}" > /dev/null; then
     hold_ahead "${number}" "${base}" "${head}"
     return 0
@@ -131,11 +286,14 @@ hold() {
     while read -r change; do echo "- ${change}"; done <<< "${changes}"
     echo
     echo "Its pull requests go back in the queue by themselves once the release merges or its"
-    echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
+    if (( status == 3 )); then
+      echo "checks fail. The release checks are waiting for groups queued before it opened."
+    else
+      echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
+    fi
   } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
   # The group also holds the pull requests queued ahead of its own, which their own groups let
   # through; only its own pull request, named by its head commit, leaves the queue.
-  own="$(git log -1 --format=%s "${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)')"
   group_pull_requests "${base}" "${head}" \
     | while read -r pr; do
       if gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
@@ -337,8 +495,11 @@ case "${1:-}" in
   hold) hold "$2" "$3" ;;
   requeue) requeue ;;
   dequeue) dequeue "$2" ;;
+  wait) wait_for_queue ;;
+  restart) restart ;;
   *)
-    echo "usage: $0 relevant BASE HEAD | attempt | hold BASE HEAD | requeue | dequeue HEAD" >&2
+    echo "usage: $0 relevant BASE HEAD | attempt | hold BASE HEAD | requeue | dequeue HEAD" \
+      "| wait | restart" >&2
     exit 2
     ;;
 esac

@@ -112,7 +112,7 @@
 						<button class="sb-toggle" class:on={!!eff(f)} onclick={() => set(f, !eff(f))} disabled={readOnly} aria-pressed={!!eff(f)} aria-label="Toggle {f.key}"></button>
 					{:else if f.type === 'enum'}
 						<select
-							class="bg-secondary w-full max-w-[280px] rounded-[2px] border px-2 py-1.5 text-[12px] outline-none disabled:opacity-60"
+							class="bg-secondary w-full max-w-[280px] rounded-(--radius) border px-2 py-1.5 text-[12px] outline-none disabled:opacity-60"
 							style:border-color={err ? 'var(--sb-error)' : 'var(--border)'}
 							value={eff(f)}
 							disabled={readOnly}
@@ -122,7 +122,7 @@
 						</select>
 					{:else if f.type === 'secret'}
 						<div class="flex items-center gap-2">
-							<div class="bg-secondary flex max-w-[280px] flex-1 items-center gap-2 rounded-[2px] border border-border px-2 py-1.5">
+							<div class="bg-secondary flex max-w-[280px] flex-1 items-center gap-2 rounded-(--radius) border border-border px-2 py-1.5">
 								<LockIcon size={12} class="text-[var(--sb-stale)]" />
 								<input type="password" value="••••••••••••" disabled class="text-muted-foreground w-full bg-transparent text-[12px] outline-none" />
 							</div>
@@ -130,7 +130,7 @@
 						</div>
 					{:else}
 						<input
-							class="bg-secondary w-full max-w-[280px] rounded-[2px] border px-2 py-1.5 text-[12px] outline-none disabled:opacity-60"
+							class="bg-secondary w-full max-w-[280px] rounded-(--radius) border px-2 py-1.5 text-[12px] outline-none disabled:opacity-60"
 							style:border-color={err ? 'var(--sb-error)' : 'var(--border)'}
 							type={f.type === 'int' ? 'number' : 'text'}
 							min={f.min}
@@ -162,6 +162,6 @@
 		<DisclosureButton open={rawOpen} onclick={() => (rawOpen = !rawOpen)} class="ml-auto text-[11.5px]">raw YAML</DisclosureButton>
 	</div>
 	{#if rawOpen}
-		<pre class="bg-[var(--sb-inset)] mt-2 overflow-auto rounded-[2px] border border-[var(--border-subtle)] px-3 py-2.5 font-mono text-[11.5px] leading-[1.7]" style="color:var(--sb-mono)">{yaml}</pre>
+		<pre class="bg-[var(--sb-inset)] mt-2 overflow-auto rounded-(--radius) border border-[var(--border-subtle)] px-3 py-2.5 font-mono text-[11.5px] leading-[1.7]" style="color:var(--sb-mono)">{yaml}</pre>
 	{/if}
 </div>

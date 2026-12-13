@@ -13,7 +13,7 @@
 		align-items: center;
 		padding: 0 6px;
 		border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--border));
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--tone) 8%, transparent);
 		color: color-mix(in srgb, var(--tone) 80%, var(--foreground));
 		font-size: 11px;
