@@ -216,7 +216,8 @@ def band_job(select: str, settings: str) -> str:
     )
 
 
-# DuckDB with a session warehouse that logs each switch, showing the warehouse each node ran on.
+# DuckDB with a session warehouse that logs each switch and the warehouse each connection opens on,
+# showing the warehouse each node ran on.
 WAREHOUSE_HOOK: str = (
     "import os\nfrom pathlib import Path\n"
     "from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter\n"
@@ -230,6 +231,12 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.use_session_warehouse = use_session_warehouse\n"
     "DuckDbAdapter.current_session_warehouse = current_session_warehouse\n"
     "DuckDbAdapter.session_warehouse = current_session_warehouse\n"
+    "_connect = DuckDbAdapter.connect\n"
+    "def connect(self, config):\n"
+    '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
+    "        log.write(f\"CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
+    "    return _connect(self, config)\n"
+    "DuckDbAdapter.connect = connect\n"
 )
 
 GROUP_PROJECT_FILES: dict[str, str] = {
@@ -525,6 +532,46 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
+def rerun_nodes(
+    location: JobSettingsLocation, source_run_id: str, nodes: list[str]
+) -> dict[str, Any]:
+    """A person's rerun of `nodes` of run `source_run_id` through the rerun API, once finished."""
+    api: SnapshotApi = location.api
+    run_id: str = str(uuid4())
+    _ = person_request(
+        api,
+        "/api/control/runs/rerun",
+        body={
+            "run_id": run_id,
+            "source_run_id": source_run_id,
+            "from_failure": False,
+            "reason": "Rebuild the summary",
+            "priority": 0,
+            "nodes": nodes,
+        },
+        session=location.session,
+    )
+    return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
+def run_and_members(
+    location: JobSettingsLocation, run_id: str
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Run `run_id` as a person's runs list shows it, and its member runs in start order."""
+    api: SnapshotApi = location.api
+    runs: list[dict[str, Any]] = person_read(
+        api,
+        f"/api/control/locations/{api.location_id}/targets/development/runs",
+        session=location.session,
+    )["runs"]
+    run: dict[str, Any] = next(filter(lambda listed: listed["run_id"] == run_id, runs))
+    members: list[dict[str, Any]] = sorted(
+        filter(lambda member: member["parent_run_id"] == run_id, runs),
+        key=lambda member: member["started_at"] or "",
+    )
+    return run, members
+
+
 def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[int, dict[str, Any]]:
     """A person's ad-hoc launch of `command`: its status code, and the launch or its refusal."""
     api: SnapshotApi = location.api
@@ -610,12 +657,13 @@ def warehouse_switches(log: str) -> list[str]:
 
 
 def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:
-    """Each of `loaders` with the warehouse current when the warehouse log records it ran."""
+    """Each of `loaders` with the warehouse current when the warehouse log records it ran: the last
+    switch or connection opened before it."""
     lines: list[list[str]] = [line.split(" ", 1) for line in log.splitlines()]
     current: list[str] = list(
         accumulate(
             lines,
-            lambda warehouse, line: {"USE": line[1]}.get(line[0], warehouse),
+            lambda warehouse, line: {"USE": line[1], "CONNECT": line[1]}.get(line[0], warehouse),
             initial="HOME_WH",
         )
     )

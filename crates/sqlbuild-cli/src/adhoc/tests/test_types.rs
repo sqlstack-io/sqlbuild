@@ -101,3 +101,11 @@ pub(crate) struct GroupMemberCommandTestCase {
     /// `None` when the command is no build or resolves to no group.
     pub(crate) expected_grouping: Option<JobGroupBuild>,
 }
+
+/// A build naming jobs with no group, over orders jobs whose models read each other.
+pub(crate) struct NamedJobsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    /// `None` when the build stays one ad hoc build.
+    pub(crate) expected_grouping: Option<JobGroupBuild>,
+}

@@ -40,13 +40,9 @@ pub(crate) fn group_child_waits(
         .job_key
         .as_ref()
         .ok_or_else(|| ControlError::Invalid("group child has no job".into()))?;
-    let parent_name = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
+    let declaration = group
+        .declaration()
         .ok_or_else(|| ControlError::Invalid("group has no declaration".into()))?;
-    let declaration = &group.definitions.groups[parent_name];
     let dependencies = upstream_jobs(&declaration.jobs, name);
     if group.parent.state.status != RunStatus::Running
         || group.parent.state.cancel_requested_at.is_some()
@@ -76,19 +72,13 @@ pub(crate) fn past_start_by(
     (request, name): (&RunRequest, &str),
     now: DateTime<Utc>,
 ) -> Result<bool, ControlError> {
-    let (Some(parent), Some(started_for)) = (
-        group.parent.request_json.job_key.as_ref(),
-        group.started_for,
-    ) else {
+    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
         return Ok(false);
     };
     if group.started_by_person.contains(&request.run_id) {
         return Ok(false);
     }
-    let deadline: Option<DateTime<Utc>> = group
-        .definitions
-        .groups
-        .get(parent)
+    let deadline: Option<DateTime<Utc>> = Some(declaration)
         .map(|declaration| declaration.member_deadline(name, started_for))
         .transpose()?
         .flatten();
@@ -120,11 +110,7 @@ pub(crate) fn failed_upstream<'a>(
 /// The members `name` waits for, through the group's ordering.
 pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) -> BTreeSet<&'a str> {
     group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|parent| group.definitions.groups.get(parent))
+        .declaration()
         .map(|declaration| upstream_jobs(&declaration.jobs, name))
         .unwrap_or_default()
 }
@@ -146,15 +132,9 @@ pub(crate) async fn upstream_outcomes(
     if upstream.is_empty() {
         return Ok((transaction, Vec::new()));
     }
-    let runs_regardless = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|parent| group.definitions.groups.get(parent))
-        .is_some_and(|declaration| {
-            declaration.member_dependency_failure(name) == DependencyFailure::Run
-        });
+    let runs_regardless = group.declaration().is_some_and(|declaration| {
+        declaration.member_dependency_failure(name) == DependencyFailure::Run
+    });
     let now = transaction.now;
     let (mut transaction, rows) = query(
         transaction,
