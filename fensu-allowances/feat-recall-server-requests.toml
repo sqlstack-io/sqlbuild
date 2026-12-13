@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 1
+reason = "The Recall relation note for the server_requests view."

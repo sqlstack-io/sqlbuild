@@ -521,6 +521,27 @@ class RelationComments:
     columns: tuple[tuple[str, str | None], ...]
     clears: bool
 
+    def altered_statements(
+        self,
+        *,
+        alter: str,
+        relation_clause: Callable[[str | None], str],
+        column_clause: Callable[[str, str | None], str],
+    ) -> tuple[str, ...]:
+        """`alter` with the relation's clause, then with every column's; `None` only on clears."""
+
+        statements: list[str] = []
+        if self.table is not None or self.clears:
+            statements.append(f"{alter} {relation_clause(self.table)}")
+        changes: list[str] = [
+            column_clause(column, text)
+            for column, text in self.columns
+            if text is not None or self.clears
+        ]
+        if changes:
+            statements.append(f"{alter} " + ", ".join(changes))
+        return tuple(statements)
+
 
 @dataclass(frozen=True)
 class RunStatementsCancellation:

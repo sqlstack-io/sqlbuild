@@ -20,7 +20,7 @@ const NEW_COLUMN: ColumnSpec = ColumnSpec {
     nullable: false,
 };
 /// Views whose rows or counts would repeat with a key's stored copies.
-const FINAL_VIEWS: [&str; 8] = [
+const FINAL_VIEWS: [&str; 9] = [
     "audit_results",
     "output_invocations",
     "output_tail",
@@ -29,6 +29,7 @@ const FINAL_VIEWS: [&str; 8] = [
     "diagnostics",
     "artifacts",
     "conflicts",
+    "server_requests",
 ];
 /// Views that fold every copy of a key to the same result.
 const FOLDING_VIEWS: [&str; 2] = ["invocations", "statements"];

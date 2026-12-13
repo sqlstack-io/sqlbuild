@@ -34,15 +34,16 @@ CLI flags (such as `--host`, `--port`, `--database-env`, and retention flags) ov
 
 ## `sqb admin`
 
-`sqb admin` operates directly on the control database (read from `SQLBUILD_CONTROL_DATABASE_URL`,
-or pass `--database-env NAME` if `server.toml` uses another variable). Pass `--json` or `--verbose`
+`sqb admin` operates directly on the control database (read from `SQLBUILD_CONTROL_DATABASE_URL`
+or the file `SQLBUILD_CONTROL_DATABASE_URL_FILE` names, or pass `--database-env NAME` if
+`server.toml` uses another variable). Pass `--json` or `--verbose`
 after the subcommand name.
 
 | Command | Purpose |
 | --- | --- |
 | `sqb admin create-location NAME` | Register a code location (`--json` prints its `location_id`) |
 | `sqb admin issue-location-token LOCATION_ID --expires-at RFC3339` | Issue a bearer token for `sqb location serve` (prints secret only on stdout) |
-| `sqb admin rotate-token ...` | Rotate a location bearer token (prints secret only on stdout) |
+| `sqb admin rotate-token TOKEN_ID` | Rotate a location bearer token (prints secret only on stdout); optional `--overlap-minutes` (up to `1440`) keeps the old token working |
 | `sqb admin create-service-account NAME --role ROLE` | Create a service account (`viewer`, `operator`, `developer`, or `admin`) and print its `sqbk_` key (`--description`, `--key-from-env VAR`) |
 | `sqb admin rotate-service-account NAME` | Rotate a service account key (optional `--overlap-minutes`, max `1440`) |
 | `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Disable or re-enable a service account's keys |

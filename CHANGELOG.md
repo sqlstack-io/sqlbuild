@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.353.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.352.0...v0.353.0) (2026-12-13)
+
+
+### Features
+
+* record slow server requests in Recall's server_requests view ([#2225](https://github.com/sqlstack-io/sqlbuild/issues/2225)) ([7e93244](https://github.com/sqlstack-io/sqlbuild/commit/7e93244c9dfeb509564a5debcc828ea58f841781))
+
+## [0.352.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.351.0...v0.352.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* ClickHouse tables no longer carry a `sqlbuild generation` table comment; the model description replaces it. Dropping and recreating a ClickHouse microbatch target outside SQLBuild no longer starts a new ledger generation.
+
+### Features
+
+* write warehouse comments on ClickHouse, MotherDuck and SQL Server ([#2238](https://github.com/sqlstack-io/sqlbuild/issues/2238)) ([53ac197](https://github.com/sqlstack-io/sqlbuild/commit/53ac197842b42511a82ca05ea209d07d78383a27))
+
+## [0.351.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.350.0...v0.351.0) (2026-12-13)
+
+
+### Features
+
+* read the control database URL from SQLBUILD_CONTROL_DATABASE_URL_FILE and follow a rotated password without a restart ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* sqb admin rotate-token --overlap-minutes keeps the old location token working for a window ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+
+### Bug Fixes
+
+* a worker launched while its control server restarts waits for it instead of failing the run ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* live updates recover from a silent or broken LISTEN session ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* the control server stops waiting on a control database that no longer answers ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
 ## [0.350.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.349.0...v0.350.0) (2026-12-12)
 
 

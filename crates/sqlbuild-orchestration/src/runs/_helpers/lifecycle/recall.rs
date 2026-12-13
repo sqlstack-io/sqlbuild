@@ -34,9 +34,9 @@ pub(crate) fn claim_record(
         }
     }
     match record.table {
-        Table::Meta | Table::Conflicts => {
+        Table::Meta | Table::Conflicts | Table::ServerRequests => {
             return Err(ControlError::Invalid(
-                "Recall store metadata is server-owned".into(),
+                "Recall store metadata and server requests are server-owned".into(),
             ));
         }
         Table::Artifacts => {
