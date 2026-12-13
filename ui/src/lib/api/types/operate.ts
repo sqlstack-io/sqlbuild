@@ -1079,7 +1079,8 @@ type PlanFields = {
 	seeds: { name: string; reason: string; qualified_name?: string }[];
 	source_loads: { name: string; kind: string; write_strategy?: string; cursor_column?: string; is_reload: boolean }[];
 	functions: { name: string; language: string; reason?: string }[];
-	python_nodes: { name: string; kind: string; phase: string; identity_status: string }[];
+	/** `changed_modules` names each project module whose code changed a `changed` node, e.g. `imported module python/nodes/constants.py`. */
+	python_nodes: { name: string; kind: string; phase: string; identity_status: string; changed_modules?: string[] }[];
 	warnings: PlanWarning[];
 	/** Whether any finding is an error, such as a model that couldn't be planned; a build of the plan is refused. */
 	has_errors?: boolean;

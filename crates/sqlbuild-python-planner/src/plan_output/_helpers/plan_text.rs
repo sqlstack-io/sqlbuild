@@ -25,6 +25,7 @@ use crate::plan_output::_helpers::display::model_materialization_label;
 use crate::plan_output::_helpers::migrations::pre_build_lines;
 use crate::plan_output::_helpers::plan_json::unified_diff;
 use crate::plan_output::_helpers::plan_json::{ERROR_ACTION, PLANNING_ERROR_REASON};
+use crate::plan_output::_helpers::python_identity::changed_modules;
 use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
@@ -379,7 +380,9 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         "value",
     )?)?;
     let mut diffs: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    let mut modules: Vec<String> = Vec::new();
     if identity_status == CHANGED_IDENTITY {
+        modules = changed_modules(entry)?;
         let sources = [
             (
                 definition_source_text(&native_field(entry, "previous_definition_json")?)?,
@@ -412,6 +415,7 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         identity_status,
         source_diff,
         dependency_diff,
+        changed_modules: modules,
         skip_reason: native_field(entry, "skip_reason")?.extract()?,
     })
 }

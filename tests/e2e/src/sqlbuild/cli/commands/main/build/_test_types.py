@@ -1073,6 +1073,7 @@ class PythonHelperPackageIdentityE2ETestCase:
     edited_text: str
     expected_identity_status: str
     expected_version_count: int
+    expected_changed_modules: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

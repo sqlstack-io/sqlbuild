@@ -83,3 +83,62 @@ pub(crate) fn dependency_source_text(raw_json: &Bound<'_, PyAny>) -> PyResult<Op
     }
     Ok(Some(blocks.join("\n\n")))
 }
+
+/// Each recorded dependency's source text by its source path, or `None` when none is recorded.
+fn sources_by_path(
+    raw_json: &Bound<'_, PyAny>,
+) -> PyResult<Option<std::collections::BTreeMap<String, String>>> {
+    let Some(payload) = json_object(raw_json)? else {
+        return Ok(None);
+    };
+    let Some(dependencies) = payload.get_item("dependencies")? else {
+        return Ok(None);
+    };
+    let Ok(dependencies) = dependencies.cast::<PyList>() else {
+        return Ok(None);
+    };
+    let mut sources: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    for dependency in dependencies.iter() {
+        let Ok(dependency) = dependency.cast_into::<PyDict>() else {
+            continue;
+        };
+        let path: String = text_item(&dependency, "source_path")?.unwrap_or_default();
+        let source: String = text_item(&dependency, "source_text")?.unwrap_or_default();
+        let entry: &mut String = sources.entry(path).or_default();
+        entry.push_str(&source);
+    }
+    Ok(Some(sources))
+}
+
+/// The modules whose code changed a node, as `module <path>` or `imported module <path>`.
+pub(crate) fn changed_modules(entry: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let (Some(previous), Some(current)) = (
+        sources_by_path(&native_field(entry, "previous_metadata_json")?)?,
+        sources_by_path(&native_field(entry, "current_metadata_json")?)?,
+    ) else {
+        return Ok(Vec::new());
+    };
+    let own: Option<String> = match json_object(&native_field(entry, "current_definition_json")?)? {
+        Some(payload) => text_item(&payload, "source_path")?,
+        None => None,
+    };
+    let label = |path: &str| -> String {
+        if own.as_deref() == Some(path) {
+            format!("module {path}")
+        } else {
+            format!("imported module {path}")
+        }
+    };
+    let mut changes: Vec<String> = Vec::new();
+    for (path, source) in &current {
+        match previous.get(path) {
+            None => changes.push(format!("{} added", label(path))),
+            Some(before) if before != source => changes.push(label(path)),
+            Some(_) => {}
+        }
+    }
+    for path in previous.keys().filter(|path| !current.contains_key(*path)) {
+        changes.push(format!("{} removed", label(path)));
+    }
+    Ok(changes)
+}

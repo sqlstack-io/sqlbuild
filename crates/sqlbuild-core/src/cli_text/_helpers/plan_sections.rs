@@ -255,6 +255,12 @@ pub(crate) fn python_entry_lines(
                 .iter()
                 .map(|change| STYLE.muted(&format!("    {change}"))),
         );
+        lines.extend(
+            entry
+                .changed_modules
+                .iter()
+                .map(|change| STYLE.muted(&format!("    changed: {change}"))),
+        );
         lines.extend(identity_diff_lines(entry));
         lines
     })
