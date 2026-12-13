@@ -34,10 +34,11 @@
 	let { view }: { view: RunDetailState } = $props();
 
 	const key = $derived(view.drawer);
-	const n = $derived(key ? (view.nodes.find((x) => x.nodeKey === key) ?? null) : null);
+	// The node's latest attempt: a retried member's node shows what its retry did, as its card does.
+	const n = $derived(key ? (view.currentNodes.find((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
 	const cause = $derived(n ? skipCauses(view.nodes, view.edges, [...(view.run ? [view.run] : []), ...(view.detail?.children ?? [])])(n) : null);
-	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key) : []);
+	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key && e.runId === n?.runId) : []);
 	const statements = $derived(key ? view.statements.filter((s) => s.nodeKey === key && s.runId === n?.runId) : []);
 	const running = $derived(statements.find((s) => s.status === 'running') ?? null);
 	/** The node's own queries (its build), apart from its checks' queries. */

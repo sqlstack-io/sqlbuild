@@ -36,14 +36,17 @@
 	/**
 	 * This run's checks on each node, from the same results the node's panel lists, for the card's badge: failing, then
 	 * warning, then passing. A node no check ran on in this run has none, so the catalog's own results never show here.
+	 * Keyed by the job run as well, so a retried member's node counts only its latest attempt's checks, as its card shows.
 	 */
+	const checkKey = (runId: string, nodeKey: string) => `${runId}\u0000${nodeKey}`;
 	const runChecks = $derived.by(() => {
 		const byNode = new Map<string, typeof view.events>();
 		for (const e of view.events) {
 			if (e.type !== 'audit_completed' || !e.nodeKey) continue;
-			const own = byNode.get(e.nodeKey);
+			const key = checkKey(e.runId, e.nodeKey);
+			const own = byNode.get(key);
 			if (own) own.push(e);
-			else byNode.set(e.nodeKey, [e]);
+			else byNode.set(key, [e]);
 		}
 		const counts = new Map<string, CheckCounts>();
 		for (const [key, events] of byNode) {
@@ -54,6 +57,8 @@
 		return counts;
 	});
 	const checkedText = (c: CheckCounts | undefined) => (c ? `${c.failing}/${c.warning}/${c.passing}/${c.total}` : '');
+	/** The counts as text: a live run's log lines make new events without changing them, and shouldn't redraw the graph. */
+	const checkSig = $derived([...runChecks].map(([k, c]) => `${k}=${checkedText(c)}`).join('|'));
 	/**
 	 * What the run's own lineage adds to each node's upstream. A managed source reads what its loader reads, which
 	 * the catalog lists under the loader, a node no run holds. The catalog's links stay, so a job's lines through
@@ -74,13 +79,15 @@
 		const byKey = catalogByKey;
 		const keep = narrowed;
 		const adds = runAdded;
+		void checkSig;
+		const checksNow = untrack(() => runChecks);
 		const out: CatalogNode[] = [];
 		for (const r of view.currentNodes) {
 			if (keep && !keep.has(r.nodeKey)) continue;
 			const c = byKey.get(r.nodeKey);
 			if (!c) continue;
 			const added = adds.get(r.nodeKey);
-			const checks = runChecks.get(r.nodeKey);
+			const checks = checksNow.get(checkKey(r.runId, r.nodeKey));
 			const checked = checkedText(checks);
 			const had = made.get(r);
 			if (had?.from === c && had.added === added && had.checked === checked) {
@@ -145,9 +152,11 @@
 		// Cmd or Ctrl and click ticks the node into the bar, as its tick box does; a plain click opens it.
 		if (picks(event)) return view.selectNode(node.id);
 		view.clickNode(node.id);
-		// A click on the checks badge also brings the node's checks into view in its panel.
-		if ((event.target as Element | null)?.closest?.('.checks')) void tick().then(() => document.querySelector('[data-testid="node-checks"]')?.scrollIntoView({ block: 'nearest' }));
+		if (onBadge(event)) showChecks();
 	}
+	/** A click on a card's checks badge also brings the node's checks into view in its panel. */
+	const onBadge = (event: Event) => !!(event.target as Element | null)?.closest?.('.checks');
+	const showChecks = () => void tick().then(() => document.querySelector('[data-testid="node-checks"]')?.scrollIntoView({ block: 'nearest' }));
 
 	// ---- a group run: the group's lineage, coloured by this run ----
 	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
@@ -197,16 +206,20 @@
 		memberGraph?.reset();
 	}
 	let memberSelection = $state<MemberSelection | null>(null);
+	/** Whether the last click in the group's graph was on a checks badge; the member graph reports only the node. */
+	let badgeClicked = false;
 	$effect(() => {
 		const node = memberSelection?.node;
-		if (node) untrack(() => view.clickNode(node));
+		if (!node) return;
+		untrack(() => view.clickNode(node));
+		if (badgeClicked) showChecks();
 	});
 </script>
 
 {#if narrowed?.size === 0}
 	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
 {:else if isGroup}
-	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
+	<div class="sb-flow relative flex min-h-0 flex-1 flex-col" onclickcapture={(e) => (badgeClicked = onBadge(e))}>
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
 		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
