@@ -31,3 +31,14 @@ pub(super) struct WriterWaitingForLockTestCase {
     /// Whether a holder is reported while the writer waits for the other process's lock, and once it has taken it.
     pub(super) expected_outcome: (bool, bool),
 }
+
+/// An API request whose writer turns queue behind another writer, with the slow-request line it logs.
+#[derive(Debug)]
+pub(super) struct WriterWaitTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// How long the other writer holds the lock after the request asks for its first turn.
+    pub(super) held: std::time::Duration,
+    /// The request's turns, and whether its total wait and its longest wait each cover the hold while its second, free turn adds less than the hold.
+    pub(super) expected_outcome: (u64, bool, bool, bool),
+}
