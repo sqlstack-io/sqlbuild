@@ -12,12 +12,15 @@ export function percentChange(before: number, after: number): number {
 	return before ? Math.round(((after - before) / before) * 100) : 0;
 }
 
-/** A changed node's page: its catalog detail, or the lineage graph when the server has no detail read. */
+/**
+ * A changed node's page: its catalog detail, or the lineage graph when the server has no detail read.
+ * Only nodes in the graph have either, so an audit or test changed has no page.
+ */
 export function nodeHref(change: NodeChange, catalogDetail: boolean): string | null {
-	if (change.op === 'removed') return null;
-	if (catalogDetail) return `/catalog/${change.key}${change.op === 'changed' ? '?tab=drift' : ''}`;
 	const graphNode = change.kind !== null || change.key.startsWith('model:') || !change.key.includes(':');
-	return graphNode ? `/lineage?focus=${encodeURIComponent(change.key)}` : null;
+	if (change.op === 'removed' || !graphNode) return null;
+	if (catalogDetail) return `/catalog/${change.key}${change.op === 'changed' ? '?tab=drift' : ''}`;
+	return `/lineage?focus=${encodeURIComponent(change.key)}`;
 }
 
 /** A commit hash as its first 7 characters; anything that isn't a full-length hash, such as a tag, as it is. */

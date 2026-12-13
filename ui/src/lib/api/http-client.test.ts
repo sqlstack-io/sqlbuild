@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed } from './http-client';
+import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
 import { timingTitle } from '$lib/run/plan-timings';
 import type { ChangedSignal, ConnectionState } from './signals';
 import type { ApiClient } from './client';
@@ -676,6 +676,13 @@ describe('overview', () => {
 
 	it('summarises the target when every listing is allowed', async () => {
 		expect((await server(200).overview(ORDERS))?.metrics.runs24h.total).toBe(0);
+	});
+});
+
+describe('parseLocationKey', () => {
+	it('splits a key at its first colon, and keeps a key with no target whole', () => {
+		expect(parseLocationKey('00000010-0000-4000-8000-000000000000:dev')).toEqual({ locationId: '00000010-0000-4000-8000-000000000000', target: 'dev' });
+		expect(parseLocationKey('00000010-0000-4000-8000-000000000000')).toEqual({ locationId: '00000010-0000-4000-8000-000000000000', target: '' });
 	});
 });
 
