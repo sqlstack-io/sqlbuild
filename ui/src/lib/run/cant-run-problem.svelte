@@ -37,7 +37,7 @@
 	.problem {
 		border: 1px solid color-mix(in srgb, var(--sb-error) 40%, var(--border));
 		border-left: 3px solid var(--sb-error);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		padding: 10px 14px;
 		background: color-mix(in srgb, var(--sb-error) 5%, transparent);
 		font-size: 12.5px;
@@ -59,7 +59,7 @@
 		margin-left: auto;
 		padding: 0 6px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 50%, var(--border));
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-error);
 		font-size: 11px;
 	}

@@ -158,7 +158,9 @@ jobs:
       - name: Refresh release lockfiles
         if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
           RELEASE_BRANCH: ${{ steps.release_branch.outputs.name || steps.open_release.outputs.branch }}
+          RELEASE_PR: ${{ steps.release_branch.outputs.pr || steps.open_release.outputs.pr }}
         # Also on an unchanged release pull request about to be checked again: its refresh may have
         # been refused, as when the merge queue held the branch, and checks of stale locks fail.
         # Release Please only bumps the sqlbuild-cli and sqlbuild-python crate versions, so updating
@@ -179,7 +181,29 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.lock uv.lock
           git commit -m "chore: refresh release lockfiles"
-          git push origin "HEAD:${RELEASE_BRANCH}"
+          # GitHub refuses a push to a pull request in the merge queue. The release left the queue
+          # before Release Please, but anything that queued it again since, such as a jump, would
+          # refuse this push and leave its head without checks, so it leaves the queue again
+          # right before each attempt. Unlike that dequeue, this one runs on any branch: a push
+          # refused there would leave the head without checks too.
+          for attempt in 1 2 3; do
+            # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+            queued="$(gh api graphql -F number="${RELEASE_PR}" -f owner="${GITHUB_REPOSITORY%/*}" \
+              -f name="${GITHUB_REPOSITORY#*/}" -f query='query($owner: String!, $name: String!, $number: Int!) {
+                repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isInMergeQueue } } }' \
+              --jq '.data.repository.pullRequest | select(.isInMergeQueue) | .id')" || queued=""
+            if [[ -n "${queued}" ]]; then
+              # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+              gh api graphql -f id="${queued}" \
+                -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
+                > /dev/null \
+                || echo "::warning::Could not take #${RELEASE_PR} out of the merge queue"
+            fi
+            git push origin "HEAD:${RELEASE_BRANCH}" && exit 0
+            echo "::warning::Push attempt ${attempt} to ${RELEASE_BRANCH} was refused"
+            (( attempt == 3 )) || sleep 15
+          done
+          exit 1
 
   # A separate job so that "Re-run failed jobs" re-dispatches and re-evaluates every trusted check
   # and repaints their statuses and Verify on the current head of the release branch.

@@ -101,7 +101,7 @@
 		align-items: center;
 		gap: 4px;
 		padding: 1px 6px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font-size: 12px;
 		white-space: nowrap;
 	}

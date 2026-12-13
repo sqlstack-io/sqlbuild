@@ -17,7 +17,7 @@
 	.strip i {
 		flex: 1;
 		max-width: 18px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		opacity: 0.8;
 	}
 	.caption {

@@ -54,7 +54,7 @@
 		width: 260px !important;
 		gap: 6px !important;
 		padding: 8px 10px !important;
-		border-radius: 2px !important;
+		border-radius: var(--radius) !important;
 		font-size: 12px !important;
 		line-height: 1.45;
 	}

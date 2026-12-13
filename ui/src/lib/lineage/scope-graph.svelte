@@ -154,7 +154,7 @@
 		flex-direction: column;
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.scope-graph :global(.svelte-flow__node-asset),

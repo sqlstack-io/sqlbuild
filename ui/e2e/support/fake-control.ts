@@ -487,7 +487,7 @@ export class FakeControl {
 		return json(route, { applied: true });
 	}
 
-	/** As the server: the job's next attempt inside the group run under way, once its latest attempt has ended. */
+	/** As the server: the job's next attempt inside the group run under way, once its latest attempt has ended or, stopping it first, while it runs. */
 	#retryMember(route: Route, body: Record<string, unknown>) {
 		this.writes.push({ target: 'shop', path: '/runs/retry-member', body, status: 200 });
 		const live = this.groupRun;
@@ -501,7 +501,12 @@ export class FakeControl {
 		}
 		// An automatic retry still waiting out its delay is replaced: the new attempt takes its number and its nodes.
 		const waiting = !!latest.queued && !!latest.retry?.automatic && !latest.replaced;
-		if (!latest.failed && !waiting) return json(route, { error: `${body.job_key} is still queued or running` }, 400);
+		const running = !latest.queued && !latest.failed && !latest.blockedBy && !latest.cancelled && !latest.replaced;
+		if (running && latest.cancelRequestedAt) return json(route, { error: `${body.job_key} is being cancelled; retry it once it ends` }, 400);
+		if (latest.queued && !waiting) return json(route, { error: `${body.job_key} hasn't started yet` }, 400);
+		if (!latest.failed && !waiting && !running) return json(route, { error: `${body.job_key} can't be retried` }, 400);
+		// A running attempt is asked to stop, and its retry builds what it hasn't built yet.
+		if (running) latest.cancelRequestedAt = new Date().toISOString();
 		const source = waiting && body.scope === 'whole_job' ? attempts[0] : latest;
 		const nodes = Object.entries(source.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
 		if (waiting) latest.replaced = true;

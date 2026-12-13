@@ -19,7 +19,7 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{LocationMetadataPage, LocationServe, ReadFailure};
 use crate::native_commands::tests::helpers::{
     acknowledge_complete_pages, location_options, one_location, published_location,
-    republished_location,
+    republished_location, write_script,
 };
 use crate::native_commands::tests::test_types::BilledDeferralTestCase;
 use crate::native_commands::tests::test_types::DynamicResumeTestCase;
@@ -831,10 +831,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
     let directory = tempfile::tempdir().expect("temporary directory");
     let reader = |name: &str, body: &str| {
         let path = directory.path().join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("reader script");
-        let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&path, permissions).expect("executable");
+        write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     };
     let test_cases = [
@@ -875,6 +872,19 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 "rotated-reader",
                 &format!(
                     r#"count="{}/rotated-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; if [ "$n" = 1 ]; then echo '{{"failed":{{"reason":"password authentication failed for user shop","page_size":false}}}}'; else echo '{{"failed":{{"reason":"permission denied (start '"$n"')","page_size":false}}}}'; fi; read line"#,
+                    directory.path().display()
+                ),
+            ),
+            kind: WarehouseHistoryKind::AuditResults,
+            expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "permission denied (start 2)"),
+            expected_line: "Warehouse history read failed for audit results (2000-row page): permission denied (start 2).",
+        },
+        ReadFailureTestCase {
+            description: "an expired Snowflake login reconnects once, and the fresh reader's answer is the page's",
+            script: reader(
+                "expired-reader",
+                &format!(
+                    r#"count="{}/expired-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; if [ "$n" = 1 ]; then echo '{{"failed":{{"reason":"390114 (08001): Authentication token has expired.  The user must authenticate again.","page_size":false}}}}'; else echo '{{"failed":{{"reason":"permission denied (start '"$n"')","page_size":false}}}}'; fi; read line"#,
                     directory.path().display()
                 ),
             ),
@@ -1626,18 +1636,14 @@ fn given_a_completed_sync_when_finishing_then_its_reader_resumes_expired_holds_o
         let directory = tempfile::tempdir().expect("temporary directory");
         let requests = directory.path().join("requests");
         let script = directory.path().join("location");
-        std::fs::write(
+        write_script(
             &script,
-            format!(
+            &format!(
                 "#!/bin/sh\nwhile read line; do echo \"$line\" >> '{}'; echo '{}'; done\n",
                 requests.display(),
                 test_case.reply
             ),
-        )
-        .expect("location script");
-        let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&script, permissions).expect("executable");
+        );
         let options = location_options(directory.path());
         let state = tokio::runtime::Builder::new_current_thread()
             .enable_all()

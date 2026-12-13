@@ -60,7 +60,7 @@
 		width: 26px;
 		height: 26px;
 		place-items: center;
-		border-radius: 4px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	.head :global(.close:hover) {

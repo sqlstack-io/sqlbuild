@@ -158,7 +158,7 @@
 		margin-top: 14px;
 		padding: 18px 24px 24px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.edges {
@@ -193,7 +193,7 @@
 		min-width: 0;
 		padding: 8px 10px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 	}

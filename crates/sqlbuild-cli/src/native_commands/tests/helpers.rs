@@ -136,18 +136,14 @@ pub(super) fn republished_location(
     LocationMetadataSync,
 ) {
     let script = directory.join(format!("location-{wakes_compute}"));
-    std::fs::write(
+    write_script(
         &script,
-        format!(
+        &format!(
             "#!/bin/sh\ncase \" $* \" in *\" debug \"*) echo '{{\"history_reads_wake_compute\": \
              {wakes_compute}, \"local_files\": [], \"missing_secrets\": 0}}'; exit 0;; esac\n\
              while read line; do echo '{{\"failed\":{{\"reason\":\"permission denied\",\"page_size\":false}}}}'; done\n"
         ),
-    )
-    .expect("location script");
-    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&script, permissions).expect("executable");
+    );
     let options = location_options(directory);
     let client = connect_location_work((&options.server_url, "token"), options.location_id)
         .expect("work client");
@@ -693,19 +689,15 @@ pub(super) fn reconciling_sync(
         .expect("page");
     });
     let script = reader.path().join("reader");
-    std::fs::write(
+    write_script(
         &script,
-        format!(
+        &format!(
             "#!/bin/sh\nwhile read line; do case \"$line\" in *sink_deliveries*) \
              echo '{{\"sinks\":[]}}';; *) n=$(cat '{0}/reads' 2>/dev/null | wc -l); \
              printf '%s\\n' \"$line\" >> '{0}/reads'; cat \"{0}/page-$n.json\";; esac; done\n",
             reader.path().display()
         ),
-    )
-    .expect("reader script");
-    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&script, permissions).expect("executable");
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -816,4 +808,42 @@ pub(super) fn delivered_page(
         state.next_at = tokio::time::Instant::now();
     }
     (state, waits)
+}
+
+/// Writes `body` to `path` as an executable script from a child process, as the launcher tests copy their forwarder: this process never holds a write handle to it, so a test forking in parallel can't inherit one and make the script's launch fail with ETXTBSY.
+pub(super) fn write_script(path: &Path, body: &str) {
+    let status = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "printf '%s' \"$2\" > \"$1\" && chmod 755 \"$1\"",
+            "sh",
+        ])
+        .arg(path)
+        .arg(body)
+        .status()
+        .expect("run sh");
+    assert!(
+        status.success(),
+        "write the script {}: {status:?}",
+        path.display()
+    );
+}
+
+#[cfg(target_os = "linux")]
+/// The bytes this thread has passed to `write` so far.
+pub(super) fn written_here() -> usize {
+    let io = std::fs::read_to_string("/proc/thread-self/io").expect("this thread's I/O counters");
+    io.lines()
+        .find_map(|line| line.strip_prefix("wchar: "))
+        .and_then(|bytes| bytes.trim().parse().ok())
+        .expect("a wchar counter")
+}
+
+#[cfg(target_os = "linux")]
+/// The way scripts were written before: in this process, which holds the file open while it writes.
+pub(super) fn write_in_process(path: &Path, body: &str) {
+    std::fs::write(path, body).expect("script");
+    let mut permissions = std::fs::metadata(path).expect("metadata").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(path, permissions).expect("executable");
 }

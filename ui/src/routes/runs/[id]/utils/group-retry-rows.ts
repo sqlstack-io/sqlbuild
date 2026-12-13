@@ -40,6 +40,14 @@ export function retriableJobs(children: readonly Run[]): Run[] {
 }
 
 /**
+ * The jobs whose latest attempt is running, which a person's retry stops first and runs again from what it hasn't
+ * built. As on the server, one that hasn't started or whose cancel is under way can't be retried yet.
+ */
+export function restartableJobs(children: readonly Run[]): Run[] {
+	return latestAttempts(children).filter((c) => (c.status === 'launched' || c.status === 'running' || c.status === 'unresponsive') && !c.cancelRequestedAt);
+}
+
+/**
  * The failed latest attempts that built nothing, by run ID: every node they had didn't run, as when their worker
  * couldn't start. Each is retried on its own from its row or its panel; the Rerun menu retries every failed job at once.
  */

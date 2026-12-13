@@ -61,7 +61,16 @@
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 
 	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
-	let cmdEl = $state<HTMLInputElement>();
+	let cmdEl = $state<HTMLTextAreaElement>();
+	let lineWidth = $state(0);
+	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
+	$effect(() => {
+		void cmd;
+		void lineWidth;
+		if (!cmdEl || CSS.supports('field-sizing', 'content')) return;
+		cmdEl.style.height = 'auto';
+		cmdEl.style.height = `${cmdEl.scrollHeight}px`;
+	});
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
@@ -486,6 +495,8 @@
 	}
 
 	function onKeydown(e: KeyboardEvent) {
+		// The command is one line that wraps to show itself whole; Enter never adds a line break.
+		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
 		if (!acOpen || !suggestions.length) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -667,12 +678,17 @@
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
 		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
-		<div class="line">
+		<div class="line" bind:clientWidth={lineWidth}>
 			<span class="faint">$</span>
-			<input
+			<textarea
 				bind:this={cmdEl}
 				bind:value={cmd}
-				oninput={track}
+				rows="1"
+				oninput={() => {
+					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
+					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
+					track();
+				}}
 				onclick={track}
 				onkeyup={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && track()}
 				onkeydown={onKeydown}
@@ -681,7 +697,7 @@
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
 				readonly={DEMO}
-			/>
+			></textarea>
 			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
@@ -741,9 +757,10 @@
 
 	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
-		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px" inner="flex min-h-full flex-col">
+		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if jobWork}
-				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />
+				<!-- Keyed by the plan asked for, so another narrowing or a republish starts with no search, filter or open groups. -->
+				{#key workKey}<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />{/key}
 			{:else}
 			{#if shown?.verb}
 				<div class="summary" class:capped={shown.verb === 'build' && tab !== 'graph'}>
@@ -752,6 +769,7 @@
 					{/if}
 					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
+					{#if shown.verb === 'build' && planParts.some((p) => p.plan.synced_copy && !p.plan.synced_copy.synced_at)}<span class="audits-note" data-testid="plan-partly-synced" title="Not every table this plan reads had synced from the warehouse when it was made, so it can show a change as new or miss one. The run plans again, live, when it starts.">Planned from a copy not fully synced yet</span>{/if}
 					<div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
 					</div>
@@ -982,12 +1000,20 @@
 		display: flex;
 		min-width: 0;
 		flex: 1;
-		align-items: center;
+		align-items: flex-start;
 		gap: 10px;
 		padding: 1px 2px 1px 10px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
+	}
+	.line > .faint {
+		font-size: 12.5px;
+		line-height: 1.5;
+		padding-top: 6px;
+	}
+	.line > :global(button) {
+		margin-top: 1px;
 	}
 	.line:focus-within {
 		border-color: var(--primary);
@@ -999,15 +1025,30 @@
 		}
 		.line {
 			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+		/* The command takes the whole width; its buttons go on a row below it, at the right. */
+		.cmd .line textarea {
+			flex-basis: calc(100% - 24px);
+		}
+		.line > :global(button:first-of-type) {
+			margin-left: auto;
 		}
 	}
-	.line input {
+	/* The command wraps and grows to show itself whole instead of scrolling sideways. */
+	.line textarea {
 		min-width: 0;
 		flex: 1;
+		field-sizing: content;
+		padding: 6px 0;
+		resize: none;
 		background: transparent;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 12.5px;
+		line-height: 1.5;
+		overflow-wrap: break-word;
+		white-space: pre-wrap;
 		outline: none;
 	}
 	.ac {
@@ -1021,7 +1062,7 @@
 		margin-top: 4px;
 		padding: 4px 0;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--popover);
 		box-shadow: var(--sb-elev);
 	}
@@ -1142,7 +1183,7 @@
 		gap: 12px;
 		padding: 14px 18px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
@@ -1212,6 +1253,9 @@
 	.summary span {
 		color: var(--sb-text-faint);
 	}
+	.summary .sb-tag {
+		color: var(--foreground);
+	}
 	.within {
 		margin: 0;
 		padding: 6px 24px;
@@ -1244,7 +1288,7 @@
 		min-height: 320px;
 		flex: 1;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.graph-note {
 		margin: 0 0 8px;
@@ -1304,7 +1348,7 @@
 		gap: 12px;
 		padding: 5px 9px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -1353,7 +1397,7 @@
 	.member-error {
 		padding: 10px 12px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 35%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-error) 7%, transparent);
 		color: var(--sb-error);
 		font-size: 12.5px;

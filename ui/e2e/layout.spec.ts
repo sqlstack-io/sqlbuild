@@ -457,6 +457,24 @@ for (const width of WIDTHS) {
 	});
 }
 
+// The Plan page's command box grows to show a long command whole, at a laptop's width and a phone's.
+for (const width of [1440, 390]) {
+	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const command = 'sqb build stg_orders+ --exclude stg_payments --vars \'{"day":7,"region":"eu","note":"late"}\' --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
+		await settle(page);
+		const box = page.getByRole('textbox', { name: 'Command' });
+		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
+		expect(size.sw, 'no sideways scroll').toBeLessThanOrEqual(size.cw + 1);
+		expect(size.sh, 'no hidden lines').toBeLessThanOrEqual(size.ch + 1);
+		const chip = page.locator('.summary .sb-tag').first();
+		await expect(chip).toBeVisible();
+		const [chipColour, textColour] = await Promise.all([chip.evaluate((el) => getComputedStyle(el).color), box.evaluate((el) => getComputedStyle(el).color)]);
+		expect(chipColour, 'chips read in the text colour').toBe(textColour);
+	});
+}
+
 // On a phone the lists scroll sideways; their cells still never cut a value off part-way.
 test.describe('390px', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
@@ -472,5 +490,27 @@ test.describe('390px', () => {
 		await page.goto(awkward('/triggers'));
 		await settle(page);
 		expect(await page.evaluate(triggerCellsCut)).toEqual([]);
+	});
+
+	test("a catalog node's SQL switch shows every view whole, and View in lineage stays on the meta line", async ({ page }) => {
+		await page.goto(awkward('/catalog'));
+		await settle(page);
+		await page.locator('a[href*="/catalog/"]').first().click();
+		await settle(page);
+		const lineage = page.getByRole('link', { name: 'View in lineage' }).filter({ visible: true });
+		await expect(lineage).toHaveCount(1);
+		const [link, first] = await Promise.all([lineage.boundingBox(), page.locator('.meta-row span').first().boundingBox()]);
+		expect(Math.abs(link!.y + link!.height / 2 - (first!.y + first!.height / 2)), 'the button sits on the meta line').toBeLessThan(link!.height / 2);
+
+		await page.goto('/catalog/fact_orders?tab=sql&mock');
+		await settle(page);
+		const bar = (await page.locator('.sql-viewer > header').boundingBox())!;
+		for (const name of ['Raw', 'Compiled', 'Side by side']) {
+			const tab = (await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name }).boundingBox())!;
+			expect(tab.x, `${name} starts inside the toolbar`).toBeGreaterThanOrEqual(bar.x);
+			expect(tab.x + tab.width, `${name} ends inside the toolbar`).toBeLessThanOrEqual(bar.x + bar.width + 1);
+			expect(tab.y, `${name} starts inside the toolbar`).toBeGreaterThanOrEqual(bar.y);
+			expect(tab.y + tab.height, `${name} ends inside the toolbar`).toBeLessThanOrEqual(bar.y + bar.height + 1);
+		}
 	});
 });

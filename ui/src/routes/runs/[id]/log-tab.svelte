@@ -639,7 +639,7 @@
 		display: inline-block;
 		min-width: 52px;
 		padding: 0 6px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--tone) 12%, transparent);
 		color: var(--tone);
 		font-size: 11px;
@@ -649,7 +649,7 @@
 	.code {
 		margin: 0 1px;
 		padding: 0 4px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-error) 12%, transparent);
 		color: var(--sb-error);
 		font-family: var(--font-mono, monospace);

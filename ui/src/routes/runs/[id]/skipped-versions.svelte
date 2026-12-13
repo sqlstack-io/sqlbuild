@@ -89,7 +89,7 @@
 		width: 300px !important;
 		gap: 0 !important;
 		padding: 0 !important;
-		border-radius: 3px !important;
+		border-radius: var(--radius) !important;
 		font-size: 12.5px !important;
 		line-height: 1.5;
 	}
