@@ -150,6 +150,20 @@ fn given_comma_items_with_joins_when_a_joined_source_gains_columns_then_their_ke
             expected_affected: false,
         },
         DialectAddedColumnsTestCase {
+            description: "duckdb: a struct field read from a column named like a gained column",
+            dialect: "duckdb",
+            sql: r#"SELECT c.region.code FROM __ref("customers") AS c
+                JOIN __source("orders") AS o ON c.customer_id = o.customer_id"#,
+            expected_affected: true,
+        },
+        DialectAddedColumnsTestCase {
+            description: "duckdb: a struct field named like a gained column",
+            dialect: "duckdb",
+            sql: r#"SELECT c.address.region FROM __ref("customers") AS c
+                JOIN __source("orders") AS o ON c.customer_id = o.customer_id"#,
+            expected_affected: false,
+        },
+        DialectAddedColumnsTestCase {
             description: "databricks: a later comma item joining the source USING a column it gains",
             dialect: "databricks",
             sql: r#"SELECT c.customer_id FROM __ref("customers") AS c,

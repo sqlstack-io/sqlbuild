@@ -139,3 +139,83 @@ def run_recheck(
         timeout=30,
     )
     return result, log.read_text(encoding="utf-8")
+
+
+# Stands in for gh in Release Please's "Find the unchanged release pull request" step: release
+# pull request #1802 on branch release-branch at release-head, whose Verify status is `verify`
+# (none when null) with the description `description`, and no open nightly-verify issues; applies
+# --jq with jq.
+_UNCHANGED_FAKE_GH: str = r"""
+import json, os, subprocess, sys
+
+arguments = sys.argv[1:]
+with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
+    state = json.load(handle)
+if arguments[:2] == ["pr", "list"]:
+    reply = [{"number": 1802}]
+elif arguments[:2] == ["pr", "view"]:
+    reply = {"headRefName": "release-branch", "headRefOid": "release-head"}
+elif arguments[:2] == ["issue", "list"]:
+    reply = []
+elif arguments[0] == "api" and "/commits/release-head/status" in arguments[1]:
+    statuses = [
+        {"context": "Verify", "state": state["verify"], "description": state["description"]}
+    ]
+    reply = {"statuses": statuses if state["verify"] else []}
+else:
+    sys.exit(1)
+filter_ = arguments[arguments.index("--jq") + 1]
+sys.stdout.write(
+    subprocess.run(
+        ["jq", "-r", filter_], input=json.dumps(reply), capture_output=True, text=True, check=True
+    ).stdout
+)
+"""
+
+
+def run_unchanged_release(
+    tmp_path: Path, *, verify: str | None, description: str, event_name: str, run_attempt: str
+) -> str:
+    """Run Release Please's "Find the unchanged release pull request" step with the release head's
+    Verify state `verify` and description `description`, for a run of `event_name` on attempt
+    `run_attempt`; return the release branch it hands to the release checks, or "" for none."""
+    workflow: Any = yaml.safe_load(
+        (REPOSITORY_ROOT / ".github/workflows/release-please.yml").read_text(encoding="utf-8")
+    )
+    steps: dict[str, dict[str, Any]] = {
+        step.get("id", ""): step for step in workflow["jobs"]["release-please"]["steps"]
+    }
+    step: dict[str, Any] = steps["open_release"]
+    bin_: Path = tmp_path / "bin"
+    bin_.mkdir()
+    gh: Path = bin_ / "gh"
+    _ = gh.write_text(f"#!{sys.executable}\n{_UNCHANGED_FAKE_GH}", encoding="utf-8")
+    gh.chmod(0o755)
+    state: Path = tmp_path / "state.json"
+    _ = state.write_text(
+        json.dumps({"verify": verify, "description": description}), encoding="utf-8"
+    )
+    output: Path = tmp_path / "output"
+    _ = output.write_text("", encoding="utf-8")
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env=os.environ
+        | {
+            "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": REPOSITORY,
+            "GITHUB_EVENT_NAME": event_name,
+            "GITHUB_RUN_ATTEMPT": run_attempt,
+            "GITHUB_OUTPUT": str(output),
+            "FAKE_GH_STATE": str(state),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    outputs: dict[str, str] = dict(
+        line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines()
+    )
+    assert outputs.get("pr") == "1802", outputs
+    return outputs.get("branch", "")

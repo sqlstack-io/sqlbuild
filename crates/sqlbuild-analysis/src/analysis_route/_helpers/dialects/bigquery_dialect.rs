@@ -22,6 +22,7 @@ use crate::analysis_route::models::{
 use crate::analysis_route::types::NativeDialect;
 use crate::type_system::main::normalize_text_type::normalize_text_type;
 use crate::type_system::models::{NormalizedType, TypeDialect, TypeFamily};
+use crate::warehouse_types::main::user_defined_custom::user_defined_custom;
 
 impl NativeDialect for BigQueryDialect {
     fn name(&self) -> &'static str {
@@ -219,6 +220,7 @@ fn native_type(data_type: &DataType) -> Option<String> {
             format!("{RANGE_TYPE_NAME}<{element}>")
         }
         DataType::Custom { name } => custom_type(&name.replace(' ', "").to_ascii_uppercase())?,
+        DataType::UserDefined { .. } => return native_type(&user_defined_custom(data_type)?),
         _ => return None,
     })
 }

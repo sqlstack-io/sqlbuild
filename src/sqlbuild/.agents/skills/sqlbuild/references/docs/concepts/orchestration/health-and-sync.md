@@ -124,7 +124,7 @@ previews, history, and costs show **Syncing warehouse history** until the first 
 ## Inspect published SQL
 
 Inspect a single node's raw and compiled SQL from the current publication without a local checkout
-or warehouse connection (requires Developer, Admin, or a [project role](server.md#define-project-roles)
+or warehouse connection (requires Developer, Admin, or a [project role](server-access.md#define-project-roles)
 with `view.sql`):
 
 ```bash
