@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.350.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.349.0...v0.350.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290))
+
+### Features
+
+* --vars takes KEY=VALUE and repeats, and the Plan page reads quotes as a shell does ([#2286](https://github.com/sqlstack-io/sqlbuild/issues/2286)) ([488d3fc](https://github.com/sqlstack-io/sqlbuild/commit/488d3fc00dab91e806b0f30def3d58178d4548ba))
+* let a server open republish to requests without credentials ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+
+
+### Bug Fixes
+
+* a republish requested while another of its target waits joins it ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290)) ([d505a8b](https://github.com/sqlstack-io/sqlbuild/commit/d505a8ba8cebe79e7fa4c7a821a1fd381ac7d73b))
+* rerun a job group's failed singular audit in the member that ran it ([#2291](https://github.com/sqlstack-io/sqlbuild/issues/2291)) ([32bec87](https://github.com/sqlstack-io/sqlbuild/commit/32bec879cf684b38e7d8e9d7c4216206aa3026d2))
+* **server:** list the nodes each SQL test reads ([#2289](https://github.com/sqlstack-io/sqlbuild/issues/2289)) ([80a74ed](https://github.com/sqlstack-io/sqlbuild/commit/80a74ed87cd2f7802ac5320b66f9124dadb110ab))
+
 ## [0.349.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.348.0...v0.349.0) (2026-12-12)
 
 

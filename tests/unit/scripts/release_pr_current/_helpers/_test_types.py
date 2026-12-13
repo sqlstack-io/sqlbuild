@@ -73,19 +73,6 @@ class QueuedBeforeReleaseTestCase:
 
 
 @dataclass(frozen=True)
-class GroupQueueTimeTestCase:
-    """A group of two pull requests, each queued so many minutes after the release pull request
-    opened or unreadable, and whether hold keeps it out of the queue."""
-
-    description: str
-    enqueued: tuple[tuple[int, int], ...]
-    unreadable: tuple[int, ...]
-    expected_exit_code: int
-    expected_labelled: tuple[str, ...]
-    expected_warning: bool
-
-
-@dataclass(frozen=True)
 class FreezeSequenceTestCase:
     """A group held under a release attempt, its runs, and what hold and requeue do to them."""
 
@@ -163,3 +150,22 @@ class HeldGroupTestCase:
     ahead: str
     expected_labelled: tuple[str, ...]
     expected_left_queue: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GroupQueueTimeTestCase:
+    """A group of two pull requests, each queued so many minutes after the release pull request
+    opened, and the pull requests hold labels."""
+
+    description: str
+    enqueued: tuple[tuple[int, int], ...]
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RequeueOrderTestCase:
+    """Pull requests held for a release, and the order requeue returns them in."""
+
+    description: str
+    held: tuple[int, ...]
+    expected_requeued: tuple[str, ...]
