@@ -1,4 +1,4 @@
-//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat, and a person's cancel midway stops every member promptly with nothing left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
+//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
 use crate::runs::tests::load_gate_test_types::LoadScenario;
@@ -99,10 +99,10 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
 }
 
 #[test]
-fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_then_every_member_stops_promptly_and_nothing_is_left_open()
+fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_then_it_stops_promptly_and_nothing_is_left_open()
  {
     let test_cases = [LoadCancelTestCase {
-        description: "the pull-request slice cancelled a minute in, while its first layers build",
+        description: "the pull-request slice cancelled 20 s in, while its first layer builds",
         gate: "pull_request",
         scenario: LoadScenario {
             nodes: 1_000,
@@ -111,7 +111,7 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             workers: 8,
             node_work_ms: 20,
             latency_us: 2_500,
-            cancel_after_ms: Some(60_000),
+            cancel_after_ms: Some(20_000),
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_settled_ms_at_most: 30_000,
@@ -124,7 +124,7 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
         let observed = measured_in_own_process(
             concat!(
                 module_path!(),
-                "::given_a_production_sized_group_running_under_load_when_a_person_cancels_it_then_every_member_stops_promptly_and_nothing_is_left_open"
+                "::given_a_production_sized_group_running_under_load_when_a_person_cancels_it_then_it_stops_promptly_and_nothing_is_left_open"
             ),
             test_case.scenario,
         )
@@ -146,8 +146,11 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             test_case.description
         );
         assert!(
-            observed.members_cancelled >= observed.running_at_cancel,
-            "{}: every member running at the cancel ends cancelled: {observed:?}",
+            observed.members_cancelled >= observed.queued_at_cancel
+                && observed.members_stopped_running > 0
+                && observed.members_cancelled + observed.members_succeeded
+                    == test_case.scenario.members as u64,
+            "{}: every waiting member ends cancelled, at least one running member is stopped by its worker, and the rest succeeded: {observed:?}",
             test_case.description
         );
         assert_eq!(

@@ -620,6 +620,15 @@ async fn observed(
         )
         .await,
     );
+    let members_stopped_running = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND status='cancelled' \
+             AND started_at IS NOT NULL",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
     let nodes_unfinished = count(
         rows(
             store,
@@ -645,6 +654,7 @@ async fn observed(
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),
             members_cancelled: u64::try_from(members_cancelled).unwrap_or_default(),
+            members_stopped_running: u64::try_from(members_stopped_running).unwrap_or_default(),
             nodes_unfinished: u64::try_from(nodes_unfinished).unwrap_or(u64::MAX),
             fences: tally.fences,
             pool_timeouts: tally.pool_timeouts,

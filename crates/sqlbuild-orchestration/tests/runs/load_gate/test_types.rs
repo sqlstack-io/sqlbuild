@@ -58,6 +58,8 @@ pub(crate) struct LoadGateObserved {
     /// From the group's request to its end.
     pub(crate) wall_ms: u64,
     pub(crate) members_cancelled: u64,
+    /// Members that started and then ended cancelled, so their own worker stopped them.
+    pub(crate) members_stopped_running: u64,
     /// The members' nodes still pending or running once the group had ended.
     pub(crate) nodes_unfinished: u64,
     /// The members launched or running, and still queued, when the person cancelled the group.
@@ -127,9 +129,10 @@ impl crate::scheduler::types::RunLauncher for LoadLauncher {
             return Ok(());
         };
         let scope = (self.location, "development");
-        let unreported = std::mem::take(&mut self.tally().unreported);
-        for (run_id, claim_id) in unreported {
-            ended_before_start(store, lease, (run_id, claim_id)).await?;
+        let unreported = self.tally().unreported.clone();
+        for run in unreported {
+            ended_before_start(store, lease, run).await?;
+            self.tally().unreported.retain(|ended| *ended != run);
         }
         advance_groups(store, lease, (&BTreeMap::new(), scope)).await?;
         // As the server's launcher does: read each active worker's run, then claim, renewing the lease every few seconds throughout.
