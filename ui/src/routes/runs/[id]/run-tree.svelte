@@ -76,7 +76,9 @@
 		onselector,
 		retriable = new Set(),
 		retrying = false,
-		onretryjob
+		onretryjob,
+		restartable = new Set(),
+		onrestartjob
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -131,6 +133,9 @@
 		/** A retry or cancel is being sent: the row's retry waits for it. */
 		retrying?: boolean;
 		onretryjob?: (runId: string) => void;
+		/** The running jobs whose row offers to stop and run them again, by the run ID of their latest attempt. */
+		restartable?: ReadonlySet<string>;
+		onrestartjob?: (runId: string) => void;
 	} = $props();
 
 	const ROW = 27;
@@ -642,12 +647,16 @@
 									{#if q?.retry}<span class="retry" data-testid="retry-mark" title="Retries attempt {q.retry.prior.memberAttempt ?? 1}: {queueNote(q, r.run!, now)}"><RotateCwIcon size={11} />retry</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
-								{#if r.kind === 'job' && retriable.has(r.runId)}
-									<!-- A job that built nothing retries on its own here; the Rerun menu retries every failed job at once. -->
+								{#if r.kind === 'job' && (retriable.has(r.runId) || restartable.has(r.runId))}
+									<!-- A job that built nothing retries on its own here, and a running one stops and runs again; the Rerun menu retries every failed job at once. -->
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-xs' })} aria-label="Actions for {r.label}" data-testid="job-menu"><EllipsisIcon /></DropdownMenu.Trigger>
-										<DropdownMenu.Content align="end" class="w-36">
-											<DropdownMenu.Item disabled={retrying} onSelect={() => onretryjob?.(r.runId)}>Retry job</DropdownMenu.Item>
+										<DropdownMenu.Content align="end" class={retriable.has(r.runId) ? 'w-36' : 'w-60'}>
+											{#if retriable.has(r.runId)}
+												<DropdownMenu.Item disabled={retrying} onSelect={() => onretryjob?.(r.runId)}>Retry job</DropdownMenu.Item>
+											{:else}
+												<DropdownMenu.Item disabled={retrying} onSelect={() => onrestartjob?.(r.runId)}>Rerun (stops this job first)</DropdownMenu.Item>
+											{/if}
 										</DropdownMenu.Content>
 									</DropdownMenu.Root>
 								{/if}

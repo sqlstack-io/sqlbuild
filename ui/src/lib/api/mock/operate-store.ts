@@ -708,7 +708,7 @@ export class MockOperate {
 
 	// ---- actions: runs ----
 
-	/** As the server: the job's next attempt inside its group run, while the group runs and once its latest attempt has ended. */
+	/** As the server: the job's next attempt inside its group run, while the group runs, once its latest attempt has ended or, stopping it first, while it runs. */
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
 		this.#need('run.rerun');
 		const group = this.#require(groupRunId);
@@ -716,9 +716,18 @@ export class MockOperate {
 		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
 		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this job group run`, 400);
 		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
-		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
+		const running = latest.run.status === 'launched' || latest.run.status === 'running' || latest.run.status === 'unresponsive';
+		if (latest.script.cancel && !isTerminal(latest.run.status)) throw new ApiError(`${jobKey} is being cancelled; retry it once it ends`, 400);
+		if (isActive(latest.run.status) && !running) throw new ApiError(`${jobKey} hasn't started yet`, 400);
+		// Stopping it needs run.cancel too; its retry builds what it hasn't built yet.
+		if (running) this.#need('run.cancel');
 		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);
 		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
+		// As on the server, the stop and the retry happen together: a refusal leaves it running.
+		if (running) {
+			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			this.#emit(latest);
+		}
 		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
 		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
 		group.run.childRunCount += 1;
