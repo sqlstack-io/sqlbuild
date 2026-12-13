@@ -101,3 +101,12 @@ class AdhocGroupRefusalTestCase:
     expected_permission_code: str
     # The ad-hoc launch's HTTP status; a refusal's body repeats the dry run's text exactly.
     expected_launch_status: int
+
+
+@dataclass(frozen=True)
+class InheritedSettingsTestCase:
+    description: str
+    first: tuple[str, ...]
+    rerun_flags: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    expected_amounts: list[tuple[int]]

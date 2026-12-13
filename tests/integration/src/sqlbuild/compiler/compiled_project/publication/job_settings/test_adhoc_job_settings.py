@@ -14,6 +14,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    InheritedSettingsTestCase,
     AdhocGroupRefusalTestCase,
     FrozenJobSelectorsTestCase,
     GroupPreviewTestCase,
@@ -615,3 +616,41 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
             error or reason,
         ), f"{command}: {launched}"
     assert group["status"] == "success", group
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedSettingsTestCase(
+            description="a rerun naming a past run runs with that run's vars and full refresh",
+            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            rerun_flags=(),
+            expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_amounts=[(5,)],
+        ),
+        InheritedSettingsTestCase(
+            description="a typed var overrides the run's and its full refresh still applies",
+            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            rerun_flags=("--vars", '{"amount": "9"}'),
+            expected_settings={"full_refresh": True, "vars": {"amount": "9"}},
+            expected_amounts=[(9,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_the_rerun_starts_from_them(
+    test_case: InheritedSettingsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        first: dict[str, Any] = adhoc_run(location, list(test_case.first))
+        rerun: dict[str, Any] = adhoc_run(
+            location, ["build", "--select", f"run:{first['run_id']}", *test_case.rerun_flags]
+        )
+        amounts: list[tuple[Any, ...]] = duckdb_rows(
+            location.project / "warehouse.duckdb",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
+        )
+    assert (first["status"], rerun["status"]) == ("success", "success"), rerun
+    assert rerun["settings"] == test_case.expected_settings, rerun
+    assert amounts == test_case.expected_amounts
