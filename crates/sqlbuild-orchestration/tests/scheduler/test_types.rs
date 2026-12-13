@@ -199,3 +199,22 @@ pub(crate) struct HeldLeaseRowTestCase {
     /// Whether a renewal while another session holds the lease row fails as an outage to wait out, and whether the next renewal succeeds once the row is free.
     pub(crate) expected_outcome: (bool, bool),
 }
+
+/// A lease renewal kept waiting as the lease nears its end, and the warning it logs.
+#[derive(Debug)]
+pub(crate) struct SlowRenewalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the renewal succeeded, how many warnings it logged, what each says it waited on and which writer held the lock, and whether its wait was past the lease's warning point and short of the hold.
+    pub(crate) expected_outcome: (bool, usize, Vec<(String, String)>, bool),
+}
+
+/// A lease renewed too late, and the fence line it logs.
+#[derive(Debug)]
+pub(crate) struct LateRenewalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many other holders take the lapsed lease before the late renewal: none, or one.
+    pub(crate) takeovers: usize,
+    pub(crate) expected_lines: Vec<String>,
+}

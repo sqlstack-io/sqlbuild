@@ -6,6 +6,8 @@ pub(crate) mod helpers;
 mod test_concurrency_source;
 #[path = "test_contract.rs"]
 mod test_contract;
+#[path = "test_lease_timing.rs"]
+mod test_lease_timing;
 #[path = "test_types.rs"]
 mod test_types;
 #[path = "test_unreadable_schedule_republish.rs"]
