@@ -97,7 +97,7 @@ export type LocationTarget = {
 	connectionSummary: string | null;
 };
 
-export type LocationHealth = 'starting' | 'healthy' | 'degraded' | 'missing_secrets' | 'change_plan_failed' | 'discovery_failed' | 'falling_back' | 'broken';
+export type LocationHealth = 'starting' | 'publishing' | 'healthy' | 'degraded' | 'missing_secrets' | 'change_plan_failed' | 'discovery_failed' | 'falling_back' | 'broken';
 /** A project deployed against exactly one target. Staging and dev are separate locations. */
 export type Location = {
 	/** Opaque server-generated UUID; the name is a mutable label. */

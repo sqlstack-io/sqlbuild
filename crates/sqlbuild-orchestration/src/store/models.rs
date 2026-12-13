@@ -183,6 +183,14 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
+/// Test-only counts of writer turns: `now` for the turn running, `most` for the costliest so far, each as statements and SQLite VM steps.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WriterTurnCount {
+    pub(crate) now: (usize, u64),
+    pub(crate) most: (usize, u64),
+}
+
 /// This process's turn to write one control store, and the holder its gate reports until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {
@@ -190,7 +198,7 @@ pub(crate) struct WriterTurn {
     pub(crate) holder: std::sync::Arc<WriterHolder>,
 }
 
-/// What holds a turn on the writer gate, since when, and since when it has held the database's writer lock; a lock hold longer than a location's progress ping interval is logged with the operation when the turn ends.
+/// What holds a turn on the writer gate, since when, and since when it has held the database's writer lock; a lock hold longer than a location's progress ping interval is logged with the operation when the turn ends, and every lock hold is kept in the gate's `activity`.
 #[derive(Debug)]
 pub(crate) struct WriterHolder {
     /// The API route the writer serves, or `background work`.
@@ -198,16 +206,116 @@ pub(crate) struct WriterHolder {
     pub(crate) taken: std::time::Instant,
     /// Set once the writer has the database's writer lock, which another process may hold while this one has the turn.
     pub(crate) locked: std::sync::OnceLock<std::time::Instant>,
+    pub(crate) activity: Arc<WriterActivity>,
 }
 
 impl Drop for WriterHolder {
     fn drop(&mut self) {
-        let held: Option<std::time::Duration> = self.locked.get().map(std::time::Instant::elapsed);
-        if let Some(held) =
-            held.filter(|held| *held > crate::platform::constants::WORK_PROGRESS_INTERVAL)
-        {
-            crate::health::main::log_long_writer_hold::log_long_writer_hold(&self.operation, held);
+        let Some(held) = self.locked.get().map(std::time::Instant::elapsed) else {
+            return;
+        };
+        if held > crate::platform::constants::WORK_PROGRESS_INTERVAL {
+            crate::health::_helpers::writer_summary::log_long_writer_hold(&self.operation, held);
         }
+        self.activity.record(WriterSample {
+            at: std::time::Instant::now(),
+            operation: std::mem::take(&mut self.operation),
+            took: held,
+            queued: None,
+        });
+    }
+}
+
+/// One writer waiting for a store's turn: counted among the writers waiting until it stops, by taking its turn, giving up, or being dropped with the request it serves, and then kept as a wait.
+#[derive(Debug)]
+pub(crate) struct WriterWait {
+    activity: Arc<WriterActivity>,
+    operation: String,
+    asked: std::time::Instant,
+    queued: u64,
+}
+
+impl WriterWait {
+    /// `operation` joining the writers waiting on `activity`'s store.
+    pub(crate) fn join(activity: Arc<WriterActivity>, operation: String) -> WriterWait {
+        let queued: u64 = activity
+            .waiting
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1;
+        WriterWait {
+            activity,
+            operation,
+            asked: std::time::Instant::now(),
+            queued,
+        }
+    }
+}
+
+impl Drop for WriterWait {
+    fn drop(&mut self) {
+        self.activity
+            .waiting
+            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        self.activity.record(WriterSample {
+            at: std::time::Instant::now(),
+            operation: std::mem::take(&mut self.operation),
+            took: self.asked.elapsed(),
+            queued: Some(self.queued),
+        });
+    }
+}
+
+/// One store's writer turns in this process over the last `WRITER_ACTIVITY_WINDOW`: how many writers wait for a turn now, and each recent wait and lock hold, at most `WRITER_ACTIVITY_SAMPLES` of them.
+#[derive(Debug, Default)]
+pub(crate) struct WriterActivity {
+    pub(crate) waiting: std::sync::atomic::AtomicU64,
+    samples: Mutex<std::collections::VecDeque<WriterSample>>,
+}
+
+/// One writer's wait for its turn, with how many writers were waiting once it joined them, or one writer's hold of the writer lock.
+#[derive(Clone, Debug)]
+pub(crate) struct WriterSample {
+    pub(crate) at: std::time::Instant,
+    /// The API route the writer serves, or `background work`.
+    pub(crate) operation: String,
+    pub(crate) took: std::time::Duration,
+    /// `Some` for a wait: the writers waiting once it joined them, itself included; `None` for a hold.
+    pub(crate) queued: Option<u64>,
+}
+
+impl WriterActivity {
+    /// The writer turns over the last minute of every store this process writes.
+    pub(crate) fn of_every_store() -> Vec<Arc<WriterActivity>> {
+        crate::store::_helpers::writer_gate::writer_activities()
+    }
+
+    /// Keep `sample`, dropping those past the window, and the oldest past the sample bound.
+    pub(crate) fn record(&self, sample: WriterSample) {
+        let mut samples = self
+            .samples
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let window = crate::store::constants::WRITER_ACTIVITY_WINDOW;
+        while samples
+            .front()
+            .is_some_and(|oldest| oldest.at.elapsed() > window)
+            || samples.len() >= crate::store::constants::WRITER_ACTIVITY_SAMPLES
+        {
+            samples.pop_front();
+        }
+        samples.push_back(sample);
+    }
+
+    /// The waits and holds within the window, oldest first.
+    pub(crate) fn recent(&self) -> Vec<WriterSample> {
+        let window = crate::store::constants::WRITER_ACTIVITY_WINDOW;
+        self.samples
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|sample| sample.at.elapsed() <= window)
+            .cloned()
+            .collect()
     }
 }
 
@@ -335,6 +443,11 @@ impl ControlStore {
         &self,
     ) -> Result<Option<(String, std::time::Duration)>, ControlError> {
         crate::store::_helpers::writer_gate::current_writer(self)
+    }
+
+    /// This process's writer turns on this store over the last minute; `None` before its first write.
+    pub(crate) fn writer_activity(&self) -> Result<Option<Arc<WriterActivity>>, ControlError> {
+        crate::store::_helpers::writer_gate::writer_activity(self)
     }
 
     /// A PostgreSQL store's host, port, database and options (such as its schema), or a SQLite store's file.

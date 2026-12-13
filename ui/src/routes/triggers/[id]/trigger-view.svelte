@@ -4,6 +4,7 @@
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { TriggerState } from '$lib/api';
@@ -155,7 +156,7 @@
 					{#if full?.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({full.catchUp.mode}): {full.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${full.catchUp.max}`}">{full.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${full.catchUp.max}`}</dd></div>{/if}
 					{#if full?.targets}<div><dt>Targets</dt><dd>{full.targets.join(', ')}</dd></div>{/if}
 					<div><dt>In the code</dt><dd>{t.defaultState === 'running' ? 'on' : 'paused'}</dd></div>
-					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code>{t.sourceFile}</code></dd></div>{/if}
+					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code><BreakableName text={t.sourceFile} /></code></dd></div>{/if}
 				</dl>
 
 				{#if isSchedule && (!full || full.upcoming)}
@@ -325,8 +326,9 @@
 	a {
 		color: var(--primary);
 	}
-	/* Phones: the header wraps under the back link, and the side panel follows the page in one scroll. */
-	@media (max-width: 767px) {
+	/* Below 1024px the sidebar and the side panel leave the page too little room beside each other: the header
+	   wraps under the back link, and the side panel follows the page in one scroll. */
+	@media (max-width: 1023px) {
 		.head {
 			flex-wrap: wrap;
 			gap: 6px 12px;

@@ -517,6 +517,7 @@ const JANITOR_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("verbose", FieldDefault::False),
         FieldSpec::new("json_output", FieldDefault::False),
         FieldSpec::new("discovered_inputs", FieldDefault::None),
+        FieldSpec::new("job", FieldDefault::None),
     ],
 };
 const JANITOR_INVOCATION: RecordSpec = RecordSpec {

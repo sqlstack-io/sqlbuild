@@ -32,8 +32,8 @@ use crate::project::constants::{
 };
 use crate::project::errors::{ConfigFailure, FailureClass, LoadFailure, MessagePiece};
 use crate::project::models::{
-    Built, ChangesConfig, ConfigFile, ConfigPaths, ControlConfig, DynamicConfig, PoolLimits,
-    ReviewConfig,
+    Built, ChangesConfig, ConfigFile, ConfigPaths, ControlConfig, DynamicConfig, GitConfig,
+    PoolLimits, ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
@@ -553,8 +553,8 @@ pub(crate) fn pool_limits_config(paths: &ConfigPaths) -> Result<PoolLimits, Load
     Ok(pool_limits(table.as_map().unwrap_or_default())?)
 }
 
-/// `[git] base_ref` of `sqlbuild_project.toml`.
-pub(crate) fn git_base_ref(paths: &ConfigPaths) -> Result<Option<String>, LoadFailure> {
+/// `[git]` of `sqlbuild_project.toml`.
+pub(crate) fn git_config(paths: &ConfigPaths) -> Result<GitConfig, LoadFailure> {
     project_section(paths, "git", load_git)
 }
 

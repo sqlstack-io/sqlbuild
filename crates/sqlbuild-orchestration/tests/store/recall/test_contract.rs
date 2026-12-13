@@ -15,7 +15,7 @@ use crate::store::main::{
     query::query, subscribe_changes::subscribe_changes,
 };
 use crate::store::models::{Change, ChangeMessage, ChangeTopic, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, shared};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::test_types::CommitCancellationTestCase;
 
 #[test]
@@ -50,82 +50,80 @@ fn given_sqlite_commit_cancellation_when_blocking_work_finishes_then_persisted_c
         expected_body: b"SELECT 7 AS order_id",
     }];
     for test_case in test_cases {
-        shared(|| {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .max_blocking_threads(1)
-                .build()
-                .expect("single blocking worker runtime")
-                .block_on(async {
-                    let fixture = open_test_store(Backend::Sqlite)
-                        .await
-                        .expect("isolated SQLite");
-                    let store = &fixture.store;
-                    migrate_store(store).await.expect("migrate");
-                    let (sender, _) = subscribe_changes(store).await.expect("change subscription");
-                    let mut receiver = sender.subscribe();
-                    let hash = sha256_hex(test_case.expected_body);
-                    let mut transaction = insert_bodies(
-                        begin(store, TransactionMode::Write)
-                            .await
-                            .expect("write transaction"),
-                        ("sqb_source_texts", "text_hash"),
-                        crate::store::models::ControlTransaction::body_rows(
-                            std::collections::BTreeMap::from([(
-                                hash.clone(),
-                                test_case.expected_body.to_vec(),
-                            )]),
-                        ),
-                    )
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .max_blocking_threads(1)
+            .build()
+            .expect("single blocking worker runtime")
+            .block_on(async {
+                let fixture = open_test_store(Backend::Sqlite)
                     .await
-                    .expect("insert source");
-                    transaction
-                        .changes
-                        .insert(Change::NodeStatus(Uuid::now_v7(), "development".into()));
+                    .expect("isolated SQLite");
+                let store = &fixture.store;
+                migrate_store(store).await.expect("migrate");
+                let (sender, _) = subscribe_changes(store).await.expect("change subscription");
+                let mut receiver = sender.subscribe();
+                let hash = sha256_hex(test_case.expected_body);
+                let mut transaction = insert_bodies(
+                    begin(store, TransactionMode::Write)
+                        .await
+                        .expect("write transaction"),
+                    ("sqb_source_texts", "text_hash"),
+                    crate::store::models::ControlTransaction::body_rows(
+                        std::collections::BTreeMap::from([(
+                            hash.clone(),
+                            test_case.expected_body.to_vec(),
+                        )]),
+                    ),
+                )
+                .await
+                .expect("insert source");
+                transaction
+                    .changes
+                    .insert(Change::NodeStatus(Uuid::now_v7(), "development".into()));
 
-                    let (started, started_signal) = tokio::sync::oneshot::channel();
-                    let (release, wait) = std::sync::mpsc::channel();
-                    let blocker = tokio::task::spawn_blocking(move || {
-                        started.send(()).expect("blocking worker occupied");
-                        let _ = wait.recv();
-                    });
-                    started_signal.await.expect("worker ready");
-                    let mut committing = Box::pin(commit(transaction));
-                    assert!(
-                        std::future::poll_fn(|context| std::task::Poll::Ready(
-                            committing.as_mut().poll(context).is_pending()
-                        ))
-                        .await
-                    );
-                    drop(committing);
-                    release.send(()).expect("release queued commit");
-                    blocker.await.expect("blocking worker released");
-                    let notice = tokio::time::timeout(Duration::from_secs(3), receiver.recv())
-                        .await
-                        .expect("committed write still notifies")
-                        .expect("live notification channel");
-                    assert!(matches!(
-                        notice,
-                        ChangeMessage::Changed {
-                            topic: ChangeTopic::NodeStatus,
-                            ..
-                        }
-                    ));
-                    let (transaction, rows) = query(
-                        begin(store, TransactionMode::Read)
-                            .await
-                            .expect("read committed source"),
-                        "SELECT body FROM sqb_source_texts WHERE text_hash=$1",
-                        vec![Parameter::Text(hash)],
-                    )
+                let (started, started_signal) = tokio::sync::oneshot::channel();
+                let (release, wait) = std::sync::mpsc::channel();
+                let blocker = tokio::task::spawn_blocking(move || {
+                    started.send(()).expect("blocking worker occupied");
+                    let _ = wait.recv();
+                });
+                started_signal.await.expect("worker ready");
+                let mut committing = Box::pin(commit(transaction));
+                assert!(
+                    std::future::poll_fn(|context| std::task::Poll::Ready(
+                        committing.as_mut().poll(context).is_pending()
+                    ))
                     .await
-                    .expect("query committed bytes");
-                    commit(transaction).await.expect("finish read");
-                    let body: Vec<u8> =
-                        serde_json::from_value(rows[0]["body"].clone()).expect("stored bytes");
-                    assert_eq!(body, test_case.expected_body, "{}", test_case.description);
-                    close_test_store(fixture).await;
-                })
-        });
+                );
+                drop(committing);
+                release.send(()).expect("release queued commit");
+                blocker.await.expect("blocking worker released");
+                let notice = tokio::time::timeout(Duration::from_secs(3), receiver.recv())
+                    .await
+                    .expect("committed write still notifies")
+                    .expect("live notification channel");
+                assert!(matches!(
+                    notice,
+                    ChangeMessage::Changed {
+                        topic: ChangeTopic::NodeStatus,
+                        ..
+                    }
+                ));
+                let (transaction, rows) = query(
+                    begin(store, TransactionMode::Read)
+                        .await
+                        .expect("read committed source"),
+                    "SELECT body FROM sqb_source_texts WHERE text_hash=$1",
+                    vec![Parameter::Text(hash)],
+                )
+                .await
+                .expect("query committed bytes");
+                commit(transaction).await.expect("finish read");
+                let body: Vec<u8> =
+                    serde_json::from_value(rows[0]["body"].clone()).expect("stored bytes");
+                assert_eq!(body, test_case.expected_body, "{}", test_case.description);
+                close_test_store(fixture).await;
+            });
     }
 }

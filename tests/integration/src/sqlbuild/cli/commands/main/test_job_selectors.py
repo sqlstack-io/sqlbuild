@@ -166,11 +166,14 @@ _PROJECT_FILES: dict[str, str] = {
             ),
         ),
         JobSelectorBuildTestCase(
-            description="a janitor job selects no nodes and says why",
+            description="a janitor job selects no nodes and names the command that runs it",
             build_args=("--select", "cleanup_job"),
             expected_exit_code=1,
             expected_tables=frozenset(),
-            expected_fragment="job 'cleanup_job' selects no nodes: it is a janitor job",
+            expected_fragment=(
+                "job 'cleanup_job' selects no nodes: it is a janitor job, which cleans up its "
+                "whole target; run it with `sqb janitor --job cleanup_job`"
+            ),
         ),
         JobSelectorBuildTestCase(
             description="model selectors build without job declarations",

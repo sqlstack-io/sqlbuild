@@ -373,7 +373,7 @@
 						<div class="plan-row">
 							<div class="row">
 								{#if link}<a class="name" href={link} title={r.name}>{r.name}</a>{:else}<span class="name" title={r.name}>{r.name}</span>{/if}
-								<span class="action">{r.action}</span>
+								<span class="action" title={r.action}>{r.action}</span>
 								<span class="detail">{r.detail}{#if r.diff || r.fetch}{r.detail ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleDiff(r)}>{open ? 'hide diff' : 'diff'}</Button>{/if}</span>
 							</div>
 							{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}

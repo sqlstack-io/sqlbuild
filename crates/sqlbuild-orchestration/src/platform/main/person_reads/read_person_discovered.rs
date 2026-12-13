@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
 use crate::discovered_sets::main::discovered_readback::discovered_readback;
+use crate::discovered_sets::models::DiscoveredReadback;
 use crate::discovered_sets::types::DiscoveredSets;
-use crate::platform::models::DiscoveredReadback;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;

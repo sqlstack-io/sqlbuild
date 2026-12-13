@@ -85,10 +85,15 @@
 	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
 	/**
 	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
-	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc.
+	 * is its run only when the job clones with exactly those flags; any other clone of its selection is ad hoc. A
+	 * `sqb janitor --job` naming a job that turns out not to be a janitor job is left to the server to refuse.
 	 */
 	const jobRun = $derived(
-		namedJob && settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings })) ? null : namedJob
+		namedJob &&
+			((settled.parts.verb === 'clone' && !(namedDetail && isJobClone(settled.parts, { command: namedDetail.work.command, settings: namedDetail.settings }))) ||
+				(settled.parts.verb === 'janitor' && namedDetail && namedDetail.work.command !== 'janitor'))
+			? null
+			: namedJob
 	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
@@ -114,8 +119,8 @@
 			: null
 	);
 	$effect(() => {
-		// Only the build spelling is rewritten: once it reads as a clone, what the reader types stays as typed.
-		if (jobCommand && jobWork === 'clone' && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+		// Only the build spelling is rewritten: once it reads as a clone or a janitor, what the reader types stays as typed.
+		if (jobCommand && jobWork && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
 	});
 	/** A job command waits for its job's kind before it is checked as a build. */
 	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);
@@ -191,7 +196,7 @@
 		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
 	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
-	let workError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
+	let workError = $state<{ key: string; message: string; replacedBy?: string; cancelled?: boolean } | null>(null);
 	let workPlanning = $state(false);
 	/** The location's step while the job's plan waits, and how long ago it was asked for. */
 	let workProgress = $state<PlanProgress | null>(null);
@@ -206,6 +211,7 @@
 		const mine = ++workSeq;
 		const timer = setTimeout(async () => {
 			workPlanning = true;
+			const stop = new AbortController();
 			const fresh = workFresh;
 			workFresh = false;
 			workProgress = null;
@@ -213,14 +219,17 @@
 				const result = await app.client.planBuild(scope, [], {
 					fresh,
 					job: { jobKey: jobRun.job, select: narrowing.select, exclude: narrowing.exclude },
-					onProgress: (progress) => mine === workSeq && (workProgress = progress)
+					onProgress: (progress) => mine === workSeq && (workProgress = progress),
+					onRequest: (id) => (waitedPlan = { id, stop }),
+					signal: stop.signal
 				});
 				if (mine !== workSeq) return;
 				if (result.work) work = { key, plan: result.work };
-				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
+				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan`, replacedBy: result.replacedBy && newerCommand(result.replacedBy), cancelled: result.cancelled };
 			} catch (e) {
-				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
+				if (mine === workSeq && !stop.signal.aborted) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
+				if (waitedPlan?.stop === stop) waitedPlan = null;
 				workPlanning = false;
 				workProgress = null;
 			}
@@ -271,7 +280,7 @@
 	let planning = $state(false);
 	/** The location's step while the plan waits, and how long ago it was asked for. */
 	let planProgress = $state<PlanProgress | null>(null);
-	let planError = $state<{ key: string; message: string; replacedBy?: string } | null>(null);
+	let planError = $state<{ key: string; message: string; replacedBy?: string; cancelled?: boolean } | null>(null);
 	/** Set by "Plan again": the next plan skips the plan the location kept for the same command. */
 	let planFresh = false;
 	const wantsPlan = $derived(fresh && check?.verb === 'build' && !check.error);
@@ -281,13 +290,16 @@
 		if (!scope || !wantsPlan || planning || plannedKey === key || planError?.key === key) return;
 		const timer = setTimeout(async () => {
 			planning = true;
+			const stop = new AbortController();
 			try {
 				const replanned = planFresh;
 				planFresh = false;
 				planProgress = null;
 				const result = await app.client.planBuild(scope, request.command, {
 					fresh: replanned,
-					onProgress: (progress) => (planProgress = progress)
+					onProgress: (progress) => (planProgress = progress),
+					onRequest: (id) => (waitedPlan = { id, stop }),
+					signal: stop.signal
 				});
 				if (result.plan || result.members) {
 					plan = result.plan;
@@ -300,10 +312,11 @@
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
-				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy) };
+				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.', replacedBy: result.replacedBy && newerCommand(result.replacedBy), cancelled: result.cancelled };
 			} catch (e) {
-				planError = { key, message: e instanceof Error ? e.message : String(e) };
+				if (!stop.signal.aborted) planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
+				if (waitedPlan?.stop === stop) waitedPlan = null;
 				planning = false;
 				planProgress = null;
 			}
@@ -342,6 +355,47 @@
 		planFresh = true;
 		plannedKey = '';
 		planError = null;
+	}
+	/** The plan the page waits for, by ID once the server names it, and how to stop waiting for it. */
+	let waitedPlan = $state<{ id: string; stop: AbortController } | null>(null);
+	/** Leaving the page, or closing it, stops reading the plan it waits for and tells the server, which cancels it unless this person comes back to it soon. */
+	function leaveWaitedPlan() {
+		const waited = waitedPlan;
+		const scope = app.scope;
+		if (!waited || !scope) return;
+		waitedPlan = null;
+		waited.stop.abort();
+		app.client.leavePlan(scope, waited.id);
+	}
+	$effect(() => {
+		addEventListener('pagehide', leaveWaitedPlan);
+		return () => {
+			removeEventListener('pagehide', leaveWaitedPlan);
+			leaveWaitedPlan();
+		};
+	});
+	/** Cancel the plan the page waits for; the location stops it, and the page shows it cancelled. */
+	let cancellingPlan = $state(false);
+	/** Why Cancel failed on a plan, shown beside it while that plan carries on, and never on a later plan. */
+	let cancelError = $state<{ id: string; message: string } | null>(null);
+	async function cancelWaitedPlan() {
+		const waited = waitedPlan;
+		const scope = app.scope;
+		if (!waited || !scope) return;
+		cancellingPlan = true;
+		cancelError = null;
+		try {
+			await app.client.cancelPlan(scope, waited.id);
+		} catch (e) {
+			cancelError = { id: waited.id, message: e instanceof Error ? e.message : String(e) };
+		} finally {
+			cancellingPlan = false;
+		}
+	}
+	/** Plan a cancelled plan's command again. */
+	function planAgain() {
+		if (jobWork) workError = null;
+		else planError = null;
 	}
 	const planCurrent = $derived(plannedKey === requestKey && !planning);
 
@@ -521,10 +575,12 @@
 	);
 	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
 	const replacedBy = $derived(jobWork ? (workError?.key === workKey ? workError.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
+	/** The plan on screen was cancelled, by this person or because no one was waiting for it. */
+	const cancelled = $derived(jobWork ? workError?.key === workKey && !!workError.cancelled : planError?.key === requestKey && !!planError.cancelled);
 	const problem = $derived(
 		jobWork
-			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy ? workError.message : null))
-			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy ? planError.message : null))
+			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy && !workError.cancelled ? workError.message : null))
+			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy && !planError.cancelled ? planError.message : null))
 	);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -544,9 +600,11 @@
 					? 'Finish the option you are typing'
 					: replacedBy
 						? 'Replaced by a newer plan'
-						: !workShown && !workMissing && !problem
-							? 'Waiting for the plan'
-							: undefined
+						: cancelled
+							? 'The plan was cancelled'
+							: !workShown && !workMissing && !problem
+								? 'Waiting for the plan'
+								: undefined
 				: !mayRun
 				? app.refusal(
 						launchAction === 'job.run'
@@ -680,6 +738,11 @@
 	{:else if replacedBy}
 		<div class="replaced-bar" data-testid="plan-replaced">
 			<p>Replaced by a newer plan. <a href={to(`/plan?cmd=${encodeURIComponent(replacedBy)}`)} data-sveltekit-reload>Open the newer plan</a></p>
+		</div>
+	{:else if cancelled}
+		<div class="replaced-bar" data-testid="plan-cancelled">
+			<p>The plan was cancelled.</p>
+			<Button variant="outline" size="sm" onclick={planAgain}><RotateCwIcon />Plan again</Button>
 		</div>
 	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
@@ -847,6 +910,12 @@
 					{#if waiting === 'plan' && shownProgress}
 						<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
 					{/if}
+					{#if waiting === 'plan' && cancelError && cancelError.id === waitedPlan?.id}<p class="progress-step cancel-error" role="alert" data-testid="plan-cancel-error">{cancelError.message}</p>{/if}
+					{#snippet action()}
+						{#if waiting === 'plan' && waitedPlan}
+							<Button variant="outline" size="sm" onclick={cancelWaitedPlan} disabled={cancellingPlan} data-testid="plan-cancel">{cancellingPlan ? 'Cancelling…' : 'Cancel'}</Button>
+						{/if}
+					{/snippet}
 				</SpinnerCard>
 			</div>
 		{/if}
@@ -893,6 +962,10 @@
 </div>
 
 <style>
+	/* A refused cancel can name a long unbroken value, which wraps inside the card. */
+	.cancel-error {
+		overflow-wrap: anywhere;
+	}
 	.cmd {
 		display: flex;
 		align-items: center;
@@ -923,8 +996,8 @@
 	.line:focus-within {
 		border-color: var(--primary);
 	}
-	/* At phone width the command line takes a row of its own under the verbs. */
-	@media (max-width: 767px) {
+	/* At phone and tablet width the command line takes a row of its own under the verbs. */
+	@media (max-width: 1023px) {
 		.cmd {
 			flex-wrap: wrap;
 		}
@@ -1052,6 +1125,9 @@
 		white-space: pre-wrap;
 	}
 	.replaced-bar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
 		padding: 7px 24px;
 		border-bottom: 1px solid var(--border);
 		color: var(--muted-foreground);

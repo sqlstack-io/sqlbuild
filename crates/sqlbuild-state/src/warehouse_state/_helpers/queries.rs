@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use sqlbuild_core::constants::{FINGERPRINT_TABLE_NAME, STATE_TABLE_NAMES};
+use sqlbuild_core::constants::{FINGERPRINT_TABLE_NAME, MIGRATION_TABLE_NAME, STATE_TABLE_NAMES};
 
 use crate::consumption::models::{
     ConsumedInput, ConsumptionAppend, ConsumptionRow, NodeKey, RelationKey,
@@ -13,7 +13,7 @@ use crate::observations::constants::{CURSOR_MAX_KIND, SOURCE_COLUMNS_KIND};
 use crate::warehouse_state::_helpers::indexes::folded;
 use crate::warehouse_state::models::{
     DescribedColumns, InvalidObservation, RelationFilter, StateConsumption, StateFingerprint,
-    StateLocation, StateRelation, WarehouseState, WarehouseStateParts,
+    StateLocation, StateMigration, StateRelation, WarehouseState, WarehouseStateParts,
 };
 
 fn same(left: &str, right: &str) -> bool {
@@ -33,9 +33,11 @@ fn any_same(wanted: Option<&[String]>, value: &str) -> bool {
     wanted.is_none_or(|wanted| wanted.iter().any(|item| same(value, item)))
 }
 
-/// Whether a listing hides the relation: state tables are planner inputs, not relations, except fingerprints.
-fn hidden(relation: &StateRelation) -> bool {
-    STATE_TABLE_NAMES.contains(&relation.name.as_str()) && relation.name != FINGERPRINT_TABLE_NAME
+/// Whether a listing hides a state table: all but fingerprints, and moves when the facts hold them.
+fn hidden(relation: &StateRelation, has_migrations: bool) -> bool {
+    STATE_TABLE_NAMES.contains(&relation.name.as_str())
+        && relation.name != FINGERPRINT_TABLE_NAME
+        && !(has_migrations && relation.name == MIGRATION_TABLE_NAME)
 }
 
 /// A stored consumption row as `--changed` reads it; a missing text column reads as empty.
@@ -93,6 +95,24 @@ impl WarehouseState {
         self.parts.has_consumption
     }
 
+    /// The model moves recorded in a state location, in source order; `None` without migration history.
+    pub fn migrations(&self, location: &StateLocation) -> Option<Vec<&StateMigration>> {
+        Some(
+            self.parts
+                .migrations
+                .as_ref()?
+                .iter()
+                .filter(|migration| {
+                    same(&migration.location.schema, &location.schema)
+                        && database_matches(
+                            migration.location.database.as_deref(),
+                            location.database.as_deref(),
+                        )
+                })
+                .collect(),
+        )
+    }
+
     /// The relations `filter` names, in source order; state tables other than fingerprints are hidden.
     pub fn relations(&self, filter: &RelationFilter<'_>) -> Vec<&StateRelation> {
         let candidates: Vec<&StateRelation> = match filter.names {
@@ -115,7 +135,7 @@ impl WarehouseState {
         candidates
             .into_iter()
             .filter(|relation| {
-                !hidden(relation)
+                !hidden(relation, self.parts.migrations.is_some())
                     && filter.database.is_none_or(|database| {
                         database_matches(relation.database.as_deref(), Some(database))
                     })

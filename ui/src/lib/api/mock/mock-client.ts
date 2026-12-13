@@ -16,6 +16,7 @@ import type {
 	SelectionRequest,
 	SelectionVocabulary,
 	PlanJob,
+	PlanOptions,
 	PlanProgress,
 	PlanResult,
 	PlanPage,
@@ -495,7 +496,11 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.launchAdhocRun(scope, request, runId);
 	}
 
-	async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+	async cancelPlan(): Promise<void> {}
+
+	leavePlan(): void {}
+
+	async planBuild(scope: Scope, command: string[], options: PlanOptions = {}): Promise<PlanResult> {
 		this.#location(scope);
 		// A clone job plans the nodes it selects; the mock has no janitor job to plan.
 		if (options.job) {

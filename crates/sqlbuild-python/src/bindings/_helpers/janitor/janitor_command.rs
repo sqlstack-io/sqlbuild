@@ -34,6 +34,7 @@ use crate::bindings::_helpers::cli::machine_output::report_machine_output_writte
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use crate::bindings::_helpers::command_runtime::preview_target::validate_preview_target;
 use crate::bindings::_helpers::diff_report::support::cli_error;
+use crate::bindings::_helpers::janitor::janitor_job::with_janitor_job;
 use crate::bindings::_helpers::janitor::janitor_phases::JanitorCompiled;
 use crate::bindings::_helpers::janitor::janitor_phases::build_janitor_execution_plan;
 use crate::bindings::_helpers::janitor::janitor_phases::close_janitor_warehouse;
@@ -54,7 +55,7 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
-use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
+use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 use sqlbuild_python_project::planner_phases::main::object::object;
 
 const COMMAND_NAME: &str = "janitor";
@@ -139,7 +140,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    started_step(DISCOVERING);
+    checked_step(DISCOVERING)?;
     let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
         supplied if !supplied.is_none() => supplied,
         _ => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
@@ -393,7 +394,7 @@ fn clean(
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
-    run_janitor(py, request, None)
+    run_janitor(py, &with_janitor_job(py, request)?, None)
 }
 
 /// The project's `[janitor]` settings, from the request's discovered inputs.

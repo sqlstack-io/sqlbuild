@@ -4,6 +4,7 @@ use sqlbuild_orchestration::platform::main::health::missing_provider_secrets::mi
 use sqlbuild_orchestration::platform::models::{MissingProviderSecrets, PublishedGeneration};
 use sqlbuild_python_front::discovery::main::sources::target_allowed_missing_secrets::target_allowed_missing_secrets;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -22,6 +23,7 @@ use sqlbuild_orchestration::declarations::models::{
 use sqlbuild_orchestration::dev_events::main::compile_summary::compile_summary;
 use sqlbuild_orchestration::dev_events::main::emit_dev_steps::emit_dev_steps;
 use sqlbuild_orchestration::dev_events::models::{DevPhase, DevStepState};
+use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation;
@@ -30,6 +32,7 @@ use sqlbuild_python_compile::provider_check::main::key_secret_blocks::key_secret
 use crate::bindings::_helpers::location_command::constants::EXECUTE_ACTION;
 use crate::bindings::_helpers::location_command::constants::PUBLISH_ACTION;
 use crate::bindings::_helpers::location_command::load_rules::load_rules;
+use crate::bindings::_helpers::location_command::models::ByteCounter;
 use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
@@ -63,6 +66,25 @@ use sqlbuild_python_project::project_snapshot::types::NodeKeys;
 
 fn status(py: Python<'_>, message: &str) -> PyResult<()> {
     write_stderr(py, &format!("{message}\n"))
+}
+
+/// The snapshot's uncompressed size as JSON, in MiB, counted without holding a copy.
+fn snapshot_mib(input: &SnapshotInput) -> PyResult<f64> {
+    let mut counter = ByteCounter::default();
+    serde_json::to_writer(&mut counter, input)
+        .map_err(|error| PyRuntimeError::new_err(error.to_string()))?;
+    Ok(counter.0 as f64 / (1024.0 * 1024.0))
+}
+
+/// Tell the location reading this runtime that `generation` compiled and is being sent, so it can report the publication.
+fn announce_publishing(generation: i64) -> PyResult<()> {
+    let mut stdout = std::io::stdout().lock();
+    writeln!(
+        stdout,
+        "{}",
+        serde_json::json!({PUBLISH_PROGRESS_KEY: {"generation": generation}})
+    )?;
+    Ok(stdout.flush()?)
 }
 
 /// Tell a `sqb dev` parent that each phase reached its state; silent outside `sqb dev`.
@@ -268,7 +290,7 @@ fn same_schema(
 
 pub(super) fn publish_location<'py>(
     py: Python<'py>,
-    arguments: &KeywordArguments<'py>,
+    (arguments, announce): (&KeywordArguments<'py>, bool),
 ) -> PyResult<Result<PublishedLocation<'py>, LocationRuleFailure>> {
     if arguments
         .value("action")?
@@ -366,8 +388,19 @@ pub(super) fn publish_location<'py>(
             );
         }
     }
-    status(py, "Publishing location snapshot...")?;
+    status(
+        py,
+        &format!(
+            "Publishing location snapshot: {} nodes, {:.1} MiB uncompressed...",
+            snapshot.input.nodes.len(),
+            py.detach(|| snapshot_mib(&snapshot.input))?
+        ),
+    )?;
     steps(py, &[(DevPhase::Publish, DevStepState::Started)], None)?;
+    if announce {
+        announce_publishing(input.generation)?;
+    }
+    let sending = std::time::Instant::now();
     let record = snapshot.publication(
             py,
             &arguments.value("server_url")?.extract::<String>()?,
@@ -381,7 +414,13 @@ pub(super) fn publish_location<'py>(
             };
             PyValueError::new_err(message)
         })?;
-    status(py, "Location snapshot published.")?;
+    status(
+        py,
+        &format!(
+            "Location snapshot published in {:.1} s.",
+            sending.elapsed().as_secs_f64()
+        ),
+    )?;
     steps(py, &[(DevPhase::Publish, DevStepState::Finished)], None)?;
     Ok(Ok((
         PublishedGeneration {
@@ -475,7 +514,7 @@ pub(crate) fn run_location<'py>(
             },
         )?;
         let (PublishedGeneration { record, .. }, _, database_files) =
-            with_set_retries(|| publish_location(py, &arguments))?.map_err(|failure| {
+            with_set_retries(|| publish_location(py, (&arguments, false)))?.map_err(|failure| {
                 PyValueError::new_err(format!(
                     "Compile failed: {} rule findings",
                     failure.finding_count

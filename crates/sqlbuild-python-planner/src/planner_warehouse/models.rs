@@ -51,6 +51,7 @@ use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_key::fingerpri
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_lookup::fingerprint_cache_lookup;
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_shared_digest::fingerprint_cache_shared_digest;
 use sqlbuild_analysis::planner_warehouse::models::FingerprintCacheKey;
+use sqlbuild_core::constants::MIGRATION_TABLE_NAME;
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -63,6 +64,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_front::native_host::types::ConsumptionReads;
+use sqlbuild_python_front::state_rows::main::migrations::synced_events::synced_events;
 use sqlbuild_python_front::state_rows::models::EventTableLayout;
 use sqlbuild_python_project::fingerprints::main::selected_set::selected_set;
 use sqlbuild_python_project::planner_phases::main::object::object;
@@ -766,9 +768,24 @@ impl WarehouseReads for SyncedReads {
 
     fn state_history<'py>(
         &self,
-        _py: Python<'py>,
+        py: Python<'py>,
         read: StateHistoryRead<'_, 'py>,
     ) -> PyResult<Read<Bound<'py, PyAny>>> {
+        if let StateHistoryRead::MigrationEvents {
+            layout,
+            location: (database, schema),
+            ..
+        } = &read
+            && layout.name == MIGRATION_TABLE_NAME
+        {
+            let location = StateLocation {
+                database: database.extract()?,
+                schema: schema.extract()?,
+            };
+            if let Some(migrations) = self.state.migrations(&location) {
+                return Ok(Read::Known(synced_events(py, &migrations)?.into_any()));
+            }
+        }
         Ok(unknown(
             self,
             match read {

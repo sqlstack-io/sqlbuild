@@ -22,9 +22,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::copy_count::take_copies;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{
-    close_test_store, in_own_process, open_test_store, shared,
-};
+use crate::store::tests::store_helpers::{close_test_store, in_own_process, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 
 /// Concurrent readers of the node states while the republish lands.
@@ -37,14 +35,12 @@ const SAMPLE_EVERY: Duration = Duration::from_millis(50);
 /// The republish measured in a child process running only `test`, a test's full path, on a runtime with worker threads of its own, as a server has, so one request's work never stalls another's open transaction; `None` without PostgreSQL.
 pub(crate) fn measured_in_own_process(test: &str, nodes: usize) -> Option<RepublishLoad> {
     in_own_process(test, || {
-        shared(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(SERVER_THREADS)
-                .enable_all()
-                .build()
-                .expect("server runtime")
-                .block_on(Box::pin(republish_under_load(nodes)))
-        })
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(SERVER_THREADS)
+            .enable_all()
+            .build()
+            .expect("server runtime")
+            .block_on(Box::pin(republish_under_load(nodes)))
     })
 }
 

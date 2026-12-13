@@ -121,17 +121,17 @@
 	.columns.single {
 		grid-template-columns: minmax(0, 640px);
 	}
-	/* Phones: Access follows Server and Retention instead of squeezing beside them, and a retention
-	   setting's description wraps so its value stays on screen. */
-	@media (max-width: 767px) {
+	/* A retention setting's description wraps so its value stays in its column. */
+	.columns :global(.cell-desc) {
+		white-space: normal;
+	}
+	.columns :global(.num) {
+		white-space: nowrap;
+	}
+	/* Below 1024px the sidebar leaves too little room for two columns: Access follows Server and Retention. */
+	@media (max-width: 1023px) {
 		.columns {
 			grid-template-columns: minmax(0, 1fr);
-		}
-		.columns :global(.cell-desc) {
-			white-space: normal;
-		}
-		.columns :global(.num) {
-			white-space: nowrap;
 		}
 	}
 	.err {

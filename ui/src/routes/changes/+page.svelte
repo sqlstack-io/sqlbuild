@@ -2,6 +2,7 @@
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import { to } from '$lib/paths';
@@ -109,13 +110,13 @@
 							{@const href = nodeHref(n, app.client.supports('getCatalogNode'))}
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[n.op]}>{changeOpLabel[n.op]}</span>
-								{#if href}<a class="key" href={to(href)}>{n.key}</a>{:else}<code class:gone={n.op === 'removed'}>{n.key}</code>{/if}
+								{#if href}<a class="key" href={to(href)}><BreakableName text={n.key} /></a>{:else}<code class:gone={n.op === 'removed'}><BreakableName text={n.key} /></code>{/if}
 								<span class="detail">{n.detail}{#if n.compiledOnly}<span class="sb-tag ml-2">compiled only</span>{/if}</span>
 							</div>
 							{#each n.columns as col (col.name)}
 								<div class="row sub">
 									<span class="op small" style:--tone={changeOpTone[col.op]}>{changeOpLabel[col.op]}</span>
-									<code>{n.key}.{col.name}</code>
+									<code><BreakableName text={`${n.key}.${col.name}`} /></code>
 									<span class="detail">{col.detail}</span>
 								</div>
 							{/each}
@@ -131,7 +132,7 @@
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[o.op]}>{changeOpLabel[o.op]}</span>
 								<span class="faint kind">{o.kind}</span>
-								{#if href}<a class="key" href={to(href)}>{o.key}</a>{:else}<code>{o.key}</code>{/if}
+								{#if href}<a class="key" href={to(href)}><BreakableName text={o.key} /></a>{:else}<code><BreakableName text={o.key} /></code>{/if}
 								<span class="detail">{o.detail}</span>
 							</div>
 						{/each}

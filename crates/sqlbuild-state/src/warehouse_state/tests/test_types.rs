@@ -48,3 +48,11 @@ pub(crate) struct RoundTripTestCase {
     pub(crate) parts: fn() -> WarehouseStateParts,
     pub(crate) expected_unchanged: bool,
 }
+
+/// A copy with moves recorded in the named schemas, or without migration history.
+pub(crate) struct MigrationsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) move_schemas: Option<&'static [&'static str]>,
+    pub(crate) expected_listed: &'static [&'static str],
+    pub(crate) expected_moves: Option<&'static [&'static str]>,
+}

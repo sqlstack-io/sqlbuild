@@ -87,3 +87,28 @@ pub(super) fn project_repository() -> (PathBuf, String) {
 pub(super) fn read(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
+
+/// A repository whose base commit has `config/` beside the `warehouse/` project, then a later commit.
+pub(super) fn included_repository() -> (PathBuf, crate::git_revisions::models::GitBase) {
+    let (root, _) = project_repository();
+    write(&root, "config/app.conf", "env = base\n");
+    write(&root, "config/nested/keys.toml", "key = 1\n");
+    write(&root, "conf.d/other.conf", "other = 1\n");
+    write(&root, "config/crlf.txt", "a\r\nb\r\n");
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "--quiet", "-m", "config"]);
+    let merge_base: String = git(&root, &["rev-parse", "HEAD"]);
+    write(&root, "config/app.conf", "env = later\n");
+    git(&root, &["commit", "--quiet", "--all", "-m", "later"]);
+    git(
+        &root,
+        &["checkout", "--quiet", &merge_base, "--", "config/app.conf"],
+    );
+    let base = crate::git_revisions::models::GitBase {
+        reference: "main".to_owned(),
+        merge_base,
+        repository_root: root.clone(),
+        project_prefix: "warehouse/".to_owned(),
+    };
+    (root, base)
+}
