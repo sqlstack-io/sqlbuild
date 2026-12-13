@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.351.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.350.0...v0.351.0) (2026-12-13)
+
+
+### Features
+
+* read the control database URL from SQLBUILD_CONTROL_DATABASE_URL_FILE and follow a rotated password without a restart ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* sqb admin rotate-token --overlap-minutes keeps the old location token working for a window ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+
+### Bug Fixes
+
+* a worker launched while its control server restarts waits for it instead of failing the run ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* live updates recover from a silent or broken LISTEN session ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* the control server stops waiting on a control database that no longer answers ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
 ## [0.350.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.349.0...v0.350.0) (2026-12-12)
 
 
