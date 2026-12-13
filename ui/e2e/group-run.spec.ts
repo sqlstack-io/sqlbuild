@@ -1267,6 +1267,11 @@ test("a group run's Cost tab keeps each job's cost of a node two jobs build, nar
 	await expect.poll(shown).toEqual(all);
 	await expect(subtotal).toHaveCount(0);
 	await expect(total).toHaveText('$19.50');
+	// A node's panel shows its own job run's cost of it, as it shows that run's statements and checks.
+	await page.goto(`/runs/${run.id}?node=model:customers`);
+	const panel = page.getByTestId('node-drawer');
+	await expect(panel.getByRole('link', { name: /^load_orders/ })).toBeVisible({ timeout: 20_000 });
+	await expect(panel.locator('div:has(> span:text-is("Cost")) > b')).toHaveText('$1.50');
 });
 
 test("a group run's cost row that names none of its job runs says so, and no job's figures count it", async ({ page }) => {
