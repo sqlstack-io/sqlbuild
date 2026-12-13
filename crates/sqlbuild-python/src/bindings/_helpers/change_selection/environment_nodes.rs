@@ -50,8 +50,7 @@ fn add_inputs(
     }
 }
 
-/// `snapshot` with the dependency files and the files under `included` of the base revision when
-/// `from_base`, otherwise of the working tree.
+/// `snapshot` with its project inputs from the base revision if `from_base`, else the working tree.
 pub(crate) fn with_dependencies(
     py: Python<'_>,
     (base, included, from_base): (&GitBase, &[String], bool),
