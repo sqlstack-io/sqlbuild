@@ -7,7 +7,10 @@ use sqlbabel_syntax::expressions::types::models::DataType;
 use sqlbabel_syntax::tokens::models::Dialect;
 
 use crate::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
-use crate::warehouse_types::constants::{CAST_KEY, CAST_TARGET_KEY, DATA_TYPE_KEY, NAMED_TYPE_TAG};
+use crate::warehouse_types::constants::{
+    CAST_KEY, CAST_TARGET_KEY, DATA_TYPE_KEY, NAMED_TYPE_TAG, USER_DEFINED_TYPE_TAG,
+};
+use crate::warehouse_types::main::user_defined_custom::user_defined_custom;
 
 /// `spelling` read by `sqlbabel-syntax-postgres`'s type grammar.
 pub(crate) fn postgres_type(spelling: &str) -> Result<Value, String> {
@@ -46,16 +49,19 @@ fn single_cast_target(spelling: &str, statements: &[Expression]) -> Result<Value
     }
 }
 
-/// `tree` with every type kept as written, such as Snowflake's `NUMBER(10, 2)`, read as the type it denotes.
+/// `tree` with written types such as `NUMBER(10, 2)` resolved and user-defined names as custom, unquoted.
 fn unnamed(tree: Value) -> Result<Value, String> {
     match tree {
         Value::Object(fields)
-            if fields.get(DATA_TYPE_KEY).and_then(Value::as_str) == Some(NAMED_TYPE_TAG) =>
+            if matches!(
+                fields.get(DATA_TYPE_KEY).and_then(Value::as_str),
+                Some(NAMED_TYPE_TAG | USER_DEFINED_TYPE_TAG)
+            ) =>
         {
             let written: Value = Value::Object(fields);
             let data_type: DataType =
                 serde_json::from_value(written.clone()).map_err(|error| error.to_string())?;
-            match data_type.unnamed() {
+            match user_defined_custom(&data_type).or_else(|| data_type.unnamed()) {
                 Some(denoted) => serde_json::to_value(denoted).map_err(|error| error.to_string()),
                 None => Ok(written),
             }

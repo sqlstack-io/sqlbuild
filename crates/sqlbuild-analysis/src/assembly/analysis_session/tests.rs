@@ -22,6 +22,8 @@ mod native_dialect;
 mod native_sharing;
 #[path = "tests/test_reference_facts.rs"]
 mod reference_facts;
+#[path = "tests/test_render_type.rs"]
+mod render_type;
 #[path = "tests/test_types.rs"]
 mod test_types;
 #[path = "tests/test_typed_markers.rs"]

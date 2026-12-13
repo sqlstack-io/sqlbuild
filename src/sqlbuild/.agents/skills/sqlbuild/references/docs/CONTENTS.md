@@ -105,7 +105,8 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Schedules and calendars](concepts/orchestration/schedules-and-calendars.md) (`concepts/orchestration/schedules-and-calendars`) - Run jobs and job groups on cron schedules or dynamic Python calendars.
 - [Sensors](concepts/orchestration/sensors.md) (`concepts/orchestration/sensors`) - React to runs, nodes, checks, source freshness, platform events, or external polls.
 - [Concurrency](concepts/concurrency.md) (`concepts/concurrency`) - Choose how many models and runs SQLBuild works on at once: concurrency, max_workers, write claims, overlap and pools.
-- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+- [Server operations](concepts/orchestration/server.md) (`concepts/orchestration/server`) - Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+- [Server access](concepts/orchestration/server-access.md) (`concepts/orchestration/server-access`) - Sign people in to the SQLBuild control server with passwords, a reverse proxy, or OIDC groups, give scripts service accounts, and define project roles.
 
 ## Refactor
 

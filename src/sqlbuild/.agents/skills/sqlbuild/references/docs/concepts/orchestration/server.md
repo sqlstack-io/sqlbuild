@@ -2,14 +2,13 @@
 
 # Server operations
 
-> Configure the SQLBuild control server: authentication, project roles, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
+> Configure the SQLBuild control server: the control database, worker limits, pools, health, webhooks, retention, run output, backup, and upgrades.
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/server/
 
 ## Contents
 
 - Configure the server
-- Authentication and access
 - Worker limits, pools, and resilience
 - Health and platform events
 - Retention and run output
@@ -17,7 +16,9 @@ Online: https://sqlbuild.com/docs/concepts/orchestration/server/
 
 The control server (`sqb server --config server.toml`) serves the Web UI, API, and scheduler
 without loading project Python. Code locations publish compiled snapshots to it and workers run
-builds on its behalf. See [`sqb server`](../../cli/server.md) for CLI flags and `sqb admin` commands.
+builds on its behalf. See [`sqb server`](../../cli/server.md) for CLI flags and `sqb admin` commands,
+and [Server access](server-access.md) for sign-in, service accounts, and
+project roles.
 
 ## Configure the server
 
@@ -73,106 +74,58 @@ variables already in the launcher environment win.
 `https://` URL to code locations, workers, `sqb login`, and service-account clients. Connections to
 non-loopback `http://` URLs print a warning because bearer tokens and API keys travel unencrypted.
 
-## Authentication and access
+### Rotate the control database password
 
-Choose one human sign-in method: `password_origin`, `[oidc]`, or `[trusted_proxy]`.
+Put the control database URL in a file and set `SQLBUILD_CONTROL_DATABASE_URL_FILE` to its path,
+instead of setting `SQLBUILD_CONTROL_DATABASE_URL`. You can then rotate the password without
+restarting the server: change it in PostgreSQL and in the file. When PostgreSQL rejects the server's
+login, the server reads the file again. New connections use the new URL, and work already running
+finishes on its open connections.
 
-### Passwords
+A Kubernetes secret mounted as a directory:
 
-With `[server] password_origin` set, someone with `user.manage` adds users under **People → Add
-person** (minimum 12-character initial password; users can change it after signing in).
-
-### Reverse proxy (`[trusted_proxy]`)
-
-A reverse proxy (nginx, Apache, etc.) can authenticate users and forward identity headers. The
-server trusts those headers only from socket peers in `trusted_peers` (never `X-Forwarded-For`), so
-firewall the server port or bind it to `127.0.0.1`.
-
-```toml
-[trusted_proxy]
-origin = "https://control.example.com"
-username_header = "X-SQB-User"
-display_name_header = "X-SQB-Display-Name"
-proxy_logout_url = "https://sign-in.example.com/logout"
+```yaml
+containers:
+  - name: server
+    env:
+      - name: SQLBUILD_CONTROL_DATABASE_URL_FILE
+        value: /run/secrets/control-database/url
+    volumeMounts:
+      - name: control-database
+        mountPath: /run/secrets/control-database
+        readOnly: true
+volumes:
+  - name: control-database
+    secret:
+      secretName: sqlbuild-control-database
 ```
 
-- Always have the proxy explicitly set `username_header` and set or unset optional
-  `display_name_header` / `email_header` on every request so browsers cannot spoof them.
-- Usernames are case-insensitive (1–128 chars of `a-z`, `0-9`, `.`, `_`, `@`, `+`, `-`).
-- `unknown_users = "provision_viewer"` (default) auto-creates new users as `viewer`; `"reject"`
-  refuses unknown users. Bind existing principals under `[trusted_proxy.identities]`.
-- Set `allowed_hosts` if the proxy preserves another `Host` header. Browser writes require
-  `X-SQB-CSRF` or matching `Origin`.
-- The live-update SSE stream sends `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering:
-  no` with 15s keep-alives so proxies do not buffer or compress it.
-- `sqb login` still requires an `https://` URL; code locations and workers use bearer tokens.
+A Docker Compose secret:
 
-### OIDC groups (beta)
-
-Map signed ID-token group claims to roles in `[oidc]` (groups grant roles only to users listed in
-`[oidc.identities]` and never grant `admin`):
-
-```toml
-[oidc]
-origin = "https://control.example.com"
-issuer = "https://login.example.com"
-client_id = "orders-control"
-groups_claim = "groups"
-
-[[oidc.group_roles]]
-group = "orders-operators"
-role = "operator"
-location_id = "0190c3c1-6b2f-7c3d-8e44-5f1a2b3c4d5e"
+```yaml
+services:
+  server:
+    environment:
+      SQLBUILD_CONTROL_DATABASE_URL_FILE: /run/secrets/control_database_url
+    secrets:
+      - control_database_url
+secrets:
+  control_database_url:
+    file: ./control_database_url
 ```
 
-Groups are refreshed on each sign-in; editing `group_roles` and restarting the server takes effect
-immediately. Servers sharing a control database must use identical `[oidc]` settings.
+Details:
 
-### Service accounts
-
-Use service accounts for scripts and CI pipelines (`Authorization: Bearer $SQB_SERVICE_KEY`). Keys
-start with `sqbk_` and are shown only once on creation or rotation:
-
-```bash
-sqb admin create-service-account orders-deploy --role developer --description "Release pipeline"
-```
-
-| Command | Effect |
-| --- | --- |
-| `sqb admin create-service-account NAME --role ROLE` | Creates an account (`viewer`, `operator`, `developer`, or `admin`) and prints its key (or import one with `--key-from-env VAR`) |
-| `sqb admin rotate-service-account NAME` | Issues a new key; optional `--overlap-minutes` (up to `1440`) keeps the previous key working |
-| `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Revokes or restores the account's keys |
-| `sqb admin list-service-accounts` | Lists accounts, roles, and key prefixes |
-
-Service accounts do not inherit `default_role`, cannot sign in to the browser or `sqb login`, and
-log all actions in the security audit log.
-
-### Define project roles
-
-Declare node-scoped roles in `roles.toml` at the project root. `sqb location publish` resolves
-selectors on each publish and applies updated grants immediately:
-
-```toml
-[roles.orders_support]
-description = "Answer order questions"
-
-[[roles.orders_support.grants]]
-nodes = ["tag:orders"]
-permissions = ["view.sql", "run.adhoc"]
-
-[[roles.orders_support.grants]]
-nodes = ["tag:orders,tag:pii"]
-permissions = ["view.evidence"]
-```
-
-- Selectors follow job `select` grammar; administrative permissions (`user.manage`, `role.assign`,
-  `audit.view`) are rejected.
-- `job.run`, `run.rerun`, `run.rewrite_history`, and ad-hoc commands require the permission on every
-  affected node (or every node of the target for `janitor`). Catalog, statistics, provider, and
-  run-list pages require `view` on every node of the publication.
-- `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
-  writes (or every node of the target for sensors). `location.republish` covers republishing.
-- Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.
+- The file holds only the URL; one trailing newline is ignored.
+- A missing, unreadable or empty file stops start-up with an error naming the file, never its contents.
+- Setting both `SQLBUILD_CONTROL_DATABASE_URL` and `SQLBUILD_CONTROL_DATABASE_URL_FILE` stops
+  start-up with an error naming both.
+- With `database_env` or `--database-env`, the file variable is that name followed by `_FILE`.
+- Mount a Kubernetes secret as a directory, not with `subPath`: Kubernetes never updates a `subPath`
+  mount. Logins rejected until the new file arrives fail as during any control database outage.
+- A server that reads its URL from `SQLBUILD_CONTROL_DATABASE_URL` reads it only at start-up, so
+  restart it after rotating the password.
+- Workers inherit neither variable. `sqb admin` and `sqb server migrate` read the file too.
 
 ## Worker limits, pools, and resilience
 

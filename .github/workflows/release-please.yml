@@ -97,11 +97,23 @@ jobs:
           [[ -n "${release_pr}" ]] || exit 0
           read -r release_branch head_sha < <(gh pr view "${release_pr}" --repo "${GITHUB_REPOSITORY}" \
             --json headRefName,headRefOid --jq '"\(.headRefName) \(.headRefOid)"')
-          held="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
-            --jq '[.statuses[] | select(.context == "Verify")][0].description // "" | startswith("Held by nightly Verify")')"
+          read -r held verify < <(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
+            --jq '[.statuses[] | select(.context == "Verify")][0]
+              | "\(.description // "" | startswith("Held by nightly Verify")) \(.state // "missing")"')
           open="$(gh issue list --repo "${GITHUB_REPOSITORY}" --label nightly-verify --state open \
             --json number --jq length)" || open=unknown
-          if [[ "${held}" == "true" || "${open}" != "0" ]]; then
+          # A head with no Verify never got its checks, as when the queue refused the lockfile
+          # refresh push, so any run checks it. Runs never overlap, so a pending Verify here is
+          # from a run that died; it and a failed one are checked again only by a run started by
+          # hand or re-run, not by every push to main, which would rebuild every distribution.
+          recheck=false
+          if [[ "${verify}" == "missing" ]]; then
+            recheck=true
+          elif [[ "${verify}" != "success" ]] \
+            && [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" || "${GITHUB_RUN_ATTEMPT:-1}" != "1" ]]; then
+            recheck=true
+          fi
+          if [[ "${held}" == "true" || "${open}" != "0" || "${recheck}" == "true" ]]; then
             echo "branch=${release_branch}" >> "${GITHUB_OUTPUT}"
           fi
 
@@ -121,29 +133,31 @@ jobs:
           echo "pr=${release_pr}" >> "${GITHUB_OUTPUT}"
 
       - uses: actions/checkout@v4
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
-          ref: ${{ steps.release_branch.outputs.name }}
+          ref: ${{ steps.release_branch.outputs.name || steps.open_release.outputs.branch }}
           token: ${{ steps.delivery-token.outputs.token }}
 
       - uses: ./.github/actions/setup-uv
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
           version: "0.12.3"
 
       - uses: dtolnay/rust-toolchain@master
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
           toolchain: stable
 
       - name: Install Python
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         run: uv python install 3.12
 
       - name: Refresh release lockfiles
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         env:
-          RELEASE_BRANCH: ${{ steps.release_branch.outputs.name }}
+          RELEASE_BRANCH: ${{ steps.release_branch.outputs.name || steps.open_release.outputs.branch }}
+        # Also on an unchanged release pull request about to be checked again: its refresh may have
+        # been refused, as when the merge queue held the branch, and checks of stale locks fail.
         # Release Please only bumps the sqlbuild-cli and sqlbuild-python crate versions, so updating
         # the workspace entries of Cargo.lock is enough and needs no compile; metadata --locked
         # proves the lock is complete. The sync proves every locked third-party package for this
