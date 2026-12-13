@@ -3,12 +3,13 @@
 use serde_json::from_value;
 use uuid::Uuid;
 
+use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
 use crate::runs::models::{RunKind, RunOrigin, RunRequest, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// `frozen`, a build within the run `source_run_id` alone that pins no job of its own, as a run of that run's job when it was one with the same command: its job, settings, pools, narrowing and window, as the rerun API keeps them, linked to the run and to the first run of its chain. `None` for any other run, whose rerun stays ad hoc.
+/// `frozen`, a build within the run `source_run_id` alone that pins no job of its own, as a run of that run's job when it was one with the same command: its job, settings, pinned jobs narrowed to its nodes, pools, narrowing and window, as the rerun API keeps them, linked to the run and to the first run of its chain. `None` for any other run, whose rerun stays ad hoc.
 pub(crate) async fn keep_source_job(
     transaction: ControlTransaction,
     source_run_id: Uuid,
@@ -32,21 +33,21 @@ pub(crate) async fn keep_source_job(
         return Ok((transaction, None));
     }
     let chain_run_id = Some(source.chain_run_id.unwrap_or(source_run_id));
-    Ok((
-        transaction,
-        Some(RunRequest {
-            kind: source.kind,
-            job_key: source.job_key,
-            settings: source.settings,
-            job_settings: source.job_settings,
-            pools: source.pools,
-            narrowing: source.narrowing,
-            window: source.window,
-            rerun_of_run_id: Some(source_run_id),
-            chain_run_id,
-            ..frozen
-        }),
-    ))
+    let mut kept = RunRequest {
+        kind: source.kind,
+        job_key: source.job_key,
+        settings: source.settings,
+        jobs: source.jobs,
+        job_settings: source.job_settings,
+        pools: source.pools,
+        narrowing: source.narrowing,
+        window: source.window,
+        rerun_of_run_id: Some(source_run_id),
+        chain_run_id,
+        ..frozen
+    };
+    narrow_pinned_jobs(&mut kept);
+    Ok((transaction, Some(kept)))
 }
 
 /// `frozen`, a run of a group whose filter names one past run, `source_run_id`, linked to that run as its rerun and to the first run of its chain when it was an ended run of the same group whose nodes hold all of `frozen`'s; unchanged otherwise, a run of a job included, so it waits for the group's other runs as any run does.

@@ -151,17 +151,28 @@ class ClickHouseSchemaDiffTestCase:
 
 
 @dataclass(frozen=True)
-class ClickHouseGenerationTestCase:
+class ClickHouseRewriteCommentsTestCase:
     description: str
     incoming_rows: tuple[tuple[int, str, int, str], ...]
-    expected_generation_kept: bool
+    expected_comments: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
-class ClickHouseCopyGenerationTestCase:
+class ClickHouseCopyCommentsTestCase:
     description: str
     copy_kind: str
-    expected_copy_shares_generation: bool
+    expected_comments: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseRelationCommentsTestCase:
+    description: str
+    relation: str
+    is_view: bool
+    first: tuple[str | None, tuple[tuple[str, str | None], ...]]
+    second: tuple[str | None, tuple[tuple[str, str | None], ...]]
+    second_clears: bool
+    expected_comments: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)

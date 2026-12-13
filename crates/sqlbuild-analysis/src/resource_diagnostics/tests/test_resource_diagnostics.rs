@@ -240,6 +240,23 @@ fn given_descriptions_when_checking_warehouse_comment_limits_then_only_ones_past
             ),
         },
         CommentLengthTestCase {
+            description: "a SQL Server column description at the limit, in characters outside the BMP",
+            adapter: Some("sqlserver"),
+            column: Some("id"),
+            text: "\u{1f600}".repeat(1_875),
+            expected_message: None,
+        },
+        CommentLengthTestCase {
+            description: "a SQL Server table description one code unit past the limit",
+            adapter: Some("sqlserver"),
+            column: None,
+            text: format!("{}\u{1f600}", "a".repeat(3_749)),
+            expected_message: Some(
+                "model 'orders' description is 3751 UTF-16 code units; SQL Server keeps an \
+                 MS_Description of at most 3750",
+            ),
+        },
+        CommentLengthTestCase {
             description: "a column description past BigQuery's limit on another warehouse",
             adapter: Some("snowflake"),
             column: Some("id"),

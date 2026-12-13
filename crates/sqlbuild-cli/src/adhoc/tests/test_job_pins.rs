@@ -8,11 +8,12 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::adhoc::tests::helpers::{
-    audited_reports_publication, expected_pins, failed_reports_run, merged_groups, nightly_pin,
-    resource, split_group, weekly_pin,
+    audited_reports_publication, expected_pins, failed_reports_run, merged_groups, named_jobs,
+    nightly_pin, resource, split_group, weekly_pin,
 };
 use crate::adhoc::tests::test_types::{
     FunctionPinTestCase, GroupAuditRerunTestCase, GroupMemberCommandTestCase, JobPinTestCase,
+    NamedJobsTestCase,
 };
 
 #[test]
@@ -461,7 +462,13 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         GroupMemberCommandTestCase {
             description: "a job pattern matching a job and a group's name matches the job only",
             command: &["build", "job:[nr][ie]*"],
-            expected_grouping: None,
+            expected_grouping: Some(named_jobs(&[(
+                "nightly",
+                &["build", "--select", "job:nightly"],
+                &["model:order_totals", "model:orders"],
+                &[],
+                None,
+            )])),
         },
         GroupMemberCommandTestCase {
             description: "a group beside another selector is merged",
@@ -469,9 +476,15 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             expected_grouping: Some(merged_groups(&["reports"])),
         },
         GroupMemberCommandTestCase {
-            description: "a job that is not a group",
+            description: "a job that is not a group runs as the one member of its build's group",
             command: &["build", "--select", "job:nightly"],
-            expected_grouping: None,
+            expected_grouping: Some(named_jobs(&[(
+                "nightly",
+                &["build", "--select", "job:nightly"],
+                &["model:order_totals", "model:orders"],
+                &[],
+                None,
+            )])),
         },
         GroupMemberCommandTestCase {
             description: "a past-run filter leaves out each member it selects no node of",
@@ -499,6 +512,140 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         assert_eq!(
             publication
                 .grouped_build(&command, &past)
+                .expect("the command parses"),
+            test_case.expected_grouping,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_build_naming_jobs_when_split_then_each_job_is_a_member_in_wait_order_building_its_own_nodes_once()
+ {
+    let keys =
+        |keys: &[&str]| -> BTreeSet<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
+    let jobs = PublishedJobs {
+        selections: BTreeMap::from([
+            ("staging_job".to_owned(), keys(&["model:stg_orders"])),
+            (
+                "orders_job".to_owned(),
+                keys(&["model:order_totals", "model:orders"]),
+            ),
+            ("totals_job".to_owned(), keys(&["model:order_totals"])),
+            ("customers_job".to_owned(), keys(&["model:customers"])),
+        ]),
+        ..Default::default()
+    };
+    let publication = adhoc_planner().prepare(
+        vec![
+            resource("model:stg_orders", &[], &[], None),
+            resource("model:orders", &["model:stg_orders"], &["daily"], None),
+            resource("model:order_totals", &["model:orders"], &[], None),
+            resource("model:customers", &[], &["daily"], None),
+        ],
+        jobs,
+    );
+    let test_cases = [
+        NamedJobsTestCase {
+            description: "a job runs after the job building what it reads, whatever the order typed",
+            command: &["build", "--select", "job:orders_job", "job:staging_job"],
+            expected_grouping: Some(named_jobs(&[
+                (
+                    "staging_job",
+                    &["build", "--select", "job:staging_job"],
+                    &["model:stg_orders"],
+                    &[],
+                    None,
+                ),
+                (
+                    "orders_job",
+                    &["build", "--select", "job:orders_job"],
+                    &["model:order_totals", "model:orders"],
+                    &["staging_job"],
+                    None,
+                ),
+            ])),
+        },
+        NamedJobsTestCase {
+            description: "a node two jobs select is built by the first, leaving a job with no node of its own out",
+            command: &["build", "--select", "job:totals_job", "job:orders_job"],
+            expected_grouping: Some(named_jobs(&[(
+                "orders_job",
+                &["build", "--select", "job:orders_job"],
+                &["model:order_totals", "model:orders"],
+                &[],
+                None,
+            )])),
+        },
+        NamedJobsTestCase {
+            description: "a job narrowed after its name keeps the narrowing; independent jobs run as named",
+            command: &["build", "job:orders_job,tag:daily", "job:customers_job"],
+            expected_grouping: Some(named_jobs(&[
+                (
+                    "orders_job",
+                    &["build", "--select", "job:orders_job,tag:daily"],
+                    &["model:orders"],
+                    &[],
+                    Some((&["tag:daily"], &[])),
+                ),
+                (
+                    "customers_job",
+                    &["build", "--select", "job:customers_job"],
+                    &["model:customers"],
+                    &[],
+                    None,
+                ),
+            ])),
+        },
+        NamedJobsTestCase {
+            description: "an exclude narrows every job",
+            command: &[
+                "build",
+                "--select",
+                "job:orders_job",
+                "--exclude",
+                "order_totals",
+            ],
+            expected_grouping: Some(named_jobs(&[(
+                "orders_job",
+                &[
+                    "build",
+                    "--exclude",
+                    "order_totals",
+                    "--select",
+                    "job:orders_job",
+                ],
+                &["model:orders"],
+                &[],
+                Some((&[], &["order_totals"])),
+            )])),
+        },
+        NamedJobsTestCase {
+            description: "a node selected beside the jobs keeps one ad hoc build",
+            command: &["build", "--select", "job:orders_job", "customers"],
+            expected_grouping: None,
+        },
+        NamedJobsTestCase {
+            description: "a job named twice keeps one ad hoc build",
+            command: &[
+                "build",
+                "--select",
+                "job:orders_job,tag:daily",
+                "job:orders_job",
+            ],
+            expected_grouping: None,
+        },
+    ];
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        assert_eq!(
+            publication
+                .grouped_build(&command, &PastRuns::new())
                 .expect("the command parses"),
             test_case.expected_grouping,
             "{}",

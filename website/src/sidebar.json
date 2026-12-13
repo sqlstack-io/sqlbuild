@@ -182,7 +182,8 @@
 			"docs/concepts/orchestration/schedules-and-calendars",
 			"docs/concepts/orchestration/sensors",
 			"docs/concepts/concurrency",
-			"docs/concepts/orchestration/server"
+			"docs/concepts/orchestration/server",
+			"docs/concepts/orchestration/server-access"
 		]
 	},
 	{

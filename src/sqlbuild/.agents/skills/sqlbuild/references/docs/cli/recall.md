@@ -11,6 +11,7 @@ Online: https://sqlbuild.com/docs/cli/recall/
 - Usage
 - sqb recall query
 - sqb recall schema
+- State tables with your own login
 - sqb recall output
 - Errors
 
@@ -111,6 +112,27 @@ writer may not: what creates the store, or brings it up to this SQLBuild version
 replaced views, and the schema version row). It reads the store through `read_connection` and
 changes nothing; when the store is up to date it prints nothing and says so on stderr. With `--backend warehouse`, it lists SQLBuild's state tables in the target's warehouse
 instead, or describes one with `--relation <name>`.
+
+## State tables with your own login
+
+`--backend warehouse` runs on the target's connection, so it needs the target's secrets, including
+its [`env_file`](../concepts/project-configuration.md#env-file). To read a deployment's state tables
+with your own login, add a target of your own in `sqlbuild_local.toml` that uses your connection
+and the deployment's schema, and select it:
+
+```toml
+# sqlbuild_local.toml
+[targets.prod_as_me]
+connection = "my_login"   # a connection with your own credentials
+schema = "analytics"      # the deployment target's schema
+```
+
+```bash
+sqb recall schema --backend warehouse --target prod_as_me
+```
+
+The local target loads the project's `env_file`, not the deployment's. Use it to read: like any
+target, a build with it writes to that schema.
 
 ## sqb recall output
 

@@ -19,3 +19,10 @@ pub(super) struct InvocationContextTestCase {
     pub(super) expected_group_run_id: Option<&'static str>,
     pub(super) expected_retry_number: Option<u64>,
 }
+
+/// A variable of the server's environment, and whether its workers must not inherit it.
+pub(super) struct WorkerVariableTestCase {
+    pub(super) description: &'static str,
+    pub(super) name: &'static str,
+    pub(super) expected_excluded: bool,
+}

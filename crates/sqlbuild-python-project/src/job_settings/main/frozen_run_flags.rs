@@ -14,7 +14,7 @@ use crate::job_settings::_helpers::named_job_build_settings::job_run_whole_setti
 use crate::job_settings::constants::WINDOW_CURSOR_SETTINGS;
 use crate::job_settings::models::FrozenRunFlags;
 
-/// A frozen run's settings with its window's cursors, and the flags a worker passes for them.
+/// A frozen run's settings with its window's cursors, and the flags a worker passes for them; a job's run that pins its job, as a build naming jobs freezes one, passes them as that build does.
 pub fn frozen_run_flags(
     frozen: &RunRequest,
     project_dir: &Bound<'_, PyAny>,
@@ -31,13 +31,14 @@ pub fn frozen_run_flags(
         settings.insert(format!("start_cursor_{kind}"), serde_json::json!(start));
         settings.insert(format!("end_cursor_{kind}"), serde_json::json!(end));
     }
-    if frozen.job_key.is_some() {
+    let published: bool = frozen.job_key.is_some() && !frozen.person_build();
+    if published {
         settings = job_run_settings(project_dir, settings)?;
     }
     let job_build: Option<String> = frozen
         .job_key
         .clone()
-        .filter(|_| frozen.command == RunCommand::Build);
+        .filter(|_| published && frozen.command == RunCommand::Build);
     let flags: Vec<String> = match &job_build {
         Some(job) => job_run_arguments(
             job,

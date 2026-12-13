@@ -76,10 +76,11 @@ pub(crate) const DYNAMIC_VALUE_SOURCE_KINDS: [&str; 3] = ["pivot_any", "select",
 pub(crate) const DEPENDENCY_FUNCTION_NAMES: [&str; 3] = ["__ref", "__source", "__seed"];
 pub(crate) const TYPE_PRESERVING_AGGREGATES: [&str; 3] = ["ANY_VALUE", "MAX", "MIN"];
 /// Python's `_render_type` names for cast targets.
-pub(crate) const RENDERED_TYPE_NAMES: [(&str, &str); 12] = [
+pub(crate) const RENDERED_TYPE_NAMES: [(&str, &str); 13] = [
     ("big_int", "BIGINT"),
     ("bool", "BOOLEAN"),
     ("boolean", "BOOLEAN"),
+    ("user_defined", "CUSTOM"),
     ("decimal", "DECIMAL"),
     ("double", "DOUBLE"),
     ("float", "FLOAT"),

@@ -3,6 +3,7 @@
 use crate::schema::constants::{
     ARTIFACT_REFS_TABLE, ARTIFACTS_TABLE, CONFLICTS_TABLE, DELIVERY_TABLE, DIAGNOSTICS_TABLE,
     EVENTS_TABLE, HEARTBEATS_TABLE, INVOCATIONS_TABLE, META_TABLE, OUTPUT_TABLE,
+    SERVER_REQUESTS_TABLE,
 };
 use crate::schema::models::{Table, TableSpec};
 
@@ -20,5 +21,6 @@ pub fn table_spec(table: Table) -> &'static TableSpec {
         Table::Delivery => &DELIVERY_TABLE,
         Table::Meta => &META_TABLE,
         Table::Conflicts => &CONFLICTS_TABLE,
+        Table::ServerRequests => &SERVER_REQUESTS_TABLE,
     }
 }

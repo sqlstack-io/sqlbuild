@@ -140,8 +140,7 @@ pub(crate) async fn group_reason(
             .collect(),
     };
     let ran: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
-    let declaration = (group.parent.request_json.job_key.as_ref())
-        .and_then(|name| group.definitions.groups.get(name));
+    let declaration = group.declaration();
     if let Some(declaration) = declaration {
         reason.selects_nothing = (declaration.jobs.keys())
             .filter(|job| !ran.contains(job.as_str()))

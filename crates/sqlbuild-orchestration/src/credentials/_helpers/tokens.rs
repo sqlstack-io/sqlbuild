@@ -67,7 +67,7 @@ pub(crate) async fn revoke(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
-        "UPDATE sqb_access_tokens SET revoked_at=$1 WHERE token_id=$2 AND revoked_at IS NULL RETURNING scope_json",
+        "UPDATE sqb_access_tokens SET revoked_at=$1 WHERE token_id=$2 AND (revoked_at IS NULL OR revoked_at>$1) RETURNING scope_json",
         vec![Parameter::Time(now), Parameter::Id(token_id)]).await?;
     let Some(row) = rows.into_iter().next() else {
         return Ok((transaction, false));

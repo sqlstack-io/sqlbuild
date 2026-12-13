@@ -854,6 +854,23 @@ export class MockOperate {
 		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
+		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
+		const named = parts.verb === 'build' && !parts.exclude.length ? parts.select.map((s) => /^job:([^,*?[]+)$/.exec(s)?.[1]) : [];
+		const jobs = named.every((j) => j && jobDef(j)?.kind === 'job') ? (named as string[]) : [];
+		if (jobs.length > 1) {
+			const by = this.#ctx.user();
+			const id = this.#newId();
+			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
+			parent.run.kind = 'job_group';
+			parent.run.adhocJobs = jobs;
+			jobs.forEach((j, i) => {
+				const job = jobDef(j)!;
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: j, parent: id, by, select: selectorTerms(job), exclude: job.exclude, flags: parts.flags, nodes: jobNodes(j), priority: request.priority });
+			});
+			parent.run.childRunCount = jobs.length;
+			this.#ctx.changes.emit('runs');
+			return this.#ctx.reply(this.#view(parent, scope));
+		}
 		const rec = this.#create(scope, {
 			id: this.#newId(),
 			origin: fit && !fit.beyond ? 'rerun' : 'manual',
@@ -1328,6 +1345,7 @@ export class MockOperate {
 				narrowing: spec.narrowing ?? null,
 				settings: {},
 				command: spec.command ?? null,
+				adhocJobs: [],
 				work: { command: 'build', cloneFrom: null },
 				window: null,
 				requestedBy: spec.by,

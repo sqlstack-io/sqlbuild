@@ -258,11 +258,11 @@ env_file = "/etc/opt/sqlbuild/sqlbuild.env"
 
 - Relative paths resolve from the project root. Explicit `env_file` paths must exist; the default
   `.env` is optional. Group/world-readable files emit a permission warning (`chmod 600`).
+- [`sqb recall` reads of the store](/docs/concepts/observability/recall-clickhouse#reading-a-deployments-history-from-a-laptop) run when the target's file is missing.
 - Standard dotenv syntax (`KEY=value`, optional `export`, quotes, `#` comments, `$VAR`/`${VAR}`
   expansion outside single quotes; no command substitution). Values are never printed.
-- Read when a CLI command starts, when a run starts, and before each compile, plan preview and
-  republish of a location (`sqb dev` and `sqb location`), so an edited secret applies to the next
-  one without a restart.
+- Read when any command or run starts, and before each compile, plan preview and republish of a
+  location (`sqb dev`, `sqb location`), so an edited secret applies without a restart.
 - When the environment sets a key to a different value than the file, `sqb` prints one line naming
   the key, such as `SNOWFLAKE_PASSWORD: env_file value used; the environment's differs`.
 - Each run's log names the file and when it was last modified. Run `sqb debug` to verify which file

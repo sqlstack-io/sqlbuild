@@ -50,4 +50,5 @@ sqb dev
     Trigger runs on events, freshness, or polls.
     Workers, write claims, overlap, and pools.
     Browse lineage, SQL, plans, runs, and health.
-    Auth, roles, webhooks, retention, and upgrades.
+    Workers, pools, webhooks, retention, and upgrades.
+    Sign-in, service accounts, and project roles.

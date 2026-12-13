@@ -57,6 +57,7 @@ jobs:
       ui_faults: ${{ steps.scope.outputs.ui_faults }}
       e2e_matrix: ${{ steps.focus.outputs.e2e_matrix }}
       website: ${{ steps.website.outputs.website }}
+      base_sha: ${{ steps.base.outputs.sha }}
       cold_models: ${{ steps.tiers.outputs.cold_models }}
       dense_models: ${{ steps.tiers.outputs.dense_models }}
       cache_models: ${{ steps.tiers.outputs.cache_models }}
@@ -64,11 +65,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The main this run tests the change on. Every comparison with a base reads it, so nothing
+      # main gained after a pull request last synced is charged to that pull request.
+      - name: Resolve the comparison base
+        id: base
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha }}
+        run: |
+          sha="$(scripts/comparison_base/comparison_base.sh "${EVENT_NAME}" "${SHA}")"
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
       - name: Select relevant suites
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
@@ -588,12 +600,12 @@ jobs:
       - name: Fetch the base for the new-duplicate check
         run: git fetch --no-tags --depth=1 origin "$BASE_REF"
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '+main:refs/remotes/origin/main' }}
+          BASE_REF: ${{ needs.changes.outputs.base_sha || '+main:refs/remotes/origin/main' }}
       # Native workspace checks link the test binaries, so this job leaves that step to them.
       - name: Run static checks
         run: make check-ci CHECK_NATIVE_LINK=
         env:
-          DUPES_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
+          DUPES_BASE: ${{ needs.changes.outputs.base_sha || 'origin/main' }}
           LINE_CAP_MERGE_GROUP: ${{ github.event_name == 'merge_group' }}
 
   # Docs-only, UI-only and release-metadata changes skip Static checks, whose check-ci runs
@@ -1148,7 +1160,7 @@ jobs:
       - name: Check out the comparison base
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'main' }}
+          ref: ${{ needs.changes.outputs.base_sha || 'main' }}
           path: base
       - uses: ./.github/actions/setup-uv
         with:

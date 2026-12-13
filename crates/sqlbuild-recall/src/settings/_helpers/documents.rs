@@ -61,9 +61,10 @@ pub(crate) fn expand_environment(text: &str, label: &str) -> Result<String, Sett
         };
         let name = &after[..end];
         let value = std::env::var(name).map_err(|_| {
-            SettingsError::new(format!(
-                "{label} references unset environment variable {name}"
-            ))
+            SettingsError::unset_variable(
+                format!("{label} references unset environment variable {name}"),
+                name,
+            )
         })?;
         expanded.push_str(&value);
         rest = &after[end + 1..];

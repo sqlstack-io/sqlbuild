@@ -171,6 +171,8 @@ pub struct ServerHealth {
     pub(crate) state: Arc<Mutex<HealthState>>,
     pub(crate) version: String,
     pub(crate) started_at: DateTime<Utc>,
+    /// Requests over the Recall threshold that were never stored: refused by the full queue, or in a batch the control database did not take.
+    pub(crate) dropped_requests: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// The server row of the health report.
@@ -293,6 +295,7 @@ impl ServerHealth {
             })),
             version: version.to_owned(),
             started_at: Utc::now(),
+            dropped_requests: Arc::default(),
         }
     }
 
@@ -535,6 +538,8 @@ pub(crate) struct RequestTimings {
     pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
     /// Snapshot nodes decoded, and their compressed bytes.
     pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// The first whole snapshot the request read, decoded or already cached.
+    pub(crate) snapshot: Mutex<Option<Uuid>>,
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
@@ -547,11 +552,62 @@ impl Default for SlowRequestLimit {
     }
 }
 
-/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, so a request that ends unanswered, such as when its client goes away, is logged too; nothing is logged while a panic unwinds.
+/// How long an API request takes before the server records it in Recall's `server_requests`; one second unless the server config sets `server_request_threshold_ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerRequestThreshold(pub std::time::Duration);
+
+impl Default for ServerRequestThreshold {
+    fn default() -> Self {
+        Self(crate::health::constants::DEFAULT_SERVER_REQUEST_THRESHOLD)
+    }
+}
+
+/// Installation configuration: how many days the control database keeps recorded requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerRequestRetention {
+    days: u16,
+}
+
+impl ServerRequestRetention {
+    pub fn days(days: u16) -> Result<Self, crate::store::errors::ControlError> {
+        if days == 0 {
+            return Err(crate::store::errors::ControlError::Invalid(
+                "[retention] server_request_days must be between 1 and 65535".into(),
+            ));
+        }
+        Ok(Self { days })
+    }
+
+    pub(crate) fn cutoff(self, now: DateTime<Utc>) -> DateTime<Utc> {
+        now - chrono::Duration::days(i64::from(self.days))
+    }
+}
+
+impl Default for ServerRequestRetention {
+    fn default() -> Self {
+        Self {
+            days: crate::health::constants::DEFAULT_SERVER_REQUEST_DAYS,
+        }
+    }
+}
+
+/// Where a timed request goes once it reaches a limit: the server log at `slow`, and Recall at `recall`, through a queue the server's Recall writer drains; a request the full queue refuses is counted in `dropped`.
+#[derive(Clone, Debug)]
+pub(crate) struct RequestRecording {
+    pub(crate) slow: std::time::Duration,
+    pub(crate) recall: std::time::Duration,
+    pub(crate) server_id: Uuid,
+    pub(crate) queue:
+        tokio::sync::mpsc::Sender<sqlbuild_recall::records::models::ServerRequestFacts>,
+    pub(crate) dropped: Arc<std::sync::atomic::AtomicU64>,
+}
+
+/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, and records it in Recall if it took the Recall threshold or longer, so a request that ends unanswered, such as when its client goes away, is kept too; nothing is kept while a panic unwinds.
 #[derive(Debug)]
 pub(crate) struct TimedRequest {
-    pub(crate) limit: std::time::Duration,
+    pub(crate) recording: RequestRecording,
     pub(crate) started: std::time::Instant,
+    pub(crate) requested_at: DateTime<Utc>,
     /// The request's method, path without query string, and ID.
     pub(crate) asked: (String, String, Option<Uuid>),
     pub(crate) timings: std::sync::Arc<RequestTimings>,
@@ -562,13 +618,18 @@ pub(crate) struct TimedRequest {
 impl Drop for TimedRequest {
     fn drop(&mut self) {
         let took = self.started.elapsed();
-        if took >= self.limit && !std::thread::panicking() {
-            let (method, path, request_id) = &self.asked;
-            crate::health::main::_log_slow_request::log_slow_request(
-                (method, path, *request_id),
-                (self.answered, took),
-                &self.timings,
-            );
+        let RequestRecording { slow, recall, .. } = self.recording;
+        if (took < slow && took < recall) || std::thread::panicking() {
+            return;
+        }
+        let request = crate::health::main::_request_facts::request_facts(self, took);
+        if took >= slow {
+            crate::health::main::_log_slow_request::log_slow_request(&request);
+        }
+        if took >= recall && self.recording.queue.try_send(request).is_err() {
+            self.recording
+                .dropped
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
