@@ -82,7 +82,8 @@ export class TriggerChanges {
 		return this.#sending > 0;
 	}
 	error = $state<string | null>(null);
-	choosing = $state<Asked | null>(null);
+	// Raw, not proxied: `resume` compares the asked change's `clicked` with `latest` by identity, which a proxy breaks.
+	choosing = $state.raw<Asked | null>(null);
 	choiceError = $state<string | null>(null);
 
 	readonly #refresh: () => void;
