@@ -95,7 +95,10 @@ class AppState {
 		const path = appPath(window.location.pathname);
 		// Status is public: it shows without a session.
 		if (path === '/login' || path === '/status') return;
-		window.location.assign(to(`/login?next=${encodeURIComponent(path + window.location.search)}`));
+		// A tick later, so the refused request's own handling settles first: a trigger switch then no longer counts as
+		// saving, and the page leaves without asking.
+		const next = to(`/login?next=${encodeURIComponent(path + window.location.search)}`);
+		setTimeout(() => window.location.assign(next));
 	}
 
 	/** Ends the session; only the server client has one. */

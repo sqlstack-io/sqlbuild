@@ -116,12 +116,13 @@ pub(crate) struct LocationStateTestCase {
     pub(crate) expected_state: crate::platform::models::LocationState,
 }
 
-/// `locations.0` and then `locations.1` checking-in locations whose latest load failed, each on a fresh store: the larger store's costliest writer turn observing them issues `expected_added_statements` more than the smaller's, counting none when it issues fewer, and every location gets one failing event.
-pub(crate) struct FailingLocationCostTestCase {
+/// The watchdog recording failing locations on one backend: its widest writer turn at a few failing locations and at many.
+pub(crate) struct FailingLocationPagesTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store::tests::store_test_types::Backend,
-    pub(crate) locations: (usize, usize),
-    pub(crate) expected_added_statements: usize,
+    pub(crate) failing: [usize; 2],
+    /// The failing-location events recorded after each scan: one per failing location.
+    pub(crate) expected_events: [usize; 2],
 }
 
 pub(crate) struct FailingLocationTestCase {

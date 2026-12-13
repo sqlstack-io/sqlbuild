@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
+use crate::store::models::{ControlStore, TransactionMode};
+use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::_helpers::mirror_pages::{
     preview_consumption, preview_fingerprints, preview_latest_runs, preview_observations,
     preview_relations, preview_synced_at, preview_version,
@@ -17,8 +17,13 @@ pub async fn read_preview_copy(
     scope: (Uuid, &str),
     request: &PreviewCopyRead,
 ) -> Result<PreviewCopy, ControlError> {
-    let transaction =
-        begin_ingestion(store, scope, (request.session_id, request.generation)).await?;
+    let transaction = begin_fenced(
+        store,
+        scope,
+        (request.session_id, request.generation),
+        TransactionMode::Read,
+    )
+    .await?;
     let (transaction, version) = preview_version(transaction, scope).await?;
     if request.known_version.as_ref() == Some(&version) {
         commit(transaction).await?;

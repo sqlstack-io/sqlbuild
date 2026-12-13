@@ -97,9 +97,10 @@ jobs:
           [[ -n "${release_pr}" ]] || exit 0
           read -r release_branch head_sha < <(gh pr view "${release_pr}" --repo "${GITHUB_REPOSITORY}" \
             --json headRefName,headRefOid --jq '"\(.headRefName) \(.headRefOid)"')
-          read -r held verify < <(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
+          read -r held verify waiting < <(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
             --jq '[.statuses[] | select(.context == "Verify")][0]
-              | "\(.description // "" | startswith("Held by nightly Verify")) \(.state // "missing")"')
+              | (.state == "pending" and (.description // "" | startswith("Waiting for queued merges"))) as $waiting
+              | "\(.description // "" | startswith("Held by nightly Verify")) \(.state // "missing") \($waiting)"')
           open="$(gh issue list --repo "${GITHUB_REPOSITORY}" --label nightly-verify --state open \
             --json number --jq length)" || open=unknown
           # A head with no Verify never got its checks, as when the queue refused the lockfile
@@ -107,7 +108,9 @@ jobs:
           # from a run that died; it and a failed one are checked again only by a run started by
           # hand or re-run, not by every push to main, which would rebuild every distribution.
           recheck=false
-          if [[ "${verify}" == "missing" ]]; then
+          # Checks waiting for queued merges built nothing, so every run checks again whether the
+          # wait is over (scripts/release_freeze.sh wait).
+          if [[ "${verify}" == "missing" || "${waiting}" == "true" ]]; then
             recheck=true
           elif [[ "${verify}" != "success" ]] \
             && [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" || "${GITHUB_RUN_ATTEMPT:-1}" != "1" ]]; then
@@ -192,10 +195,16 @@ jobs:
 
       # The watcher comes from this workflow's own commit: an unchanged release pull request
       # re-checked under a nightly hold can predate it.
+      # With history, so the wait can tell whether main moved on with commits that change the
+      # release (scripts/release_freeze.sh).
       - uses: actions/checkout@v4
         with:
           path: .workflow-scripts
-          sparse-checkout: scripts/watch_workflow_run.sh
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/
+            release-please-config.json
           sparse-checkout-cone-mode: false
 
       # A failed nightly Verify opens an issue labelled nightly-verify. It holds every release
@@ -230,7 +239,38 @@ jobs:
             echo "The nightly-verify issue closed during this check; continuing" >> "${GITHUB_STEP_SUMMARY}"
           fi
 
+      # Merge groups queued before the release pull request opened merge first, so one build
+      # carries them all: while any is still queued, Verify says so, stays pending and nothing is
+      # built. Each of their merges starts Release Please again, and the scheduled Release Freeze
+      # workflow starts it when the last one leaves the queue without merging. It also waits while
+      # another Release Please run is queued, since that run checks main as it is then. A waiting
+      # Verify is never success, so the release can't merge on it.
+      - name: Wait for merges queued before the release
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_WAIT_MINUTES: ${{ vars.RELEASE_WAIT_MINUTES }}
+        working-directory: .workflow-scripts
+        run: |
+          if ! queued="$(scripts/release_freeze.sh wait)"; then
+            # The reason went to the log on stderr; a warning, if any, is in what was captured.
+            [[ -z "${queued}" ]] || echo "${queued}"
+            echo "Building now; nothing queued before the release opened is left to wait for, or the wait reached its cap (see the log)" \
+              >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          if ! gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/statuses/$(git -C "${GITHUB_WORKSPACE}" rev-parse HEAD)" \
+            -f state=pending -f context=Verify \
+            -f "description=Waiting for queued merges: ${queued:0:100}" > /dev/null; then
+            echo "::warning::Could not post the waiting Verify; building without waiting"
+            exit 0
+          fi
+          echo "waiting=true" >> "${GITHUB_OUTPUT}"
+          echo "### Waiting for queued merges before building: ${queued}" >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Run release pull request checks
+        if: steps.wait.outputs.waiting != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_BRANCH: ${{ needs.release-please.outputs.release_branch }}

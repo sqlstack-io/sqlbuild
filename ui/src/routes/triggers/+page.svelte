@@ -74,7 +74,7 @@
 	function setStates(ids: string[], state: TriggerState, why: string | null = null, done?: () => void) {
 		const scope = app.scope;
 		if (!scope || !ids.length) return;
-		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, ids, state, why, resume), shows: { ids, state }, done });
+		void changes.make({ action: 'Turn on', send: (resume, only = ids) => app.client.setTriggerStates(scope, only, state, why, resume), shows: { ids, state }, done });
 	}
 	function bulk(state: TriggerState) {
 		setStates([...selected], state, reason.trim() || null, () => {

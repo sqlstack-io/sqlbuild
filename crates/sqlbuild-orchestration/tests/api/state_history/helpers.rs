@@ -12,11 +12,10 @@ use crate::store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::store::tests::store_test_types::Backend;
-use crate::warehouse_metadata::_helpers::mirror_pages::prune_history_page;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
-use crate::warehouse_metadata::models::{MetadataBatch, StateHistoryRetention, StateHistoryTable};
+use crate::warehouse_metadata::models::{MetadataBatch, StateHistoryRetention};
 
 /// `builds` builds of `node`, an hour apart.
 pub(crate) fn fingerprints(node: &str, builds: i64) -> Vec<Value> {
@@ -230,63 +229,4 @@ pub(crate) async fn namespace_counts(backend: Backend, versions: u16) -> Vec<(St
     close_test_store(fixture_store).await;
     kept.sort();
     kept
-}
-
-/// The build numbers of `orders` the store holds.
-async fn orders_builds(store: &ControlStore) -> std::collections::BTreeSet<i64> {
-    let transaction = begin(store, TransactionMode::Read).await.expect("read");
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT source_event_id FROM sqb_warehouse_fingerprints WHERE node_name='orders'",
-        Vec::<Parameter>::new(),
-    )
-    .await
-    .expect("builds");
-    commit(transaction).await.expect("commit");
-    rows.iter()
-        .map(|row| {
-            let id = row["source_event_id"].as_str().expect("source event ID");
-            id.rsplit('-')
-                .next()
-                .and_then(|build| build.parse().ok())
-                .expect("build number")
-        })
-        .collect()
-}
-
-/// On a fresh `backend` store, `builds.0` builds of `orders` pruned to `versions` a page at a time, with `builds.1` newer builds stored after the first page: the builds held once that pass ends, and after one more pass.
-pub(crate) async fn interrupted_prune(
-    backend: Backend,
-    versions: u16,
-    builds: (i64, i64),
-) -> (
-    std::collections::BTreeSet<i64>,
-    std::collections::BTreeSet<i64>,
-) {
-    let fixture_store = open_test_store(backend).await.expect("store");
-    let store = &fixture_store.store;
-    let seeded = seed_target(store).await;
-    ingest_builds(store, seeded, &fingerprints("orders", builds.0)).await;
-    let page = (StateHistoryTable::Fingerprints, i64::from(versions));
-    let (_, after) = prune_history_page(store, page, None)
-        .await
-        .expect("first page");
-    assert!(after.is_some(), "the builds take more than one page");
-    let newer: Vec<Value> = fingerprints("orders", builds.0 + builds.1)
-        .split_off(usize::try_from(builds.0).expect("builds"));
-    ingest_builds(store, seeded, &newer).await;
-    let (_, after) = prune_history_page(store, page, after)
-        .await
-        .expect("second page");
-    assert!(after.is_none(), "the second page is the last");
-    let through_pass = orders_builds(store).await;
-    prune_state_history(
-        store,
-        StateHistoryRetention::versions(versions).expect("limit"),
-    )
-    .await
-    .expect("next pass");
-    let next_pass = orders_builds(store).await;
-    close_test_store(fixture_store).await;
-    (through_pass, next_pass)
 }

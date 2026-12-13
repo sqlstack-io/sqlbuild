@@ -13,6 +13,7 @@ from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
+from sqlbuild.executor.load_sessions.constants import PYTHON_TABLE_LOADS, SOURCE_LOADS
 from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.observability import invocation_scope
@@ -251,7 +252,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                 connection_config={},
                 base_connection=connection,
                 database=None,
-                in_place=True,
+                loads=SOURCE_LOADS,
             ),
             plan=([], [], False),
         )
@@ -268,7 +269,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             description="an existing stage over the files: the plan shows the in-place route and "
             "Snowflake COPYs them from the stage, with nothing put",
             connection_config={"load_method": _EXISTING_STAGE},
-            in_place=True,
+            loads=SOURCE_LOADS,
             expected_plan=(
                 "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
                 "(nothing through the loader)",
@@ -281,7 +282,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             description="no load_method: the user stage reaches no file in S3, so the plan "
             "refuses the table with the fix, as SQLLoad's own connection does",
             connection_config={},
-            in_place=True,
+            loads=SOURCE_LOADS,
             expected_plan=("no external stage covers it",),
             expected_sent=(),
             expected_unsent=(_FROM_STAGE, _PUT),
@@ -291,7 +292,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             description="no load_method, and the source copies to the internal stage: SQLLoad "
             "downloads the files unchanged and PUTs them to the user stage",
             connection_config={},
-            in_place=True,
+            loads=SOURCE_LOADS,
             expected_plan=("uploaded unchanged to @~",),
             expected_sent=(_PUT, "@~/"),
             expected_unsent=(_FROM_STAGE,),
@@ -311,21 +312,24 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                     "endpoint": "ENDPOINT",
                 }
             },
-            in_place=True,
+            loads=SOURCE_LOADS,
             expected_plan=("storage integration LAKE_INT does not exist",),
             expected_sent=("SHOW INTEGRATIONS LIKE 'LAKE_INT'",),
             expected_unsent=(_FROM_STAGE, _PUT),
             expected_error="storage integration LAKE_INT does not exist",
         ),
         InPlaceLoadTestCase(
-            description="a loader's session leaves the load_method out: no stage is checked, so "
-            "files in S3 are refused as with no load_method",
+            description="a loader's session takes the load_method too, as SQLLoad stages a Python "
+            "table's rows by it: the same stage route, with nothing put",
             connection_config={"load_method": _EXISTING_STAGE},
-            in_place=False,
-            expected_plan=("no external stage covers it",),
-            expected_sent=(),
-            expected_unsent=(_FROM_STAGE, _PUT, "SHOW STAGES"),
-            expected_error="no external stage covers it",
+            loads=PYTHON_TABLE_LOADS,
+            expected_plan=(
+                "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
+                "(nothing through the loader)",
+            ),
+            expected_sent=(_FROM_STAGE,),
+            expected_unsent=(_PUT,),
+            expected_error="",
         ),
     ],
     ids=lambda case: case.description,
@@ -347,7 +351,7 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             ),
             base_connection=None,
             database="DB",
-            in_place=test_case.in_place,
+            loads=test_case.loads,
         )
         project: str = _LAKE_PROJECT.format(endpoint=endpoint) + test_case.source_settings
         lines: list[str] = []
@@ -381,14 +385,14 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
         DatabricksVolumeTestCase(
             description="a volume: files stage in it, for a loader's session too",
             connection_config={"volume": "CAT.RAW.STAGE"},
-            in_place=False,
+            loads=PYTHON_TABLE_LOADS,
             expected_plan="into Databricks dev",
             expected_error="",
         ),
         DatabricksVolumeTestCase(
             description="no volume: the load is refused with the reason",
             connection_config={},
-            in_place=True,
+            loads=SOURCE_LOADS,
             expected_plan="",
             expected_error="Set `volume` on the Databricks connection, such as",
         ),
@@ -418,7 +422,7 @@ def test_given_a_databricks_connection_when_planning_a_load_then_its_volume_stag
                         connection_config=test_case.connection_config,
                         base_connection=None,
                         database="CAT",
-                        in_place=test_case.in_place,
+                        loads=test_case.loads,
                     ),
                     plan=([], [], False),
                 )

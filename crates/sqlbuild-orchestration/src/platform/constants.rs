@@ -23,9 +23,6 @@ pub(crate) const LOCATION_RETENTION_DAYS: i64 = 7;
 /// Sensor evaluations older than this are pruned, except each sensor's latest attempt.
 pub(crate) const SENSOR_EVALUATION_RETENTION_DAYS: i64 = 7;
 
-/// Live location targets one watchdog writer turn checks for failures; the watchdog takes another turn for the rest, so a turn never grows with the locations.
-pub(crate) const FAILING_LOCATIONS_PER_TURN: usize = 10;
-
 /// Bounded retention deletions per transaction.
 pub(crate) const HEARTBEAT_PAGE: usize = 1000;
 
@@ -63,6 +60,8 @@ pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
 /// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
 pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+/// The failing locations the watchdog records in one writer turn.
+pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.
 pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
 /// A claimed republish fails once its location has reported no progress on it for this long.

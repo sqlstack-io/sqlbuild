@@ -116,8 +116,7 @@ schema = "DEV_ALICE"
 
 ### Warehouse and source connections
 
-How a connection is used determines whether it is a warehouse connection or a SQLLoad source
-connection:
+A connection's use decides whether it is a warehouse connection or a SQLLoad source connection:
 
 | Connection | Role | Settings |
 | --- | --- | --- |
@@ -156,6 +155,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |
 | `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
+| `connections` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)) |
 | `vars` | Target-specific project variables |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |

@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlbuild._native import LoadPlanEntry, PlannerInputError, PlanOutput, plan_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
+from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS, SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads._helpers.tables import (
     missing_help,
@@ -53,7 +53,7 @@ def plan_loads(
                     ),
                     base_connection=base_connection if opened is None else opened,
                     database=database,
-                    in_place=True,
+                    loads=SOURCE_LOADS,
                 ),
             )
             for entry in plan.load_entries

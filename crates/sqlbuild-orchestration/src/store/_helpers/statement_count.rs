@@ -18,6 +18,8 @@ tokio::task_local! {
     pub(crate) static WRITER_TURN: Cell<WriterTurnCount>;
     /// The rows a task's statements returned so far, when it counts them.
     pub(crate) static ROWS: Cell<usize>;
+    /// Each transaction begun so far by a task that records them, in order, by mode with the statements it issued.
+    pub(crate) static TURNS: RefCell<Vec<(TransactionMode, usize)>>;
 }
 
 thread_local! {
@@ -25,13 +27,18 @@ thread_local! {
     static SQLITE_STEPS: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Count one statement and, when it succeeded, the rows in its `result`, when the current task counts them, and when it records writer turns, the statement and its SQLite VM `steps` toward a writer's turn.
+/// Count one statement and, when it succeeded, the rows in its `result`, when the current task counts them, and against its latest transaction when it records turns, and when it records writer turns, the statement and its SQLite VM `steps` toward a writer's turn.
 pub(crate) fn count_statement<E>(
     mode: TransactionMode,
     steps: u64,
     result: &Result<Vec<crate::store::types::Row>, E>,
 ) {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
+    let _ = TURNS.try_with(|turns| {
+        if let Some((_, statements)) = turns.borrow_mut().last_mut() {
+            *statements += 1;
+        }
+    });
     if let Ok(rows) = result {
         let _ = ROWS.try_with(|count| count.set(count.get() + rows.len()));
     }
@@ -94,7 +101,15 @@ pub(crate) fn restore_statements<E>(counted: Result<usize, E>) {
     let Ok(counted) = counted else {
         return;
     };
-    let _ = STATEMENTS.try_with(|count| count.set(counted));
+    let _ = STATEMENTS.try_with(|count| {
+        let since = count.get().saturating_sub(counted);
+        count.set(counted);
+        let _ = TURNS.try_with(|turns| {
+            if let Some((_, statements)) = turns.borrow_mut().last_mut() {
+                *statements = statements.saturating_sub(since);
+            }
+        });
+    });
 }
 
 /// The rows counted so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_rows`, as it does statements.
@@ -118,6 +133,7 @@ pub(crate) fn count_decoded(nodes: usize) {
 /// Record one transaction when the current task records them.
 pub(crate) fn note_transaction(mode: TransactionMode) {
     let _ = TRANSACTIONS.try_with(|begun| begun.borrow_mut().push(mode));
+    let _ = TURNS.try_with(|turns| turns.borrow_mut().push((mode, 0)));
 }
 
 /// Record how long a committing writer held the lock when the current task records holds.

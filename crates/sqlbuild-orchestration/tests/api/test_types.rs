@@ -655,6 +655,14 @@ pub(crate) struct PoolCapHealthTestCase {
     pub(crate) expected_warnings: &'static [(&'static str, &'static str, u32, u32, &'static str)],
 }
 
+/// Pruning many builds on one backend: one ranking for the whole pass, and bounded writer turns.
+pub(crate) struct StateHistoryPruneTurnsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) builds: i64,
+    pub(crate) expected_writer_turns: usize,
+}
+
 pub(crate) struct StateHistoryRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -675,17 +683,6 @@ pub(crate) struct StateHistoryNamespaceTestCase {
     pub(crate) backend: Backend,
     pub(crate) versions: u16,
     pub(crate) expected_kept: &'static [(&'static str, usize)],
-}
-
-/// One node with `builds.0` builds pruned to `versions`, with `builds.1` newer builds stored after the first page: once that pass ends the node keeps every build in `expected_kept_through_pass` and none older than `expected_oldest_after_pass`, and after the next pass exactly `expected_after_next_pass`, each named by its build number.
-pub(crate) struct InterruptedPruneTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) backend: Backend,
-    pub(crate) versions: u16,
-    pub(crate) builds: (i64, i64),
-    pub(crate) expected_kept_through_pass: &'static [i64],
-    pub(crate) expected_oldest_after_pass: i64,
-    pub(crate) expected_after_next_pass: &'static [i64],
 }
 
 /// A SQLite store in one auto-vacuum mode whose pruning frees most of its pages.
@@ -930,6 +927,13 @@ pub(crate) struct RepublishLoad {
     pub(crate) livez_answers: u64,
     pub(crate) longest_idle_in_transaction_ms: u64,
     pub(crate) caught_up: bool,
+}
+
+pub(crate) struct LocationReadTransactionsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The writer turns a watermark, sync-due, statistics-due or preview-copy read by the location's reader takes.
+    pub(crate) expected_writer_turns: usize,
 }
 
 pub(crate) struct ReadTransactionTestCase {
