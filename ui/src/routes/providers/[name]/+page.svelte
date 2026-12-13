@@ -1,6 +1,7 @@
 <script lang="ts">
 	import HelpTip from '$lib/components/help-tip.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Loading from '$lib/components/loading.svelte';
@@ -63,7 +64,7 @@
 					<div class="flex flex-col p-6">
 						<div class="text-[var(--sb-text-faint)] mb-4 flex max-w-[760px] items-center gap-2 rounded-(--radius) border border-[var(--border-subtle)] bg-[var(--sb-surface-low)] px-3 py-2 text-[11.5px]">
 							<LockIcon size={12} />
-							<span class="min-w-0 [overflow-wrap:anywhere]">Declared in <code>{provider.sourceFile}</code></span>
+							<span class="min-w-0 [overflow-wrap:anywhere]">Declared in <code><BreakableName text={provider.sourceFile} /></code></span>
 							<HelpTip text="Values come from each location's environment and never reach the server" />
 						</div>
 						{#if provider.settings.length}
@@ -107,8 +108,9 @@
 </div>
 
 <style>
-	/* On a phone the details sit under the settings, and the page scrolls as one. */
-	@media (max-width: 767px) {
+	/* Below 1024px the sidebar and the details leave the settings too little room beside each other: the details
+	   sit under the settings, and the page scrolls as one. */
+	@media (max-width: 1023px) {
 		.split {
 			flex-direction: column;
 			overflow-y: auto;

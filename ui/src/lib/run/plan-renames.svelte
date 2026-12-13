@@ -4,6 +4,7 @@
 	// elsewhere, by kind, each naming its node and what it does. A row says only what its heading doesn't.
 	// Each section's rows load from the server's plan a page at a time, as they are shown; the filter asks
 	// the server for each section's rows by name (a renamed model by its old name too).
+	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -146,7 +147,7 @@
 		{#each rows as r (r.to)}
 			<div class="row">
 				<span class="name">{#if r.from}<span class="from">{r.from}</span><span class="arrow">→</span>{/if}<a href={href(r.to)}>{r.to}</a></span>
-				<span class="detail">{r.detail.join(' · ')}</span>
+				<span class="detail"><BreakableName text={r.detail.join(' · ')} /></span>
 			</div>
 		{/each}
 	</div>
@@ -158,7 +159,7 @@
 		{#each rows as r, i (i)}
 			<div class="row">
 				<span class="name">{#if r.node.includes(' ') || r.node.includes(',')}{r.node}{:else}<a href={href(r.node)}>{r.node}</a>{/if}</span>
-				<span class="detail"><span class="what">{r.what}</span>{#if r.detail.length}<span class="sep">·</span>{r.detail.join(' · ')}{/if}{#if r.warning && warningsOf(rows).length > 1}<span class="mark" title={r.warning}>⚠</span>{/if}</span>
+				<span class="detail"><span class="what"><BreakableName text={r.what} /></span>{#if r.detail.length}<span class="sep">·</span><BreakableName text={r.detail.join(' · ')} />{/if}{#if r.warning && warningsOf(rows).length > 1}<span class="mark" title={r.warning}>⚠</span>{/if}</span>
 			</div>
 		{/each}
 	</div>

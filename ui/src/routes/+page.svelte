@@ -418,7 +418,7 @@
 				<p class="ack-error standalone">{acknowledgeError}</p>
 			{/if}
 
-			<section class="metric-strip" style:--metrics={3 + (m?.stale ? 1 : 0) + (weekCost ? 1 : 0)}>
+			<div class="metric-fit"><section class="metric-strip" style:--metrics={3 + (m?.stale ? 1 : 0) + (weekCost ? 1 : 0)}>
 				{#if m}
 					<div class="metric">
 						<span class="metric-label">Models</span>
@@ -452,7 +452,7 @@
 						</div>
 					{/if}
 				{/if}
-			</section>
+			</section></div>
 
 			<div class="lower-grid" class:single={!showGroups}>
 				{#if showGroups}<section class="surface-panel">
@@ -601,7 +601,8 @@
 	.metric strong { font: 600 24px/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 	.metric small { color: var(--muted-foreground); font-size: 12px; }
 	.metric > span:last-of-type { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
-	.metric .sample-note { margin-top: 3px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+	/* It says the figures are partly samples, so it wraps rather than being cut off. */
+	.metric .sample-note { margin-top: 3px; color: var(--sb-text-faint); font: 12px var(--font-sans); }
 	.metric .success-note { color: var(--sb-success); }
 	.metric .warning-note { color: var(--sb-warning); }
 	.stale-value { color: var(--sb-stale); }
@@ -637,6 +638,17 @@
 	.partial ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
 	.partial a { color: var(--primary); font-weight: 500; }
 	.error-note { padding: 10px 14px; border: 1px solid var(--sb-error); color: var(--sb-error); font-size: 12.5px; }
+	/* The cards share the width beside the sidebar, so their row breaks on its own width, not the window's. */
+	.metric-fit { container: metrics / inline-size; }
+	@container metrics (max-width: 699px) {
+		/* Two cards a row; an odd last card takes the whole row. */
+		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.metric { border-bottom: 1px solid var(--border); }
+		.metric:nth-child(even) { border-right: 0; }
+		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+		.metric > span:last-child { white-space: normal; }
+	}
 	@media (max-width: 1250px) {
 		.lower-grid { grid-template-columns: 1fr; }
 		.health-facts { display: none; }
@@ -651,13 +663,6 @@
 		.issue-copy { flex-basis: 100%; }
 		.issue small:empty, .issue-ack:empty { display: none; }
 		.issue-actions { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
-		/* Two cards a row; an odd last card takes the whole row. */
-		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.metric { border-bottom: 1px solid var(--border); }
-		.metric:nth-child(even) { border-right: 0; }
-		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
-		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
-		.metric > span:last-child { white-space: normal; }
 		.lower-grid { grid-template-columns: minmax(0, 1fr); }
 		/* A deploy's time goes under its summary, which then keeps the width. */
 		.change { grid-template-columns: 72px minmax(0, 1fr); row-gap: 2px; }

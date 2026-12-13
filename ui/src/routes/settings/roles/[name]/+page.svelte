@@ -225,6 +225,13 @@
 		max-width: 1400px;
 		font-size: 12.5px;
 	}
+	/* Below 1024px the sidebar leaves the permissions too little room beside the holders, so the holders follow them. */
+	@media (max-width: 1023px) {
+		.columns {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 18px 0;
+		}
+	}
 	.desc {
 		margin-bottom: 18px;
 		font-size: 13px;

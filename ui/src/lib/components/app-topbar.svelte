@@ -74,11 +74,12 @@
 	{#if narrow}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
 		<!-- On a phone the demo's sidebar is folded away, so its bar carries the logo that leads back to the website.
-		     Below 390px it would push a page's actions off the bar, such as a paused trigger's Reset to code, so there it stays in the drawer. -->
+		     Below 390px the wordmark would push a page's actions off the bar, such as a paused trigger's Reset to code,
+		     so there the link crops to the logo's stacked mark, and below 340px even that would, so it stays in the drawer. -->
 		{#if DEMO}
-			<a href="https://sqlbuild.com/" title="sqlbuild.com" class="hidden shrink-0 min-[390px]:block" data-testid="demo-home-bar">
-				<img src={logoForLight} alt="SQLBuild" class="h-[18px] w-auto dark:hidden" />
-				<img src={logoForDark} alt="SQLBuild" class="hidden h-[18px] w-auto dark:block" />
+			<a href="https://sqlbuild.com/" title="sqlbuild.com" class="block shrink-0 overflow-hidden max-[389px]:w-4 max-[339px]:hidden" data-testid="demo-home-bar">
+				<img src={logoForLight} alt="SQLBuild" class="h-[18px] w-auto max-w-none dark:hidden" />
+				<img src={logoForDark} alt="SQLBuild" class="hidden h-[18px] w-auto max-w-none dark:block" />
 			</a>
 		{/if}
 		<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
@@ -106,9 +107,11 @@
 			{:else}
 				<a class="connection" href={to('/status')}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span>{indicatorLabel}</a>
 			{/if}
+			<!-- Beside the sidebar below 1024px the version would push a page's actions, such as Lineage's Build, off the bar;
+			     the indicator's title still gives it. -->
 			{#if snapshot !== undefined && !narrow}
-				<span class="text-[var(--sb-text-faint)]">·</span>
-				<span class="whitespace-nowrap">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
+				<span class="text-[var(--sb-text-faint)] max-[1023px]:hidden">·</span>
+				<span class="whitespace-nowrap max-[1023px]:hidden">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
 			{/if}
 		</span>
 		{#if dropped}

@@ -86,8 +86,9 @@
 			<div class="line muted">
 				{#if detail.snapshot}
 					<span title="Snapshot {detail.snapshot.id}, generation {detail.snapshot.generation}, deployed {formatStamp(detail.snapshot.publishedAt)}">
-						<b class="fg">Version {detail.snapshot.generation}</b> · commit <code>{detail.snapshot.gitRevision}</code>{#if detail.snapshot.gitDirty}{' '}<span class="warn">with uncommitted changes</span>{/if}
-						· by {detail.snapshot.gitAuthor} · deployed {formatAgo(detail.snapshot.publishedAt, app.now)} · sqb {detail.snapshot.sqbVersion}
+						<!-- A deploy not made from git has no commit or author, so each part shows only with its value. -->
+						<b class="fg">Version {detail.snapshot.generation}</b>{#if detail.snapshot.gitRevision} · commit <code>{detail.snapshot.gitRevision}</code>{#if detail.snapshot.gitDirty}{' '}<span class="warn">with uncommitted changes</span>{/if}{/if}
+						{#if detail.snapshot.gitAuthor}· by {detail.snapshot.gitAuthor}{/if} · deployed {formatAgo(detail.snapshot.publishedAt, app.now)} · sqb {detail.snapshot.sqbVersion}
 					</span>
 				{:else}
 					Nothing deployed yet
@@ -247,8 +248,15 @@
 		font-size: 12.5px;
 		font-weight: 500;
 	}
+	/* A narrow page wraps the title line between its parts, not inside them; on a phone the back link takes a
+	   row of its own, as on a trigger's or a check's page. */
 	.title-line {
-		gap: 10px;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+	}
+	.title-line > .muted,
+	.back {
+		white-space: nowrap;
 	}
 	.right {
 		display: flex;
@@ -275,8 +283,9 @@
 	}
 	.processes li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 14px;
+		gap: 2px 14px;
 		padding: 5px 2px;
 		border-bottom: 1px solid var(--border);
 	}
@@ -381,5 +390,10 @@
 	.err {
 		color: var(--sb-error);
 		font-weight: 500;
+	}
+	@media (max-width: 767px) {
+		.back {
+			flex-basis: 100%;
+		}
 	}
 </style>
