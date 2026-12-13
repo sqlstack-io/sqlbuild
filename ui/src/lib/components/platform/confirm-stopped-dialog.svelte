@@ -88,7 +88,7 @@
 	}
 	.input {
 		border: 1px solid var(--border);
-		border-radius: 6px;
+		border-radius: var(--radius);
 		background: transparent;
 		padding: 6px 10px;
 		font-size: 13px;

@@ -294,7 +294,7 @@
 		flex-direction: column;
 		overflow: hidden;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 	}
 	.folders-only {
@@ -302,7 +302,7 @@
 		z-index: 5;
 		top: 8px;
 		left: 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 	}
 	.folders-error {
@@ -313,7 +313,7 @@
 		transform: translateX(-50%);
 		padding: 4px 10px;
 		border: 1px solid var(--destructive);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--destructive);
 		font-size: 12px;

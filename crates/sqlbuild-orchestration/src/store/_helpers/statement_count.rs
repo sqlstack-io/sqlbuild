@@ -14,11 +14,18 @@ tokio::task_local! {
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
+    /// Each transaction begun so far by a task that records them, in order, by mode with the statements it issued.
+    pub(crate) static TURNS: RefCell<Vec<(TransactionMode, usize)>>;
 }
 
-/// Count one statement when the current task counts them.
+/// Count one statement when the current task counts them, against its latest transaction when it records turns.
 pub(crate) fn count_statement() {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
+    let _ = TURNS.try_with(|turns| {
+        if let Some((_, statements)) = turns.borrow_mut().last_mut() {
+            *statements += 1;
+        }
+    });
 }
 
 /// The statements counted so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_statements`: it runs only when a step ran slowly, so counting it would make a count depend on time.
@@ -31,7 +38,15 @@ pub(crate) fn restore_statements<E>(counted: Result<usize, E>) {
     let Ok(counted) = counted else {
         return;
     };
-    let _ = STATEMENTS.try_with(|count| count.set(counted));
+    let _ = STATEMENTS.try_with(|count| {
+        let since = count.get().saturating_sub(counted);
+        count.set(counted);
+        let _ = TURNS.try_with(|turns| {
+            if let Some((_, statements)) = turns.borrow_mut().last_mut() {
+                *statements = statements.saturating_sub(since);
+            }
+        });
+    });
 }
 
 /// Count `nodes` decoded definitions when the current task counts them.
@@ -42,6 +57,7 @@ pub(crate) fn count_decoded(nodes: usize) {
 /// Record one transaction when the current task records them.
 pub(crate) fn note_transaction(mode: TransactionMode) {
     let _ = TRANSACTIONS.try_with(|begun| begun.borrow_mut().push(mode));
+    let _ = TURNS.try_with(|turns| turns.borrow_mut().push((mode, 0)));
 }
 
 /// Record how long a committing writer held the lock when the current task records holds.

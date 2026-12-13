@@ -183,7 +183,7 @@ fn identity(payload: &Entries) -> Loaded<Fields> {
         ),
         (
             "connections",
-            load_connections(get(payload, "connections"), PROJECT_FILE)?,
+            load_connections(get(payload, "connections"), (PROJECT_FILE, "connections"))?,
         ),
         (
             "recall_connections",
@@ -411,7 +411,7 @@ fn local_fields(payload: &Entries) -> Loaded<Fields> {
         ),
         (
             "connections",
-            load_connections(get(payload, "connections"), LOCAL_FILE)?,
+            load_connections(get(payload, "connections"), (LOCAL_FILE, "connections"))?,
         ),
         (
             "recall_connections",

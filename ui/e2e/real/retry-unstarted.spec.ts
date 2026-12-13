@@ -63,8 +63,8 @@ test('a job that built nothing retries on its own from its row or its panel, and
 	expect([load.status, load.failure?.phase], server.tail()).toEqual(['failed', 'worker_start']);
 	expect([stage.status, (await server.nodes(stage.run_id)).every((n) => n.status === 'not_run')], 'stage_job ran none of its nodes').toEqual(['failed', true]);
 
-	// Both rows offer the retry, and only those: hold_job is still running.
-	await expect(page.getByTestId('job-menu')).toHaveCount(2, { timeout: 30_000 });
+	// Both rows offer the retry; the third menu is hold_job's, which is still running and offers to stop it first.
+	await expect(page.getByTestId('job-menu')).toHaveCount(3, { timeout: 30_000 });
 	await expect(page.locator(`.line.job[data-row="j:${load.run_id}"]`).getByTestId('job-menu')).toBeVisible();
 	await expect(page.locator(`.line.job[data-row="j:${stage.run_id}"]`).getByTestId('job-menu')).toBeVisible();
 	// The fix is published, and load_job's row retries it.
@@ -76,7 +76,7 @@ test('a job that built nothing retries on its own from its row or its panel, and
 
 	await server.until('load_job to succeed', async () => latest(await server.members(groupRunId), 'load_job')?.status === 'success');
 	// stage_job failed on its own, so the server leaves it for its own retry: its panel offers it.
-	await expect(page.getByTestId('job-menu')).toHaveCount(1, { timeout: 30_000 });
+	await expect(page.getByTestId('job-menu')).toHaveCount(2, { timeout: 30_000 });
 	await page.locator(`.line.job[data-row="j:${stage.run_id}"]`).getByRole('button', { name: 'stage_job', exact: true }).click();
 	const retry = page.getByTestId('job-detail').getByTestId('job-retry');
 	await expect(retry).toHaveText('Retry job');
@@ -85,7 +85,8 @@ test('a job that built nothing retries on its own from its row or its panel, and
 	await server.until('stage_job to succeed', async () => latest(await server.members(groupRunId), 'stage_job')?.status === 'success');
 	members = await server.members(groupRunId);
 	expect([attempts(members, 'load_job'), attempts(members, 'stage_job')]).toEqual([3, 3]);
-	await expect(page.getByTestId('job-menu')).toHaveCount(0, { timeout: 30_000 });
+	// Only the running hold_job's menu is left.
+	await expect(page.getByTestId('job-menu')).toHaveCount(1, { timeout: 30_000 });
 	await expect(retry).toHaveCount(0);
 	server.release();
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));

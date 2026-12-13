@@ -215,7 +215,7 @@
 	tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 	.bars { display: block; width: 100%; height: 20px; }
 	.bars path { fill: color-mix(in srgb, var(--primary) 70%, transparent); }
-	.add { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted-foreground); font-size: 11px; opacity: 0; }
+	.add { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted-foreground); font-size: 11px; opacity: 0; }
 	tr:hover .add, tr:focus-within .add { opacity: 1; }
 	.add:hover { border-color: var(--primary); color: var(--primary); }
 	@media (prefers-reduced-motion: reduce) { .chev::before { transition: none; } }

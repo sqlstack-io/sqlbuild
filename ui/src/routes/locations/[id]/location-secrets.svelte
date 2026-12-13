@@ -54,7 +54,7 @@
 <style>
 	.alert {
 		border: 1px solid color-mix(in srgb, var(--sb-warning) 40%, var(--border));
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 8%, var(--background));
 	}
 	.alert summary {

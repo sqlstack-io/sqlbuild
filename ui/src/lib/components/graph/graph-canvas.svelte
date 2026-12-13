@@ -194,7 +194,7 @@
 	}
 	.framed {
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.graph-canvas :global(.svelte-flow__controls-button) {
 		background: var(--card);
@@ -275,7 +275,7 @@
 		z-index: 10;
 		padding: 2px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--muted-foreground);
 		font-size: 12px;

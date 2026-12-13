@@ -346,7 +346,7 @@
 			width: auto !important;
 			height: 55%;
 			border-top: 1px solid var(--border);
-			border-radius: 8px 8px 0 0;
+			border-radius: var(--radius) var(--radius) 0 0;
 			overflow: hidden;
 			box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.25);
 		}
@@ -614,7 +614,7 @@
 		margin-top: 12px;
 		padding: 8px 10px;
 		border: 1px solid color-mix(in srgb, var(--sb-stale) 35%, var(--border));
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: var(--foreground);
 		font-size: 12.5px;

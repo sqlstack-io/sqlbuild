@@ -37,8 +37,8 @@ class InPlaceLoadTestCase:
     description: str
     # The Snowflake connection's settings, with `ENDPOINT` for the stub bucket's URL.
     connection_config: dict[str, object]
-    # Whether the session may read files in place, as a `load:`'s does and a loader's doesn't.
-    in_place: bool
+    # The loads the session runs: `sources` for a `load:`, `python_tables` for a loader.
+    loads: str
     # Text the plan shows, statements sent, and statements never sent.
     expected_plan: tuple[str, ...]
     expected_sent: tuple[str, ...]
@@ -54,8 +54,8 @@ class DatabricksVolumeTestCase:
     description: str
     # The Databricks connection's settings.
     connection_config: dict[str, object]
-    # Whether the session may read files in place, as a `load:`'s does and a loader's doesn't.
-    in_place: bool
+    # The loads the session runs: `sources` for a `load:`, `python_tables` for a loader.
+    loads: str
     # Text the plan shows; empty when planning fails.
     expected_plan: str
     # Text of the error planning fails with; empty when it plans.

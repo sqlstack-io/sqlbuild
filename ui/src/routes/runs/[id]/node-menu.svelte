@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { isActiveRun } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
-	import { retriableJobs } from './utils/group-retry-rows';
+	import { restartableJobs, retriableJobs } from './utils/group-retry-rows';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
 	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
@@ -87,6 +87,11 @@
 		menu = { ...below(el), label: job, keys: view.countedNodes.filter((n) => jobOfNode.get(n.nodeKey) === job).map((n) => n.nodeKey), jobs: [job] };
 	}
 
+	/** A running job's row or panel: the same confirm as the menu's "Rerun (stops this job first)", without the menu. */
+	export function restartJob(job: string) {
+		if (!DEMO) restart([job]);
+	}
+
 	// ---- what the menu offers ----
 	// A group's rerun launches the group, which needs job.run; a job's goes through the server's rerun of a build
 	// within the run, kept a run of the job (run.rerun); an ad-hoc run's is a new ad-hoc build, not linked (run.adhoc).
@@ -106,6 +111,8 @@
 	const unfinished = $derived(new Set(retriableJobs(view.detail?.children ?? []).map((r) => r.jobKey ?? r.id)));
 	const retryUnfinished = $derived(ended.filter((j) => unfinished.has(j)));
 	const live = $derived(view.active && menu ? (group ? menu.jobs.filter((j) => members.has(j) && isActiveRun(members.get(j)!.status)) : [view.run?.jobKey ?? 'this run']) : []);
+	/** The menu's running jobs a retry can stop first and run again from what they haven't built, as their row and panel offer. */
+	const restartable = $derived(open && menu && canRerun && canCancel ? restartableJobs(view.detail?.children ?? []).map((r) => r.jobKey ?? r.id).filter((j) => menu!.jobs.includes(j)) : []);
 	// A single run being cancelled has nothing more to send: the header says it is cancelling.
 	const forcing = $derived(group ? live.filter((j) => !!members.get(j)?.cancelRequestedAt) : []);
 	const cancelling = $derived(!group && !!view.run?.cancelRequestedAt);
@@ -136,6 +143,15 @@
 			body: `${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`,
 			confirm: 'Retry',
 			go: () => view.retryMembers(jobs, scope)
+		};
+	}
+	function restart(jobs: string[]) {
+		const one = jobs.length === 1;
+		ask = {
+			title: `Rerun ${names(jobs)}?`,
+			body: `Stops ${one ? 'it' : 'them'} and builds what ${one ? "it hasn't" : "they haven't"} built again, in this run. The jobs after ${one ? 'it' : 'them'} wait for the new attempt.`,
+			confirm: 'Rerun',
+			go: () => view.retryMembers(jobs, 'unfinished_nodes')
 		};
 	}
 	function cancel(jobs: string[], force: boolean) {
@@ -187,8 +203,12 @@
 					<DropdownMenu.Item class="gap-2.5 px-2.5" disabled={!canRerun} onSelect={() => retry(ended, 'whole_job')} data-testid="node-menu-retry-whole"><RotateCcwIcon /><span class="flex-1">Retry whole {ended.length === 1 ? 'job' : 'jobs'}</span></DropdownMenu.Item>
 				</DropdownMenu.Group>
 			{/if}
-			{#if live.length && canCancel && !cancelling}
+			{#if restartable.length}
 				{#if choices.length || ended.length}<DropdownMenu.Separator />{/if}
+				<DropdownMenu.Item class="gap-2.5 px-2.5" onSelect={() => restart(restartable)} data-testid="node-menu-restart"><RotateCcwIcon /><span class="flex-1">{restartable.length === 1 ? 'Rerun (stops this job first)' : `Rerun ${restartable.length} jobs (stops them first)`}</span></DropdownMenu.Item>
+			{/if}
+			{#if live.length && canCancel && !cancelling}
+				{#if (choices.length || ended.length) && !restartable.length}<DropdownMenu.Separator />{/if}
 				{#if forcing.length}
 					<DropdownMenu.Item class="gap-2.5 px-2.5" variant="destructive" onSelect={() => cancel(forcing, true)} data-testid="node-menu-force"><XIcon /><span class="flex-1">Force cancel</span></DropdownMenu.Item>
 				{:else}

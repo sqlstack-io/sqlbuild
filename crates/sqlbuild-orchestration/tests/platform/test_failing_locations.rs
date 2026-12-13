@@ -1,7 +1,8 @@
-//! A checking-in location whose latest load failed is a problem people see and a platform event alerts receive, once, however many Recall delivery passes it reported since.
+//! A checking-in location whose latest load failed is a problem people see and a platform event alerts receive, once, however many Recall delivery passes it reported since; the watchdog records them a page per writer turn.
 
 use uuid::Uuid;
 
+use crate::api::tests::helpers::{turns, widest_writer_turn};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
@@ -10,7 +11,10 @@ use crate::platform::constants::RECENT_HEALTH_LIMIT;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
-use crate::platform::tests::test_types::FailingLocationTestCase;
+use crate::platform::tests::failing_locations_helpers::{
+    failing_events, failing_locations, installation,
+};
+use crate::platform::tests::test_types::{FailingLocationPagesTestCase, FailingLocationTestCase};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
@@ -160,6 +164,57 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                 ["falling_back"],
                 "{}: one platform event per failure, however often the watchdog scans",
                 test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_many_failing_locations_when_the_watchdog_records_them_then_its_widest_writer_turn_is_the_same_as_for_a_few()
+ {
+    let test_cases = [
+        FailingLocationPagesTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            failing: [10, 100],
+            expected_events: [10, 100],
+        },
+        FailingLocationPagesTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            failing: [10, 100],
+            expected_events: [10, 100],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let installation = installation(store).await;
+            let mut widest: Vec<usize> = Vec::new();
+            let mut events: Vec<usize> = Vec::new();
+            let mut published = 0;
+            for failing in test_case.failing {
+                failing_locations(store, (published, failing - published)).await;
+                published = failing;
+                let (scan, recorded) = turns(observe_failing_locations(store, installation)).await;
+                scan.expect("scan");
+                widest.push(widest_writer_turn(&recorded));
+                events.push(failing_events(store).await);
+            }
+            assert_eq!(
+                events, test_case.expected_events,
+                "{}: one event for each failing location",
+                test_case.description
+            );
+            assert_eq!(
+                widest[0], widest[1],
+                "{}: the widest writer turn at {} and at {} failing locations",
+                test_case.description, test_case.failing[0], test_case.failing[1]
             );
             close_test_store(fixture).await;
         });

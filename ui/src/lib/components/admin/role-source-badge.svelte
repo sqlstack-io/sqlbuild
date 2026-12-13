@@ -13,7 +13,7 @@
 		display: inline-flex;
 		margin-right: 6px;
 		padding: 1px 6px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-hover);
 		color: var(--muted-foreground);
 		font-size: 11.5px;

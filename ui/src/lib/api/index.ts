@@ -5,6 +5,7 @@ import { largeProject } from "./mock/large-project";
 import { deepGroup } from "./mock/deep-group";
 import { costProject } from "./mock/cost-project";
 import { hugeProject } from "./mock/huge-project";
+import { cloneProject } from "./mock/clone-plan";
 import { tangledProject } from "./mock/tangled-project";
 import { loopsProject } from "./mock/loops-project";
 import { awkward } from "./mock/awkward";
@@ -171,9 +172,11 @@ export function createClient(
       : search.has("large") || summary
         ? largeProject(costed, { summary })
         : costed;
+  // `?clone`: every clone job plans the whole project, so `?huge=2600&clone` previews a large clone (clone-plan.ts).
+  const cloned = search.has("clone") ? cloneProject(sized, search.has("huge")) : sized;
   const secrets = search.has("secrets")
-    ? missingSecrets(sized, { sink: search.get("secrets") === "sink" })
-    : sized;
+    ? missingSecrets(cloned, { sink: search.get("secrets") === "sink" })
+    : cloned;
   const stretched = search.has("awkward") ? awkward(secrets) : secrets;
   const quiet = search.has("calm") ? calm(stretched) : stretched;
   // `?lost`: a lost run still blocks nodes another run failed for, until someone confirms it stopped (lost-run.ts).

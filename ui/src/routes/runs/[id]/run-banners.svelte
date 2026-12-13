@@ -77,7 +77,7 @@
 	pre {
 		margin-top: 4px;
 		padding: 6px 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		font-family: var(--font-mono);
 		font-size: 11.5px;

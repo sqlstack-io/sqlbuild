@@ -1,11 +1,15 @@
-//! The control store keeps a bounded number of builds per node and results per check.
+//! The control store keeps a bounded number of builds per node and results per check, ranking them once per pass and deleting in bounded writer turns.
 
+use crate::api::tests::helpers::turns;
 use crate::api::tests::state_history_helpers::{
     audit_results, counts, fingerprints, large_fingerprints, newest, pages, set_auto_vacuum,
 };
-use crate::api::tests::test_types::{SqliteReclaimTestCase, StateHistoryRetentionTestCase};
+use crate::api::tests::test_types::{
+    SqliteReclaimTestCase, StateHistoryPruneTurnsTestCase, StateHistoryRetentionTestCase,
+};
 use crate::api::tests::warehouse_history_helpers::{batch, seed_target};
 use crate::platform::_helpers::maintenance::retention::reclaim_sqlite_space;
+use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
@@ -168,6 +172,87 @@ fn given_a_sqlite_store_when_pruning_frees_most_of_it_then_the_file_shrinks() {
             assert_eq!(
                 after.2, test_case.expected_mode,
                 "{}: the store reclaims space incrementally from now on",
+                test_case.description
+            );
+            close_test_store(fixture_store).await;
+        });
+    }
+}
+
+#[test]
+fn given_more_builds_than_one_delete_takes_when_pruning_then_one_ranking_names_them_all_and_each_writer_turn_deletes_one_page()
+ {
+    let test_cases = [
+        StateHistoryPruneTurnsTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            builds: 701,
+            expected_writer_turns: 3,
+        },
+        StateHistoryPruneTurnsTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            builds: 701,
+            expected_writer_turns: 3,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture_store) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture_store.store;
+            let (location, session_id) = seed_target(store).await;
+            let scope = (location, "development");
+            for node in ["orders", "customers"] {
+                for records in fingerprints(node, test_case.builds).chunks(100) {
+                    ingest_fingerprints(
+                        store,
+                        scope,
+                        &batch(session_id, "fingerprints", records.to_vec()),
+                    )
+                    .await
+                    .expect("fingerprint ingestion");
+                }
+            }
+            let retention = StateHistoryRetention::versions(1).expect("one");
+            let (pruned, recorded) = turns(prune_state_history(store, retention)).await;
+            let pruned = pruned.expect("prune");
+            let pruned_builds = usize::try_from(2 * (test_case.builds - 1)).expect("builds");
+            assert_eq!(
+                pruned,
+                (pruned_builds, false),
+                "{}: one pass prunes every build past the limit",
+                test_case.description
+            );
+            let rankings: Vec<usize> = recorded
+                .iter()
+                .filter(|(mode, _)| *mode == TransactionMode::Read)
+                .map(|(_, statements)| *statements)
+                .collect();
+            let writers: Vec<usize> = recorded
+                .iter()
+                .filter(|(mode, _)| *mode != TransactionMode::Read)
+                .map(|(_, statements)| *statements)
+                .collect();
+            assert_eq!(
+                (rankings.len(), writers.len()),
+                (1, test_case.expected_writer_turns),
+                "{}: one ranking turn, then a writer turn per page of {pruned_builds} builds, not {recorded:?}",
+                test_case.description
+            );
+            assert!(
+                writers.iter().all(|statements| *statements <= 3),
+                "{}: each writer turn reads the clock, deletes one page and its unused texts, not {writers:?}",
+                test_case.description
+            );
+            assert_eq!(
+                counts(store, "SELECT node_name AS name, COUNT(*) AS kept, MAX(observed_at) AS newest FROM sqb_warehouse_fingerprints GROUP BY node_name ORDER BY node_name").await,
+                vec![
+                    ("customers".to_owned(), 1, newest(test_case.builds)),
+                    ("orders".to_owned(), 1, newest(test_case.builds)),
+                ],
+                "{}: each node keeps its newest build",
                 test_case.description
             );
             close_test_store(fixture_store).await;

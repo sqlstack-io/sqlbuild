@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlbuild._native import LoadPlanEntry, SourceEntry, run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.loads._helpers.tables import (
     missing_message,
     required_tables,
@@ -39,7 +40,7 @@ def run_load(
                 connection_config=connection_config,
                 base_connection=base_connection,
                 database=database,
-                in_place=True,
+                loads=SOURCE_LOADS,
             ),
             plan=(
                 selected_tables(entry=entry, source_map=source_map),

@@ -1,6 +1,6 @@
 // A timeline row's timing: the work its nodes did, when they ran, and the segments its bar draws. A job's or
-// folder's number is the sum of its nodes' durations, never the span from its first start to its last end,
-// which counts the idle time between them. Pure.
+// folder's number is its elapsed time, from its first node's start to its last node's end. The sum of its nodes'
+// durations is only ever shown with the word "work". Pure.
 
 import type { RunNode } from '$lib/api';
 import { formatSpan } from './axis';
@@ -117,11 +117,11 @@ export function clock(ms: number): string {
 	return s >= 3600 ? `${Math.floor(s / 3600)}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
 }
 
-/** A job's or folder's tooltip: its work, when it ran from its first start to its last end, and the span. */
+/** A job's or folder's tooltip: its elapsed time and its nodes' work, each named, and when it ran. */
 export function timingLines(t: GroupTiming, origin: number): string[] {
 	if (t.start === null) return [];
-	const lines = [`${formatSpan(t.work / 1000)} of work`, `ran ${clock(t.start - origin)} → ${clock(t.end! - origin)} (spread over ${formatSpan(t.span / 1000)})`];
+	const lines = [`Elapsed ${formatSpan(t.span / 1000)} · node work ${formatSpan(t.work / 1000)}`, `ran ${clock(t.start - origin)} → ${clock(t.end! - origin)}`];
 	// Nodes that ran side by side did more work than the time they took.
-	if (t.work > t.span + 1) lines.push('more work than time taken: nodes ran side by side');
+	if (t.work > t.span + 1) lines.push('more node work than elapsed: nodes ran side by side');
 	return lines;
 }

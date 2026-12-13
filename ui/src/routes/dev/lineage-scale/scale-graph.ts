@@ -94,9 +94,9 @@ export function scaleGraph(total: number): { nodes: Node[]; edges: Edge[] } {
 					status: isSource ? 'src' : fail ? 'fail' : 'ok',
 					lastBuiltAt: new Date(Date.now() - (1 + Math.floor(rand() * 59)) * 60_000).toISOString(),
 					...(fail
-						? { checks: '✕ 1', checksColor: 'var(--sb-error)' }
+						? { checks: '✕ 1', checksColor: 'color-mix(in srgb, var(--sb-error) 75%, var(--foreground))' }
 						: warn
-							? { checks: '! 1', checksColor: 'var(--sb-warning)' }
+							? { checks: '! 1', checksColor: 'color-mix(in srgb, var(--sb-warning) 75%, var(--foreground))' }
 							: checkCount
 								? { checks: `✓ ${checkCount}` }
 								: {}),

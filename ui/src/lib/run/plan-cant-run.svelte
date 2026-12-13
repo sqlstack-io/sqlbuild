@@ -56,7 +56,7 @@
 		width: 16px;
 		height: 16px;
 		place-items: center;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-error);
 		color: var(--background);
 		font-size: 10px;

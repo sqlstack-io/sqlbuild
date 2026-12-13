@@ -4,5 +4,6 @@
 
 pub mod literal_settings;
 pub mod loads;
+pub mod session_options;
 pub mod source_connections;
 pub mod warehouses;

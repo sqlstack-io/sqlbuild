@@ -97,7 +97,7 @@
 		max-width: 100%;
 		padding: 0 2px 0 0;
 		border: 1px solid color-mix(in srgb, var(--primary) 32%, transparent);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--primary) 13%, transparent);
 		font: 500 12px var(--font-mono);
 		white-space: nowrap;
@@ -182,7 +182,7 @@
 	kbd {
 		padding: 0 4px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font: 11px var(--font-mono);
 	}
 </style>
