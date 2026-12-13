@@ -716,6 +716,7 @@ pub(super) struct AcknowledgedPageTestCase {
 }
 
 /// A way of writing an executable script, and whether the thread calling it writes the script's bytes itself.
+#[cfg(target_os = "linux")]
 pub(super) struct ScriptWriterTestCase {
     pub(super) description: &'static str,
     pub(super) writer: fn(&std::path::Path, &str),

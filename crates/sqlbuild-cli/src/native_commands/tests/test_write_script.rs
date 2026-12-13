@@ -32,13 +32,18 @@ fn given_a_test_script_when_written_then_this_thread_never_writes_it_and_the_scr
             test_case.description,
             body.len()
         );
-        let ran = std::process::Command::new(&script)
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(&script).expect("metadata").permissions(),
+        ) & 0o777;
+        // `sh` only reads the script, so even the in-process control can't meet ETXTBSY here.
+        let ran = std::process::Command::new("sh")
+            .arg(&script)
             .output()
             .expect("run the script");
         assert_eq!(
-            (ran.status.success(), ran.stdout.len()),
-            (true, output.len()),
-            "{}: the script runs and prints its output",
+            (mode, ran.status.success(), ran.stdout.len()),
+            (0o755, true, output.len()),
+            "{}: the script is executable, runs and prints its output",
             test_case.description
         );
     }
