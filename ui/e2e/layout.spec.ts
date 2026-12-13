@@ -461,7 +461,7 @@ for (const width of WIDTHS) {
 for (const width of [1440, 390]) {
 	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
-		const command = 'sqb build stg_orders+ --exclude stg_payments --vars {"day":7,"region":"eu","note":"late"} --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
+		const command = 'sqb build stg_orders+ --exclude stg_payments --vars \'{"day":7,"region":"eu","note":"late"}\' --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
 		await settle(page);
 		const box = page.getByRole('textbox', { name: 'Command' });
