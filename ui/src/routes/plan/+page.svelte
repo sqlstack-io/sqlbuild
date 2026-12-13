@@ -18,7 +18,6 @@
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
@@ -30,7 +29,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
@@ -47,6 +46,9 @@
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import SpinnerCard from '$lib/components/spinner-card.svelte';
+	import { trackLaunch } from '$lib/run/launches.svelte';
+	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
@@ -61,7 +63,16 @@
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 
 	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
-	let cmdEl = $state<HTMLInputElement>();
+	let cmdEl = $state<HTMLTextAreaElement>();
+	let lineWidth = $state(0);
+	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
+	$effect(() => {
+		void cmd;
+		void lineWidth;
+		if (!cmdEl || CSS.supports('field-sizing', 'content')) return;
+		cmdEl.style.height = 'auto';
+		cmdEl.style.height = `${cmdEl.scrollHeight}px`;
+	});
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
@@ -126,9 +137,9 @@
 
 	// The command stays in the address, so a plan can be shared or reopened. Once Run is pressed the page is
 	// on its way to the run, and a rewrite falling due then would take it back to the plan instead: pressing
-	// Run drops the one waiting, and a launch that fails brings it back.
+	// Run drops the one waiting.
 	$effect(() => {
-		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
+		const href = planHref;
 		if (launching) return;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
@@ -234,6 +245,8 @@
 	let members = $state<GroupPlanMember[] | null>(null);
 	/** The member whose plan shows; none until one is picked, or the address names one. */
 	let member = $state<string | null>(page.url.searchParams.get('member'));
+	/** This plan's address: its command, and the section and member open in it. */
+	const planHref = $derived(`/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`);
 	/** The member card under the pointer or focused, whose waits light up over the selected member's. */
 	let hovered = $state<string | null>(null);
 	/** Seconds the whole of a group's plan took to answer. */
@@ -440,6 +453,8 @@
 	}
 
 	function onKeydown(e: KeyboardEvent) {
+		// The command is one line that wraps to show itself whole; Enter never adds a line break.
+		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
 		if (!acOpen || !suggestions.length) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -478,16 +493,6 @@
 
 	// ---- run ----
 	let launching = $state(false);
-	let launchError = $state<string | null>(null);
-	/** A group run asked for: its members wait in the plan's card until the run page takes over, or the request fails. */
-	let starting = $state<{ members: GroupPlanMember[]; failed: boolean } | null>(null);
-	/** Members the starting card names before "+N more". */
-	const STARTING_NAMED = 8;
-	// A refused start belongs to the command it was for: editing the command or opening another plan clears it.
-	$effect(() => {
-		void requestKey;
-		starting = null;
-	});
 	const planned = $derived(check?.verb !== 'build' || planCurrent);
 	const allowed = $derived(job ? jobPermissions.every((p) => p.allowed) : !!check?.launchable);
 	/** What Run needs: job.run for a job; for an ad-hoc command the server's dry run decides, run.rerun for a build within the runs it names. */
@@ -577,25 +582,19 @@
 		return false;
 	}
 
+	/** Opens the run's page at once with the ID the page picks, while the server starts the run; its page shows it starting, or the server's refusal. */
 	async function launch() {
 		const scope = app.scope;
-		if (!scope || !(canLaunch || runsUnplanned)) return;
+		// Run and the confirm dialog's Run both land here, and only the first press starts a run.
+		if (launching || !scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
-		launchError = null;
-		// Starting a large group takes a moment: its members show as waiting right away, in the order they run.
-		starting = planCurrent && shown?.verb === 'build' && members?.length ? { members: planStages(members).flatMap((stage) => stage.members), failed: false } : null;
-		try {
-			const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined };
-			const run = jobRun && narrowing
-				? await (fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing))
-				: await app.client.launchAdhocRun(scope, request);
-			await goto(to(`/runs/${run.id}`));
-		} catch (e) {
-			launchError = e instanceof Error ? e.message : String(e);
-			if (starting) starting = { ...starting, failed: true };
-		} finally {
-			launching = false;
-		}
+		const runId = newRequestId();
+		const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined, runId };
+		const start = jobRun && narrowing
+			? fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing)
+			: app.client.launchAdhocRun(scope, request, runId);
+		trackLaunch(runId, { what: jobRun?.jobGroup ? 'group run' : 'run', at: Date.now(), back: planHref }, start);
+		await goto(to(`/runs/${runId}`));
 	}
 	const checkColumns: TableColumn[] = [
 		{ id: 'check', label: 'Check', minWidth: 200 },
@@ -617,12 +616,17 @@
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
 		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
-		<div class="line">
+		<div class="line" bind:clientWidth={lineWidth}>
 			<span class="faint">$</span>
-			<input
+			<textarea
 				bind:this={cmdEl}
 				bind:value={cmd}
-				oninput={track}
+				rows="1"
+				oninput={() => {
+					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
+					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
+					track();
+				}}
 				onclick={track}
 				onkeyup={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && track()}
 				onkeydown={onKeydown}
@@ -631,7 +635,7 @@
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
 				readonly={DEMO}
-			/>
+			></textarea>
 			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
@@ -669,7 +673,7 @@
 			<p>The demo shows plans recorded from DuckShop. Run <code>sqb dev</code> on your own project to plan any command.</p>
 			<ul>
 				{#each demoPlans ?? [] as command (command.join(' '))}
-					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].join(' '))}`)}>sqb {command.join(' ')}</a></li>
+					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].map(shellQuote).join(' '))}`)}>sqb {command.join(' ')}</a></li>
 				{/each}
 			</ul>
 		</div>
@@ -686,9 +690,10 @@
 
 	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
-		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px" inner="flex min-h-full flex-col">
+		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if jobWork}
-				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />
+				<!-- Keyed by the plan asked for, so another narrowing or a republish starts with no search, filter or open groups. -->
+				{#key workKey}<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />{/key}
 			{:else}
 			{#if shown?.verb}
 				<div class="summary" class:capped={shown.verb === 'build' && tab !== 'graph'}>
@@ -697,6 +702,7 @@
 					{/if}
 					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
+					{#if shown.verb === 'build' && planParts.some((p) => p.plan.synced_copy && !p.plan.synced_copy.synced_at)}<span class="audits-note" data-testid="plan-partly-synced" title="Not every table this plan reads had synced from the warehouse when it was made, so it can show a change as new or miss one. The run plans again, live, when it starts.">Planned from a copy not fully synced yet</span>{/if}
 					<div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
 					</div>
@@ -835,37 +841,13 @@
 			{/if}
 		</PageBody>
 
-		{#if starting}
-			{@const named = starting.members.slice(0, STARTING_NAMED)}
-			<div class="overlay" role="status" data-testid="group-starting">
-				<div class="spinner-card starting">
-					{#if starting.failed}<CircleAlertIcon size={16} class="failed-icon" />{:else}<RotateCwIcon size={16} class="animate-spin" />{/if}
-					<div>
-						{#if starting.failed}
-							<div>Couldn't start the group run</div>
-							<p class="starting-error" role="alert" data-testid="group-starting-error">{launchError}</p>
-							<Button variant="outline" size="sm" onclick={() => (starting = null)}>Back to the plan</Button>
-						{:else}
-							<div>Starting group run…</div>
-							<ul class="starting-members" aria-label="Jobs waiting to start">
-								{#each named as m (m.job)}<li><span class="mono">{m.job}</span><span>waiting</span></li>{/each}
-							</ul>
-							{#if starting.members.length > named.length}<div class="progress-step">+{(starting.members.length - named.length).toLocaleString()} more</div>{/if}
-						{/if}
-					</div>
-				</div>
-			</div>
-		{:else if waiting}
+		{#if waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
-				<div class="spinner-card">
-					<RotateCwIcon size={16} class="animate-spin" />
-					<div>
-						<div>{waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}</div>
-						{#if waiting === 'plan' && shownProgress}
-							<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
-						{/if}
-					</div>
-				</div>
+				<SpinnerCard title={waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}>
+					{#if waiting === 'plan' && shownProgress}
+						<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
+					{/if}
+				</SpinnerCard>
 			</div>
 		{/if}
 		</div>
@@ -874,8 +856,7 @@
 
 	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
-			{#if launchError && !starting}<span class="problem">{launchError}</span>
-			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
+			{#if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
 				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
 						class="failed-name mono"
@@ -924,12 +905,20 @@
 		display: flex;
 		min-width: 0;
 		flex: 1;
-		align-items: center;
+		align-items: flex-start;
 		gap: 10px;
 		padding: 1px 2px 1px 10px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
+	}
+	.line > .faint {
+		font-size: 12.5px;
+		line-height: 1.5;
+		padding-top: 6px;
+	}
+	.line > :global(button) {
+		margin-top: 1px;
 	}
 	.line:focus-within {
 		border-color: var(--primary);
@@ -941,15 +930,30 @@
 		}
 		.line {
 			flex: 1 1 100%;
+			flex-wrap: wrap;
+		}
+		/* The command takes the whole width; its buttons go on a row below it, at the right. */
+		.cmd .line textarea {
+			flex-basis: calc(100% - 24px);
+		}
+		.line > :global(button:first-of-type) {
+			margin-left: auto;
 		}
 	}
-	.line input {
+	/* The command wraps and grows to show itself whole instead of scrolling sideways. */
+	.line textarea {
 		min-width: 0;
 		flex: 1;
+		field-sizing: content;
+		padding: 6px 0;
+		resize: none;
 		background: transparent;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 12.5px;
+		line-height: 1.5;
+		overflow-wrap: break-word;
+		white-space: pre-wrap;
 		outline: none;
 	}
 	.ac {
@@ -963,7 +967,7 @@
 		margin-top: 4px;
 		padding: 4px 0;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--popover);
 		box-shadow: var(--sb-elev);
 	}
@@ -1070,66 +1074,6 @@
 		place-items: center;
 		background: color-mix(in srgb, var(--background) 72%, transparent);
 	}
-	.progress-step {
-		margin-top: 2px;
-		color: var(--muted-foreground);
-		font-size: 11.5px;
-	}
-	.spinner-card {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 14px 18px;
-		border: 1px solid var(--border);
-		border-radius: 2px;
-		background: var(--card);
-		box-shadow: var(--sb-elev);
-		font-size: 12.5px;
-	}
-	/* The starting card lists the group's members under its title, so its icon sits by the title. */
-	.spinner-card.starting {
-		align-items: flex-start;
-		width: min(420px, calc(100% - 48px));
-	}
-	.spinner-card.starting > div {
-		flex: 1;
-		min-width: 0;
-	}
-	.spinner-card.starting > :global(svg) {
-		margin-top: 2px;
-		flex: none;
-	}
-	.spinner-card :global(.failed-icon) {
-		color: var(--destructive);
-	}
-	.starting-members {
-		margin: 8px 0 0;
-		padding: 0;
-		list-style: none;
-	}
-	.starting-members li {
-		display: flex;
-		gap: 12px;
-		justify-content: space-between;
-		padding: 1px 0;
-		font-size: 12px;
-	}
-	.starting-members .mono {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.starting-members li > span:last-child {
-		flex: none;
-		color: var(--muted-foreground);
-	}
-	.starting-error {
-		margin: 4px 0 10px;
-		color: var(--muted-foreground);
-		font-size: 12px;
-		overflow-wrap: anywhere;
-	}
 	.summary {
 		display: flex;
 		flex-wrap: wrap;
@@ -1150,6 +1094,9 @@
 	}
 	.summary span {
 		color: var(--sb-text-faint);
+	}
+	.summary .sb-tag {
+		color: var(--foreground);
 	}
 	.within {
 		margin: 0;
@@ -1183,7 +1130,7 @@
 		min-height: 320px;
 		flex: 1;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.graph-note {
 		margin: 0 0 8px;
@@ -1243,7 +1190,7 @@
 		gap: 12px;
 		padding: 5px 9px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -1292,7 +1239,7 @@
 	.member-error {
 		padding: 10px 12px;
 		border: 1px solid color-mix(in srgb, var(--sb-error) 35%, var(--border));
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-error) 7%, transparent);
 		color: var(--sb-error);
 		font-size: 12.5px;
@@ -1339,9 +1286,6 @@
 	.faint {
 		color: var(--sb-text-faint);
 		font-size: 12px;
-	}
-	.problem {
-		color: var(--sb-error);
 	}
 	a:hover {
 		color: var(--primary);

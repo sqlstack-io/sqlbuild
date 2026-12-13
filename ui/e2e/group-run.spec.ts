@@ -481,6 +481,30 @@ test("a running node's log line keeps its time so far current", async ({ page })
 	await expect(line).toHaveText(`▸ building table · ${shown + 5}.0s so far`);
 });
 
+// A job row's time is how long it has been under way, not its nodes' work: with one node built and the rest waiting,
+// nothing runs, yet its time keeps going with the clock.
+test("a job row's elapsed time keeps going between its nodes", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	const member = run.members[0];
+	member.nodes[Object.keys(member.nodes)[0]] = 'success';
+	const opened = Date.parse('2026-01-05T12:00:00Z');
+	member.nodesAt = opened;
+	member.nodesStartedAgoMs = 10_000;
+	await page.clock.install({ time: opened });
+	await page.clock.pauseAt(opened);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.locator('nav').first()).toBeVisible({ timeout: 20_000 });
+	const note = page.getByTestId('run-tree').locator('.line.job .note');
+	await expect.poll(async () => (await page.clock.runFor(1000), note.count()), { timeout: 20_000 }).toBe(1);
+	const seconds = async () => Number(/ · (\d+)s so far$/.exec((await note.textContent()) ?? '')?.[1]);
+	const shown = await seconds();
+	// The built node ran for 10 s; the row counts from its start, past its end.
+	expect(shown).toBeGreaterThan(10);
+	await page.clock.runFor(5_000);
+	await expect.poll(seconds).toBe(shown + 5);
+});
+
 // A tooltip whose text changes while it shows flashes as the browser redraws it, so a running bar's tooltip leaves out
 // its ticking time, which its words beside the bar show.
 test("a running bar's tooltip stays put while hovered as the clock ticks, and its words keep the time", async ({ page }) => {
@@ -1257,21 +1281,22 @@ test('a folder that shares its directory with another job ticks its own nodes, a
 	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
 	const tree = page.getByTestId('run-tree');
 	const plan = page.getByTestId('plan-these');
+	const these = page.getByTestId('rerun-selection');
 	await tree.getByLabel('Open load_orders', { exact: true }).click({ timeout: 20_000 });
 	const folder = tree.getByLabel('Select shared/part_0', { exact: true });
 
 	await tree.getByLabel('Select load_orders', { exact: true }).check();
-	await expect(plan).toContainText('Plan these 60');
+	await expect(these).toContainText('Rerun · 60');
 	await expect(tree.getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
 	// The folder's own 30, not the other job's 30 that `path:` would add.
 	await folder.uncheck();
-	await expect(plan).toContainText('Plan these 30');
+	await expect(these).toContainText('Rerun · 30');
 	// One node comes back by removing its except chip; the tree then shows the folder half ticked.
 	await page.getByRole('button', { name: 'Remove load_orders_0', exact: true }).click();
-	await expect(plan).toContainText('Plan these 31');
+	await expect(these).toContainText('Rerun · 31');
 	await expect(folder).toHaveJSProperty('indeterminate', true);
 	await folder.check();
-	await expect(plan).toContainText('Plan these 60');
+	await expect(these).toContainText('Rerun · 60');
 	await expect(folder).toBeChecked();
 	expect(await plan.getAttribute('href')).not.toContain('path');
 });

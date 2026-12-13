@@ -17,6 +17,8 @@
 	import { attemptFailure, failureLine } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { memberReach } from '$lib/lineage/member-graph';
 	import { latestAttempts } from './utils/members';
 
@@ -31,8 +33,10 @@
 		blocker,
 		nodes,
 		retriable,
+		restartable,
 		onretry,
-		onclose
+		onclose,
+		onrerun
 	}: {
 		view: RunDetailState;
 		job: TreeRow;
@@ -46,8 +50,12 @@
 		nodes: RunNode[];
 		/** It built nothing and its group run is under way, so it can be retried on its own. */
 		retriable: boolean;
+		/** It is running in a group run under way, so a retry stops it first and runs what it hasn't built. */
+		restartable: boolean;
 		onretry: () => void;
 		onclose: () => void;
+		/** Opens the run page's menu for this job under the element: its retries in the run, or its nodes' reruns. */
+		onrerun?: (el: HTMLElement) => void;
 	} = $props();
 
 	const run = $derived(job.run);
@@ -173,11 +181,18 @@
 				{/if}
 			</div>
 			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+		{:else if run && !live && onrerun}
+			<div class="cancel"><Button size="sm" variant="outline" aria-haspopup="menu" onclick={(e) => onrerun(e.currentTarget as HTMLElement)} data-testid="job-rerun"><RotateCcwIcon />Rerun<ChevronDownIcon /></Button></div>
 		{/if}
 		{#if retriable}
 			<!-- It built nothing, so a retry runs its nodes again in this run. -->
 			<div class="retry" data-testid="job-retry">
 				<Button size="sm" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Runs its nodes again in this run" onclick={onretry}>Retry job</Button>
+			</div>
+		{:else if restartable}
+			<!-- Running: the retry stops it, and the jobs after it wait for the new attempt instead of being skipped. -->
+			<div class="retry" data-testid="job-restart">
+				<Button size="sm" variant="outline" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Stops this attempt and runs what it hasn't built again in this run; the jobs after it wait for the new attempt" onclick={onretry}>Rerun (stops this job first)</Button>
 			</div>
 		{/if}
 	{/snippet}
@@ -517,7 +532,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 3px 4px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font-size: 12px;
 		text-align: left;
 	}

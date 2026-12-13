@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { breakable } from '$lib/lineage/discovered-labels';
 
-	// A long identifier that wraps only between its words, after `_ . [ / :`, never mid-word.
+	// A long identifier that wraps between its words, after `_ . [ / :`, and inside a word only when that word
+	// alone is wider than its box, so nothing runs past the box's edge.
 	let { text }: { text: string } = $props();
 	const parts = $derived(breakable(text));
 </script>
 
-<span class="bname [overflow-wrap:normal] [word-break:normal]">{#each parts as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</span>
+<span class="bname [overflow-wrap:break-word] [word-break:normal]">{#each parts as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</span>

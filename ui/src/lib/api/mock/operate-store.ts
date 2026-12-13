@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { parseCommand, type CommandParts } from '$lib/run/command';
+import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -166,6 +166,8 @@ export type OperateContext = {
 
 /** The end-to-end tests' stand-in for a plan recorded without timings: `window.__sqbPlanWithoutTimings`. */
 const withoutTimings = () => typeof window !== 'undefined' && !!(window as unknown as { __sqbPlanWithoutTimings?: boolean }).__sqbPlanWithoutTimings;
+/** The end-to-end tests' stand-in for a plan made before every table it reads had synced: `window.__sqbPlanPartlySynced`. */
+const partlySynced = () => typeof window !== 'undefined' && !!(window as unknown as { __sqbPlanPartlySynced?: boolean }).__sqbPlanPartlySynced;
 
 /** What a rerun from failure runs, as on the server. */
 const unfinished = (n: RunNode) => isUnfinishedNode(n.status);
@@ -706,7 +708,7 @@ export class MockOperate {
 
 	// ---- actions: runs ----
 
-	/** As the server: the job's next attempt inside its group run, while the group runs and once its latest attempt has ended. */
+	/** As the server: the job's next attempt inside its group run, while the group runs, once its latest attempt has ended or, stopping it first, while it runs. */
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
 		this.#need('run.rerun');
 		const group = this.#require(groupRunId);
@@ -714,9 +716,18 @@ export class MockOperate {
 		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
 		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this job group run`, 400);
 		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
-		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
+		const running = latest.run.status === 'launched' || latest.run.status === 'running' || latest.run.status === 'unresponsive';
+		if (latest.script.cancel && !isTerminal(latest.run.status)) throw new ApiError(`${jobKey} is being cancelled; retry it once it ends`, 400);
+		if (isActive(latest.run.status) && !running) throw new ApiError(`${jobKey} hasn't started yet`, 400);
+		// Stopping it needs run.cancel too; its retry builds what it hasn't built yet.
+		if (running) this.#need('run.cancel');
 		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);
 		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
+		// As on the server, the stop and the retry happen together: a refusal leaves it running.
+		if (running) {
+			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			this.#emit(latest);
+		}
 		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
 		rec.run.memberAttempt = (latest.run.memberAttempt ?? 1) + 1;
 		group.run.childRunCount += 1;
@@ -813,7 +824,7 @@ export class MockOperate {
 		const rewrite = !!options.fullRefresh || !!options.window;
 		if (rewrite) this.#need('run.rewrite_history');
 		const user = this.#ctx.user();
-		const id = this.#newId();
+		const id = options.runId ?? this.#newId();
 		const named = (names: string[] | undefined, node: string) => !!names?.includes(node.slice(node.indexOf(':') + 1));
 		const narrowed = !!(options.select?.length || options.exclude?.length);
 		const kept = (nodes: string[]) => nodes.filter((n) => (!options.select?.length || named(options.select, n)) && !named(options.exclude, n));
@@ -845,21 +856,38 @@ export class MockOperate {
 		return this.#ctx.reply(this.#check(scope, request));
 	}
 
-	launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
 		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
+		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
+		const named = parts.verb === 'build' && !parts.exclude.length ? parts.select.map((s) => /^job:([^,*?[]+)$/.exec(s)?.[1]) : [];
+		const jobs = named.every((j) => j && jobDef(j)?.kind === 'job') ? (named as string[]) : [];
+		if (jobs.length > 1) {
+			const by = this.#ctx.user();
+			const id = runId ?? this.#newId();
+			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
+			parent.run.kind = 'job_group';
+			parent.run.adhocJobs = jobs;
+			jobs.forEach((j, i) => {
+				const job = jobDef(j)!;
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: j, parent: id, by, select: selectorTerms(job), exclude: job.exclude, flags: parts.flags, nodes: jobNodes(j), priority: request.priority });
+			});
+			parent.run.childRunCount = jobs.length;
+			this.#ctx.changes.emit('runs');
+			return this.#ctx.reply(this.#view(parent, scope));
+		}
 		const rec = this.#create(scope, {
-			id: this.#newId(),
+			id: runId ?? this.#newId(),
 			origin: fit && !fit.beyond ? 'rerun' : 'manual',
 			jobKey: null,
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: parts.flags,
+			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
@@ -893,7 +921,7 @@ export class MockOperate {
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
-			synced_at: new Date(Date.now() - 300_000).toISOString(),
+			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
 			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
@@ -1326,6 +1354,7 @@ export class MockOperate {
 				narrowing: spec.narrowing ?? null,
 				settings: {},
 				command: spec.command ?? null,
+				adhocJobs: [],
 				work: { command: 'build', cloneFrom: null },
 				window: null,
 				requestedBy: spec.by,
@@ -1404,7 +1433,7 @@ export class MockOperate {
 		const adhoc = ids.filter((id) => ((r) => r?.run.jobKey === null && !(r.run.origin === 'rerun' && !r.run.rerunOfRunId))(this.#byId(id)));
 		if (adhoc.length) return { beyond: `run ${adhoc.join(', ')} was an ad-hoc run, and rerunning one needs run.adhoc` };
 		if (parts.verb !== 'build') return { beyond: `a rerun is a build, not sqb ${parts.verb}` };
-		const options = Object.keys(parts.flags);
+		const options = [...Object.keys(parts.flags), ...(parts.vars?.length ? ['--vars'] : [])];
 		if (options.length) return { beyond: `${options.join(', ')} ${options.length === 1 ? 'changes' : 'change'} what a rerun writes` };
 		const unnamed = parts.select.filter((t) => !t.split(',').some(namedRun));
 		if (unnamed.length) return { beyond: `${unnamed.join(', ')} ${unnamed.length === 1 ? 'names' : 'name'} no run` };
@@ -1422,7 +1451,7 @@ export class MockOperate {
 		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
-		const parts = parseCommand(request.command.join(' '));
+		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
 		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
@@ -1466,7 +1495,10 @@ export class MockOperate {
 		if ('no_load' in settings) settings.load_sources = false;
 		delete settings.load;
 		delete settings.no_load;
-		if (typeof settings.vars === 'string' && /^\{\s*\}$/.test(settings.vars)) delete settings.vars;
+		const merged = mergeVars(parts.vars ?? []);
+		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
+		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
+		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];

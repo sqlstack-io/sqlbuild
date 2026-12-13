@@ -222,7 +222,7 @@
 	.warn {
 		padding: 6px 10px;
 		border: 1px solid color-mix(in srgb, var(--sb-warning) 40%, transparent);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 6%, transparent);
 	}
 	.err {
@@ -239,7 +239,7 @@
 		margin-top: 8px;
 		padding: 10px 12px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--secondary);
 	}
 	.confirm input {
@@ -247,7 +247,7 @@
 		margin: 6px 0;
 		padding: 4px 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		font-size: 12.5px;
 	}
@@ -269,7 +269,7 @@
 		padding: 6px 8px;
 		overflow: auto;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--secondary);
 	}
 	.trace pre {
@@ -278,7 +278,7 @@
 		padding: 6px 8px;
 		overflow: auto;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--secondary);
 		font-family: var(--font-mono);
 		font-size: 11px;

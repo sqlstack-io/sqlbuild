@@ -10,7 +10,7 @@ const node = (name: string, status: RunNode['status'], start: number | null, end
 const whole: [number, number] = [T0 - 3_600_000, T0 + 10 * 3_600_000];
 
 describe('groupTiming', () => {
-	it('gives a folder of two views run 20 minutes apart its 2.5 s of work, two segments, and the span only in its tooltip', () => {
+	it('gives a folder of two views run 20 minutes apart its 20 min elapsed, two segments, and its 2.5 s of work in its tooltip', () => {
 		const times = nodesTimes([node('view_a', 'success', 0, 1.5), node('view_b', 'success', 1200, 1201)]);
 		const t = groupTiming(times, T0 + 2_000_000, whole, 1);
 		expect(t.work).toBe(2500);
@@ -19,7 +19,7 @@ describe('groupTiming', () => {
 			[T0, T0 + 1500],
 			[T0 + 1_200_000, T0 + 1_201_000]
 		]);
-		expect(timingLines(t, T0)).toEqual(['2.5s of work', 'ran 0:00 → 20:01 (spread over 20m 01s)']);
+		expect(timingLines(t, T0)).toEqual(['Elapsed 20m 01s · node work 2.5s', 'ran 0:00 → 20:01']);
 	});
 
 	it('counts nodes that ran side by side as more work than the span, drawn as one segment', () => {
@@ -27,7 +27,7 @@ describe('groupTiming', () => {
 		expect(t.work).toBe(20_000);
 		expect(t.span).toBe(10_000);
 		expect(t.segments).toEqual([[T0, T0 + 10_000]]);
-		expect(timingLines(t, T0).at(-1)).toBe('more work than time taken: nodes ran side by side');
+		expect(timingLines(t, T0)).toEqual(['Elapsed 10s · node work 20s', 'ran 0:00 → 0:10', 'more node work than elapsed: nodes ran side by side']);
 	});
 
 	it('counts a running node up to now, and draws it from its start to now over the finished ones', () => {

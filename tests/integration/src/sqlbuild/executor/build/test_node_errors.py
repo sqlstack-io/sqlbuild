@@ -22,6 +22,7 @@ from tests.integration.src.sqlbuild.executor.build._test_types import (
 from tests.integration.src.sqlbuild.executor.build.helpers import (
     NODE_KINDS_NODES,
     build_node_kinds_project,
+    closing_connection_in,
     dropping_connection_in,
     dropping_load_connection_in,
     raising_in,
@@ -219,11 +220,17 @@ def test_given_a_load_dropping_its_connection_when_building_then_it_fails_with_i
     [
         DroppedConnectionTestCase(
             description="a model dropping its connection fails; the next node gets a new one",
+            drop=dropping_connection_in,
             node="revenue",
             expected_skipped=("revenue_share",),
-            expected_warnings=[
-                "A connection left unusable by a timed-out statement or a failed node was replaced"
-            ],
+            expected_warnings=["A warehouse connection that stopped responding was replaced"],
+        ),
+        DroppedConnectionTestCase(
+            description="a model failing on its closed connection fails; the next node gets a new one",
+            drop=closing_connection_in,
+            node="revenue",
+            expected_skipped=("revenue_share",),
+            expected_warnings=["A warehouse connection that stopped responding was replaced"],
         ),
     ],
     ids=lambda case: case.description,
@@ -238,7 +245,7 @@ def test_given_a_node_dropping_its_connection_when_building_then_the_next_node_g
     monkeypatch.setattr(
         build_scheduler_module,
         "_dispatch_model",
-        dropping_connection_in(test_case.node, build_scheduler_module._dispatch_model),
+        test_case.drop(test_case.node, build_scheduler_module._dispatch_model),
     )
 
     run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
@@ -249,7 +256,7 @@ def test_given_a_node_dropping_its_connection_when_building_then_the_next_node_g
         **dict.fromkeys(test_case.expected_skipped, "skipped"),
         test_case.node: "failed",
     }, run.output
-    assert list(filter(lambda message: "connection left unusable" in message, messages)) == (
+    assert list(filter(lambda message: "stopped responding" in message, messages)) == (
         test_case.expected_warnings
     )
 

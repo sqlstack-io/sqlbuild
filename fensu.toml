@@ -2225,10 +2225,28 @@ symbols = ["check_lease"]
 reason = "A scheduler step that still holds its lease but has under ten seconds of it left succeeds, so its caller has nothing to return; the server log is where an operator sees which step and run came close to being fenced and how much lease was left, before a fence happens. It logs the step name, run ID and milliseconds only."
 
 [[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/scheduler/models.rs"
+symbols = ["SchedulerLease::log"]
+reason = "A lease renewal still waiting near the lease's end, and a lease lost at a renewal or step check, happen inside the scheduler's own loop, which has no caller to tell; the server log is where operators see what the renewal waited on and how late it came, before and when the scheduler is fenced. It logs the step name, run ID, holding route and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/unreadable.rs"
 symbols = ["unreadable_run_id"]
 reason = "A queued row whose run ID can't be read can't be failed, so it stays queued and every claim pass meets it again; this process-wide set of the rows already logged keeps the server log to one line per row."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs"
+symbols = ["relay"]
+reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/store/_helpers/postgres_pool.rs"
+symbols = ["refreshed_url"]
+reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -2271,6 +2289,12 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/_log_slow_request.rs"
 symbols = ["log_slow_request"]
 reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/_helpers/dropped_requests.rs"
+symbols = ["log_dropped_requests"]
+reason = "Recording a request in Recall must never slow or fail it, so a request the queue or the control database refused, or that a stopping server did not store in time, is dropped; the server log is where operators see how many were dropped and why. The writer runs in the background with no caller to return it to, and it logs counts and the store's error, never a path or SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
@@ -3616,8 +3640,8 @@ pending_budgets = [
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
 path = "src/sqlbuild/executor/scheduling/classes/recovering_connection_pool.py"
-symbols = ["RecoveringConnectionPool.put"]
-reason = "The override keeps queue.Queue.put's positional protocol, which every pool consumer calls."
+symbols = ["RecoveringConnectionPool.put", "RecoveringConnectionPool.get"]
+reason = "The overrides keep queue.Queue.put's and get's positional protocol, which every pool consumer calls."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS201"
@@ -4321,7 +4345,7 @@ paths = ["crates/sqlbuild-python-front/src/execution_history/models.rs"]
 reason = "Each backend's constructor initialises its own state fields; only the closed flag and call counter are alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_targets.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/stages/register_deferral.rs", "crates/sqlbuild-python-compile/src/project_assembly/main/register_syntax_validation.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_dispatch.rs", "crates/sqlbuild-python-front/src/discovery/main/project/register_project_config.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_sql_test_records.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_yaml_records.rs", "crates/sqlbuild-python-output/src/output_capture/main/register_records.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/strategy/register_strategy.rs", "crates/sqlbuild-python-project/src/graph/main/python_nodes/register_python_selection.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/execution.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs"]
+paths = ["crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_targets.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/stages/register_deferral.rs", "crates/sqlbuild-python-compile/src/project_assembly/main/register_syntax_validation.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_dispatch.rs", "crates/sqlbuild-python-front/src/discovery/main/project/register_project_config.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_sql_test_records.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_yaml_records.rs", "crates/sqlbuild-python-load/src/bindings/main/register_loads.rs", "crates/sqlbuild-python-output/src/output_capture/main/register_records.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/strategy/register_strategy.rs", "crates/sqlbuild-python-project/src/graph/main/python_nodes/register_python_selection.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/execution.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs"]
 reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]

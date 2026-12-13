@@ -73,7 +73,7 @@
 	.banner.compact {
 		padding: 8px 10px;
 		border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border));
-		border-radius: 6px;
+		border-radius: var(--radius);
 		font-size: 12.5px;
 	}
 	.icon {

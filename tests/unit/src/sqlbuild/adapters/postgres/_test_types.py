@@ -185,3 +185,12 @@ class LoadPrivilegeVerdictTestCase:
     needs: frozenset[LoadPrivilege]
     row: tuple[object, ...]
     expected_missing: tuple[tuple[LoadPrivilege, str], ...]
+
+
+@dataclass(frozen=True)
+class PostgresConnectTimeoutTestCase:
+    description: str
+    config: dict[str, object]
+    environment: tuple[tuple[str, str], ...]
+    # The connect_timeout passed to psycopg; None when libpq takes it from conninfo or environment.
+    expected_connect_timeout: object

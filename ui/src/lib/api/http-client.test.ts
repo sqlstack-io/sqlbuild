@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed } from './http-client';
+import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
 import { timingTitle } from '$lib/run/plan-timings';
-import type { ChangedSignal, ConnectionState } from './signals';
+import { LocalChangeBus, type ChangedSignal, type ConnectionState } from './signals';
 import type { ApiClient } from './client';
 
 /** A stand-in `EventSource` the test opens, fails and feeds by hand. */
@@ -330,12 +330,14 @@ describe('check list', () => {
 				return Response.json(path.endsWith('/node-status') ? null : []);
 			})
 		);
-		return { asked, paths, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
+		const changes = new LocalChangeBus();
+		return { asked, paths, changes, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {}, changes }) };
 	}
 
 	it('sends the held ETag and keeps the held list on a 304', async () => {
-		const { asked, client } = server();
+		const { asked, changes, client } = server();
 		const first = await client.listChecks(ORDERS);
+		changes.emit('runs');
 		const again = await client.listChecks(ORDERS);
 		expect(asked).toEqual([null, '"s1:c1"']);
 		expect(again).toBe(first);
@@ -343,11 +345,36 @@ describe('check list', () => {
 	});
 
 	it('shares one read between callers asking at once, and sends no ETag when the server gave none', async () => {
-		const { asked, client } = server(null);
+		const { asked, changes, client } = server(null);
 		const [a, b] = await Promise.all([client.listChecks(ORDERS), client.listChecks(ORDERS)]);
 		expect(a).toBe(b);
+		changes.emit('runs');
 		await client.listChecks(ORDERS);
 		expect(asked).toEqual([null, null]);
+	});
+
+	// A cold page's nav counts read the checks once the node listing answers, and a node page reads the listing with
+	// its states once its own read starts: by then the first answers may already be in, so they are held until a change.
+	it('shares the checks and node states that already answered, until a change says they may be out of date', async () => {
+		const { paths, changes, client } = server();
+		const reads = (end: string) => paths.filter((p) => p.endsWith(end)).length;
+		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
+		await client.listChecks(ORDERS);
+		// Not given the held listing, the detail reads the listing with its states, and the checks.
+		await client.getCatalogNode(ORDERS, 'model:orders');
+		expect([reads('/checks'), reads('/node-states')]).toEqual([1, 1]);
+		// A build moves results: both are read again. Another location's run, or a job edit, moves neither.
+		changes.emit('jobs');
+		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
+		expect([reads('/checks'), reads('/node-states')]).toEqual([1, 1]);
+		changes.emit(`node_status:${ORDERS.locationId}`);
+		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
+		expect([reads('/checks'), reads('/node-states')]).toEqual([2, 2]);
+		// While another location is followed, this one's changes go unheard: back on it, both are read again.
+		client.changes.follow({ locationId: 'loc-inventory:development' });
+		client.changes.follow(ORDERS);
+		await Promise.all([client.listChecks(ORDERS), client.listNodeStates(ORDERS)]);
+		expect([reads('/checks'), reads('/node-states')]).toEqual([3, 3]);
 	});
 
 	it('starts a new read for a caller that needs one begun after a signal, rather than joining an older one', async () => {
@@ -676,6 +703,13 @@ describe('overview', () => {
 
 	it('summarises the target when every listing is allowed', async () => {
 		expect((await server(200).overview(ORDERS))?.metrics.runs24h.total).toBe(0);
+	});
+});
+
+describe('parseLocationKey', () => {
+	it('splits a key at its first colon, and keeps a key with no target whole', () => {
+		expect(parseLocationKey('00000010-0000-4000-8000-000000000000:dev')).toEqual({ locationId: '00000010-0000-4000-8000-000000000000', target: 'dev' });
+		expect(parseLocationKey('00000010-0000-4000-8000-000000000000')).toEqual({ locationId: '00000010-0000-4000-8000-000000000000', target: '' });
 	});
 });
 

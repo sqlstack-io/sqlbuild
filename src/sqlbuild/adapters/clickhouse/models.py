@@ -40,7 +40,6 @@ class RewriteExecutor:
     statement_recorder: StatementRecorder
     partition_locks: PartitionLocks
     relation_locks: RelationWriteLocks
-    generation_query: str
 
 
 @dataclass(frozen=True)

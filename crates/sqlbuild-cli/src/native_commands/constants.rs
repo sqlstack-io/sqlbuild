@@ -178,14 +178,19 @@ pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
 
 /// Read timeout, and the delay before retrying a failed page of an unfinished synchronization.
 pub(crate) const METADATA_POLL_SECONDS: u64 = 30;
-/// Fragments of connector messages for credentials the warehouse refused, lowercase.
-pub(crate) const AUTHENTICATION_FAILURE_MESSAGES: [&str; 6] = [
+/// Lowercase fragments of connector messages for refused credentials or an expired login.
+pub(crate) const AUTHENTICATION_FAILURE_MESSAGES: [&str; 11] = [
     "password authentication failed",
     "incorrect username or password",
     "authentication failed",
     "invalid credentials",
     "login failed for user",
     "390100",
+    "390114",
+    "authentication token has expired",
+    "token has been expired or revoked",
+    "reauthentication is needed",
+    "invalid access token",
 ];
 /// Fragments of connector and resolver messages for a warehouse the reader never reached, lowercase.
 pub(crate) const UNREACHED_WAREHOUSE_MESSAGES: [&str; 9] = [
@@ -285,6 +290,8 @@ pub(crate) const CLEAR_TERMINAL_LINE: &str = "\r\u{1b}[K";
 pub(crate) const CHANGED_SETTING: &str = "changed";
 /// A load's node kind; a plan request selects a load by its key, since its bare name selects nothing.
 pub(crate) const LOAD_KIND: &str = "load";
+/// An audit's node kind; a plan selects a frozen audit back with `audit:<name>`.
+pub(crate) const AUDIT_KIND: &str = "audit";
 
 /// What a second signal during worker shutdown prints before it kills the workers.
 pub(crate) const FORCED_WORKER_STOP: &str =
@@ -352,3 +359,7 @@ pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
 pub(crate) const ENABLE_CHANGE: &str = "enable";
 
 pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";
+/// The variable holding the control database URL unless `database_env` or `--database-env` names another.
+pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
+/// Added to the control database variable's name, the variable naming a file that holds the URL instead.
+pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";

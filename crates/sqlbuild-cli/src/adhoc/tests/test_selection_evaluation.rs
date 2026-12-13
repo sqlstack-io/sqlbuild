@@ -64,6 +64,17 @@ fn given_typed_selections_when_evaluated_then_keys_or_located_refusals_match_sqb
             )),
         },
         SelectionEvaluationTestCase {
+            description: "an attached audit's typo suggests the audit by its name, without its target",
+            select: "audit:not_null_order_id",
+            exclude: "",
+            expected_evaluation: Err((
+                Some("S007"),
+                "unknown audit name 'not_null_order_id'",
+                Some((SelectionField::Select, "audit:not_null_order_id", 0, 23)),
+                &["audit:not_null_orders_id"],
+            )),
+        },
+        SelectionEvaluationTestCase {
             description: "a selection with nothing left is refused as a whole, not at a token",
             select: "customers",
             exclude: "customers",
@@ -86,7 +97,7 @@ fn given_typed_selections_when_evaluated_then_keys_or_located_refusals_match_sqb
             )),
         },
     ];
-    let publication = orders_publication();
+    let publication = audited_orders_publication();
     for test_case in test_cases {
         let actual = publication
             .evaluate((test_case.select, test_case.exclude), &PastRuns::new())

@@ -47,9 +47,8 @@ which accepts any keys.
 ## Descriptions
 
 Every named resource must have a non-empty description. A missing description is a `P010` compile
-error, so `sqb plan` and `sqb build` stop too. There is no setting to turn the check off. One
-compile reports every missing description, each at the resource's declaration with the exact text
-to add:
+error, so `sqb plan` and `sqb build` stop too. One compile reports every missing description, each
+at the resource's declaration with the exact text to add:
 
 ```ansi
 [31merror[P010]: model 'orders_summary' has no description[0m
@@ -79,6 +78,12 @@ at the line width, the same limit `sqb format --check` applies to headers. A lon
 description, from a decorator or a docstring, is a `P027` compile error at its declaration. A job,
 job group, sensor or calendar with a longer description cannot publish.
 
+A project migrated from another tool may set `require_descriptions = false` under `[settings]` in
+`sqlbuild_project.toml` while its resources are still being described. Then a resource in the table
+above without a description compiles and builds, `sqb format --check` no longer asks for one, and
+builds write no warehouse comment for its relation. A description that is present must still be
+non-empty. It is a project policy, so `sqlbuild_local.toml` can't set it.
+
 SQL tests, audits, macros, enums, constants, materializations and event or output sinks do not need a
 description. Adding or editing a description does not rebuild a model or redeploy a function (except
 a Python UDF docstring, which is part of the deployed body). `sqb format --check` also fails when a
@@ -106,12 +111,13 @@ next time that model runs.
 
 Set `warehouse_comments = false` under `[settings]` in `sqlbuild_project.toml` to write no comments,
 for teams whose catalog tool owns them. It is a project policy, so `sqlbuild_local.toml` can't set
-it. Comments are written on DuckDB, Postgres, Snowflake, BigQuery (as descriptions) and
-Databricks; ClickHouse, MotherDuck, SQL Server and SQLite write none yet. A column that the
-relation doesn't have gets no comment.
+it. Comments are written on DuckDB, MotherDuck, Postgres, Snowflake, BigQuery (as descriptions),
+Databricks, ClickHouse and SQL Server (as `MS_Description` extended properties); SQLite writes
+none. A column that the relation doesn't have gets no comment.
 
 Writing a comment needs the right to alter the relation: ownership on Postgres and Snowflake,
-`MODIFY` on Databricks and `bigquery.tables.update` on BigQuery. A build that writes to an
+`MODIFY` on Databricks, `bigquery.tables.update` on BigQuery, `ALTER MODIFY COMMENT` and
+`ALTER COMMENT COLUMN` on ClickHouse and `ALTER` on SQL Server. A build that writes to an
 incremental or snapshot table it can't alter fails that model when its comments change. Build as the
 owner, or set `warehouse_comments = false`.
 
@@ -119,9 +125,10 @@ On Databricks, a table created from another can copy the comments of the columns
 SQLBuild writes only the comments its descriptions name, so an undescribed column may keep one.
 
 A description longer than the warehouse keeps as a comment is a `C263` compile error naming the
-resource: on BigQuery, 16,384 characters for a table and 1,024 for a column. Only adapters with a
-comment limit check lengths: a DuckDB or Postgres project accepts any length, so a long description
-compiles there and fails `C263` once the project moves to BigQuery. With
+resource: on BigQuery, 16,384 characters for a table and 1,024 for a column; on SQL Server, 3,750
+characters (UTF-16 code units) for either. Only adapters with a comment limit check lengths: a
+DuckDB or Postgres project accepts any length, so a long description compiles there and fails
+`C263` once the project moves to BigQuery or SQL Server. With
 `warehouse_comments = false` there is no limit.
 
 Comments go in the header, never in a layout block: a `comment` or `description` option or table

@@ -110,11 +110,13 @@
 {/if}
 
 <style>
+	/* In a narrow window its parts wrap onto more lines, each whole, instead of squeezing into narrow columns. */
 	.strip {
 		display: flex;
 		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
+		gap: 6px 10px;
 		padding: 10px 20px;
 		border-bottom: 1px solid var(--border);
 		background: var(--sb-surface-low);
@@ -122,8 +124,10 @@
 	}
 	.item {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
+		white-space: nowrap;
 	}
 	.strip i,
 	li i {

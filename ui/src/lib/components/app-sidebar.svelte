@@ -143,7 +143,7 @@
 		{/if}
 		{#if app.user}
 			<div class="text-[var(--sidebar-foreground)] flex items-center gap-2 px-2.5 py-1.5 text-[12.5px]">
-				<span class="bg-primary grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[2px] text-[10px] font-semibold text-white">{initials}</span>
+				<span class="bg-primary grid h-[22px] w-[22px] shrink-0 place-items-center rounded-(--radius) text-[10px] font-semibold text-white">{initials}</span>
 				<span class="truncate">{app.user.displayName}{#if app.user.role} · <span class="text-muted-foreground">{app.user.role}</span>{/if}</span>
 				{#if signOut?.kind === 'link'}
 					<Button variant="ghost" size="sm" class="ml-auto" href={signOut.href}>Sign out</Button>

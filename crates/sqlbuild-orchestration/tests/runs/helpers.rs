@@ -143,6 +143,8 @@ pub(crate) fn request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        adhoc_group: None,
+        member_audits: Default::default(),
     }
 }
 

@@ -92,7 +92,7 @@ export const QUICK = {
 	failed: { text: 'kind:node outcome:failed', label: 'failed nodes' },
 	built: { text: 'outcome:built', label: 'built' },
 	skipped: { text: 'outcome:skipped', label: 'skipped' },
-	notRun: { text: 'outcome:not-run', label: 'not run' },
+	notRun: { text: 'kind:node outcome:not-run,cancelled', label: 'not run' },
 	running: { text: 'outcome:building', label: 'building' },
 	waiting: { text: 'outcome:waiting', label: 'waiting' },
 	unfinished: { text: 'outcome:failed,cancelled,not-run', label: "what didn't succeed" }

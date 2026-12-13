@@ -687,6 +687,13 @@ pub(super) struct ScanTokenTestCase {
     pub(super) expected_outcome: (Option<String>, bool, usize),
 }
 
+/// One frozen selection and the names a plan of it selects.
+pub(super) struct SelectedNamesTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    pub(super) expected_names: &'static [&'static str],
+}
+
 /// A fake control server over what it holds and was sent.
 pub(super) type FakeServer = fn(std::sync::Arc<std::sync::Mutex<FakeControl>>) -> axum::Router;
 
@@ -706,4 +713,13 @@ pub(super) struct AcknowledgedPageTestCase {
     pub(super) page_answers: &'static [u16],
     /// The history pages posted, as indexes of the pages read; whether every post of a page sent the same body; the reads' cursors, as the event each read starts after; and what a slow answer afterwards reports, with the time of the last page taken as `now` when it is within a minute.
     pub(super) expected_outcome: (Vec<usize>, bool, Vec<Option<String>>, &'static str),
+}
+
+/// A way of writing an executable script, and whether the thread calling it writes the script's bytes itself.
+#[cfg(target_os = "linux")]
+pub(super) struct ScriptWriterTestCase {
+    pub(super) description: &'static str,
+    pub(super) writer: fn(&std::path::Path, &str),
+    /// Whether this thread passed the script's bytes to `write`, holding a write handle a parallel fork could inherit.
+    pub(super) expected_written_here: bool,
 }

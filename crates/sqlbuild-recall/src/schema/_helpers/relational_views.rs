@@ -8,6 +8,7 @@ use crate::schema::constants::{EVENTS_TABLE, OUTPUT_TAIL_RECORDS, PAYLOAD_COLUMN
 
 const DIAGNOSTICS: &str = "SELECT * FROM recall_diagnostics";
 const CONFLICTS: &str = "SELECT * FROM recall_conflicts";
+const SERVER_REQUESTS: &str = "SELECT * FROM recall_server_requests";
 
 /// Relational stores leave promoted fields out of lifecycle payloads; the view merges them back from their columns. A null column adds nothing, so a field the event wrote as null stays null; on SQLite, `json_remove` drops each null column's key, and a present column removes an absent key instead. Control stores also expose their `storage_id` cursor.
 fn events(postgres: bool, control: bool) -> String {
@@ -582,5 +583,6 @@ pub(crate) fn relational_view_bodies(postgres: bool, control: bool) -> Vec<(&'st
         ("diagnostics", DIAGNOSTICS.to_owned()),
         ("artifacts", artifacts(postgres)),
         ("conflicts", CONFLICTS.to_owned()),
+        ("server_requests", SERVER_REQUESTS.to_owned()),
     ]
 }

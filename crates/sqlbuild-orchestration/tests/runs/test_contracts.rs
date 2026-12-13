@@ -10,6 +10,10 @@ pub(crate) mod group_filter_helpers;
 pub(crate) mod group_finish_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
+#[path = "load_gate/helpers.rs"]
+pub(crate) mod load_gate_helpers;
+#[path = "load_gate/test_types.rs"]
+pub(crate) mod load_gate_test_types;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
 #[path = "retries/helpers.rs"]
@@ -58,6 +62,8 @@ mod test_job_subsets;
 mod test_launch_events;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_load_gate.rs"]
+mod test_load_gate;
 #[path = "test_member_cancel_requests.rs"]
 mod test_member_cancel_requests;
 #[path = "test_member_retry_requests.rs"]

@@ -188,7 +188,7 @@
 	.chev-space { width: 20px; flex-shrink: 0; }
 	.inner :global(.ficon) { flex-shrink: 0; color: var(--sb-text-faint); }
 	tr.quiet .label a { color: var(--muted-foreground); }
-	.gbar { display: flex; width: 100%; height: 5px; overflow: hidden; border-radius: 3px; background: var(--inner-line); }
+	.gbar { display: flex; width: 100%; height: 5px; overflow: hidden; border-radius: var(--radius); background: var(--inner-line); }
 	.gbar i { display: block; height: 100%; }
 	.num a { font-weight: 600; }
 	.num a[href]:hover { text-decoration: underline; }

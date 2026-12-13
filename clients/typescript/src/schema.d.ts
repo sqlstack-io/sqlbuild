@@ -2470,6 +2470,10 @@ export interface components {
         };
         BTreeMap: {
             [key: string]: {
+                /** @description For a group run, the member jobs whose builds failed each failed audit, by `audit:<name>`; a rerun of the group runs each audit in those members. */
+                audit_jobs?: {
+                    [key: string]: string[];
+                };
                 /** @description Its failed, cancelled and never-reached nodes, and its failed audits. */
                 failed: string[];
                 /**
@@ -2522,6 +2526,13 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        /** @description The node an audit is attached to, and its column. */
+        CatalogAuditTarget: {
+            column?: string | null;
+            /** @description The node's kind: `model`, `seed` or `source`. */
+            kind: string;
+            name: string;
+        };
         /** @description A fingerprint row's build identity; the `sqb` run that wrote it, not a scheduler run. */
         CatalogNodeBuild: {
             /** Format: date-time */
@@ -2567,6 +2578,7 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             tags: string[];
+            target?: null | components["schemas"]["CatalogAuditTarget"];
         };
         CatalogObservation: {
             /** Format: uuid */
@@ -3309,7 +3321,7 @@ export interface components {
             conflicts: components["schemas"]["ConflictEvidence"][];
             /** @description Rows written or already present with equal content, by table. */
             delivered: [
-                "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts",
+                "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts" | "server_requests",
                 number
             ][];
             /** @description Tables whose insert failed, so their rows were not written, and the first failure. */
@@ -4004,6 +4016,11 @@ export interface components {
             /** Format: date-time */
             started_at?: string | null;
             status: string;
+            /**
+             * Format: int64
+             * @description Rows in a table the build rebuilt, counted after it; None for other builds.
+             */
+            table_rows?: number | null;
         };
         /** @description SQL inspection never returns Python source, execution artifacts or unrelated node metadata. */
         NodeSql: {
@@ -5876,6 +5893,8 @@ export interface components {
          */
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
+            /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
+            adhoc_jobs?: string[];
             /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
             cancel_forced?: boolean;
             /** @description The reason given with the cancel; null until a cancel is requested. */
@@ -5978,6 +5997,8 @@ export interface components {
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
+            /** @description The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included. */
+            adhoc_group?: Record<string, never> | null;
             /**
              * Format: uuid
              * @description The first run of this run's rerun chain, read as `ctx.root_run_id`; unset for the first run.
@@ -6002,6 +6023,10 @@ export interface components {
              * @description Which attempt of its member job a group child is, from the second on; the first leaves it unset.
              */
             member_attempt?: number | null;
+            /** @description A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run. */
+            member_audits?: {
+                [key: string]: string[];
+            };
             narrowing?: null | components["schemas"]["RunNarrowing"];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
@@ -6295,7 +6320,7 @@ export interface components {
             /** @enum {string} */
             kind: "run_event";
             kinds: components["schemas"]["RunEventKind"][];
-            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. Runs of a job always do. */
+            /** @description Which runs of a job group wake the sensor, by what part of the group they ran; unset, a full run and a rerun of what a run didn't finish. A job's sensor takes none, so a partial run of the job never wakes it. */
             scopes?: components["schemas"]["RunScope"][] | null;
         } | {
             /** @enum {string} */
@@ -6831,7 +6856,7 @@ export interface components {
          * @description The tables Recall writes.
          * @enum {string}
          */
-        Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts";
+        Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts" | "server_requests";
         /** @description A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them. */
         Takeover: {
             /**

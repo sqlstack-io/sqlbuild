@@ -221,7 +221,7 @@
 	.deploy {
 		margin-bottom: 12px;
 		border: 1px solid var(--panel-border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--card);
 		box-shadow: var(--panel-shadow);
 		scroll-margin-top: 16px;
@@ -243,7 +243,7 @@
 		width: 28px;
 		height: 28px;
 		place-items: center;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--primary) 11%, transparent);
 		color: var(--primary);
 	}
@@ -269,7 +269,7 @@
 	.quiet {
 		margin-bottom: 12px;
 		border: 1px dashed var(--panel-border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.quiet:hover {
 		background: var(--sb-hover);

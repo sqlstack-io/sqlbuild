@@ -10,6 +10,15 @@ function node(key: string, extra: Partial<W['CatalogNodeRecord']> = {}): W['Cata
 	return { node_key: key, kind, name, tags: [], dependencies: [], definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, snapshot_id: '01a1b000-0000-7000-8000-000000000001', ...extra };
 }
 
+/**
+ * An audit as the server lists it: its key joins its name, target and column with `:`, which the fields keep whole.
+ * A server older than the `target` field lists only the key.
+ */
+function auditOf(name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[], listsTarget = true): W['CatalogNodeRecord'] {
+	const key = ['audit', name, ...(target ?? [])].join(':');
+	return node(key, { name, dependencies, ...(listsTarget ? { target: target && { kind: target[0], name: target[1], column: target[2] ?? null } } : {}) });
+}
+
 describe('catalog node mapping', () => {
 	it('derives the catalog kind from the model materialization and drops nodes the catalog does not list', () => {
 		const nodes = toCatalogNodes([
@@ -130,6 +139,65 @@ describe('catalog node detail', () => {
 		expect(d.downstream).toEqual(['model:order_totals']);
 	});
 
+	it.each([
+		['a server that lists targets', true],
+		['an older server that lists only keys', false]
+	])('lists every audit on the node from %s: one that never ran as unchecked, and a cross-model one by the nodes it reads', (_, lists) => {
+		const audit = (name: string, target: [kind: string, node: string, column?: string] | null, dependencies: string[]) => auditOf(name, target, dependencies, lists);
+		const listing = toCatalogNodes([
+			node('model:orders', { materialization: 'table' }),
+			node('model:payments', { materialization: 'table' }),
+			node('model:order_lines', { materialization: 'table', dependencies: ['model:orders'] }),
+			audit('not_null', ['model', 'orders', 'order_id'], ['model:orders']),
+			audit('unique', ['model', 'orders'], ['model:orders']),
+			// A quoted column, and a key name built from one, hold the `:` the key joins its parts with.
+			audit('not_null', ['model', 'orders', 'a:b'], ['model:orders']),
+			audit('unique__a:b', ['model', 'orders'], ['model:orders']),
+			// Attached to order_lines though it also reads orders, so it is order_lines' alone.
+			audit('relationships', ['model', 'order_lines', 'order_id'], ['model:order_lines', 'model:orders']),
+			audit('orders_balance_to_payments', null, ['model:orders', 'model:payments']),
+			// Singular, reading payments and order_lines; its result names order_lines, the one downstream.
+			audit('lines_paid', null, ['model:payments', 'model:order_lines']),
+			// Singular and never run, sharing its name with the generic not_null on orders.
+			audit('not_null', null, ['model:payments'])
+		]);
+		const results = [
+			{ ...check('n', 'orders', 'pass'), audit_name: 'not_null', attached_column_name: 'order_id' },
+			{ ...check('x', 'orders', 'fail'), audit_name: 'orders_balance_to_payments', attachment_kind: 'model', attached_target_name: null },
+			{ ...check('p', 'order_lines', 'pass'), audit_name: 'lines_paid' }
+		].map(toCheck);
+		const [orders, payments, lines] = ['model:orders', 'model:payments', 'model:order_lines'].map((key) => nodeDetailOf(listing, listing.find((n) => n.key === key)!, null, null, results));
+		expect(orders.checkResults.map((c) => c.id)).toEqual(['n', 'x']);
+		expect(orders.uncheckedAudits).toEqual([
+			{ key: 'audit:unique:model:orders', name: 'unique', column: null },
+			{ key: 'audit:not_null:model:orders:a:b', name: 'not_null', column: 'a:b' },
+			{ key: 'audit:unique__a:b:model:orders', name: 'unique__a:b', column: null }
+		]);
+		expect([payments.checkResults.map((c) => c.id), payments.uncheckedAudits]).toEqual([['x', 'p'], [{ key: 'audit:not_null', name: 'not_null', column: null }]]);
+		expect([lines.checkResults.map((c) => c.id), lines.uncheckedAudits]).toEqual([['p'], [{ key: 'audit:relationships:model:order_lines:order_id', name: 'relationships', column: 'order_id' }]]);
+		// Checks that couldn't be read leave the audits' state unknown rather than never run.
+		expect(nodeDetailOf(listing, listing[0], null, null, null).uncheckedAudits).toEqual([]);
+	});
+
+	it("takes an audit's listed target over its key, and reads no target into a null one", () => {
+		const listing = toCatalogNodes([
+			node('model:orders', { materialization: 'table' }),
+			node('model:payments', { materialization: 'table' }),
+			// The key names orders, the target payments: the target wins.
+			node('audit:matches:model:orders', { name: 'matches', dependencies: ['model:orders', 'model:payments'], target: { kind: 'model', name: 'payments', column: 'id' } }),
+			// A cross-model audit whose name reads like a key: null says it has no target, so it is each read node's.
+			node('audit:odd:model:orders', { name: 'odd:model:orders', dependencies: ['model:orders', 'model:payments'], target: null })
+		]);
+		const audits = Object.fromEntries(listing.map((n) => [n.key, n.audits?.map((a) => [a.key, a.column])]));
+		expect(audits).toEqual({
+			'model:orders': [['audit:odd:model:orders', null]],
+			'model:payments': [
+				['audit:matches:model:orders', 'id'],
+				['audit:odd:model:orders', null]
+			]
+		});
+	});
+
 	it('keeps the listing staleness and maps the warehouse columns', () => {
 		const [listed] = toCatalogNodes([node('model:orders', { materialization: 'table', definition_changed: true, last_build: { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb', version_hash: 'v' } })]);
 		const changed = nodeDetailOf(nodes, listed, status({ status: 'changed', current_local_hash: 'b', recorded_local_hash: 'a' }, observed), null, []);
@@ -197,23 +265,25 @@ describe('catalog node runs and jobs', () => {
 		]);
 	});
 
-	it('keeps finished builds newest first with duration and the reason a node failed or was skipped', () => {
+	it('keeps finished builds newest first with duration, rows and the reason a node failed or was skipped', () => {
 		const runs = toNodeRuns([
 			run('r4', 'running', { started_at: '2026-11-08T06:00:00Z' }),
 			run('r3', 'skipped', { skipped_because_of: 'model:stg_orders' }),
 			run('r2', 'failed', { started_at: '2026-11-08T05:00:00Z', ended_at: '2026-11-08T05:00:01.5Z', error_code: 'warehouse_error' }),
-			run('r1', 'success', { job_key: null, started_at: '2026-11-08T04:00:00Z', ended_at: '2026-11-08T04:00:30Z', rows_affected: 12 }),
+			run('r1', 'success', { job_key: null, started_at: '2026-11-08T04:00:00Z', ended_at: '2026-11-08T04:00:30Z', rows_affected: 12, table_rows: 40 }),
+			run('r1b', 'success', { started_at: '2026-11-08T03:00:00Z', ended_at: '2026-11-08T03:00:02Z', table_rows: 1200 }),
 			run('r0', 'cancelled')
 		]);
 		expect(runs.map((r) => [r.runId, r.outcome, r.jobKey, r.durationMs, r.rows, r.message])).toEqual([
 			['r3', 'skipped', 'orders', null, null, 'Skipped because stg_orders did not succeed'],
 			['r2', 'failed', 'orders', 1500, null, 'warehouse_error'],
-			['r1', 'success', null, 30000, 12, null]
+			['r1', 'success', null, 30000, 12, null],
+			['r1b', 'success', 'orders', 2000, 1200, null]
 		]);
 		expect(runs[0].startedAt).toBe('2026-11-08T05:59:00Z');
 		const nodes = toCatalogNodes([node('model:orders', { materialization: 'table' })]);
 		const d = nodeDetailOf(nodes, nodes[0], null, null, [], { runs, jobs: [] });
-		expect([d.recentOutcomes, d.lastDurationMs, d.jobs]).toEqual([['success', 'failed', 'skipped'], 1500, []]);
+		expect([d.recentOutcomes, d.lastDurationMs, d.jobs]).toEqual([['success', 'success', 'failed', 'skipped'], 1500, []]);
 	});
 });
 

@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, planHref, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -13,6 +14,39 @@ const NODES: SnapshotNode[] = [
 describe('the plan page command line', () => {
 	it('sends the tokens after sqb exactly as typed, for the server to resolve', () => {
 		expect(commandTokens('  sqb build customers+ --exclude tag:finance   --warehouse WH_S ')).toEqual(['build', 'customers+', '--exclude', 'tag:finance', '--warehouse', 'WH_S']);
+	});
+
+	it('splits a command into the words a POSIX shell passes, so it pastes unchanged between a terminal and the page', () => {
+		// What `sh` itself passes as arguments, each ended by a NUL so words may hold newlines.
+		const shell = (line: string) => execFileSync('sh', ['-c', `printf '%s\\0' ${line}`], { encoding: 'utf8' }).split('\0').slice(0, -1);
+		const lines = [
+			`build --vars '{"source_schema": "STAGING"}'`,
+			`build --vars {"source_schema": "STAGING"}`,
+			`build --vars {"source_schema":"STAGING"}`,
+			`build --vars "{\\"day\\": 7, \\"path\\": \\"a\\\\\\\\b\\"}" orders`,
+			`build --vars 'region=eu west' --vars=day=7 --vars tags='["a", "b"]'`,
+			`build it\\'s a\\ b '' "" "x"'y'z "a\\$b\\q"`,
+			`build one\\\ntwo "three\\\nfour" 'five\\\nsix'\t seven`
+		];
+		for (const line of lines) expect(tokenize(line), line).toEqual(shell(line));
+		expect(commandTokens(`sqb build --vars '{"day": 7}'`)).toEqual(['build', '--vars', '{"day": 7}']);
+		expect(tokenize(`build --vars '{"day": 7`), 'an unclosed quote while typing').toEqual(['build', '--vars', '{"day": 7']);
+	});
+
+	it('keeps each --vars value exactly as typed and in order, so a rebuilt command passes the CLI the same words', () => {
+		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
+		expect(parseCommand(typed).vars).toEqual(['{"id": 12345678901234567890}', 'f=1.10', 'note=late run', 'f=2']);
+		const rebuilt = withFullRefresh(typed, true);
+		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--full-refresh', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
+		expect(commandJob(parseCommand('sqb build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
+		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
+		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
+	});
+
+	it('merges --vars values as the CLI does: key by key, a later value winning, VALUE read as JSON when it parses', () => {
+		expect(mergeVars(['{"day": 1, "region": "eu"}', 'day=7', 'note=late run', 'tags=["a"]', 'region="apac"'])).toEqual({ vars: { day: 7, region: 'apac', note: 'late run', tags: ['a'] } });
+		expect(mergeVars(['[1]'])).toEqual({ error: expect.stringContaining('--vars must be a JSON object or KEY=VALUE') });
+		expect(mergeVars(['{day: 1}'])).toEqual({ error: expect.stringContaining('--vars must be valid JSON') });
 	});
 
 	it('suggests selectors in the CLI grammar: bare model names, seed: and source: keys, tags and folders', () => {

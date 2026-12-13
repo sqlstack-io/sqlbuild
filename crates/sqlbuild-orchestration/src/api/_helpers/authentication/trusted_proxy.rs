@@ -25,10 +25,11 @@ use crate::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyId
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
+/// The trusted-proxy sign-in routes, and the proxy settings they check requests against.
 pub(crate) fn router(
     store: &ControlStore,
     settings: TrustedProxyAuthentication,
-) -> Result<Router<ControlStore>, ControlError> {
+) -> Result<(Router<ControlStore>, Arc<ProxySettings>), ControlError> {
     let origin = BrowserOrigin(parse_origin_with(&settings.origin, "trusted-proxy", true)?);
     let settings = Arc::new(ProxySettings::new(settings)?);
     if origin.0.starts_with(&format!("{HTTP_SCHEME}://")) {
@@ -47,7 +48,12 @@ pub(crate) fn router(
     if let Some(url) = settings.logout_url.clone() {
         routes = routes.layer(Extension(ProxyLogoutUrl(url)));
     }
-    Ok(routes.layer(Extension(origin)).layer(Extension(settings)))
+    Ok((
+        routes
+            .layer(Extension(origin))
+            .layer(Extension(Arc::clone(&settings))),
+        settings,
+    ))
 }
 
 /// Logs untrusted peers that send the username header before any check can refuse them.

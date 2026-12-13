@@ -3,6 +3,8 @@
 
 pub mod acknowledgements;
 
+pub mod adhoc_groups;
+
 pub mod api;
 
 pub mod authorization;

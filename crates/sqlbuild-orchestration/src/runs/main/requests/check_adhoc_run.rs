@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
+use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::requests::adhoc::{group_refusal, permission_decisions};
+use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permission_decisions};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
@@ -106,7 +107,7 @@ pub async fn check_adhoc_run(
     })
 }
 
-/// The permissions launching `frozen` needs; for a group, the launching action is refused with the launch's own refusal and the rest decided per member's own request.
+/// The permissions launching `frozen` needs, a build naming jobs with no group's with those each job's own build needs; for a declared group, the launching action is refused with the launch's own refusal and the rest decided per member's own request.
 async fn decided_permissions(
     transaction: ControlTransaction,
     principal_id: Uuid,
@@ -114,7 +115,18 @@ async fn decided_permissions(
 ) -> Result<(ControlTransaction, Vec<AdhocPermission>), ControlError> {
     let (mut transaction, mut permissions) =
         permission_decisions(transaction, principal_id, (frozen, fit)).await?;
-    let Some((group, members)) = group else {
+    for member in named_members(group.as_ref()) {
+        let decided;
+        (transaction, decided) =
+            permission_decisions(transaction, principal_id, (member, fit)).await?;
+        permissions = merged_permissions(permissions, decided.into_iter().skip(1));
+    }
+    let Some(FrozenGroup {
+        group: Some(group),
+        members,
+        ..
+    }) = group
+    else {
         return Ok((transaction, permissions));
     };
     permissions.truncate(1);

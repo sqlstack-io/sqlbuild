@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use crate::health::_helpers::details::health_details;
 use crate::health::main::within_request::within_request;
-use crate::health::models::{RequestTimings, ServerHealth};
+use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
+use crate::health::tests::helpers::with_server_log;
 use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -14,7 +15,7 @@ use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::store::tests::writer_queue::test_types::{
-    WriterHolderTestCase, WriterQueueTestCase, WriterWaitingForLockTestCase,
+    WriterHolderTestCase, WriterQueueTestCase, WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
 
 #[test]
@@ -184,6 +185,95 @@ fn given_another_process_holding_the_database_lock_when_a_writer_waits_for_it_th
                 (reported_while_waiting, reported_once_locked),
                 test_case.expected_outcome,
                 "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_request_queued_behind_another_writer_when_it_is_slow_then_its_log_line_reports_its_writer_wait()
+ {
+    let held = Duration::from_millis(400);
+    let test_cases = [
+        WriterWaitTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            held,
+            expected_outcome: (2, true, true, true),
+        },
+        WriterWaitTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            held,
+            expected_outcome: (2, true, true, true),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let holder = begin(store, TransactionMode::Write)
+                .await
+                .expect("the other writer takes the lock");
+            let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
+            let (queue, _received) = tokio::sync::mpsc::channel(1);
+            let timed = TimedRequest {
+                recording: RequestRecording {
+                    slow: Duration::ZERO,
+                    recall: Duration::MAX,
+                    server_id: uuid::Uuid::now_v7(),
+                    queue,
+                    dropped: Arc::default(),
+                },
+                started: std::time::Instant::now(),
+                requested_at: chrono::Utc::now(),
+                asked: ("POST".into(), "/api/runs/heartbeat".into(), None),
+                timings: Arc::clone(&timings),
+                answered: Some((200, Some(0))),
+            };
+            let request = within_request(timings, async {
+                for _ in 0..2 {
+                    let transaction = begin(store, TransactionMode::Write)
+                        .await
+                        .expect("the request gets its turn");
+                    commit(transaction).await.expect("the request commits");
+                }
+            });
+            let other_writer = async {
+                tokio::time::sleep(test_case.held).await;
+                commit(holder).await.expect("the other writer commits");
+            };
+            let ((), logged) = with_server_log(async {
+                tokio::join!(request, other_writer);
+                drop(timed);
+            })
+            .await;
+            let line: &str = logged
+                .iter()
+                .find(|line| line.starts_with("slow_request "))
+                .expect("the request logs a slow_request line");
+            let field = |name: &str| -> u64 {
+                line.split(' ')
+                    .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or_else(|| panic!("{name} in {line}"))
+            };
+            let held_ms = test_case.held.as_millis() as u64;
+            let (waited, longest) = (field("writer_wait_ms"), field("longest_writer_wait_ms"));
+            assert_eq!(
+                (
+                    field("writer_turns"),
+                    waited >= held_ms,
+                    longest >= held_ms,
+                    waited - longest < held_ms,
+                ),
+                test_case.expected_outcome,
+                "{}: {line}",
                 test_case.description
             );
             close_test_store(fixture).await;

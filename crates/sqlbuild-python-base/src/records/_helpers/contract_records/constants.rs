@@ -103,6 +103,7 @@ const R_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("connection", FieldDefault::EmptyDict),
         FieldSpec::new("connection_name", FieldDefault::None),
         FieldSpec::new("vars", FieldDefault::EmptyDict),
+        FieldSpec::new("connections", FieldDefault::EmptyDict),
         FieldSpec::new("database", FieldDefault::None),
         FieldSpec::new("schema", FieldDefault::None),
         FieldSpec::new("loader_schema", FieldDefault::None),
@@ -178,6 +179,7 @@ const R_LOCAL_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("connection", FieldDefault::EmptyDict),
         FieldSpec::new("connection_name", FieldDefault::None),
         FieldSpec::new("vars", FieldDefault::EmptyDict),
+        FieldSpec::new("connections", FieldDefault::EmptyDict),
         FieldSpec::new("database", FieldDefault::None),
         FieldSpec::new("schema", FieldDefault::None),
         FieldSpec::new("loader_schema", FieldDefault::None),
@@ -255,6 +257,7 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_run_on", FieldDefault::Text("auto")),
         FieldSpec::new("scenario_run_on", FieldDefault::Text("auto")),
         FieldSpec::new("warehouse_comments", FieldDefault::True),
+        FieldSpec::new("require_descriptions", FieldDefault::True),
     ],
 };
 const R_SCOPES_CONFIG: RecordSpec = RecordSpec {

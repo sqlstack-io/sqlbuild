@@ -711,6 +711,7 @@ async fn queue_member_retry(
         }),
         member_attempt: Some(attempt),
         stale_reads: Vec::new(),
+        adhoc_group: None,
         ..source.clone()
     };
     let transaction = queue_run(transaction, &request).await?;

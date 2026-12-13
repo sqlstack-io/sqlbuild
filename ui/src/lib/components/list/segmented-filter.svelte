@@ -35,7 +35,7 @@
 		flex-wrap: wrap;
 		gap: 2px;
 		padding: 2px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-hover);
 	}
 	.segmented-filter button {
@@ -45,7 +45,7 @@
 		gap: 6px;
 		padding: 0 10px;
 		border: 0;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: var(--muted-foreground);
 		font-size: 12.5px;
@@ -66,7 +66,7 @@
 	.segmented-filter .pending {
 		width: 2.4ch;
 		height: 8px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--foreground) 9%, transparent);
 	}
 	.segmented-filter span {

@@ -22,6 +22,7 @@ from sqlbuild._native import (
     SqlValue,
     render_insert_source_freshness_records_sql,
 )
+from sqlbuild.adapter.contract._helpers.create_races import rerun_lost_create
 from sqlbuild.adapter.contract._helpers.process_memory_databases import (
     process_memory_connection,
     reattach_invalidated,
@@ -48,6 +49,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
     DUCKDB_ATTACH_TYPE,
+    DUCKDB_CREATE_RACE_CONFLICTS,
     DUCKDB_DATABASE_KEY,
     DUCKDB_INTERNAL_ERROR_CLASS_NAME,
     DUCKDB_MEMORY_DATABASE,
@@ -1231,7 +1233,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Execute a SQL statement against a DuckDB connection."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        return connection.execute(sql)
+        return rerun_lost_create(
+            run=lambda: connection.execute(sql), sql=sql, conflicts=DUCKDB_CREATE_RACE_CONFLICTS
+        )
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""

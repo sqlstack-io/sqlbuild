@@ -84,9 +84,28 @@ pub(super) struct RunSelectorIdsTestCase {
     pub(super) expected_ids: &'static [&'static str],
 }
 
+/// A rerun of the `reports` group run's failures, given what it failed and which members ran each audit.
+pub(crate) struct GroupAuditRerunTestCase {
+    pub(crate) description: &'static str,
+    /// The rerun's command, which names the group and the past run `01a1d3b9`.
+    pub(crate) command: &'static [&'static str],
+    pub(crate) failed: &'static [&'static str],
+    pub(crate) ran_by: &'static [(&'static str, &'static [&'static str])],
+    /// The members' builds, or the refusal.
+    pub(crate) expected_grouping: Result<JobGroupBuild, &'static str>,
+}
+
 pub(crate) struct GroupMemberCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) command: &'static [&'static str],
     /// `None` when the command is no build or resolves to no group.
+    pub(crate) expected_grouping: Option<JobGroupBuild>,
+}
+
+/// A build naming jobs with no group, over orders jobs whose models read each other.
+pub(crate) struct NamedJobsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    /// `None` when the build stays one ad hoc build.
     pub(crate) expected_grouping: Option<JobGroupBuild>,
 }

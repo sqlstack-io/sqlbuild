@@ -1,7 +1,7 @@
 //! A run's narrowing, backfill window and settings are read from its frozen request, and nothing else of that request is returned.
 
 use serde::{Deserialize, Deserializer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -79,6 +79,36 @@ pub(crate) fn frozen_stale_reads<'de, D: Deserializer<'de>>(
         return Ok(Vec::new());
     }
     serde_json::from_value(reads).map_err(serde::de::Error::custom)
+}
+
+/// The jobs of a stored frozen request's ad hoc group, each after the members it waits for and otherwise by name, or of an already projected record; empty for every other run.
+pub(crate) fn frozen_adhoc_jobs<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<String>, D::Error> {
+    let value: Value = frozen(deserializer)?;
+    if value.is_array() {
+        return serde_json::from_value(value).map_err(serde::de::Error::custom);
+    }
+    let waits: BTreeMap<String, BTreeSet<String>> = value
+        .pointer("/adhoc_group/declaration/jobs")
+        .map(|jobs| serde_json::from_value(jobs.clone()))
+        .transpose()
+        .map_err(serde::de::Error::custom)?
+        .unwrap_or_default();
+    let mut ordered: Vec<String> = Vec::new();
+    let mut done: BTreeSet<String> = BTreeSet::new();
+    while ordered.len() < waits.len() {
+        let next = waits
+            .iter()
+            .find(|(job, upstream)| !done.contains(*job) && upstream.is_subset(&done))
+            .or_else(|| waits.iter().find(|(job, _)| !done.contains(*job)));
+        let Some((job, _)) = next else {
+            break;
+        };
+        ordered.push(job.clone());
+        done.insert(job.clone());
+    }
+    Ok(ordered)
 }
 
 /// The member attempt of a stored frozen request, or of an already projected record.

@@ -1,4 +1,5 @@
 import subprocess
+from collections.abc import Callable
 from itertools import product
 from pathlib import Path
 
@@ -13,13 +14,20 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     HeldGroupTestCase,
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
+    QueueWaitTestCase,
     RefreshedReleaseTestCase,
+    ReleaseReplayTestCase,
+    RequeueOrderTestCase,
     RequeueTestCase,
+    RestartTestCase,
     VerifyConcurrencyTestCase,
+    WaitingRequeueTestCase,
+    WaitingVerifyTestCase,
     WatchRunTestCase,
 )
 from tests.unit.scripts.release_pr_current._helpers.helpers import (
     FreezeHarness,
+    ReleaseReplay,
     commit_on,
     freeze_harness,
     freeze_state,
@@ -38,6 +46,8 @@ _DEQUEUED: str = r"dequeuePullRequest\(input: \{id: \$id\}\)"
 _LEFT_QUEUE: str = (
     r"^api graphql -f id=PR_(\d+) -f query=mutation\(\$id: ID!\) \{ dequeuePullRequest"
 )
+_DISPATCHED: str = r"^api --method POST repos/\S+/actions/workflows/release-please.yml/dispatches"
+_WAITING: str = "Waiting for queued merges: #2297"
 _RELEASE_PLEASE_RUN: int = 7
 _REQUEUEING_RUN: int = 8
 # Stand-ins for the held group's commit and its base, which the test reads from the history.
@@ -175,17 +185,8 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     "test_case",
     [
         QueuedBeforeReleaseTestCase(
-            description="groups queued before the release opened merge under every refresh",
+            description="groups queued before the release opened are held under every refresh",
             queued_minutes=(-25, -10, -1),
-            refreshes=(8, 5, 2),
-            expected_let_through=9,
-            expected_held=0,
-        ),
-        QueuedBeforeReleaseTestCase(
-            description="groups queued after the release opened are held, even before a refresh",
-            # 10 minutes after it opened is before each refreshed Verify started, so a start
-            # that moved with the refreshes would let that group through.
-            queued_minutes=(1, 10, 25),
             refreshes=(8, 5, 2),
             expected_let_through=0,
             expected_held=9,
@@ -193,7 +194,7 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     ],
     ids=lambda case: case.description,
 )
-def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_only_those_queued_after_it_opened_wait(
+def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_each_waits_however_early_it_was_queued(
     tmp_path: Path, test_case: QueuedBeforeReleaseTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -206,40 +207,21 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
         test_case.expected_held,
     ), test_case.description
     assert len(logged(harness, _LABELLED)) == test_case.expected_held, test_case.description
+    assert "mergeQueueEntry" not in harness.log.read_text()
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         GroupQueueTimeTestCase(
-            description="a group whose pull requests were all queued before the release merges",
+            description="a group whose pull requests were all queued before the release is held",
             enqueued=((1769, -5), (1770, -1)),
-            unreadable=(),
-            expected_exit_code=0,
-            expected_labelled=(),
-            expected_warning=False,
-        ),
-        GroupQueueTimeTestCase(
-            description="a group with one pull request queued after the release opened is held",
-            # The late one is read first, so reading only the last would let the group through.
-            enqueued=((1769, 10), (1770, -5)),
-            unreadable=(),
-            expected_exit_code=1,
             expected_labelled=("1769", "1770"),
-            expected_warning=False,
-        ),
-        GroupQueueTimeTestCase(
-            description="a group whose queue time can't be read is held, with a warning",
-            enqueued=((1769, -5),),
-            unreadable=(1770,),
-            expected_exit_code=1,
-            expected_labelled=("1769", "1770"),
-            expected_warning=True,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_the_release_opened_holds_it(
+def test_given_a_group_queued_before_the_release_opened_when_holding_then_it_is_held_without_reading_queue_times(
     tmp_path: Path, test_case: GroupQueueTimeTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
@@ -252,17 +234,43 @@ def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_t
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
             enqueued=test_case.enqueued,
-            unreadable=test_case.unreadable,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("hold", history_sha(harness, "HEAD^"), head),
     )
-    output: str = result.stdout + result.stderr
-    assert result.returncode == test_case.expected_exit_code, test_case.description + output
+    assert result.returncode == 1, test_case.description + result.stdout + result.stderr
     assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled, test_case.description
-    assert (
-        "Could not read when this group's pull requests were queued" in output
-    ) == test_case.expected_warning, test_case.description + output
+    assert "mergeQueueEntry" not in harness.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RequeueOrderTestCase(
+            description="held pull requests return oldest first",
+            held=(1769, 1985, 1771),
+            expected_requeued=("1769", "1771", "1985"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_several_held_pull_requests_when_requeueing_then_the_oldest_returns_first(
+    tmp_path: Path, test_case: RequeueOrderTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="failure",
+            release_please_runs=((_REQUEUEING_RUN, "in_progress", ""),),
+            held=test_case.held,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("requeue",),
+    )
+    assert result.returncode == 0, test_case.description + result.stdout + result.stderr
+    requeued: tuple[str, ...] = tuple(number for number, _ in logged(harness, _REQUEUED))
+    assert requeued == test_case.expected_requeued, test_case.description
 
 
 @pytest.mark.parametrize(
@@ -701,3 +709,299 @@ def test_given_a_held_group_with_a_pull_request_ahead_when_holding_then_only_its
     assert held.returncode == 1, held.stdout + held.stderr
     assert tuple(sorted(logged(harness, _LABELLED))) == test_case.expected_labelled
     assert tuple(logged(harness, _LEFT_QUEUE)) == test_case.expected_left_queue
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QueueWaitTestCase(
+            description="groups queued before the release opened are waited for",
+            merge_queue=((2297, -40), (2300, -35), (2310, 5)),
+            opened_minutes_ago=30,
+            release_please_runs=(),
+            expected_exit_code=0,
+            expected_stdout="#2297 #2300",
+            expected_reason="",
+        ),
+        QueueWaitTestCase(
+            description="only groups queued after the release opened: build now",
+            merge_queue=((2310, 5),),
+            opened_minutes_ago=30,
+            release_please_runs=((_REQUEUEING_RUN, "in_progress", ""),),
+            expected_exit_code=1,
+            expected_stdout="",
+            expected_reason="No pull request queued before release pull request #1775",
+        ),
+        QueueWaitTestCase(
+            description="a later run for a change to the release: wait for it to refresh it",
+            merge_queue=(),
+            opened_minutes_ago=30,
+            release_please_runs=((_REQUEUEING_RUN, "in_progress", ""), (9, "queued", "feat")),
+            expected_exit_code=0,
+            expected_stdout="Release Please run 9",
+            expected_reason="",
+        ),
+        QueueWaitTestCase(
+            description="a later run for only a docs change: build now",
+            merge_queue=(),
+            opened_minutes_ago=30,
+            release_please_runs=((_REQUEUEING_RUN, "in_progress", ""), (9, "queued", "docs")),
+            expected_exit_code=1,
+            expected_stdout="",
+            expected_reason="No pull request queued before release pull request #1775",
+        ),
+        QueueWaitTestCase(
+            description="the wait reaches its 90-minute cap: build now and say why",
+            merge_queue=((2297, -40),),
+            opened_minutes_ago=95,
+            release_please_runs=((9, "queued", "feat"),),
+            expected_exit_code=1,
+            expected_stdout="",
+            expected_reason="RELEASE_WAIT_MINUTES (90)",
+        ),
+        QueueWaitTestCase(
+            description="an unreadable queue never stops the release",
+            merge_queue=None,
+            opened_minutes_ago=30,
+            release_please_runs=(),
+            expected_exit_code=1,
+            expected_stdout="::warning::Could not read the merge queue; building without waiting"
+            " for queued merges",
+            expected_reason="Could not read the merge queue",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_merge_queue_when_the_release_checks_ask_to_wait_then_they_wait_only_for_earlier_groups_and_at_most_the_cap(
+    tmp_path: Path, test_case: QueueWaitTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    # This run's Release Please built the release on the 0.281.0 commit; main then gained the
+    # feat, or a docs commit on that 0.281.0 commit.
+    heads: dict[str, str] = {
+        "feat": history_sha(harness, "HEAD"),
+        "docs": commit_on(harness, "HEAD^", "docs: say how to load", branch="docs"),
+        "": "",
+    }
+    waited: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify=None,
+            release_please_runs=tuple(
+                (run_id, status, heads[label])
+                for run_id, status, label in test_case.release_please_runs
+            ),
+            merge_queue=test_case.merge_queue,
+            opened_minutes_ago=test_case.opened_minutes_ago,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("wait",),
+        github_sha=history_sha(harness, "HEAD^"),
+    )
+    assert waited.returncode == test_case.expected_exit_code, waited.stdout + waited.stderr
+    assert waited.stdout.strip() == test_case.expected_stdout
+    assert test_case.expected_reason in waited.stdout + waited.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WaitingVerifyTestCase(
+            description="a group queued before the release opened merges during the wait",
+            verify_description=_WAITING,
+            queued_minutes=-5,
+            expected_exit_code=0,
+            expected_labelled=(),
+        ),
+        WaitingVerifyTestCase(
+            description="a group queued after the release opened is held during the wait",
+            verify_description=_WAITING,
+            queued_minutes=5,
+            expected_exit_code=1,
+            expected_labelled=("1769",),
+        ),
+        WaitingVerifyTestCase(
+            description="a building Verify is an attempt: even an early group is held",
+            verify_description="Validating trusted release metadata and distributions",
+            queued_minutes=-5,
+            expected_exit_code=1,
+            expected_labelled=("1769",),
+        ),
+        WaitingVerifyTestCase(
+            description="the waiting words later in a description do not count",
+            verify_description="Validating; Waiting for queued merges",
+            queued_minutes=-5,
+            expected_exit_code=1,
+            expected_labelled=("1769",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_pending_verify_when_holding_then_only_a_group_the_waiting_checks_wait_for_goes_through(
+    tmp_path: Path, test_case: WaitingVerifyTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            verify_description=test_case.verify_description,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            merge_queue=((1769, test_case.queued_minutes),),
+        ),
+        run_id=500,
+        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
+    )
+    assert held.returncode == test_case.expected_exit_code, held.stdout + held.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WaitingRequeueTestCase(
+            description="a pull request held during the wait stays held",
+            held=(2305,),
+            expected_requeued=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_waiting_release_when_requeueing_then_nothing_held_returns_until_it_ends(
+    tmp_path: Path, test_case: WaitingRequeueTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    requeued: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            verify_description=_WAITING,
+            release_please_runs=(),
+            merge_queue=((2297, -5),),
+            held=test_case.held,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("requeue",),
+    )
+    assert requeued.returncode == 0, requeued.stdout + requeued.stderr
+    assert tuple(number for number, _ in logged(harness, _REQUEUED)) == test_case.expected_requeued
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReleaseReplayTestCase(
+            # 03:17 on 13 December: release 0.352.0 merged and the freeze requeued #2225, #2297,
+            # #2299, #2300 and #2281 together. #2225 merged first and Release Please opened the
+            # next release behind it; #2300 and #2281 then merged seconds apart, so #2300's run
+            # checks after both left the queue.
+            description="the 03:18 cycle: five groups merge under one release build",
+            queued=((2297, -2), (2299, -2), (2300, -1), (2281, -1)),
+            steps=(
+                ("merge", 2297),
+                ("checks", 0),
+                ("merge", 2299),
+                ("checks", 0),
+                ("merge", 2300),
+                ("merge", 2281),
+                ("checks", 0),
+                ("checks", 0),
+                ("checks", 0),
+            ),
+            expected_merged=(2297, 2299, 2300, 2281),
+            expected_decisions=("wait", "wait", "wait", "wait", "build"),
+            expected_late_exit_code=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_release_cycle_when_replayed_then_groups_queued_before_it_merge_under_one_build(
+    tmp_path: Path, test_case: ReleaseReplayTestCase
+) -> None:
+    replay: ReleaseReplay = ReleaseReplay(freeze_harness(tmp_path), test_case.queued)
+    actions: dict[str, Callable[[int], None]] = {"merge": replay.merge, "checks": replay.checks}
+    for action, number in test_case.steps:
+        actions[action](number)
+    assert tuple(replay.merged) == test_case.expected_merged, replay.held
+    assert tuple(replay.decisions) == test_case.expected_decisions
+    assert replay.late_hold() == test_case.expected_late_exit_code
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RestartTestCase(
+            description="the last group waited for failed: Release Please starts again",
+            verify="pending",
+            verify_description=_WAITING,
+            merge_queue=((2310, 5),),
+            opened_minutes_ago=30,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_dispatches=1,
+        ),
+        RestartTestCase(
+            description="the wait reached its cap with groups still queued: start the build",
+            verify="pending",
+            verify_description=_WAITING,
+            merge_queue=((2297, -5),),
+            opened_minutes_ago=95,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_dispatches=1,
+        ),
+        RestartTestCase(
+            description="a group waited for is still queued: its merge restarts the checks",
+            verify="pending",
+            verify_description=_WAITING,
+            merge_queue=((2297, -5),),
+            opened_minutes_ago=30,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_dispatches=0,
+        ),
+        RestartTestCase(
+            description="an unreadable queue starts nothing",
+            verify="pending",
+            verify_description=_WAITING,
+            merge_queue=None,
+            opened_minutes_ago=30,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_dispatches=0,
+        ),
+        RestartTestCase(
+            description="a Release Please run already working checks it again",
+            verify="pending",
+            verify_description=_WAITING,
+            merge_queue=(),
+            opened_minutes_ago=30,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            expected_dispatches=0,
+        ),
+        RestartTestCase(
+            description="checks that are building are left alone",
+            verify="pending",
+            verify_description="Validating trusted release metadata and distributions",
+            merge_queue=(),
+            opened_minutes_ago=30,
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_dispatches=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_release_checks_left_waiting_when_the_schedule_runs_then_it_restarts_them_only_with_nothing_left(
+    tmp_path: Path, test_case: RestartTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    restarted: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify=test_case.verify,
+            verify_description=test_case.verify_description,
+            release_please_runs=test_case.release_please_runs,
+            merge_queue=test_case.merge_queue,
+            opened_minutes_ago=test_case.opened_minutes_ago,
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("restart",),
+    )
+    assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+    assert len(logged(harness, _DISPATCHED)) == test_case.expected_dispatches

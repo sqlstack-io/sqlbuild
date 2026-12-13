@@ -73,19 +73,6 @@ class QueuedBeforeReleaseTestCase:
 
 
 @dataclass(frozen=True)
-class GroupQueueTimeTestCase:
-    """A group of two pull requests, each queued so many minutes after the release pull request
-    opened or unreadable, and whether hold keeps it out of the queue."""
-
-    description: str
-    enqueued: tuple[tuple[int, int], ...]
-    unreadable: tuple[int, ...]
-    expected_exit_code: int
-    expected_labelled: tuple[str, ...]
-    expected_warning: bool
-
-
-@dataclass(frozen=True)
 class FreezeSequenceTestCase:
     """A group held under a release attempt, its runs, and what hold and requeue do to them."""
 
@@ -163,3 +150,87 @@ class HeldGroupTestCase:
     ahead: str
     expected_labelled: tuple[str, ...]
     expected_left_queue: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GroupQueueTimeTestCase:
+    """A group of two pull requests, each queued so many minutes after the release pull request
+    opened, and the pull requests hold labels."""
+
+    description: str
+    enqueued: tuple[tuple[int, int], ...]
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RequeueOrderTestCase:
+    """Pull requests held for a release, and the order requeue returns them in."""
+
+    description: str
+    held: tuple[int, ...]
+    expected_requeued: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class QueueWaitTestCase:
+    """The merge queue's entries, each queued that many minutes after the release pull request
+    opened, how long ago it opened, other Release Please runs, each on main at a commit labelled
+    "feat", "docs", or "" for none, and whether its checks wait for them or build now."""
+
+    description: str
+    merge_queue: tuple[tuple[int, int], ...] | None
+    opened_minutes_ago: int
+    release_please_runs: tuple[tuple[int, str, str], ...]
+    expected_exit_code: int
+    expected_stdout: str
+    expected_reason: str
+
+
+@dataclass(frozen=True)
+class WaitingVerifyTestCase:
+    """A release head's pending Verify, its description, when the held group's pull request #1769
+    was queued, and whether hold keeps it out of the queue under it."""
+
+    description: str
+    verify_description: str
+    queued_minutes: int
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RestartTestCase:
+    """A release head's Verify, the merge queue and Release Please's runs, and whether restart
+    starts Release Please to check the release again."""
+
+    description: str
+    verify: str
+    verify_description: str
+    merge_queue: tuple[tuple[int, int], ...] | None
+    opened_minutes_ago: int
+    release_please_runs: tuple[tuple[int, str], ...]
+    expected_dispatches: int
+
+
+@dataclass(frozen=True)
+class WaitingRequeueTestCase:
+    """Pull requests held under a release whose checks wait for queued merges, and which of them
+    requeue sends back."""
+
+    description: str
+    held: tuple[int, ...]
+    expected_requeued: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReleaseReplayTestCase:
+    """Groups queued that many minutes before a release opened, the merges and release checks in
+    the order they happen, and what merged, what each check decided and whether a later group is
+    held once the release builds."""
+
+    description: str
+    queued: tuple[tuple[int, int], ...]
+    steps: tuple[tuple[str, int], ...]
+    expected_merged: tuple[int, ...]
+    expected_decisions: tuple[str, ...]
+    expected_late_exit_code: int

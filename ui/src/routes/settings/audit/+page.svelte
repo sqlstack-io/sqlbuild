@@ -125,20 +125,22 @@
 {/if}
 
 <style>
+	/* Wraps onto more rows in a narrow window rather than cutting its last filters off. */
 	.toolbar {
 		display: flex;
-		height: 50px;
-		flex: 0 0 50px;
+		min-height: 50px;
+		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		padding: 0 20px;
+		padding: 10px 20px;
 		border-bottom: 1px solid var(--border);
 	}
 	.field {
 		height: 30px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -156,11 +158,12 @@
 		font-size: 12px;
 		font-weight: 500;
 	}
+	/* Its own line under the action, as the other cells' second lines, so a long action never pushes it out of the cell. */
 	.evidence {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		gap: 3px;
-		margin-left: 6px;
+		margin-top: 1px;
 		color: var(--sb-warning);
 		font-size: 11.5px;
 	}

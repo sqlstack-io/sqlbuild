@@ -182,6 +182,8 @@ pub struct FormatSettings {
     pub dialect: String,
     pub max_literal_length: i64,
     pub max_ranking_order_by: i64,
+    /// `[settings] require_descriptions`: whether a header without a description fails.
+    pub require_descriptions: bool,
     /// Whether the project configuration file exists, so its rules configuration applies.
     pub has_project_config: bool,
 }

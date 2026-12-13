@@ -472,10 +472,6 @@ def test_given_a_typed_call_case_when_compiling_then_it_reports_as_expected(
         assert fragment not in printed, printed
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="native DuckDB analysis reports EXTRACT, a DuckDB parser special form, as an unknown function",
-)
 @pytest.mark.parametrize(
     "test_case",
     [

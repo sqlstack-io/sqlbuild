@@ -59,7 +59,7 @@
 	.grp.and {
 		padding: 1px;
 		border: 1px dashed color-mix(in srgb, var(--sb-warning) 55%, transparent);
-		border-radius: 3px;
+		border-radius: var(--radius);
 	}
 	.joint {
 		color: var(--sb-warning);

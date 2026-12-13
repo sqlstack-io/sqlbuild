@@ -65,7 +65,8 @@ pub(crate) enum ControlAdmin {
 pub(crate) enum TokenAdmin {
     Issue(CredentialScope, DateTime<Utc>),
     Revoke(Uuid),
-    Rotate(Uuid),
+    /// The token to replace, and the minutes it keeps working.
+    Rotate(Uuid, i64),
 }
 
 /// The service account commands, which name accounts rather than numbering them.
@@ -1004,7 +1005,7 @@ impl std::fmt::Debug for ServiceAccountAdmin {
     }
 }
 
-/// Who a republish is requested as; the key never appears in diagnostics.
+/// Who a republish is requested as; the key never appears in diagnostics. `Session` calls without credentials when nobody is signed in to `server`.
 pub(crate) enum RepublishCaller {
     Key { server: String, key: String },
     Session { server: String, ca: Option<PathBuf> },

@@ -39,6 +39,8 @@ const failed = (runId: string): NodeState => ({
 /** A server stand-in that counts reads and answers with what the test sets. */
 function server({ states = true }: { states?: boolean | 'missing' } = {}) {
 	const reads = { listing: 0, states: 0 };
+	/** Each states read's `notBefore`: before it, a held answer isn't taken. */
+	const statesFrom: (number | undefined)[] = [];
 	let snapshotId = 's1';
 	let version = 1;
 	let held: Record<string, NodeState> = {};
@@ -49,8 +51,9 @@ function server({ states = true }: { states?: boolean | 'missing' } = {}) {
 			reads.listing += 1;
 			return [node('model:orders'), node('model:order_items', ['model:orders'])];
 		},
-		listNodeStates: async (): Promise<NodeStates> => {
+		listNodeStates: async (_scope: unknown, notBefore?: number): Promise<NodeStates> => {
 			reads.states += 1;
+			statesFrom.push(notBefore);
 			if (states === 'missing') throw new ApiError('not found', 404);
 			return { snapshotId, version, states: held, changedBuild };
 		}
@@ -58,6 +61,7 @@ function server({ states = true }: { states?: boolean | 'missing' } = {}) {
 	return {
 		client,
 		reads,
+		statesFrom,
 		set(next: { version?: number; states?: Record<string, NodeState>; snapshotId?: string; changedBuild?: NodeStates['changedBuild'] }) {
 			version = next.version ?? version;
 			held = next.states ?? held;
@@ -104,6 +108,20 @@ describe('CatalogFeed', () => {
 		expect(s.reads).toEqual({ listing: 1, states: 1 });
 		expect(feed.view.nodes?.map((n) => n.key)).toEqual(['model:orders', 'model:order_items']);
 		expect(feed.version).toBe(1);
+	});
+
+	// The client holds the states between changes; a refresh asks for states read from then on, while the first read
+	// joins any already under way.
+	it('asks for fresh states on a refresh, not on the first read', async () => {
+		const s = server();
+		const { feed } = feedOver(s.client);
+		feed.ensure(SCOPE);
+		await settle();
+		const pressed = performance.now();
+		feed.refresh();
+		await settle();
+		expect(s.statesFrom[0]).toBe(-Infinity);
+		expect(s.statesFrom[1]).toBeGreaterThanOrEqual(pressed);
 	});
 
 	it('applies a node_status change in place, without reading anything', async () => {

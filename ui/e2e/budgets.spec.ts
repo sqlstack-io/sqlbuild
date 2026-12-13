@@ -263,10 +263,13 @@ function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): { c
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
 async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () => Promise<void>): Promise<Cost> {
-	await frames(page);
-	if (TRACE) await page.evaluate(() => ((window as unknown as { __sqbMutationKinds: Record<string, number> }).__sqbMutationKinds = {}));
 	// Ticks stop before the counts start: a tick between the two would be counted, more often the slower the machine.
 	await counting(page, true);
+	// The previous step's replies land and draw before the count starts: one landing inside it would be counted
+	// against this gesture, more often the slower the machine, as the Overview's last reply was before a visit to Checks.
+	await page.waitForFunction(() => ((window as unknown as { __sqbRepliesPending?: number }).__sqbRepliesPending ?? 0) === 0, undefined, { timeout: 30_000 });
+	await frames(page);
+	if (TRACE) await page.evaluate(() => ((window as unknown as { __sqbMutationKinds: Record<string, number> }).__sqbMutationKinds = {}));
 	const before = await counters(page, cdp);
 	await takeCalls(cdp);
 	const browser = page.context().browser()!;
@@ -522,9 +525,6 @@ async function overviewGestures(page: Page, size: number): Promise<Record<string
 		await page.waitForLoadState('networkidle');
 		await frames(page, 4);
 	};
-	// The Overview's first reads answer in the page, which networkidle doesn't see: on a slowed machine their
-	// answers would otherwise land in the first gesture.
-	await page.waitForFunction(() => ((window as unknown as { __sqbRepliesPending?: number }).__sqbRepliesPending ?? 0) === 0);
 	await quiet();
 	const costs: Record<string, Cost> = {};
 	const step = async (name: string, drawn: string, act: () => Promise<void>) => {
@@ -591,8 +591,7 @@ test('Overview and folder view on a 10,000-node project', async ({ page, browser
 // run, at either rate. A few counts still move a little: forced updates on the 10K tree scroll (21–24),
 // as a frame may land between a write and the read that would force it, and the elements an animation
 // restyled on a few 10K steps (one or two of them can finish before the trace ends). Each budget is the
-// highest count seen plus 2. The Checks second visit renders more at 6× (restyles 57 against 79,
-// relayouts 1,715 against 2,789), so it reports those two and budgets the rest. A regression that costs
+// highest count seen plus 2, except the Checks second visit's relayouts (see its budget). A regression that costs
 // one more render per frame adds 35 to 45 DOM changes to every gesture; a style write per card on each
 // zoom step restyles every card on every step; a whole-page restyle touches thousands of elements in one
 // recalculation; an animation left running raises `animated`; windowing switched off draws 5,000 rows
@@ -617,27 +616,30 @@ const CALLS_PER_ADDED_NODE: Record<string, number> = {
 // the bundler's preload links, one per file the page loads, so splitting the app into more files shows here.
 // Each head budget is the page's count on main plus 4, except where noted.
 const BUDGETS: Record<string, Budget> = {
-	// The job page's head (every large group gesture) allows 145, main's count plus 1: BreakableName is a file
-	// of its own now that pages outside the job page use it too.
+	// The job page's head (every large group gesture) allows 146, main's count plus 2: BreakableName is a file
+	// of its own now that pages outside the job page use it too, and so is the list icon, which the navigation
+	// and a run's node menu share.
 	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
 	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
 	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,692 nodes, 42 cards.
-	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 145, drawn: 45, reads: 0 },
+	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 146, drawn: 45, reads: 0 },
 	// 40 pointer moves across denser cards: one transform write each, plus the cards panned into view.
 	// Measured restyles 110, relayouts 22, forced 1, widest 419, animations 4, animated 1, mutations 105.
-	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 145, drawn: 45, reads: 0 },
+	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 146, drawn: 45, reads: 0 },
 	// 60 wheel steps: the viewport transform is written once per step that moves (35; the rest stop at
 	// the zoom limit), the zoom buttons toggle 3 times, and the settle restyles 7 edge paths, redraws the
 	// grid, sets the canvas classes and starts the cards' 36 fades (the widest recalculation, 223
 	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,380 nodes, 9 cards.
-	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 145, drawn: 12, reads: 0 },
+	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 146, drawn: 12, reads: 0 },
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
-	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 145, drawn: 12, reads: 0 },
+	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 146, drawn: 12, reads: 0 },
+	// The lineage page's head (every Lineage gesture) allows 144, main's count plus 1: the list icon is a file of
+	// its own now that the navigation and a run's node menu share it.
 	// 45 moving steps, then the settle: canvas classes, the grid redraw and the compact level.
 	// Measured restyles 67, relayouts 92, forced 0, widest 319, animations 52, animated 13, mutations 59,
 	// 2,900 nodes, 13 cards.
-	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 143, drawn: 16, reads: 0 },
+	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 144, drawn: 16, reads: 0 },
 	// 40 transform writes, 2 card classes and the settle. Measured restyles 48, relayouts 0, forced 0–1,
 	// widest 50, mutations 44.
 	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
@@ -645,15 +647,16 @@ const BUDGETS: Record<string, Budget> = {
 	// which restyles each card's contents as it shows. Folders that read each other open in one box per loop,
 	// each direction between them its own line rather than one two-way line. Measured restyles 9609,
 	// relayouts 27196, forced 1, widest 19155, mutations 9628, nodes 60841, drawn 595, calls 10,367,057.
-	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 143, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
-	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 143, drawn: 16, reads: 0 },
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 144, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
+	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 144, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
-	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
-	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage
-	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
-	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
-	// where sorting them cost 880,000. Widest 991: the filter help icon, +3, 11 Dec.
-	'Checks second visit': { forced: 5, widest: 991, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 330_500 },
+	// cell's classes written once, the rest the navigation, which takes down an Overview whose replies have
+	// all landed and drawn. Measured the same at 1× and 6×: restyles 63, relayouts 2,249, forced 3,
+	// widest 991, animated 0, mutations 240, 3,663 nodes (as garbage collection finds them) and calls
+	// 301,363, 12 Dec; on CI, relayouts 2,242 and calls 301,337. Relayouts spread over 11 across 61 CI
+	// runs before then, so their budget is the highest seen plus 13. The shell's problem banner picks its
+	// lead in one pass over the thousands of open problems, where sorting them cost 880,000.
+	'Checks second visit': { restyles: 65, relayouts: 2_262, forced: 5, widest: 993, animations: 2, animated: 5, mutations: 242, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 304_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about

@@ -27,7 +27,7 @@
 		height: 20px;
 		min-width: 20px;
 		place-items: center;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--sb-text-faint);
 	}
 	.copy.text {

@@ -1,7 +1,9 @@
 //! HTTP contracts compiled within the API owner.
 
+#[path = "anonymous_republish/helpers.rs"]
+pub(crate) mod anonymous_republish_helpers;
 #[path = "changes/helpers.rs"]
-mod changes_helpers;
+pub(crate) mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
 mod check_list_helpers;
 #[path = "denials/helpers.rs"]
@@ -40,6 +42,8 @@ mod recall_delivery_helpers;
 mod recall_helpers;
 #[path = "republish_load/helpers.rs"]
 mod republish_load_helpers;
+#[path = "server_requests/helpers.rs"]
+mod server_requests_helpers;
 #[path = "service_accounts/helpers.rs"]
 mod service_accounts_helpers;
 #[path = "state_history/helpers.rs"]
@@ -54,10 +58,14 @@ mod statistics_helpers;
 mod statistics_retention;
 #[path = "test_acknowledgements.rs"]
 mod test_acknowledgements;
+#[path = "test_anonymous_republish.rs"]
+mod test_anonymous_republish;
 #[path = "test_attention_acknowledgements.rs"]
 mod test_attention_acknowledgements;
 #[path = "test_catalog_reads.rs"]
 mod test_catalog_reads;
+#[path = "test_change_relay.rs"]
+mod test_change_relay;
 #[path = "test_changes.rs"]
 mod test_changes;
 #[path = "test_check_list_cache.rs"]
@@ -154,6 +162,8 @@ mod test_run_check_evidence;
 mod test_run_ids;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
+#[path = "test_server_requests.rs"]
+mod test_server_requests;
 #[path = "test_service_accounts.rs"]
 mod test_service_accounts;
 #[path = "test_state_history_retention.rs"]
@@ -163,7 +173,7 @@ mod test_statistics_recovery;
 #[path = "test_trigger_upcoming.rs"]
 mod test_trigger_upcoming;
 #[path = "test_types.rs"]
-mod test_types;
+pub(crate) mod test_types;
 #[path = "test_ui_assets.rs"]
 mod test_ui_assets;
 #[path = "test_unreadable_run_listing.rs"]

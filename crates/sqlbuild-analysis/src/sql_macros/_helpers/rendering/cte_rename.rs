@@ -17,6 +17,7 @@ use crate::sql_macros::errors::SqlMacroError;
 use crate::sql_macros::models::{
     CallArgument, ExpandedText, SqlMacroDefinition, SqlMacroForm, TextSplice,
 };
+use crate::sql_tree::main::dotted_column::dotted_column;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// The query a CTE list is completed with to parse it.
@@ -216,7 +217,9 @@ impl<'a> CteReferences<'a> {
         };
         match node {
             Expression::Table(table) if self.is_body_cte(table) => self.found.push(&table.name),
-            Expression::Column(column) => self.qualifier(column.table.as_ref()),
+            Expression::Column(_) | Expression::NamePath(_) => {
+                self.qualifier(dotted_column(node).and_then(|read| read.qualifier));
+            }
             Expression::Star(star) => self.qualifier(star.table.as_ref()),
             _ => {}
         }
