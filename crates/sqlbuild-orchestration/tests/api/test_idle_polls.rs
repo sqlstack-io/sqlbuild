@@ -2,12 +2,16 @@
 
 use std::time::Duration;
 
+use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::tests::helpers::begun;
-use crate::api::tests::plans_helpers::{owner_context, plan_state, poll_setup, register_instance};
-use crate::api::tests::test_types::{CompetingPollTestCase, PollSetup, ReadFirstPollTestCase};
+use crate::api::tests::plans_helpers::{
+    check_with_expired_lease, expired_check, held_plan, nothing_waits, other_instances_plan,
+    owner_context, plan_state, poll_setup, register_instance, waiting_plan,
+};
+use crate::api::tests::test_types::{CompetingPollTestCase, ReadFirstPollTestCase};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -31,7 +35,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, nothing waits",
             backend: Backend::Sqlite,
-            setup: PollSetup::Nothing,
+            setup: nothing_waits(),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -40,7 +44,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, nothing waits",
             backend: Backend::Postgres,
-            setup: PollSetup::Nothing,
+            setup: nothing_waits(),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -49,7 +53,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, a plan slot holding the only plan",
             backend: Backend::Postgres,
-            setup: PollSetup::HeldPlan,
+            setup: held_plan(),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -58,7 +62,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, a check whose deadline passed",
             backend: Backend::Sqlite,
-            setup: PollSetup::ExpiredCheck,
+            setup: expired_check(),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -67,9 +71,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, a plan the other instance runs, seen 80 seconds ago",
             backend: Backend::Sqlite,
-            setup: PollSetup::OtherInstancesPlan {
-                seen_seconds_ago: 80,
-            },
+            setup: other_instances_plan(80),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -78,10 +80,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, a waiting plan read 80 seconds ago",
             backend: Backend::Postgres,
-            setup: PollSetup::WaitingPlan {
-                read_seconds_ago: 80,
-                left_seconds_ago: None,
-            },
+            setup: waiting_plan(80, None),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -90,10 +89,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, a waiting plan whose requester left 20 seconds ago",
             backend: Backend::Sqlite,
-            setup: PollSetup::WaitingPlan {
-                read_seconds_ago: 21,
-                left_seconds_ago: Some(20),
-            },
+            setup: waiting_plan(21, Some(20)),
             writer_held: true,
             expected_claim: None,
             expected_plan_code: None,
@@ -102,10 +98,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, a waiting plan read 100 seconds ago",
             backend: Backend::Sqlite,
-            setup: PollSetup::WaitingPlan {
-                read_seconds_ago: 100,
-                left_seconds_ago: None,
-            },
+            setup: waiting_plan(100, None),
             writer_held: false,
             expected_claim: None,
             expected_plan_code: Some("plan_cancelled"),
@@ -114,10 +107,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, a waiting plan whose requester left 40 seconds ago",
             backend: Backend::Postgres,
-            setup: PollSetup::WaitingPlan {
-                read_seconds_ago: 41,
-                left_seconds_ago: Some(40),
-            },
+            setup: waiting_plan(41, Some(40)),
             writer_held: false,
             expected_claim: None,
             expected_plan_code: Some("plan_cancelled"),
@@ -126,9 +116,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, a plan the other instance runs, seen 100 seconds ago",
             backend: Backend::Postgres,
-            setup: PollSetup::OtherInstancesPlan {
-                seen_seconds_ago: 100,
-            },
+            setup: other_instances_plan(100),
             writer_held: false,
             expected_claim: None,
             expected_plan_code: Some("location_silent"),
@@ -137,9 +125,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "SQLite, a plan the other instance runs, seen 100 seconds ago",
             backend: Backend::Sqlite,
-            setup: PollSetup::OtherInstancesPlan {
-                seen_seconds_ago: 100,
-            },
+            setup: other_instances_plan(100),
             writer_held: false,
             expected_claim: None,
             expected_plan_code: Some("location_silent"),
@@ -148,7 +134,7 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
         ReadFirstPollTestCase {
             description: "PostgreSQL, a check whose lease the other instance let lapse",
             backend: Backend::Postgres,
-            setup: PollSetup::CheckWithExpiredLease,
+            setup: check_with_expired_lease(),
             writer_held: false,
             expected_claim: Some("check"),
             expected_plan_code: None,
@@ -173,23 +159,22 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
                 .await
                 .expect("publish");
             let (poll, kinds) =
-                poll_setup(store, (&context, admin), location, test_case.setup).await;
-            let held = match test_case.writer_held {
-                true => Some(
-                    begin(store, TransactionMode::Write)
-                        .await
-                        .expect("hold the writer"),
-                ),
-                false => None,
-            };
+                poll_setup(store, (&context, admin), location, &test_case.setup).await;
+            let held = OptionFuture::from(
+                test_case
+                    .writer_held
+                    .then(|| begin(store, TransactionMode::Write)),
+            )
+            .await
+            .map(|held| held.expect("hold the writer"));
             let (claimed, transactions) = begun(tokio::time::timeout(
                 Duration::from_secs(5),
                 claim_location_work(store, location, &poll),
             ))
             .await;
-            if let Some(held) = held {
-                commit(held).await.expect("let the writer go");
-            }
+            let released: Option<()> = OptionFuture::from(held.map(commit))
+                .await
+                .map(|released| released.expect("let the writer go"));
             let claimed = claimed
                 .map(|claimed| {
                     claimed
@@ -197,17 +182,21 @@ fn given_a_location_target_when_one_of_its_instances_polls_then_it_takes_the_wri
                         .map(|claim| kinds[&claim.request.request_id])
                 })
                 .map_err(|_| "no answer while another writer held the writer");
-            let plan = kinds.iter().find(|(_, kind)| **kind == "plan");
-            let plan_code = match plan {
-                Some((request_id, _)) => plan_state(store, *request_id).await.0,
-                None => Value::Null,
-            };
+            let plan_code = OptionFuture::from(
+                kinds
+                    .iter()
+                    .find(|(_, kind)| **kind == "plan")
+                    .map(|(request_id, _)| plan_state(store, *request_id)),
+            )
+            .await
+            .map_or(Value::Null, |(code, _)| code);
             assert_eq!(
-                (claimed, plan_code, transactions),
+                (claimed, plan_code, transactions, released.is_some()),
                 (
                     Ok(test_case.expected_claim),
                     json!(test_case.expected_plan_code),
-                    test_case.expected_transactions.to_vec()
+                    test_case.expected_transactions.to_vec(),
+                    test_case.writer_held,
                 ),
                 "{}: a poll with nothing due answers from a read without waiting for the writer, and one with work or cleanup due takes the writer and does it",
                 test_case.description

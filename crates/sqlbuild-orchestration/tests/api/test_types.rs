@@ -1150,26 +1150,24 @@ pub(crate) struct ScopedPollTestCase {
     pub(crate) expected_claims: &'static [Option<&'static str>],
 }
 
-/// What waits at a location target when one of its instances polls, beside another instance of the location.
-#[derive(Clone, Copy)]
-pub(crate) enum PollSetup {
-    Nothing,
-    /// A connection check whose deadline passed a second ago.
-    ExpiredCheck,
-    /// A connection check the other instance took, whose lease ended a second ago.
-    CheckWithExpiredLease,
-    /// A plan one of the polling instance's plan slots took, which the polling slot holds.
-    HeldPlan,
-    /// A plan the other instance took and never reported on, that instance last seen `seen_seconds_ago`.
-    OtherInstancesPlan {
-        seen_seconds_ago: i64,
-    },
-    /// A plan asked for 100 seconds ago and last read `read_seconds_ago`, whose requester left its page `left_seconds_ago` if they did, polled by the work loop, which takes no plans.
-    WaitingPlan {
-        read_seconds_ago: i64,
-        left_seconds_ago: Option<i64>,
-    },
+/// The poll one of a location's instances runs, and the request ID of each piece of work waiting, with its kind, `plan` or `check`.
+pub(crate) type PolledSetup = (
+    crate::platform::models::LocationWorkPoll,
+    std::collections::BTreeMap<Uuid, &'static str>,
+);
+
+/// A location's `development` target before one of its instances polls: the store, who queues work, the location, and its two registered instances, the polling one first.
+pub(crate) struct PollStart<'a> {
+    pub(crate) store: &'a ControlStore,
+    pub(crate) queued_by: (&'a crate::credentials::models::AuditContext, Uuid),
+    pub(crate) location: Uuid,
+    pub(crate) poll: crate::platform::models::LocationWorkPoll,
+    pub(crate) other: crate::platform::models::LocationWorkPoll,
 }
+
+/// What waits at a location target when one of its instances polls, beside another instance of the location.
+pub(crate) type PollSetup =
+    Box<dyn for<'a> Fn(PollStart<'a>) -> BoxFuture<'a, PolledSetup> + Send + Sync>;
 
 /// One instance of a location polls with `setup` waiting, while another writer holds the writer or not: what it claims, by kind, the waiting plan's error code after it, and the transactions it begins.
 pub(crate) struct ReadFirstPollTestCase {
