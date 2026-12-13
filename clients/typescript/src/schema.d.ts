@@ -5984,6 +5984,8 @@ export interface components {
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
+            /** @description The group a build naming jobs runs as, kept by its parent run; unset for every other run, a declared group's included. */
+            adhoc_group?: Record<string, never> | null;
             /**
              * Format: uuid
              * @description The first run of this run's rerun chain, read as `ctx.root_run_id`; unset for the first run.
