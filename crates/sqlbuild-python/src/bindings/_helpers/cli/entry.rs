@@ -28,6 +28,7 @@ use crate::bindings::_helpers::cli::dispatch::{command_facts, dispatch_command};
 use crate::bindings::_helpers::cli::failure_cause::take_failure_cause;
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
+use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_cli::run_selectors::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
@@ -104,6 +105,8 @@ struct Invocation<'py> {
     use_color: bool,
     facts: CommandFacts,
     recall: InvocationRecall,
+    /// Why the command can't start from the past run it selects from, reported as its failure.
+    refusal: Option<String>,
 }
 
 impl<'py> Invocation<'py> {
@@ -765,15 +768,22 @@ fn report_dispatch<'py>(invocation: &Invocation<'py>) -> PyResult<Bound<'py, PyA
     let py: Python<'py> = invocation.py();
     let policy: InvocationPolicy = invocation_policy(&invocation.facts);
     report_skill_freshness(invocation, policy)?;
-    let dispatched: PyResult<Bound<'py, PyAny>> = match &invocation.recall.configuration_error {
-        Some(message) => Err(new_error(
-            py,
-            ErrorId::CliUser,
-            message,
-            (Some(RECALL_SETTINGS_CODE), None),
-        )),
-        None => observed_dispatch(invocation, policy),
-    };
+    let dispatched: PyResult<Bound<'py, PyAny>> =
+        match (&invocation.refusal, &invocation.recall.configuration_error) {
+            (Some(refusal), _) => Err(new_error(
+                py,
+                ErrorId::CliUser,
+                refusal,
+                (Some(PLANNER_DEFAULT_CODE), None),
+            )),
+            (None, Some(message)) => Err(new_error(
+                py,
+                ErrorId::CliUser,
+                message,
+                (Some(RECALL_SETTINGS_CODE), None),
+            )),
+            (None, None) => observed_dispatch(invocation, policy),
+        };
     shared_transient_line_coordinator(py)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
         .call_method0("clear_active")?;
@@ -834,9 +844,12 @@ fn parsed_invocation<'py>(
     let mut namespace: Bound<'py, PyDict> = namespace_of(&args)?;
     let mut argv: Bound<'py, PyAny> = argv.clone();
     let typed: Option<Vec<String>> = argv.extract().ok();
-    let inherited: Option<Vec<String>> = match &typed {
-        Some(typed) => inherited_command_argv(&args, typed)?,
-        None => None,
+    let (inherited, refusal): (Option<Vec<String>>, Option<String>) = match &typed {
+        Some(typed) => match inherited_command_argv(&args, typed)? {
+            Ok(inherited) => (inherited, None),
+            Err(refusal) => (None, Some(refusal)),
+        },
+        None => (None, None),
     };
     if let Some(inherited) = &inherited {
         argv = PyList::new(py, inherited)?.into_any();
@@ -890,12 +903,12 @@ fn parsed_invocation<'py>(
     }
     if command.as_deref() == Some("location") && location_command.as_deref() == Some("runtime") {
         return within(&redirect_stdout_to_stderr(py)?, |_| {
-            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings))
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
         });
     }
     let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
-        execute_parsed_invocation(args, handlers, identity, (use_color, run_settings))
+        execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
     })
 }
 
@@ -904,12 +917,12 @@ fn execute_parsed_invocation<'py>(
     args: Bound<'py, PyAny>,
     handlers: Option<Bound<'py, PyAny>>,
     identity: &Bound<'py, PyAny>,
-    (use_color, run_settings): (bool, Option<String>),
+    (use_color, run_settings, refusal): (bool, Option<String>, Option<String>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = args.py();
     let facts: CommandFacts = command_facts(&args)?;
     let policy: InvocationPolicy = invocation_policy(&facts);
-    let recall: InvocationRecall = if policy.recalled {
+    let recall: InvocationRecall = if policy.recalled && refusal.is_none() {
         start_invocation_recall(
             py,
             (&args, identity, &facts),
@@ -951,6 +964,7 @@ fn execute_parsed_invocation<'py>(
                 use_color,
                 facts: facts.clone(),
                 recall: closure_recall.clone(),
+                refusal: refusal.clone(),
             };
             Ok(handled_dispatch(&invocation)?.unbind())
         },

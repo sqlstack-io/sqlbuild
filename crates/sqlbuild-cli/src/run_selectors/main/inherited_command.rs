@@ -41,7 +41,11 @@ fn verb_position(command: &[String]) -> Option<usize> {
             .actions
             .iter()
             .find(|action| action.option_strings.iter().any(|option| option == name))?;
-        at += if attached || action.nargs != Nargs::Single { 1 } else { 2 };
+        at += if attached || action.nargs != Nargs::Single {
+            1
+        } else {
+            2
+        };
     }
     None
 }

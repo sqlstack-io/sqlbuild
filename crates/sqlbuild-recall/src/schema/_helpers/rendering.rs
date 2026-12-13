@@ -8,6 +8,7 @@ pub(crate) fn all_columns(spec: &TableSpec) -> Vec<ColumnSpec> {
     spec.columns
         .iter()
         .chain(COMMON_COLUMNS.iter())
+        .chain(spec.added_columns.iter())
         .copied()
         .collect()
 }

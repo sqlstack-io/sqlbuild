@@ -12,7 +12,7 @@ use sqlbuild_recall::store::models::OpenMode;
 use crate::adhoc::_helpers::planner::{parse, texts};
 use crate::adhoc::constants::{COMMAND_DEST, INHERIT_DEST};
 use crate::argv::models::Value;
-use crate::person_login::main::read_past_runs::read_past_runs;
+use crate::run_selectors::_helpers::server_runs::server_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
@@ -55,19 +55,12 @@ fn read_settings(
             ca,
             location_id,
             target,
-        } => {
-            let ids: Vec<String> = ids.iter().cloned().collect();
-            let read = read_past_runs((origin, ca.as_deref()), (*location_id, target), &ids)
-                .map_err(|error| error.to_string())?;
-            if let Some(error) = read.error {
-                return Err(error);
-            }
-            Ok(read
-                .runs
+        } => Ok(
+            server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
                 .iter()
                 .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
-                .collect())
-        }
+                .collect(),
+        ),
         PastRunSource::Recall { store } => {
             let store = open_sqlite_store(store, OpenMode::ReadOnly).map_err(|error| {
                 format!(

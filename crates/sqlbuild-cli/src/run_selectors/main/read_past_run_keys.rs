@@ -7,7 +7,7 @@ use sqlbuild_recall::store::main::read_run_results::read_run_results;
 use sqlbuild_recall::store::main::resolve_run::resolve_run;
 use sqlbuild_recall::store::models::OpenMode;
 
-use crate::person_login::main::read_past_runs::read_past_runs;
+use crate::run_selectors::_helpers::server_runs::server_runs;
 use crate::run_selectors::models::{PastRunKeys, PastRunSource};
 use crate::run_selectors::types::PastRunKeysById;
 
@@ -22,15 +22,8 @@ pub fn read_past_run_keys(
             ca,
             location_id,
             target,
-        } => {
-            let ids: Vec<String> = ids.iter().cloned().collect();
-            let read = read_past_runs((origin, ca.as_deref()), (*location_id, target), &ids)
-                .map_err(|error| error.to_string())?;
-            if let Some(error) = read.error {
-                return Err(error);
-            }
-            Ok(read
-                .runs
+        } => Ok(
+            server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
                 .into_iter()
                 .map(|(id, run)| {
                     (
@@ -42,8 +35,8 @@ pub fn read_past_run_keys(
                         },
                     )
                 })
-                .collect())
-        }
+                .collect(),
+        ),
         PastRunSource::Recall { store } => {
             let store = open_sqlite_store(store, OpenMode::ReadOnly).map_err(|error| {
                 format!(
