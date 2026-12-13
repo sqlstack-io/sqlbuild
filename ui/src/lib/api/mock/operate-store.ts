@@ -725,7 +725,7 @@ export class MockOperate {
 		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
 		// As on the server, the stop and the retry happen together: a refusal leaves it running.
 		if (running) {
-			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null };
 			this.#emit(latest);
 		}
 		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
