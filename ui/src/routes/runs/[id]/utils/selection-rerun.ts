@@ -47,9 +47,8 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 
 const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
 
-/** The command an ad-hoc rerun of `selection` within run `runId` sends: its selection, with the run's own flags. */
-export function adhocRerunCommand(selection: { select: string; exclude: string }, runId: string, downstream: boolean, command: readonly string[] | null): string[] {
-	const { select, exclude } = selectionRerun(selection, runId, downstream);
+/** The build a rerun of `select` and `exclude` sends, sqb's words: that selection, with the run's own flags from `command`. */
+export function rerunBuildCommand({ select, exclude }: { select: readonly string[]; exclude: readonly string[] }, command: readonly string[] | null): string[] {
 	return ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : []), ...carriedFlags(command)];
 }
 

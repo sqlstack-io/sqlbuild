@@ -1,22 +1,20 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { to } from '$lib/paths';
-	import { buildHref } from '$lib/selection/command';
+	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
-	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
+	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
 	import { downstreamInRun } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
-	// rows that don't apply are left out, and two rows that would run the same thing show once. Each opens
-	// the plan page on its selection, where it is checked before it runs.
+	// rows that don't apply are left out, and two rows that would run the same thing show once. Each says
+	// what it reruns and how many nodes, and once confirmed starts the run, as the Plan page's Run would.
 	let { view }: { view: RunDetailState } = $props();
 	// Prominence follows usefulness: solid (never red, which means destructive) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
@@ -49,7 +47,9 @@
 	);
 	// An ended group reruns as a run of the group: whole, or filtered to what didn't succeed.
 	const group = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? null) : null);
-	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId, group), exclude: (r.exclude ?? []).join(' ') });
+	/** The row the person picked, asking to confirm it. */
+	let asked = $state<RerunRow | null>(null);
+	const whole = $derived(rows.find((r) => r.mode === 'all') ?? null);
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
@@ -108,7 +108,7 @@
 			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => goto(to(hrefOf(r)))}>
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => (asked = r)}>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="text-[13px] font-medium">{r.label}</span>
 							<!-- Wraps rather than cut off: the breakdown is what tells the rows apart. -->
@@ -122,6 +122,15 @@
 	</span>
 {:else if view.nodes.length}
 	<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" href={blocked ? undefined : to(buildHref({ select: `run:${runId}`, exclude: '' }))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => (asked = whole)} disabled={!!blocked || !whole} title={blocked ?? 'Rerun the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {/if}
 {/if}
+
+<!-- What the choice reruns, counted as the menu counts it; Rerun starts it at once, and a refusal stays here. -->
+<ConfirmDialog
+	open={asked !== null}
+	title={asked ? `${asked.label}?` : ''}
+	body={asked ? `${asked.description} (${asked.count}). Starts a new run now.` : ''}
+	confirm="Rerun"
+	onconfirm={() => view.rerunCommand(presetText(asked!, runId, group).split(' '), asked!.exclude ?? [])}
+	onclose={() => (asked = null)} />
