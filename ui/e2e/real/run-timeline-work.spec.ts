@@ -5,8 +5,9 @@ import { RealServer } from './server';
 import { formatSpan } from '../../src/routes/runs/[id]/utils/axis';
 
 // A group run's timeline on a real server: a folder whose two quick nodes ran seconds apart, the second held
-// back by a slow table outside it, says the work its nodes did, not the time between its first start and its
-// last end. Its bar draws each node's stretch with a faint line across the gap, and its tooltip gives the span.
+// back by a slow table outside it, says the time from its first start to its last end, as its bar and the run
+// header do. Its bar draws each node's stretch with a faint line across the gap, and its tooltip names both the
+// elapsed time and the work its nodes did.
 // The name column widens by dragging its edge and stays that wide after a reload.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -19,7 +20,7 @@ let groupRunId = '';
 
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
-	server = new RealServer({ projectToml: '[path_defaults.spread]\nmaterialized = "view"\n' });
+	server = new RealServer({ projectToml: '[settings]\nconcurrency = 4\n\n[path_defaults.spread]\nmaterialized = "view"\n' });
 	// Enough nodes that the job lists folders, not its nodes alone.
 	const fill = join(server.dir, 'sql', 'models', 'spread', 'fill');
 	mkdirSync(fill, { recursive: true });
@@ -45,7 +46,7 @@ test.afterAll(async () => {
 	await server?.down();
 });
 
-test("a folder's row says its nodes' work, draws each node's stretch, and gives the span on hover", async ({ page }) => {
+test("a folder's row says its elapsed time, draws each node's stretch, and gives its nodes' work on hover", async ({ page }) => {
 	const member = (await server.members(groupRunId)).find((m) => m.job_key === 'spread_job')!;
 	const took = (key: string, nodes: { node_key: string; started_at: string | null; ended_at: string | null }[]) => {
 		const n = nodes.find((x) => x.node_key === key)!;
@@ -62,13 +63,13 @@ test("a folder's row says its nodes' work, draws each node's stretch, and gives 
 	await tree.locator('.line.job').first().locator('button.caret').click();
 	const folder = tree.locator('.line.folder').filter({ hasText: 'python' });
 	await expect(folder).toHaveCount(1, { timeout: 30_000 });
-	// The number is the two nodes' work summed, far less than the seconds between them.
-	await expect(folder.locator('.note')).toHaveText(`2 built · ${formatSpan(work / 1000)}`);
+	// The number is the time from the first start to the last end, far more than the two nodes' work summed.
+	const elapsed = formatSpan((lastEnd - firstStart) / 1000);
+	await expect(folder.locator('.note')).toHaveText(`2 built · ${elapsed}`);
 	await expect(folder.locator('.span')).toHaveCount(2);
 	await expect(folder.locator('.gaps')).toHaveCount(1);
 	const title = (await folder.locator('.note').getAttribute('title'))!;
-	expect(title).toContain(`${formatSpan(work / 1000)} of work`);
-	expect(title).toContain(`spread over ${formatSpan((lastEnd - firstStart) / 1000)}`);
+	expect(title).toContain(`Elapsed ${elapsed} · node work ${formatSpan(work / 1000)}`);
 	// No row draws more than 24 segments.
 	const most = await tree.locator('.line').evaluateAll((lines) => Math.max(...lines.map((l) => l.querySelectorAll('.span').length)));
 	expect(most).toBeLessThanOrEqual(24);

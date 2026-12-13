@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
+use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
+use sqlbuild_orchestration::runs::models::RunNarrowing;
 use sqlbuild_orchestration::runs::types::JobGroupBuild;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
@@ -189,6 +191,75 @@ pub(super) fn past_runs() -> PastRuns {
             selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
             failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
             skipped: keys(&["model:orders"]),
+            ..Default::default()
+        },
+    )])
+}
+
+/// The `reports` group of `nightly`, which builds the orders and their totals, and `weekly`, which builds the customers; a singular audit reads models of both members, and another audit is attached to `orders`.
+pub(super) fn audited_reports_publication()
+-> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
+    let keys = |keys: &[&str]| {
+        keys.iter()
+            .map(|key| (*key).to_owned())
+            .collect::<BTreeSet<String>>()
+    };
+    let jobs = sqlbuild_orchestration::runs::models::PublishedJobs {
+        selections: std::collections::BTreeMap::from([
+            (
+                "nightly".to_owned(),
+                keys(&["model:order_totals", "model:orders"]),
+            ),
+            ("weekly".to_owned(), keys(&["model:customers"])),
+            (
+                "reports".to_owned(),
+                keys(&["model:customers", "model:order_totals", "model:orders"]),
+            ),
+        ]),
+        groups: std::collections::BTreeMap::from([(
+            "reports".to_owned(),
+            vec!["nightly".to_owned(), "weekly".to_owned()],
+        )]),
+        ..Default::default()
+    };
+    crate::adhoc::main::adhoc_planner::adhoc_planner().prepare(
+        vec![
+            resource("model:orders", &[], &[], None),
+            resource("model:order_totals", &["model:orders"], &[], None),
+            resource("model:customers", &[], &[], None),
+            resource("audit:customers_have_orders", &[], &[], None),
+            resource(
+                "audit:not_null_orders_id:model:orders:order_id",
+                &[],
+                &[],
+                None,
+            ),
+        ],
+        jobs,
+    )
+}
+
+/// The `reports` group run `01a1d3b9`, which selected every model and failed `failed`, each audit in it run by the member jobs `ran_by` names, which the run selects as the server records it.
+pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) -> PastRuns {
+    let keys = |keys: &[&str]| {
+        keys.iter()
+            .map(|key| (*key).to_owned())
+            .collect::<BTreeSet<String>>()
+    };
+    PastRuns::from([(
+        "01a1d3b9".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::nil(),
+            selected: keys(&["model:customers", "model:order_totals", "model:orders"])
+                .into_iter()
+                .chain(ran_by.iter().map(|(audit, _)| (*audit).to_owned()))
+                .collect(),
+            failed: keys(failed),
+            skipped: BTreeSet::new(),
+            audit_jobs: ran_by
+                .iter()
+                .map(|(audit, jobs)| ((*audit).to_owned(), keys(jobs)))
+                .collect(),
         },
     )])
 }
@@ -200,6 +271,35 @@ pub(crate) fn split_group(group: &str, members: &[(&str, &[&str])]) -> JobGroupB
         ((*member).to_owned(), argv)
     });
     JobGroupBuild::Members(group.to_owned(), members.collect())
+}
+
+/// One job a build names with no group: its name, the command building it alone, its nodes, the members it waits for, and its narrowing's select and exclude when it has one.
+pub(crate) type Named<'a> = (
+    &'a str,
+    &'a [&'a str],
+    &'a [&'a str],
+    &'a [&'a str],
+    Option<(&'a [&'a str], &'a [&'a str])>,
+);
+
+/// Jobs a build names with no group, as the members of the ad hoc group it runs as, in the order they run.
+pub(crate) fn named_jobs(jobs: &[Named<'_>]) -> JobGroupBuild {
+    let texts =
+        |items: &[&str]| -> Vec<String> { items.iter().map(|item| (*item).to_owned()).collect() };
+    JobGroupBuild::Jobs(
+        jobs.iter()
+            .map(|(job, command, selection, waits, narrowing)| NamedJob {
+                job: (*job).to_owned(),
+                command: texts(command),
+                selection: texts(selection).into_iter().collect(),
+                waits: texts(waits).into_iter().collect(),
+                narrowing: narrowing.map(|(select, exclude)| RunNarrowing {
+                    select: texts(select),
+                    exclude: texts(exclude),
+                }),
+            })
+            .collect(),
+    )
 }
 
 /// Groups built merged with other groups or nodes.

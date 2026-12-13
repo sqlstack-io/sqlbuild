@@ -17,7 +17,7 @@
 		gap: 5px;
 		padding: 0 9px;
 		border: 0;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: transparent;
 		color: var(--muted-foreground);
 		font-size: 12.5px;

@@ -355,6 +355,7 @@ pub(crate) async fn run_events_in(
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_definition_name' END AS check_definition, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' AND payload->>'sample_digest' IS NOT NULL \
                  THEN CAST(payload->>'evidence_count' AS BIGINT) END AS check_evidence_rows, \
+                 CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN CAST(payload->>'ignored' AS TEXT) END AS check_ignored, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'not_run_reason' END AS not_run_reason, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'phase' END AS phase, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN CAST(payload->>'count' AS BIGINT) END AS phase_count, \
@@ -377,6 +378,11 @@ pub(crate) async fn run_events_in(
             let started: Option<String> = start_message(row);
             for (column, _) in START_FIELDS {
                 row.remove(column);
+            }
+            if let Some(ignored) = row.remove("check_ignored")
+                && matches!(ignored.as_str(), Some("true" | "1"))
+            {
+                row.insert("check_ignored".into(), Value::Bool(true));
             }
             let definition = row.remove("check_definition");
             if let Some(rows) = row.get("check_rows").and_then(Value::as_i64) {

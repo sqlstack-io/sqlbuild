@@ -11,6 +11,7 @@ from tests.unit.scripts.release_gate._helpers._test_types import (
     GateViolationTestCase,
     RecheckTestCase,
     RepositoryGateTestCase,
+    UnchangedReleaseTestCase,
     VerificationSuitesTestCase,
     VerifyCheckNameTestCase,
 )
@@ -19,6 +20,7 @@ from tests.unit.scripts.release_gate._helpers.helpers import (
     REPOSITORY_ROOT,
     read_verify_job,
     run_recheck,
+    run_unchanged_release,
     write_workflows,
 )
 
@@ -415,6 +417,89 @@ def test_given_a_closed_nightly_issue_when_rechecking_then_only_a_held_release_r
     assert result.stdout.strip() == test_case.expected_message
     summary: str = (tmp_path / "summary.md").read_text(encoding="utf-8")
     assert summary.strip() == test_case.expected_message
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnchangedReleaseTestCase(
+            description="a head that never got Verify is checked on any run",
+            verify=None,
+            verify_description="",
+            event_name="push",
+            run_attempt="1",
+            expected_branch="release-branch",
+        ),
+        UnchangedReleaseTestCase(
+            description="a head the nightly Verify holds is checked again on any run",
+            verify="failure",
+            verify_description="Held by nightly Verify: open nightly-verify issues",
+            event_name="push",
+            run_attempt="1",
+            expected_branch="release-branch",
+        ),
+        UnchangedReleaseTestCase(
+            description="a pending head is not checked again by a push to main",
+            verify="pending",
+            verify_description="started",
+            event_name="push",
+            run_attempt="1",
+            expected_branch="",
+        ),
+        UnchangedReleaseTestCase(
+            description="a pending head left by a run that died is checked again by a run started by hand",
+            verify="pending",
+            verify_description="started",
+            event_name="workflow_dispatch",
+            run_attempt="1",
+            expected_branch="release-branch",
+        ),
+        UnchangedReleaseTestCase(
+            description="a head that passed is not checked again",
+            verify="success",
+            verify_description="passed",
+            event_name="workflow_dispatch",
+            run_attempt="2",
+            expected_branch="",
+        ),
+        UnchangedReleaseTestCase(
+            description="a failed head is not checked again by a push to main",
+            verify="failure",
+            verify_description="failed",
+            event_name="push",
+            run_attempt="1",
+            expected_branch="",
+        ),
+        UnchangedReleaseTestCase(
+            description="a failed head is checked again by a run started by hand",
+            verify="failure",
+            verify_description="failed",
+            event_name="workflow_dispatch",
+            run_attempt="1",
+            expected_branch="release-branch",
+        ),
+        UnchangedReleaseTestCase(
+            description="a failed head is checked again by a re-run",
+            verify="error",
+            verify_description="failed",
+            event_name="push",
+            run_attempt="2",
+            expected_branch="release-branch",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unchanged_release_when_release_please_runs_then_only_an_unchecked_head_is_checked(
+    test_case: UnchangedReleaseTestCase, tmp_path: Path
+) -> None:
+    branch: str = run_unchanged_release(
+        tmp_path,
+        verify=test_case.verify,
+        description=test_case.verify_description,
+        event_name=test_case.event_name,
+        run_attempt=test_case.run_attempt,
+    )
+    assert branch == test_case.expected_branch, test_case.description
 
 
 if __name__ == "__main__":

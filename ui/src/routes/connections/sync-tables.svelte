@@ -33,7 +33,7 @@
 
 	const columns: TableColumn[] = [
 		{ id: 'table', label: 'Table', minWidth: 150 },
-		{ id: 'newest', label: 'Newest sync', width: '130px' },
+		{ id: 'newest', label: 'Newest sync', width: '200px' },
 		{ id: 'total', label: 'Mirrored', width: '100px', align: 'right', title: 'Records the server mirrors in total' },
 		{ id: 'added', label: 'Last added', width: '100px', align: 'right', title: 'Records the newest sync added' },
 		{ id: 'took', label: 'Took', width: '70px', align: 'right' },

@@ -83,13 +83,13 @@ pub(in crate::runs) fn job_denial(job: &str, reason: &str) -> String {
     format!("{reason}: applying job {job}'s settings needs job.run, as running the job does")
 }
 
-/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc, and a person rerunning a job run under run.adhoc alone also needs job.run, as applying the job's settings does.
+/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. A person's build, an ad-hoc run or a run of named jobs it froze, needs an ad-hoc launch's scopes for each of `executions` whenever it is launched again, and rerunning one through the rerun API also needs run.adhoc, and a person rerunning a job run under run.adhoc alone also needs job.run, as applying the job's settings does.
 pub(crate) fn execution_scopes(
     request: &RunRequest,
     executions: &[RunRequest],
     action: Action,
 ) -> Vec<ExecutionScope> {
-    let nodes: BTreeSet<String> = if request.kind == RunKind::Adhoc {
+    let nodes: BTreeSet<String> = if request.person_build() {
         request
             .selection
             .union(&request.write_set)
@@ -102,7 +102,7 @@ pub(crate) fn execution_scopes(
             .collect()
     };
     let launches = matches!(action, Action::JobRun | Action::RunRerun | Action::RunAdhoc);
-    let adhoc = request.kind == RunKind::Adhoc;
+    let adhoc = executions.iter().any(RunRequest::person_build);
     let scope = |action: Action, nodes: BTreeSet<String>| PermissionScope {
         action,
         location_id: Some(request.location_id),
@@ -121,12 +121,14 @@ pub(crate) fn execution_scopes(
         scopes.push((scope(Action::JobRun, nodes.clone()), Some(job.clone())));
     }
     if launches && adhoc {
-        for (name, job) in applying_jobs(request) {
-            let mut held: BTreeSet<String> = job.selection.clone();
-            if gives_build_settings(request, job) {
-                held.extend(nodes.iter().cloned());
+        for run in executions {
+            for (name, job) in applying_jobs(run) {
+                let mut held: BTreeSet<String> = job.selection.clone();
+                if gives_build_settings(run, job) {
+                    held.extend(nodes.iter().cloned());
+                }
+                scopes.push((scope(Action::JobRun, held), Some(name.clone())));
             }
-            scopes.push((scope(Action::JobRun, held), Some(name.clone())));
         }
     }
     let mut actions: Vec<Action> = Vec::new();
@@ -147,7 +149,7 @@ pub(crate) fn execution_scopes(
             .into_iter()
             .map(|action| (scope(action, nodes.clone()), None)),
     );
-    let loaded = explicitly_loaded(request);
+    let loaded: BTreeSet<String> = executions.iter().flat_map(explicitly_loaded).collect();
     if launches && adhoc && !loaded.is_empty() {
         scopes.push((scope(Action::RunLoad, loaded), None));
     }
@@ -179,14 +181,14 @@ fn explicitly_loaded(request: &RunRequest) -> BTreeSet<String> {
         .collect()
 }
 
-/// A window, a full refresh, a cursor setting or an ad-hoc destructive flag on any of `executions`, typed or from an ad-hoc build's pinned jobs.
+/// A window, a full refresh, a cursor setting or, on a person's build, an ad-hoc destructive flag on any of `executions`, typed or from its pinned jobs.
 pub(in crate::runs) fn rewrites_history(request: &RunRequest, executions: &[RunRequest]) -> bool {
     if request.window.is_some() {
         return true;
     }
     for run in executions {
         let mut names: Vec<&str> = vec!["full_refresh"];
-        if run.kind == RunKind::Adhoc {
+        if run.person_build() {
             names.extend(ADHOC_DESTRUCTIVE_SETTINGS);
         }
         let settings = applied_settings(run);

@@ -250,7 +250,8 @@
 		}
 	}
 	const href = (r: PlanRow) => (r.linked && !/^\d+$/.test(r.name) ? to(`/catalog/model:${r.name}`) : null);
-	const remaining = $derived(rowCount - visible.length);
+	// Once every page is in, the group holds all it can show: a full refresh's rows fold into one per materialization.
+	const remaining = $derived((nextPage ? rowCount : Math.min(rowCount, shownGroup?.rows.length ?? 0)) - visible.length);
 
 	// The index under Will run and Won't run, each entry counting nodes once (plan-totals.ts), warnings apart.
 	const counts = $derived(planSectionCounts(plan));
@@ -472,7 +473,7 @@
 		gap: 8px;
 		padding: 5px 8px;
 		border-left: 2px solid transparent;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 		cursor: pointer;
 		text-align: left;
@@ -523,7 +524,7 @@
 		margin-bottom: 8px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}
@@ -574,6 +575,19 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}
+	/* At phone width a row's detail goes under its name, so its action keeps its whole text. */
+	@media (max-width: 767px) {
+		.row {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 2px 12px;
+		}
+		.row .detail {
+			grid-column: 1 / -1;
+		}
+		.row .detail:empty {
+			display: none;
+		}
+	}
 	.note {
 		padding-left: 16px;
 		color: var(--sb-text-faint);
@@ -607,7 +621,7 @@
 		padding: 6px 10px;
 		overflow-x: auto;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--muted-foreground);
 		font-family: var(--font-mono);

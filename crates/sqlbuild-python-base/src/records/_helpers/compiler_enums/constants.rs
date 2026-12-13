@@ -93,6 +93,7 @@ const E_COMPILED_RESOURCE_TYPE: EnumSpec = EnumSpec {
         ("SQL_TEST", "sql_test"),
         ("SQL_SCENARIO", "sql_scenario"),
         ("LOAD", "load"),
+        ("PYTHON", "python"),
     ],
 };
 const E_INFERRED_NULLABILITY: EnumSpec = EnumSpec {

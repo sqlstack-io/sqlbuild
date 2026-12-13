@@ -25,7 +25,7 @@
 	.badge {
 		padding: 0 6px;
 		border: 1px solid transparent;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-stale) 15%, transparent);
 		color: var(--sb-stale);
 		font-size: 11.5px;

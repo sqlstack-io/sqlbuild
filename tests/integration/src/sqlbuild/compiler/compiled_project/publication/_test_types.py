@@ -20,6 +20,12 @@ class SnapshotApi(NamedTuple):
         return f"SnapshotApi(url={self.url!r}, location_id={self.location_id!r}, bearer=<redacted>)"
 
 
+class RestartableControl(NamedTuple):
+    api: SnapshotApi
+    database: str
+    restart: Callable[[Callable[[], object]], None]
+
+
 class ClaimedWorker(NamedTuple):
     run_id: str
     claim_id: str
@@ -113,6 +119,13 @@ class LocationDatabaseTestCase:
     database: str
     expected_generation: int
     connection_toml: str
+
+
+@dataclass(frozen=True)
+class WorkRefusalRestartTestCase:
+    description: str
+    forget_instance: bool
+    expected_refusals: int
 
 
 @dataclass(frozen=True)
@@ -398,8 +411,9 @@ class SiblingAssetLoadTestCase:
 class SelfSkippingRetryTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the first attempt's status reason starts: it names an asset that failed, never its error.
-    expected_first_reason: str
+    # How the first attempt's status reason may start: it names the asset that failed first, never
+    # its error, and both assets run at once, so either can fail first.
+    expected_first_reasons: tuple[str, ...]
     # The retry's status, version and status reason.
     expected_retry: tuple[str, int, str]
     # The retry's nodes, as (key, status, the node it was skipped because of).
@@ -1332,6 +1346,18 @@ class KeyedRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class AnonymousRepublishTestCase:
+    description: str
+    # The server.toml `[server] allow_anonymous_republish` value.
+    allowed: bool
+    expected_exit_code: int
+    expected_stderr: str
+    expected_generation: int
+    # The status of the discovered-sets read without credentials.
+    expected_readback_status: int
+
+
+@dataclass(frozen=True)
 class CancelledWriteTestCase:
     description: str
     job_select: str
@@ -1638,3 +1664,14 @@ class RuntimeGroupCompileTestCase:
     jobs: list[str]
     # Each member the runtime reports starting and each step it names, none of them compiling.
     expected_progress: list[dict[str, object]]
+
+
+@dataclass(frozen=True)
+class SqlTestListingTestCase:
+    description: str
+    # A project directory copied whole and compiled for `target`.
+    project: Path
+    target: str
+    # SQL tests missing from the listing, whether every listed one reads at least one node, and the
+    # nodes they read that the listing lacks.
+    expected_unlisted_reads_and_unknown: tuple[set[str], bool, set[str]]

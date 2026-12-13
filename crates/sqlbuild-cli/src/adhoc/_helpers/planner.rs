@@ -16,13 +16,13 @@ use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection:
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
 use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_orchestration::runs::models::{
-    CommandPlan, PinnedJob, PlannerResource, PublicationCache, PublishedJobs, SelectionProblem,
-    SelectionVocabulary,
+    CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem, SelectionVocabulary,
 };
 use sqlbuild_orchestration::runs::types::PastRuns;
 use sqlbuild_orchestration::runs::types::{
     CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
+use sqlbuild_orchestration::snapshots::models::PublicationCache;
 
 use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;
@@ -95,13 +95,13 @@ impl PreparedPublication for IndexedPublication {
         command: &[String],
         past: &PastRuns,
     ) -> Result<Option<JobGroupBuild>, String> {
-        with_past_runs(past, || grouped_build(self, command))
+        with_past_runs(past, || grouped_build(self, command, past))
     }
 }
 
 impl IndexedPublication {
     /// [`PreparedPublication::plan`] with the past runs in place.
-    fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
+    pub(crate) fn planned(&self, command: &[String]) -> Result<CommandPlan, String> {
         let (verb, mut selectors, settings) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());

@@ -160,6 +160,66 @@ pub(crate) struct RepublishTestCase {
     pub(crate) expected_error: Option<&'static str>,
 }
 
+pub(crate) struct RepublishBurstTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Requests, each with its own ID, while none is claimed, then while one runs.
+    pub(crate) bursts: (usize, usize),
+    /// Work queued for the target after the first burst, IDs reading back the joined republish under their own ID and reason, requests audited as joining, whether a resent joined ID queues nothing and whether resending it for another target is refused, work queued for another target, and work queued for the target after the second burst.
+    pub(crate) expected_counts: (i64, usize, i64, (bool, bool), i64, i64),
+}
+
+pub(crate) struct AnonymousRepublishTestCase {
+    pub(crate) description: &'static str,
+    /// `[server] allow_anonymous_republish`.
+    pub(crate) allowed: bool,
+    /// `[server.anonymous_republish_locations]` entries, for the requested location (`0`) or another one (`1`).
+    pub(crate) overrides: &'static [(usize, bool)],
+    /// The HTTP statuses of a republish request, its status read and the discovered sets read, all without credentials, and who the request was recorded as.
+    pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>),
+}
+
+pub(crate) struct AnonymousRepublishCredentialsTestCase {
+    pub(crate) description: &'static str,
+    /// A header the request carries instead of no credentials.
+    pub(crate) header: (&'static str, &'static str),
+    /// The statuses of the same republish request without credentials and with `header`.
+    pub(crate) expected_statuses: (u16, u16),
+}
+
+pub(crate) struct AnonymousAddressTestCase {
+    pub(crate) description: &'static str,
+    /// The `Host` and `Origin` headers a request without credentials carries; an empty one is left out.
+    pub(crate) host_and_origin: (&'static str, &'static str),
+    /// The statuses of the republish request, its status read and the discovered sets read, who the request was recorded as, and the republish answer's `Cache-Control`.
+    pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>, Option<&'static str>),
+}
+
+pub(crate) struct AnonymousProxyTestCase {
+    pub(crate) description: &'static str,
+    /// The proxy's username header, when the request carries one.
+    pub(crate) username: Option<&'static str>,
+    /// The republish request's status, and who it was recorded as.
+    pub(crate) expected_republish: (u16, Option<&'static str>),
+}
+
+pub(crate) struct AnonymousRouteTestCase {
+    pub(crate) description: &'static str,
+    /// The documented routes, by method and path, that answer a request without credentials differently once anonymous republish is on.
+    pub(crate) expected_opened: &'static [(&'static str, &'static str)],
+}
+
+pub(crate) struct WorkRefusalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Recorded refusals and whether the target is a problem after retries within the grace.
+    pub(crate) expected_within_grace: (usize, bool),
+    /// The same once refusals started past the grace and still go on.
+    pub(crate) expected_past_grace: (usize, bool),
+    /// Whether the next poll claims nothing, recorded refusals, and the problem after the check-in.
+    pub(crate) expected_after_check_in: (Option<bool>, usize, bool),
+}
+
 pub(crate) struct LocationWorkTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -595,11 +655,34 @@ pub(crate) struct PoolCapHealthTestCase {
     pub(crate) expected_warnings: &'static [(&'static str, &'static str, u32, u32, &'static str)],
 }
 
+/// Pruning many builds on one backend: one ranking for the whole pass, and bounded writer turns.
+pub(crate) struct StateHistoryPruneTurnsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) builds: i64,
+    pub(crate) expected_writer_turns: usize,
+}
+
 pub(crate) struct StateHistoryRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) configured: Option<u16>,
     pub(crate) expected_versions: u16,
+}
+
+/// One node with 100 builds past a limit of one, beside `kept_nodes.0` and then `kept_nodes.1` other nodes with one build each, on SQLite: the costliest pruning writer turn of the larger store takes at most `expected_most_growth_percent` percent of the smaller's VM steps.
+pub(crate) struct StateHistoryCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) kept_nodes: (usize, usize),
+    pub(crate) expected_most_growth_percent: u64,
+}
+
+/// Builds of one node and results of one check, each stored both in a state namespace with no database and in one with a database, pruned to `versions`: every namespace keeps `expected_kept` rows, named `database node` or `database check` with `(none)` for no database, in name order.
+pub(crate) struct StateHistoryNamespaceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) versions: u16,
+    pub(crate) expected_kept: &'static [(&'static str, usize)],
 }
 
 /// A SQLite store in one auto-vacuum mode whose pruning frees most of its pages.
@@ -846,6 +929,13 @@ pub(crate) struct RepublishLoad {
     pub(crate) caught_up: bool,
 }
 
+pub(crate) struct LocationReadTransactionsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The writer turns a watermark, sync-due, statistics-due or preview-copy read by the location's reader takes.
+    pub(crate) expected_writer_turns: usize,
+}
+
 pub(crate) struct ReadTransactionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -862,6 +952,8 @@ pub(crate) struct RunCheckEvidenceTestCase {
     pub(crate) backend: Backend,
     /// Each check result's name, count, what the count counts and how many rows were kept, by name.
     pub(crate) expected_checks: Vec<(&'static str, i64, &'static str, Option<i64>)>,
+    /// Each check result's name and whether it says its build let the failure through, by name.
+    pub(crate) expected_ignored: Vec<(&'static str, Option<bool>)>,
     /// The kept rows of the `unique` result: every key in sorted order, and the cells aligned to them.
     pub(crate) expected_columns: Vec<&'static str>,
     pub(crate) expected_rows: serde_json::Value,
@@ -1056,4 +1148,67 @@ pub(crate) struct ScopedPollTestCase {
     pub(crate) backend: Backend,
     /// What each poll claims, by kind, in the order the test polls: the loop with only the plan queued, the slot, the slot again holding its plan once the check is queued, then the loop.
     pub(crate) expected_claims: &'static [Option<&'static str>],
+}
+
+/// One request against a server with a Recall threshold, and what Recall kept of it.
+pub(crate) struct ServerRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The server's `server_request_threshold_ms`; `None` keeps the default.
+    pub(crate) threshold: Option<std::time::Duration>,
+    /// Statements run on the store before the request, such as a trigger that refuses Recall's row.
+    pub(crate) store_setup: &'static [&'static str],
+    /// The request's status, the `server_requests` rows of its route, and the requests the server dropped.
+    pub(crate) expected_observed: (reqwest::StatusCode, Vec<RecordedRequest>, u64),
+}
+
+/// A Recall writer stopped while it stores one request and two more wait in its queue.
+pub(crate) struct StoppedWriterTestCase {
+    pub(crate) description: &'static str,
+    /// The requests it counted as dropped, the `server_requests` rows it left, and whether it finished at once.
+    pub(crate) expected_observed: (u64, usize, bool),
+}
+
+/// One `server_requests` row, with the location's ID in its path written `{location_id}`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct RecordedRequest {
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) status: Option<i64>,
+    pub(crate) person_id: Option<String>,
+    pub(crate) target: Option<String>,
+    /// The row names this server, under its `server/<id>` invocation, and the snapshot the request read.
+    pub(crate) names_server_and_snapshot: bool,
+    /// Its breakdown counts store statements and response bytes.
+    pub(crate) counted: bool,
+}
+
+/// A proxy to the test PostgreSQL whose flows can be silenced: they stop forwarding but stay open, as a half-open connection does.
+pub(crate) struct SilencingProxy {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) silence: tokio::sync::watch::Sender<bool>,
+    pub(crate) task: tokio::task::JoinHandle<()>,
+}
+
+pub(crate) struct ChangeRelayTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) payloads: &'static [&'static str],
+    pub(crate) silence_listener: bool,
+    pub(crate) expected_relay_running: bool,
+}
+
+/// A run claimed and launched on a store, with a token its worker can start it with.
+pub(crate) struct LaunchedRun {
+    pub(crate) location: Uuid,
+    pub(crate) baseline: crate::snapshots::models::SnapshotInput,
+    pub(crate) identity: (Uuid, Uuid),
+    pub(crate) bearer: String,
+    pub(crate) holder: tokio::task::JoinHandle<()>,
+}
+
+pub(crate) struct ReissuedCredentialTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a report on the earlier launch's credential is refused as unauthenticated, whether the same report on the relaunch's credential is applied, and whether the run's observation shows the interruption while the run waits to start and once it started.
+    pub(crate) expected_outcome: (bool, bool, bool, bool),
 }

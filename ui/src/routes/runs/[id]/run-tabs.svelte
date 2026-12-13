@@ -15,9 +15,26 @@
 	import type { Attempt } from './types';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
+	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
+	import type { RunTerm } from './utils/run-terms';
 
-	let { view, narrowed = null, narrowedBy = '', selectionOnly = true }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null; narrowedBy?: string; selectionOnly?: boolean } = $props();
+	let {
+		view,
+		narrowed = null,
+		narrowedBy = '',
+		selectionOnly = true,
+		terms = [],
+		tagsOf = () => []
+	}: {
+		view: RunDetailState;
+		narrowed?: ReadonlySet<string> | null;
+		narrowedBy?: string;
+		selectionOnly?: boolean;
+		/** The run's jobs, nodes, tags and states with their counts, for the log filter's suggestions. */
+		terms?: readonly RunTerm[];
+		tagsOf?: (nodeKey: string) => readonly string[];
+	} = $props();
 
 	// Statements and Cost follow a node picked for them, else the nodes the tree shows (until "Show all"): those a
 	// selection, a search, a state or a job figure narrowed it to, the same ones the graph draws. The log follows
@@ -50,6 +67,7 @@
 	 * failed, its first line in the row and the rest when opened; a read that failed says so.
 	 */
 	const logNodes = $derived(view.nodes.map(withError));
+	const nodeNames = $derived(new Set(view.nodes.map((n) => nodeLabel(n.nodeKey).toLowerCase())));
 	/** A node with its error and warnings read, kept while the node and the read are the same, so its run's log part is kept too. */
 	const withErrorOf = new WeakMap<RunNode, { read: unknown; failure: string | null; node: RunNode }>();
 	function withError(n: RunNode): RunNode {
@@ -227,10 +245,40 @@
 	async function toBottom() {
 		await tick();
 		if (!scroller) return;
-		scroller.scrollTop = scroller.scrollHeight;
+		fitTop();
 		atBottom = true;
 		seen = logCount;
+		// The table draws the rows in view once it sees the scroll; fit again against those.
+		requestAnimationFrame(() => atBottom && fitTop());
 	}
+	// At its newest line the log's top row would sit part-way under its pinned header (or its toolbar, where the
+	// header scrolls). A gap below the last row, as tall as what shows of that row, scrolls it wholly under instead.
+	let tailEl = $state<HTMLDivElement>();
+	function fitTop() {
+		if (!scroller || view.tab !== 'log') return;
+		if (tailEl) tailEl.style.height = '0px';
+		scroller.scrollTop = scroller.scrollHeight;
+		const cover = (scroller.querySelector('.sb-table-scroll.pins thead th') ?? scroller.querySelector('.log-head'))?.getBoundingClientRect().bottom;
+		if (!tailEl || cover === undefined) return;
+		const row = [...scroller.querySelectorAll('.log tbody > tr:not(.spacer)')].map((r) => r.getBoundingClientRect()).find((r) => r.height && r.bottom > cover + 0.5);
+		// A row opened to its details is taller than the pane can spare below the last line: it stays cut, as before.
+		if (!row || row.top >= cover - 0.5 || row.height > 40) return;
+		tailEl.style.height = `${row.bottom - cover}px`;
+		scroller.scrollTop = scroller.scrollHeight;
+	}
+	// Fit again while following when the header starts or stops pinning, which waits on the table measuring its
+	// panel, and when the log's pane is resized.
+	$effect(() => {
+		const el = scroller;
+		const table = tailEl?.parentElement?.querySelector('.log')?.closest('.sb-table-scroll');
+		if (!el || !table) return;
+		const refit = () => atBottom && fitTop();
+		const sized = new ResizeObserver(refit);
+		sized.observe(el);
+		const pinning = new MutationObserver(refit);
+		pinning.observe(table, { attributes: true, attributeFilter: ['class'] });
+		return () => (sized.disconnect(), pinning.disconnect());
+	});
 	// A filter turned on keeps the log's place; turned off again, the log goes back to where it was.
 	const filterOn = $derived(!!view.logQuery.trim());
 	let placeBefore: number | null = null;
@@ -295,7 +343,8 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} {nodeNames} runTerms={terms} {tagsOf} />
+		<div bind:this={tailEl} aria-hidden="true"></div>
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

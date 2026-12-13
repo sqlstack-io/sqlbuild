@@ -137,7 +137,6 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
-from sqlbuild.adapters.bigquery._helpers.relation_comments import bigquery_comment_statements
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
@@ -146,6 +145,7 @@ from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
     BOOLEAN_METADATA_TYPE_NAME,
     BOOLEAN_WIRE_TYPE_NAME,
+    DATASET_METADATA_RATE_LIMIT,
     DATE_TYPE_NAME,
     DATETIME_TYPE_NAME,
     DECIMAL_METADATA_TYPE_NAMES,
@@ -716,7 +716,13 @@ class BigQueryAdapter(
         statement_recorder.record_many(statements)
         stmt: str
         for stmt in statements:
-            self.execute(connection=connection, sql=stmt)
+            try:
+                self.execute(connection=connection, sql=stmt)
+            except Exception as error:
+                if DATASET_METADATA_RATE_LIMIT not in str(error).lower() or not self.schema_exists(
+                    connection=connection, database=database, schema=schema
+                ):
+                    raise
 
     def create_table_as(
         self,
@@ -1244,14 +1250,20 @@ class BigQueryAdapter(
     def render_relation_comments(
         self, *, destination: str, comments: RelationComments
     ) -> tuple[str, ...]:
-        """BigQuery's statements giving `destination` these comments."""
+        """The relation's description, then every column's in one `ALTER`; clears set NULL."""
 
-        return bigquery_comment_statements(
-            destination=destination,
-            comments=comments,
-            literal=self._quote_sql_string,
-            identifier=self.render_exact_identifier,
+        kind: str = "VIEW" if comments.is_view else "TABLE"
+        return comments.altered_statements(
+            alter=f"ALTER {kind} {destination}",
+            relation_clause=lambda text: f"SET OPTIONS (description = {self._sql_text(text)})",
+            column_clause=lambda column, text: (
+                f"ALTER COLUMN {self.render_exact_identifier(column)} "
+                f"SET OPTIONS (description = {self._sql_text(text)})"
+            ),
         )
+
+    def _sql_text(self, text: str | None) -> str:
+        return "NULL" if text is None else self._quote_sql_string(text)
 
     def render_exact_identifier(self, name: str) -> str:
         return self.render_identifier(name)

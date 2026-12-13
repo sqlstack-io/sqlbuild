@@ -281,7 +281,7 @@ class PostgresPreservedOwnTablesE2ETestCase:
 
 @dataclass(frozen=True)
 class PostgresPreservedOwnTablesPruneE2ETestCase:
-    """A `preserve` target keeping cost history in its loader schema, and what a janitor keeps."""
+    """A `preserve` target keeping cost history in its default schema, and what a janitor keeps."""
 
     description: str
     target_lines_template: str
@@ -327,7 +327,7 @@ class PostgresLoaderConnectionE2ETestCase:
     loader_connection: str
     loader_setup: str = ""
     admin_setup: str = ""
-    expected_owner_roles: dict[str, int] = field(default_factory=dict)
+    expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_fragments: tuple[str, ...] = ()
 

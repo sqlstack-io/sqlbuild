@@ -70,8 +70,8 @@ pub(crate) struct PlanningInputs<'a, 'py> {
     pub(crate) connection: &'a Bound<'py, PyAny>,
     pub(crate) reads: &'a Bound<'py, PlannerReads>,
     pub(crate) plan_use: PlanUse,
-    /// Python nodes' `(database, schema)` under the active target.
-    pub(crate) node_results_location: Option<(Option<String>, Option<String>)>,
+    /// Where Python nodes keep results under the active target: assets' and checks', then loaders'.
+    pub(crate) node_results_locations: Vec<(Option<String>, Option<String>)>,
     /// Where SQLBuild keeps its own tables under the active target; `None` when the target places them nowhere.
     pub(crate) own_tables_location: Option<(Option<String>, Option<String>)>,
 }
@@ -259,8 +259,11 @@ pub(crate) fn pipeline_result<'py>(
                 ),
                 ("local_config", native_field(discovered, "local_config")?),
                 (
-                    "node_results_location",
-                    inputs.node_results_location.clone().into_bound_py_any(py)?,
+                    "node_results_locations",
+                    inputs
+                        .node_results_locations
+                        .clone()
+                        .into_bound_py_any(py)?,
                 ),
                 (
                     "own_tables_location",

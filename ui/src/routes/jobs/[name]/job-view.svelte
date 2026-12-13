@@ -32,7 +32,7 @@
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { jobSelectionHref, planHref } from '$lib/run/command';
-	import { CONCURRENCY_DOCS, formatCost, narrowingText, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
+	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
@@ -97,7 +97,7 @@
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
-		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group' })));
+		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group', work: def && { command: def.work.command, settings: def.settings } })));
 	}
 	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
 	let tab = $state<'overview' | 'runs' | 'code' | 'history'>(page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview');
@@ -438,7 +438,7 @@
 				{#snippet row(r)}
 					<tr onclick={(e) => openRow(e, `/runs/${r.id}`)}>
 						<td><i class="dot" style:background={runStatusTone[r.status]}></i>{runStatusLabel[r.status]}</td>
-						<td><a href={to(`/runs/${r.id}`)} class="mono" title={r.id}>{shortRunId(r.id)}</a>{#if r.narrowing}<span class="part" title="Ran part of the job: sqb build {narrowingText(r.narrowing)}">part</span>{/if}</td>
+						<td><a href={to(`/runs/${r.id}`)} class="mono" title={r.id}>{shortRunId(r.id)}</a>{#if r.narrowing}{@const tag = narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}</td>
 						<td class="faint">{runOriginLabel[r.origin]}{r.parentRunId ? ` in job group run ${shortRunId(r.parentRunId)}` : r.triggerName ? ` · ${r.triggerName}` : ''}</td>
 						<td class="faint">{formatNodeCounts(r.nodeCounts)}</td>
 						<td class="faint">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</td>
@@ -477,7 +477,7 @@
 		height: 24px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 3px;
+		border-radius: var(--radius);
 		background: var(--card);
 		color: var(--muted-foreground);
 		font-size: 12px;
@@ -541,7 +541,7 @@
 		font-weight: 600;
 		word-break: break-all;
 	}
-	/* Names wrap between their words only. */
+	/* Names wrap between their words, as BreakableName breaks them, not at every character. */
 	.rail h2.wrap-name {
 		word-break: normal;
 		overflow-wrap: normal;
@@ -643,7 +643,7 @@
 	.pools .pool.clamped {
 		padding: 4px 8px;
 		border-left: 3px solid var(--sb-warning);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 10%, transparent);
 		color: var(--sb-warning);
 	}

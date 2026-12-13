@@ -63,6 +63,8 @@ pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
 
 /// A location instance unseen for longer than this cannot take a plan; locations report every 30 seconds.
 pub(crate) const LOCATION_SILENCE_SECONDS: i64 = 90;
+/// The failing locations the watchdog records in one writer turn.
+pub(crate) const FAILING_LOCATION_PAGE: usize = 10;
 /// A claimed plan fails once its location has reported no progress on it for this long.
 pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
 /// A claimed republish fails once its location has reported no progress on it for this long.
@@ -152,3 +154,14 @@ pub(crate) const RELEASE_REFUSED: &str = "location.release_refused";
 pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
 /// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
 pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;
+/// How long maintenance waits between passes, and so before it retries a step that failed.
+pub(crate) const MAINTENANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The audit action of a work request refused because the server doesn't know the asking location process for its target.
+pub(crate) const WORK_REFUSED: &str = "location.work_refused";
+/// A target refused work is audited at most once in this many seconds until it checks in again.
+pub(crate) const WORK_REFUSAL_REPEAT_SECONDS: i64 = 30;
+/// A target refused work since its last check-in is a problem once the refusals have lasted this long and still go on.
+pub(crate) const WORK_REFUSAL_GRACE_SECONDS: i64 = 60;
+/// How far back the problem scan reads work refusals; a refusal that lasts is audited again well within it.
+pub(crate) const WORK_REFUSAL_WINDOW_SECONDS: i64 = 300;

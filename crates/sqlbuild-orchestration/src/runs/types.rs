@@ -4,9 +4,10 @@ use crate::credentials::models::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{
-    CommandPlan, PastRunResults, PlannerResource, PublicationCache, PublishedJobs,
-    SelectionProblem, SelectionVocabulary,
+    CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
+    SelectionVocabulary,
 };
+use crate::snapshots::models::{CachedPublication, PublicationCache};
 
 /// Each past run a command's selectors name, by the run ID as typed.
 pub type PastRuns = BTreeMap<String, PastRunResults>;
@@ -68,10 +69,12 @@ pub enum JobGroupBuild {
     Members(String, Vec<(String, Vec<String>)>),
     /// Groups built together with other groups or nodes, which no group's run builds.
     Merged(Vec<String>),
+    /// Jobs named with no group, whole or narrowed, in the order they run: a build of them runs as an ad hoc group of them, or as one job's run.
+    Jobs(Vec<crate::adhoc_groups::models::NamedJob>),
 }
 
-/// When a frozen command names one group: the group and each member with its own frozen request.
-pub(crate) type FrozenJobGroup = Option<(String, Vec<(String, crate::runs::models::RunRequest)>)>;
+/// When a frozen command names one group or jobs with no group: their members.
+pub(crate) type FrozenJobGroup = Option<crate::adhoc_groups::models::FrozenGroup>;
 
 /// A frozen command and, when it names one group, the group with each member's own frozen request.
 pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenJobGroup);
@@ -103,7 +106,7 @@ pub(crate) type ExecutionScope = (PermissionScope, Option<String>);
 /// Publications prepared once per snapshot, least recently used first out within each location and target.
 pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
     (uuid::Uuid, String),
-    std::sync::Arc<crate::runs::models::CachedPublication>,
+    std::sync::Arc<CachedPublication>,
 >;
 
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.

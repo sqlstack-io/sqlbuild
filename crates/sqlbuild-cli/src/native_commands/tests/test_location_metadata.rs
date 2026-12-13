@@ -19,7 +19,7 @@ use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{LocationMetadataPage, LocationServe, ReadFailure};
 use crate::native_commands::tests::helpers::{
     acknowledge_complete_pages, location_options, one_location, published_location,
-    republished_location,
+    republished_location, write_script,
 };
 use crate::native_commands::tests::test_types::BilledDeferralTestCase;
 use crate::native_commands::tests::test_types::DynamicResumeTestCase;
@@ -831,10 +831,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
     let directory = tempfile::tempdir().expect("temporary directory");
     let reader = |name: &str, body: &str| {
         let path = directory.path().join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("reader script");
-        let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&path, permissions).expect("executable");
+        write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     };
     let test_cases = [
@@ -875,6 +872,19 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
                 "rotated-reader",
                 &format!(
                     r#"count="{}/rotated-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; if [ "$n" = 1 ]; then echo '{{"failed":{{"reason":"password authentication failed for user shop","page_size":false}}}}'; else echo '{{"failed":{{"reason":"permission denied (start '"$n"')","page_size":false}}}}'; fi; read line"#,
+                    directory.path().display()
+                ),
+            ),
+            kind: WarehouseHistoryKind::AuditResults,
+            expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "permission denied (start 2)"),
+            expected_line: "Warehouse history read failed for audit results (2000-row page): permission denied (start 2).",
+        },
+        ReadFailureTestCase {
+            description: "an expired Snowflake login reconnects once, and the fresh reader's answer is the page's",
+            script: reader(
+                "expired-reader",
+                &format!(
+                    r#"count="{}/expired-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; if [ "$n" = 1 ]; then echo '{{"failed":{{"reason":"390114 (08001): Authentication token has expired.  The user must authenticate again.","page_size":false}}}}'; else echo '{{"failed":{{"reason":"permission denied (start '"$n"')","page_size":false}}}}'; fi; read line"#,
                     directory.path().display()
                 ),
             ),
@@ -1088,6 +1098,7 @@ fn given_a_delivered_page_when_reporting_health_then_progress_completes_only_on_
         state.progress.scan_rows = 20;
         state.index = test_case.index;
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch: serde_json::from_value(serde_json::json!({
                 "kind": "statistics",
                 "session_id": uuid::Uuid::nil(),
@@ -1626,18 +1637,14 @@ fn given_a_completed_sync_when_finishing_then_its_reader_resumes_expired_holds_o
         let directory = tempfile::tempdir().expect("temporary directory");
         let requests = directory.path().join("requests");
         let script = directory.path().join("location");
-        std::fs::write(
+        write_script(
             &script,
-            format!(
+            &format!(
                 "#!/bin/sh\nwhile read line; do echo \"$line\" >> '{}'; echo '{}'; done\n",
                 requests.display(),
                 test_case.reply
             ),
-        )
-        .expect("location script");
-        let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&script, permissions).expect("executable");
+        );
         let options = location_options(directory.path());
         let state = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1680,17 +1687,18 @@ fn given_a_completed_sync_when_finishing_then_its_reader_resumes_expired_holds_o
 }
 
 #[test]
-fn given_a_quiet_pause_table_when_the_location_publishes_again_then_the_new_sync_keeps_its_token() {
+fn given_a_quiet_pause_table_or_a_taken_page_when_the_location_publishes_again_then_the_new_sync_keeps_them()
+ {
     let test_cases = [
         RepublishTokenTestCase {
-            description: "a publication after a quiet sync keeps the pause table's token",
-            previous_token: Some("7/12:00"),
-            expected_token: Some("7/12:00"),
+            description: "a publication after a quiet sync keeps the pause table's token and the last page the server took",
+            previous: (Some("7/12:00"), Some("fingerprints page of 20 records")),
+            expected_outcome: (Some("7/12:00"), Some("fingerprints page of 20 records")),
         },
         RepublishTokenTestCase {
-            description: "the first publication has no token yet",
-            previous_token: None,
-            expected_token: None,
+            description: "the first publication has no token and no page taken yet",
+            previous: (None, None),
+            expected_outcome: (None, None),
         },
     ];
     for test_case in test_cases {
@@ -1698,16 +1706,24 @@ fn given_a_quiet_pause_table_when_the_location_publishes_again_then_the_new_sync
         let mut previous = metadata_sync((one_location(), 1), (3600, 1800));
         previous.dynamic_quiet_tokens.extend(
             test_case
-                .previous_token
+                .previous
+                .0
                 .map(|token| (one_location().remove(0), token.to_owned())),
         );
+        previous.last_taken = test_case
+            .previous
+            .1
+            .map(|page| (page.to_owned(), chrono::Utc::now()));
         let (_, _, state) = republished_location(directory.path(), false, Some(previous));
         assert_eq!(
-            state
-                .dynamic_quiet_tokens
-                .get(&one_location().remove(0))
-                .map(String::as_str),
-            test_case.expected_token,
+            (
+                state
+                    .dynamic_quiet_tokens
+                    .get(&one_location().remove(0))
+                    .map(String::as_str),
+                state.last_taken.as_ref().map(|(page, _)| page.as_str()),
+            ),
+            test_case.expected_outcome,
             "{}",
             test_case.description
         );

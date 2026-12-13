@@ -136,7 +136,7 @@
 	.custom input {
 		padding: 2px 6px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--foreground);
 		font-family: var(--font-mono);

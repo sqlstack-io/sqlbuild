@@ -47,6 +47,20 @@ pub(crate) struct GroupLimitTestCase {
     pub(crate) expected_unblocked_run: u128,
 }
 
+pub(crate) struct WaitingMembersClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the claim takes a run while every queued member waits.
+    pub(crate) expected_claimed: bool,
+}
+
+pub(crate) struct FailedUpstreamClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The job of the run the claim takes after failing the member it waits for.
+    pub(crate) expected_claimed: Option<&'static str>,
+}
+
 pub(crate) struct BacklogClaimTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -57,6 +71,14 @@ pub(crate) struct CoalescedRunTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_runs: usize,
+}
+
+/// A manual run of the job queued before its schedule's tick falls due, narrowed at launch to `select` when it names any.
+pub(crate) struct CoveringRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) select: &'static [&'static str],
+    pub(crate) expected_covered: bool,
 }
 
 pub(crate) struct ClaimFailureTestCase {
@@ -111,6 +133,45 @@ pub(crate) struct MonitorBacklogTestCase {
     pub(crate) backend: Backend,
     pub(crate) run_count: usize,
     pub(crate) expected_batches: [usize; 3],
+}
+
+/// One monitor pass over each of `stale` silent running workers, on a fresh store each.
+pub(crate) struct MonitorTurnTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) stale: (usize, usize),
+    /// How many runs each pass marks unresponsive.
+    pub(crate) expected_marked: (usize, usize),
+}
+
+/// A job's schedule ticks while each of `retries` of its retries waits out its delay, on a fresh store each.
+pub(crate) struct TriggerQueueReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) retries: (usize, usize),
+    /// Whether each tick requests a new run, since a waiting retry never covers one.
+    pub(crate) expected_requested: (bool, bool),
+}
+
+/// A group of each of `members` queued member jobs whose snapshot becomes unreadable, on a fresh store each: the larger group's costliest writer turn issues `expected_added_statements` more than the smaller's, counting none when it issues fewer, and afterwards every member holds `expected_member_status` and the group `expected_group_status`, each as `kind status`.
+pub(crate) struct UnreadableGroupCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+    pub(crate) expected_member_status: &'static str,
+    pub(crate) expected_group_status: &'static str,
+}
+
+/// A group of `members` queued member jobs whose snapshot becomes unreadable, where the scheduler fails one page of it and stops: whether that page leaves `expected_more`, the statuses then, `expected_stopped`, and after the next scheduler pass, `expected_resumed`, each as `kind status` counts, and whether that pass's claim launches anything, `expected_claimed`.
+pub(crate) struct InterruptedUnreadableGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: usize,
+    pub(crate) expected_more: bool,
+    pub(crate) expected_stopped: &'static [(&'static str, usize)],
+    pub(crate) expected_resumed: &'static [(&'static str, usize)],
+    pub(crate) expected_claimed: bool,
 }
 
 pub(crate) struct AdmissionParent {
@@ -240,8 +301,8 @@ pub(crate) struct RerunAuditTestCase {
 pub(crate) struct ExactKeyPlanner;
 
 /// Every test's publications share one cache; snapshot IDs and scopes are unique per test.
-static EXACT_KEY_PUBLICATIONS: crate::runs::models::PublicationCache =
-    crate::runs::models::PublicationCache::new();
+static EXACT_KEY_PUBLICATIONS: crate::snapshots::models::PublicationCache =
+    crate::snapshots::models::PublicationCache::new();
 
 impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
     fn preparer(&self) -> crate::runs::types::Preparer {
@@ -252,7 +313,7 @@ impl crate::runs::types::CommandPlanner for ExactKeyPlanner {
         }
     }
 
-    fn publications(&self) -> &crate::runs::models::PublicationCache {
+    fn publications(&self) -> &crate::snapshots::models::PublicationCache {
         &EXACT_KEY_PUBLICATIONS
     }
 }
@@ -640,6 +701,14 @@ pub(crate) struct RetryChainTestCase {
     pub(crate) expected_attempts: Vec<u8>,
     /// The wait a one-hour retry delay shows while the retry is queued.
     pub(crate) expected_delayed_attempt: u8,
+}
+
+/// On SQLite, `history.0` and then `history.1` finished runs of one target with worker logs, whose logs are pruned to the newest 25 and then to the newest 20: the larger store's costliest writer turn of the second pruning takes at most `expected_most_growth_percent` percent of the smaller's VM steps, and each prunes `expected_pruned` logs.
+pub(crate) struct RunLogCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) history: (i64, i64),
+    pub(crate) expected_most_growth_percent: u64,
+    pub(crate) expected_pruned: usize,
 }
 
 pub(crate) struct RunLogRetentionTestCase {
@@ -1086,12 +1155,30 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) expected_selection: &'static [&'static str],
 }
 
+/// A member attempt a person's retry stopped that ends after the retry did, before the dependent member is claimed.
+pub(crate) struct OutlivedRetryOutcomesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many times the person retried the member, each while the attempt before it ran; past one, the middle attempts are still stopping when the dependent is claimed.
+    pub(crate) retries: usize,
+    /// The upstream nodes the dependent member is told did not succeed.
+    pub(crate) expected_not_succeeded: &'static [&'static str],
+}
+
+/// A member attempt a person's retry stopped that is still running once every member has ended.
+pub(crate) struct OutlivedRetryGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The group run's status while the stopped attempt runs, then once it ends.
+    pub(crate) expected_statuses: (RunStatus, RunStatus),
+}
+
 /// The member retries a group run refuses along its life.
 pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// For a running member, a queued one, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
-    pub(crate) expected_refusals: [&'static str; 6],
+    /// For a member that hasn't started, a job outside the group, a person without `run.rerun`, a member with nothing unfinished, and once the group run has ended.
+    pub(crate) expected_refusals: [&'static str; 5],
 }
 
 /// A person's cancel of one member of a running group run.
@@ -1518,12 +1605,61 @@ pub(crate) struct Started {
     pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
 }
 
+/// Two publications of the same models, with short and with long SQL, on one backend.
+pub(crate) struct PublicationBytesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Models in each publication.
+    pub(crate) nodes: usize,
+    /// Each model's SQL length in the small and the bulky publication.
+    pub(crate) sql_bytes: (usize, usize),
+    /// Whether each publication reads back whole, and whether the bulky one issues more statements.
+    pub(crate) expected_whole_and_split: (bool, bool, bool),
+}
+
 /// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
 pub(crate) struct CostBudgetTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_steps: &'static [&'static str],
     pub(crate) expected_hold_within: std::time::Duration,
+}
+
+/// A worker that reports two batches of node results, of `batches` changes each, for one member run.
+pub(crate) struct BatchTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) batches: (usize, usize),
+    /// Whether every node the batch names is stored with its result.
+    pub(crate) expected_stored: bool,
+    /// How many changes of the same batch, sent again, are new.
+    pub(crate) expected_new_on_retry: usize,
+    /// Whether a batch longer than one writer turn stores its changes with strictly later times in order while the store's clock stands still.
+    pub(crate) expected_ordered: bool,
+}
+
+/// The statements each writer turn of one batch issues on average, whether its nodes are stored, and how many of its changes are new when it is sent again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct BatchTurnCost {
+    pub(crate) statements_per_turn: usize,
+    pub(crate) stored: bool,
+    pub(crate) new_on_retry: usize,
+}
+
+/// A group of `members` jobs after one seed job, each skipped when the seed fails, ended either by cancelling the group or by failing the seed.
+pub(crate) struct MemberTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    /// Whether the scheduler's next pass ends every member the measured turn left, after each step.
+    pub(crate) expected_every_member_ended: bool,
+}
+
+/// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MemberTurnCost {
+    pub(crate) statements: usize,
+    pub(crate) every_member_ended: bool,
 }
 
 /// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
@@ -1536,8 +1672,8 @@ pub(crate) struct GroupFinishCostTestCase {
     pub(crate) expected_group: RunStatus,
     /// The status every node of the wide member ends with.
     pub(crate) expected_wide_status: &'static str,
-    /// The longest the scheduler may take to end the widest group.
-    pub(crate) expected_within: std::time::Duration,
+    /// How many times the SQLite VM steps of its costliest writer turn may grow from 50 nodes to 5,000, 100 times as many: linear work grows about 100 times.
+    pub(crate) expected_most_step_growth: u64,
 }
 
 /// What an ended group run stores of its nodes.
@@ -1563,7 +1699,8 @@ pub(crate) struct GroupFinishSummary {
 pub(crate) struct WideGroupEnd {
     pub(crate) status: RunStatus,
     pub(crate) statements: usize,
-    pub(crate) elapsed: std::time::Duration,
+    /// The statements and SQLite VM steps of the costliest writer turn that ended it; PostgreSQL counts no steps.
+    pub(crate) writer_turn: (usize, u64),
     pub(crate) wide_counts: BTreeMap<String, i64>,
     pub(crate) recorded_skips: usize,
 }
@@ -1577,7 +1714,17 @@ pub(crate) struct FinishedGroupNodeTestCase {
     pub(crate) expected_statuses: Vec<(String, String)>,
 }
 
-/// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+/// A group cancelled while its wide member runs, having reported `reports`: whether the scheduler asks that member to cancel, and what the group stores once it ends.
+pub(crate) struct GroupCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+    /// Whether the scheduler asks the running member to cancel once its group is cancelled.
+    pub(crate) expected_member_asked: bool,
+}
+
+/// A group whose wide member reports `reports` before it ends, and what the group stores once it ends.
 pub(crate) struct GroupFinishRowsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1623,6 +1770,22 @@ pub(crate) struct GroupFailuresRerunTestCase {
     ),
 }
 
+/// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
+pub(crate) struct GroupAuditRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The job or group the source run runs, and its member that fails the audit.
+    pub(crate) source: (&'static str, &'static str),
+    /// How that member's nodes end, and the model the audit failed attached to, if any.
+    pub(crate) failed_audit: (crate::runs::models::NodeOutcome, Option<&'static str>),
+    /// The rerun's filter, `{failed}` standing for the source run's ID.
+    pub(crate) rerun_select: &'static str,
+    /// The members the rerun holds and the keys each runs; none when it is refused.
+    pub(crate) expected_members: Option<&'static [(&'static str, &'static [&'static str])]>,
+    /// Why the rerun is refused, `{failed}` standing for the source run's ID.
+    pub(crate) expected_refusal: Option<&'static str>,
+}
+
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,
@@ -1635,4 +1798,14 @@ pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) also_select: &'static [&'static str],
     /// The new run's origin and the run it reruns, `true` for the source.
     pub(crate) expected_link: (crate::runs::models::RunOrigin, bool),
+}
+
+pub(crate) struct GroupAuditSkipTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The members each round of the rerun starts, in order.
+    pub(crate) expected_rounds: &'static [&'static [&'static str]],
+    pub(crate) expected_status: RunStatus,
+    /// Whether the rerun from failure selects the failed node, and how many member audits it holds.
+    pub(crate) expected_from_failure: (bool, usize),
 }

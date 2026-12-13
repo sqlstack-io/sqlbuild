@@ -42,6 +42,9 @@ For a change confined to one Rust crate, run its focused tests before rebuilding
 cargo test -p sqlbuild-sqltext given_model_files_when_matching_headers_then_offsets_follow_the_python_pattern
 ```
 
+Tests in the `sqlbuild-python*` crates must not reach CPython: they link on their own, but not in
+the workspace build that `make check-ci` and CI run, where libpython is left out.
+
 Control-plane integration tests require Docker and run both SQLite and PostgreSQL:
 
 ```bash
@@ -109,12 +112,17 @@ every wheel platform.
 
 While a release pull request's distributions are built and checked, the merge queue holds back
 any merge group with a commit that would change that release, such as a `feat` or `fix`, and
-labels its pull requests `release-freeze`. A `ci`, `docs`, `test` or `chore` change keeps merging,
-and so does a group whose pull requests were all queued before the release pull request opened;
-the release refreshes behind it.
+labels its pull requests `release-freeze`, however early they were queued, so one release attempt
+builds its distributions once. A `ci`, `docs`, `test` or `chore` change keeps merging.
 A held pull request goes back in the queue by itself when the release merges, when the release's
 checks fail, or 180 minutes after they started; don't push to it or re-queue it by hand to get it
 moving.
+
+Before building, the release checks wait for the merge groups that were already queued when the
+release pull request opened: its `Verify` reads "Waiting for queued merges", and those groups
+merge into the same release while later ones are held as usual. The build starts once none of
+them is left, or 90 minutes after the release pull request opened. Don't take a pull request out
+of the queue during this wait: the groups behind it restart.
 
 For focused iteration, run the narrowest relevant pytest target, for example:
 

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::runs::_helpers::requests::permissions::rewrites_history;
+use crate::runs::constants::AUDIT_KEY_PREFIX;
 use crate::runs::models::RunRequest;
 use crate::snapshots::main::reads::decoded_snapshot_nodes::decoded_snapshot_nodes;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -37,7 +38,7 @@ pub(crate) async fn project_queued_run(
             Parameter::OptionalText(request.job_key.clone()), Parameter::OptionalId(request.parent_run_id), Parameter::Id(request.root_run_id),
             Parameter::OptionalId(request.trigger_id), Parameter::OptionalId(request.tick_id), Parameter::OptionalId(request.rerun_of_run_id),
             Parameter::Text(request.requested_by.clone()), Parameter::Integer(request.priority), Parameter::Json(selection), Parameter::Text(digest),
-            Parameter::Time(now), Parameter::Json(json!({"pending": request.selection.len()})), Parameter::Integer(cursor), Parameter::Json(json!(request)),
+            Parameter::Time(now), Parameter::Json(pending_counts(request)), Parameter::Integer(cursor), Parameter::Json(json!(request)),
             Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
     insert_pending_nodes(transaction, request, &request.selection).await
 }
@@ -90,7 +91,7 @@ async fn rewrite_queued_request(
         "UPDATE sqb_runs SET request_json=$2, selection_json=$3, write_set_digest=$4, node_counts_json=$5 \
          WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
         vec![Parameter::Id(request.run_id), Parameter::Json(json!(request)), Parameter::Json(selection),
-            Parameter::Text(write_set_digest(request)?), Parameter::Json(json!({"pending": request.selection.len()}))]).await?;
+            Parameter::Text(write_set_digest(request)?), Parameter::Json(pending_counts(request))]).await?;
     Ok((transaction, !rows.is_empty()))
 }
 
@@ -106,7 +107,7 @@ pub(crate) async fn refreeze_queued_run(
          WHERE run_id=$1 AND status='queued' AND worker_instance IS NULL RETURNING run_id",
         vec![Parameter::Id(request.run_id), Parameter::Id(request.snapshot_id), Parameter::OptionalText(request.image_id.clone()),
             Parameter::Json(json!(request)), Parameter::Json(selection), Parameter::Text(write_set_digest(request)?),
-            Parameter::Json(json!({"pending": request.selection.len()})),
+            Parameter::Json(pending_counts(request)),
             Parameter::Boolean(rewrites_history(request, std::slice::from_ref(request)))]).await?;
     if rows.is_empty() {
         return Ok((transaction, false));
@@ -140,6 +141,12 @@ pub(crate) async fn record_stale_reads(
     Ok(transaction)
 }
 
+/// A queued run's node counts: every selected node pending, not counting audits, which get their rows as they run.
+fn pending_counts(request: &RunRequest) -> Value {
+    let nodes = request.selection.iter();
+    json!({"pending": nodes.filter(|key| !key.starts_with(AUDIT_KEY_PREFIX)).count()})
+}
+
 fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
     Ok(sha256_hex(
         &serde_json::to_vec(&request.write_set)
@@ -147,12 +154,17 @@ fn write_set_digest(request: &RunRequest) -> Result<String, ControlError> {
     ))
 }
 
-/// Each of `nodes` starts pending, with whether the run writes it and its materialization, in statements that do not grow with their number. Materializations come from the snapshot's shared decode when another reader has made it, otherwise from decoding these nodes alone.
+/// Each of `nodes` but audits starts pending, with whether the run writes it and its materialization, in statements that do not grow with their number. A selected audit gets its row from its check facts once it runs, as an audit that runs with its node does. Materializations come from the snapshot's shared decode when another reader has made it, otherwise from decoding these nodes alone.
 async fn insert_pending_nodes(
     transaction: ControlTransaction,
     request: &RunRequest,
     nodes: &BTreeSet<String>,
 ) -> Result<ControlTransaction, ControlError> {
+    let nodes: &BTreeSet<String> = &nodes
+        .iter()
+        .filter(|key| !key.starts_with(AUDIT_KEY_PREFIX))
+        .cloned()
+        .collect();
     if nodes.is_empty() {
         return Ok(transaction);
     }

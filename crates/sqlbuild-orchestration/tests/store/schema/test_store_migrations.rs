@@ -6,13 +6,14 @@ use crate::store::constants::{INDEXES, SCHEMA};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::schema::helpers::{
     BASELINE_ROWS, POPULATED_TABLES, POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
-    execute, migration_names, query_items, rebuilt_runs_table, recorded_version, schema_shape,
-    service_account_key, table_rows, without_added_columns,
+    execute, migration_file_mismatches, migration_names, query_items, rebuilt_runs_table,
+    recorded_version, schema_shape, service_account_key, table_rows, without_added_columns,
 };
 use crate::store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
-    MigrationRefusalTestCase, PinnedChecksumTestCase, ServiceAccountUpgradeTestCase,
-    StoreMigrationPlanTestCase, TableRebuildTestCase,
+    MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
+    ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase, StoreMigrationPlanTestCase,
+    TableRebuildTestCase,
 };
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_migrations::_helpers::migration::{
@@ -130,7 +131,11 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         25,
-        "c4e44e50fa15de703f61766773fda5fb96d596148221032aac8fe720065aae82",
+        "706fd6928954652a8412be4f09b60389d8b1685677ee675064146329f56f9e20",
+    ),
+    (
+        26,
+        "28838a4391f2c297d363e5a660a7485efaafeea65694586f512851370196e81b",
     ),
 ];
 const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
@@ -233,7 +238,11 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     ),
     (
         25,
-        "a9bd5958d2d9b7516bfac327d969a166483fd13968a1ae85b2d0d333a2268b13",
+        "d854922eead33cdc2cc8971b489d85d0ed2e7f9118f4e0b7542a27250fb2c955",
+    ),
+    (
+        26,
+        "473c004361fab0ab4ce60389d14b01ccf29392efe66b42f276173d9e2593a483",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
@@ -554,6 +563,7 @@ fn given_a_migration_rebuilding_a_referenced_table_when_migrating_then_rows_and_
                 sqlite: rebuilt_runs_table(store).await,
                 postgres: WIDEN_RUN_STATUS_POSTGRES,
                 step: None,
+                rebuilds_recall_views: false,
             };
 
             migrate_with(store, &[migration])
@@ -733,6 +743,7 @@ fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_c
                 sqlite: "",
                 postgres: "",
                 step: None,
+                rebuilds_recall_views: false,
             });
             let after = (
                 plan_store_migration(&baseline.store)
@@ -846,6 +857,7 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
                 sqlite: DANGLING_RUN_NODE,
                 postgres: DANGLING_RUN_NODE,
                 step: None,
+                rebuilds_recall_views: false,
             };
 
             let error = migrate_with(store, &[migration])
@@ -865,5 +877,65 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_the_shipped_migration_files_when_listed_then_each_number_names_the_one_migration_at_that_version()
+ {
+    let test_cases = [ShippedMigrationFilesTestCase {
+        description: "every migration number has exactly the SQLite and PostgreSQL files of the migration at that version",
+        directory: "src/store_migrations/sql",
+        expected_mismatches: &[],
+    }];
+    for test_case in test_cases {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(test_case.directory);
+        assert_eq!(
+            migration_file_mismatches(&directory, MIGRATIONS),
+            test_case.expected_mismatches,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_migration_files_that_clash_or_are_missing_when_listed_then_each_wrong_number_is_reported()
+{
+    let test_cases = [
+        MigrationFilesTestCase {
+            description: "two branches that each added migration 0002",
+            files: &[
+                "0002_large_project_server.sqlite.sql",
+                "0002_large_project_server.postgres.sql",
+                "0002_plan_polls.sqlite.sql",
+                "0002_plan_polls.postgres.sql",
+            ],
+            migrations: 1,
+            expected_mismatches: &[
+                "0002: large_project_server.postgres.sql large_project_server.sqlite.sql plan_polls.postgres.sql plan_polls.sqlite.sql / large_project_server",
+            ],
+        },
+        MigrationFilesTestCase {
+            description: "a migration listed without its files",
+            files: &[
+                "0002_large_project_server.sqlite.sql",
+                "0002_large_project_server.postgres.sql",
+            ],
+            migrations: 2,
+            expected_mismatches: &["0003:  / attention_acknowledgement_index"],
+        },
+    ];
+    for test_case in test_cases {
+        let written = tempfile::tempdir().expect("migration directory");
+        for file in test_case.files {
+            std::fs::write(written.path().join(file), "SELECT 1").expect("migration file");
+        }
+        assert_eq!(
+            migration_file_mismatches(written.path(), &MIGRATIONS[..test_case.migrations]),
+            test_case.expected_mismatches,
+            "{}",
+            test_case.description
+        );
     }
 }

@@ -125,7 +125,8 @@ sqb build --select jobpath:billing/
 sqb build --select "jobpath:billing/,tag:finance"
 ```
 
-`jobpath:` selects nodes only: unlike naming a job, it doesn't apply the jobs' settings. A folder no
+`jobpath:` selects nodes only: unlike naming a job, it doesn't apply the jobs' settings. In `sqb build`
+and `sqb plan` it skips the folder's clone and janitor jobs, which a build doesn't run. A folder no
 job is declared in is an error that names the closest folders.
 
 SQLBuild reads job and job group files without running project Python.

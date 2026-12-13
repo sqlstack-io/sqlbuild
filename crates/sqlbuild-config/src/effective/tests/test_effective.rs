@@ -180,7 +180,7 @@ fn given_local_target_when_merging_then_set_fields_override_by_their_rule() {
             expected_result: &[
                 ("database", || FieldValue::Scalar(Some(3))),
                 ("connection", || FieldValue::Map(Some(vec![("project", 0)]))),
-                ("max_duration_seconds", || FieldValue::Scalar(Some(20))),
+                ("max_duration_seconds", || FieldValue::Scalar(Some(21))),
             ],
         },
         MergeTestCase {

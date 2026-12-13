@@ -464,6 +464,8 @@ pub enum ApiErrorCode {
     Conflict,
     /// The location the request needs hasn't checked in.
     NotCheckingIn,
+    /// The location process hasn't checked in for this target yet; it may retry after its next check-in.
+    UnregisteredInstance,
     /// A pinned snapshot the request reads no longer decodes.
     UnreadableSnapshot,
     RateLimited,
@@ -499,6 +501,7 @@ impl ApiErrorCode {
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::Conflict => "conflict",
             Self::NotCheckingIn => "not_checking_in",
+            Self::UnregisteredInstance => "unregistered_instance",
             Self::UnreadableSnapshot => "unreadable_snapshot",
             Self::RateLimited => "rate_limited",
             Self::ReleaseMismatch => "release_mismatch",
@@ -976,10 +979,16 @@ pub struct ServerFacts {
     pub version: String,
     /// How long an API request takes before the server logs where its time went.
     pub slow_request: crate::health::models::SlowRequestLimit,
+    /// How long an API request takes before the server records it in Recall's `server_requests`.
+    pub server_request_threshold: crate::health::models::ServerRequestThreshold,
+    /// How long the control database keeps recorded requests.
+    pub server_requests: crate::health::models::ServerRequestRetention,
     /// Estimated decoded bytes of snapshots kept for every reader to share.
     pub snapshot_cache: crate::snapshots::models::SnapshotCacheLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
+    /// Which locations republish without credentials.
+    pub anonymous_republish: crate::credentials::models::AnonymousRepublish,
     pub audit: crate::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,

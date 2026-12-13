@@ -1,5 +1,169 @@
 # Changelog
 
+## [0.355.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.354.0...v0.355.0) (2026-12-13)
+
+
+### Features
+
+* **load:** pass SQLLoad's published session options and set source connections per target ([#2302](https://github.com/sqlstack-io/sqlbuild/issues/2302)) ([5c8356c](https://github.com/sqlstack-io/sqlbuild/commit/5c8356cbae85190c2e11d2abcf2275e48419d803))
+* **ui:** a run's Graph badges each node with that run's checks ([#2308](https://github.com/sqlstack-io/sqlbuild/issues/2308)) ([91055cc](https://github.com/sqlstack-io/sqlbuild/commit/91055cc502357dc33486c0981e1754ec4fe3da61))
+* **ui:** rerun a running job from the run page, stopping it first ([#2310](https://github.com/sqlstack-io/sqlbuild/issues/2310)) ([00e005c](https://github.com/sqlstack-io/sqlbuild/commit/00e005c657920f28b3fd4fc68ab1cf83e02ccd2a))
+
+
+### Bug Fixes
+
+* list each audit's node and column as fields, so a column holding ':' stays whole ([#2313](https://github.com/sqlstack-io/sqlbuild/issues/2313)) ([1544588](https://github.com/sqlstack-io/sqlbuild/commit/154458816bd57dff949a4f297504002b64d6b060))
+* location reads, the watchdog's failing-location scan and state-history pruning keep writer turns bounded ([#2305](https://github.com/sqlstack-io/sqlbuild/issues/2305)) ([3429758](https://github.com/sqlstack-io/sqlbuild/commit/3429758fc6822a83e68cf2f37100e5cbd2a198d3))
+* **location:** reconnect the history sync once when the warehouse login has expired ([#2300](https://github.com/sqlstack-io/sqlbuild/issues/2300)) ([4fb8316](https://github.com/sqlstack-io/sqlbuild/commit/4fb8316e7298c21bba797af9f5c17aeb8b1b5719))
+* **ui:** a live log shows no row half under its header, and trigger switches keep clicks made during a save ([#2303](https://github.com/sqlstack-io/sqlbuild/issues/2303)) ([5914ff7](https://github.com/sqlstack-io/sqlbuild/commit/5914ff72a0a6226961fcf683fbf8e3681ac4a973))
+* **ui:** every corner follows the theme, and check badges read in light theme ([#2312](https://github.com/sqlstack-io/sqlbuild/issues/2312)) ([14ec6cb](https://github.com/sqlstack-io/sqlbuild/commit/14ec6cba6ac7ac324e6152e327cb312996f1f551))
+* **ui:** show a timeline row's elapsed time, with its node work in the tooltip ([#2314](https://github.com/sqlstack-io/sqlbuild/issues/2314)) ([c8e1f37](https://github.com/sqlstack-io/sqlbuild/commit/c8e1f37f000da737d436964089fe15a3bd9eb0a5))
+* **ui:** show row counts, fit phone widths, group clone plans and note partly synced plans ([#2311](https://github.com/sqlstack-io/sqlbuild/issues/2311)) ([ef7599d](https://github.com/sqlstack-io/sqlbuild/commit/ef7599db5b3a1c070b55b480fa67fa9dbb847a60))
+
+## [0.354.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.353.0...v0.354.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* a job's run_event sensor no longer fires for a run of the job narrowed with select or exclude, and such a queued run no longer covers a schedule tick. RunEvent.scope now reports the scope of job runs too, so a rerun of a job reports RERUN_OF_FAILURES instead of FULL.
+
+### Features
+
+* run a server build naming jobs as those jobs' runs, and count narrowed job runs as partial ([#2299](https://github.com/sqlstack-io/sqlbuild/issues/2299)) ([0bb4014](https://github.com/sqlstack-io/sqlbuild/commit/0bb4014d22173868b5abb5a8ca2143dfc879b81d))
+
+
+### Bug Fixes
+
+* **ci:** compare pull requests with the main they are tested on ([#2297](https://github.com/sqlstack-io/sqlbuild/issues/2297)) ([be61d83](https://github.com/sqlstack-io/sqlbuild/commit/be61d83c646ace9cbdfc21bb4944984b790c238b))
+* **recall:** read a target's Recall store without its env file ([#2298](https://github.com/sqlstack-io/sqlbuild/issues/2298)) ([48228b9](https://github.com/sqlstack-io/sqlbuild/commit/48228b99d8b0af02882fa98633278fd4f24149ec))
+* **ui:** act on picked nodes from the run page, and record every page of the demo ([#2281](https://github.com/sqlstack-io/sqlbuild/issues/2281)) ([91fcd20](https://github.com/sqlstack-io/sqlbuild/commit/91fcd20b40364a7d7d76d6a3fc32a63eb92499c0))
+
+## [0.353.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.352.0...v0.353.0) (2026-12-13)
+
+
+### Features
+
+* record slow server requests in Recall's server_requests view ([#2225](https://github.com/sqlstack-io/sqlbuild/issues/2225)) ([7e93244](https://github.com/sqlstack-io/sqlbuild/commit/7e93244c9dfeb509564a5debcc828ea58f841781))
+
+## [0.352.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.351.0...v0.352.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* ClickHouse tables no longer carry a `sqlbuild generation` table comment; the model description replaces it. Dropping and recreating a ClickHouse microbatch target outside SQLBuild no longer starts a new ledger generation.
+
+### Features
+
+* write warehouse comments on ClickHouse, MotherDuck and SQL Server ([#2238](https://github.com/sqlstack-io/sqlbuild/issues/2238)) ([53ac197](https://github.com/sqlstack-io/sqlbuild/commit/53ac197842b42511a82ca05ea209d07d78383a27))
+
+## [0.351.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.350.0...v0.351.0) (2026-12-13)
+
+
+### Features
+
+* read the control database URL from SQLBUILD_CONTROL_DATABASE_URL_FILE and follow a rotated password without a restart ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* sqb admin rotate-token --overlap-minutes keeps the old location token working for a window ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+
+### Bug Fixes
+
+* a worker launched while its control server restarts waits for it instead of failing the run ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* live updates recover from a silent or broken LISTEN session ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+* the control server stops waiting on a control database that no longer answers ([b15116e](https://github.com/sqlstack-io/sqlbuild/commit/b15116e5c5e0b6559e2ca0fb1e4a7c7604abd5a7))
+
+## [0.350.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.349.0...v0.350.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290))
+
+### Features
+
+* --vars takes KEY=VALUE and repeats, and the Plan page reads quotes as a shell does ([#2286](https://github.com/sqlstack-io/sqlbuild/issues/2286)) ([488d3fc](https://github.com/sqlstack-io/sqlbuild/commit/488d3fc00dab91e806b0f30def3d58178d4548ba))
+* let a server open republish to requests without credentials ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+
+
+### Bug Fixes
+
+* a republish requested while another of its target waits joins it ([f5737bd](https://github.com/sqlstack-io/sqlbuild/commit/f5737bd2812096a38f4bdd419ed270713241d03a))
+* builds replace dropped warehouse connections and set connection timeout defaults ([#2290](https://github.com/sqlstack-io/sqlbuild/issues/2290)) ([d505a8b](https://github.com/sqlstack-io/sqlbuild/commit/d505a8ba8cebe79e7fa4c7a821a1fd381ac7d73b))
+* rerun a job group's failed singular audit in the member that ran it ([#2291](https://github.com/sqlstack-io/sqlbuild/issues/2291)) ([32bec87](https://github.com/sqlstack-io/sqlbuild/commit/32bec879cf684b38e7d8e9d7c4216206aa3026d2))
+* **server:** list the nodes each SQL test reads ([#2289](https://github.com/sqlstack-io/sqlbuild/issues/2289)) ([80a74ed](https://github.com/sqlstack-io/sqlbuild/commit/80a74ed87cd2f7802ac5320b66f9124dadb110ab))
+
+## [0.349.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.348.0...v0.349.0) (2026-12-12)
+
+
+### Features
+
+* let a project stop requiring descriptions with [settings] require_descriptions ([#2249](https://github.com/sqlstack-io/sqlbuild/issues/2249)) ([0cbbf0d](https://github.com/sqlstack-io/sqlbuild/commit/0cbbf0d045e2fbb06a8774fa6e9ef56141d059a1))
+
+
+### Bug Fixes
+
+* let a server run plan and run the audits it selects ([#2246](https://github.com/sqlstack-io/sqlbuild/issues/2246)) ([9795fe5](https://github.com/sqlstack-io/sqlbuild/commit/9795fe57a7b072bd418898671d88dad4f4be674b))
+* let builds that start together create shared schemas and state tables ([#2283](https://github.com/sqlstack-io/sqlbuild/issues/2283)) ([f99977a](https://github.com/sqlstack-io/sqlbuild/commit/f99977a3620524512b5b017f716779197c22e70f))
+* **ui:** catalog panels and lists show names and values whole, and docs move everyday features out of Advanced ([#2248](https://github.com/sqlstack-io/sqlbuild/issues/2248)) ([404dfc3](https://github.com/sqlstack-io/sqlbuild/commit/404dfc37ccbddae873b1ec11521eedfef59c20c9))
+* **ui:** run and node pages read only what changed, follow renamed nodes and suggest filters ([#2268](https://github.com/sqlstack-io/sqlbuild/issues/2268)) ([88816fb](https://github.com/sqlstack-io/sqlbuild/commit/88816fb5a07290b19b2e318171c1c5bd3f12939f))
+
+## [0.348.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.347.0...v0.348.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **load:** Databricks loads (load: sources and @loader nodes) need volume on the Databricks connection; without it they fail with the fix.
+
+### Features
+
+* **load:** load through SQLLoad 0.97 sessions, staging Databricks loads in the connection's volume ([#2269](https://github.com/sqlstack-io/sqlbuild/issues/2269)) ([5ff4e71](https://github.com/sqlstack-io/sqlbuild/commit/5ff4e71b961d0a53dacee3b2da3825372ae3aaa3))
+* retry a running group member, stopping it first ([#2259](https://github.com/sqlstack-io/sqlbuild/issues/2259)) ([a73cf81](https://github.com/sqlstack-io/sqlbuild/commit/a73cf81acf0c417cc1a72c0064bde5bdcbb93e90))
+
+
+### Bug Fixes
+
+* relaunch interrupted launches, wait out statement-limit timeouts, and report repeated scheduler fences ([#2278](https://github.com/sqlstack-io/sqlbuild/issues/2278)) ([544435f](https://github.com/sqlstack-io/sqlbuild/commit/544435f106a2b9b551a586d6c52ed147e454a40f))
+* **ui:** the Rerun menu says it reruns downstream, and offers just what didn't succeed ([#2251](https://github.com/sqlstack-io/sqlbuild/issues/2251)) ([1a82f2d](https://github.com/sqlstack-io/sqlbuild/commit/1a82f2dba0df8a0be99d44e68821e674fa8d6cc6))
+* write snapshot publications and warehouse history pages in set-based statements, and wait out a slow control server ([#2277](https://github.com/sqlstack-io/sqlbuild/issues/2277)) ([4ad05d6](https://github.com/sqlstack-io/sqlbuild/commit/4ad05d6be6f5d628daeb6af22d8f8478cef0333a))
+
+## [0.347.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.346.0...v0.347.0) (2026-12-12)
+
+
+### Features
+
+* **ui:** retry a group run's job that built nothing from its row or its panel ([#2205](https://github.com/sqlstack-io/sqlbuild/issues/2205)) ([f1cdd6a](https://github.com/sqlstack-io/sqlbuild/commit/f1cdd6aa3f2ab674924cf083a370d0343a9283ff))
+
+
+### Bug Fixes
+
+* open a new local Recall store when another writer opens it at the same moment ([#2230](https://github.com/sqlstack-io/sqlbuild/issues/2230)) ([496647f](https://github.com/sqlstack-io/sqlbuild/commit/496647f83ba030a42cdc0c63e202ca377b6d1b7d))
+* read each job group once per scheduler claim, however many members wait ([#2258](https://github.com/sqlstack-io/sqlbuild/issues/2258)) ([d3d0270](https://github.com/sqlstack-io/sqlbuild/commit/d3d027023e3772c0eb4ea2e7400c860f3adfe3ef))
+* renew the scheduler lease outside the writer lock on PostgreSQL ([#2257](https://github.com/sqlstack-io/sqlbuild/issues/2257)) ([09ebce3](https://github.com/sqlstack-io/sqlbuild/commit/09ebce35d72c63ef10ee02b1629b0dc1786cf93f))
+* say why location work is refused and flag lasting refusals ([#2245](https://github.com/sqlstack-io/sqlbuild/issues/2245)) ([ed2d4af](https://github.com/sqlstack-io/sqlbuild/commit/ed2d4af85e4a8c1b5f48c88eaac866437da8dfaf))
+* sqb build refuses a clone job and names the sqb clone that runs it ([#2242](https://github.com/sqlstack-io/sqlbuild/issues/2242)) ([b29c25d](https://github.com/sqlstack-io/sqlbuild/commit/b29c25d61963cba26ca72d36a1cda01217af7d3d))
+* **ui:** lists show their values in full at common desktop widths ([#2256](https://github.com/sqlstack-io/sqlbuild/issues/2256)) ([f8a6a01](https://github.com/sqlstack-io/sqlbuild/commit/f8a6a01f571c7beb85127f45f4fe92f774abf978))
+* **ui:** stop a full refresh's plan section from reading pages forever ([#2260](https://github.com/sqlstack-io/sqlbuild/issues/2260)) ([88bb799](https://github.com/sqlstack-io/sqlbuild/commit/88bb79978f074f139bb6900dd9a0d594b9c6c075))
+* write changed comments after in-place promotion, and name Snowflake quoted columns exactly ([#2235](https://github.com/sqlstack-io/sqlbuild/issues/2235)) ([80be47d](https://github.com/sqlstack-io/sqlbuild/commit/80be47dfa5db707ccaa1d4ba8ada433f4aa62542))
+
+## [0.346.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.345.0...v0.346.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222))
+
+### Features
+
+* keep loaders' bookkeeping in loader_schema and own tables in default_schema ([#2222](https://github.com/sqlstack-io/sqlbuild/issues/2222)) ([40b10c1](https://github.com/sqlstack-io/sqlbuild/commit/40b10c10101d34e15823f458fdb70a7ad104af6c))
+
+
+### Bug Fixes
+
+* a failed audit reads as a failure on the run page ([#2228](https://github.com/sqlstack-io/sqlbuild/issues/2228)) ([59ae929](https://github.com/sqlstack-io/sqlbuild/commit/59ae929bac7e46b32575ed02ea06c60d3f2039c2))
+* let concurrent first runs create PostgreSQL state tables without failing ([#2241](https://github.com/sqlstack-io/sqlbuild/issues/2241)) ([0c564df](https://github.com/sqlstack-io/sqlbuild/commit/0c564df79ef977c37a47b175bd515fe9d440c6bf))
+* show a clone job's run on the Plan page as the sqb clone it executes ([#2240](https://github.com/sqlstack-io/sqlbuild/issues/2240)) ([c5aca21](https://github.com/sqlstack-io/sqlbuild/commit/c5aca21828c3901b2b8b008eef7aea73c2cdd81f))
+* **ui:** a live page follows its change feed again when the stream falls silent ([#2202](https://github.com/sqlstack-io/sqlbuild/issues/2202)) ([0bb035a](https://github.com/sqlstack-io/sqlbuild/commit/0bb035aad1c72c530ee7711b5aa53c142365ff83))
+* **ui:** limit run-page suggestions to the run, and keep a typed log search ([#2227](https://github.com/sqlstack-io/sqlbuild/issues/2227)) ([584133f](https://github.com/sqlstack-io/sqlbuild/commit/584133fd3d25b28ed41f2f2dc3fc249f3a1a9822))
+
 ## [0.345.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.344.0...v0.345.0) (2026-12-11)
 
 

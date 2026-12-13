@@ -92,6 +92,8 @@ export type Run = {
 	settings: Record<string, unknown>;
 	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
 	command: string[] | null;
+	/** The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
+	adhocJobs: string[];
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
 	work: RunWork;
 	/** The cursor window a backfill processes, inclusive; null for every other run. */
@@ -1250,6 +1252,8 @@ export type JobLaunchOptions = {
 	select?: string[];
 	/** Leaves the job's nodes these selectors select out of the run. */
 	exclude?: string[];
+	/** The run's ID, picked by the caller so it can open the run's page before the server answers; a new one when unset. */
+	runId?: string;
 };
 
 // ---- jobs and job groups ----

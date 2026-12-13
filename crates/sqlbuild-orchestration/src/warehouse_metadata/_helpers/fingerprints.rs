@@ -1,15 +1,17 @@
 //! Fixed legacy fingerprint keys and validation of bounded source history pages.
 
-use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Value, json};
 use sqlbuild_core::constants::FINGERPRINT_TABLE_NAME;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::store::errors::ControlError;
-use crate::store::main::{compress::compress, query::query, store_source_text::store_source_text};
+use crate::store::main::{compress::compress, insert_bodies::insert_bodies};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
-    fill_record_hash, outside_scan, scoped_event_id, validate_fields,
+    fill_record_hashes, json_row, outside_scan, scoped_event_id, validate_fields, write_rows,
 };
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseFingerprintRecord};
@@ -71,57 +73,138 @@ pub(crate) fn source_event_id(record: &WarehouseFingerprintRecord) -> String {
     )
 }
 
-/// Store one fingerprint and its definition text; its event ID, and whether it was new.
-pub(crate) async fn insert_fingerprint(
-    mut transaction: ControlTransaction,
+/// Store a page's fingerprints and the definition texts of those the store lacks, in a few statements however many there are; each record's event ID in page order, and whether any fingerprint was new. A fingerprint the store holds keeps its stored row and takes the record hash the location computed for it; a page's repeat of a fingerprint adds nothing to its first record.
+pub(crate) async fn insert_fingerprints(
+    transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    record: &WarehouseFingerprintRecord,
-) -> Result<(ControlTransaction, Uuid, bool), ControlError> {
-    let source_event_id = source_event_id(record);
-    let event_id = scoped_event_id(
-        (location_id, target),
-        (
-            record.state_database.as_deref(),
-            &record.state_schema,
-            FINGERPRINT_TABLE_NAME,
-        ),
-        &source_event_id,
-    )?;
-    let hash: String = record_hash(record)?;
-    let existing;
-    (transaction, existing) = query(
+    records: &[WarehouseFingerprintRecord],
+) -> Result<(ControlTransaction, Vec<Uuid>, bool), ControlError> {
+    let mut keys: Vec<Uuid> = Vec::with_capacity(records.len());
+    let mut page: BTreeMap<Uuid, (String, &WarehouseFingerprintRecord)> = BTreeMap::new();
+    for record in records {
+        let source_event_id = source_event_id(record);
+        let event_id = scoped_event_id(
+            (location_id, target),
+            (
+                record.state_database.as_deref(),
+                &record.state_schema,
+                FINGERPRINT_TABLE_NAME,
+            ),
+            &source_event_id,
+        )?;
+        keys.push(event_id);
+        page.entry(event_id).or_insert((source_event_id, record));
+    }
+    let ids: Vec<Value> = page
+        .keys()
+        .map(|event_id| json_row(&transaction, vec![("event_id", Parameter::Id(*event_id))]))
+        .collect();
+    let source = transaction.json_rows("$1", &[("event_id", "UUID")]);
+    let (transaction, stored) = write_rows(
         transaction,
-        "SELECT event_id FROM sqb_warehouse_fingerprints WHERE event_id=$1",
-        vec![Parameter::Id(event_id)],
+        &format!(
+            "SELECT event_id FROM sqb_warehouse_fingerprints WHERE event_id IN (SELECT j.event_id FROM {source})"
+        ),
+        (ids, &[]),
     )
     .await?;
-    if !existing.is_empty() {
-        transaction =
-            fill_record_hash(transaction, "sqb_warehouse_fingerprints", (event_id, &hash)).await?;
-        return Ok((transaction, event_id, false));
+    let stored: BTreeSet<String> = stored
+        .iter()
+        .filter_map(|row| row["event_id"].as_str().map(str::to_owned))
+        .collect();
+    let mut hashes: Vec<(Uuid, String)> = Vec::new();
+    let mut bodies: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut rows: Vec<Value> = Vec::new();
+    for (event_id, (source_event_id, record)) in page {
+        let hash: String = record_hash(record)?;
+        if stored.contains(&event_id.to_string()) {
+            hashes.push((event_id, hash));
+            continue;
+        }
+        let definition_text_hash = sha256_hex(record.definition.as_bytes());
+        if !bodies.contains_key(&definition_text_hash) {
+            bodies.insert(
+                definition_text_hash.clone(),
+                compress(record.definition.as_bytes())?,
+            );
+        }
+        let mut record_json = json!(record);
+        if let Value::Object(object) = &mut record_json {
+            object.remove("definition");
+        }
+        rows.push(json_row(
+            &transaction,
+            vec![
+                ("event_id", Parameter::Id(event_id)),
+                ("source_event_id", Parameter::Text(source_event_id)),
+                ("observed_at", Parameter::Time(record.ts)),
+                (
+                    "definition_text_hash",
+                    Parameter::Text(definition_text_hash),
+                ),
+                ("record_json", Parameter::Json(record_json)),
+                (
+                    "state_database",
+                    Parameter::OptionalText(record.state_database.clone()),
+                ),
+                ("state_schema", Parameter::Text(record.state_schema.clone())),
+                ("node_type", Parameter::Text(record.node_type.clone())),
+                ("node_name", Parameter::Text(record.node_name.clone())),
+                (
+                    "target_database",
+                    Parameter::OptionalText(record.target_database.clone()),
+                ),
+                (
+                    "target_schema",
+                    Parameter::OptionalText(record.target_schema.clone()),
+                ),
+                (
+                    "target_name",
+                    Parameter::OptionalText(record.target_name.clone()),
+                ),
+                ("record_hash", Parameter::Text(hash)),
+            ],
+        ));
     }
-    let definition_text_hash = sha256_hex(record.definition.as_bytes());
-    let mut record_json = json!(record);
-    if let serde_json::Value::Object(object) = &mut record_json {
-        object.remove("definition");
-    }
-    let received_at = transaction.now;
-    transaction = store_source_text(
+    let transaction = insert_bodies(transaction, ("sqb_source_texts", "text_hash"), bodies).await?;
+    let columns: [(&str, &str); 13] = [
+        ("event_id", "UUID"),
+        ("source_event_id", "TEXT"),
+        ("observed_at", "TIMESTAMPTZ"),
+        ("definition_text_hash", "TEXT"),
+        ("record_json", "JSONB"),
+        ("state_database", "TEXT"),
+        ("state_schema", "TEXT"),
+        ("node_type", "TEXT"),
+        ("node_name", "TEXT"),
+        ("target_database", "TEXT"),
+        ("target_schema", "TEXT"),
+        ("target_name", "TEXT"),
+        ("record_hash", "TEXT"),
+    ];
+    let source = transaction.json_rows("$1", &columns);
+    let names: Vec<&str> = columns[1..].iter().map(|(column, _)| *column).collect();
+    let selected: Vec<String> = names.iter().map(|column| format!("j.{column}")).collect();
+    let now = transaction.now;
+    let (transaction, inserted) = write_rows(
         transaction,
+        &format!(
+            "INSERT INTO sqb_warehouse_fingerprints (event_id,location_id,target,received_at,{}) \
+             SELECT j.event_id,$2,$3,$4,{} FROM {source} WHERE true \
+             ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
+            names.join(","),
+            selected.join(",")
+        ),
         (
-            definition_text_hash.clone(),
-            compress(record.definition.as_bytes())?,
+            rows,
+            &[
+                Parameter::Id(location_id),
+                Parameter::Text(target.into()),
+                Parameter::Time(now),
+            ],
         ),
     )
     .await?;
-    let inserted;
-    (transaction, inserted) = query(transaction,
-    "INSERT INTO sqb_warehouse_fingerprints (event_id,location_id,target,source_event_id,observed_at,definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name,target_database,target_schema,target_name,record_hash) \
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
-    vec![Parameter::Id(event_id), Parameter::Id(location_id), Parameter::Text(target.into()),
-        Parameter::Text(source_event_id), Parameter::Time(record.ts), Parameter::Text(definition_text_hash),
-        Parameter::Json(record_json), Parameter::Time(received_at), Parameter::OptionalText(record.state_database.clone()), Parameter::Text(record.state_schema.clone()),
-        Parameter::Text(record.node_type.clone()), Parameter::Text(record.node_name.clone()), Parameter::OptionalText(record.target_database.clone()),
-        Parameter::OptionalText(record.target_schema.clone()), Parameter::OptionalText(record.target_name.clone()), Parameter::Text(hash)]).await?;
-    Ok((transaction, event_id, !inserted.is_empty()))
+    let transaction = fill_record_hashes(transaction, "sqb_warehouse_fingerprints", hashes).await?;
+    Ok((transaction, keys, !inserted.is_empty()))
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
@@ -22,6 +23,7 @@
 	import QueryPanel from './query-panel.svelte';
 	import TracebackPanel from './traceback-panel.svelte';
 	import { checksOf } from './utils/checks';
+	import { renamedTo } from './utils/renamed';
 	import { formatQueryCost } from './utils';
 	import { errorHeadline, errorTextOf, fullStamp, rowsText, skipCauses, tracebackOf, warehouseQueryUrl } from './utils';
 	import { groupedCount } from '$lib/format/plural';
@@ -32,10 +34,12 @@
 	let { view }: { view: RunDetailState } = $props();
 
 	const key = $derived(view.drawer);
-	const n = $derived(key ? (view.nodes.find((x) => x.nodeKey === key) ?? null) : null);
+	// The node's latest attempt: a retried member's node shows what its retry did, as its card does. A node two
+	// jobs build takes the last match, the entry its card keeps, so both show the same job's checks.
+	const n = $derived(key ? (view.currentNodes.findLast((x) => x.nodeKey === key) ?? null) : null);
 	const name = $derived(key ? nodeLabel(key) : '');
 	const cause = $derived(n ? skipCauses(view.nodes, view.edges, [...(view.run ? [view.run] : []), ...(view.detail?.children ?? [])])(n) : null);
-	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key) : []);
+	const checks = $derived(key ? view.events.filter((e) => e.type === 'audit_completed' && e.nodeKey === key && e.runId === n?.runId) : []);
 	const statements = $derived(key ? view.statements.filter((s) => s.nodeKey === key && s.runId === n?.runId) : []);
 	const running = $derived(statements.find((s) => s.status === 'running') ?? null);
 	/** The node's own queries (its build), apart from its checks' queries. */
@@ -62,12 +66,21 @@
 
 	// The node's catalog facts: SQL or code, relation, description, and its last builds.
 	const catalog = useCatalogNodes();
+	// Read again when the node's status in this run changes, which is when its builds and state do, and when the
+	// listing is read again, as after a new snapshot, since the detail takes its relation and description from it;
+	// not each time other nodes' states move on. A build of this node in another run shows on the next of these.
+	const listing = $derived(catalog.listing);
+	const nodeStatus = $derived(n?.status ?? null);
 	const detail = createResource((client, scope) => {
 		const k = key;
-		const listing = catalog.data;
-		return k && listing && app.client.supports('getCatalogNode') ? client.getCatalogNode(scope, k, listing) : Promise.resolve(null);
+		return k && listing && nodeStatus !== null && app.client.supports('getCatalogNode') ? client.getCatalogNode(scope, k, untrack(() => catalog.data)) : Promise.resolve(null);
 	});
 	const d = $derived(detail.data && detail.data.key === key ? detail.data : null);
+	// A node this run built may since have been renamed, moved or removed. Its Catalog and Lineage links then follow
+	// the rename the server recorded to the node there now, or the drawer says it isn't in the current catalog.
+	const gone = $derived(!!key && !!listing && !listing.some((x) => x.key === key));
+	const moves = createResource((client, scope) => (gone && client.supports('maintenanceHistory') ? client.maintenanceHistory(scope).then((h) => h.migrations) : Promise.resolve(null)), ['warehouse_sync']);
+	const current = $derived(!gone ? key : listing && key && n && moves.data ? renamedTo(key, n.startedAt ?? view.run?.queuedAt ?? '', listing, moves.data) : null);
 	// The SQL as it ran: the statement's own text when it was recorded, else the compiled definition.
 	const ran = createResource((client, scope) => {
 		const st = statements[0];
@@ -114,10 +127,14 @@
 				<span>{n.kind}</span>
 				{#if d?.group}<span>{d.group}</span>{/if}
 				{#if n.jobKey && view.detail?.children.length}<span><a href={to(`/runs/${n.runId}`)}>{n.jobKey} · {shortRunId(n.runId)}</a></span>{/if}
-				<span class="links">
-					<a class="link" href={to(`/catalog/${key}`)} title="Open {key} in the Catalog">Catalog ↗</a>
-					<a class="link" href={to(`/lineage?focus=${encodeURIComponent(key)}`)} title="Open {key} on Lineage">Lineage ↗</a>
-				</span>
+				{#if current}
+					<span class="links">
+						<a class="link" href={to(`/catalog/${current}`)} title="Open {current} in the Catalog">Catalog ↗</a>
+						<a class="link" href={to(`/lineage?focus=${encodeURIComponent(current)}`)} title="Open {current} on Lineage">Lineage ↗</a>
+					</span>
+				{:else if gone && !moves.loading}
+					<span class="links" data-testid="node-not-in-catalog">Not in the current catalog</span>
+				{/if}
 			</div>
 		{/snippet}
 			<InspectorSection title="In this run">
@@ -159,7 +176,7 @@
 
 				</dl>
 				{#if checks.length}
-					<div class="checks-wrap"><CheckList checks={checksOf(checks)} runId={n.runId} statements={view.statements} onstatement={(id) => view.showStatement(id, key)} /></div>
+					<div class="checks-wrap" data-testid="node-checks"><CheckList checks={checksOf(checks)} runId={n.runId} statements={view.statements} onstatement={(id) => view.showStatement(id, key)} /></div>
 				{/if}
 			</InspectorSection>
 
@@ -381,7 +398,7 @@
 		overflow: auto;
 		max-height: 360px;
 		border: 1px solid var(--border-subtle);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		font-size: 12px;
 	}
 	.code .file {

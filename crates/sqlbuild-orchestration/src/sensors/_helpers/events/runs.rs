@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
-use crate::runs::models::{RunKind, RunNarrowing, RunOutcome};
+use crate::runs::models::RunOutcome;
 use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
 use crate::sensors::constants::{
     CHECK_KEY_PREFIXES, CHECK_ROW_KIND, EVENT_PAGE_SIZE, EXECUTION_NODE_BATCH_SIZE,
@@ -50,15 +50,14 @@ pub(crate) async fn scan_run_events(
         full: rows.len() >= EVENT_PAGE_SIZE,
         ..Scanned::default()
     };
-    let groups: Vec<Uuid> = rows
+    let run_ids: Vec<Uuid> = rows
         .iter()
-        .filter(|row| row["kind"].as_str() == Some(RunKind::JobGroup.as_str()))
         .map(|row| serde_json::from_value(row["run_id"].clone()))
         .collect::<Result<_, _>>()
         .map_err(|error| ControlError::Invalid(format!("run ID: {error}")))?;
     let runs: Vec<TerminalSensorRun> =
         rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
-    let (mut transaction, run_scopes) = group_scopes(transaction, &groups).await?;
+    let (mut transaction, run_scopes) = run_scopes(transaction, &run_ids).await?;
     let mut eligible: BTreeSet<Uuid> = runs
         .iter()
         .map(|run| run.run_id)
@@ -144,10 +143,7 @@ pub(crate) async fn run_event_for(
             )),
         ));
     }
-    let groups: Vec<Uuid> = Vec::from_iter(
-        (row["kind"].as_str() == Some(RunKind::JobGroup.as_str())).then_some(run_id),
-    );
-    let (mut transaction, run_scopes) = group_scopes(transaction, &groups).await?;
+    let (mut transaction, run_scopes) = run_scopes(transaction, &[run_id]).await?;
     let run_scope: Option<RunScope> = run_scopes.get(&run_id).copied();
     if !watched_scope(scopes, run_scope) {
         let watched: Vec<&str> = scopes.map_or_else(
@@ -254,7 +250,7 @@ async fn run_event(
     ))
 }
 
-/// Whether a run of `run_scope`, set for a group's run only, wakes a sensor watching `scopes`: a run of a job always does, and without `scopes` a full run or a rerun of what a run didn't finish.
+/// Whether a run of `run_scope` wakes a sensor watching `scopes`: without `scopes`, a full run or a rerun of what a run didn't finish.
 fn watched_scope(scopes: Option<&BTreeSet<RunScope>>, run_scope: Option<RunScope>) -> bool {
     let Some(run_scope) = run_scope else {
         return true;
@@ -264,8 +260,8 @@ fn watched_scope(scopes: Option<&BTreeSet<RunScope>>, run_scope: Option<RunScope
     })
 }
 
-/// What part of its group each of the group runs `run_ids` ran, read from the filter it was requested with and the run it reruns.
-async fn group_scopes(
+/// What part of its job or group each of the runs `run_ids` ran, read from the narrowing it was launched with and the run it reruns.
+async fn run_scopes(
     transaction: ControlTransaction,
     run_ids: &[Uuid],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, RunScope>), ControlError> {
@@ -285,30 +281,11 @@ async fn group_scopes(
     for row in rows {
         let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(format!("run ID: {error}")))?;
-        let request: ScopedRequest = serde_json::from_value(row["request_json"].clone())
+        let run_scope = ScopedRequest::scope_of(&row["request_json"])
             .map_err(|error| ControlError::Invalid(format!("stored run request: {error}")))?;
-        let run_scope = match (request.narrowing, request.rerun_of_run_id) {
-            (None, Some(_)) => RunScope::RerunOfFailures,
-            (None, None) => RunScope::Full,
-            (Some(narrowing), Some(_)) if reruns_failures(&narrowing) => RunScope::RerunOfFailures,
-            (Some(_), _) => RunScope::Filtered,
-        };
         scopes.insert(run_id, run_scope);
     }
     Ok((transaction, scopes))
-}
-
-/// Whether a group run's filter is the one its run page's "Rerun what didn't succeed" writes: `failed:<run>+,run:<run>`.
-fn reruns_failures(narrowing: &RunNarrowing) -> bool {
-    let ([only], true) = (narrowing.select.as_slice(), narrowing.exclude.is_empty()) else {
-        return false;
-    };
-    only.split_once(',').is_some_and(|(failed, run)| {
-        failed
-            .strip_prefix("failed:")
-            .and_then(|failed| failed.strip_suffix('+'))
-            .is_some_and(|id| run.strip_prefix("run:") == Some(id))
-    })
 }
 
 /// Each chunk narrows the previous matches; a member's node qualifies from any attempt in its group run.

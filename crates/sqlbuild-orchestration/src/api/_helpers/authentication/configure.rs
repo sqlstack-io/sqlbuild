@@ -5,20 +5,26 @@ use std::net::SocketAddr;
 use axum::routing::get;
 use axum::{Extension, Router, middleware};
 
+use crate::api::_helpers::authentication::anonymous_republish::admit;
+use crate::api::_helpers::authentication::origins::parse_origin_with;
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
 use crate::api::_helpers::authentication::{
     development, oidc, password_sessions, service_keys, trusted_proxy,
 };
 use crate::api::models::{ApiAuthentication, DevelopmentScope, GroupRole, HumanLogin, LoginMode};
+use crate::credentials::models::AnonymousRepublish;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
 pub(crate) async fn configure(
     store: &ControlStore,
-    ApiAuthentication {
-        login,
-        default_role,
-    }: ApiAuthentication,
+    (
+        ApiAuthentication {
+            login,
+            default_role,
+        },
+        anonymous,
+    ): (ApiAuthentication, AnonymousRepublish),
     address: SocketAddr,
 ) -> Result<
     (
@@ -41,6 +47,7 @@ pub(crate) async fn configure(
     if !matches!(login, HumanLogin::Development(_)) {
         warn_plain_http_keys(address, origin);
     }
+    let configured_origin: Option<String> = origin.map(str::to_owned);
     let login_mode = match &login {
         HumanLogin::Oidc(_) => LoginMode::Oidc,
         HumanLogin::TrustedProxy(_) => LoginMode::TrustedProxy,
@@ -48,11 +55,12 @@ pub(crate) async fn configure(
         HumanLogin::None => LoginMode::Keys,
         HumanLogin::Password(_) => LoginMode::Password,
     };
-    let (development, routes) = match login {
+    let (development, routes, proxy) = match login {
         HumanLogin::None => (
             None,
             service_keys::key_only(store, password_sessions::person_routes())
                 .route("/api/auth/login-mode", get(service_keys::keys_only_mode)),
+            None,
         ),
         HumanLogin::Development(scope) => {
             if !address.ip().is_loopback() && !scope.listens_beyond_loopback {
@@ -67,15 +75,23 @@ pub(crate) async fn configure(
                     person,
                     development::authenticate,
                 )),
+                None,
             )
         }
-        HumanLogin::Password(origin) => (None, password_sessions::router(store, origin)?),
-        HumanLogin::TrustedProxy(settings) => (None, trusted_proxy::router(store, settings)?),
-        HumanLogin::Oidc(settings) => (None, oidc::router(store, settings).await?),
+        HumanLogin::Password(origin) => (None, password_sessions::router(store, origin)?, None),
+        HumanLogin::TrustedProxy(settings) => {
+            let (routes, proxy) = trusted_proxy::router(store, settings)?;
+            (None, routes, Some(proxy))
+        }
+        HumanLogin::Oidc(settings) => (None, oidc::router(store, settings).await?, None),
     };
+    let browser_origin: Option<String> = configured_origin
+        .as_deref()
+        .map(|origin| parse_origin_with(origin, "browser", true))
+        .transpose()?;
     Ok((
         development,
-        routes
+        admit(store, (anonymous, browser_origin, proxy), routes)
             .layer(Extension(default_role))
             .layer(Extension(login_mode)),
         group_roles,

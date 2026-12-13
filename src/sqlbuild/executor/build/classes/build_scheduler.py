@@ -28,7 +28,6 @@ from sqlbuild._native import (
     IncrementalMode,
     IncrementalStrategy,
     ModelPlanEntry,
-    NativeProgressProjector,
     NodeOutcome,
     PlanAction,
     PlanOutput,
@@ -38,8 +37,6 @@ from sqlbuild._native import (
     SqlTestPlanEntry,
     TableTypePlanEntry,
     WriteClaims,
-    audit_resource_id,
-    current_native_progress_projector,
     output_node_scope,
     sql_test_resource_id,
 )
@@ -47,21 +44,17 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
-from sqlbuild.compiler.auditing.types import AuditOutcome
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
-from sqlbuild.executor.auditing.main._record_audit_progress_outcome import (
-    record_audit_progress_outcome,
-)
 from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build._helpers.end_audits import run_end_audits
+from sqlbuild.executor.build._helpers.end_audits import run_end_audits, skipped_end_audit
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
@@ -87,17 +80,22 @@ from sqlbuild.executor.build._helpers.scheduler import (
     _build_worker_success_completion,
     _dispatch_model,
     _model_execution_resource_kind,
+    completion_wait_seconds,
+    execute_build_function_node,
+    execute_build_test_node,
+    settle_python_steps,
+    with_python_jobs,
 )
 from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
+from sqlbuild.executor.build.classes.scheduler_connection import SchedulerConnection
 from sqlbuild.executor.build.constants import (
     BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
-    CLAIM_POLL_SECONDS,
     SCHEDULER_FAILURE_REASON,
 )
 from sqlbuild.executor.build.exceptions import BuildSchedulerError
@@ -113,10 +111,12 @@ from sqlbuild.executor.build.models import (
     SeedExecutionResult,
     SourceAuditRunResult,
 )
-from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildNodeResult
+from sqlbuild.executor.build.types import (
+    BeforeNodeWriteCallback,
+    BuildNodeResult,
+    ScheduledPythonNodes,
+)
 from sqlbuild.executor.custom.models import MaterializationResult
-from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
-from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.functions.main._register_python_function import register_python_function
 from sqlbuild.executor.functions.main._unbuilt_functions import unbuilt_functions_reason
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
@@ -126,6 +126,9 @@ from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
 )
 from sqlbuild.executor.migrations.main._complete_old_name_views import complete_old_name_views
+from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
+from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandoned_steps_running
+from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
 from sqlbuild.executor.run.classes.runtime_watermark_resolver import RuntimeWatermarkResolver
@@ -152,8 +155,6 @@ from sqlbuild.executor.scheduling.main._run_worker import run_worker_with_comple
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed.constants import SEED_ENTRY_MISSING_CODE
 from sqlbuild.executor.seed.main._execute import execute_seed
-from sqlbuild.executor.testing.constants import SQL_TEST_ENTRY_MISSING_CODE
-from sqlbuild.executor.testing.main._execute import execute_sql_test
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
 from sqlbuild.microbatches.classes.direct_store import (
@@ -165,6 +166,7 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -238,7 +240,9 @@ class BuildScheduler:
             connection_config
         )
         self._connections: tuple[Any, ...] = connections
-        self._scheduler_connection: Any = scheduler_connection
+        self._scheduler_connection: SchedulerConnection = SchedulerConnection(
+            connection=scheduler_connection, recovery=self._recovery(connection_config)
+        )
         self._schema_prepared: bool = schema_prepared
         self._promotion_mode: TablePromotionMode = runtime.promotion_mode
         self._run_id: str = runtime.run_id
@@ -284,13 +288,14 @@ class BuildScheduler:
             callbacks.python_identity_recorder
         )
         self._max_concurrency: int = len(connections)
-        self._init_start_limits(runtime)
+        self._init_start_limits(runtime=runtime, python_nodes=customizations.python_nodes)
         self._node_warehouses: Mapping[CompiledObjectKey, str] = runtime.node_warehouses
         self._session_warehouses: SessionWarehouses | None = (
             SessionWarehouses(
                 adapter=adapter, home=configured_warehouse(connection_config=connection_config)
             )
             if runtime.node_warehouses
+            or (self._python_nodes is not None and self._python_nodes.node_warehouses)
             else None
         )
         self._verdicts: BuildVerdicts = (
@@ -323,12 +328,7 @@ class BuildScheduler:
         self._failed_sources: set[str] = set()
 
         self._completion_queue: queue.Queue[NodeCompletion] = queue.Queue()
-        self._connection_recovery: ConnectionRecovery = ConnectionRecovery(
-            adapter=adapter,
-            connect=lambda: self._with_connection_functions(
-                adapter.connect(dict(connection_config))
-            ),
-        )
+        self._connection_recovery: ConnectionRecovery = self._recovery(connection_config)
         self._connection_pool: queue.Queue[Any] = RecoveringConnectionPool(
             recovery=self._connection_recovery
         )
@@ -353,6 +353,7 @@ class BuildScheduler:
 
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
+        self._scheduler_connection.waiting()
         if self._fail_fast and (self._unbuilt_keys or self._verdicts.held()):
             self._stop = True
         self._release_settled_claims()
@@ -360,14 +361,15 @@ class BuildScheduler:
         self._seed_ready_queue()
 
         try:
-            if self._max_concurrency == 1:
+            if self._max_concurrency == 1 and self._python_nodes is None:
                 self._run_serial()
             else:
                 self._run_concurrent()
         finally:
-            if self._session_warehouses is not None:
-                self._session_warehouses.restore()
-            self._close_replacement_connections()
+            if not abandoned_steps_running():
+                if self._session_warehouses is not None:
+                    self._session_warehouses.restore()
+                self._close_replacement_connections()
 
         enforce_execution_deadline()
         self._skip_remaining()
@@ -381,7 +383,12 @@ class BuildScheduler:
         skipped_end_audits: tuple[AuditExecutionResult, ...] = ()
         if self._run_audits:
             skipped_end_audits = tuple(
-                self._skipped_end_audit(audit=audit)
+                skipped_end_audit(
+                    audit=audit,
+                    not_run=audit.name in self._plan.audits_not_run,
+                    skip_reason=self._skip_reason(audit=audit),
+                    run_id=self._run_id,
+                )
                 for audit in self._indexes.end_audits
                 if not self._can_run_end_audit(audit=audit)
             )
@@ -389,7 +396,7 @@ class BuildScheduler:
             end_audit_results = run_end_audits(
                 end_audits=runnable_end_audits,
                 adapter=self._adapter,
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection.for_use(),
                 model_locations=self._plan.model_locations,
                 seed_locations=self._plan.seed_locations,
                 source_map=self._plan.source_map,
@@ -424,7 +431,7 @@ class BuildScheduler:
             locations, key=lambda location: (location[0] or "", location[1])
         ):
             self._adapter.execute(
-                connection=self._scheduler_connection,
+                connection=self._scheduler_connection.current,
                 sql=self._adapter.render_create_microbatch_state_table_sql(
                     database=database, schema=schema
                 ),
@@ -432,7 +439,29 @@ class BuildScheduler:
             for index_sql in self._adapter.render_create_microbatch_state_index_sqls(
                 database=database, schema=schema
             ):
-                self._adapter.execute(connection=self._scheduler_connection, sql=index_sql)
+                self._adapter.execute(connection=self._scheduler_connection.current, sql=index_sql)
+
+    def _recovery(self, connection_config: dict[str, object]) -> ConnectionRecovery:
+        """Recovery whose replacements carry this build's per-connection Python functions."""
+
+        return ConnectionRecovery(
+            adapter=self._adapter,
+            connect=lambda: self._with_connection_functions(
+                self._adapter.connect(dict(connection_config))
+            ),
+        )
+
+    def post_build_connection(self, *, after_error: bool = False) -> Any:
+        """The scheduler connection for the work after the nodes, probed again `after_error`."""
+
+        if after_error:
+            return self._scheduler_connection.after_error()
+        return self._scheduler_connection.for_use()
+
+    def close(self) -> None:
+        """Close the connection opened to replace the scheduler connection, if one was."""
+
+        self._scheduler_connection.close()
 
     def _close_replacement_connections(self) -> None:
         """Close connections opened to replace broken ones; the originals belong to the caller."""
@@ -440,7 +469,7 @@ class BuildScheduler:
         self._connection_recovery.close_replacements()
 
     def _init_connection_pool(self) -> None:
-        _ = self._with_connection_functions(self._scheduler_connection)
+        _ = self._with_connection_functions(self._scheduler_connection.current)
         connection: Any
         for connection in self._connections:
             self._connection_pool.put(self._with_connection_functions(connection))
@@ -513,14 +542,30 @@ class BuildScheduler:
 
     def _run_concurrent(self) -> None:
         escaped: BaseException | None = None
-        with ThreadPoolExecutor(max_workers=self._max_concurrency) as pool:
+        abandoned: bool = False
+        pool: ThreadPoolExecutor = ThreadPoolExecutor(
+            max_workers=self._max_concurrency,
+            thread_name_prefix="" if self._python_nodes is None else ABANDONABLE_THREAD_PREFIX,
+        )
+        try:
             self._report_scheduler_state()
             try:
                 escaped = self._dispatch_concurrently(pool)
             except BuildSchedulerError as failure:
                 self._record_in_flight(failure)
                 raise
+            except (KeyboardInterrupt, ExecutionDurationLimitError):
+                if self._python_nodes is not None:
+                    abandoned = settle_python_steps(
+                        python_nodes=self._python_nodes,
+                        completions=self._completion_queue,
+                        in_flight=self._in_flight,
+                        finish=self._finish_in_flight,
+                    )
+                raise
             self._report_scheduler_state()
+        finally:
+            pool.shutdown(wait=not abandoned, cancel_futures=abandoned)
         if escaped is not None:
             raise escaped
 
@@ -547,7 +592,10 @@ class BuildScheduler:
 
             try:
                 completion: NodeCompletion = self._completion_queue.get(
-                    timeout=CLAIM_POLL_SECONDS if self._ready and self._write_claims else None
+                    timeout=completion_wait_seconds(
+                        in_flight=self._in_flight,
+                        polling_claims=bool(self._ready and self._write_claims),
+                    )
                 )
             except queue.Empty:
                 continue
@@ -671,14 +719,20 @@ class BuildScheduler:
     def _init_job_limits(self, runtime: BuildRuntimeParams) -> None:
         """Job limits, each node's jobs, and the lock coordinator threads take to count them."""
 
-        self._job_limits: Mapping[str, int] = runtime.job_limits
-        self._node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]] = runtime.node_jobs
+        self._job_limits, self._node_jobs = with_python_jobs(
+            python_nodes=self._python_nodes,
+            job_limits=runtime.job_limits,
+            node_jobs=runtime.node_jobs,
+        )
         self._job_running: dict[str, int] = {}
         self._job_lock: threading.Lock = threading.Lock()
 
-    def _init_start_limits(self, runtime: BuildRuntimeParams) -> None:
+    def _init_start_limits(
+        self, *, runtime: BuildRuntimeParams, python_nodes: ScheduledPythonNodes | None
+    ) -> None:
         """What a ready node waits for: job limits and, in a worker build, its write claims."""
 
+        self._python_nodes: ScheduledPythonNodes | None = python_nodes
         self._init_job_limits(runtime)
         self._write_claims: WriteClaims | None = runtime.write_claims
         self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
@@ -1020,7 +1074,14 @@ class BuildScheduler:
         try:
             if self._session_warehouses is not None:
                 self._session_warehouses.use(connection=connection, warehouse=warehouse)
-            return execute(batch, connection)
+            outcome: MicrobatchPhaseOutcome = execute(batch, connection)
+        except Exception:
+            self._connection_recovery.check_before_reuse(connection)
+            raise
+        else:
+            if outcome.failure is not None:
+                self._connection_recovery.check_before_reuse(connection)
+            return outcome
         finally:
             try:
                 self._connection_pool.put(connection)
@@ -1126,47 +1187,6 @@ class BuildScheduler:
         )
         return f"reads {unbuilt.name}, which was not built"
 
-    def _skipped_end_audit(self, *, audit: AuditPlanEntry) -> AuditExecutionResult:
-        """NOT_RUN when the target lacks a read of an end-of-build audit; SKIPPED when unbuilt."""
-
-        not_run: bool = audit.name in self._plan.audits_not_run
-        result: AuditExecutionResult = AuditExecutionResult(
-            audit_name=audit.name,
-            audit_definition_name=audit.definition_name,
-            attachment_kind=audit.attachment_kind,
-            severity=audit.severity,
-            outcome=AuditOutcome.NOT_RUN if not_run else AuditOutcome.SKIPPED,
-            row_count=0,
-            executed_sql=audit.resolved_sql if not_run else "",
-            attached_target_kind=audit.attached_target_kind,
-            attached_target_name=audit.attached_target_name,
-            attached_column_name=audit.attached_column_name,
-            audit_description=audit.description,
-            audit_meta=audit.meta,
-            skip_reason=self._skip_reason(audit=audit),
-        )
-        projector: NativeProgressProjector | None = current_native_progress_projector()
-        if not_run and projector is not None:
-            projector.expect_no_start(resource_name=audit.name)
-        with ResourceAttemptLifecycle(
-            resource_id=audit_resource_id(
-                audit_name=audit.name,
-                attachment_kind=audit.attachment_kind,
-                attached_target_kind=audit.attached_target_kind,
-                attached_target_name=audit.attached_target_name,
-                attached_column_name=audit.attached_column_name,
-            ),
-            resource_kind="audit",
-            resource_name=audit.name,
-            run_id=self._run_id,
-        ) as lifecycle:
-            record_audit_progress_outcome(
-                resource_attempt_id=lifecycle.resource_attempt_id, result=result
-            )
-            if not not_run:
-                lifecycle.skipped(skip_code="scheduler")
-        return result
-
     def _unloaded_selected_sources(self) -> tuple[CompiledObjectKey, ...]:
         """Sources audited at the end: all of them with loading off, else only explicit ones."""
 
@@ -1187,7 +1207,7 @@ class BuildScheduler:
             executed_source_audits=frozenset(self._executed_source_audits),
             failed_sources=frozenset(self._failed_sources),
             adapter=self._adapter,
-            connection=self._scheduler_connection,
+            connection=self._scheduler_connection.for_use(),
             fail_fast=self._fail_fast,
             run_id=self._run_id,
         )
@@ -1205,6 +1225,10 @@ class BuildScheduler:
         return audit_run.blocked
 
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> BuildNodeResult:
+        if key.resource_type == CompiledResourceType.PYTHON:
+            return cast(ScheduledPythonNodes, self._python_nodes).run_scheduled(
+                name=key.name, connection=connection, session_warehouses=self._session_warehouses
+            )
         resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         with ResourceAttemptLifecycle(
@@ -1245,6 +1269,7 @@ class BuildScheduler:
                             work=lambda: record_build_load_result(
                                 result=load_result,
                                 adapter=self._adapter,
+                                connection_config=self._connection_config,
                                 connection=connection,
                                 runtime=self._runtime,
                             ),
@@ -1363,14 +1388,17 @@ class BuildScheduler:
     def _at_node_boundary[ResultT](
         self, *, key: CompiledObjectKey, connection: Any, work: Callable[[], ResultT]
     ) -> ResultT:
-        """The node boundary: `work`'s result, or the node's failure when its own work raises."""
+        """`work`'s result at the node boundary; a node failure probes its connection."""
 
         try:
-            return work()
+            result: ResultT = work()
         except Exception as error:
             return cast(
                 ResultT, self._node_error_result(key=key, connection=connection, error=error)
             )
+        if _resource_result_failed(result):
+            self._connection_recovery.check_before_reuse(connection)
+        return result
 
     def _node_error_result(
         self, *, key: CompiledObjectKey, connection: Any, error: Exception
@@ -1497,79 +1525,29 @@ class BuildScheduler:
     def _execute_test_node(
         self, *, key: CompiledObjectKey, connection: Any
     ) -> SqlTestExecutionResult:
-        test_entry: SqlTestPlanEntry | None = self._indexes.test_entries_by_key.get(key)
-        if test_entry is None:
-            return failed_result(
-                SqlTestExecutionResult,
-                reason="test entry not found",
-                code=SQL_TEST_ENTRY_MISSING_CODE,
-                test_name=key.name,
-            )
-        if self._on_progress is not None:
-            self._on_progress(f"test: {test_entry.name}")
-        log_debug_event(
-            logger=_DEBUG_LOGGER,
-            message="",
-            sqlbuild_subject="test",
-            sqlbuild_name=test_entry.name,
-            sqlbuild_event="start",
+        return execute_build_test_node(
+            test_entry=self._indexes.test_entries_by_key.get(key),
+            key=key,
+            adapter=self._adapter,
+            connection=connection,
+            on_progress=self._on_progress,
+            timeouts=self._runtime.test_timeouts,
         )
-        start: float = time.monotonic()
-        with diagnostics_context(
-            sqlbuild_subject="test",
-            sqlbuild_name=test_entry.name,
-            sqlbuild_phase="run",
-        ):
-            result: SqlTestExecutionResult = execute_sql_test(
-                test_entry=test_entry,
-                adapter=self._adapter,
-                connection=connection,
-                quality_scope="model",
-                timeouts=self._runtime.test_timeouts,
-            )
-        duration: int = int((time.monotonic() - start) * 1000)
-        log_debug_event(
-            logger=_DEBUG_LOGGER,
-            message="",
-            sqlbuild_subject="test",
-            sqlbuild_name=test_entry.name,
-            sqlbuild_event="complete",
-            sqlbuild_status=result.outcome.lower(),
-            sqlbuild_duration_ms=duration,
-        )
-        return result
 
     def _execute_function_node(
         self, *, key: CompiledObjectKey, connection: Any
     ) -> FunctionExecutionResult:
-        function_entry: FunctionPlanEntry | None = self._indexes.function_entries_by_key.get(key)
-        if function_entry is None:
-            return failed_result(
-                FunctionExecutionResult,
-                reason="function entry not found",
-                code=FUNCTION_ENTRY_MISSING_CODE,
-                function_name=key.name,
-                function_kind=str(key.resource_type),
-            )
-        if self._on_progress is not None:
-            self._on_progress(f"{str(key.resource_type)}: {function_entry.name}")
-        if self._on_node_start is not None:
-            self._on_node_start(
-                function_entry.name,
-                resource_kind=ExecutionResourceKind(str(key.resource_type)),
-            )
-        start: float = time.monotonic()
-        result: FunctionExecutionResult = execute_function(
-            function_entry=function_entry,
+        return execute_build_function_node(
+            function_entry=self._indexes.function_entries_by_key.get(key),
+            key=key,
             adapter=self._adapter,
             connection=connection,
-            statement_recorder=StatementRecorder(),
+            on_progress=self._on_progress,
+            on_node_start=self._on_node_start,
             run_id=self._run_id,
             query_change_tracking=self._query_change_tracking,
             schema_prepared=self._schema_prepared,
         )
-        duration: int = int((time.monotonic() - start) * 1000)
-        return dataclasses.replace(result, duration_ms=duration)
 
     def _execute_model_node(
         self,
@@ -1827,6 +1805,10 @@ class BuildScheduler:
     ) -> None:
         """Process a completed node: record its result and outcome, and enqueue what is ready."""
 
+        if isinstance(result, PythonNodeExecutionResult):
+            cast(ScheduledPythonNodes, self._python_nodes).complete_scheduled(result)
+            self._mark_complete(key)
+            return
         outcome: NodeOutcome = NodeOutcome.SUCCEEDED
         if isinstance(result, SeedExecutionResult):
             self._source_audit_results.extend(self._seed_audit_results.pop(key, ()))
@@ -1929,6 +1911,13 @@ class BuildScheduler:
         return None if skip is None else skip[2]
 
     def _record_skipped(self, key: CompiledObjectKey) -> None:
+        if key.resource_type == CompiledResourceType.PYTHON:
+            cast(ScheduledPythonNodes, self._python_nodes).skip_scheduled(
+                name=key.name,
+                stopped=self._node_skip_reason(key),
+                connection=self._scheduler_connection.for_use(),
+            )
+            return
         result: (
             ModelExecutionResult
             | SeedExecutionResult

@@ -17,7 +17,7 @@ use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::dev_stop::models::DevEnd;
 use crate::native_commands::_helpers::command::decision::{
-    control_database, control_database_variable, flag, text,
+    control_database, control_database_variable, control_url_file, flag, text,
 };
 use crate::native_commands::_helpers::command::init::run_init;
 use crate::native_commands::_helpers::command::package::installed_package;
@@ -324,6 +324,7 @@ fn development_location_role(
         ])
         .env("SQLBUILD_LOCATION_TOKEN", "local-development")
         .env_remove("SQLBUILD_CONTROL_DATABASE_URL")
+        .env_remove("SQLBUILD_CONTROL_DATABASE_URL_FILE")
         .env_remove("SQLBUILD_PLATFORM_WEBHOOK_URL")
         .env_remove(SECURITY_AUDIT_WEBHOOK_VARIABLE)
         .env_remove(RUN_TOKEN_VARIABLE)
@@ -616,6 +617,7 @@ pub(crate) fn metadata_sync(
         held_hashes: None,
         seen_hashes: std::collections::HashSet::new(),
         tokens_loaded: false,
+        last_taken: None,
         reader: None,
         state_history_versions: None,
         progress: SyncProgress::new(),
@@ -751,6 +753,7 @@ pub(crate) fn freeze_history_page(
     } else {
         state.scan_skipped = scan_skipped;
         state.pending = Some(LocationMetadataPage {
+            deliveries: 0,
             batch,
             next_source_after: page.next_after,
         });
@@ -1217,14 +1220,24 @@ pub(crate) async fn open_control_store(
     server: Option<&ServerSection>,
     pool: ControlPool,
 ) -> Result<ControlStore, ControlError> {
-    let url = control_database(
-        namespace,
-        &control_database_variable(namespace, server.unwrap_or(&ServerSection::default())),
-    )?;
+    let variable =
+        control_database_variable(namespace, server.unwrap_or(&ServerSection::default()));
+    let url = control_database(namespace, &variable)?;
     drop(write_output(&[(Stream::Stderr, OPENING_STORE)]));
     let store = open_migrated_store(&url, pool).await?;
     drop(write_output(&[(Stream::Stderr, STORE_READY)]));
-    Ok(store)
+    Ok(following_url_file(store, (&variable, &url)))
+}
+
+/// `store`, reading its URL again from the file `variable` with `_FILE` names, when it came from one, whenever the database rejects the login.
+pub(crate) fn following_url_file(
+    store: ControlStore,
+    (variable, url): (&str, &str),
+) -> ControlStore {
+    if let Some(path) = control_url_file(variable) {
+        store.follow_url_file((&path, url));
+    }
+    store
 }
 
 /// The store at `url` with a pool of `pool`, created or migrated to this build's schema.
@@ -1586,8 +1599,8 @@ pub(crate) async fn settle_publication(
             ),
         );
         sync.retry_seconds = options.sync_retry_seconds;
-        sync.dynamic_quiet_tokens = metadata
-            .map(|previous| previous.dynamic_quiet_tokens)
+        (sync.dynamic_quiet_tokens, sync.last_taken) = metadata
+            .map(|previous| (previous.dynamic_quiet_tokens, previous.last_taken))
             .unwrap_or_default();
         (Some(sync), None)
     } else {

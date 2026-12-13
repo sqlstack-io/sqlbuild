@@ -559,9 +559,9 @@ fn gather_fingerprints<'py>(
     database: &Bound<'py, PyAny>,
     schemas: &BTreeSet<String>,
     (state_schemas, relevant): (&BTreeSet<String>, &Bound<'py, PyAny>),
-) -> PyResult<(Bound<'py, PyAny>, Option<NodeResultsLocation>)> {
+) -> PyResult<(Bound<'py, PyAny>, Vec<NodeResultsLocation>)> {
     let py = request.project.py();
-    let location = node_results_location(request, database, schemas)?;
+    let locations = node_results_locations(request, database, schemas)?;
     let node_names: Option<BTreeSet<String>> = if relevant.is_none() {
         None
     } else {
@@ -639,10 +639,10 @@ fn gather_fingerprints<'py>(
             }
         }
         let by_identity = native_field(&set, "fingerprints_by_identity")?;
-        let holds_python_nodes = match &location {
-            None => true,
-            Some(location) => location.read_as.as_deref() == Some(schema_lower.as_str()),
-        };
+        let holds_python_nodes = locations.is_empty()
+            || locations
+                .iter()
+                .any(|location| location.read_as.as_deref() == Some(schema_lower.as_str()));
         if holds_python_nodes && !by_identity.is_none() {
             for item in mapping_items(&by_identity)?.try_iter()? {
                 let (key, fingerprint): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
@@ -651,7 +651,7 @@ fn gather_fingerprints<'py>(
                     && node_type != NODE_TYPE_SEED
                     && !FUNCTION_NODE_TYPES.contains(&node_type.as_str())
                 {
-                    python_nodes.set_item(key, fingerprint)?;
+                    keep_newest(&python_nodes, key, fingerprint)?;
                 }
             }
         }
@@ -668,14 +668,14 @@ fn gather_fingerprints<'py>(
             ("unfiltered_database", database.clone()),
         ],
     )?;
-    Ok((record, location))
+    Ok((record, locations))
 }
 
 /// The databases' fingerprints as one record, the primary database's kept unfiltered.
 fn merge_fingerprints<'py>(
     request: &SnapshotRequest<'py>,
     databases: Vec<(Bound<'py, PyAny>, bool)>,
-    node_results: Option<NodeResultsLocation>,
+    node_results: Vec<NodeResultsLocation>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = request.project.py();
     if databases.is_empty() {
@@ -689,11 +689,14 @@ fn merge_fingerprints<'py>(
     ];
     let mut unfiltered = (PyDict::new(py).into_any(), py.None().into_bound(py));
     for (record, primary) in databases {
-        for (field, into) in ["models", "functions", "seeds", "python_nodes"]
-            .iter()
-            .zip(&merged)
-        {
+        for (field, into) in ["models", "functions", "seeds"].iter().zip(&merged) {
             into.update(native_field(&record, field)?.cast::<pyo3::types::PyMapping>()?)?;
+        }
+        for (key, fingerprint) in native_field(&record, "python_nodes")?
+            .cast::<PyDict>()?
+            .iter()
+        {
+            keep_newest(&merged[3], key, fingerprint)?;
         }
         if primary {
             unfiltered = (
@@ -703,7 +706,10 @@ fn merge_fingerprints<'py>(
         }
     }
     let [models, functions, seeds, python_nodes] = merged;
-    if let Some(location) = node_results.filter(|location| location.read_as.is_none()) {
+    for location in node_results
+        .into_iter()
+        .filter(|location| location.read_as.is_none())
+    {
         read_node_result_fingerprints(request, location, &python_nodes)?;
     }
     native(
@@ -728,33 +734,43 @@ struct NodeResultsLocation {
     read_as: Option<String>,
 }
 
-/// The request's node results location, or `None` when it has none.
-fn node_results_location(
+/// The request's node results locations, such as assets' and loaders', each once.
+fn node_results_locations(
     request: &SnapshotRequest<'_>,
     database: &Bound<'_, PyAny>,
     schemas: &BTreeSet<String>,
-) -> PyResult<Option<NodeResultsLocation>> {
+) -> PyResult<Vec<NodeResultsLocation>> {
     let py = request.project.py();
-    let Some((node_database, Some(schema))) = request.node_results_location.clone() else {
-        return Ok(None);
-    };
-    let schema_lower = lower(&text(py, &schema))?;
-    let same_database = match (&node_database, database.is_none()) {
-        (None, true) => true,
-        (Some(name), false) => lower(&text(py, name))? == lower(database)?,
-        _ => false,
-    };
-    let mut read_as = None;
-    for name in schemas {
-        if same_database && lower(&text(py, name))? == schema_lower {
-            read_as = Some(schema_lower.clone());
+    let mut locations: Vec<NodeResultsLocation> = Vec::new();
+    for (node_database, schema) in request.node_results_locations.iter().flatten() {
+        let Some(schema) = schema.clone() else {
+            continue;
+        };
+        if locations
+            .iter()
+            .any(|known| known.database == *node_database && known.schema == schema)
+        {
+            continue;
         }
+        let schema_lower = lower(&text(py, &schema))?;
+        let same_database = match (node_database, database.is_none()) {
+            (None, true) => true,
+            (Some(name), false) => lower(&text(py, name))? == lower(database)?,
+            _ => false,
+        };
+        let mut read_as = None;
+        for name in schemas {
+            if same_database && lower(&text(py, name))? == schema_lower {
+                read_as = Some(schema_lower.clone());
+            }
+        }
+        locations.push(NodeResultsLocation {
+            database: node_database.clone(),
+            schema,
+            read_as,
+        });
     }
-    Ok(Some(NodeResultsLocation {
-        database: node_database,
-        schema,
-        read_as,
-    }))
+    Ok(locations)
 }
 
 /// Add Python node fingerprints from an unread results location, listing only its fingerprints table.
@@ -804,9 +820,23 @@ fn read_node_result_fingerprints<'py>(
     }
     for item in mapping_items(&by_identity)?.try_iter()? {
         let (key, fingerprint): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
-        python_nodes.set_item(key, fingerprint)?;
+        keep_newest(python_nodes, key, fingerprint)?;
     }
     Ok(())
+}
+
+/// Record `fingerprint` under `key` unless `into` already holds one at least as recent.
+fn keep_newest<'py>(
+    into: &Bound<'py, PyDict>,
+    key: Bound<'py, PyAny>,
+    fingerprint: Bound<'py, PyAny>,
+) -> PyResult<()> {
+    if let Some(known) = into.get_item(&key)?
+        && native_field(&known, "ts")?.ge(native_field(&fingerprint, "ts")?)?
+    {
+        return Ok(());
+    }
+    into.set_item(key, fingerprint)
 }
 
 fn scope_field<'py>(scope: &Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyAny>> {
@@ -844,7 +874,7 @@ pub(crate) fn warehouse_snapshot<'py>(
     let relations = PyDict::new(py);
     let mut states: Option<StateSchemas> = None;
     let mut database_fingerprints: Vec<(Bound<'py, PyAny>, bool)> = Vec::new();
-    let mut node_results: Option<NodeResultsLocation> = None;
+    let mut node_results: Option<Vec<NodeResultsLocation>> = None;
     for (index, location) in locations.iter().enumerate() {
         let database = location.database.clone().into_bound_py_any(py)?;
         let query_schemas = (!location.schemas.is_empty()).then_some(&location.schemas);
@@ -865,14 +895,17 @@ pub(crate) fn warehouse_snapshot<'py>(
                 (&database_states.fingerprints, &relevant),
             )?;
             database_fingerprints.push((record, index == primary));
-            node_results = match (node_results, results) {
-                (Some(known), Some(here)) if here.read_as.is_some() => Some(NodeResultsLocation {
-                    read_as: here.read_as,
-                    ..known
-                }),
-                (known @ Some(_), _) => known,
-                (None, here) => here,
-            };
+            node_results = Some(match node_results {
+                None => results,
+                Some(known) => known
+                    .into_iter()
+                    .zip(results)
+                    .map(|(known, here)| NodeResultsLocation {
+                        read_as: here.read_as.or(known.read_as),
+                        ..known
+                    })
+                    .collect(),
+            });
         }
         if location.database == state_database && location.schemas == listed_schemas {
             states = Some(database_states);
@@ -883,7 +916,11 @@ pub(crate) fn warehouse_snapshot<'py>(
         None => listed_state_schemas(request, &state_database, &listed_schemas)?,
     };
     let columns = gather_columns(request, &relations, &relevant)?;
-    let fingerprints = merge_fingerprints(request, database_fingerprints, node_results)?;
+    let fingerprints = merge_fingerprints(
+        request,
+        database_fingerprints,
+        node_results.unwrap_or_default(),
+    )?;
     let full_refresh_names = if request.full_refresh_model_names.is_none() {
         effectively_full_refreshed_model_names(
             project,
@@ -1003,7 +1040,7 @@ pub(crate) fn gather_warehouse_snapshot<'py>(
         on_progress: on_progress.clone(),
         deferred_locations: deferred_locations.clone(),
         cursor_scope: cursor_scope.clone(),
-        node_results_location: None,
+        node_results_locations: None,
         own_tables_location: None,
     })
 }
@@ -1058,7 +1095,7 @@ pub(crate) fn gather_redirected_cursor_snapshots<'py>(
         on_progress: args.value("on_progress")?,
         deferred_locations: deferred_locations.clone(),
         cursor_scope: cursor_scope.clone(),
-        node_results_location: None,
+        node_results_locations: None,
         own_tables_location: None,
     };
     let (snapshots, _) = cursor_snapshots(

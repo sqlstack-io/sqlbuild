@@ -151,17 +151,28 @@ class ClickHouseSchemaDiffTestCase:
 
 
 @dataclass(frozen=True)
-class ClickHouseGenerationTestCase:
+class ClickHouseRewriteCommentsTestCase:
     description: str
     incoming_rows: tuple[tuple[int, str, int, str], ...]
-    expected_generation_kept: bool
+    expected_comments: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
-class ClickHouseCopyGenerationTestCase:
+class ClickHouseCopyCommentsTestCase:
     description: str
     copy_kind: str
-    expected_copy_shares_generation: bool
+    expected_comments: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseRelationCommentsTestCase:
+    description: str
+    relation: str
+    is_view: bool
+    first: tuple[str | None, tuple[tuple[str, str | None], ...]]
+    second: tuple[str | None, tuple[tuple[str, str | None], ...]]
+    second_clears: bool
+    expected_comments: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -174,3 +185,11 @@ class RunStatementsCancelTestCase:
     expected_cancelled_any: bool = True
     expected_statement_failed: bool = True
     expected_within_seconds: float = 60.0
+
+
+@dataclass(frozen=True)
+class ClickHouseWrittenRowsTestCase:
+    description: str
+    # The value as SQLLoad sends it, escaped once under its `param_` name.
+    sent: str
+    expected_stored: str

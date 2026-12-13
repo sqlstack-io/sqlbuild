@@ -70,6 +70,16 @@ pub struct JobDefinition {
 }
 
 impl JobDefinition {
+    /// The command settings a run of the job executes with: a build job's own settings, or a clone or janitor job's flags.
+    #[must_use]
+    pub fn run_settings(&self) -> BTreeMap<String, serde_json::Value> {
+        if self.work.is_build() {
+            self.settings.clone()
+        } else {
+            self.work.settings()
+        }
+    }
+
     /// Why the job's settings or retry don't fit what it does; `None` for every build job.
     #[must_use]
     pub fn work_refusal(&self) -> Option<String> {

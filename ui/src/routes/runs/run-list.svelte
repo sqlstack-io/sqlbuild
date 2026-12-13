@@ -13,8 +13,8 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
-	import { parseCommand } from '$lib/run/command';
+	import { narrowingTag, selectionSummary, shortRunId } from '$lib/operate/labels';
+	import { parseCommand, shellQuote } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
 	import type { RunsState } from './state.svelte';
@@ -31,7 +31,7 @@
 		{ id: 'sel', label: '', width: '40px', class: 'sel' },
 		{ id: 'run', label: 'Run', width: '140px' },
 		{ id: 'what', label: 'What', minWidth: 200 },
-		{ id: 'by', label: 'Started by', width: '180px' },
+		{ id: 'by', label: 'Started by', width: '220px' },
 		{ id: 'status', label: 'Status', width: '280px' },
 		{ id: 'started', label: 'Started', width: '150px' },
 		{ id: 'took', label: 'Took', width: '90px', align: 'right' }
@@ -47,7 +47,7 @@
 	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
 	/** An ad-hoc run's selectors in one line, or how many when they are many; the row's tooltip has the whole command. */
 	const adhocWhat = (command: string[]) => {
-		const select = parseCommand(command.join(' ')).select;
+		const select = parseCommand(command.map(shellQuote).join(' ')).select;
 		return select.length ? selectionSummary(select, 'selector').text : command.slice(1).join(' ') || 'whole project';
 	};
 </script>
@@ -87,9 +87,9 @@
 						<div class="line">
 							{#if r.jobKey}
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
-								{#if r.narrowing}<span class="part" title="Ran part of {r.jobKey}: sqb build {narrowingText(r.narrowing)}">part</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
+								{#if r.narrowing}{@const tag = narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: sqb ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `sqb ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
 							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>
@@ -179,7 +179,7 @@
 		bottom: 6px;
 		left: 0;
 		width: 3px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 	}
 	.run-id {
 		display: flex;
@@ -214,7 +214,7 @@
 		max-width: 100%;
 		padding: 0 7px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--foreground);
 		font-size: 12px;
 		line-height: 18px;

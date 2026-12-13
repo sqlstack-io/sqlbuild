@@ -36,11 +36,13 @@ use sqlbuild_recall::records::models::{
 };
 use uuid::Uuid;
 
+use crate::platform::_helpers::maintenance::retention::prune_run_logs;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{JobRunRequest, RunClaim};
+use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
+use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::append_recall::append_recall;
@@ -143,6 +145,8 @@ pub(crate) fn request(
         member_attempt: None,
         chain_run_id: None,
         stale_reads: Vec::new(),
+        adhoc_group: None,
+        member_audits: Default::default(),
     }
 }
 
@@ -465,18 +469,19 @@ async fn claim_logged_run(
     claim
 }
 
-/// Ad-hoc runs 1, 2, ... of `location`, each claimed through the scheduler with a worker log. Runs with hours finish through the worker lifecycle, one at a time because each writes `orders`, and are then dated that many hours ago; the null entries, which come last, keep running.
+/// Ad-hoc runs 1, 2, ... of `location`, each claimed through the scheduler with a worker log. Runs with hours finish through the worker lifecycle, one at a time because each writes `orders`, and are then dated that many hours ago; the null entries, which come last, keep running. The lease is renewed before each claim, as the scheduler's loop does, so seeding hundreds of runs on a slow machine never outlasts it.
 pub(crate) async fn seed_logged_runs(
     store: &ControlStore,
     scope: (Uuid, Uuid),
     ended_hours_ago: &[Value],
 ) {
-    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+    let mut lease = acquire_lease(store, (Uuid::now_v7(), None))
         .await
         .expect("elect")
         .expect("leader");
     let finished: Vec<i64> = ended_hours_ago.iter().filter_map(Value::as_i64).collect();
     for (position, hours) in finished.iter().enumerate() {
+        lease = renew_lease(store, &lease).await.expect("renew");
         let claim = claim_logged_run(store, scope, &lease, position as u128 + 1).await;
         succeed(store, &claim).await;
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
@@ -494,6 +499,7 @@ pub(crate) async fn seed_logged_runs(
         commit(transaction).await.expect("commit");
     }
     for position in finished.len()..ended_hours_ago.len() {
+        lease = renew_lease(store, &lease).await.expect("renew");
         claim_logged_run(store, scope, &lease, position as u128 + 1).await;
     }
 }
@@ -555,9 +561,9 @@ pub(crate) async fn cache_lookup(
 }
 
 /// An empty publication whose only node key is `mark`, so a lookup shows which build it got.
-pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
+pub(crate) fn marked(mark: u8) -> crate::snapshots::models::CachedPublication {
     use crate::runs::types::CommandPlanner;
-    crate::runs::models::CachedPublication {
+    crate::snapshots::models::CachedPublication {
         prepared: crate::runs::tests::test_types::ExactKeyPlanner
             .prepare(Vec::new(), Default::default()),
         writers: std::collections::BTreeMap::new(),
@@ -566,7 +572,7 @@ pub(crate) fn marked(mark: u8) -> crate::runs::models::CachedPublication {
 }
 
 /// The mark `marked` gave a publication.
-pub(crate) fn mark(publication: &crate::runs::models::CachedPublication) -> u8 {
+pub(crate) fn mark(publication: &crate::snapshots::models::CachedPublication) -> u8 {
     publication
         .node_keys
         .first()
@@ -812,14 +818,19 @@ pub(crate) async fn republish_customers(
     publish_snapshot(store, input).await.expect("republish");
 }
 
-/// The orders snapshot with one job per `(job, node, upstream jobs)`, in a group whose downstream members skip when an upstream one fails.
+/// The orders snapshot with one job per `(job, node, upstream jobs)`, a node it lacks added as a model like orders, in a group whose downstream members skip when an upstream one fails.
 pub(crate) fn group_snapshot(location: Uuid, members: &[(&str, &str, &[&str])]) -> SnapshotInput {
     let mut input = snapshot(location);
     let node_of: BTreeMap<&str, &str> =
         members.iter().map(|(job, node, _)| (*job, *node)).collect();
+    let model: SnapshotNode = input.nodes["orders"].clone();
     for (_, node, upstream) in members {
         let deps: BTreeSet<&str> = upstream.iter().map(|job| node_of[job]).collect();
-        input.nodes.get_mut(*node).expect("node").definition["deps"] = json!(deps);
+        input
+            .nodes
+            .entry((*node).to_owned())
+            .or_insert_with(|| model.clone())
+            .definition["deps"] = json!(deps);
     }
     let jobs: serde_json::Map<String, serde_json::Value> = members
         .iter()
@@ -1119,4 +1130,115 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
         "narrowing": frozen.get("narrowing").cloned().unwrap_or(Value::Null),
         "selection": frozen["selection"],
     })
+}
+
+/// On a fresh `backend` store, `retries` retries of the job `orders` wait in its queue for their delay, then its schedule's first tick falls due: the rows that tick's statements returned, and whether it requested a new run rather than covering a waiting one.
+pub(crate) async fn trigger_rows_read(
+    backend: crate::store::tests::store_test_types::Backend,
+    retries: usize,
+) -> (usize, bool) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+        .await
+        .expect("required backend");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let mut input = snapshot(location);
+    input.documents.insert(
+        "jobs".into(),
+        json!({"orders": {"description": "Build orders", "selection": ["orders"]}}),
+    );
+    let first = crate::scheduler::tests::contracts::ticks::helpers::calendar_text(0);
+    input.documents.insert("triggers".into(), json!({"daily_orders": {"description": "Refresh orders", "job_key": "orders", "starts_at": first,
+        "schedule": {"kind": "calendar", "times": [first], "refresh_at": "2030-01-01T00:00:00Z"}}}));
+    let published =
+        crate::snapshots::main::publication::publish_snapshot::publish_snapshot(store, &input)
+            .await
+            .expect("publish");
+    for index in 0..retries {
+        let mut retry = request(
+            (location, published.snapshot_id),
+            index as u128 + 1,
+            0,
+            &["orders"],
+        );
+        retry.kind = RunKind::Job;
+        retry.job_key = Some("orders".into());
+        retry.retry = Some(crate::runs::models::RunRetry {
+            attempt: 1,
+            not_before: chrono::Utc::now() + chrono::TimeDelta::hours(1),
+        });
+        queue(store, &retry).await;
+    }
+    crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode the snapshot once, as the publication's background decode would");
+    let trigger =
+        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
+            .await
+            .expect("trigger")[0]
+            .trigger_id;
+    let lease =
+        crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+    let (plan, rows) = crate::store::_helpers::statement_count::ROWS
+        .scope(std::cell::Cell::new(0), async {
+            let plan = crate::scheduler::tests::contracts::helpers::evaluate_trigger(
+                store, &lease, trigger,
+            )
+            .await
+            .expect("tick")
+            .expect("active trigger");
+            (
+                plan,
+                crate::store::_helpers::statement_count::ROWS.with(std::cell::Cell::get),
+            )
+        })
+        .await;
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    let requested = matches!(
+        plan.actions[0].decision,
+        crate::scheduler::models::TickDecision::Requested { .. }
+    );
+    (rows, requested)
+}
+
+/// On a fresh SQLite store, `history` finished runs of one target, each with a worker log, ended an hour apart, whose logs are pruned to the newest 25: the VM steps of the costliest writer turn pruning them to the newest 20, and the logs it pruned.
+pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
+    let fixture = crate::store::tests::store_helpers::open_test_store(
+        crate::store::tests::store_test_types::Backend::Sqlite,
+    )
+    .await
+    .expect("store");
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let published = publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("publish");
+    let hours: Vec<Value> = (0..history).map(|index| json!(history - index)).collect();
+    seed_logged_runs(store, (location, published.snapshot_id), &hours).await;
+    let keep = |count: u16| RunLogRetention::new(365, count).expect("retention");
+    prune_run_logs(store, keep(25))
+        .await
+        .expect("first pruning");
+    let (pruned, (_, steps)) = crate::store::tests::store_helpers::costliest_writer_turn(async {
+        prune_run_logs(store, keep(20))
+            .await
+            .expect("second pruning")
+    })
+    .await;
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    (steps, pruned)
 }

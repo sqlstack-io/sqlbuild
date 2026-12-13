@@ -92,6 +92,29 @@ test('Cancel ends a waiting plan the location never takes, and Plan again plans 
 	expect([again.applied, again.request_id !== first.request_id, plan(first.request_id)?.claimed]).toEqual([true, true, false]);
 });
 
+test('a Cancel the server refuses says why beside the button, and the plan carries on', async ({ page }) => {
+	test.setTimeout(180_000);
+	await page.route('**/plans/*/cancel', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'the location already took this plan', code: 'conflict' }) }));
+	const first = await ask(page);
+	const card = page.getByTestId('plan-loading');
+	await card.getByTestId('plan-cancel').click();
+	await expect(card.getByTestId('plan-cancel-error')).toHaveText('the location already took this plan');
+	await expect(card.getByTestId('plan-cancel')).toBeEnabled();
+	expect(plan(first.request_id)).toMatchObject({ code: '', claimed: false });
+
+	await page.unroute('**/plans/*/cancel');
+	resume();
+	await expect(page.getByTestId('index-will-run')).toBeVisible({ timeout: 60_000 });
+	expect(plan(first.request_id)).toMatchObject({ code: '', claimed: true });
+
+	// The next plan on the same page starts with no word of the earlier refusal.
+	server.freezeLocation();
+	frozen = true;
+	await page.getByRole('button', { name: 'Plan again' }).click();
+	await expect(card.getByTestId('plan-cancel')).toBeVisible();
+	await expect(card.getByTestId('plan-cancel-error')).toHaveCount(0);
+});
+
 test('leaving the page for more than 30 seconds cancels the plan, and coming back plans afresh', async ({ page }) => {
 	test.setTimeout(180_000);
 	const first = await ask(page);

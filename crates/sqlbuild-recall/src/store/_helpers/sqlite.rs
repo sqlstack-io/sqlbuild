@@ -1,9 +1,12 @@
-//! rusqlite plumbing: error kinds, value conversion and transactions.
+//! rusqlite plumbing: error kinds, the WAL switch, value conversion and transactions.
+
+use std::time::{Duration, Instant};
 
 use rusqlite::types::{ToSqlOutput, Value, ValueRef};
 use rusqlite::{Connection, ErrorCode};
 
 use crate::records::models::RecallValue;
+use crate::store::constants::WAL_SWITCH_PAUSE;
 use crate::store::errors::{StoreError, StoreErrorKind};
 
 /// The store error of a rusqlite failure, with what was being done.
@@ -22,6 +25,22 @@ pub(crate) fn store_error(error: &rusqlite::Error, doing: &str) -> StoreError {
 /// A closure's `rusqlite::Result` as a store result.
 pub(crate) fn checked<T>(result: rusqlite::Result<T>, doing: &str) -> Result<T, StoreError> {
     result.map_err(|error| store_error(&error, doing))
+}
+
+/// The journal mode once `connection`'s database is asked to be a WAL database. Making a new file one takes an exclusive lock, and when another connection is making the same file one at that moment, SQLite answers busy at once instead of waiting, as waiting could deadlock; so this asks again until `wait` has passed.
+pub(crate) fn switch_to_wal(connection: &Connection, wait: Duration) -> rusqlite::Result<String> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0)) {
+            Err(error)
+                if error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    && Instant::now() < deadline =>
+            {
+                std::thread::sleep(WAL_SWITCH_PAUSE);
+            }
+            switched => return switched,
+        }
+    }
 }
 
 pub(crate) fn to_sql(value: &RecallValue) -> ToSqlOutput<'_> {

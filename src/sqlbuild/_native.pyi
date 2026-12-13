@@ -1319,7 +1319,7 @@ class PlannerRuntime:
     local_config: LocalConfig | None
     on_progress: Callable[[str], None] | None
     invocation_time: datetime
-    node_results_location: tuple[str | None, str | None] | None
+    node_results_locations: list[tuple[str | None, str | None]] | None
     own_tables_location: tuple[str | None, str | None] | None
     def __init__(
         self,
@@ -1331,7 +1331,7 @@ class PlannerRuntime:
         local_config: LocalConfig | None = ...,
         on_progress: Callable[[str], None] | None = ...,
         invocation_time: datetime = ...,
-        node_results_location: tuple[str | None, str | None] | None = ...,
+        node_results_locations: list[tuple[str | None, str | None]] | None = ...,
         own_tables_location: tuple[str | None, str | None] | None = ...,
     ) -> None: ...
 
@@ -4168,6 +4168,7 @@ def loader_projects(
     target: str | None = None,
     schema: str | None = None,
 ) -> dict[str, tuple[str, str]]: ...
+def sqlload_session_option_keys(*, adapter: str, loads: str) -> list[str]: ...
 def run_sqlload_loader(
     *,
     loader: object,
@@ -5940,7 +5941,7 @@ def build_execution_plan(
     on_progress: Callable[[str], None] | None = None,
     project_config: ProjectConfig | None = None,
     local_config: LocalConfig | None = None,
-    node_results_location: tuple[str | None, str | None] | None = None,
+    node_results_locations: list[tuple[str | None, str | None]] | None = None,
     own_tables_location: tuple[str | None, str | None] | None = None,
 ) -> PlanOutput: ...
 
@@ -9077,6 +9078,7 @@ class LintConfig(NativeRecord):
 
     native_enabled: bool
     max_description_lines: int
+    require_descriptions: bool
     line_width: int
     dialect: str
     enabled_native_rules: tuple[str, ...] | None
@@ -9089,6 +9091,7 @@ class LintConfig(NativeRecord):
         self,
         native_enabled: bool = ...,
         max_description_lines: int = ...,
+        require_descriptions: bool = ...,
         line_width: int = ...,
         dialect: str = ...,
         enabled_native_rules: tuple[str, ...] | None = ...,
@@ -9185,6 +9188,7 @@ class CompiledResourceType(StrEnum):
     SQL_TEST = "sql_test"
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
+    PYTHON = "python"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -12142,6 +12146,7 @@ class TargetSettings(NativeRecord):
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     database_preserved: bool
     schema_preserved: bool
     def __init__(
@@ -12150,6 +12155,7 @@ class TargetSettings(NativeRecord):
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         database_preserved: bool = ...,
         schema_preserved: bool = ...,
     ) -> None: ...
@@ -12160,9 +12166,11 @@ class TargetConfig(NativeRecord):
     connection: dict[str, object]
     connection_name: str | None
     vars: dict[str, str]
+    connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
     clone: ClonePolicy
@@ -12197,9 +12205,11 @@ class TargetConfig(NativeRecord):
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
         vars: dict[str, str] = ...,
+        connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
         clone: ClonePolicy = ...,
@@ -12237,9 +12247,11 @@ class LocalTargetConfig(NativeRecord):
     connection: dict[str, object]
     connection_name: str | None
     vars: dict[str, str]
+    connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
+    default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
     clone: LocalClonePolicy
@@ -12274,9 +12286,11 @@ class LocalTargetConfig(NativeRecord):
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
         vars: dict[str, str] = ...,
+        connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
+        default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
         clone: LocalClonePolicy = ...,
@@ -12338,6 +12352,7 @@ class SettingsConfig(NativeRecord):
     test_run_on: str
     scenario_run_on: str
     warehouse_comments: bool
+    require_descriptions: bool
     def __init__(
         self,
         sql_analysis: bool = ...,
@@ -12366,6 +12381,7 @@ class SettingsConfig(NativeRecord):
         test_run_on: str = ...,
         scenario_run_on: str = ...,
         warehouse_comments: bool = ...,
+        require_descriptions: bool = ...,
     ) -> None: ...
     @property
     def sql_validation(self) -> bool: ...
@@ -12560,6 +12576,7 @@ class JanitorConfig(NativeRecord):
     exclude_patterns: tuple[str, ...]
     in_use_window: str
     keep_in_use: bool
+    prune_loader_schema: bool
     def __init__(
         self,
         enabled: bool = ...,
@@ -12570,6 +12587,7 @@ class JanitorConfig(NativeRecord):
         exclude_patterns: tuple[str, ...] = ...,
         in_use_window: str = ...,
         keep_in_use: bool = ...,
+        prune_loader_schema: bool = ...,
     ) -> None: ...
 
 class MigrationsConfig(NativeRecord):

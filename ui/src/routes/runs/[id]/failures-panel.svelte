@@ -179,7 +179,7 @@
 		margin: 6px 0 4px;
 		padding: 8px 10px;
 		overflow: auto;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--sb-inset);
 		color: var(--sb-mono-err);
 		font-family: var(--font-mono);

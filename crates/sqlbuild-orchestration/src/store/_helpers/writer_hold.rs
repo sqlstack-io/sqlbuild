@@ -7,6 +7,7 @@ use sqlx_core::executor::Executor;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
+use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_gate::postgres_writer_turn;
 use crate::store::constants::{RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
@@ -36,6 +37,10 @@ pub(crate) async fn record_long_hold(
     }
     #[cfg(test)]
     let counted = crate::store::_helpers::statement_count::statements_so_far();
+    #[cfg(test)]
+    let counted_rows = crate::store::_helpers::statement_count::rows_so_far();
+    #[cfg(test)]
+    let counted_turn = crate::store::_helpers::statement_count::writer_turn_so_far();
     let transaction = refresh_clock(transaction).await?;
     let ended_at: DateTime<Utc> = transaction.now;
     let (transaction, _) = query(
@@ -46,6 +51,10 @@ pub(crate) async fn record_long_hold(
     .await?;
     #[cfg(test)]
     crate::store::_helpers::statement_count::restore_statements(counted);
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::restore_rows(counted_rows);
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::restore_writer_turn(counted_turn);
     Ok(transaction)
 }
 
@@ -70,7 +79,11 @@ pub(crate) fn record_abandoned_postgres(
         return;
     };
     let task = async move {
-        let recorded = rollback_and_record_postgres(transaction, hold).await;
+        let recorded = within(
+            answer_deadline(TransactionMode::Write),
+            rollback_and_record_postgres(transaction, hold),
+        )
+        .await;
         drop(turn);
         recorded
     };
@@ -127,7 +140,7 @@ async fn rollback_and_record_postgres(
     Ok(())
 }
 
-/// Open a PostgreSQL transaction in `mode`; a writer first waits for this process's turn without a connection, then takes the writer lock and, unless migrating, sets the writer savepoint in the same simple-query batch, so the savepoint costs no round trip.
+/// Open a PostgreSQL transaction in `mode`; a writer first waits for this process's turn without a connection, then takes the writer lock and, unless migrating, sets the writer savepoint in the same simple-query batch, so the savepoint costs no round trip. Opening fails as an unreachable database once it hasn't finished by the statement limit and margin.
 pub(crate) async fn postgres_session(
     pool: &sqlx_postgres::PgPool,
     mode: TransactionMode,
@@ -136,6 +149,19 @@ pub(crate) async fn postgres_session(
         TransactionMode::Read => None,
         _ => Some(postgres_writer_turn(pool).await?),
     };
+    let transaction = within(answer_deadline(mode), open_transaction(pool, mode)).await?;
+    Ok(Connection::Postgres(PostgresSession {
+        transaction: Some(transaction),
+        hold: None,
+        turn,
+    }))
+}
+
+/// A transaction from `pool` set up for `mode`, holding the writer lock unless it only reads.
+async fn open_transaction(
+    pool: &sqlx_postgres::PgPool,
+    mode: TransactionMode,
+) -> Result<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>, ControlError> {
     let mut transaction = pool.begin().await?;
     if mode == TransactionMode::Read {
         sqlx_core::query::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -151,11 +177,7 @@ pub(crate) async fn postgres_session(
             format!("SELECT pg_advisory_xact_lock({class}, {object}){savepoint}");
         Executor::execute(&mut *transaction, sqlx_core::raw_sql::raw_sql(&statement)).await?;
     }
-    Ok(Connection::Postgres(PostgresSession {
-        transaction: Some(transaction),
-        hold: None,
-        turn,
-    }))
+    Ok(transaction)
 }
 
 /// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned, and its gate turn's lock stamped; a read or a migration has no hold.

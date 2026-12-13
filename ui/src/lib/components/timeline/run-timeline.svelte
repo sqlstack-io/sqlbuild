@@ -124,7 +124,9 @@
 			});
 		}
 		if (out.length > 1 && out[0].left === 0 && out[1].left < 14) out.shift();
-		return out;
+		// A day's label is up to about 78px wide, as "Wed 30 Sept", from its line; one that starts nearer the right edge,
+		// as just after midnight, would be cut there, and the day before still names where the window starts.
+		return out.filter((d, i) => i === 0 || (scaleW ? (d.left / 100) * scaleW <= scaleW - 80 : d.left < 70));
 	});
 
 	type Marker = TimelineTickMarker & { atMs: number };
@@ -370,7 +372,7 @@
 		gap: 7px;
 		padding: 0 9px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		color: var(--muted-foreground);
 	}
 	.tl-search input {
@@ -455,7 +457,7 @@
 		top: 3px;
 		padding: 0 5px;
 		transform: translateX(-50%);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--primary);
 		color: var(--primary-foreground);
 		font: normal 600 10.5px/16px var(--font-sans);
@@ -471,7 +473,7 @@
 	.now-counts b {
 		min-width: 20px;
 		padding: 0 5px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--c) 18%, transparent);
 		color: var(--c);
 		font: 600 10.5px/16px var(--font-sans);
@@ -556,7 +558,7 @@
 		top: 7px;
 		height: 14px;
 		min-width: 3px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--c);
 	}
 	.bar.ok {
@@ -605,7 +607,7 @@
 		width: 240px;
 		padding: 9px 11px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--popover, var(--card));
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 		color: var(--foreground);

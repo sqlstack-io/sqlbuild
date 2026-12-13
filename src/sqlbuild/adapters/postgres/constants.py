@@ -8,6 +8,11 @@ APPLICATION_NAME_KEY: str = "application_name"
 APPLICATION_NAME_BYTES: int = 63
 APPLICATION_NAME_VARIABLE: str = "PGAPPNAME"
 CONNINFO_KEY: str = "conninfo"
+CONNECT_TIMEOUT_KEY: str = "connect_timeout"
+CONNECT_TIMEOUT_VARIABLE: str = "PGCONNECT_TIMEOUT"
+SERVICE_KEY: str = "service"
+SERVICE_VARIABLE: str = "PGSERVICE"
+DEFAULT_CONNECT_TIMEOUT_SECONDS: int = 30
 RUN_SESSION_PREFIX: str = "sqlbuild-"
 RUN_BACKENDS_SQL: str = (
     "SELECT pid, state FROM pg_stat_activity WHERE pid <> pg_backend_pid() "
@@ -19,3 +24,11 @@ HIDDEN_BACKENDS_MESSAGE: str = (
     "this worker can't see what {count} of its sessions are running; grant pg_read_all_stats "
     "and pg_signal_backend to this worker's role, or run with the same credentials"
 )
+STATE_DDL_SQL: str = (
+    "DO $sqlbuild{n}$ BEGIN "
+    "PERFORM pg_advisory_xact_lock(hashtext('sqlbuild'), "
+    "hashtext($sqlbuild_key{n}${key}$sqlbuild_key{n}$)); "
+    "EXECUTE $sqlbuild_ddl{n}${sql}$sqlbuild_ddl{n}$; "
+    "END $sqlbuild{n}$"
+)
+STATE_DDL_TAGS: tuple[str, ...] = ("$sqlbuild{n}$", "$sqlbuild_key{n}$", "$sqlbuild_ddl{n}$")

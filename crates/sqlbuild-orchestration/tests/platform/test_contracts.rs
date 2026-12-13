@@ -1,5 +1,7 @@
 //! Platform contracts compiled within the platform owner.
 
+#[path = "failing_locations/helpers.rs"]
+pub(crate) mod failing_locations_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
 #[path = "test_compile_failure.rs"]

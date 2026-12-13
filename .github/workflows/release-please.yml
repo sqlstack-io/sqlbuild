@@ -97,11 +97,26 @@ jobs:
           [[ -n "${release_pr}" ]] || exit 0
           read -r release_branch head_sha < <(gh pr view "${release_pr}" --repo "${GITHUB_REPOSITORY}" \
             --json headRefName,headRefOid --jq '"\(.headRefName) \(.headRefOid)"')
-          held="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
-            --jq '[.statuses[] | select(.context == "Verify")][0].description // "" | startswith("Held by nightly Verify")')"
+          read -r held verify waiting < <(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status" \
+            --jq '[.statuses[] | select(.context == "Verify")][0]
+              | (.state == "pending" and (.description // "" | startswith("Waiting for queued merges"))) as $waiting
+              | "\(.description // "" | startswith("Held by nightly Verify")) \(.state // "missing") \($waiting)"')
           open="$(gh issue list --repo "${GITHUB_REPOSITORY}" --label nightly-verify --state open \
             --json number --jq length)" || open=unknown
-          if [[ "${held}" == "true" || "${open}" != "0" ]]; then
+          # A head with no Verify never got its checks, as when the queue refused the lockfile
+          # refresh push, so any run checks it. Runs never overlap, so a pending Verify here is
+          # from a run that died; it and a failed one are checked again only by a run started by
+          # hand or re-run, not by every push to main, which would rebuild every distribution.
+          recheck=false
+          # Checks waiting for queued merges built nothing, so every run checks again whether the
+          # wait is over (scripts/release_freeze.sh wait).
+          if [[ "${verify}" == "missing" || "${waiting}" == "true" ]]; then
+            recheck=true
+          elif [[ "${verify}" != "success" ]] \
+            && [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" || "${GITHUB_RUN_ATTEMPT:-1}" != "1" ]]; then
+            recheck=true
+          fi
+          if [[ "${held}" == "true" || "${open}" != "0" || "${recheck}" == "true" ]]; then
             echo "branch=${release_branch}" >> "${GITHUB_OUTPUT}"
           fi
 
@@ -121,29 +136,33 @@ jobs:
           echo "pr=${release_pr}" >> "${GITHUB_OUTPUT}"
 
       - uses: actions/checkout@v4
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
-          ref: ${{ steps.release_branch.outputs.name }}
+          ref: ${{ steps.release_branch.outputs.name || steps.open_release.outputs.branch }}
           token: ${{ steps.delivery-token.outputs.token }}
 
       - uses: ./.github/actions/setup-uv
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
           version: "0.12.3"
 
       - uses: dtolnay/rust-toolchain@master
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         with:
           toolchain: stable
 
       - name: Install Python
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         run: uv python install 3.12
 
       - name: Refresh release lockfiles
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' || steps.open_release.outputs.branch != ''
         env:
-          RELEASE_BRANCH: ${{ steps.release_branch.outputs.name }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          RELEASE_BRANCH: ${{ steps.release_branch.outputs.name || steps.open_release.outputs.branch }}
+          RELEASE_PR: ${{ steps.release_branch.outputs.pr || steps.open_release.outputs.pr }}
+        # Also on an unchanged release pull request about to be checked again: its refresh may have
+        # been refused, as when the merge queue held the branch, and checks of stale locks fail.
         # Release Please only bumps the sqlbuild-cli and sqlbuild-python crate versions, so updating
         # the workspace entries of Cargo.lock is enough and needs no compile; metadata --locked
         # proves the lock is complete. The sync proves every locked third-party package for this
@@ -162,7 +181,29 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.lock uv.lock
           git commit -m "chore: refresh release lockfiles"
-          git push origin "HEAD:${RELEASE_BRANCH}"
+          # GitHub refuses a push to a pull request in the merge queue. The release left the queue
+          # before Release Please, but anything that queued it again since, such as a jump, would
+          # refuse this push and leave its head without checks, so it leaves the queue again
+          # right before each attempt. Unlike that dequeue, this one runs on any branch: a push
+          # refused there would leave the head without checks too.
+          for attempt in 1 2 3; do
+            # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+            queued="$(gh api graphql -F number="${RELEASE_PR}" -f owner="${GITHUB_REPOSITORY%/*}" \
+              -f name="${GITHUB_REPOSITORY#*/}" -f query='query($owner: String!, $name: String!, $number: Int!) {
+                repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isInMergeQueue } } }' \
+              --jq '.data.repository.pullRequest | select(.isInMergeQueue) | .id')" || queued=""
+            if [[ -n "${queued}" ]]; then
+              # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+              gh api graphql -f id="${queued}" \
+                -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
+                > /dev/null \
+                || echo "::warning::Could not take #${RELEASE_PR} out of the merge queue"
+            fi
+            git push origin "HEAD:${RELEASE_BRANCH}" && exit 0
+            echo "::warning::Push attempt ${attempt} to ${RELEASE_BRANCH} was refused"
+            (( attempt == 3 )) || sleep 15
+          done
+          exit 1
 
   # A separate job so that "Re-run failed jobs" re-dispatches and re-evaluates every trusted check
   # and repaints their statuses and Verify on the current head of the release branch.
@@ -178,10 +219,16 @@ jobs:
 
       # The watcher comes from this workflow's own commit: an unchanged release pull request
       # re-checked under a nightly hold can predate it.
+      # With history, so the wait can tell whether main moved on with commits that change the
+      # release (scripts/release_freeze.sh).
       - uses: actions/checkout@v4
         with:
           path: .workflow-scripts
-          sparse-checkout: scripts/watch_workflow_run.sh
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            scripts/
+            release-please-config.json
           sparse-checkout-cone-mode: false
 
       # A failed nightly Verify opens an issue labelled nightly-verify. It holds every release
@@ -216,7 +263,38 @@ jobs:
             echo "The nightly-verify issue closed during this check; continuing" >> "${GITHUB_STEP_SUMMARY}"
           fi
 
+      # Merge groups queued before the release pull request opened merge first, so one build
+      # carries them all: while any is still queued, Verify says so, stays pending and nothing is
+      # built. Each of their merges starts Release Please again, and the scheduled Release Freeze
+      # workflow starts it when the last one leaves the queue without merging. It also waits while
+      # another Release Please run is queued, since that run checks main as it is then. A waiting
+      # Verify is never success, so the release can't merge on it.
+      - name: Wait for merges queued before the release
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_WAIT_MINUTES: ${{ vars.RELEASE_WAIT_MINUTES }}
+        working-directory: .workflow-scripts
+        run: |
+          if ! queued="$(scripts/release_freeze.sh wait)"; then
+            # The reason went to the log on stderr; a warning, if any, is in what was captured.
+            [[ -z "${queued}" ]] || echo "${queued}"
+            echo "Building now; nothing queued before the release opened is left to wait for, or the wait reached its cap (see the log)" \
+              >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          if ! gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/statuses/$(git -C "${GITHUB_WORKSPACE}" rev-parse HEAD)" \
+            -f state=pending -f context=Verify \
+            -f "description=Waiting for queued merges: ${queued:0:100}" > /dev/null; then
+            echo "::warning::Could not post the waiting Verify; building without waiting"
+            exit 0
+          fi
+          echo "waiting=true" >> "${GITHUB_OUTPUT}"
+          echo "### Waiting for queued merges before building: ${queued}" >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Run release pull request checks
+        if: steps.wait.outputs.waiting != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_BRANCH: ${{ needs.release-please.outputs.release_branch }}

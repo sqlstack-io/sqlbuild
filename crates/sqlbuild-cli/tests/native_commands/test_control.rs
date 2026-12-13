@@ -1,6 +1,8 @@
 use std::process::Command;
 
-use crate::helpers::{api_ready, isolated_binary, start_control, wait_for_health};
+use crate::helpers::{
+    api_ready, isolated_binary, latest_store_version, start_control, wait_for_health,
+};
 use crate::test_types::{
     CommandTestCase, OpenApiTestCase, ServiceTestCase, StoreMigrationCommandTestCase,
     TriggerCursorTestCase,
@@ -370,23 +372,29 @@ fn given_a_standalone_server_when_exporting_openapi_then_the_worker_contract_is_
 
 #[test]
 fn given_a_control_store_when_running_server_migrate_then_dry_run_lists_and_migrate_applies() {
+    let latest = latest_store_version();
     let test_cases = [
         StoreMigrationCommandTestCase {
             description: "dry run without a store creates nothing",
             arguments: &["server", "migrate", "--dry-run"],
-            expected_stdout: "No control store at ./.sqlbuild/control.sqlite3: would create one.\n",
+            expected_stdout: "No control store at ./.sqlbuild/control.sqlite3: would create one.\n"
+                .to_owned(),
             expected_store: false,
         },
         StoreMigrationCommandTestCase {
             description: "migrate an empty store",
             arguments: &["server", "migrate"],
-            expected_stdout: "The control store is empty: created schema version 24.\n",
+            expected_stdout: format!(
+                "The control store is empty: created schema version {latest}.\n"
+            ),
             expected_store: true,
         },
         StoreMigrationCommandTestCase {
             description: "dry run on a current store",
             arguments: &["server", "migrate", "--dry-run"],
-            expected_stdout: "The control store is at schema version 24: nothing to migrate.\n",
+            expected_stdout: format!(
+                "The control store is at schema version {latest}: nothing to migrate.\n"
+            ),
             expected_store: true,
         },
     ];
@@ -406,11 +414,7 @@ fn given_a_control_store_when_running_server_migrate_then_dry_run_lists_and_migr
                 String::from_utf8_lossy(&output.stdout).into_owned(),
                 directory.path().join(".sqlbuild/control.sqlite3").exists(),
             ),
-            (
-                true,
-                test_case.expected_stdout.to_owned(),
-                test_case.expected_store
-            ),
+            (true, test_case.expected_stdout, test_case.expected_store),
             "{}: {}",
             test_case.description,
             String::from_utf8_lossy(&output.stderr)

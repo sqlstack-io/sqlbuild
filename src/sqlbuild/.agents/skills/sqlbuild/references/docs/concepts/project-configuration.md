@@ -116,8 +116,7 @@ schema = "DEV_ALICE"
 
 ### Warehouse and source connections
 
-How a connection is used determines whether it is a warehouse connection or a SQLLoad source
-connection:
+A connection's use decides whether it is a warehouse connection or a SQLLoad source connection:
 
 | Connection | Role | Settings |
 | --- | --- | --- |
@@ -151,10 +150,12 @@ Each `[targets.<name>]` table defines a build environment:
 | Field | Description |
 | --- | --- |
 | `schema` | Build schema for models, snapshots, seeds and functions (required on named targets; supports `"preserve"` or `${CTX:...}`, where `model.name`, `model.schema`, `model.database` and `model.alias` are each node's own) |
-| `loader_schema` | Write schema for managed source loaders (defaults to `schema`). Also holds [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and [Python node results](python-nodes/overview.md#result-persistence) when `schema = "preserve"` |
+| `loader_schema` | Write schema for managed source loaders (defaults to `schema`), and for loaders' own results and fingerprints |
+| `default_schema` | Schema for [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and for asset and check [results](python-nodes/overview.md#result-persistence) when `schema` is `"preserve"` or `${CTX:...}`; required then if the project has assets or checks |
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |
 | `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
+| `connections` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)) |
 | `vars` | Target-specific project variables |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
@@ -171,8 +172,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `allow_missing_secrets` | Providers allowed to omit secrets on this target ([Allowed missing secrets](#allowed-missing-secrets)) |
 
 Two targets on the same database cannot write managed loaders into the same schema. Every target
-must also resolve every enabled model, snapshot, and seed to a distinct relation (`S106` on
-collision).
+must also resolve every enabled model, snapshot, and seed to a distinct relation (`S106`).
 
 ### SQLBuild's own tables without a target schema
 
@@ -184,10 +184,9 @@ schema template (`"${CTX:model.schema}"`), they resolve to:
 
 | Target configuration | Schema used |
 | --- | --- |
-| `schema = "preserve"` with `loader_schema` | `loader_schema` |
+| `default_schema` set | `default_schema` |
 | Adapter with a default schema (`duckdb` `main`, `postgres` `public`, etc.) | Adapter default schema |
-| Adapter without a default schema (`snowflake`, `bigquery`, `databricks`) with `loader_schema` | `loader_schema` |
-| Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `loader_schema` on the target |
+| Otherwise | A command that would write one, such as a build or `sqb audit` recording audit results, fails with `S105` before running; a build with `--no-audits` that writes relations still runs. Set `default_schema` on the target |
 
 When `database` is unset or `preserve`, SQLBuild's own tables use the session's current database
 (connection `project`/`catalog`/`database`, or the warehouse default).
@@ -289,11 +288,11 @@ env_file = "/etc/opt/sqlbuild/sqlbuild.env"
 
 - Relative paths resolve from the project root. Explicit `env_file` paths must exist; the default
   `.env` is optional. Group/world-readable files emit a permission warning (`chmod 600`).
+- [`sqb recall` reads of the store](observability/recall-clickhouse.md#reading-a-deployments-history-from-a-laptop) run when the target's file is missing.
 - Standard dotenv syntax (`KEY=value`, optional `export`, quotes, `#` comments, `$VAR`/`${VAR}`
   expansion outside single quotes; no command substitution). Values are never printed.
-- Read when a CLI command starts, when a run starts, and before each compile, plan preview and
-  republish of a location (`sqb dev` and `sqb location`), so an edited secret applies to the next
-  one without a restart.
+- Read when any command or run starts, and before each compile, plan preview and republish of a
+  location (`sqb dev`, `sqb location`), so an edited secret applies without a restart.
 - When the environment sets a key to a different value than the file, `sqb` prints one line naming
   the key, such as `SNOWFLAKE_PASSWORD: env_file value used; the environment's differs`.
 - Each run's log names the file and when it was last modified. Run `sqb debug` to verify which file
@@ -398,6 +397,7 @@ Global feature toggles under `[settings]`:
 | `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |
 | `record_run_host` | `true` | Store hostname in `_sqlbuild_runs` ([Run records](../cli/build.md#run-records)) |
 | `warehouse_comments` | `true` | Project file only; write model, seed and snapshot descriptions to the warehouse as table and column comments. `false` writes none, for teams whose catalog tool owns comments ([Descriptions](models/configuration.md#descriptions)) |
+| `require_descriptions` | `true` | Project file only; every named resource must have a description (`P010`). `false` lets undescribed resources compile, for projects being migrated ([Descriptions](models/configuration.md#descriptions)) |
 
 ### Unit test and scenario limits
 
@@ -438,8 +438,7 @@ enforce_explicit = false   # default true
 
 By default, macros emitting raw `__ref()`/`__source()`/`__seed()` fail with `P006`, and hard-coded
 project relation names in Python SQL fail (`P008` at compile time, warning at runtime). Set
-`enforce_explicit = false` project-wide while migrating; see
-[Hard-coded relation names](python-nodes/sql-references.md#hard-coded-relation-names).
+`enforce_explicit = false` project-wide while migrating; see [Hard-coded relation names](python-nodes/sql-references.md#hard-coded-relation-names).
 
 ## Project variables
 
@@ -477,6 +476,7 @@ keep_in_use = false
 | `direct_state_history_versions` | `20` | History rows retained per identity in SQLBuild state tables |
 | `in_use_window` | `"7d"` | Lookback window for recent query reads ([Relations in use](../cli/janitor.md#relations-in-use)) |
 | `keep_in_use` | `false` | Skip archiving relations read within `in_use_window` (fails `C503` if usage cannot be read) |
+| `prune_loader_schema` | `false` | Prune loaders' fingerprint history in the target's own `loader_schema`, through `loader_connection` when set ([Loader schema](../cli/janitor.md#loader-schema)) |
 
 ## Migrations
 

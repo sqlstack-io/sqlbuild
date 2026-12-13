@@ -15,9 +15,9 @@ use crate::project::_helpers::values::{int_below, python_equal};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
     DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
-    DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
-    SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
-    UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
+    DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY,
+    RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY,
+    TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -345,6 +345,14 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
             Built::Value(ConfigValue::Bool(optional_bool(
                 mapping,
                 WAREHOUSE_COMMENTS_KEY,
+                true,
+            )?)),
+        ),
+        (
+            REQUIRE_DESCRIPTIONS_KEY,
+            Built::Value(ConfigValue::Bool(optional_bool(
+                mapping,
+                REQUIRE_DESCRIPTIONS_KEY,
                 true,
             )?)),
         ),
@@ -943,6 +951,7 @@ pub(crate) fn load_janitor(payload: Option<&ConfigValue>, file: ConfigFile) -> L
         place(file, "janitor.exclude_patterns"),
     )?;
     let keep_in_use = optional_bool(mapping, "keep_in_use", false)?;
+    let prune_loader_schema = optional_bool(mapping, "prune_loader_schema", false)?;
     let in_use_window = match get(mapping, "in_use_window") {
         None => DEFAULT_IN_USE_WINDOW.to_owned(),
         Some(ConfigValue::String(window)) if fixed_duration_seconds(window, false)?.is_some() => {
@@ -986,6 +995,10 @@ pub(crate) fn load_janitor(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                 Built::Value(ConfigValue::String(in_use_window)),
             ),
             ("keep_in_use", Built::Value(ConfigValue::Bool(keep_in_use))),
+            (
+                "prune_loader_schema",
+                Built::Value(ConfigValue::Bool(prune_loader_schema)),
+            ),
         ],
     ))
 }

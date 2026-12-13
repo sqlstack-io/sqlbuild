@@ -125,8 +125,25 @@ class UnreportedNodeTestCase:
 
 
 @dataclass(frozen=True)
+class FailedNodeKindTestCase:
+    description: str
+    resource_type: CompiledResourceType
+    expected_type: type[object]
+
+
+@dataclass(frozen=True)
 class MidFlightRecordingFailureTestCase:
     description: str
     expected_message: str
     # Each result the build recorded, as (node name, status).
     expected_recorded: list[tuple[str, ExecutionStatus]]
+
+
+@dataclass(frozen=True)
+class SubworkerFailureTestCase:
+    """A microbatch sub-worker's batch that returns its failure, or none."""
+
+    description: str
+    batch_failure: object | None
+    # Whether the connection is marked to be checked before its next use.
+    expected_checked: bool

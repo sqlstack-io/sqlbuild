@@ -318,6 +318,7 @@ const R_LINT_CONFIG: RecordSpec = RecordSpec {
     fields: &[
         FieldSpec::new("native_enabled", FieldDefault::True),
         FieldSpec::new("max_description_lines", FieldDefault::Int(10)),
+        FieldSpec::new("require_descriptions", FieldDefault::True),
         FieldSpec::new("line_width", FieldDefault::Int(100)),
         FieldSpec::new("dialect", FieldDefault::Text("generic")),
         FieldSpec::new("enabled_native_rules", FieldDefault::None),

@@ -15,6 +15,10 @@ pub(crate) const STATEMENT_TIMEOUT: std::time::Duration = std::time::Duration::f
 /// How long a server session may sit idle inside a transaction before PostgreSQL ends it, so a stuck task never holds one open.
 pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(120);
+/// The least time between two reads of a control database URL file after rejected logins.
+pub(crate) const URL_FILE_REREAD_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+/// How much longer than a session's statement limit the server waits for an answer before it treats the connection as lost.
+pub(crate) const ANSWER_MARGIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// Both limits for a migration or the publication of a large snapshot.
 pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
@@ -54,3 +58,5 @@ pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published 
 pub(crate) const RUN_RECORD_UNREADABLE: &str = "run_record_unreadable";
 /// Why a request that reads a published snapshot that no longer decodes, such as a job page, a group run request or an ad hoc plan, fails on its own.
 pub(crate) const UNREADABLE_PUBLICATION: &str = "this location's published snapshot came from an earlier SQLBuild release and this server can't read it; it works again after the location publishes again";
+/// The most JSON bytes of rows one statement sends as its array parameter, so rows go in a number of statements that grows with their size, never with their count, and no statement grows without bound.
+pub(crate) const JSON_STATEMENT_BYTES: usize = 4 * 1024 * 1024;

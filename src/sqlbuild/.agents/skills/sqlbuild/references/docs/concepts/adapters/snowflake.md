@@ -55,7 +55,11 @@ database and schema. SQLBuild defaults `SNOWFLAKE_DISABLE_PLATFORM_DETECTION=tru
 avoid cloud metadata probes and expired AWS SSO warnings; set it to `false` in the environment to
 re-enable detection.
 
-A long run can outlive its Snowflake login. When a statement fails with `390114` because the
+SQLBuild sets `client_session_keep_alive = true` unless the connection or its
+`session_parameters` set it, so the connector keeps the login alive through long statements and
+idle waits. Set it to `false` to let an idle login expire after Snowflake's session timeout.
+
+A long run can still outlive its Snowflake login. When a statement fails with `390114` because the
 login expired, SQLBuild logs in again with the same connection settings, returns the session to its
 role, warehouse, database and schema, runs the statement once more and records a warning.
 
@@ -243,8 +247,8 @@ for visible queries, converted from credits using the first available price:
 2. `SNOWFLAKE.ORGANIZATION_USAGE.RATE_SHEET_DAILY` (if readable by the role)
 3. Snowflake's public on-demand Enterprise list price for the account's region (shown as `"est."`)
 
-Cost records are stored in `_sqlbuild_resource_costs` in the target's schema (or `loader_schema`
-when `schema = "preserve"`; missing `loader_schema` fails with `S105`). Inspect them with
+Cost records are stored in `_sqlbuild_resource_costs` in the target's schema (or `default_schema`
+when `schema = "preserve"`; missing `default_schema` fails with `S105`). Inspect them with
 `sqb cost`, `sqb cost latest`, `sqb cost <run_id>`, or `sqb cost history --since 7d` (all support
 `--json` and `--json-output`). Under [`sqb server`](../../cli/server.md), estimated query costs appear
 on the Run, Model, Cost (7/30-day breakdown by job, folder, and model), and Overview pages.

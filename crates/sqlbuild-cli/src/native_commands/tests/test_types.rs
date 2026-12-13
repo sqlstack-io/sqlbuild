@@ -422,8 +422,10 @@ pub(super) struct FastClockScanTestCase {
 /// The token a quiet sync left before the location published again, and the token kept.
 pub(super) struct RepublishTokenTestCase {
     pub(super) description: &'static str,
-    pub(super) previous_token: Option<&'static str>,
-    pub(super) expected_token: Option<&'static str>,
+    /// The pause table's token and the last page the server took, as the previous sync left them.
+    pub(super) previous: (Option<&'static str>, Option<&'static str>),
+    /// The token and the last page taken the new sync starts with.
+    pub(super) expected_outcome: (Option<&'static str>, Option<&'static str>),
 }
 
 pub(super) struct DynamicResumeTestCase {
@@ -537,6 +539,18 @@ pub(super) struct ModelErrorsTestCase {
     pub(super) expected_reason: Option<&'static str>,
 }
 
+pub(super) struct WorkRefusalsTestCase {
+    pub(super) description: &'static str,
+    /// One work request a second: refused for a reason, or accepted, as the location loop counts them.
+    pub(super) requests: &'static [WorkRequestStep],
+    /// Per request: `Some(0)` for a logged refusal, `Some(seconds)` for a logged recovery after that long, `None` when nothing is logged.
+    pub(super) expected_logs: &'static [Option<u64>],
+}
+
+/// One work request as the location loop counts it, at the instant it was answered.
+pub(super) type WorkRequestStep =
+    fn(&mut crate::native_commands::models::WorkRefusals, tokio::time::Instant) -> Option<u64>;
+
 pub(super) struct LookupFailuresTestCase {
     pub(super) description: &'static str,
     /// Each lookup: `failed` or `answered`, as the location loop calls them.
@@ -569,6 +583,26 @@ pub(super) struct ServerRecoveryTestCase {
     pub(super) expected_attempts: Vec<(u64, bool)>,
     /// Whether the page was delivered, and the recovery line the sync then printed.
     pub(super) expected_outcome: (bool, Option<&'static str>),
+}
+
+pub(super) struct SlowServerTestCase {
+    pub(super) description: &'static str,
+    /// What the server answers in turn before it answers 200: a status, and the control database cause case its error body names. A failed delivery takes two answers, the page's and its health report's.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
+    /// The deliveries, and the one before which the slow streak is set back by the failing period.
+    pub(super) attempts: (usize, Option<usize>),
+    /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
+    pub(super) expected_attempts: Vec<(u64, bool)>,
+    /// How often the page still pending was sent, `None` once delivered, and the error a failed delivery's health report then carries.
+    pub(super) expected_outcome: (Option<u32>, Option<&'static str>),
+}
+
+/// A delivery's failure: no answer before the request timed out, no connection, or this HTTP status.
+pub(super) struct SlowAnswerTestCase {
+    pub(super) description: &'static str,
+    pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
+    /// Whether it is a slow server, and how the reason the location logs begins.
+    pub(super) expected_outcome: (bool, &'static str),
 }
 
 pub(super) struct RetriedReplanTestCase {
@@ -673,6 +707,13 @@ pub(super) struct ScanTokenTestCase {
     pub(super) expected_outcome: (Option<String>, bool, usize),
 }
 
+/// One frozen selection and the names a plan of it selects.
+pub(super) struct SelectedNamesTestCase {
+    pub(super) description: &'static str,
+    pub(super) selection: &'static [&'static str],
+    pub(super) expected_names: &'static [&'static str],
+}
+
 /// A fake control server over what it holds and was sent.
 pub(super) type FakeServer = fn(std::sync::Arc<std::sync::Mutex<FakeControl>>) -> axum::Router;
 
@@ -682,4 +723,23 @@ pub(super) struct FakeControl {
     pub(super) held: Vec<String>,
     pub(super) tokens: serde_json::Value,
     pub(super) requests: Vec<(String, serde_json::Value)>,
+    /// The statuses it answers the history pages posted to it, in turn, before it takes them with 200; a 503 carries a busy control database.
+    pub(super) page_answers: Vec<u16>,
+}
+
+pub(super) struct AcknowledgedPageTestCase {
+    pub(super) description: &'static str,
+    /// The statuses the server answers the first page's posts with before it takes it.
+    pub(super) page_answers: &'static [u16],
+    /// The history pages posted, as indexes of the pages read; whether every post of a page sent the same body; the reads' cursors, as the event each read starts after; and what a slow answer afterwards reports, with the time of the last page taken as `now` when it is within a minute.
+    pub(super) expected_outcome: (Vec<usize>, bool, Vec<Option<String>>, &'static str),
+}
+
+/// A way of writing an executable script, and whether the thread calling it writes the script's bytes itself.
+#[cfg(target_os = "linux")]
+pub(super) struct ScriptWriterTestCase {
+    pub(super) description: &'static str,
+    pub(super) writer: fn(&std::path::Path, &str),
+    /// Whether this thread passed the script's bytes to `write`, holding a write handle a parallel fork could inherit.
+    pub(super) expected_written_here: bool,
 }

@@ -7,33 +7,26 @@ use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
 use crate::group_outcomes::models::{EndedNode, UpstreamOutcome};
-use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
+/// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
 pub(crate) async fn child_ready(
     transaction: ControlTransaction,
     request: &RunRequest,
-) -> Result<(ControlTransaction, bool), ControlError> {
-    let (transaction, waits) = child_waits(transaction, request).await?;
-    Ok((transaction, waits.is_empty()))
-}
-
-/// What holds a group child back: its group not running, or upstream jobs of the group not finished.
-pub(crate) async fn child_waits(
-    transaction: ControlTransaction,
-    request: &RunRequest,
-) -> Result<(ControlTransaction, Vec<QueueWait>), ControlError> {
+    groups: BTreeMap<Uuid, JobGroupContext>,
+) -> Result<(ControlTransaction, (BTreeMap<Uuid, JobGroupContext>, bool)), ControlError> {
     let Some(parent_id) = request.parent_run_id else {
-        return Ok((transaction, Vec::new()));
+        return Ok((transaction, (groups, true)));
     };
     let now = transaction.now;
-    let (transaction, group) = load_group(transaction, parent_id).await?;
-    let waits = group_child_waits(&group, request, now)?;
-    Ok((transaction, waits))
+    let (transaction, groups) = held_group(transaction, parent_id, groups).await?;
+    let waits = group_child_waits(&groups[&parent_id], request, now)?;
+    Ok((transaction, (groups, waits.is_empty())))
 }
 
 /// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running.
@@ -47,13 +40,9 @@ pub(crate) fn group_child_waits(
         .job_key
         .as_ref()
         .ok_or_else(|| ControlError::Invalid("group child has no job".into()))?;
-    let parent_name = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
+    let declaration = group
+        .declaration()
         .ok_or_else(|| ControlError::Invalid("group has no declaration".into()))?;
-    let declaration = &group.definitions.groups[parent_name];
     let dependencies = upstream_jobs(&declaration.jobs, name);
     if group.parent.state.status != RunStatus::Running
         || group.parent.state.cancel_requested_at.is_some()
@@ -83,19 +72,13 @@ pub(crate) fn past_start_by(
     (request, name): (&RunRequest, &str),
     now: DateTime<Utc>,
 ) -> Result<bool, ControlError> {
-    let (Some(parent), Some(started_for)) = (
-        group.parent.request_json.job_key.as_ref(),
-        group.started_for,
-    ) else {
+    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
         return Ok(false);
     };
     if group.started_by_person.contains(&request.run_id) {
         return Ok(false);
     }
-    let deadline: Option<DateTime<Utc>> = group
-        .definitions
-        .groups
-        .get(parent)
+    let deadline: Option<DateTime<Utc>> = Some(declaration)
         .map(|declaration| declaration.member_deadline(name, started_for))
         .transpose()?
         .flatten();
@@ -127,16 +110,12 @@ pub(crate) fn failed_upstream<'a>(
 /// The members `name` waits for, through the group's ordering.
 pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) -> BTreeSet<&'a str> {
     group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|parent| group.definitions.groups.get(parent))
+        .declaration()
         .map(|declaration| upstream_jobs(&declaration.jobs, name))
         .unwrap_or_default()
 }
 
-/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
+/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job, by its place among the job's retries rather than when it ended, that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
 pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -153,15 +132,9 @@ pub(crate) async fn upstream_outcomes(
     if upstream.is_empty() {
         return Ok((transaction, Vec::new()));
     }
-    let runs_regardless = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|parent| group.definitions.groups.get(parent))
-        .is_some_and(|declaration| {
-            declaration.member_dependency_failure(name) == DependencyFailure::Run
-        });
+    let runs_regardless = group.declaration().is_some_and(|declaration| {
+        declaration.member_dependency_failure(name) == DependencyFailure::Run
+    });
     let now = transaction.now;
     let (mut transaction, rows) = query(
         transaction,
@@ -186,6 +159,37 @@ pub(crate) async fn upstream_outcomes(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         attempts.push((job.to_owned(), run_id, status));
     }
+    let links;
+    (transaction, links) = query(
+        transaction,
+        "SELECT run_id, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id IS NOT NULL",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let previous: BTreeMap<Uuid, Uuid> = links
+        .iter()
+        .map(|row| {
+            Ok((
+                serde_json::from_value(row["run_id"].clone())?,
+                serde_json::from_value(row["rerun_of_run_id"].clone())?,
+            ))
+        })
+        .collect::<Result<_, serde_json::Error>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let ended_order: BTreeMap<Uuid, usize> = attempts
+        .iter()
+        .enumerate()
+        .map(|(order, (_, run_id, _))| (*run_id, order))
+        .collect();
+    let chain_order = |run_id: &Uuid| {
+        let (mut run, mut last_ended, mut attempt) = (*run_id, ended_order[run_id], 0_usize);
+        while let Some(earlier) = previous.get(&run) {
+            let ended: usize = ended_order.get(earlier).copied().unwrap_or(last_ended);
+            (run, last_ended, attempt) = (*earlier, last_ended.max(ended), attempt + 1);
+        }
+        (last_ended, attempt)
+    };
+    attempts.sort_by_key(|(_, run_id, _)| chain_order(run_id));
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
     let past_deadline = past_start_by(&group, (request, name), now)?;
     if let Some(job) = upstream

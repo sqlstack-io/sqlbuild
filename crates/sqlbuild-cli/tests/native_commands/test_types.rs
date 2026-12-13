@@ -118,7 +118,7 @@ pub(crate) struct LocationHealthTestCase {
 pub(crate) struct StoreMigrationCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) arguments: &'static [&'static str],
-    pub(crate) expected_stdout: &'static str,
+    pub(crate) expected_stdout: String,
     /// Whether the SQLite store file exists after the command.
     pub(crate) expected_store: bool,
 }
@@ -186,6 +186,8 @@ pub(crate) struct RepublishCliTestCase {
     pub(crate) arguments: &'static [&'static str],
     pub(crate) expected_exit: i32,
     pub(crate) expected_methods: &'static [&'static str],
+    /// Requests carrying the key; the rest carry no credentials at all.
+    pub(crate) expected_keyed: usize,
     pub(crate) expected_warnings: usize,
     pub(crate) expected_stderr: &'static str,
 }
@@ -195,4 +197,16 @@ pub(crate) struct SlowRequestTestCase {
     pub(crate) description: &'static str,
     pub(crate) server_section: &'static str,
     pub(crate) expected_lines: usize,
+}
+
+/// A server started with its control database URL in a file it must refuse.
+pub(crate) struct UrlFileRefusalTestCase {
+    pub(crate) description: &'static str,
+    /// `SQLBUILD_CONTROL_DATABASE_URL`, when set.
+    pub(crate) url: Option<&'static str>,
+    /// What the test writes to `control-database-url`.
+    pub(crate) written: &'static str,
+    /// The file `SQLBUILD_CONTROL_DATABASE_URL_FILE` names, in the server's directory.
+    pub(crate) named: &'static str,
+    pub(crate) expected_message: &'static str,
 }

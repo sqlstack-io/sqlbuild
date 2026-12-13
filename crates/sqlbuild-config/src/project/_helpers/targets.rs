@@ -16,10 +16,11 @@ use crate::project::_helpers::sections::{fixed_duration_seconds, item_timeout, r
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
-    CONFIRMATION_POLICIES, ENV_FILE_KEY, EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY,
-    MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY, PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY,
-    RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY,
-    UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
+    CONFIRMATION_POLICIES, CONTEXT_PLACEHOLDER, DEFAULT_SCHEMA_KEY, ENV_FILE_KEY,
+    EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY,
+    PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, PRESERVE_VALUE, RETENTION_MATERIALIZATIONS,
+    RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
+    WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -46,25 +47,22 @@ fn none() -> Built {
     Built::Value(ConfigValue::Null)
 }
 
-/// `_load_connections`.
-pub(crate) fn load_connections(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
-    let mapping = coerce_mapping(
-        payload,
-        Place {
-            file,
-            label: "connections",
-        },
-    )?;
+/// `_load_connections`: the `[connections]` table at `label`, the project's or a target's.
+pub(crate) fn load_connections(
+    payload: Option<&ConfigValue>,
+    (file, label): (ConfigFile, &str),
+) -> Loaded<Built> {
+    let mapping = coerce_mapping(payload, Place { file, label })?;
     let mut loaded: Vec<(String, Built)> = Vec::new();
     for (key, value) in mapping {
         let name = key_name(key);
         if str::trim(name).is_empty() {
             return Err(ConfigFailure::at(
                 file,
-                "connections contains an empty name",
+                format!("{label} contains an empty name"),
             ));
         }
-        let label = format!("connections.{name}");
+        let label = format!("{label}.{name}");
         let entries = coerce_mapping(
             Some(value),
             Place {
@@ -396,6 +394,17 @@ fn validate_target_keys(mapping: &Entries, target: TargetPlace<'_>) -> Result<()
             ));
         }
     }
+    if let Some(ConfigValue::String(default_schema)) = get(mapping, DEFAULT_SCHEMA_KEY)
+        && (default_schema.trim() == PRESERVE_VALUE || default_schema.contains(CONTEXT_PLACEHOLDER))
+    {
+        return Err(ConfigFailure::at(
+            target.file,
+            format!(
+                "{label}.{DEFAULT_SCHEMA_KEY} must name one schema; it can't be \"preserve\" \
+                 or read ${{CTX:...}}"
+            ),
+        ));
+    }
     if let Some(recall) = get(mapping, RECALL_SECTION) {
         recall_section(recall, &format!("{label}.{RECALL_SECTION}"))
             .map_err(|message| ConfigFailure::at(target.file, message))?;
@@ -419,6 +428,7 @@ fn text_fields(mapping: &Entries) -> Loaded<Fields> {
         "database",
         "schema",
         "loader_schema",
+        "default_schema",
         "defer_sources_to",
         "defer_clone_from",
     ]
@@ -482,6 +492,13 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         ("connection", connection),
         ("connection_name", connection_name),
         ("vars", string_mapping(get(mapping, "vars"), target.file)?),
+        (
+            "connections",
+            load_connections(
+                get(mapping, "connections"),
+                (target.file, &format!("{label}.connections")),
+            )?,
+        ),
     ];
     fields.extend(text_fields(mapping)?);
     fields.extend(retention_fields(mapping, target)?);

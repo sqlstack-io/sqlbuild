@@ -1061,6 +1061,48 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
             ),
             expected_file="sqlbuild_project.toml",
         ),
+        SourceConnectionErrorTestCase(
+            description="a local target's value breaks a project source connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
+                    'database = "erp"\n\n[targets.dev]\nschema = "dev"\n'
+                ),
+                "sqlbuild_local.toml": '[targets.dev.connections.erp]\nport = "${env:ERP_PORT}"\n',
+            },
+            expected_error_fragment=(
+                '(target dev) invalid type: string "${env:ERP_PORT}", expected u16'
+            ),
+            expected_file="sqlbuild_local.toml",
+        ),
+        SourceConnectionErrorTestCase(
+            description="a target's values for a connection that isn't a source connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n[connections.local]\n'
+                    'database = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n\n'
+                    '[targets.dev.connections.local]\ndatabase = "other.duckdb"\n'
+                ),
+            },
+            expected_error_fragment=(
+                "targets.dev.connections.local overrides no source connection"
+            ),
+            expected_file="sqlbuild_project.toml",
+        ),
+        SourceConnectionErrorTestCase(
+            description="a target's values change a source connection's kind",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.files]\nkind = "s3"\nbucket = "landing"\n\n'
+                    '[targets.dev]\nschema = "dev"\n'
+                ),
+                "sqlbuild_local.toml": '[targets.dev.connections.files]\nkind = "gcs"\n',
+            },
+            expected_error_fragment="targets.dev.connections.files sets `kind`",
+            expected_file="sqlbuild_local.toml",
+        ),
     ),
     ids=lambda case: case.description,
 )

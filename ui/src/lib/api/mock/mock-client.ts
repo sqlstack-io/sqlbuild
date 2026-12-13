@@ -1,4 +1,6 @@
 import { recordPlanRows } from './plan-rows-log';
+import { jobDef, jobNodes } from './operate';
+import { clonePlanOf } from './clone-plan';
 import type { ApiClient } from '../client';
 import { ApiError } from '../client';
 import { LocalChangeBus, type ConnectionState } from '../signals';
@@ -488,9 +490,10 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.checkAdhocRun(scope, request);
 	}
 
-	async launchAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<Run> {
+	async launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 		this.#location(scope);
-		return this.#operate.launchAdhocRun(scope, request);
+		await (globalThis as { __sqbHoldLaunch?: Promise<void> }).__sqbHoldLaunch;
+		return this.#operate.launchAdhocRun(scope, request, runId);
 	}
 
 	async cancelPlan(): Promise<void> {}
@@ -499,8 +502,13 @@ export class MockApiClient implements ApiClient {
 
 	async planBuild(scope: Scope, command: string[], options: PlanOptions = {}): Promise<PlanResult> {
 		this.#location(scope);
-		// Every demo job builds, so the page never asks the demo for a clone or janitor job's plan.
-		if (options.job) return { plan: null, error: `The demo has no clone or janitor job ${options.job.jobKey} to plan` };
+		// A clone job plans the nodes it selects; the mock has no janitor job to plan.
+		if (options.job) {
+			const key = options.job.jobKey;
+			if (jobDef(key)?.work?.command !== 'clone') return { plan: null, error: `The mock has no janitor job ${key} to plan` };
+			const selected = new Set(jobNodes(key));
+			return { plan: null, work: clonePlanOf((await this.#build.listCatalogNodes(scope)).filter((n) => selected.has(n.key)), 'prod'), error: null };
+		}
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.
 		const changed = command.some((t) => t === '--changed' || t.startsWith('--changed='))
 			? new Map((await this.#build.listCatalogNodes(scope)).filter((n) => n.stale?.some((r) => r.reason === 'changed')).map((n) => [n.key, 'definition changed']))
@@ -536,7 +544,7 @@ export class MockApiClient implements ApiClient {
 
 	async launchJob(scope: Scope, key: string, options?: JobLaunchOptions): Promise<Run> {
 		this.#location(scope);
-		// The browser suite sets `window.__sqbHoldLaunch` to a promise to hold the launch until it settles, or fail it with its error.
+		// The browser suite sets `window.__sqbHoldLaunch` to a promise to hold a launch until it settles, or fail it with its error.
 		await (globalThis as { __sqbHoldLaunch?: Promise<void> }).__sqbHoldLaunch;
 		return this.#operate.launchJob(scope, key, options);
 	}

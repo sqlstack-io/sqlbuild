@@ -32,6 +32,13 @@ class ExecutionLimitBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
+class StuckAssetDeadlineE2ETestCase:
+    description: str
+    concurrency: int
+    expected_error_code: str
+
+
+@dataclass(frozen=True)
 class MeasurementAuditCliE2ETestCase:
     description: str
     repo_files: dict[str, str]
@@ -1882,13 +1889,14 @@ class PreservedTargetNodeResultsE2ETestCase:
     target_lines: str
     source_location: str
     expected_results_schema: str
+    expected_loader_results_schema: str
     expected_runs_per_node: int
     cli_args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class PreservedTargetRefusalE2ETestCase:
-    """A preserved target without a usable loader schema and the compile error it must print."""
+    """A preserved target without a usable default schema and the compile error it must print."""
 
     description: str
     python_files: dict[str, str]
@@ -1914,6 +1922,16 @@ class PlanAfterTargetChangeE2ETestCase:
     earlier_target_lines: str
     target_lines: str
     expected_plan_line: str
+
+
+@dataclass(frozen=True)
+class LoaderSchemaJanitorE2ETestCase:
+    """A janitor setting, and loaders' fingerprint rows left in the loader schema after it runs."""
+
+    description: str
+    janitor_lines: str
+    expected_loader_fingerprints: int
+    expected_output: str
 
 
 @dataclass(frozen=True)
@@ -2022,6 +2040,28 @@ class PythonFanOutBuild(NamedTuple):
     upstream_gaps: dict[str, float]
     logged_exporters: list[tuple[str, str]]
     recalled_exporters: list[tuple[str, str]]
+
+
+ITEM_FAN_OUT_ITEMS: int = 8
+
+
+@dataclass(frozen=True)
+class PythonItemFanOutTestCase:
+    """An asset of `ITEM_FAN_OUT_ITEMS` sleeping items whose set allows them all at once."""
+
+    description: str
+    concurrency: int
+    items_read_a_model: bool
+    expected_most_at_once: int
+
+
+class PythonItemFanOutBuild(NamedTuple):
+    """How an item fan-out build went: its exit and output, and how its items ran."""
+
+    returncode: int
+    output: str
+    items_run: int
+    most_at_once: int
 
 
 @dataclass(frozen=True)
@@ -2236,7 +2276,7 @@ class OwnTablesPlanFallbackE2ETestCase:
 
 @dataclass(frozen=True)
 class OwnTablesPruneE2ETestCase:
-    """A target keeping cost history in its loader schema, and the observations a janitor keeps."""
+    """A target keeping cost history in its default schema, and the observations a janitor keeps."""
 
     description: str
     target_lines: str
@@ -2430,6 +2470,17 @@ class ModelKeyAuditNamesE2ETestCase:
     description: str
     order_rows: str
     expected_failed_audits: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class UndescribedModelE2ETestCase:
+    """A project's settings and extra files, and a text in the output of the build that refuses
+    it."""
+
+    description: str
+    settings: str
+    extra_files: dict[str, str]
+    expected_output: str
 
 
 @dataclass(frozen=True)

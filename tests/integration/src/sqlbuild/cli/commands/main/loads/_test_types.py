@@ -24,6 +24,25 @@ class LoadBuildTestCase:
 
 
 @dataclass(frozen=True)
+class TargetConnectionTestCase:
+    """Folders a target's `[targets.dev.connections.landing]` points the load at, by config file."""
+
+    description: str
+    # Each (config file, folder under the test's root) appended in order.
+    roots: tuple[tuple[str, str], ...]
+    expected_rows: tuple[tuple[int, str], ...]
+
+
+@dataclass(frozen=True)
+class InPlaceRouteTestCase:
+    """`sqb plan` on files in S3 through a Snowflake session on this connection."""
+
+    description: str
+    connection_config: dict[str, object]
+    expected_line_fragment: str
+
+
+@dataclass(frozen=True)
 class MissingTableTestCase:
     """A model reading a source named after a table the load doesn't load."""
 

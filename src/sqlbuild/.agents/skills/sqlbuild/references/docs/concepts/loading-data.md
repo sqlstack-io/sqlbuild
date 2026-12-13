@@ -25,8 +25,9 @@ first one that can read your data; each later route gives you more control and m
 | An API or library only Python can call | [`@loader`](#a-python-loader) that yields batches | Yes, one batch at a time |
 | Anything your warehouse loads with its own SQL | [Self-managed loader](#a-loader-that-writes-its-own-table) | No |
 
-Every route writes through the target's warehouse connection, and `sqb plan` shows what each load
-will do before `sqb build` runs it.
+Every route writes through the target's [`loader_connection`](project-configuration.md#targets),
+or its warehouse connection when it names none, and `sqb plan` shows what each load will do before
+`sqb build` runs it.
 
 ## A load: SQLLoad reads the source
 
@@ -52,6 +53,26 @@ sources:
 SQLLoad reads the rows in batches, so memory stays flat however large the table is. See
 [Loads](sources.md#loads) for how a load names its tables and when it runs, and
 [SQLLoad's sources](https://sqlload.io/docs/sources/) for each kind's keys.
+
+### Per-target connection values
+
+A target can change a source connection's values, such as reading a staging database in `dev`.
+Each key under `[targets.<name>.connections.<connection>]` replaces that key, a table included,
+when the target loads; local config's keys apply over the project's:
+
+```toml
+# sqlbuild_project.toml
+[connections.shop_db]
+kind = "postgres"
+host = "shop.internal"
+database = "shop"
+
+[targets.dev.connections.shop_db]
+host = "shop-staging.internal"
+```
+
+Naming a connection that isn't a source connection, or setting its `kind`, fails, and SQLLoad
+checks each target's merged settings when the project compiles.
 
 ## Files Snowflake reads in place
 
@@ -98,14 +119,19 @@ find new ones, and reads them to work out their columns.
 
 - The stage must exist, and the target's role must be able to see it. A missing or unusable stage
   fails the plan; the load never falls back to reading the files itself.
-- Every `load:` on the connection checks the stage, even one that reads no files, such as a
-  Postgres load, and fails when it can't use it. `@loader`s don't check it.
-- `load_method` must name an existing stage. A `storage_integration` for SQLLoad to create the
-  stage with, `internal_user_stage` and `internal_table_stage` are refused.
-- Files outside the stage's `url` load through SQLLoad, as in [A load](#a-load-sqlload-reads-the-source).
+- Every `load:` and `@loader` on the connection stages through it, even one that reads no files,
+  such as a Postgres load, and fails when it can't use it. SQLLoad writes their rows as Parquet
+  under the stage's `url`, so the machine running the build needs write access to the bucket.
+- To let SQLLoad create and manage the stage instead, give `load_method` a `storage_integration`
+  in place of `name`. SQLLoad creates `_SQLLOAD_STAGE` in the loader schema with the target's role.
+- S3 files Snowflake would read itself that no external stage covers, including files outside
+  the stage's `url`, fail the plan. To load them anyway, add `copy_to_internal_stage = true` to the
+  `load:`. SQLLoad then downloads the files unchanged and PUTs them to the user stage `@~`, which is
+  much slower. Files SQLLoad has to read, such as xlsx, xml or ZIP files, or a table with checks or
+  masked columns, still load through SQLLoad.
 - A table with masked columns or checks loads through SQLLoad, which has to see its rows; the plan
   says why.
-- `load_method` is Snowflake's only. On any other warehouse the load fails.
+- On MotherDuck, `load_method` takes only `{ type = "local" }`; other warehouses have none.
 
 See [SQLLoad's Snowflake target](https://sqlload.io/docs/targets/snowflake/) for the stage's
 grants.
@@ -124,7 +150,8 @@ def raw_orders(ctx):
 ```
 
 See [Loaders](python-nodes/loaders.md) for write strategies, saved state and
-`ctx.http()`, which pages an HTTP API through SQLLoad without any Python paging code.
+`ctx.http()`, which pages an HTTP API through SQLLoad without any Python paging code. A loader is one of
+the [Python nodes](python-nodes/overview.md), which run in the same build as your SQL.
 
 ## A loader that writes its own table
 
@@ -146,6 +173,9 @@ SQLLoad's write strategies, cursors and state aren't available.
 
 ## Limitations
 
-- A load writes to DuckDB, MotherDuck, Postgres, Snowflake, BigQuery and ClickHouse; see
-  [Loads](sources.md#loads).
-- Only Snowflake reads files in place under SQLBuild.
+- A load writes to DuckDB, MotherDuck, Postgres, Snowflake, Databricks, BigQuery and ClickHouse;
+  see [Loads](sources.md#loads).
+- A load takes the route SQLLoad's own connection to the same warehouse would, in place where the
+  warehouse can read the files; `sqb plan` shows each table's route and why.
+- SQLBuild leaves SQLLoad's target keys `json_type` and `staging_dir` unset: DuckDB and MotherDuck
+  `json` columns load as `JSON` text, and a commit's rows wait in the system's temporary folder.

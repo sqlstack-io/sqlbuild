@@ -10,11 +10,12 @@ use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::watch;
 
 use crate::native_commands::_helpers::location::plan_runtimes::lend_runtime;
-use crate::native_commands::_helpers::location::work::claimed;
+use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
+    WorkRefusals,
 };
 use crate::native_commands::types::PlanInputsSender;
 
@@ -24,6 +25,7 @@ pub(crate) async fn run_plan_slot(
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
+    let mut reports = WorkRefusals::default();
     loop {
         let current: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
         let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim, LentRuntimes<'_>)> =
@@ -55,7 +57,7 @@ pub(crate) async fn run_plan_slot(
                     &current.observed,
                 ),
             ),
-            (claim, Some(current.generation)),
+            (claim, Some(current.generation), &mut reports),
             std::future::pending(),
         )
         .await;
@@ -75,7 +77,7 @@ async fn claim_plan(
     poll: &LocationWorkPoll,
     claims: &PlanSlotClaims,
 ) -> Result<Option<LocationWorkClaim>, ControlError> {
-    let _turn = claims.polling.lock().await;
+    let mut refusals = claims.polling.lock().await;
     let held = claims
         .held
         .lock()
@@ -85,7 +87,8 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
-    let claim: Option<LocationWorkClaim> = claimed(client.poll(&poll).await)?;
+    let (claim, counted) = poll_work(client, &poll, *refusals).await?;
+    *refusals = counted;
     if let Some(claim) = &claim {
         claims
             .held

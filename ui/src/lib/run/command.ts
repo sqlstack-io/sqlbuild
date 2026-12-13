@@ -5,7 +5,7 @@
 
 import { canSelectByPath } from '$lib/project-layout';
 import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
-import { flagSpec, VERBS, type FlagSpec } from './command-table';
+import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
@@ -15,12 +15,56 @@ export type CommandParts = {
 	exclude: string[];
 	/** Other flags exactly as typed, e.g. `{ '--full-refresh': true, '--max-microbatches': '4' }`. */
 	flags: Record<string, string | true>;
+	/** Each `--vars` value exactly as typed and in order, a JSON object or `KEY=VALUE`, which the CLI merges with `mergeVars`'s rule. */
+	vars?: string[];
 };
 
 const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
 
+/**
+ * The words a POSIX shell splits `text` into, so a command pasted from a terminal reaches the server as the
+ * terminal would pass it: whitespace separates words outside quotes, single quotes keep everything,
+ * double quotes keep everything but a backslash before `$`, `` ` ``, `"`, `\` or a newline, and an unquoted
+ * backslash keeps the next character. Nothing expands. An unclosed quote runs to the end of the line,
+ * which is still being typed.
+ */
 export function tokenize(text: string): string[] {
-	return text.trim().split(/\s+/).filter(Boolean);
+	const words: string[] = [];
+	let word = '';
+	let inWord = false;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (/\s/.test(c)) {
+			if (inWord) words.push(word);
+			word = '';
+			inWord = false;
+			continue;
+		}
+		inWord = true;
+		if (c === "'") {
+			const close = text.indexOf("'", i + 1);
+			const end = close < 0 ? text.length : close;
+			word += text.slice(i + 1, end);
+			i = end;
+		} else if (c === '"') {
+			for (i++; i < text.length && text[i] !== '"'; i++) {
+				const escaped = text[i] === '\\' && i + 1 < text.length && '$`"\\\n'.includes(text[i + 1]);
+				if (escaped) i++;
+				if (!(escaped && text[i] === '\n')) word += text[i];
+			}
+		} else if (c === '\\' && i + 1 < text.length) {
+			i++;
+			if (text[i] === '\n') inWord = word !== '';
+			else word += text[i];
+		} else word += c;
+	}
+	if (inWord) words.push(word);
+	return words;
+}
+
+/** `word` as `tokenize` reads it back: single-quoted when it is empty or holds whitespace, a quote or a backslash. */
+export function shellQuote(word: string): string {
+	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
 /** The argument tokens after `sqb`, exactly as the server receives them. */
@@ -36,6 +80,7 @@ export function parseCommand(text: string): CommandParts {
 	const select: string[] = [];
 	const exclude: string[] = [];
 	const flags: Record<string, string | true> = {};
+	const vars: string[] = [];
 	let mode: 'select' | 'exclude' = 'select';
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
@@ -48,32 +93,55 @@ export function parseCommand(text: string): CommandParts {
 			const equals = token.indexOf('=');
 			const name = equals > 0 ? token.slice(0, equals) : token;
 			const spec = flagSpec(verb, name);
-			if (equals > 0) {
-				flags[spec?.flag ?? name] = token.slice(equals + 1);
-				continue;
-			}
-			const value = tokens[i + 1];
-			if (!spec || spec.type === 'bool' || spec.type === 'attached' || value === undefined || value.startsWith('-')) flags[spec?.flag ?? token] = true;
-			else {
-				flags[spec.flag] = value;
-				i++;
-			}
+			let value: string | true = true;
+			if (equals > 0) value = token.slice(equals + 1);
+			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
+			if (spec?.flag === '--vars' && value !== true) vars.push(value);
+			else flags[spec?.flag ?? name] = value;
 			continue;
 		}
 		if (mode === 'exclude') exclude.push(token);
 		else select.push(token);
 	}
-	return { verb, select, exclude, flags };
+	return { verb, select, exclude, flags, ...(vars.length ? { vars } : {}) };
+}
+
+/**
+ * The variables `--vars` values set, merged as the CLI merges them: each value is a JSON object or one `KEY=VALUE`,
+ * whose VALUE is read as JSON when it parses and as text otherwise, and a later value wins for the same key.
+ */
+export function mergeVars(values: string[]): { vars: Record<string, unknown> } | { error: string } {
+	const vars: Record<string, unknown> = {};
+	for (const value of values) {
+		if (value.trimStart().startsWith('{')) {
+			try {
+				Object.assign(vars, JSON.parse(value));
+			} catch (error) {
+				return { error: `--vars must be valid JSON: ${(error as Error).message}` };
+			}
+			continue;
+		}
+		const equals = value.indexOf('=');
+		if (equals < 1) return { error: `--vars must be a JSON object or KEY=VALUE, such as --vars '{"day": 7}' or --vars day=7, not ${JSON.stringify(value)}` };
+		const text = value.slice(equals + 1);
+		try {
+			vars[value.slice(0, equals)] = JSON.parse(text);
+		} catch {
+			vars[value.slice(0, equals)] = text;
+		}
+	}
+	return { vars };
 }
 
 export function buildCommand(parts: CommandParts): string {
 	const out = ['sqb', parts.verb];
-	if (parts.select.length) out.push('--select', ...parts.select);
-	if (parts.exclude.length) out.push('--exclude', ...parts.exclude);
+	if (parts.select.length) out.push('--select', ...parts.select.map(shellQuote));
+	if (parts.exclude.length) out.push('--exclude', ...parts.exclude.map(shellQuote));
 	for (const [flag, value] of Object.entries(parts.flags)) {
 		if (value === true) out.push(flag);
-		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? `${flag}=${value}` : `${flag} ${value}`);
+		else out.push(flagSpec(parts.verb, flag)?.type === 'attached' ? shellQuote(`${flag}=${value}`) : `${flag} ${shellQuote(value)}`);
 	}
+	for (const value of parts.vars ?? []) out.push(`--vars ${shellQuote(value)}`);
 	return out.join(' ');
 }
 
@@ -81,7 +149,8 @@ export function buildCommand(parts: CommandParts): string {
 export function withVerb(text: string, verb: LaunchVerb): string {
 	const parts = parseCommand(text);
 	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flagSpec(verb, flag)));
-	return buildCommand({ ...parts, verb, flags }) + ' ';
+	const vars = flagSpec(verb, '--vars') ? parts.vars : undefined;
+	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
 
 export type Suggestion = { value: string; label: string; hint: string };
@@ -103,16 +172,17 @@ export function tokenAt(text: string, caret: number): TokenContext {
  * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
  * from the command alone.
  */
-export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags'] } = {}): string {
+export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
 	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
-	const command = narrowing.job ? `sqb ${jobBuildTokens(narrowing.job, parts, narrowing.jobGroup).join(' ')}` : buildCommand(parts);
+	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
+	const command = job ? `sqb ${job.map(shellQuote).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
 /** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
 export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).join(' ')}`)}`;
+	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).map(shellQuote).join(' ')}`)}`;
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -222,6 +292,23 @@ export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = fals
 	return out;
 }
 
+/** A job's command and the settings its run executes with, as the job's detail reads them. */
+export type JobCommandWork = { command: string; settings: Record<string, unknown> | null };
+
+/**
+ * The command a run of `job` executes, as the CLI spells it: a build job's `sqb build` from `jobBuildTokens`, and
+ * a clone job's `sqb clone` with the flags its run settings set, named by the command table, over the job's
+ * selection narrowed by `parts`. `work` is the job's command and run settings; null until they are known.
+ */
+export function jobCommandTokens(job: string, parts: CommandParts, work: JobCommandWork | null): string[] {
+	if (work?.command !== 'clone') return jobBuildTokens(job, parts);
+	const flags = verbSpec('clone').flags.flatMap((f) => {
+		const value = work.settings?.[f.dest];
+		return value === undefined || value === null || value === false ? [] : value === true ? [f.flag] : [f.flag, String(value)];
+	});
+	return ['clone', ...flags, ...jobBuildTokens(job, { ...parts, flags: {} }).slice(1)];
+}
+
 /**
  * The job or job group a command runs, read from the command alone: a build whose every selector is
  * `job:<name>` or `job_group:<name>`, or that within it after a comma, for one of them, with only the
@@ -229,7 +316,8 @@ export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = fals
  * Any other command is an ad-hoc build.
  */
 export function commandJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
-	if (parts.verb !== 'build' || !parts.select.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
+	if (parts.verb === 'clone') return cloneJob(parts);
+	if (parts.verb !== 'build' || !parts.select.length || parts.vars?.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
 	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
 	const whole = `${kind}:${job}`;
@@ -237,6 +325,23 @@ export function commandJob(parts: CommandParts): { job: string; jobGroup: boolea
 	const select = parts.select.includes(whole) ? [] : parts.select.map((s) => s.slice(whole.length + 1));
 	return { job, jobGroup: kind === 'job_group', narrowing: { ...parts, select } };
 }
+
+/** Whether a clone command's flags are exactly those a run of the clone job with `work` executes with, so the command is that run. */
+export function isJobClone(parts: CommandParts, work: JobCommandWork): boolean {
+	if (parts.verb !== 'clone' || work.command !== 'clone' || parts.vars?.length) return false;
+	const own = parseCommand(`sqb ${jobCommandTokens('_', { verb: 'build', select: [], exclude: [], flags: {} }, work).map(shellQuote).join(' ')}`).flags;
+	const sorted = (flags: CommandParts['flags']) => JSON.stringify(Object.entries(flags).sort(([a], [b]) => a.localeCompare(b)));
+	return sorted(parts.flags) === sorted(own);
+}
+
+/** A clone over `job:<name>` alone, whose flags are ones a clone job's settings set: a run of that job, which copies with the job's own flags. */
+function cloneJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
+	if (Object.keys(parts.flags).some((f) => CLONE_ADHOC_ONLY.includes(f) || !flagSpec('clone', f))) return null;
+	const run = commandJob({ ...parts, verb: 'build', flags: {} });
+	return run && !run.jobGroup ? { ...run, narrowing: { ...run.narrowing, flags: {} } } : null;
+}
+/** Clone flags a job's run settings never set, so a clone giving them is an ad-hoc clone. */
+const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
 export function jobRunProblem(parts: CommandParts): string | null {

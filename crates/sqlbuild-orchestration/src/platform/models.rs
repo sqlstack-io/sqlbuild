@@ -29,16 +29,16 @@ pub struct RetentionPolicies {
     pub snapshots: SnapshotRetention,
     pub run_logs: RunLogRetention,
     pub state_history: StateHistoryRetention,
+    pub server_requests: crate::health::models::ServerRequestRetention,
     /// The output store and how many days a finished run's output stays in it; `None` keeps no output.
     pub run_output: Option<(crate::run_output::models::OutputStore, u16)>,
 }
 
-/// Progress reports on one claimed plan or republish, sent from their own thread until dropped.
+/// Progress reports on one claimed plan or republish, sent from their own thread until dropped; `stop_marker` appears once the server fences the work, so a plan in another process stops at its next step, and is removed on drop.
 #[derive(Debug)]
 pub struct WorkProgressPings {
     pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
     pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// The file that appears once the server fences the work, so a plan running in another process stops at its next step; removed on drop.
     pub stop_marker: std::path::PathBuf,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
@@ -63,9 +63,7 @@ impl WorkProgressPings {
 impl Drop for WorkProgressPings {
     fn drop(&mut self) {
         let _ = self.stop.send(true);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        let _ = self.thread.take().map(std::thread::JoinHandle::join);
         let _ = std::fs::remove_file(&self.stop_marker);
     }
 }
@@ -297,6 +295,8 @@ pub enum ProblemTier {
 #[serde(rename_all = "snake_case")]
 pub enum LocationFact {
     NotCheckingIn,
+    /// The server has refused the location's work requests for over a minute, because it doesn't know the asking process; it clears once the target checks in.
+    WorkRefused,
     /// The warehouse connection check after its last load failed.
     CantConnect,
     /// The latest deploy failed to load and no earlier version is published to run instead.
@@ -340,7 +340,7 @@ impl LocationFact {
     #[must_use]
     pub const fn tier(self) -> Option<ProblemTier> {
         match self {
-            Self::NotCheckingIn | Self::CantConnect | Self::DeployFailed => {
+            Self::NotCheckingIn | Self::WorkRefused | Self::CantConnect | Self::DeployFailed => {
                 Some(ProblemTier::StopsRuns)
             }
             Self::DeployFailedOnPrevious
@@ -1218,6 +1218,7 @@ pub struct DroppedCalendarTimes {
 #[derive(Debug, Default)]
 pub(crate) struct ScopedProblems {
     pub(crate) late_targets: std::collections::BTreeSet<(Uuid, String)>,
+    pub(crate) refused_targets: std::collections::BTreeSet<(Uuid, String)>,
     pub(crate) low_calendars: Vec<LowCalendar>,
     pub(crate) triggers: TriggerProblems,
     pub(crate) sinks: Vec<FailingSink>,
@@ -1231,6 +1232,7 @@ impl ScopedProblems {
     #[must_use]
     pub(crate) fn facts(&self) -> Vec<LocationFact> {
         [
+            (!self.refused_targets.is_empty(), LocationFact::WorkRefused),
             (!self.late_targets.is_empty(), LocationFact::ScheduleOverdue),
             (
                 !self.triggers.skipped.is_empty(),
@@ -1629,8 +1631,9 @@ pub struct ServerCheckIn {
     pub version: Option<String>,
 }
 
+/// A location target a problem query found.
 #[derive(Debug, Deserialize)]
-pub(crate) struct LateTarget {
+pub(crate) struct ProblemTarget {
     pub(crate) location_id: Uuid,
     pub(crate) target: String,
 }

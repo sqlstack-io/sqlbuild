@@ -23,8 +23,10 @@ The **Locations** page and each location's page show one verdict per target nami
 problem:
 
 - **Healthy** (green): no open problems.
-- **Red (stops runs):** **Not checking in** (silent over 90s), **Can't connect** (warehouse check
-  failed), or **Deploy failed** (load failed with no earlier snapshot).
+- **Red (stops runs):** **Not checking in** (silent over 90s), **Work refused** (the server has
+  refused the location's work requests for over a minute because it doesn't know that location
+  process; clears at its next check-in), **Can't connect** (warehouse check failed), or **Deploy
+  failed** (load failed with no earlier snapshot).
 - **Amber (needs attention):** runs continue, but something needs action — for example **Running
   previous version**, **Sync failing**, **Sync stalled**, **Not tested**, an overdue schedule, a
   low calendar horizon, a failing sensor, or a lossy event sink.
@@ -112,13 +114,18 @@ previews, history, and costs show **Syncing warehouse history** until the first 
   failing** while it keeps retrying smaller pages. The log has one line per page with its rows,
   size, and read time, for example `Warehouse history page: fingerprints, 2,000 rows, 1,840 KB in
   3.2 s`.
+- When the control server is too busy to take a page or doesn't answer in time, the location sends
+  the same page again after 5 seconds, doubling to a minute, with a **control server slow** warning
+  in its log. The sync is flagged **Sync failing** only once this has gone on for 10 minutes without
+  a page delivered, and its error names the last page the server took and when. A page the server
+  didn't confirm is sent again, never skipped, so the history never has a gap.
 - On Snowflake, a completed sync also resumes [dynamic models](../models/dynamic.md#when-a-build-dies)
   whose pausing build has been silent past `[dynamic] heartbeat_grace`.
 
 ## Inspect published SQL
 
 Inspect a single node's raw and compiled SQL from the current publication without a local checkout
-or warehouse connection (requires Developer, Admin, or a [project role](server.md#define-project-roles)
+or warehouse connection (requires Developer, Admin, or a [project role](server-access.md#define-project-roles)
 with `view.sql`):
 
 ```bash

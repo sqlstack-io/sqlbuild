@@ -2,12 +2,15 @@ use std::time::Duration;
 
 use crate::api::main::serve_api::serve_api;
 use crate::api::models::ApiAuthentication;
-use crate::api::tests::test_types::TestApi;
+use crate::api::tests::test_types::{LaunchedRun, TestApi};
+use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::models::{
-    LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
+    LocationFact, LocationHealth, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
 };
+use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::store::models::ControlStore;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
@@ -282,6 +285,13 @@ pub(crate) fn audit_completed_event(
     .to_string()
 }
 
+/// `event` as the executor writes a failure its build let through (`ignore_audit_failures`).
+pub(crate) fn ignored_audit_event(event: &str) -> String {
+    let mut event: Value = serde_json::from_str(event).expect("event JSON");
+    event["payload"]["ignored"] = json!(true);
+    event.to_string()
+}
+
 /// What `read` returns, and the transactions it began in order.
 pub(crate) async fn begun<T>(
     read: impl std::future::Future<Output = T>,
@@ -296,4 +306,258 @@ pub(crate) async fn begun<T>(
             )
         })
         .await
+}
+
+/// `work`'s value and each transaction it began, in order, by mode with the statements it issued.
+pub(crate) async fn turns<T>(
+    work: impl std::future::Future<Output = T>,
+) -> (T, Vec<(crate::store::models::TransactionMode, usize)>) {
+    use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
+    let recorded = TURNS.scope(std::cell::RefCell::new(Vec::new()), async {
+        let value = Box::pin(work).await;
+        (value, TURNS.with(std::cell::RefCell::take))
+    });
+    STATEMENTS.scope(std::cell::Cell::new(0), recorded).await
+}
+
+/// The most statements any writer turn in `turns` issued.
+pub(crate) fn widest_writer_turn(
+    turns: &[(crate::store::models::TransactionMode, usize)],
+) -> usize {
+    turns
+        .iter()
+        .filter(|(mode, _)| *mode != crate::store::models::TransactionMode::Read)
+        .map(|(_, statements)| *statements)
+        .max()
+        .unwrap_or(0)
+}
+
+/// A run on `backend` claimed under a credential, then given a new one as a relaunch is: whether a report from a worker holding the earlier credential is refused as unauthenticated, and whether the same report on the new credential is applied; `None` without the backend.
+pub(crate) async fn reports_after_reissue(
+    backend: crate::store::tests::store_test_types::Backend,
+) -> Option<(bool, bool, bool, bool)> {
+    use crate::credentials::main::tokens::issue_token::issue_token;
+    use crate::credentials::main::tokens::reissue_run_token::reissue_run_token;
+    use crate::credentials::models::{AuditContext, CredentialScope};
+    use crate::runs::main::execution::change_run::change_run;
+    use crate::runs::main::execution::claim_next_run::claim_next_run;
+    use crate::runs::main::execution::observe_run::observe_run;
+    use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+    use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
+    use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+    use crate::store::main::migrate_store::migrate_store;
+    use crate::worker::errors::WorkerError;
+    use crate::worker::main::connect_worker::connect_worker;
+    let fixture = crate::store::tests::store_helpers::open_test_store(backend).await?;
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let location =
+        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+    let publication = publish_snapshot(store, &crate::runs::tests::helpers::snapshot(location))
+        .await
+        .expect("publish");
+    crate::runs::tests::helpers::queue(
+        store,
+        &crate::runs::tests::helpers::request(
+            (location, publication.snapshot_id),
+            1,
+            0,
+            &["orders"],
+        ),
+    )
+    .await;
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("acquire")
+        .expect("leader");
+    let holder = hold_lease(store, &lease);
+    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
+        .await
+        .expect("claim")
+        .expect("work");
+    let identity = (claim.request.run_id, claim.claim_id);
+    let context = AuditContext {
+        actor: "scheduler/test".into(),
+        granting_role: "scheduler".into(),
+        request_id: claim.claim_id,
+        ip_address: None,
+    };
+    let expires_at = Utc::now() + chrono::Duration::hours(1);
+    let earlier = issue_token(
+        store,
+        &context,
+        CredentialScope::Run {
+            run_id: identity.0,
+            claim_id: identity.1,
+        },
+        expires_at,
+    )
+    .await
+    .expect("first launch's credential");
+    change_run(
+        store,
+        RunAuthority::Scheduler(&lease),
+        &RunChangeRequest {
+            event_id: Uuid::new_v5(&identity.1, b"launch-interrupted-2"),
+            run_id: identity.0,
+            claim_id: Some(identity.1),
+            change: RunChange::LaunchInterrupted {
+                attempt: 2,
+                max_attempts: 3,
+            },
+        },
+    )
+    .await
+    .expect("the first launch's interruption");
+    let interrupted_while_waiting = observe_run(store, identity.0)
+        .await
+        .expect("observe the waiting run")
+        .launch_interrupted_at
+        .is_some();
+    let relaunched = reissue_run_token(store, &context, identity, expires_at)
+        .await
+        .expect("relaunch's credential");
+    let api = start_api(store).await;
+    let started = Uuid::new_v5(&identity.1, b"worker-started");
+    let refused = matches!(
+        connect_worker(&api.url, &earlier.bearer, identity)
+            .expect("earlier worker client")
+            .report(started, RunChange::Started)
+            .await,
+        Err(WorkerError::Rejected(reqwest::StatusCode::UNAUTHORIZED))
+    );
+    let applied = connect_worker(&api.url, &relaunched.bearer, identity)
+        .expect("relaunched worker client")
+        .report(started, RunChange::Started)
+        .await
+        .expect("the relaunched worker reports");
+    let interrupted_once_started = observe_run(store, identity.0)
+        .await
+        .expect("observe the started run")
+        .launch_interrupted_at
+        .is_some();
+    stop_api(api).await;
+    holder.abort();
+    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    Some((
+        refused,
+        applied,
+        interrupted_while_waiting,
+        interrupted_once_started,
+    ))
+}
+
+/// How many work refusals the server has recorded.
+pub(crate) async fn refusals(store: &ControlStore) -> usize {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT event_id FROM sqb_security_audit WHERE action='location.work_refused'",
+        vec![],
+    )
+    .await
+    .expect("refusals");
+    commit(transaction).await.expect("read refusals");
+    rows.len()
+}
+
+/// Whether the `development` target of `location_id` is a work-refused problem now.
+pub(crate) async fn refused(store: &ControlStore, location_id: Uuid) -> bool {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, problems) = location_problems(
+        transaction,
+        Some((location_id, "development")),
+        RunLogRetention::default(),
+    )
+    .await
+    .expect("problems");
+    commit(transaction).await.expect("read problems");
+    problems.facts().contains(&LocationFact::WorkRefused)
+}
+
+/// Moves every recorded refusal past the grace period and the repeat window.
+pub(crate) async fn age_refusals(store: &ControlStore) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("age");
+    let refused_at = transaction.now - chrono::TimeDelta::seconds(90);
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_security_audit SET occurred_at=$1 WHERE action='location.work_refused'",
+        vec![Parameter::Time(refused_at)],
+    )
+    .await
+    .expect("aged refusals");
+    commit(transaction).await.expect("age refusals");
+}
+
+/// A run of `orders` on a freshly migrated `store`, claimed by a scheduler that keeps its lease and launched, with a worker token for it.
+pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
+    use crate::credentials::main::tokens::issue_token::issue_token;
+    use crate::credentials::models::{AuditContext, CredentialScope};
+    use crate::credentials::tests::location_helpers::create_location;
+    use crate::runs::main::execution::change_run::change_run;
+    use crate::runs::main::execution::claim_next_run::claim_next_run;
+    use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+    use crate::runs::tests::helpers::{queue, request, snapshot};
+    use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
+    use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+    use crate::store::main::migrate_store::migrate_store;
+
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let baseline = snapshot(location);
+    let publication = publish_snapshot(store, &baseline).await.expect("publish");
+    queue(
+        store,
+        &request((location, publication.snapshot_id), 1, 0, &["orders"]),
+    )
+    .await;
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("acquire")
+        .expect("leader");
+    let holder = hold_lease(store, &lease);
+    let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
+        .await
+        .expect("claim")
+        .expect("work");
+    let identity = (claim.request.run_id, claim.claim_id);
+    change_run(
+        store,
+        RunAuthority::Scheduler(&lease),
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: identity.0,
+            claim_id: Some(identity.1),
+            change: RunChange::Launched { container_id: None },
+        },
+    )
+    .await
+    .expect("record process launch");
+    let token = issue_token(
+        store,
+        &AuditContext {
+            actor: "test-admin".into(),
+            granting_role: "admin".into(),
+            request_id: Uuid::now_v7(),
+            ip_address: None,
+        },
+        CredentialScope::Run {
+            run_id: identity.0,
+            claim_id: identity.1,
+        },
+        Utc::now() + chrono::Duration::hours(1),
+    )
+    .await
+    .expect("worker token");
+    LaunchedRun {
+        location,
+        baseline,
+        identity,
+        bearer: token.bearer,
+        holder,
+    }
 }

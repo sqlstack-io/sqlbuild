@@ -304,6 +304,17 @@ fn given_wrong_slot_mappings_when_expanding_then_each_call_fails_with_its_messag
             expected_message: "column region of slot weekly.keys clashes with column region that macro region_totals() defines",
         },
         ExpansionErrorTestCase {
+            description: "a grouped column read through an alias beside its group in a CTE",
+            adapter: "",
+            macros: &[(
+                "aliased_region_totals",
+                "MACRO (description \"Totals per grain with region\", arguments (weekly RELATION (keys COLUMNS)));\n\nWITH totals AS (SELECT s.@weekly.keys, region FROM @weekly AS s)\n",
+            )],
+            sql: "WITH w AS (SELECT 1 AS product_id, 'EU' AS region), @sql.aliased_region_totals(w, weekly.keys := (product_id, region)) SELECT * FROM totals",
+            expected_code: "P018",
+            expected_message: "column region of slot weekly.keys clashes with column region that macro aliased_region_totals() defines",
+        },
+        ExpansionErrorTestCase {
             description: "a mapped single-column slot read without AS in a LATERAL subquery",
             adapter: "",
             macros: &[(

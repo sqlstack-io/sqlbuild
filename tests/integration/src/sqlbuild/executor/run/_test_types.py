@@ -33,6 +33,9 @@ class TableSuccessTestCase:
     expected_query_results: tuple[tuple[str, tuple[tuple[object, ...], ...]], ...] = field(
         default_factory=tuple
     )
+    table_comment: str | None = None
+    column_comments: tuple[tuple[str, str | None], ...] = field(default_factory=tuple)
+    comments_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,3 +81,13 @@ class RebuiltRowCountTestCase:
     promotion_mode: TablePromotionMode
     row_count: Callable[..., int | None]
     expected_table_rows: int | None
+
+
+@dataclass(frozen=True)
+class PromotedCommentsTestCase:
+    """A staged rebuild over a commented table whose described comments changed."""
+
+    description: str
+    table_comment: str | None
+    column_comments: tuple[tuple[str, str | None], ...]
+    expected_comments: dict[str, str]

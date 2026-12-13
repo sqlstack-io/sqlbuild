@@ -24,6 +24,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DECLARED_ORDER_SOURCE_COLUMNS,
     FAN_OUT_EXPORTS,
     FAN_OUT_SLEEP_SECONDS,
+    ITEM_FAN_OUT_ITEMS,
     SOURCE_LOAD_SLOW_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
@@ -32,6 +33,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
     PythonFanOutBuild,
+    PythonItemFanOutBuild,
     SourceLoadStartBuild,
     WarehouseRoundTripE2ETestCase,
 )
@@ -2987,6 +2989,78 @@ def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> Pytho
     )
 
 
+def _item_fan_out_files(*, reads_model: bool) -> dict[str, str]:
+    """One asset whose discover set has `ITEM_FAN_OUT_ITEMS` sleeping items, all allowed at once."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+            '[targets.dev]\nschema = "main"\n'
+        ),
+        "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+        **{
+            True: {
+                "sql/models/orders.sql": (
+                    "MODEL (description 'The orders every batch reads.', materialized table);\n"
+                    "SELECT 1 AS order_id\n"
+                )
+            },
+            False: {},
+        }[reads_model],
+        "python/nodes/batches/asset.py": (
+            "import time\n"
+            "from python.nodes.timeline import mark\n"
+            "from sqlbuild.assets import AssetContext, asset\n"
+            "from sqlbuild.discovery import Discovered, Item, discover\n"
+            "from sqlbuild.refs import model\n\n\n"
+            "@discover\n"
+            "def batches() -> Discovered:\n"
+            '    """Independent order batches."""\n'
+            "    return Discovered(\n"
+            "        items=[\n"
+            '            Item(id=f"batch_{i}", args={"batch": f"batch_{i}"})\n'
+            f"            for i in range({ITEM_FAN_OUT_ITEMS})\n"
+            "        ],\n"
+            f"        max_parallel={ITEM_FAN_OUT_ITEMS},\n"
+            "    )\n\n\n"
+            + {
+                True: '@asset(for_each=batches, depends_on=model("orders"))\n',
+                False: "@asset(for_each=batches)\n",
+            }[reads_model]
+            + "def export_batch(ctx: AssetContext, batch: str) -> None:\n"
+            '    """Export one batch."""\n'
+            '    mark(batch, "start")\n'
+            f"    time.sleep({FAN_OUT_SLEEP_SECONDS})\n"
+            '    mark(batch, "end")\n'
+        ),
+    }
+
+
+def run_item_fan_out(
+    *, tmp_path: Path, concurrency: int, reads_model: bool
+) -> PythonItemFanOutBuild:
+    """Build the asset's discovered items at `concurrency` and measure how many ran at once."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files=_item_fan_out_files(reads_model=reads_model),
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--discover", "--concurrency", str(concurrency)),
+        project_dir=project_dir,
+    )
+    intervals: dict[str, tuple[float, float]] = _fan_out_intervals(
+        (project_dir / "timeline.txt").read_text()
+    )
+    return PythonItemFanOutBuild(
+        returncode=result.returncode,
+        output=result.stdout + result.stderr,
+        items_run=len(intervals),
+        most_at_once=_most_at_once(intervals),
+    )
+
+
 def _source_load_export(index: int, *, seconds: float, reads_model: bool) -> str:
     """An export that marks its start and end around a sleep of `seconds`."""
 
@@ -3163,6 +3237,24 @@ def comments_project(
             "sql/models/orders_incremental.sql": commented_incremental_sql(
                 "Orders kept incrementally.", 'id (description "Incremental id."),'
             ),
+        },
+    )
+
+
+def undescribed_model_project(tmp_path: Path, settings: str, extra_files: dict[str, str]) -> Path:
+    """A DuckDB project with a described table `named`, an undescribed table `bare` and
+    `extra_files`."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="comments_project",
+        repo_files={
+            **extra_files,
+            "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
+            "sql/models/named.sql": (
+                'MODEL (description "Named.", materialized table);\n\nSELECT 1 AS id\n'
+            ),
+            "sql/models/bare.sql": "MODEL (materialized table);\n\nSELECT 2 AS id\n",
         },
     )
 

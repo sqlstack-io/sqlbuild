@@ -38,11 +38,11 @@
 	const linksPeople = $derived(app.client.supports('effectiveAccess'));
 	const checksDecisions = $derived(app.client.supports('lookupDecision'));
 	const tableColumns: TableColumn[] = [
-		{ id: 'when', label: 'When', width: '120px' },
-		{ id: 'who', label: 'Who', width: '150px' },
-		{ id: 'action', label: 'Action', width: '190px', title: 'The action the request needed' },
-		{ id: 'where', label: 'Where', width: '180px' },
-		{ id: 'result', label: 'Result', width: '190px' },
+		{ id: 'when', label: 'When', width: '100px' },
+		{ id: 'who', label: 'Who', width: '140px' },
+		{ id: 'action', label: 'Action', width: '230px', truncate: false, title: 'The action the request needed' },
+		{ id: 'where', label: 'Where', width: '175px' },
+		{ id: 'result', label: 'Result', width: '200px' },
 		{ id: 'role', label: 'Allowed by role', width: '140px' },
 		{ id: 'detail', label: 'What happened', minWidth: 220 }
 	];
@@ -125,20 +125,22 @@
 {/if}
 
 <style>
+	/* Wraps onto more rows in a narrow window rather than cutting its last filters off. */
 	.toolbar {
 		display: flex;
-		height: 50px;
-		flex: 0 0 50px;
+		min-height: 50px;
+		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		padding: 0 20px;
+		padding: 10px 20px;
 		border-bottom: 1px solid var(--border);
 	}
 	.field {
 		height: 30px;
 		padding: 0 8px;
 		border: 1px solid var(--border);
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--background);
 		color: var(--foreground);
 		font-size: 12.5px;
@@ -156,11 +158,12 @@
 		font-size: 12px;
 		font-weight: 500;
 	}
+	/* Its own line under the action, as the other cells' second lines, so a long action never pushes it out of the cell. */
 	.evidence {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		gap: 3px;
-		margin-left: 6px;
+		margin-top: 1px;
 		color: var(--sb-warning);
 		font-size: 11.5px;
 	}

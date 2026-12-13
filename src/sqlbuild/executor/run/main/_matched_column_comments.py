@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+
 
 def matched_column_comments(
     *,
@@ -10,16 +12,22 @@ def matched_column_comments(
     live: bool,
     clears: bool,
 ) -> tuple[tuple[str, str | None], ...]:
-    """Comments of `columns`, matched ignoring case, named as listed when `live`; NULL on clears."""
+    """Comments of `columns`: quoted ones by exact spelling, others ignoring case."""
 
     by_key: dict[str, tuple[str, str | None]] = {
         name.casefold(): (name, text) for name, text in comments
     }
     by_key.update({name: (name, text) for name, text in comments})
+    exact: dict[str, str | None] = dict(comments)
     matched: list[tuple[str, str | None]] = []
     column: str
     for column in columns:
-        stored, text = by_key.get(column, by_key.get(column.casefold(), (column, None)))
+        quoted: bool = is_quoted_identifier(column)
+        stored, text = (
+            (column, exact.get(column[1:-1], exact.get(column)))
+            if quoted
+            else by_key.get(column, by_key.get(column.casefold(), (column, None)))
+        )
         if text is not None or clears:
-            matched.append((column if live else stored, text))
+            matched.append((column if live or quoted else stored, text))
     return tuple(matched)

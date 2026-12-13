@@ -76,6 +76,21 @@ async function listingAnswersFirst(page: Page): Promise<void> {
 	});
 }
 
+/** Holds the node listing's answer until the checks have answered: the order that read both twice. */
+async function checksAnswerFirst(page: Page): Promise<void> {
+	let answered = () => {};
+	const checks = new Promise<void>((resolve) => (answered = resolve));
+	const checksDone = (request: Request) => {
+		if (/\/targets\/[^/]+\/checks$/.test(new URL(request.url()).pathname)) answered();
+	};
+	page.on('requestfinished', checksDone);
+	page.on('requestfailed', checksDone);
+	await page.route(/\/targets\/[^/]+\/nodes$/, async (route) => {
+		await checks;
+		await route.continue();
+	});
+}
+
 /** Waits until the page has made no read for 1.5 s, so a first load is over before a stretch is measured. */
 async function quiet(page: Page, reads: { count: () => number }): Promise<void> {
 	await expect.poll(async () => {
@@ -128,6 +143,80 @@ test('a cold open whose group read answers as its job runs become known still re
 	const first = reads.since(0);
 	expect(first['runs/<group>/root-failures'], 'a job run failed').toBe(1);
 	expect(Object.fromEntries(['group', 'load_job', 'stage_job', 'hold_job'].map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual({ group: 1, load_job: 1, stage_job: 1, hold_job: 1 });
+});
+
+// The drawer's node detail follows that node, not the listing: the listing and its states answering, and the feed's
+// catch-up reading them again, would otherwise each read the node's status, SQL and builds again.
+test('a cold open of a run page with a node open reads its detail once, and once more for the feed catching up', async ({ page }) => {
+	const hold = (await server.members(group)).find((r) => r.job_key === 'hold_job')!;
+	const node = (await server.nodes(hold.run_id)).find((n) => n.status === 'running')!.node_key;
+	names.set(hold.run_id, 'hold_job');
+	const reads = apiReads(page);
+	await page.goto(`${server.uiUrl}/runs/${hold.run_id}?node=${encodeURIComponent(node)}`);
+	await expect(page.getByTestId('node-drawer')).toBeVisible({ timeout: 30_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	const key = encodeURIComponent(node);
+	const detail = { status: first[`node-status`] ?? 0, sql: first[`nodes/${key}/sql`] ?? 0, builds: first[`nodes/${key}/runs`] ?? 0 };
+	expect(detail.sql, JSON.stringify(first)).toBeGreaterThanOrEqual(1);
+	expect(Math.max(...Object.values(detail)), JSON.stringify(first)).toBeLessThanOrEqual(2);
+});
+
+// A cold open of a catalog node page whose checks answer before the node listing: the nav counts, the node detail and
+// its column lineage share the checks and node states already read, rather than each reading them again.
+test('a cold open of a catalog node page reads the checks and the node states once, whichever answers first', async ({ page }) => {
+	const reads = apiReads(page);
+	await holdFeed(page);
+	await checksAnswerFirst(page);
+	await page.goto(`${server.uiUrl}/catalog/model:stg_orders`);
+	await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	expect({ checks: first['checks'], states: first['node-states'], listing: first['nodes'] }, JSON.stringify(first)).toEqual({ checks: 1, states: 1, listing: 1 });
+});
+
+// A node's state changes elsewhere in the location, as the held run reports on its node, concern a catalog node page
+// only when they name its node: the page reads that node's status, SQL and builds again for its own changes, a new
+// snapshot or a warehouse sync, not for every change the shared checks read again for.
+test('a catalog node page reads its node again only for notices that concern it', async ({ page }) => {
+	test.setTimeout(150_000);
+	const node = 'model:stg_orders';
+	const t0 = Date.now();
+	const notices: { at: number; topic: string; mine: boolean }[] = [];
+	const details: number[] = [];
+	await page.exposeFunction('__notice', (topic: string, keys: string[] | null) => notices.push({ at: Date.now() - t0, topic, mine: keys === null || keys.includes(node) }));
+	await page.addInitScript(() => {
+		const Feed = window.EventSource;
+		window.EventSource = class extends Feed {
+			constructor(url: string | URL, init?: EventSourceInit) {
+				super(url, init);
+				this.addEventListener('changed', (event) => {
+					const notice = JSON.parse((event as MessageEvent<string>).data) as { topic: string; states?: Record<string, unknown> | null; full?: boolean | null };
+					(window as unknown as { __notice: (topic: string, keys: string[] | null) => void }).__notice(notice.topic, notice.full ? null : Object.keys(notice.states ?? {}));
+				});
+			}
+		} as typeof EventSource;
+	});
+	const key = encodeURIComponent(node);
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if ([`/nodes/${key}/sql`, `/nodes/${key}/runs`].some((end) => path.endsWith(end))) details.push(Date.now() - t0);
+	});
+	await page.goto(`${server.uiUrl}/catalog/${node}`);
+	await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
+	await quiet(page, { count: () => details.length + notices.length });
+	const from = Date.now() - t0;
+	// A notice of another node's state, with no notice that concerns this page from 8 s before it (the feed passes a
+	// warehouse sync on up to 5 s late, and a read waits as long again as the last one took) to 2.5 s after. A run
+	// starting or ending concerns the page, as the node has a Runs tab.
+	const concerns = (n: { topic: string; mine: boolean }) =>
+		n.topic === 'all' || n.topic === 'runs' || n.topic.startsWith('snapshot:') || n.topic.startsWith('warehouse_sync:') || (n.topic.startsWith('node_status:') && n.mine);
+	const elsewhere = () =>
+		notices.find((n) => n.at > from && n.topic.startsWith('node_status:') && !n.mine && n.at + 2500 < Date.now() - t0 && !notices.some((o) => concerns(o) && o.at > n.at - 8000 && o.at < n.at + 2500));
+	await expect.poll(() => !!elsewhere(), { timeout: 90_000, message: `no notice of another node's state: ${JSON.stringify(notices)}` }).toBe(true);
+	const other = elsewhere()!;
+	const after = details.filter((at) => at > other.at && at < other.at + 2500);
+	expect(after, JSON.stringify({ other, notices, details })).toEqual([]);
 });
 
 test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {

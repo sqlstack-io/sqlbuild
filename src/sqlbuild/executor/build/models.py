@@ -28,7 +28,12 @@ from sqlbuild.adapter.contract.models import LifeCycleEvent, RelationInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildStatus
+from sqlbuild.executor.build.types import (
+    BeforeNodeWriteCallback,
+    BuildNodeResult,
+    BuildStatus,
+    ScheduledPythonNodes,
+)
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
 from sqlbuild.executor.load.models import LoadExecutionResult
@@ -88,6 +93,7 @@ class BuildRuntimeParams:
     own_tables_location: tuple[str | None, str] | None = None
     default_database: str | None = None
     default_schema: str | None = None
+    loader_location: tuple[str | None, str | None] | None = None
     loader_connection_config: dict[str, object] | None = None
     effective_vars: dict[str, object] | None = None
     load_projects: dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -120,6 +126,16 @@ class BuildRuntimeParams:
     node_query_tags: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     write_claims: WriteClaims | None = None
 
+    @property
+    def resolved_loader_location(self) -> tuple[str | None, str | None]:
+        """Where loaders keep their results and fingerprints; the default location when unset."""
+
+        return (
+            (self.default_database, self.default_schema)
+            if self.loader_location is None
+            else self.loader_location
+        )
+
 
 @dataclass(frozen=True)
 class BuildCallbacks:
@@ -147,6 +163,8 @@ class BuildCustomizations:
 
     custom_materializations: Mapping[str, Callable[..., MaterializationResult]] | None = None
     loader_functions: tuple[DiscoveredLoaderFunction, ...] = ()
+    python_nodes: ScheduledPythonNodes | None = None
+    """Runs the plan's Python nodes; `None` when the plan has none."""
 
 
 @dataclass(frozen=True)
@@ -229,14 +247,7 @@ class NodeCompletion:
     """A node's result, or the error that escaped it, passed back from a worker."""
 
     key: CompiledObjectKey
-    result: (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-        | None
-    ) = None
+    result: BuildNodeResult | None = None
     error: BaseException | None = None
 
 
@@ -265,4 +276,5 @@ class BuildExecutionResult:
     audit_result_projection_failed_count: int = 0
     unrecorded_fingerprint_count: int = 0
     unrecorded_fingerprint_error: str | None = None
+    unreconciled_retention_error: str | None = None
     timings: BuildExecutionTimings = field(default_factory=BuildExecutionTimings)

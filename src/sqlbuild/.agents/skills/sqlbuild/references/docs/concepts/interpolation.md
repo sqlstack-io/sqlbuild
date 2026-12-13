@@ -61,7 +61,14 @@ SELECT * FROM @@schema_prefix.customers
 
 ```bash
 sqb build --vars '{"schema_prefix": "staging", "grants": {"primary_role": "analyst"}}'
+sqb build --vars schema_prefix=staging --vars 'grants={"primary_role": "analyst"}'
 ```
+
+`--vars` takes a JSON object or one `KEY=VALUE`, and can be repeated. Values merge from left to right,
+key by key, so a later `--vars` wins for the same key. In `KEY=VALUE`, the value is read as JSON when
+it parses (`true`, `3`, `["a"]`) and as text otherwise, so `--vars schema_prefix=staging` needs no
+quotes. Quote JSON as one word: unquoted, a shell splits it at each space and removes its double
+quotes. `--vars` replaces a named job's variables rather than adding to them.
 
 `@@name` in SQL accepts top-level scalar values only (`null` renders empty; arrays and objects
 fail compilation). Access nested JSON structures through `ctx.vars` in Python macros:
