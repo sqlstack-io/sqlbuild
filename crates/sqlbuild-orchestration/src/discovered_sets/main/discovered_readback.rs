@@ -8,8 +8,8 @@ use crate::discovered_sets::_helpers::item_graph::item_count;
 use crate::discovered_sets::constants::PLACEHOLDER_ITEM;
 use crate::discovered_sets::main::item_node_name::item_node_name;
 use crate::discovered_sets::models::DiscoveredSet;
+use crate::discovered_sets::models::{DiscoveredNodeReadback, DiscoveredSetReadback};
 use crate::discovered_sets::types::DiscoveredSets;
-use crate::platform::models::{DiscoveredNodeReadback, DiscoveredSetReadback};
 
 /// The sets by name, each with the tags of the result it serves and the nodes `assets` made of it.
 pub fn discovered_readback(

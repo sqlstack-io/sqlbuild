@@ -7127,6 +7127,7 @@ class JanitorCommandRequest(NativeRecord):
     verbose: bool
     json_output: bool
     discovered_inputs: DiscoveredProjectInputs | None
+    job: str | None
     def __init__(
         self,
         project_dir: Path | None,
@@ -7141,6 +7142,7 @@ class JanitorCommandRequest(NativeRecord):
         verbose: bool = False,
         json_output: bool = False,
         discovered_inputs: DiscoveredProjectInputs | None = None,
+        job: str | None = None,
     ) -> None: ...
 
 class LoadCommandRequest(NativeRecord):
@@ -9191,6 +9193,7 @@ class CompiledResourceType(StrEnum):
     SQL_TEST = "sql_test"
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
+    PYTHON = "python"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""

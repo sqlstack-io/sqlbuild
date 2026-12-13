@@ -15,6 +15,7 @@ use crate::api::tests::test_types::{
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::discovered_sets::models::DiscoveredNodeReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
@@ -22,9 +23,8 @@ use crate::platform::main::work::{
     request_location_work::request_location_work, request_republish::request_republish,
 };
 use crate::platform::models::{
-    DiscoveredNodeReadback, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState,
-    WorkProgress,
+    LocationWork, LocationWorkOutcome, LocationWorkProgress, LocationWorkRequest,
+    LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState, WorkProgress,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

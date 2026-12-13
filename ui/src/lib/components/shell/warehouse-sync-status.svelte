@@ -21,8 +21,11 @@
 <span class="sync" class:waiting={!sync} {title} data-testid="sync-status">{sync ? text : 'history synced just now'}</span>
 
 <style>
+	/* A narrow bar shortens it with an ellipsis rather than letting it run under the connection status. */
 	.sync {
 		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		color: var(--muted-foreground);
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;

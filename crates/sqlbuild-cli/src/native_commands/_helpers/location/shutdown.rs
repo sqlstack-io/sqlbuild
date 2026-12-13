@@ -3,6 +3,7 @@
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
+use sqlbuild_orchestration::health::main::writer_summaries::writer_summaries;
 use sqlbuild_orchestration::snapshots::main::cache::snapshot_cache_summaries::snapshot_cache_summaries;
 use sqlbuild_orchestration::snapshots::models::SnapshotCacheLimit;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -51,15 +52,16 @@ pub(crate) async fn shutdown_signal() -> Result<(), ControlError> {
     ShutdownSignals::listen()?.next(true).await
 }
 
-/// The roles of a control process and the switch that stops them, with the decoded-snapshot cache that its API and scheduler share sized to `snapshot_cache` and summarized in the log until the switch turns.
+/// The roles of a control process and the switch that stops them, with the decoded-snapshot cache that its API and scheduler share sized to `snapshot_cache` and summarized in the log, and its contended control database writes summarized each minute, until the switch turns.
 pub(crate) fn control_roles(
     snapshot_cache: SnapshotCacheLimit,
 ) -> (JoinSet<Result<(), ControlError>>, watch::Sender<bool>) {
     let (stop, shutdown) = watch::channel(false);
-    let summaries = snapshot_cache_summaries(snapshot_cache, shutdown);
+    let summaries = snapshot_cache_summaries(snapshot_cache, shutdown.clone());
+    let writers = writer_summaries(shutdown);
     let mut tasks = JoinSet::new();
     tasks.spawn(async move {
-        summaries.await;
+        tokio::join!(summaries, writers);
         Ok(())
     });
     (tasks, stop)

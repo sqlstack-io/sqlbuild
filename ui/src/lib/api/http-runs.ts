@@ -30,6 +30,7 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 		const job = replaced.job ? { jobKey: replaced.job.job_key, select: replaced.job.select ?? [], exclude: replaced.job.exclude ?? [] } : null;
 		return { plan: null, error: failure.message ?? 'Replaced by a newer plan', replacedBy: { command: replaced.command, job } };
 	}
+	if (failure?.code === 'plan_cancelled') return { plan: null, error: failure.message ?? 'Cancelled', cancelled: true };
 	if (document.error) return { plan: null, error: planFailureText(document.error) };
 	if (document.command === 'clone' || document.command === 'janitor') return workPlanOf(document as WireWorkPlan);
 	if (!document.members) return planOf(document as Partial<PlanDocument>);

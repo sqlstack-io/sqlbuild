@@ -12,6 +12,7 @@ import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
 import { formatClock } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
+import type { Preparation } from './preparing';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -77,6 +78,8 @@ export type TreeRow = {
 	/** The last finish inside; null while a node inside runs or waits. */
 	end: number | null;
 	worst: RowState;
+	/** A job whose nodes have all ended while its run goes on, its worker finishing the run: when the last one did. */
+	finishing?: number;
 };
 
 /** Jobs smaller than this list their nodes with no folder level. */
@@ -343,10 +346,13 @@ function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, Ca
  * closed, and a closed job draws none of them.
  *
  * A job still under way is running from its worker's start, though no node of it runs yet while the worker
- * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past.
+ * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past. Once its nodes have all
+ * ended it is finishing: its worker writes the run's history and output before the run ends.
  */
 function jobRow(run: Run, roll: Rollup, rowsOf: () => TreeRow[]): TreeRow {
 	let { start, end, worst } = roll;
+	// A rolled-up end means nothing inside runs or waits any more.
+	const finishing = run.status === 'running' && end !== null ? end : undefined;
 	if (runRank(run.status) === 0) {
 		// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
 		const started = run.startedAt ? Date.parse(run.startedAt) : null;
@@ -370,7 +376,8 @@ function jobRow(run: Run, roll: Rollup, rowsOf: () => TreeRow[]): TreeRow {
 		counts: roll.counts,
 		start,
 		end,
-		worst
+		worst,
+		finishing
 	};
 }
 
@@ -517,8 +524,18 @@ export function queueNote(q: QueuedJob, run: Run, now: number): string {
 }
 
 /** One drawn line of the tree: a row at its depth, and whether it is open. */
-/** A line to draw: a row, or a line queued jobs fold into, opened or closed like a job's. */
-export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean };
+/**
+ * A line to draw: a row; a line queued jobs fold into, opened or closed like a job's; or in a group run, a job's
+ * Preparing line, first under the job and opening to a line per step its worker reported.
+ */
+export type VisibleRow =
+	| { kind: 'row'; row: TreeRow; depth: number; open: boolean }
+	| { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean }
+	| { kind: 'prep'; id: string; runId: string; depth: number; open: boolean }
+	| { kind: 'step'; id: string; runId: string; index: number; depth: number };
+
+/** The ID of a job's Preparing line in a group run, in `open` when the reader opened its steps. */
+export const prepLineId = (runId: string) => `p:${runId}`;
 
 /** The ID of the line the queued jobs fold into while what each waits on is unread; in `open` when the reader opened it. */
 export const QUEUED_FOLD = 'fold:queued';
@@ -545,6 +562,8 @@ export type TreeView = {
 	queued?: ReadonlyMap<string, QueuedJob> | null;
 	/** The rows are the jobs a header figure picked: shown as rows, never folded, since the reader asked for them. */
 	picked?: boolean;
+	/** A group run's jobs' preparations, by run ID: an open job's first line is its own. */
+	prepared?: ReadonlyMap<string, Preparation> | null;
 };
 
 /** What narrows a run's nodes: a state, a search and a selection, each when set. */
@@ -598,6 +617,14 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const open = r.kind !== 'node' && (narrowed ? !view.closed.has(r.id) : view.open.has(r.id));
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
+		// A job's preparation isn't a node, so a state, search or selection, which narrow to nodes, leaves it out.
+		const prep = r.kind === 'job' && !narrowed && !view.selected ? view.prepared?.get(r.runId) : undefined;
+		if (prep) {
+			const id = prepLineId(r.runId);
+			const stepsOpen = !!prep.parts.length && view.open.has(id);
+			out.push({ kind: 'prep', id, runId: r.runId, depth: depth + 1, open: stepsOpen });
+			if (stepsOpen) for (let i = 0; i < prep.parts.length; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
+		}
 		const inner = under || named(r, view);
 		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
 	};

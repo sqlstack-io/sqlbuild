@@ -379,7 +379,8 @@
 	.o-failed {
 		color: var(--sb-error);
 	}
-	.o-running {
+	.o-running,
+	.o-finishing {
 		color: var(--sb-running);
 	}
 	.stale {

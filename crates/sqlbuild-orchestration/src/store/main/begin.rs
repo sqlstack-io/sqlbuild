@@ -20,7 +20,10 @@ pub(crate) async fn begin(
     mode: TransactionMode,
 ) -> Result<ControlTransaction, ControlError> {
     #[cfg(test)]
-    crate::store::_helpers::statement_count::note_transaction(mode);
+    {
+        crate::store::_helpers::statement_count::note_transaction(mode);
+        crate::store::_helpers::statement_count::start_writer_turn(mode);
+    }
     let writes: bool = matches!(mode, TransactionMode::Write | TransactionMode::Publish);
     let waiting: Instant = Instant::now();
     let mut current_turn = Duration::ZERO;

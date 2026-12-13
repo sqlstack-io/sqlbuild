@@ -96,7 +96,9 @@
 	// A group's rerun launches the group, which needs job.run; a job's goes through the server's rerun of a build
 	// within the run, kept a run of the job (run.rerun); an ad-hoc run's is a new ad-hoc build, not linked (run.adhoc).
 	const adhoc = $derived(view.run?.kind === 'adhoc');
-	const rerunNeeds = $derived(group ? 'job.run' : adhoc ? 'run.adhoc' : 'run.rerun');
+	/** A new ad-hoc build: an ad-hoc run's rerun, and a group run's with no job of its own, which an ad-hoc build naming several jobs starts. */
+	const newBuild = $derived(adhoc || (group && !view.run?.jobKey));
+	const rerunNeeds = $derived(newBuild ? 'run.adhoc' : group ? 'job.run' : 'run.rerun');
 	const canRerun = $derived(app.can('run.rerun'));
 	const canLaunch = $derived(app.can(rerunNeeds));
 	const canCancel = $derived(app.can('run.cancel'));
@@ -123,14 +125,14 @@
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
 	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
-	const carried = $derived(adhoc ? carriedFlags(view.run?.command ?? null) : []);
+	const carried = $derived(newBuild ? carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
 
 	function rerun(c: NodeRerunChoice) {
 		const what = counted(c) ? breakdown(c) : `${plural(c.from.length, 'node')} and what depends on them in this run`;
 		ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
-			body: adhoc
+			body: newBuild
 				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
 				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
 			confirm: 'Rerun',

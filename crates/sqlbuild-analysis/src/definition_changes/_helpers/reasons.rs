@@ -4,12 +4,17 @@ use std::collections::BTreeSet;
 
 use crate::definition_changes::_helpers::aspects::{aspect_label, joined, kind_words};
 use crate::definition_changes::constants::{
-    COLUMNS_ASPECT, CONNECTION_KIND, CONSTANT_KIND, DEPENDENCIES_KIND, ENUM_KIND, MODEL_KIND,
-    SEED_KIND, SETTINGS_KIND, SOURCE_KIND, TEST_FILE_KIND,
+    COLUMNS_ASPECT, CONNECTION_KIND, CONSTANT_KIND, DEPENDENCIES_KIND, ENUM_KIND,
+    INCLUDED_FILES_KIND, MODEL_KIND, SEED_KIND, SETTINGS_KIND, SOURCE_KIND, TEST_FILE_KIND,
 };
 
 /// Project-wide kinds whose reasons name the kind, not the single node.
-const PROJECT_WIDE_KINDS: [&str; 3] = [SETTINGS_KIND, CONNECTION_KIND, DEPENDENCIES_KIND];
+const PROJECT_WIDE_KINDS: [&str; 4] = [
+    SETTINGS_KIND,
+    CONNECTION_KIND,
+    DEPENDENCIES_KIND,
+    INCLUDED_FILES_KIND,
+];
 use crate::definition_changes::models::{DefinitionSnapshot, ExecutedItem, NodeChange};
 
 fn aspect_phrase(change: &NodeChange) -> String {

@@ -2,10 +2,12 @@
 
 use crate::api::tests::helpers::turns;
 use crate::api::tests::state_history_helpers::{
-    audit_results, counts, fingerprints, large_fingerprints, newest, pages, set_auto_vacuum,
+    audit_results, counts, fingerprints, large_fingerprints, namespace_counts, newest, pages,
+    pruning_turn_steps, set_auto_vacuum,
 };
 use crate::api::tests::test_types::{
-    SqliteReclaimTestCase, StateHistoryPruneTurnsTestCase, StateHistoryRetentionTestCase,
+    SqliteReclaimTestCase, StateHistoryCostTestCase, StateHistoryNamespaceTestCase,
+    StateHistoryPruneTurnsTestCase, StateHistoryRetentionTestCase,
 };
 use crate::api::tests::warehouse_history_helpers::{batch, seed_target};
 use crate::platform::_helpers::maintenance::retention::reclaim_sqlite_space;
@@ -176,6 +178,73 @@ fn given_a_sqlite_store_when_pruning_frees_most_of_it_then_the_file_shrinks() {
             );
             close_test_store(fixture_store).await;
         });
+    }
+}
+
+#[test]
+fn given_1000_or_4000_other_nodes_when_pruning_one_nodes_old_builds_then_no_pruning_writer_turn_costs_more_on_the_larger_store()
+ {
+    let test_cases = [StateHistoryCostTestCase {
+        description: "SQLite keeping one build per node",
+        kept_nodes: (1000, 4000),
+        expected_most_growth_percent: 125,
+    }];
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                pruning_turn_steps(test_case.kept_nodes.0).await,
+                pruning_turn_steps(test_case.kept_nodes.1).await,
+            )
+        });
+        let growth = many * 100 / few.max(1);
+        assert!(
+            growth <= test_case.expected_most_growth_percent,
+            "{}: the costliest pruning turn took {many} VM steps beside {} other nodes and {few} beside {}, {growth}%",
+            test_case.description,
+            test_case.kept_nodes.1,
+            test_case.kept_nodes.0
+        );
+    }
+}
+
+#[test]
+fn given_builds_and_check_results_in_namespaces_with_and_without_a_database_when_pruning_then_each_namespace_keeps_exactly_its_limit()
+ {
+    let test_cases = [
+        StateHistoryNamespaceTestCase {
+            description: "SQLite keeps three",
+            backend: Backend::Sqlite,
+            versions: 3,
+            expected_kept: &[
+                ("(none) orders", 3),
+                ("(none) orders.valid_orders", 3),
+                ("analytics orders", 3),
+                ("analytics orders.valid_orders", 3),
+            ],
+        },
+        StateHistoryNamespaceTestCase {
+            description: "PostgreSQL keeps three",
+            backend: Backend::Postgres,
+            versions: 3,
+            expected_kept: &[
+                ("(none) orders", 3),
+                ("(none) orders.valid_orders", 3),
+                ("analytics orders", 3),
+                ("analytics orders.valid_orders", 3),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            run(namespace_counts(test_case.backend, test_case.versions)),
+            test_case
+                .expected_kept
+                .iter()
+                .map(|(name, rows)| ((*name).to_owned(), *rows))
+                .collect::<Vec<_>>(),
+            "{}: rows kept per namespace",
+            test_case.description
+        );
     }
 }
 

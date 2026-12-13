@@ -49,7 +49,7 @@
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
-	import { preparation, preparingSpan } from './utils/preparing';
+	import { preparation, preparations, preparingSpan } from './utils/preparing';
 
 	let { runId }: { runId: string } = $props();
 
@@ -118,11 +118,23 @@
 	const prepared = $derived(detail && !detail.children.length ? preparation(view.events, runId, nodes) : null);
 	// A tick moves only the end of a preparation still under way; the pass over the run's events and nodes is above.
 	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
-	/** The axis starts when the worker launched, or at the first node start, not at queue time. */
+	/** A group run's jobs' preparations, by run ID: each job's tree opens on its own Preparing line. */
+	const jobsPrepared = $derived(detail?.children.length ? preparations(view.events, nodes, new Set(detail.children.map((c) => c.id))) : null);
+	/**
+	 * When a group run's first worker launched, from its jobs' runs, which come with the run, and their events, which may
+	 * come later: a number, so a read that doesn't move it leaves the axis alone.
+	 */
+	const firstLaunch = $derived.by(() => {
+		let at = Infinity;
+		for (const c of detail?.children ?? []) if (c.launchedAt) at = Math.min(at, Date.parse(c.launchedAt));
+		for (const p of jobsPrepared?.values() ?? []) at = Math.min(at, p.start);
+		return at;
+	});
+	/** The axis starts when the first worker launched, or at the first node start, not at queue time. */
 	const origin = $derived.by(() => {
 		if (preparing) return preparing.start;
 		const starts = nodes.map((n) => (n.startedAt ? Date.parse(n.startedAt) : Infinity));
-		const first = Math.min(...starts);
+		const first = Math.min(firstLaunch, ...starts);
 		if (Number.isFinite(first)) return first;
 		return view.run?.startedAt ? Date.parse(view.run.startedAt) : app.now;
 	});
@@ -219,8 +231,15 @@
 	 * the job's row or its panel while the group run is under way.
 	 */
 	const retryAlone = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') ? unstartedAttempts(view.detail?.children ?? [], view.nodes) : new Set<string>());
-	/** The running jobs a person can stop and run again from what they haven't built, by their latest attempt's run ID; that needs run.cancel too. */
-	const restartable = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') && app.can('run.cancel') ? new Set(restartableJobs(view.detail?.children ?? []).map((r) => r.id)) : new Set<string>());
+	/**
+	 * The running jobs a person can stop and run again from what they haven't built, by their latest attempt's run ID;
+	 * that needs run.cancel too. A finishing job that built every node has nothing left to run, so it isn't one.
+	 */
+	const builtWhole = (id: string) => {
+		const row = tree.find((r) => r.runId === id);
+		return row?.finishing !== undefined && row.counts.built === row.counts.total;
+	};
+	const restartable = $derived(isGroup && view.active && !view.detail?.cancel && app.can('run.rerun') && app.can('run.cancel') ? new Set(restartableJobs(view.detail?.children ?? []).filter((r) => !builtWhole(r.id)).map((r) => r.id)) : new Set<string>());
 	function retryJob(runId: string) {
 		const job = view.detail?.children.find((c) => c.id === runId)?.jobKey;
 		if (job && view.busy === null) void view.retryMembers([job], 'unfinished_nodes');
@@ -387,7 +406,7 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} prepared={jobsPrepared} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
 									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
@@ -443,7 +462,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? ''} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>

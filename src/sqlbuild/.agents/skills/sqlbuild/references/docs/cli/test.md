@@ -85,9 +85,13 @@ Each SQL test runs locally in DuckDB or on the warehouse ([Running tests locally
   unsupported constructs (also retrying on the warehouse if local execution hits a SQLBabel guard
   or DuckDB error). Use `--explain` to see exact source locations causing warehouse fallback.
 - **`local`:** Never connects to the warehouse. Unconvertible tests are not run (`NOT_RUN=`),
-  grouped by actionable category (**Fix in your SQL**, **Allow a known difference**, **Tool gaps**,
-  **Internal errors**), written in full to `target/test-refusals.txt` (or printed with `--verbose`),
-  and exit `2` if no executed test failed.
+  and exit `2` if no executed test failed. The summary and `target/test-refusals.txt` (printed in
+  full with `--verbose`) open with `fixable in your project: N · needs SQLBabel or SQLBuild: M`:
+  a test counts as fixable when every cause keeping it off DuckDB is a change to your SQL or an
+  allowed known difference; every other test, DuckDB defects included, counts as needing the tools.
+  The summary then groups causes by who can act (**Fix in your SQL**,
+  **Allow a known difference**, **Tool gaps**, **Internal errors** for constructs in the comparison
+  SQLBuild generates, and **DuckDB defects** for internal errors DuckDB raises on converted SQL).
 - **`--json`:** Adds `run_on`, `run_on_reason`, `summary.local_count`, `summary.warehouse_count`,
   and a deduplicated `refusals` list.
 
@@ -126,6 +130,21 @@ selected (`since` section in `--json`). The base compile is cached under `target
 shared with `sqb scenario test --since` when target and `--vars` match. Shallow clones missing the
 merge base fail with fetch instructions rather than silently skipping tests.
 
+### Files outside the project
+
+The base compile extracts only the project directory. When discovery reads files beside it, such
+as Python that loads `../config/<environment>/app.conf`, the base compile fails with `C484`. List
+those paths, relative to the repository root, in `[git] since_include`:
+
+```toml
+[git]
+since_include = ["config"]
+```
+
+`--since` then extracts them from the merge base in the same layout relative to the project, so the
+base compile reads them as they were at that revision. A change to a tracked file under them,
+committed or not, selects every test.
+
 ### Project-wide inputs
 
 Changes to any of these select every test:
@@ -134,6 +153,7 @@ Changes to any of these select every test:
 - Adapter, `[connection]`/`[connections]`, `[targets]`, or project modules under `python/adapters/`
 - Git-tracked Python manifests/lockfiles (`pyproject.toml`, `uv.lock`, `poetry.lock`, `pdm.lock`,
   `Pipfile.lock`, `requirements*.txt`)
+- Git-tracked files under [`[git] since_include`](#files-outside-the-project) paths
 
 External packages not tracked by those files and direct `os.environ` reads in Python are outside
 `--since`; run the full suite when those change.

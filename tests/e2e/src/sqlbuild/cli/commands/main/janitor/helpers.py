@@ -528,6 +528,30 @@ def prepare_cruft_in_both_targets(*, tmp_path: Path, project_name: str) -> Path:
     return project_dir
 
 
+# The project archives anything stale at once and keeps two state versions; the job keeps
+# stale relations 30 days, keeps one state version and cleans up prod only.
+CLEANUP_JOB: str = (
+    'name = "cleanup_job"\n'
+    'description = "Clean up prod."\n'
+    'targets = ["prod"]\n\n'
+    "[janitor]\n"
+    "retention_days = 30\n"
+    "direct_state_history_versions = 1\n"
+)
+BUILD_JOB: str = 'name = "nightly_job"\ndescription = "Build orders."\nselect = "orders"\n'
+
+
+def prepare_janitor_job_project(*, tmp_path: Path, project_name: str) -> Path:
+    """Both targets hold cruft, with a janitor job for prod and a build job declared."""
+
+    project_dir: Path = prepare_cruft_in_both_targets(tmp_path=tmp_path, project_name=project_name)
+    jobs: Path = project_dir / "orchestration" / "jobs"
+    jobs.mkdir(parents=True)
+    (jobs / "cleanup_job.toml").write_text(CLEANUP_JOB, encoding="utf-8")
+    (jobs / "nightly_job.toml").write_text(BUILD_JOB, encoding="utf-8")
+    return project_dir
+
+
 def probe_fingerprint_count(*, db_path: Path, schema: str) -> int:
     """Return how many seeded probe fingerprint rows remain in one schema."""
 

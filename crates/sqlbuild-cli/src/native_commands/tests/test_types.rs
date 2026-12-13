@@ -527,6 +527,12 @@ pub(crate) struct HealthExitTestCase {
     pub(crate) expected_code: i32,
 }
 
+pub(super) struct PublishingReportTestCase {
+    pub(super) description: &'static str,
+    pub(super) script: &'static str,
+    pub(super) expected_publishing: &'static [i64],
+}
+
 pub(super) struct CrashedCheckTestCase {
     pub(super) description: &'static str,
     pub(super) script: &'static str,
