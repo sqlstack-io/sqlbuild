@@ -457,6 +457,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     excluding = token == "--exclude";
                     continue;
                 }
+                "--no-inherit" => continue,
                 term => {
                     let mut parts = term.split(',').map(|part| self.part_keys(part, past));
                     let mut keys = parts.next().unwrap_or_else(|| Ok(Default::default()))?;

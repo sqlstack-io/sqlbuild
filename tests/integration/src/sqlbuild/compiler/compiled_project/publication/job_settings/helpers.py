@@ -532,6 +532,36 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
+def operator_check(
+    location: JobSettingsLocation, control: Path, run_id: str, flags: tuple[str, ...]
+) -> dict[str, Any]:
+    """An Operator's dry run of rebuilding run `run_id` with `flags`, as the Plan page checks it."""
+    operator: dict[str, Any] = provision_person(control, "create-principal", "orders-operator")
+    assert person_request(
+        location.api,
+        "/api/admin/roles",
+        body={
+            "principal_id": operator["principal_id"],
+            "role": "operator",
+            "location_id": location.api.location_id,
+            "target": "development",
+            "revoke": False,
+        },
+        session=location.session,
+    ) == {"applied": True}
+    return person_request(
+        location.api,
+        "/api/control/runs/adhoc/check",
+        body={
+            "location_id": location.api.location_id,
+            "target": "development",
+            "command": ["build", "--select", f"run:{run_id}", *flags],
+            "priority": 0,
+        },
+        session=person_login(location.api, operator["name"]),
+    )
+
+
 def rerun_nodes(
     location: JobSettingsLocation, source_run_id: str, nodes: list[str]
 ) -> dict[str, Any]:

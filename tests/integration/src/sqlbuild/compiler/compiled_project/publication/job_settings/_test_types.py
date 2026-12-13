@@ -104,6 +104,28 @@ class AdhocGroupRefusalTestCase:
 
 
 @dataclass(frozen=True)
+class LaunchedRerunTestCase:
+    description: str
+    # The person's build naming a job whose run the Operator reruns.
+    launch: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    # Each permission the check decides, as (action, allowed).
+    expected_permissions: list[tuple[str, bool]]
+
+
+@dataclass(frozen=True)
+class OperatorRerunTestCase:
+    description: str
+    # The published job whose run the Operator reruns.
+    job: str
+    # The options after `build --select run:<id>`.
+    flags: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    # Each permission the check decides, as (action, allowed).
+    expected_permissions: list[tuple[str, bool]]
+
+
+@dataclass(frozen=True)
 class InheritedSettingsTestCase:
     description: str
     first: tuple[str, ...]
