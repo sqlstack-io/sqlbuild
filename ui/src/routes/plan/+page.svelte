@@ -371,8 +371,8 @@
 	});
 	/** Cancel the plan the page waits for; the location stops it, and the page shows it cancelled. */
 	let cancellingPlan = $state(false);
-	/** Why the last Cancel failed, shown beside it while the plan carries on. */
-	let cancelError = $state<string | null>(null);
+	/** Why Cancel failed on a plan, shown beside it while that plan carries on, and never on a later plan. */
+	let cancelError = $state<{ id: string; message: string } | null>(null);
 	async function cancelWaitedPlan() {
 		const waited = waitedPlan;
 		const scope = app.scope;
@@ -382,7 +382,7 @@
 		try {
 			await app.client.cancelPlan(scope, waited.id);
 		} catch (e) {
-			cancelError = e instanceof Error ? e.message : String(e);
+			cancelError = { id: waited.id, message: e instanceof Error ? e.message : String(e) };
 		} finally {
 			cancellingPlan = false;
 		}
@@ -905,7 +905,7 @@
 					{#if waiting === 'plan' && shownProgress}
 						<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
 					{/if}
-					{#if waiting === 'plan' && cancelError}<p class="progress-step" role="alert" data-testid="plan-cancel-error">{cancelError}</p>{/if}
+					{#if waiting === 'plan' && cancelError && cancelError.id === waitedPlan?.id}<p class="progress-step cancel-error" role="alert" data-testid="plan-cancel-error">{cancelError.message}</p>{/if}
 					{#snippet action()}
 						{#if waiting === 'plan' && waitedPlan}
 							<Button variant="outline" size="sm" onclick={cancelWaitedPlan} disabled={cancellingPlan} data-testid="plan-cancel">{cancellingPlan ? 'Cancelling…' : 'Cancel'}</Button>
@@ -957,6 +957,10 @@
 </div>
 
 <style>
+	/* A refused cancel can name a long unbroken value, which wraps inside the card. */
+	.cancel-error {
+		overflow-wrap: anywhere;
+	}
 	.cmd {
 		display: flex;
 		align-items: center;
