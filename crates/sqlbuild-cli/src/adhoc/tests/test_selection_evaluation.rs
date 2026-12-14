@@ -178,9 +178,13 @@ fn given_a_publication_when_its_vocabulary_is_read_then_each_value_counts_the_no
 #[test]
 fn given_audits_when_the_vocabulary_is_read_then_each_audit_name_counts_its_targets() {
     let test_cases = [VocabularyTestCase {
-        description: "a singular audit and an attached audit are each listed once, by name",
+        description: "each audit is listed once by name, counting every node it is attached to",
         entries_of: |vocabulary| &vocabulary.audits,
-        expected_entries: &[("not_null_orders_id", 1), ("orders_match_payments", 1)],
+        expected_entries: &[
+            ("not_null", 2),
+            ("not_null_orders_id", 1),
+            ("orders_match_payments", 1),
+        ],
     }];
     let vocabulary = audited_orders_publication().vocabulary();
     for test_case in test_cases {
