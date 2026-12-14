@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.360.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.359.0...v0.360.0) (2026-12-14)
+
+
+### Features
+
+* plan in up to four slots per location, each in its own runtime ([#2353](https://github.com/sqlstack-io/sqlbuild/issues/2353)) ([dcb6851](https://github.com/sqlstack-io/sqlbuild/commit/dcb6851828edee36086b3b6f8e596c4713f7839f))
+
+
+### Bug Fixes
+
+* **postgres:** run a merge's UPDATE and INSERT in one transaction ([#2363](https://github.com/sqlstack-io/sqlbuild/issues/2363)) ([e526419](https://github.com/sqlstack-io/sqlbuild/commit/e526419cafb0068bbe372be699574df736c4cbce))
+
 ## [0.359.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.358.0...v0.359.0) (2026-12-14)
 
 
