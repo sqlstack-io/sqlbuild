@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlbuild._native import FailureRecord, TargetSettings
+from sqlbuild._native import FailureRecord, PlanWarning, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -176,6 +176,7 @@ class PythonNodeRuntime:
     cancel_grace_seconds: float = CANCEL_GRACE_SECONDS
     cancel_grace_limit: Callable[[], float | None] | None = None
     on_stopping: Callable[[tuple[str, ...], float], None] | None = None
+    load_refusals: Mapping[str, PlanWarning] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.node_warehouses and self.session_warehouses is None:

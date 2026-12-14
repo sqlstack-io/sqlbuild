@@ -26,6 +26,12 @@ const DURATIONS = ['3.3s', '4.8s', '300ms', '7.8s', '2.6s'];
 function server(launchedAgo: number, steps: number, started: boolean): { fake: FakeControl; member: FakeMemberRun } {
 	const fake = new FakeControl({ shop: { jobs: [{ key: 'load_orders', kind: 'job', concurrency: null, limit: 4 }, { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] } });
 	const member = fake.startGroupRun(GROUP, 3).members[0];
+	prepare(fake, member, launchedAgo, steps, started);
+	return { fake, member };
+}
+
+/** A job run whose worker launched `launchedAgo` ms ago and reported the first `steps` steps; its nodes started once `started`. */
+function prepare(fake: FakeControl, member: FakeMemberRun, launchedAgo: number, steps: number, started: boolean) {
 	for (const k of Object.keys(member.nodes)) member.nodes[k] = started ? 'success' : 'pending';
 	const launched = Date.now() - launchedAgo;
 	const event = (i: number, type: string, at: number, extra: object = {}) => ({
@@ -37,7 +43,6 @@ function server(launchedAgo: number, steps: number, started: boolean): { fake: F
 		event(0, 'run_launched', launched),
 		...STEPS.slice(0, steps).map((s, i) => event(i + 1, 'invocation_phase', launched + s.at * 1000, { phase: s.phase, duration_ms: s.ms, phase_count: null, phase_name: null, phase_detail: null }))
 	];
-	return { fake, member };
 }
 
 /** The open step lines in order, each bar within the Preparing bar on the run's axis; a step without a duration is a tick with no duration written. */
@@ -143,4 +148,51 @@ test('a run whose worker reported no steps has one Preparing line and nothing to
 	await expect(prep).not.toHaveAttribute('aria-expanded');
 	await prep.click();
 	await expect(page.getByTestId('prep-row')).toHaveCount(0);
+});
+
+test("a group run's jobs each open on their own worker's Preparing line, which names the step under way and opens to its steps", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 800 });
+	const job = (key: string, kind: 'job' | 'job_group' = 'job') => ({ key, kind, concurrency: null, limit: 4 });
+	const fake = new FakeControl({ shop: { jobs: [job('load_orders'), job('stage_orders'), job(GROUP, 'job_group')] } });
+	const run = fake.startGroupRun(GROUP, 3);
+	const [loading, staging] = run.members;
+	// One job's worker is still preparing, three steps in; the other's prepared and built its nodes.
+	prepare(fake, loading, 120_000, 3, false);
+	prepare(fake, staging, 180_000, STEPS.length, true);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	for (const job of [loading.jobKey, staging.jobKey]) await tree.getByRole('button', { name: `Open ${job}`, exact: true }).click({ timeout: 30_000 });
+	const lines = tree.getByTestId('tree-preparing');
+	await expect(lines).toHaveCount(2);
+	expect((await lines.getByTestId('prep-label').allTextContents()).sort()).toEqual(['Preparing · 6 steps', 'Preparing · connected…']);
+	// Each sits right under its job, a level in.
+	for (const [member, label] of [[loading, 'connected…'], [staging, '6 steps']] as const) {
+		const under = tree.locator(`[data-row="j:${member.id}"] + [role=treeitem]`);
+		await expect(under).toHaveAttribute('data-testid', 'tree-preparing');
+		await expect(under).toHaveAttribute('aria-level', '2');
+		await expect(under.getByTestId('prep-label')).toContainText(label);
+	}
+	await expect(page.getByTestId('prep-row')).toHaveCount(0);
+	// The axis starts at the first worker's launch, so no preparation begins left of it.
+	for (const line of await lines.all()) {
+		const [bar, track] = [(await line.locator('.prep-bar').boundingBox())!, (await line.locator('.track').boundingBox())!];
+		expect(bar.x, 'a Preparing bar starts on the axis').toBeGreaterThanOrEqual(track.x - 0.5);
+	}
+	await page.screenshot({ path: test.info().outputPath('group-preparing.png') });
+
+	const live = tree.locator(`[data-row="j:${loading.id}"] + [role=treeitem]`);
+	await live.getByRole('button', { name: `Open Preparing of ${loading.jobKey}` }).click();
+	await expect(live.getByTestId('prep-label')).toHaveText('Preparing');
+	await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(NAMES.slice(0, 3));
+	await expect(page.getByTestId('prep-row').locator('.note')).toHaveText(DURATIONS.slice(0, 3));
+	await page.screenshot({ path: test.info().outputPath('group-preparing-open.png') });
+
+	// The worker reports its next step: the open line grows a line for it, with no reload.
+	const events = fake.runEvents[loading.id];
+	const launched = Date.parse(events[0].occurred_at as string);
+	const step = STEPS[3];
+	events.push({ ...events[3], storage_id: 5, event_id: `${loading.id}-4`, occurred_at: new Date(launched + step.at * 1000).toISOString(), phase: step.phase, duration_ms: step.ms });
+	fake.notify(`run:${loading.id}`);
+	await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(NAMES.slice(0, 4));
 });
