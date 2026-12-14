@@ -38,6 +38,8 @@ async function runFromJobs(page: Page, name: string): Promise<string> {
 test("a job's Run button starts a real run of that job, and its page follows it to the end", async ({ page }) => {
 	test.setTimeout(240_000);
 	const runId = await runFromJobs(page, 'ready_job');
+	// The page opens with the ID it picked while the server is still starting the run.
+	await server.until('the server to list the run', async () => (await server.runs()).some((r) => r.run_id === runId));
 	const run = (await server.runs()).find((r) => r.run_id === runId);
 	expect(run?.job_key).toBe('ready_job');
 	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));

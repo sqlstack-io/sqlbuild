@@ -59,7 +59,7 @@ def _guard_refusal(message: str) -> LocalRunRefusedError | None:
 def _internal_refusal(message: str) -> LocalRunRefusedError:
     first: str = message.splitlines()[0].strip() if message else ""
     return LocalRunRefusedError(
-        f"DuckDB failed on the converted SQL: {first}",
+        f"DuckDB defect: it failed internally on the converted SQL: {first}",
         category=DUCKDB_ERROR_CATEGORY,
         construct=first[:_CONSTRUCT_WIDTH] or "internal error",
         help=CANNOT_RUN_LOCALLY_HELP,

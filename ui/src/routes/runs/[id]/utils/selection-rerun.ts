@@ -3,6 +3,7 @@
 
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, verbSpec } from '$lib/run/command-table';
+import { shellQuote, WINDOW_FLAGS } from '$lib/run/command';
 import type { LaunchVerb } from '$lib/api';
 import type { RunNodeStatus } from '$lib/api/types';
 
@@ -47,9 +48,28 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 
 const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
 
-/** The command an ad-hoc rerun of `selection` within run `runId` sends: its selection, with the run's own flags. */
-export function adhocRerunCommand(selection: { select: string; exclude: string }, runId: string, downstream: boolean, command: readonly string[] | null): string[] {
-	const { select, exclude } = selectionRerun(selection, runId, downstream);
+/**
+ * What a rerun of `run` repeats beyond its job's own settings, sqb's words: an ad-hoc run's flags, or a job run's cursor
+ * window or a full refresh its job's settings (`job`, null while unknown) don't set. A rerun that repeats any is reviewed
+ * on the Plan page before it starts; none is dropped.
+ */
+export function repeatedFlags(run: { command: readonly string[] | null; settings: Record<string, unknown>; window: { start: string; end: string } | null }, job: Record<string, unknown> | null): string[] {
+	if (run.command) return carriedFlags(run.command);
+	if (run.window) {
+		const [start, end] = WINDOW_FLAGS[[run.window.start, run.window.end].every((v) => /^-?\d+$/.test(v)) ? 'integer' : 'timestamp'];
+		return [start, run.window.start, end, run.window.end];
+	}
+	return run.settings.full_refresh === true && job?.full_refresh !== true ? ['--full-refresh'] : [];
+}
+
+/** The Plan page on `sqb <verb>` over `select` and `exclude` with `flags` word for word, to review a rerun before it starts. */
+export function rerunPlanHref(verb: string, select: string, exclude: readonly string[], flags: readonly string[]): string {
+	const words = ['sqb', verb, '-s', select, ...(exclude.length ? ['--exclude', ...exclude] : []), ...flags.map(shellQuote)];
+	return `/plan?cmd=${encodeURIComponent(words.join(' '))}`;
+}
+
+/** The build a rerun of `select` and `exclude` sends, sqb's words: that selection, with the run's own flags from `command`. */
+export function rerunBuildCommand({ select, exclude }: { select: readonly string[]; exclude: readonly string[] }, command: readonly string[] | null): string[] {
 	return ['build', '--select', ...select, ...(exclude.length ? ['--exclude', ...exclude] : []), ...carriedFlags(command)];
 }
 

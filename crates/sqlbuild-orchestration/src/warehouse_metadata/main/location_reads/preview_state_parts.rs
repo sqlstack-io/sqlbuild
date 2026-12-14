@@ -1,12 +1,63 @@
 //! A location plans from the warehouse state its synced copy describes.
 
 use sqlbuild_state::warehouse_state::models::{
-    StateConsumption, StateFingerprint, StateLatestRun, StateObservation, SyncedProvenance,
-    WarehouseStateParts,
+    StateConsumption, StateFingerprint, StateLatestRun, StateMigration, StateObservation,
+    StateOldNameView, SyncedProvenance, WarehouseStateParts,
 };
 
 use crate::warehouse_metadata::_helpers::mirror_pages::{location, relation};
-use crate::warehouse_metadata::models::PreviewCopy;
+use crate::warehouse_metadata::models::{
+    PreviewCopy, WarehouseMigrationRecord, WarehouseOldNameRecord,
+};
+
+/// One mirrored model move as the state holds it.
+fn state_migration(record: WarehouseMigrationRecord) -> StateMigration {
+    StateMigration {
+        location: location(record.state_database, record.state_schema),
+        event_id: record.event_id,
+        target_name: record.target_name,
+        origin_model: record.origin_model,
+        origin_database: record.origin_database,
+        origin_schema: record.origin_schema,
+        origin_name: record.origin_name,
+        destination_model: record.destination_model,
+        destination_database: record.destination_database,
+        destination_schema: record.destination_schema,
+        destination_name: record.destination_name,
+        origin_version_hash: record.origin_version_hash,
+        discovery: record.discovery,
+        decision: record.decision,
+        run_id: record.run_id,
+        created_at: record.created_at,
+    }
+}
+
+/// One mirrored old-name view step as the state holds it.
+fn state_old_name_view(record: WarehouseOldNameRecord) -> StateOldNameView {
+    StateOldNameView {
+        location: location(record.state_database, record.state_schema),
+        event_id: record.event_id,
+        target_name: record.target_name,
+        event_type: record.event_type,
+        migration_event_id: record.migration_event_id,
+        destination_model: record.destination_model,
+        old_database: record.old_database,
+        old_schema: record.old_schema,
+        old_name: record.old_name,
+        new_database: record.new_database,
+        new_schema: record.new_schema,
+        new_name: record.new_name,
+        view_retention: record.view_retention,
+        archive_name: record.archive_name,
+        column_aliases: record.column_aliases,
+        grants_copied: record.grants_copied,
+        view_sql: record.view_sql,
+        expires_at: record.expires_at,
+        drop_reason: record.drop_reason,
+        run_id: record.run_id,
+        created_at: record.created_at,
+    }
+}
 
 /// The state facts of `copy`, in the copy's order; `has_consumption` when it was read with history.
 pub fn preview_state_parts(copy: PreviewCopy, has_consumption: bool) -> WarehouseStateParts {
@@ -80,5 +131,11 @@ pub fn preview_state_parts(copy: PreviewCopy, has_consumption: bool) -> Warehous
             })
             .collect(),
         has_consumption,
+        migrations: copy
+            .migrations
+            .map(|records| records.into_iter().map(state_migration).collect()),
+        old_name_views: copy
+            .old_name_views
+            .map(|records| records.into_iter().map(state_old_name_view).collect()),
     }
 }

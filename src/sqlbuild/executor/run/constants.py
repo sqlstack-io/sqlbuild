@@ -25,3 +25,4 @@ CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z"
 RUNTIME_CONTRACT_TYPE_MISMATCH_CODE: str = "K010"
 
 SNAPSHOT_ALL_CHECK_COLUMNS: tuple[str, ...] = ("*",)
+HOOK_IDENTITY_CACHE_SIZE: int = 256

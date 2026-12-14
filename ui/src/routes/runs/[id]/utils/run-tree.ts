@@ -12,6 +12,7 @@ import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
 import { formatClock } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
+import type { Preparation } from './preparing';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -523,8 +524,18 @@ export function queueNote(q: QueuedJob, run: Run, now: number): string {
 }
 
 /** One drawn line of the tree: a row at its depth, and whether it is open. */
-/** A line to draw: a row, or a line queued jobs fold into, opened or closed like a job's. */
-export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean };
+/**
+ * A line to draw: a row; a line queued jobs fold into, opened or closed like a job's; or in a group run, a job's
+ * Preparing line, first under the job and opening to a line per step its worker reported.
+ */
+export type VisibleRow =
+	| { kind: 'row'; row: TreeRow; depth: number; open: boolean }
+	| { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean }
+	| { kind: 'prep'; id: string; runId: string; depth: number; open: boolean }
+	| { kind: 'step'; id: string; runId: string; index: number; depth: number };
+
+/** The ID of a job's Preparing line in a group run, in `open` when the reader opened its steps. */
+export const prepLineId = (runId: string) => `p:${runId}`;
 
 /** The ID of the line the queued jobs fold into while what each waits on is unread; in `open` when the reader opened it. */
 export const QUEUED_FOLD = 'fold:queued';
@@ -551,6 +562,8 @@ export type TreeView = {
 	queued?: ReadonlyMap<string, QueuedJob> | null;
 	/** The rows are the jobs a header figure picked: shown as rows, never folded, since the reader asked for them. */
 	picked?: boolean;
+	/** A group run's jobs' preparations, by run ID: an open job's first line is its own. */
+	prepared?: ReadonlyMap<string, Preparation> | null;
 };
 
 /** What narrows a run's nodes: a state, a search and a selection, each when set. */
@@ -563,15 +576,19 @@ const named = (r: TreeRow, n: Narrowing) =>
 /** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
 const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
 
+/** Jobs a job figure picked that have no nodes, such as jobs still waiting to start: what to say of them, and their runs. */
+export type NodelessJobs = { jobs: string; note: string; runs: ReadonlySet<string> };
+
 /**
- * The keys of the nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name
- * holds it and every node under a job or folder whose name does. The graph and the log narrow to these.
+ * The nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name holds it and every
+ * node under a job or folder whose name does. The graph and the log narrow to these. Each is `<job> <node key>`,
+ * its job empty for a run of no job, since two jobs of a group run can build the same node; keys hold no space.
  */
 export function narrowedKeys(rows: readonly TreeRow[], n: Narrowing): string[] {
 	const out: string[] = [];
 	const walk = (r: TreeRow, under: boolean) => {
 		if (r.kind === 'node') {
-			if (nodeIn(r, n, under)) out.push(r.node!.nodeKey);
+			if (nodeIn(r, n, under)) out.push(`${r.node!.jobKey ?? ''} ${r.node!.nodeKey}`);
 		} else for (const c of r.children) walk(c, under || named(r, n));
 	};
 	for (const r of rows) walk(r, false);
@@ -604,6 +621,14 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const open = r.kind !== 'node' && (narrowed ? !view.closed.has(r.id) : view.open.has(r.id));
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
+		// A job's preparation isn't a node, so a state, search or selection, which narrow to nodes, leaves it out.
+		const prep = r.kind === 'job' && !narrowed && !view.selected ? view.prepared?.get(r.runId) : undefined;
+		if (prep) {
+			const id = prepLineId(r.runId);
+			const stepsOpen = !!prep.parts.length && view.open.has(id);
+			out.push({ kind: 'prep', id, runId: r.runId, depth: depth + 1, open: stepsOpen });
+			if (stepsOpen) for (let i = 0; i < prep.parts.length; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
+		}
 		const inner = under || named(r, view);
 		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
 	};

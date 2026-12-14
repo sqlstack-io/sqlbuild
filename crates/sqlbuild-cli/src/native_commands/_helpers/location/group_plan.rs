@@ -1,10 +1,11 @@
-//! A job group's plan: every member planned in turn by one runtime call from one read of the synced copy.
+//! A job group's plan from one read of the synced copy: its members dealt across the location's idle plan runtimes, each runtime planning its share in turn in one call.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
+use futures_util::future::try_join_all;
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
     GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY,
@@ -17,20 +18,25 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
-use crate::native_commands::_helpers::location::held_copy::{HELD_COPY, held_copy, hold_copy};
+use crate::native_commands::_helpers::location::held_copy::{
+    HELD_COPY, held_copy, hold_copy, pin_held,
+};
 use crate::native_commands::_helpers::location::plan_document::bounded_plan;
 use crate::native_commands::_helpers::location::plan_request::{
     given_and_changes, plan_arguments, run_group_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
+use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, borrow_idle};
+use crate::native_commands::_helpers::location::published_sets::{PUBLISHED_SETS, published_sets};
 use crate::native_commands::constants::{PLAN_NOT_PRODUCED, PLANNING_STEP};
 use crate::native_commands::models::{
-    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PlanKey, PlanToKeep,
+    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey,
+    PlanRuntimes, PlanToKeep,
 };
 use crate::native_commands::types::{LocationPlan, LocationPlanDiffs, MemberRequests};
 use crate::native_commands::types::{PlanSelection, PlanSettings};
 
-/// A group's plan: each member planned in turn by one runtime call from one read of the synced copy, which does the work that is the same for every member once; never kept.
+/// A group's plan from one read of the synced copy, its members planned across `runtime` and the location's idle plan runtimes as [`plan_members`] deals them; never kept.
 pub(crate) async fn plan_group(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     (members, settings, fresh): (&[PlanMember], PlanSettings<'_>, bool),
@@ -61,7 +67,7 @@ pub(crate) async fn plan_group(
     let consumption: bool = inputs
         .iter()
         .any(|input| input.as_ref().is_ok_and(|input| input.consumption));
-    let held: HeldCopy =
+    let held: PinnedCopy =
         match read_copy(options, (client, session_id, generation), consumption).await? {
             Ok(held) => held,
             Err(message) => return Ok(Some((group_plan(members, plans, &message), None))),
@@ -72,27 +78,35 @@ pub(crate) async fn plan_group(
         plans[index] = Some(plan);
     }
     if !requests.is_empty() {
-        let request = json!({GROUP_PLAN_REQUEST: {
+        let shared = json!({
             "copy": held.path.to_string_lossy(),
             "version": held.version,
             "consumption": held.consumption,
+            "generation": generation,
+            "discovered": published_sets(&PUBLISHED_SETS, generation).as_deref(),
             "project_dir": options.project_dir,
             "target": options.target,
-            "members": requests.iter().map(|(_, request)| request).collect::<Vec<_>>(),
-        }});
+            "stop_marker": pings.map(|pings| &pings.stop_marker),
+        });
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
-        let on_progress = |reported: &Value| {
-            let (current, step): (String, String) = group_step(member.take(), reported);
-            member.replace(current);
+        let on_step = |step: &str| {
             if let Some(pings) = pings {
-                pings.set_step(&step);
+                pings.set_step(step);
             }
         };
-        let Some(planned) =
-            run_group_plan(runtime, request, (requests.len(), on_progress), stopped).await?
+        let members: Vec<Value> = requests
+            .iter()
+            .map(|(_, request)| request.clone())
+            .collect();
+        let Some(planned) = plan_members(
+            (&PLAN_RUNTIMES, runtime),
+            (&shared, &members),
+            on_step,
+            stopped,
+        )
+        .await?
         else {
             return Ok(None);
         };
@@ -103,10 +117,88 @@ pub(crate) async fn plan_group(
     Ok(Some((group_plan(members, plans, PLAN_NOT_PRODUCED), None)))
 }
 
+/// Plan `members`, each a member's runtime request, with the group plan's `shared` fields: dealt in turn across `runtime` and up to one idle runtime of `pool` per other member, taken without waiting, each runtime planning its share in one call while the others plan theirs. Each member is numbered across the group as it starts, its steps named after it, through `on_step`; each member's plan in the group's order, or `None` when stopped first. Borrowed runtimes go back to `pool` when this ends.
+pub(crate) async fn plan_members(
+    (pool, runtime): (&PlanRuntimes, &mpsc::Sender<LocationRuntimeRequest>),
+    (shared, members): (&Value, &[Value]),
+    on_step: impl Fn(&str),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<Vec<LocationPlan>>, ControlError> {
+    let lent = borrow_idle(pool, members.len().saturating_sub(1));
+    let mut runtimes: Vec<&mpsc::Sender<LocationRuntimeRequest>> = vec![runtime];
+    runtimes.extend(lent.runtimes.iter().map(|lent| &lent.requests));
+    let shares: usize = runtimes.len();
+    let started: Cell<usize> = Cell::new(0);
+    let mut calls = Vec::with_capacity(shares);
+    for (first, runtime) in runtimes.into_iter().enumerate() {
+        let share: Vec<usize> = (first..members.len()).step_by(shares).collect();
+        let mut request: Value = shared.clone();
+        request["members"] = share.iter().map(|index| members[*index].clone()).collect();
+        calls.push(plan_share(
+            runtime,
+            json!({GROUP_PLAN_REQUEST: request}),
+            (share, members.len()),
+            (&started, &on_step),
+        ));
+    }
+    tokio::pin!(stopped);
+    let planned = tokio::select! {
+        result = &mut stopped => { result?; return Ok(None); },
+        planned = try_join_all(calls) => planned?,
+    };
+    let mut plans: Vec<Option<LocationPlan>> = (0..members.len()).map(|_| None).collect();
+    for (share, share_plans) in planned {
+        for (index, plan) in share.into_iter().zip(share_plans) {
+            plans[index] = Some(plan);
+        }
+    }
+    Ok(Some(
+        plans
+            .into_iter()
+            .map(|plan| plan.unwrap_or_else(|| without_diffs(plan_failure(PLAN_NOT_PRODUCED))))
+            .collect(),
+    ))
+}
+
+/// One runtime's share of a group plan, the members at `share` of `total`: each member it starts numbered by `started` across the group. A member's steps show only while no later member has started, so the member shown never goes back. The share with its plans in its order.
+async fn plan_share(
+    runtime: &mpsc::Sender<LocationRuntimeRequest>,
+    request: Value,
+    (share, total): (Vec<usize>, usize),
+    (started, on_step): (&Cell<usize>, &impl Fn(&str)),
+) -> Result<(Vec<usize>, Vec<LocationPlan>), ControlError> {
+    let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
+    let number: Cell<usize> = Cell::new(0);
+    let on_progress = |reported: &Value| {
+        let numbered: Value = if reported["step"].is_string() {
+            if number.get() != started.get() {
+                return;
+            }
+            reported.clone()
+        } else {
+            started.set(started.get() + 1);
+            number.set(started.get());
+            json!({"member": started.get(), "of": total, "job": reported["job"]})
+        };
+        let (current, step): (String, String) = group_step(member.take(), &numbered);
+        member.replace(current);
+        on_step(&step);
+    };
+    let plans = run_group_plan(
+        runtime,
+        request,
+        (share.len(), on_progress),
+        std::future::pending(),
+    )
+    .await?
+    .unwrap_or_default();
+    Ok((share, plans))
+}
+
 /// The members whose plan of this copy can be reused, with their plans, and each other member as its runtime request, both by place in the group.
 fn member_requests(
     (members, inputs): (&[PlanMember], &[Result<MemberInput, String>]),
-    (generation, held, fresh): (i64, &HeldCopy, bool),
+    (generation, held, fresh): (i64, &PinnedCopy, bool),
 ) -> MemberRequests {
     let planned_at: DateTime<Utc> = Utc::now();
     let mut reused_plans: Vec<(usize, LocationPlan)> = Vec::new();
@@ -201,30 +293,45 @@ pub(crate) fn member_input(
     })
 }
 
-/// The synced warehouse copy held for this generation, read again unless unchanged, or why it is unavailable.
+/// The synced warehouse copy held for this generation, read again unless unchanged, pinned for the plan that reads it, or why it is unavailable. A copy the server says is unchanged but that another plan replaced meanwhile is read again in full.
 pub(crate) async fn read_copy(
     options: &LocationServe,
     (client, session_id, generation): (&LocationWorkClient, Uuid, i64),
     consumption: bool,
-) -> Result<Result<HeldCopy, String>, ControlError> {
-    let held: Option<HeldCopy> = held_copy(&HELD_COPY, (&options.target, generation), consumption);
-    let read_consumption: bool = consumption || held.as_ref().is_some_and(|held| held.consumption);
-    let read = PreviewCopyRead {
-        session_id,
-        generation,
-        consumption: read_consumption,
-        known_version: held.as_ref().map(|held| held.version.clone()),
-    };
-    let copy = match client.preview_copy(&options.target, &read).await {
-        Ok(copy) => copy,
-        Err(error) => {
-            return Ok(Err(format!(
-                "the synced warehouse copy is unavailable: {error}"
-            )));
+) -> Result<Result<PinnedCopy, String>, ControlError> {
+    let mut known: Option<HeldCopy> =
+        held_copy(&HELD_COPY, (&options.target, generation), consumption);
+    let read_consumption: bool = consumption || known.as_ref().is_some_and(|held| held.consumption);
+    loop {
+        let read = PreviewCopyRead {
+            session_id,
+            generation,
+            consumption: read_consumption,
+            known_version: known.as_ref().map(|held| held.version.clone()),
+            migrations: true,
+        };
+        let copy = match client.preview_copy(&options.target, &read).await {
+            Ok(copy) => copy,
+            Err(error) => {
+                return Ok(Err(format!(
+                    "the synced warehouse copy is unavailable: {error}"
+                )));
+            }
+        };
+        match known.take() {
+            Some(held) if copy.unchanged => {
+                if let Some(pinned) = pin_held(&HELD_COPY, &held)? {
+                    return Ok(Ok(pinned));
+                }
+            }
+            _ => {
+                return Ok(Ok(hold_copy(
+                    &HELD_COPY,
+                    options,
+                    generation,
+                    (copy, read_consumption),
+                )?));
+            }
         }
-    };
-    Ok(Ok(match held {
-        Some(held) if copy.unchanged => held,
-        _ => hold_copy(&HELD_COPY, options, generation, (copy, read_consumption))?,
-    }))
+    }
 }

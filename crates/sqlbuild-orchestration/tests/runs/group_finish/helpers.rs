@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -29,6 +28,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::costliest_writer_turn;
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";
@@ -228,16 +228,13 @@ pub(crate) async fn end_wide_group(
         commit(transaction).await.expect("commit");
         report(store, &wide, member_finished(RunOutcome::Success)).await;
     }
-    let started = Instant::now();
-    let issued = STATEMENTS
-        .scope(Cell::new(0), async {
-            for _ in 0..2 {
-                advance(store, &lease, location).await;
-            }
-            STATEMENTS.with(Cell::get)
-        })
-        .await;
-    let elapsed = started.elapsed();
+    let (issued, writer_turn) = costliest_writer_turn(STATEMENTS.scope(Cell::new(0), async {
+        for _ in 0..2 {
+            advance(store, &lease, location).await;
+        }
+        STATEMENTS.with(Cell::get)
+    }))
+    .await;
     let runs = list_runs(store, (location, "development"), 10)
         .await
         .expect("runs")
@@ -265,7 +262,7 @@ pub(crate) async fn end_wide_group(
     WideGroupEnd {
         status,
         statements: issued,
-        elapsed,
+        writer_turn,
         wide_counts: serde_json::from_value(json_column(&wide[0]["node_counts_json"]))
             .expect("wide counts"),
         recorded_skips: recorded.len(),

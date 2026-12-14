@@ -308,6 +308,8 @@ pub(crate) struct LocationServe {
     pub(crate) sync_retry_seconds: u64,
     /// `sqb dev` reads events on stdout and sends control lines on stdin.
     pub(crate) dev_events: bool,
+    /// How many plans the location runs at once, each in its own interpreter.
+    pub(crate) plan_slots: u32,
 }
 
 /// What `sqb dev` last asked its location: the foreground warehouse verdict and how many recompiles.
@@ -341,6 +343,79 @@ pub(crate) struct LocationWatch {
     pub(crate) lookups: GenerationLookups,
     /// The work requests the server refused in a row, logged once per distinct reason.
     pub(crate) refusals: WorkRefusals,
+}
+
+/// The published generation and the inputs it compiled, which plan slots plan against while those inputs stay current.
+#[derive(Debug)]
+pub(crate) struct PlanSlotInputs {
+    pub(crate) generation: i64,
+    pub(crate) rules: SnapshotRules,
+    pub(crate) local_files: Vec<PathBuf>,
+    pub(crate) output_folders: Vec<PathBuf>,
+    pub(crate) observed: Vec<PathStamp>,
+}
+
+/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold, and they count refused polls together with the location's work loop, so a refusal is logged once for all of them. A poll that finds no plan stops every slot polling until `idle_until`, so idle slots poll as often together as one slot would.
+#[derive(Debug, Default)]
+pub(crate) struct PlanSlotClaims {
+    pub(crate) polling: tokio::sync::Mutex<WorkRefusals>,
+    pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
+    pub(crate) idle_until: std::sync::Mutex<Option<tokio::time::Instant>>,
+}
+
+/// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans. Kept highest slot first, so the lowest idle slot is taken first.
+#[derive(Debug)]
+pub(crate) struct PlanRuntimes {
+    pub(crate) idle: std::sync::Mutex<Vec<PlanRuntime>>,
+    pub(crate) returned: tokio::sync::Notify,
+}
+
+/// One of a location's plan runtimes: its slot and the channel it plans from.
+#[derive(Debug)]
+pub(crate) struct PlanRuntime {
+    pub(crate) slot: usize,
+    pub(crate) requests: tokio::sync::mpsc::Sender<LocationRuntimeRequest>,
+}
+
+/// Runtimes taken from a location's [`PlanRuntimes`], which go back to it when this ends.
+#[derive(Debug)]
+pub(crate) struct LentRuntimes<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+    pub(crate) runtimes: Vec<PlanRuntime>,
+}
+
+impl Drop for LentRuntimes<'_> {
+    fn drop(&mut self) {
+        if self.runtimes.is_empty() {
+            return;
+        }
+        let lent = std::mem::take(&mut self.runtimes);
+        let mut idle = self
+            .pool
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        idle.extend(lent);
+        idle.sort_unstable_by_key(|runtime| std::cmp::Reverse(runtime.slot));
+        drop(idle);
+        self.pool.returned.notify_waiters();
+    }
+}
+
+/// A location's hold on its [`PlanRuntimes`]: when it ends, the pool lets go of every runtime, so each runtime's channel closes once no slot or group plan has it out, and its interpreter stops.
+#[derive(Debug)]
+pub(crate) struct HeldRuntimes<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+}
+
+impl Drop for HeldRuntimes<'_> {
+    fn drop(&mut self) {
+        self.pool
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
 }
 
 /// What one compile published, for the watcher and any republish it owes.
@@ -942,6 +1017,20 @@ pub(crate) struct HeldCopy {
     pub(crate) version: String,
     pub(crate) consumption: bool,
     pub(crate) path: PathBuf,
+}
+
+/// A plan's own link to the copy file it plans from, so every runtime planning for it reads that copy even after a newer one replaces the held file; the link goes when the plan ends.
+#[derive(Debug)]
+pub(crate) struct PinnedCopy {
+    pub(crate) version: String,
+    pub(crate) consumption: bool,
+    pub(crate) path: PathBuf,
+}
+
+impl Drop for PinnedCopy {
+    fn drop(&mut self) {
+        drop(std::fs::remove_file(&self.path));
+    }
 }
 
 /// SIGINT, SIGTERM and SIGHUP, listened for from the first request to stop until the process ends, so a second is never missed.

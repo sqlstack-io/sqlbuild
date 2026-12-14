@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { RealServer } from './server';
+import { confirmRerun, RealServer } from './server';
 
 // A group whose first job fails after one good run. Its notify job runs even so (`on_failure = "run"`), on the
 // last good extract, and succeeds downstream of the failure; its report job, under the default policy, is held back. Once the run has ended, "Rerun what didn't
-// succeed + downstream" plans all three jobs, notify included, while "Rerun just what didn't succeed" plans the
+// succeed + downstream" reruns all three jobs, notify included, while "Rerun just what didn't succeed" reruns the
 // failed job and the skipped one only. Every wait watches the server's state.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -78,14 +78,13 @@ test("A node that ran despite the failure is in the rerun with downstream, and l
 		['orders_report_job', 'blocked']
 	]);
 
-	const planned = async (row: RegExp) => {
+	/** Starts the menu's `row` on the failed run, and once that rerun has ended, the jobs it ran. */
+	const reran = async (row: RegExp) => {
 		await page.goto(`${server.uiUrl}/runs/${failed}`);
-		await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
-		await page.getByRole('menuitem', { name: row }).click();
-		await expect(page.getByTestId('group-plan').or(page.getByTestId('adhoc-error'))).toBeVisible({ timeout: 90_000 });
-		expect(await page.getByTestId('adhoc-error').allTextContents(), 'the filter plans without an error').toEqual([]);
-		await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 90_000 });
-		return (await page.getByTestId('plan-member').evaluateAll((members) => members.map((m) => m.getAttribute('data-job')))).sort();
+		const rerun = await confirmRerun(page, row);
+		await server.until('the rerun to end', async () => ended(await server.status(rerun)));
+		expect((await server.runs()).find((r) => r.run_id === rerun), server.tail()).toMatchObject({ job_key: GROUP, rerun_of_run_id: failed });
+		return (await server.members(rerun)).map((m) => m.job_key).sort();
 	};
 
 	await page.goto(`${server.uiUrl}/runs/${failed}`);
@@ -95,8 +94,6 @@ test("A node that ran despite the failure is in the rerun with downstream, and l
 	await expect(page.getByRole('menuitem', { name: /^Rerun just what didn't succeed/ })).toContainText('2 nodes');
 	await page.keyboard.press('Escape');
 
-	expect(await planned(/^Rerun what didn't succeed \+ downstream/), 'with downstream, notify runs again').toEqual(['orders_extract_job', 'orders_notify_job', 'orders_report_job']);
-	expect(await page.getByRole('textbox', { name: 'Command' }).inputValue()).toBe(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed}`);
-	expect(await planned(/^Rerun just what didn't succeed/), 'without it, only the failed and held-back jobs').toEqual(['orders_extract_job', 'orders_report_job']);
-	expect(await page.getByRole('textbox', { name: 'Command' }).inputValue()).toBe(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed} --exclude orders_notify`);
+	expect(await reran(/^Rerun what didn't succeed \+ downstream/), 'with downstream, notify runs again').toEqual(['orders_extract_job', 'orders_notify_job', 'orders_report_job']);
+	expect(await reran(/^Rerun just what didn't succeed/), 'without it, only the failed and held-back jobs').toEqual(['orders_extract_job', 'orders_report_job']);
 });

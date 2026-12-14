@@ -81,6 +81,8 @@ from sqlbuild.adapter.contract.models import (
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     QueryResult,
     RelationGrant,
@@ -131,6 +133,10 @@ from sqlbuild.adapters.postgres._helpers.grants import (
     postgres_relation_grants,
     render_postgres_grants,
     render_postgres_revokes,
+)
+from sqlbuild.adapters.postgres._helpers.load_privileges import (
+    load_privilege_verdict,
+    render_load_privileges_query,
 )
 from sqlbuild.adapters.postgres._helpers.view_rebind import render_postgres_view_rebind
 from sqlbuild.adapters.postgres.classes.postgres_connection import _PostgresConnection
@@ -616,6 +622,21 @@ class PostgresAdapter(
             self.render_state_ddl(
                 schema=schema, table=None, sql=f"CREATE SCHEMA IF NOT EXISTS {schema}"
             ),
+        )
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """What the connection's role lacks to load each destination, from one catalog query."""
+
+        if not destinations:
+            return ()
+        cursor: Any = self.execute(
+            connection=connection, sql=render_load_privileges_query(destinations=destinations)
+        )
+        return tuple(
+            load_privilege_verdict(destination=destination, row=tuple(row))
+            for destination, row in zip(destinations, cursor.fetchall(), strict=True)
         )
 
     def render_drop_schema(
@@ -2517,25 +2538,26 @@ class PostgresAdapter(
             for key in keys
         )
         source_select_sql: str = f"({sql}) AS __source"
-        if update_columns:
-            update_set: str = ", ".join(
-                f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
-                for col in update_columns
+        with self.transaction(connection):
+            if update_columns:
+                update_set: str = ", ".join(
+                    f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
+                    for col in update_columns
+                )
+                update_sql: str = (
+                    f"UPDATE {destination} AS __target SET {update_set} "
+                    f"FROM {source_select_sql} WHERE {key_match_sql}"
+                )
+                statement_recorder.record(update_sql)
+                self.execute(connection=connection, sql=update_sql)
+            insert_sql: str = (
+                f"INSERT INTO {destination} ({col_list}) "
+                f"SELECT {col_list} FROM {source_select_sql} "
+                f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
             )
-            update_sql: str = (
-                f"UPDATE {destination} AS __target SET {update_set} "
-                f"FROM {source_select_sql} WHERE {key_match_sql}"
-            )
-            statement_recorder.record(update_sql)
-            self.execute(connection=connection, sql=update_sql)
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({col_list}) "
-            f"SELECT {col_list} FROM {source_select_sql} "
-            f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
-        )
-        statement_recorder.record(insert_sql)
-        insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
-        return self.affected_row_count(cursor=insert_cursor)
+            statement_recorder.record(insert_sql)
+            insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
+            return self.affected_row_count(cursor=insert_cursor)
 
     def add_columns(
         self,

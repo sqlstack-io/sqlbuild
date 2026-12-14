@@ -245,7 +245,7 @@ def _finish_scenario(
     if interrupts.stop_requested.is_set():
         interrupts.announce_stop()
     if not retain and not interrupts.abandoned.is_set():
-        with execution_deadlines_suspended():
+        with execution_deadlines_suspended(), interrupts.cleanup_statements():
             cleanup_result = execute_scenario_cleanup(
                 scenario_plan=scenario_plan,
                 adapter=adapter,

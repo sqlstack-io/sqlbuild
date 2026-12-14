@@ -50,6 +50,9 @@ pub const SEARCH_CHUNKS: usize = 64;
 /// Each node's stream keeps at most this many marked lines.
 pub const MARKED_LINES: usize = 10_000;
 
+/// Storing a chunk inserts its marked lines this many to a statement, so one statement's rows stay small however many lines a batch marks.
+pub(crate) const MARKS_PER_STATEMENT: usize = 5_000;
+
 /// The zstd level each chunk is written at.
 pub const ZSTD_LEVEL: i32 = 3;
 

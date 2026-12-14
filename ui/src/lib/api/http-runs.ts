@@ -21,7 +21,7 @@ const planFailureText = ({ code, message, help }: PlanFailure) => [code, message
  * with its own plan summary or failure; `requestId` is the caller's to add.
  */
 export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
-	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
+	if (outcome.kind === 'superseded') return { plan: null, error: 'A new version was published or the project files changed. Please plan again.' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
 	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
 	const failure = document.error;
@@ -30,6 +30,7 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 		const job = replaced.job ? { jobKey: replaced.job.job_key, select: replaced.job.select ?? [], exclude: replaced.job.exclude ?? [] } : null;
 		return { plan: null, error: failure.message ?? 'Replaced by a newer plan', replacedBy: { command: replaced.command, job } };
 	}
+	if (failure?.code === 'plan_cancelled') return { plan: null, error: failure.message ?? 'Cancelled', cancelled: true };
 	if (document.error) return { plan: null, error: planFailureText(document.error) };
 	if (document.command === 'clone' || document.command === 'janitor') return workPlanOf(document as WireWorkPlan);
 	if (!document.members) return planOf(document as Partial<PlanDocument>);
@@ -744,6 +745,7 @@ export function toNodeBuildCosts(wire: Wire['NodeCostRecord'][]): NodeBuildCost[
 export function toRunCostRows(wire: Wire['WarehouseResourceCostRecord'][]): RunCostRow[] {
 	return wire.map((r) => ({
 		buildRunId: r.run_id,
+		runId: r.orchestration_run_id ?? null,
 		resourceType: r.resource_type,
 		resourceName: r.resource_name,
 		// Catalog node keys are `kind:name`, and a resource's type is its node kind.

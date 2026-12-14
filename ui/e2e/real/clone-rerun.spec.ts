@@ -194,6 +194,8 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	const before = new Set((await server.runs()).map((r) => r.run_id));
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]+$/, { timeout: 30_000 });
+	// The page opens with the ID it picked while the server is still starting the run.
+	await server.until('the server to list the run', async () => (await server.runs()).some((r) => !before.has(r.run_id)));
 	const run = (await server.runs()).find((r) => !before.has(r.run_id))!;
 	await server.until('the planned clone to end', async () => !['queued', 'launched', 'running'].includes((await server.status(run.run_id)) ?? 'queued'));
 	expect((await server.nodes(run.run_id)).map((n) => n.node_key).sort(), server.tail()).toEqual(planned.map(([node]) => node).sort());

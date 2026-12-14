@@ -873,6 +873,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/diff": {
         parameters: {
             query?: never;
@@ -883,6 +899,22 @@ export interface paths {
         get: operations["readPlanDiff"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leavePlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3604,6 +3636,11 @@ export interface components {
             /** Format: int64 */
             retry_seconds?: number | null;
             table: components["schemas"]["WarehouseHistoryKind"];
+        } | {
+            /** Format: int64 */
+            generation: number;
+            /** @enum {string} */
+            kind: "publishing";
         };
         /** @description Receipt time belongs to the server; consumers derive freshness rather than storing availability. */
         LocationHealthObservation: {
@@ -3638,7 +3675,7 @@ export interface components {
          * @description One target's state from its newest health observations, as the web UI shows it.
          * @enum {string}
          */
-        LocationState: "starting" | "healthy" | "degraded" | "falling_back" | "change_plan_failed" | "missing_secrets" | "discovery_failed" | "broken";
+        LocationState: "starting" | "healthy" | "degraded" | "falling_back" | "change_plan_failed" | "missing_secrets" | "discovery_failed" | "broken" | "publishing";
         /** @description A target's health verdict: its worst open fact and its tier, none when nothing is open. */
         LocationVerdict: {
             fact: components["schemas"]["LocationFact"];
@@ -3728,6 +3765,8 @@ export interface components {
             kind: "superseded";
         };
         LocationWorkPoll: {
+            /** @description Plans this session's other plan slots are working on, which this poll leaves to them. */
+            held?: string[];
             /** @description Which work this poll takes. */
             scope: components["schemas"]["LocationWorkScope"];
             /** Format: uuid */
@@ -3777,7 +3816,7 @@ export interface components {
          * @description Which work a location takes in one poll.
          * @enum {string}
          */
-        LocationWorkScope: "all" | "republish_only";
+        LocationWorkScope: "all" | "work" | "plans" | "republish_only";
         /**
          * @description How people sign in to this server.
          * @enum {string}
@@ -4902,7 +4941,11 @@ export interface components {
             consumption?: components["schemas"]["WarehouseConsumptionRecord"][];
             fingerprints: components["schemas"]["WarehouseFingerprintRecord"][];
             latest_runs: components["schemas"]["PreviewLatestRun"][];
+            /** @description Every mirrored model move when asked for; omitted otherwise, as older locations reject it. */
+            migrations?: components["schemas"]["WarehouseMigrationRecord"][] | null;
             observations: components["schemas"]["WarehouseObservationRecord"][];
+            /** @description Every mirrored old-name view step when moves are asked for; omitted otherwise. */
+            old_name_views?: components["schemas"]["WarehouseOldNameRecord"][] | null;
             relations: components["schemas"]["WarehouseCatalogRecord"][];
             /** Format: date-time */
             synced_at?: string | null;
@@ -4919,6 +4962,8 @@ export interface components {
             generation: number;
             /** @description The mirror version of the copy the location holds; an unchanged mirror returns no records. */
             known_version?: string | null;
+            /** @description Whether the copy carries recorded model moves and old-name view history; sent only when set, as older servers reject it. */
+            migrations?: boolean;
             /** Format: uuid */
             session_id: string;
         };
@@ -7177,6 +7222,33 @@ export interface components {
             state_database?: string | null;
             state_schema: string;
             value: string;
+        };
+        /** @description Preserve nullable compatibility-view facts without projecting live warehouse existence. */
+        WarehouseOldNameRecord: {
+            archive_name?: string | null;
+            column_aliases?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            destination_model: string;
+            drop_reason?: string | null;
+            event_id: string;
+            event_type: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            grants_copied?: string | null;
+            migration_event_id: string;
+            new_database?: string | null;
+            new_name: string;
+            new_schema: string;
+            old_database?: string | null;
+            old_name: string;
+            old_schema?: string | null;
+            run_id: string;
+            state_database?: string | null;
+            state_schema: string;
+            target_name?: string | null;
+            view_retention?: string | null;
+            view_sql?: string | null;
         };
         /**
          * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
@@ -9849,6 +9921,45 @@ export interface operations {
             };
         };
     };
+    cancelPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unfinished plan is cancelled: a waiting plan never runs and a running one stops at its next step; nothing happens for a finished plan or anyone else's */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPlanDiff: {
         parameters: {
             query: {
@@ -9896,6 +10007,45 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    leavePlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Noted: the unfinished plan is cancelled unless it is read again within 30 seconds; nothing happens for a finished plan or anyone else's */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

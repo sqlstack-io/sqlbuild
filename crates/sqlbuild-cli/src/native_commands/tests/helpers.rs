@@ -107,6 +107,7 @@ pub(super) fn location_options(directory: &Path) -> LocationServe {
         safety_sync_seconds: 1800,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     }
 }
 
@@ -151,6 +152,7 @@ pub(super) fn republished_location(
         session_id: Uuid::nil(),
         target: options.target.clone(),
         scope: LocationWorkScope::All,
+        held: Vec::new(),
     };
     let (_, metadata, _) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -493,6 +495,220 @@ pub(super) async fn answering_server(
     (url, answered)
 }
 
+/// A server on a local port that applies every JSON request and keeps its body.
+pub(super) async fn recording_server() -> (
+    String,
+    std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("local port");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = bodies.clone();
+    let application = axum::Router::new().fallback(move |body: axum::body::Bytes| {
+        let kept = kept.clone();
+        async move {
+            let value: serde_json::Value = serde_json::from_slice(&body).expect("a JSON body");
+            kept.lock().expect("received bodies").push(value);
+            axum::Json(json!({ "applied": true }))
+        }
+    });
+    drop(tokio::spawn(async move {
+        axum::serve(listener, application).await
+    }));
+    (url, bodies)
+}
+
+/// A server on a local port that hands out `claim` on the first work poll and nothing after, applies every other request, and sends the kind of each work outcome reported to it; it also counts the polls it answered.
+async fn claiming_server(
+    claim: Value,
+) -> (
+    String,
+    tokio::sync::mpsc::UnboundedReceiver<String>,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("local port");
+    let url = format!("http://{}", listener.local_addr().expect("address"));
+    let (kept, outcomes) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = polls.clone();
+    let unclaimed = std::sync::Arc::new(Mutex::new(Some(claim)));
+    let application = axum::Router::new()
+        .route(
+            "/api/locations/{location_id}/work/poll",
+            axum::routing::post(move || {
+                let (counted, unclaimed) = (counted.clone(), unclaimed.clone());
+                async move {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    axum::Json(unclaimed.lock().expect("claim").take().unwrap_or_default())
+                }
+            }),
+        )
+        .fallback(move |body: axum::body::Bytes| {
+            let kept = kept.clone();
+            async move {
+                let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+                body["outcome"]["kind"]
+                    .as_str()
+                    .into_iter()
+                    .for_each(|kind| drop(kept.send(kind.to_owned())));
+                axum::Json(json!({ "applied": true }))
+            }
+        });
+    drop(tokio::spawn(async move {
+        axum::serve(listener, application).await
+    }));
+    (url, outcomes, polls)
+}
+
+/// The kind of outcome a plan slot reports for a plan on version `claimed`, claimed once a group plan gives back the one runtime it borrowed, when the published version the slot waited on was 1 and is `meanwhile` by the time it claims; `stopped: ...` when the slot ends with an error instead.
+pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64)) -> String {
+    use crate::native_commands::_helpers::location::plan_runtimes::{borrow_idle, hold_runtimes};
+    use crate::native_commands::_helpers::location::plan_slots::run_plan_slot;
+    use crate::native_commands::models::{
+        LocationRuntimeRequest, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
+    };
+    use futures_util::StreamExt;
+    use std::sync::Arc;
+    let directory = tempfile::tempdir().expect("project");
+    let inputs = |generation: i64| {
+        Arc::new(PlanSlotInputs {
+            generation,
+            rules: sqlbuild_cache::project_snapshot::models::SnapshotRules::default(),
+            local_files: Vec::new(),
+            output_folders: Vec::new(),
+            observed: Vec::new(),
+        })
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let mut options: LocationServe = location_options(directory.path());
+            options.location_id = Uuid::now_v7();
+            let session_id = Uuid::now_v7();
+            let claim = json!({
+                "request": {
+                    "request_id": Uuid::now_v7(), "location_id": options.location_id,
+                    "target": options.target, "reason": "Planned while a group plan borrowed every runtime",
+                    "work": {"kind": "plan", "command": ["build"], "selection": [], "settings": {}, "fresh": true},
+                },
+                "generation": claimed, "claim_id": Uuid::now_v7(), "session_id": session_id,
+                "lease_expires_at": Utc::now() + chrono::TimeDelta::seconds(60),
+            });
+            let (url, mut outcomes, _) = claiming_server(claim).await;
+            options.server_url = url;
+            let client = connect_location_work((&options.server_url, "token"), options.location_id)
+                .expect("work client");
+            let poll = LocationWorkPoll {
+                session_id,
+                target: options.target.clone(),
+                scope: LocationWorkScope::Plans,
+                held: Vec::new(),
+            };
+            let (runtime, mut requests) = tokio::sync::mpsc::channel::<LocationRuntimeRequest>(1);
+            // No runtime answers: each request is dropped unanswered, which fails its plan.
+            drop(tokio::spawn(
+                futures_util::stream::poll_fn(move |context| requests.poll_recv(context))
+                    .for_each(|request| async move { drop(request) }),
+            ));
+            let pool = PlanRuntimes {
+                idle: Mutex::default(),
+                returned: tokio::sync::Notify::new(),
+            };
+            let _held = hold_runtimes(&pool, vec![runtime]);
+            let group = borrow_idle(&pool, 1);
+            let (published, watched) = tokio::sync::watch::channel(Some(inputs(1)));
+            let claims = PlanSlotClaims::default();
+            let reported = async {
+                published.send_replace(meanwhile.map(inputs));
+                drop(group);
+                outcomes.recv().await.expect("a reported outcome")
+            };
+            // The slot runs first, so it reads version 1 and waits for the borrowed runtime before the version moves on.
+            tokio::select! {
+                biased;
+                stopped = run_plan_slot(
+                    (&options, Path::new("location"), &pool),
+                    (&client, &poll, &claims),
+                    watched,
+                ) => format!("stopped: {stopped:?}"),
+                kind = tokio::time::timeout(std::time::Duration::from_secs(30), reported) => kind.expect("a reported outcome"),
+            }
+        })
+}
+
+/// How many work polls `slots` idle plan slots of one location send in `window` to a server with no plan for them, when the location's files change after `changed`, if given.
+pub(super) fn idle_slot_polls(
+    slots: usize,
+    (window, changed): (std::time::Duration, Option<std::time::Duration>),
+) -> usize {
+    use crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes;
+    use crate::native_commands::_helpers::location::plan_slots::run_plan_slot;
+    use crate::native_commands::models::{PlanRuntimes, PlanSlotClaims, PlanSlotInputs};
+    let directory = tempfile::tempdir().expect("project");
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let mut options: LocationServe = location_options(directory.path());
+            options.location_id = Uuid::now_v7();
+            let (url, _, polls) = claiming_server(Value::Null).await;
+            options.server_url = url;
+            let client = connect_location_work((&options.server_url, "token"), options.location_id)
+                .expect("work client");
+            let poll = LocationWorkPoll {
+                session_id: Uuid::now_v7(),
+                target: options.target.clone(),
+                scope: LocationWorkScope::Plans,
+                held: Vec::new(),
+            };
+            let (runtimes, _requests): (Vec<_>, Vec<_>) =
+                (0..slots).map(|_| tokio::sync::mpsc::channel(1)).unzip();
+            let pool = PlanRuntimes {
+                idle: Mutex::default(),
+                returned: tokio::sync::Notify::new(),
+            };
+            let _held = hold_runtimes(&pool, runtimes);
+            let (published, watched) =
+                tokio::sync::watch::channel(Some(std::sync::Arc::new(PlanSlotInputs {
+                    generation: 1,
+                    rules: sqlbuild_cache::project_snapshot::models::SnapshotRules::default(),
+                    local_files: Vec::new(),
+                    output_folders: Vec::new(),
+                    observed: Vec::new(),
+                })));
+            let claims = PlanSlotClaims::default();
+            let running = futures_util::future::try_join_all((0..slots).map(|_| {
+                run_plan_slot(
+                    (&options, Path::new("location"), &pool),
+                    (&client, &poll, &claims),
+                    watched.clone(),
+                )
+            }));
+            // Without a change the timer never fires within the window.
+            let change = async {
+                tokio::time::sleep(changed.unwrap_or(std::time::Duration::MAX)).await;
+                published.send_modify(|_| {});
+                std::future::pending::<()>().await;
+            };
+            let stopped = tokio::time::timeout(window, async {
+                tokio::select! {
+                    stopped = running => stopped,
+                    () = change => unreachable!("a change never ends"),
+                }
+            })
+            .await;
+            assert!(stopped.is_err(), "idle slots keep polling: {stopped:?}");
+            polls.load(std::sync::atomic::Ordering::SeqCst)
+        })
+}
+
 /// `kafka`'s interval with `accepted`, `delivered` and `failed` events.
 pub(super) fn kafka(
     (accepted, delivered, failed): (u64, u64, u64),
@@ -534,7 +750,13 @@ pub(super) fn through_scripted_runtime<T>(
             >(
                 &mut compiler,
                 &request.request,
-                ("plan", Some(&request.progress)),
+                (
+                    "plan",
+                    Some((
+                        sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY,
+                        &request.progress,
+                    )),
+                ),
             )
             .await;
             let _ = request.reply.send(reply.map_err(|error| error.to_string()));
@@ -810,6 +1032,138 @@ pub(super) fn delivered_page(
     (state, waits)
 }
 
+/// The slots a plan slot takes from a pool of `runtimes` plan runtimes: first, then again after it gives that one back ahead of `group_borrows` runtimes a group plan borrowed meanwhile.
+pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{
+        borrow_idle, hold_runtimes, lend_runtime,
+    };
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let _held = hold_runtimes(
+        &pool,
+        (0..runtimes)
+            .map(|_| tokio::sync::mpsc::channel(1).0)
+            .collect(),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let first = runtime.block_on(lend_runtime(&pool));
+    let first_slot: usize = first.runtimes[0].slot;
+    let group = borrow_idle(&pool, group_borrows);
+    drop(first);
+    drop(group);
+    let again = runtime.block_on(lend_runtime(&pool));
+    (first_slot, again.runtimes[0].slot)
+}
+
+/// Plan `jobs` as one group across its own fake runtime and `idle` more idle in a pool, each fake answering its share after a pause by failing each member with its job's name, and reporting each of `steps` for each member a moment after starting it: the jobs in the order their plans came back and each step reported, then the most fakes planning at once and the idle runtimes left.
+pub(super) fn planned_across(
+    (idle, steps): (usize, &'static [&'static str]),
+    jobs: &[&str],
+) -> ((Vec<String>, Vec<String>), (usize, usize)) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let counts = (
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        );
+        let mut runtimes = Vec::new();
+        for _ in 0..=idle {
+            let (runtime, received) = tokio::sync::mpsc::channel(1);
+            tokio::spawn(fake_group_runtime(received, counts.clone(), steps));
+            runtimes.push(runtime);
+        }
+        let own = runtimes.remove(0);
+        let pool = crate::native_commands::models::PlanRuntimes {
+            idle: std::sync::Mutex::default(),
+            returned: tokio::sync::Notify::new(),
+        };
+        let held = crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(
+            &pool, runtimes,
+        );
+        let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
+        let members: Vec<serde_json::Value> = jobs
+            .iter()
+            .map(|job| serde_json::json!({"job": job}))
+            .collect();
+        let planned = crate::native_commands::_helpers::location::group_plan::plan_members(
+            (&pool, &own),
+            (&serde_json::json!({}), &members),
+            |step: &str| steps.borrow_mut().push(step.to_owned()),
+            std::future::pending(),
+        )
+        .await
+        .expect("plan")
+        .expect("not stopped");
+        let planned_jobs: Vec<String> = planned
+            .iter()
+            .map(|(document, _)| {
+                document["error"]["message"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        let left: usize = pool.idle.lock().expect("pool").len();
+        drop(held);
+        (
+            (planned_jobs, steps.into_inner()),
+            (counts.1.load(std::sync::atomic::Ordering::SeqCst), left),
+        )
+    })
+}
+
+/// A runtime that answers one group plan after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`; it starts its members one at a time, reporting each of `steps` for a member, a moment apart, before the next.
+async fn fake_group_runtime(
+    mut received: tokio::sync::mpsc::Receiver<
+        crate::native_commands::models::LocationRuntimeRequest,
+    >,
+    (planning, peak): (
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ),
+    steps: &'static [&'static str],
+) {
+    use std::sync::atomic::Ordering::SeqCst;
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(10));
+    let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
+        received.recv().await
+    else {
+        return;
+    };
+    peak.fetch_max(planning.fetch_add(1, SeqCst) + 1, SeqCst);
+    let members: Vec<serde_json::Value> = request.request
+        [sqlbuild_orchestration::platform::constants::GROUP_PLAN_REQUEST]["members"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for (index, member) in members.iter().enumerate() {
+        let _ = request.progress.send(
+            serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
+        );
+        for step in steps {
+            pause().await;
+            let _ = request.progress.send(serde_json::json!({"step": step}));
+            pause().await;
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    planning.fetch_sub(1, SeqCst);
+    let replies: Vec<serde_json::Value> = members
+        .iter()
+        .map(|member| serde_json::json!({"failed": {"code": "planned", "message": member["job"]}}))
+        .collect();
+    let _ = request
+        .reply
+        .send(Ok(serde_json::json!({"members": replies})));
+}
+
 /// Writes `body` to `path` as an executable script from a child process, as the launcher tests copy their forwarder: this process never holds a write handle to it, so a test forking in parallel can't inherit one and make the script's launch fail with ETXTBSY.
 pub(super) fn write_script(path: &Path, body: &str) {
     let status = std::process::Command::new("sh")
@@ -846,4 +1200,104 @@ pub(super) fn write_in_process(path: &Path, body: &str) {
     let mut permissions = std::fs::metadata(path).expect("metadata").permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
     std::fs::set_permissions(path, permissions).expect("executable");
+}
+
+/// Hold `runtimes` plan runtimes in a pool, let a slot take one and give it back, as serving does before it ends, then end the hold: whether each runtime's channel is still open before the hold ends and after.
+pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>) {
+    use crate::native_commands::_helpers::location::plan_runtimes::{borrow_idle, hold_runtimes};
+    use crate::native_commands::models::LocationRuntimeRequest;
+    use tokio::sync::mpsc::{Receiver, channel, error::TryRecvError};
+    let pool = crate::native_commands::models::PlanRuntimes {
+        idle: std::sync::Mutex::default(),
+        returned: tokio::sync::Notify::new(),
+    };
+    let (senders, mut receivers): (Vec<_>, Vec<Receiver<LocationRuntimeRequest>>) =
+        (0..runtimes).map(|_| channel(1)).unzip();
+    let held = hold_runtimes(&pool, senders);
+    drop(borrow_idle(&pool, 1));
+    let open = |receivers: &mut Vec<Receiver<LocationRuntimeRequest>>| -> Vec<bool> {
+        receivers
+            .iter_mut()
+            .map(|receiver| !matches!(receiver.try_recv(), Err(TryRecvError::Disconnected)))
+            .collect()
+    };
+    let before = open(&mut receivers);
+    drop(held);
+    (before, open(&mut receivers))
+}
+
+/// Plan slots of one location holding each of `versions` in turn, each slot's plan still running as the next slot replaces the held copy: the version each slot reports with the version in the file its runtime reads, then how many of those files remain once the plans end.
+pub(super) fn copies_read_by_slots(versions: &[&str]) -> (Vec<(String, String)>, usize) {
+    use crate::native_commands::_helpers::location::held_copy::hold_copy;
+    let held = Mutex::new(None);
+    let mut options: LocationServe = location_options(Path::new("."));
+    options.location_id = Uuid::now_v7();
+    let plans: Vec<_> = versions
+        .iter()
+        .map(|version| {
+            hold_copy(&held, &options, 1, (preview_copy(version), false)).expect("hold the copy")
+        })
+        .collect();
+    let read: Vec<(String, String)> = plans
+        .iter()
+        .map(|plan| (plan.version.clone(), copy_version(&plan.path)))
+        .collect();
+    let paths: Vec<std::path::PathBuf> = plans.iter().map(|plan| plan.path.clone()).collect();
+    drop(plans);
+    let left: usize = paths.iter().filter(|path| path.exists()).count();
+    forget_held_copy(held);
+    (read, left)
+}
+
+/// A location holding `copy-1` whose plan slot is told it is unchanged, after other slots held each of `replaced_by`: the version the slot's pinned copy reports with the version in its file, or `None` when the slot must read the copy again.
+pub(super) fn pinned_when_unchanged(replaced_by: &[&str]) -> Option<(String, String)> {
+    use crate::native_commands::_helpers::location::held_copy::{held_copy, hold_copy, pin_held};
+    let held = Mutex::new(None);
+    let mut options: LocationServe = location_options(Path::new("."));
+    options.location_id = Uuid::now_v7();
+    let hold = |version: &str| {
+        drop(hold_copy(&held, &options, 1, (preview_copy(version), false)).expect("hold the copy"));
+    };
+    hold("copy-1");
+    let known = held_copy(&held, (&options.target, 1), false).expect("copy-1 is held");
+    for version in replaced_by {
+        hold(version);
+    }
+    let pinned = pin_held(&held, &known)
+        .expect("pin the copy")
+        .map(|pinned| (pinned.version.clone(), copy_version(&pinned.path)));
+    forget_held_copy(held);
+    pinned
+}
+
+/// A synced copy at `version` with no records.
+fn preview_copy(version: &str) -> sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {
+    sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {
+        synced_at: None,
+        relations: Vec::new(),
+        fingerprints: Vec::new(),
+        latest_runs: Vec::new(),
+        observations: Vec::new(),
+        consumption: Vec::new(),
+        version: version.into(),
+        unchanged: false,
+        migrations: None,
+        old_name_views: None,
+    }
+}
+
+/// The version of the copy in the file at `path`, as a plan runtime reads it.
+fn copy_version(path: &Path) -> String {
+    let text: String = std::fs::read_to_string(path).expect("read the copy file");
+    serde_json::from_str::<sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy>(&text)
+        .expect("parse the copy file")
+        .version
+}
+
+/// Remove the held copy file a test left.
+fn forget_held_copy(held: Mutex<Option<crate::native_commands::models::HeldCopy>>) {
+    held.into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .into_iter()
+        .for_each(|held| drop(std::fs::remove_file(held.path)));
 }

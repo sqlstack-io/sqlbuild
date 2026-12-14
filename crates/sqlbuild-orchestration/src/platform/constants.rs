@@ -43,6 +43,8 @@ pub const PLAN_MEMBER_DIFF_SEPARATOR: char = '\t';
 pub const GROUP_PLAN_REQUEST: &str = "group_plan";
 /// The key of the line a location runtime writes as a plan starts each step, `{"plan_progress": {"step"}}`, and as a group plan starts each member, `{"plan_progress": {"member", "of", "job"}}`.
 pub const PLAN_PROGRESS_KEY: &str = "plan_progress";
+/// The key of the line a location runtime writes as it starts sending a compiled generation to the server, before the publication's reply.
+pub const PUBLISH_PROGRESS_KEY: &str = "publish_progress";
 
 /// How long a location may hold a plan before another instance may claim it.
 pub(crate) const PLAN_LEASE_SECONDS: i64 = 300;
@@ -52,8 +54,11 @@ pub(crate) const WORK_LEASE_SECONDS: i64 = 60;
 /// A plan nobody claims or finishes by then is reported as expired.
 pub(crate) const PLAN_EXPIRY_SECONDS: i64 = 600;
 
-/// Unfinished plans one target accepts across everyone; each person may have one.
-pub(crate) const PLAN_QUEUE_LIMIT: i64 = 4;
+/// Unfinished plans one target accepts across everyone, well above the plans a location runs at once, so a busy target queues a plan instead of refusing it; each person may have one.
+pub(crate) const PLAN_QUEUE_LIMIT: i64 = 20;
+
+/// Plans one poll may name as held, the most plan slots a location runs.
+pub(crate) const HELD_PLAN_LIMIT: usize = 32;
 
 /// The most health observations a read keeps, newest first.
 pub(crate) const RECENT_HEALTH_LIMIT: usize = 100;
@@ -77,6 +82,14 @@ pub(crate) const MAX_PROGRESS_STEP_CHARS: usize = 200;
 pub(crate) const LOCATION_SILENT_CODE: &str = "location_silent";
 /// The plan error code of a plan its requester replaced by planning another command on the target.
 pub(crate) const PLAN_REPLACED_CODE: &str = "plan_replaced";
+/// The plan error code of a plan its requester cancelled, or that no one was waiting for.
+pub(crate) const PLAN_CANCELLED_CODE: &str = "plan_cancelled";
+/// An unfinished plan no one has read for this long is cancelled; background browser tabs read about once a minute.
+pub(crate) const PLAN_UNREAD_SECONDS: i64 = 90;
+/// An unfinished plan whose requester left its page this long ago, and has not read it since, is cancelled.
+pub(crate) const PLAN_LEFT_SECONDS: i64 = 30;
+/// A read records itself on an unfinished plan at most this often, unless the requester had left its page.
+pub(crate) const PLAN_READ_RECORD_SECONDS: i64 = 5;
 /// Stalled requests failed per write.
 pub(crate) const STALLED_WORK_PAGE: i64 = 100;
 

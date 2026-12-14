@@ -168,6 +168,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_hooks.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_live_logs.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_node_concurrency.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_item_concurrency.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_node_selection.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_source_load_start.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_python_source_deferral.py \
@@ -251,6 +252,7 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_macro_dialect.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_escaped_quotes.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_snowflake_conversions.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_cursor_window.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_unmocked_inputs.py
 
 E2E_DUCKDB_CLI_PATHS := \

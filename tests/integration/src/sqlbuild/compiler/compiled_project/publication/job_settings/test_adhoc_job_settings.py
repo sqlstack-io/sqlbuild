@@ -441,6 +441,23 @@ shapes to build."""
             expected_shared_work=SHARED_ONCE,
         ),
         GroupPreviewTestCase(
+            description="members dealt across two slots do the shared work once per runtime, not per member",
+            command=("build", "--select", "job_group:nightly_job_group"),
+            unbuilt={},
+            expected_cli_error="S027",
+            expected_members=[
+                ("seeds_job", 0, ["raw_orders"], None),
+                ("orders_job", 1, ["orders"], "ORDERS_WH"),
+                ("refunds_job", 1, ["refunds"], "REFUNDS_WH"),
+                ("reports_job", 2, ["order_summary"], None),
+            ],
+            expected_member_errors=[None, None, None, None],
+            project_jobs=4,
+            expected_gate_builds=1,
+            expected_shared_work=SHARED_ONCE,
+            plan_slots=2,
+        ),
+        GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
             command=("build", "--select", "job_group:nightly_job_group,raw_orders"),
             unbuilt={},
@@ -499,6 +516,7 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     test_case: GroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     command: list[str] = list(test_case.command)
+    monkeypatch.setenv("SQLBUILD_CONTROL_PLAN_SLOTS", str(test_case.plan_slots))
     location: JobSettingsLocation
     with job_settings_location(
         tmp_path, monkeypatch, GROUP_PROJECT_FILES, unbuilt=test_case.unbuilt
@@ -518,16 +536,20 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     ]
     resolutions: int = sum(counts.get("job_selection_resolutions", 0) for counts in work)
     gate_builds: int = sum(counts.get("execution_gate_edge_builds", 0) for counts in work)
-    # Shared across members: each job resolves once, plus one per member; a member that fails
-    # before planning resolves none.
-    assert resolutions <= test_case.project_jobs + len(work), work
+    # Shared across the members each runtime plans: each job resolves once per runtime, plus one
+    # per member; a member that fails before planning resolves none. Members dealt across idle
+    # slots may plan in up to `plan_slots` runtimes, never one per member.
+    runtimes: int = test_case.plan_slots
+    assert resolutions <= runtimes * test_case.project_jobs + len(work), work
     assert (resolutions > 0) == (test_case.expected_gate_builds > 0), work
-    assert gate_builds == test_case.expected_gate_builds, work
+    expected_gate_builds: int = test_case.expected_gate_builds
+    assert expected_gate_builds <= gate_builds <= runtimes * expected_gate_builds, work
     shared: dict[str, int] = dict.fromkeys(test_case.expected_shared_work, 0)
     for counts in work:
         for name in shared:
             shared[name] += counts.get(name, 0)
-    assert shared == test_case.expected_shared_work, work
+    expected: dict[str, int] = test_case.expected_shared_work
+    assert all(expected[name] <= shared[name] <= runtimes * expected[name] for name in shared), work
 
 
 TWO_GROUP_FILES: dict[str, str] = {

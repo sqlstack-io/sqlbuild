@@ -14,7 +14,7 @@ use crate::plan_output::_helpers::plan_text::audits_not_run;
 use crate::plan_output::_helpers::plan_text::entry_wait_changes;
 use crate::plan_output::_helpers::plan_text::{model_config_diff, model_query_diff};
 use crate::plan_output::_helpers::python_identity::{
-    definition_source_text, dependency_source_text,
+    changed_modules, definition_source_text, dependency_source_text,
 };
 use crate::plan_output::_helpers::values::{
     enum_value, iso, list, mapped, optional_enum_value, relation_name,
@@ -517,6 +517,12 @@ pub(crate) fn python_entry_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Boun
     if !diff.is_empty() {
         item.set_item("identity_diff", diff)?;
     }
+    if native_field(entry, "identity_status")?.eq(CHANGED_IDENTITY)? {
+        let modules: Vec<String> = changed_modules(entry)?;
+        if !modules.is_empty() {
+            item.set_item("changed_modules", modules)?;
+        }
+    }
     let changes: Vec<String> =
         entry_wait_changes(entry, &native_field(entry, "name")?.extract::<String>()?)?;
     if !changes.is_empty() {
@@ -810,4 +816,31 @@ pub(crate) fn audits_not_run_json<'py>(
         items.append(item)?;
     }
     Ok(items.into_any())
+}
+
+/// The plan's warnings, then the refusal of each load its identity can't write.
+pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let findings: Bound<'py, PyList> = PyList::empty(plan.py());
+    for warning in native_field(plan, "warnings")?.try_iter()? {
+        findings.append(warning?)?;
+    }
+    for entries in ["source_load_entries", "load_entries"] {
+        for entry in items(&native_field(plan, entries)?)? {
+            let refusal: Bound<'py, PyAny> = native_field(&entry, "privilege_refusal")?;
+            if !refusal.is_none() {
+                findings.append(refusal)?;
+            }
+        }
+    }
+    Ok(findings.into_any())
+}
+
+/// Whether any plan warning has error severity, which `sqb build` refuses (a refused load isn't).
+pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
+    for warning in native_field(plan, "warnings")?.try_iter()? {
+        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

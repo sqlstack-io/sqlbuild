@@ -493,6 +493,11 @@ symbols = ["plan_loads"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
+modules = ["sqlbuild.executor.load_privileges.main.refuse_unwritable_loads"]
+symbols = ["refuse_unwritable_loads"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.old_name_views._helpers.janitor"]
 symbols = ["is_compatibility_view"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
@@ -988,6 +993,11 @@ symbols = ["SqlServerAdapter"]
 reason = "Built-in adapter discovery imports this class by name from BUILTIN_ADAPTER_IMPORTS."
 
 [[targets.python.dead_code.roots]]
+modules = ["scripts.raw_statement_audit.main.audit"]
+symbols = ["audit_raw_statement_calls"]
+reason = "A unit test runs this repository audit over the adapter sources; Fensu does not count tests as roots."
+
+[[targets.python.dead_code.roots]]
 modules = ["scripts.cold_compile_performance._helpers.dense_project"]
 symbols = ["dense_model_path", "dense_test_path"]
 reason = "Tests and benchmarks run this tooling; Fensu does not count tests as roots."
@@ -1173,11 +1183,6 @@ symbols = ["AuditInput", "TypedSqlValueRenderer"]
 reason = "src/sqlbuild/_native.pyi annotates native bindings with these protocols; Fensu does not read stubs."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.adapter.contract._helpers.raw_statement_audit"]
-symbols = ["audit_raw_statement_calls"]
-reason = "A unit test runs this repository audit over the adapter sources."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.clone.main._prephase_row_from_clone_item"]
 symbols = ["prephase_row_from_clone_item"]
 reason = "The clone prephase-row tests use this entry point; production calls the helper directly."
@@ -1202,8 +1207,8 @@ max_positional_args = 1
 
 [[targets.python.threshold_overrides]]
 paths = ["src/sqlbuild/__init__.py"]
-thresholds = { max_crate_code_lines = 100000 }
-reason = "The runtime package is above Fensu's default code-line limit. The cap is set at 100,000 so that the crate split and UI work can land without raising it in every pull request; lowering it is deferred."
+thresholds = { max_crate_code_lines = 100120 }
+reason = "The runtime package is above Fensu's default code-line limit. The cap was set at 100,000 so that the crate split and UI work could land without raising it in every pull request, and binding a microbatch model's first-build window from its scenario fixtures in local runs took it to 100,120; lowering it is deferred."
 
 [targets.python.rule_options.XSB074]
 pending_budgets = [
@@ -1405,6 +1410,10 @@ reason = "The SQLite adapter intentionally keeps overrideable backend behavior o
 rule = "FFR601"
 path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/preview_state_parts.rs"]
+reason = "state_migration and state_old_name_view each move one mirrored record type into its own state type field by field; the two tables share only the state location fields."
 
 [[dupes.allowlist]]
 paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_policy/rules/execution_observability.py"]
@@ -2305,6 +2314,12 @@ reason = "A page following a run repeats its output reads every few seconds; thi
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
+path = "crates/sqlbuild-recall/src/writer/_helpers/delivery.rs"
+symbols = ["spawn_delivery"]
+reason = "A delivery thread still retrying at the shutdown deadline is left running and may still call into the store's Python client; this process-wide count of unfinished delivery threads lets the CLI end the process without finalizing the interpreter under such a thread, which would abort it. A thread counts until it has dropped everything it owns."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/run_recall.rs"
 symbols = ["shared_run_statements", "InFlightEntry::drop"]
 reason = "Everyone following a large run polls the same page of its statements; this process-wide map of the page reads under way lets requests share one read instead of each running it against the control store; a request waits out a read already under way, whose snapshot may predate it, and shares the next. An entry lives only while its read runs, in a task of its own that removes it however the read ends, so an abandoned request never holds a connection. Authorization still runs on every request."
@@ -3141,7 +3156,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/defer_clone.rs=16",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/execution.rs=9",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/invocation.rs=5",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=16",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=12",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/planning.rs=8",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/policies.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_command.rs=18",
@@ -3466,7 +3481,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/defer_clone.rs=6",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/execution.rs=6",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/invocation.rs=4",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=22",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=20",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_command.rs=10",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_core.rs=10",
     "crates/sqlbuild-python/src/bindings/_helpers/cli/argv.rs=1",
@@ -4415,6 +4430,10 @@ reason = "The export summary and the per-exporter counts are separate Python cla
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-front/src/resource_costs/main/register_resource_costs_state.rs", "crates/sqlbuild-python-output/src/event_exporting/main/register_policy.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
+reason = "Each registers its own module's Python functions; only the add-function calls are alike."
+
+[[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-front/src/resource_costs/main/register_resource_costs_state.rs", "crates/sqlbuild-python-output/src/event_exporting/main/register_policy.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/cli/interruption.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
 reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]

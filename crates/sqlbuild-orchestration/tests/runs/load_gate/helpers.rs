@@ -26,12 +26,15 @@ use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-    RunStatus,
+    RunReasonCode, RunStatus,
 };
 use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::load_gate_test_types::{
-    LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers,
+    LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers, LocationSynced,
+};
+use crate::runs::tests::location_sync_helpers::{
+    build_history, location_client, sync_after, sync_history,
 };
 use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState};
@@ -40,8 +43,9 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::main::{migrate_store::migrate_store, open_server_store::open_server_store};
 use crate::store::models::{ControlPool, ControlStore, Parameter};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, shared};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
+use crate::worker::errors::WorkerError;
 use crate::worker::main::{
     connect_worker::connect_worker, open_outbox::open_outbox, start_worker::start_worker,
 };
@@ -74,6 +78,9 @@ pub(crate) fn measured_in_own_process(
         return measured_here(scenario);
     };
     std::env::var_os("SQLBUILD_TEST_CONTROL_POSTGRES_URL")?;
+    // One scenario at a time, so two tests' scenarios never share the machine or the PostgreSQL server.
+    static ALONE: Mutex<()> = Mutex::new(());
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let name = test.split_once("::").map_or(test, |(_, path)| path);
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
         .args([name, "--exact", "--nocapture", "--test-threads", "1"])
@@ -98,14 +105,12 @@ pub(crate) fn measured_in_own_process(
 
 /// The scenario run in this process on a runtime with threads of its own, as a server has, also written to standard output for the parent.
 fn measured_here(scenario: LoadScenario) -> Option<LoadGateObserved> {
-    let measured = shared(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
-            .enable_all()
-            .build()
-            .expect("server runtime")
-            .block_on(group_under_load(scenario))
-    })?;
+    let measured = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .expect("server runtime")
+        .block_on(group_under_load(scenario))?;
     println!(
         "{MEASUREMENT_MARKER}{}",
         serde_json::to_string(&measured).expect("measurement JSON")
@@ -134,6 +139,27 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         },
     )
     .await;
+    let generation = input.generation;
+    let nodes: Vec<String> = job_nodes.values().flatten().cloned().collect();
+    let location = location_client(&store, (&api.url, &roles.context), roles.location_id).await;
+    // The location mirrors its state table before the group starts; it restarts later, when some builds are gone and some new.
+    let syncing = async {
+        let after = scenario.restart_after_ms?;
+        let builds = scenario.history_builds;
+        sync_history(
+            &location,
+            generation,
+            &build_history(&nodes, builds, (0, 0)),
+        )
+        .await
+        .expect("mirror the location's history before the group starts");
+        Some(tokio::spawn(sync_after(
+            location.clone(),
+            (generation, build_history(&nodes, builds, (2, 1))),
+            Duration::from_millis(after),
+        )))
+    }
+    .await;
     let workers = LoadWorkers {
         api_url: api.url.clone(),
         baseline: Arc::new(input),
@@ -151,6 +177,13 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     )
     .await
     .expect("request the group run");
+    let cancelling = scenario.cancel_after_ms.map(|after| {
+        tokio::spawn(cancel_group(
+            store.clone(),
+            (group, roles.context.clone()),
+            Duration::from_millis(after),
+        ))
+    });
     let stop = Arc::new(AtomicBool::new(false));
     let poller = tokio::spawn(poll_health(format!("{}/api/health", api.url), stop.clone()));
     let (shutdown, stopping) = watch::channel(false);
@@ -167,6 +200,16 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         tokio::spawn(async move { run_scheduler(&store, state, stopping, launcher).await })
     };
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
+    let cancelled: Option<(Instant, u64, u64)> =
+        async { Some(cancelling?.await.expect("join the cancel")) }.await;
+    let synced: Option<Result<LocationSynced, String>> =
+        async { Some(syncing?.await.expect("join the location sync")) }.await;
+    workers
+        .tally
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .failures
+        .extend(synced.clone().and_then(Result::err));
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
@@ -200,6 +243,12 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             millis(ended.saturating_duration_since(last))
         }),
         wall_ms: millis(ended - requested),
+        running_at_cancel: cancelled.map_or(0, |(_, running, _)| running),
+        queued_at_cancel: cancelled.map_or(0, |(_, _, queued)| queued),
+        cancel_settled_ms: cancelled.map_or(0, |(asked, _, _)| {
+            millis(ended.saturating_duration_since(asked))
+        }),
+        location_sync: synced.and_then(Result::ok),
         ..observed.0
     })
 }
@@ -296,6 +345,46 @@ fn group_request(group: Uuid, location: Uuid) -> JobRunRequest {
     }
 }
 
+/// After `after`, a person cancels the group: when they asked, and how many of its members were then launched or running, and still queued.
+async fn cancel_group(
+    store: ControlStore,
+    (group, context): (Uuid, AuditContext),
+    after: Duration,
+) -> (Instant, u64, u64) {
+    tokio::time::sleep(after).await;
+    let members = rows(
+        &store,
+        "SELECT COUNT(*) FILTER (WHERE status IN ('launched', 'running')) AS running, \
+         COUNT(*) FILTER (WHERE status='queued') AS queued FROM sqb_runs WHERE parent_run_id=$1",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let count = |column: &str| {
+        members
+            .first()
+            .and_then(|row| row[column].as_i64())
+            .and_then(|count| u64::try_from(count).ok())
+            .unwrap_or_default()
+    };
+    let asked = Instant::now();
+    change_run(
+        &store,
+        RunAuthority::Operator(&context),
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: group,
+            claim_id: None,
+            change: RunChange::CancelRequested {
+                actor: context.actor.clone(),
+                reason: "Stop the load group midway".into(),
+            },
+        },
+    )
+    .await
+    .expect("cancel the group while it runs");
+    (asked, count("running"), count("queued"))
+}
+
 /// Record that the scheduler launched `claim`, issue its worker a run-scoped token as `context`, and start a simulated worker for it on a thread of its own, as a worker process runs apart from the server.
 pub(crate) async fn launch(
     (store, lease): (&ControlStore, &SchedulerLease),
@@ -341,6 +430,12 @@ pub(crate) async fn launch(
         }))
         .unwrap_or_else(|_| Err("the simulated worker panicked".into()));
         let mut tally = workers.tally.lock().unwrap_or_else(PoisonError::into_inner);
+        tally.unreported.extend(
+            worked
+                .as_ref()
+                .is_ok_and(|started| !started)
+                .then_some((run_id, claim_id)),
+        );
         tally.last_member_ended = worked
             .is_ok()
             .then(Instant::now)
@@ -356,17 +451,19 @@ pub(crate) async fn launch(
     Ok(())
 }
 
-/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches.
+/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
 async fn work(
     workers: &LoadWorkers,
     (bearer, (run_id, claim_id)): (&str, (Uuid, Uuid)),
     nodes: &[String],
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let client = connect_worker(&workers.api_url, bearer, (run_id, claim_id))
         .map_err(|error| error.to_string())?;
-    let session = start_worker(&client, &workers.baseline)
-        .await
-        .map_err(|error| error.to_string())?;
+    let started = start_worker(&client, &workers.baseline).await;
+    let false = matches!(started, Err(WorkerError::Cancelled)) else {
+        return Ok(false);
+    };
+    let session = started.map_err(|error| error.to_string())?;
     let outbox = open_outbox(&client, (session.grace, session.control_lost()))
         .map_err(|error| error.to_string())?;
     let change = |change: RunChange| RunChangeRequest {
@@ -375,7 +472,12 @@ async fn work(
         claim_id: Some(claim_id),
         change,
     };
+    let mut stopped = false;
     for (index, node) in nodes.iter().enumerate() {
+        stopped = session.cancel_requested();
+        let false = stopped else {
+            break;
+        };
         outbox
             .confirm(change(RunChange::NodeStarted {
                 node_key: node.clone(),
@@ -406,18 +508,25 @@ async fn work(
             .await
             .map_err(|error| error.to_string())?;
     }
+    let cancelled = stopped.then(|| RunChange::Finished {
+        outcome: RunOutcome::Cancelled,
+        reason: "cancelled before its next slice".into(),
+        reason_code: Some(RunReasonCode::Cancelled),
+        exit_code: Some(1),
+    });
+    let finished = cancelled.unwrap_or_else(|| RunChange::Finished {
+        outcome: RunOutcome::Success,
+        reason: "every slice built".into(),
+        reason_code: None,
+        exit_code: Some(0),
+    });
     outbox
-        .push(change(RunChange::Finished {
-            outcome: RunOutcome::Success,
-            reason: "every slice built".into(),
-            reason_code: None,
-            exit_code: Some(0),
-        }))
+        .push(change(finished))
         .map_err(|error| error.to_string())?;
     outbox.drain().map_err(|error| error.to_string())?;
     outbox.close();
     drop(session);
-    Ok(())
+    Ok(true)
 }
 
 /// Ask `url` every `HEALTH_POLL` until `stop` is set: the slowest answer in milliseconds, how many answers came, and how many said the control database wasn't healthy.
@@ -534,6 +643,32 @@ async fn observed(
         )
         .await,
     );
+    let members_cancelled = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND status='cancelled'",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
+    let members_stopped_running = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND status='cancelled' \
+             AND started_at IS NOT NULL",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
+    let nodes_unfinished = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+             WHERE r.parent_run_id=$1 AND n.kind='node' AND n.status IN ('pending', 'running')",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
     let left_open = count(
         rows(
             store,
@@ -543,12 +678,24 @@ async fn observed(
         )
         .await,
     );
+    let mirrored_builds = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_warehouse_fingerprints WHERE location_id=$1 AND target='development'",
+            vec![Parameter::Id(location)],
+        )
+        .await,
+    );
     let tally = tally.lock().unwrap_or_else(PoisonError::into_inner);
     (
         LoadGateObserved {
+            mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),
+            members_cancelled: u64::try_from(members_cancelled).unwrap_or_default(),
+            members_stopped_running: u64::try_from(members_stopped_running).unwrap_or_default(),
+            nodes_unfinished: u64::try_from(nodes_unfinished).unwrap_or(u64::MAX),
             fences: tally.fences,
             pool_timeouts: tally.pool_timeouts,
             unresponsive: tally.unresponsive,

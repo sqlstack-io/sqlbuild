@@ -230,7 +230,7 @@ export function changedBuildLabel({ changed, neverBuilt, downstream, failing }: 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** The cursor-window flags of each cursor type, as `sqb build` names them. */
-const WINDOW_FLAGS = {
+export const WINDOW_FLAGS = {
 	timestamp: ['--start-cursor-ts', '--end-cursor-ts'],
 	integer: ['--start-cursor-int', '--end-cursor-int']
 } as const;

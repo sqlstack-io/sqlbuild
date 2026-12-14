@@ -477,6 +477,8 @@ export type RunCostStatus = 'complete' | 'partial' | 'pending' | 'collection_fai
 export type RunCostRow = {
 	/** The build's own run ID, which groups the rows of one collection. */
 	buildRunId: string;
+	/** The server run that spent it: the run, or one of a group run's job runs; null for a build no server run started. */
+	runId: string | null;
 	resourceType: string;
 	resourceName: string;
 	/** The resource's catalog node key; null on run rows. */
@@ -496,7 +498,8 @@ export type RunCostRow = {
 	statementsObserved: number;
 };
 
-export type RunCostResource = { nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
+/** One node's cost in one server run: a group run's jobs that build the same node each have their own. */
+export type RunCostResource = { runId: string | null; nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
 export type RunCostWarehouse = { name: string; size: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number };
 
 /** A run's estimated query cost, with its resources and warehouses most expensive first. */
@@ -1079,7 +1082,8 @@ type PlanFields = {
 	seeds: { name: string; reason: string; qualified_name?: string }[];
 	source_loads: { name: string; kind: string; write_strategy?: string; cursor_column?: string; is_reload: boolean }[];
 	functions: { name: string; language: string; reason?: string }[];
-	python_nodes: { name: string; kind: string; phase: string; identity_status: string }[];
+	/** `changed_modules` names each project module whose code changed a `changed` node, e.g. `imported module python/nodes/constants.py`. */
+	python_nodes: { name: string; kind: string; phase: string; identity_status: string; changed_modules?: string[] }[];
 	warnings: PlanWarning[];
 	/** Whether any finding is an error, such as a model that couldn't be planned; a build of the plan is refused. */
 	has_errors?: boolean;
@@ -1212,10 +1216,10 @@ export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocu
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
-	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string; replacedBy?: undefined }
-	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; replacedBy?: undefined; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
-	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string; replacedBy?: undefined }
-	| { plan: null; members?: undefined; work?: undefined; error: string; /** The newer plan that replaced this one: its command, or the job run it plans. */ replacedBy?: { command: string[]; job: PlanJob | null } };
+	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string; replacedBy?: undefined; cancelled?: undefined }
+	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; replacedBy?: undefined; cancelled?: undefined; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
+	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string; replacedBy?: undefined; cancelled?: undefined }
+	| { plan: null; members?: undefined; work?: undefined; error: string; /** The newer plan that replaced this one: its command, or the job run it plans. */ replacedBy?: { command: string[]; job: PlanJob | null }; /** Cancelled by its requester, or because no one was waiting for it. */ cancelled?: boolean };
 
 /** One node a clone or janitor plan names and what its run would do to it: `clone`, `copy`, `recreate_view` or `recreate_function` for a clone, `archived`, `deleted`, `dropped`, `recorded` or `pruned` for a janitor. */
 export type PlannedNode = { node: string; action: string; origin?: string | null; destination?: string | null };
@@ -1235,6 +1239,9 @@ export type WorkPlan =
 export type PlanJob = { jobKey: string; select: string[]; exclude: string[] };
 /** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
 export type PlanProgress = { step: string | null; elapsedSeconds: number };
+
+/** How to ask for a plan: planned again rather than reused (`fresh`), a job's run (`job`), and what to hear while it waits. */
+export type PlanOptions = { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void; onRequest?: (requestId: string) => void; signal?: AbortSignal };
 
 /** Cursor window for a launch, typed from the selected nodes' cursor type. */
 export type CursorWindow = {

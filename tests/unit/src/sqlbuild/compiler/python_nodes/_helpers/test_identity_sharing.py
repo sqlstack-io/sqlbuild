@@ -168,37 +168,26 @@ _FILES: dict[str, bytes] = {
     "customers/node.py": _CUSTOMERS_NODE.encode(),
 }
 
-# Each node's dependencies and the digest of its identity, recorded before identities shared work.
+# Each node's module dependencies and the digest of its identity, built node by node.
 _EXPECTED: dict[str, tuple[tuple[str, ...], str]] = {
     "orders_node": (
         (
-            "local.py:local_helper",
-            "shop_identity/shared/crlf.py:crlf_helper",
-            "shop_identity/shared/money.py:Ledger.describe",
-            "shop_identity/shared/money.py:Money",
-            "shop_identity/shared/money.py:Money.Rounding",
-            "shop_identity/shared/money.py:Money.zero",
-            "shop_identity/shared/money.py:make_counter",
-            "shop_identity/shared/money.py:to_units",
-            "shop_identity/shared/text.py:<lambda>",
-            "shop_identity/shared/text.py:clean_status",
-            "shop_identity/shared/text.py:fetch_status",
-            "shop_identity/shared/text.py:normalize_text",
-            "shop_identity/shared/text.py:one_line",
-            "shop_identity/shared/text.py:ping",
-            "shop_identity/shared/text.py:pong",
+            "local.py:<module>",
+            "node.py:<module>",
+            "shop_identity/shared/crlf.py:<module>",
+            "shop_identity/shared/money.py:<module>",
+            "shop_identity/shared/text.py:<module>",
         ),
-        "9217c1c051274c7c831ba61985ecd6ca8c3130572aada7f0a66423b6993a144b",
+        "cec2cc7cdb8e8b95be0bff5c30feea7e17a02f144e61ae0747c2de03a8286b28",
     ),
     "customers_node": (
         (
-            "node.py:CustomersNode",
-            "shop_identity/orders/local.py:local_helper",
-            "shop_identity/shared/money.py:Money",
-            "shop_identity/shared/money.py:to_units",
-            "shop_identity/shared/text.py:normalize_text",
+            "node.py:<module>",
+            "shop_identity/orders/local.py:<module>",
+            "shop_identity/shared/money.py:<module>",
+            "shop_identity/shared/text.py:<module>",
         ),
-        "5553f9d2427656bfa7c2487baa4aee685ec29d9f40ee6051ed28a6c59b9df5c4",
+        "1700e9ee0b8b212cc1ff0e77d3315248435ade42648b6fd2bfa62e9dba436cbb",
     ),
 }
 

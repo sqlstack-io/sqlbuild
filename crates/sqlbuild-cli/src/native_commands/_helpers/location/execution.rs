@@ -53,13 +53,14 @@ use crate::native_commands::_helpers::location::sync_report::{
     metadata_health, rows_text, scan_line,
 };
 use crate::native_commands::_helpers::location::sync_settings::{
-    environment_text, safety_sync_setting, sync_retry_setting,
+    environment_text, plan_slots_setting, safety_sync_setting, sync_retry_setting,
 };
 use crate::native_commands::constants::{
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
-    SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS, UNKNOWN_COMMAND,
+    PLAN_SLOTS_ENV, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS,
+    UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -115,7 +116,6 @@ use sqlbuild_orchestration::dev_events::main::parse_dev_control::parse_dev_contr
 use sqlbuild_orchestration::dev_events::main::parse_dev_event::parse_dev_event;
 use sqlbuild_orchestration::dev_events::models::{DevControl, DevEvent};
 use sqlbuild_orchestration::health::models::ServerHealth;
-use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::main::health::report_remote_location_health::report_remote_location_health;
 use sqlbuild_orchestration::platform::models::ConnectionCheckTrigger;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
@@ -380,6 +380,17 @@ fn development_location_role(
     ))
 }
 
+/// The Python files among `stamps`, which a runtime restarts on when they change.
+pub(crate) fn python_sources(
+    stamps: &[sqlbuild_cache::project_snapshot::models::PathStamp],
+) -> Vec<sqlbuild_cache::project_snapshot::models::PathStamp> {
+    stamps
+        .iter()
+        .filter(|stamp| stamp.relative_path.ends_with(".py"))
+        .cloned()
+        .collect()
+}
+
 /// Request one publication without transferring interpreter ownership to a cancellable future.
 pub(crate) async fn compile_generation(
     (requests, dev_events): (&mpsc::Sender<LocationRuntimeRequest>, bool),
@@ -391,11 +402,7 @@ pub(crate) async fn compile_generation(
     requests
         .send(LocationRuntimeRequest::Publish(LocationCompileRequest {
             generation,
-            python_sources: sources
-                .iter()
-                .filter(|stamp| stamp.relative_path.ends_with(".py"))
-                .cloned()
-                .collect(),
+            python_sources: python_sources(sources),
             reply,
         }))
         .await
@@ -497,13 +504,13 @@ fn rule_failure_text(rules: &LocationRuleFailure) -> String {
     )
 }
 
-/// Send `request` as a JSON line and read the runtime's reply, a `what`; `sqb dev` events pass on, and each `plan_progress` line the runtime writes before its reply goes to `progress`.
+/// Send `request` as a JSON line and read the runtime's reply, a `what`; `sqb dev` events pass on, and each line the runtime writes under `progress`'s key before its reply goes to its channel.
 pub(crate) async fn exchange_reply<T: serde::de::DeserializeOwned>(
     compiler: &mut LocationCompiler,
     request: &impl serde::Serialize,
     (what, progress): (
         &str,
-        Option<&tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
+        Option<(&str, &tokio::sync::mpsc::UnboundedSender<serde_json::Value>)>,
     ),
 ) -> Result<T, ControlError> {
     let mut line: Vec<u8> = serde_json::to_vec(request).map_err(std::io::Error::other)?;
@@ -518,10 +525,10 @@ pub(crate) async fn exchange_reply<T: serde::de::DeserializeOwned>(
                 "location interpreter exited before replying".into(),
             ));
         }
-        if let Some(progress) = progress
-            && line.starts_with(&format!("{{\"{PLAN_PROGRESS_KEY}\""))
+        if let Some((key, progress)) = progress
+            && line.starts_with(&format!("{{\"{key}\""))
             && let Ok(serde_json::Value::Object(mut reported)) = serde_json::from_str(&line)
-            && let Some(step) = reported.remove(PLAN_PROGRESS_KEY)
+            && let Some(step) = reported.remove(key)
         {
             let _ = progress.send(step);
             continue;
@@ -1018,6 +1025,8 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
     .map_err(ControlError::Invalid)?;
     let sync_retry = sync_retry_setting(environment_text(SYNC_RETRY_ENV)?.as_deref(), project)
         .map_err(ControlError::Invalid)?;
+    let plan_slots = plan_slots_setting(environment_text(PLAN_SLOTS_ENV)?.as_deref(), project)
+        .map_err(ControlError::Invalid)?;
     Ok(LocationServe {
         safety_sync_seconds: safety_sync.unwrap_or(METADATA_SAFETY_SYNC_SECONDS),
         sync_retry_seconds: sync_retry.unwrap_or(METADATA_POLL_SECONDS),
@@ -1029,6 +1038,7 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
         metadata_reconcile_seconds,
         recall_delivery_seconds,
         dev_events: dev_events_enabled(),
+        plan_slots,
     })
 }
 

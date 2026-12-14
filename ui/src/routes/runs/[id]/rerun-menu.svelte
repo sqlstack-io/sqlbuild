@@ -1,22 +1,24 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { to } from '$lib/paths';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { to } from '$lib/paths';
-	import { buildHref } from '$lib/selection/command';
+	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
+	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
+	import { createResource } from '$lib/state/resource.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
-	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
-	import { downstreamInRun } from './utils/selection-rerun';
+	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
+	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
-	// rows that don't apply are left out, and two rows that would run the same thing show once. Each opens
-	// the plan page on its selection, where it is checked before it runs.
+	// rows that don't apply are left out, and two rows that would run the same thing show once. Each says
+	// what it reruns and how many nodes, and once confirmed starts the run, as the Plan page's Run would.
 	let { view }: { view: RunDetailState } = $props();
 	// Prominence follows usefulness: solid (never red, which means destructive) when the run didn't succeed, quiet like Details when it did.
 	const succeeded = $derived(view.run?.status === 'success' || view.run?.status === 'warn');
@@ -49,7 +51,32 @@
 	);
 	// An ended group reruns as a run of the group: whole, or filtered to what didn't succeed.
 	const group = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? null) : null);
-	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId, group), exclude: (r.exclude ?? []).join(' ') });
+	/** The row the person picked, asking to confirm it, and the ID its run takes: one per ask, so pressing Rerun again after a lost answer can't start a second run. */
+	let asked = $state<{ row: RerunRow; newRun: string } | null>(null);
+	const ask = (row: RerunRow | null) => (asked = row && { row, newRun: newRequestId() });
+	// A rerun repeats the run faithfully. One that repeats flags beyond its job's settings, such as --full-refresh, opens on
+	// the Plan page with them, to be reviewed before it runs; without the permission they need it says so, and runs nothing.
+	// The job's own settings, to tell a full refresh it sets from one asked for; until they're read, one counts as asked for.
+	// Read once, and only for a job run that ran with a full refresh: the job's detail also reads the runs list and triggers.
+	const jobRes = createResource((client, scope) => {
+		const run = view.run;
+		return run?.jobKey && !run.command && !run.window && run.settings.full_refresh === true ? client.getJob(scope, run.jobKey) : Promise.resolve(null);
+	});
+	const repeats = $derived(view.run ? repeatedFlags(view.run, jobRes.data?.settings ?? null) : []);
+	// An ad-hoc run of another verb, such as `sqb test`, reruns as that verb, which the Plan page shows first too.
+	const verb = $derived(view.run?.command?.[0] ?? 'build');
+	const review = $derived(repeats.length > 0 || verb !== 'build');
+	const what = $derived(repeats.length ? `Repeats ${repeats.filter((w) => w.startsWith('-')).join(' ')}` : `Reruns as sqb ${verb}`);
+	/** The permission `row`'s rerun needs once reviewed: a run of the group for a group's selection, else an ad-hoc build. */
+	const needs = (row: RerunRow) => (presetText(row, runId, group).startsWith('job_group:') ? 'job.run' : 'run.adhoc');
+	/** Why `row` can't be rerun as its run ran, or null; never a cut-down version instead. */
+	const reviewBlocked = (row: RerunRow | null) => (row && review && !app.can(needs(row)) ? app.refusal(`${what}, which needs ${needs(row)}`) : null);
+	/** Opens `row` on the Plan page with the run's verb and flags, or asks to start it when it repeats none. */
+	const pick = (row: RerunRow | null) => {
+		if (row && review) void goto(to(rerunPlanHref(verb, presetText(row, runId, group), row.exclude ?? [], repeats)));
+		else ask(row);
+	};
+	const whole = $derived(rows.find((r) => r.mode === 'all') ?? null);
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
@@ -108,11 +135,12 @@
 			<DropdownMenu.Content class="w-[min(25rem,calc(100vw-1rem))] p-1.5" align="end">
 				{#each rows as r, i (r.key)}
 					{#if r.mode === 'all' && i > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => goto(to(hrefOf(r)))}>
+					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" disabled={!!reviewBlocked(r)} onSelect={() => pick(r)}>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="text-[13px] font-medium">{r.label}</span>
 							<!-- Wraps rather than cut off: the breakdown is what tells the rows apart. -->
 							<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]">{r.description}</small>
+							{#if review}<small class="text-muted-foreground text-[11.5px] leading-snug [overflow-wrap:anywhere]" data-testid="rerun-repeats">{reviewBlocked(r) ?? `${what}: review on the Plan page`}</small>{/if}
 						</span>
 						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
 					</DropdownMenu.Item>
@@ -122,6 +150,18 @@
 	</span>
 {:else if view.nodes.length}
 	<!-- Nothing left to rerun: one choice, the whole run, so no menu; quiet like Details once it succeeded. -->
-	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" href={blocked ? undefined : to(buildHref({ select: `run:${runId}`, exclude: '' }))} disabled={!!blocked} title={blocked ?? 'Open a rerun of the whole run'} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
+	<Button variant={succeeded ? 'ghost' : 'default'} size="sm" onclick={() => pick(whole)} disabled={!!blocked || !!reviewBlocked(whole) || !whole} title={blocked ?? reviewBlocked(whole) ?? (review ? `${what}: review on the Plan page` : 'Rerun the whole run')} data-testid="rerun-menu"><RotateCcwIcon />Rerun</Button>
 {/if}
+{/if}
+
+<!-- What the choice reruns, counted as the menu counts it; Rerun starts it at once, and a refusal stays here, for this ask only. -->
+{#if asked}
+	{@const { row, newRun } = asked}
+	<ConfirmDialog
+		open
+		title="{row.label}?"
+		body="{row.description} ({row.count}). Starts a new run now."
+		confirm="Rerun"
+		onconfirm={() => view.rerunCommand(presetText(row, runId, group).split(' '), row.exclude ?? [], newRun)}
+		onclose={() => (asked = null)} />
 {/if}

@@ -7,8 +7,9 @@ use crate::store::main::commit::commit;
 use crate::store::models::{ControlStore, TransactionMode};
 use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::_helpers::mirror_pages::{
-    preview_consumption, preview_fingerprints, preview_latest_runs, preview_observations,
-    preview_relations, preview_synced_at, preview_version,
+    preview_consumption, preview_fingerprints, preview_latest_runs, preview_migrations,
+    preview_observations, preview_old_name_views, preview_relations, preview_synced_at,
+    preview_version,
 };
 use crate::warehouse_metadata::models::{PreviewCopy, PreviewCopyRead};
 
@@ -34,6 +35,8 @@ pub async fn read_preview_copy(
             latest_runs: Vec::new(),
             observations: Vec::new(),
             consumption: Vec::new(),
+            migrations: None,
+            old_name_views: None,
             version,
             unchanged: true,
         });
@@ -47,6 +50,13 @@ pub async fn read_preview_copy(
     } else {
         (transaction, Vec::new())
     };
+    let (transaction, migrations, old_name_views) = if request.migrations {
+        let (transaction, migrations) = preview_migrations(transaction, scope).await?;
+        let (transaction, views) = preview_old_name_views(transaction, scope).await?;
+        (transaction, Some(migrations), Some(views))
+    } else {
+        (transaction, None, None)
+    };
     let (transaction, synced_at) = preview_synced_at(transaction, scope).await?;
     commit(transaction).await?;
     Ok(PreviewCopy {
@@ -56,6 +66,8 @@ pub async fn read_preview_copy(
         latest_runs,
         observations,
         consumption,
+        migrations,
+        old_name_views,
         version,
         unchanged: false,
     })

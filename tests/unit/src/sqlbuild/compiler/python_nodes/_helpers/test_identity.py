@@ -44,7 +44,7 @@ def build_orders(ctx):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("normalize_order",),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def normalize_order(value):", "source_text"),
         ),
@@ -86,7 +86,11 @@ def clean_status(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("normalize_orders", "clean_status"),
+            expected_dependency_paths=(
+                "python/nodes/helpers/cleaning.py",
+                "python/nodes/helpers/status.py",
+                "python/nodes/tasks/orders.py",
+            ),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=(
                 "def normalize_orders(ctx):",
@@ -118,7 +122,7 @@ def normalize_order(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=(),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("dependencies",),
             unexpected_metadata_fragments=("def external(value):", "def normalize_order(value):"),
@@ -148,14 +152,14 @@ def normalize_order(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=(),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("dependencies",),
             unexpected_metadata_fragments=("def normalize_order(value):",),
             extra_sys_paths=("../third_party",),
         ),
         PythonNodeIdentityTestCase(
-            description="ignores stdlib builtins and dynamic references without crashing",
+            description="covers same-file code reached dynamically but never stdlib modules",
             repo_files={
                 **node_module_files(
                     "python/nodes/tasks/orders.py",
@@ -179,10 +183,10 @@ def build_orders(ctx):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=(),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
-            expected_metadata_fragments=("dependencies",),
-            unexpected_metadata_fragments=("def normalize_order(value):", "json.dumps"),
+            expected_metadata_fragments=("def normalize_order(value):",),
+            unexpected_metadata_fragments=("def dumps(",),
         ),
         PythonNodeIdentityTestCase(
             description="terminates cyclic helper traversal",
@@ -215,7 +219,10 @@ def helper_b(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("helper_a", "helper_b"),
+            expected_dependency_paths=(
+                "python/nodes/helpers/cycle.py",
+                "python/nodes/tasks/orders.py",
+            ),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def helper_a(value):", "def helper_b(value):"),
         ),
@@ -246,7 +253,10 @@ def normalize_order(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("normalize_order",),
+            expected_dependency_paths=(
+                "python/nodes/helpers/cleaning.py",
+                "python/nodes/tasks/orders.py",
+            ),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def normalize_order(value):", "source_text"),
         ),
@@ -271,7 +281,7 @@ def build_orders(ctx):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("Cleaner",),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("class Cleaner:", "source_text"),
         ),
@@ -297,12 +307,12 @@ def build_orders(ctx):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("Cleaner.clean",),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def clean(value):", "source_text"),
         ),
         PythonNodeIdentityTestCase(
-            description="sorts dependencies deterministically by source path and qualname",
+            description="sorts dependencies deterministically by source path",
             repo_files={
                 **node_module_files(
                     "python/nodes/tasks/orders.py",
@@ -337,7 +347,11 @@ def a_clean(value):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=("a_clean", "z_clean"),
+            expected_dependency_paths=(
+                "python/nodes/helpers/a_helpers.py",
+                "python/nodes/helpers/z_helpers.py",
+                "python/nodes/tasks/orders.py",
+            ),
             expected_definition_fragments=("def build_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def a_clean(value):", "def z_clean(value):"),
         ),
@@ -357,7 +371,7 @@ def build_orders(ctx):
             function_name="build_orders",
             node_type="asset",
             expected_source_path="python/nodes/tasks/orders.py",
-            expected_dependency_qualnames=(),
+            expected_dependency_paths=("python/nodes/tasks/orders.py",),
             expected_definition_fragments=("orders", "daily", "source_text"),
             expected_metadata_fragments=("dependencies",),
             decorator_config={"tags": ["orders", "daily"]},
@@ -384,7 +398,7 @@ def before_orders(ctx):
             function_name="before_orders",
             node_type="hook",
             expected_source_path="sql/hooks/python/orders.py",
-            expected_dependency_qualnames=("audit_message",),
+            expected_dependency_paths=("sql/hooks/python/orders.py",),
             expected_definition_fragments=("def before_orders(ctx):", "source_text"),
             expected_metadata_fragments=("def audit_message():", "source_text"),
         ),
@@ -414,8 +428,8 @@ def test_given_python_node_when_building_identity_then_includes_expected_first_p
     assert identity.node_type == test_case.node_type
     assert identity.node_name == test_case.function_name
     assert identity.source_path == test_case.expected_source_path
-    assert tuple(dependency.qualname for dependency in identity.dependencies) == (
-        test_case.expected_dependency_qualnames
+    assert tuple(dependency.source_path for dependency in identity.dependencies) == (
+        test_case.expected_dependency_paths
     )
     fragment: str
     for fragment in test_case.expected_definition_fragments:
@@ -512,6 +526,182 @@ def normalize_order(value):
             node_type="asset",
             expected_definition_hash_changed=False,
             expected_version_hash_changed=True,
+        ),
+        PythonNodeIdentityChangeTestCase(
+            description="a module-level constant two imports away updates version identity only",
+            before_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            after_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "y"\n',
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_definition_hash_changed=False,
+            expected_version_hash_changed=True,
+        ),
+        PythonNodeIdentityChangeTestCase(
+            description="a module-level dict two imports away updates version identity only",
+            before_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            after_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 2}\nSTATUS = "x"\n',
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_definition_hash_changed=False,
+            expected_version_hash_changed=True,
+        ),
+        PythonNodeIdentityChangeTestCase(
+            description="a module imported through a helper saved with a byte-order mark is covered",
+            before_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                "python/nodes/helpers/cleaning.py": "\ufeff"
+                + "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            after_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                "python/nodes/helpers/cleaning.py": "\ufeff"
+                + "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 2}\nSTATUS = "x"\n',
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_definition_hash_changed=False,
+            expected_version_hash_changed=True,
+        ),
+        PythonNodeIdentityChangeTestCase(
+            description="a module-level constant in the node's own file updates version identity only",
+            before_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            after_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 20\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_definition_hash_changed=False,
+            expected_version_hash_changed=True,
+        ),
+        PythonNodeIdentityChangeTestCase(
+            description="comment, docstring and formatting edits keep every identity",
+            before_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    'from python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = 10\n\n\ndef build_orders(ctx):\n    return normalize_order(" Pending ")[:LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    "from python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    return value.strip().lower() + STATUS\n",
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            after_repo_files={
+                **node_module_files(
+                    "python/nodes/tasks/orders.py",
+                    '# Orders.\nfrom python.nodes.helpers.cleaning import normalize_order\n\nLIMIT = (\n    10  # characters\n)\n\n\ndef build_orders(ctx):\n    """Build the orders."""\n    # Trim to the limit.\n    return normalize_order(\' Pending \')[: LIMIT]\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/cleaning.py",
+                    '"""Cleaning helpers."""\nfrom python.nodes.helpers.constants import STATUS\n\n\ndef normalize_order(value):\n    """Normalize one order status."""\n    return value.strip().lower() + STATUS  # suffix\n',
+                ),
+                **node_module_files(
+                    "python/nodes/helpers/constants.py",
+                    'STATUSES = {"a": 1}\nSTATUS = "x"\n',
+                ),
+            },
+            entry_module_path="python/nodes/tasks/orders.py",
+            function_name="build_orders",
+            node_type="asset",
+            expected_definition_hash_changed=False,
+            expected_version_hash_changed=False,
         ),
         PythonNodeIdentityChangeTestCase(
             description="decorator config changes update body and version identity",

@@ -458,7 +458,7 @@ describe('planResultOf', () => {
 		{ description: 'a plan without its section counts is refused', outcome: { kind: 'plan', document: { selected_count: 1, models: [{ name: 'orders', reason: 'first_run' }] } }, expected: { plan: null, error: 'The server sent a plan without its section counts' } },
 		{ description: "sqb plan's own error is the result", outcome: { kind: 'plan', document: { error: { code: 'S007', message: "unknown selector name 'ordrs'" } } }, expected: { plan: null, error: "S007: unknown selector name 'ordrs'" } },
 		{ description: 'the help line follows the error', outcome: { kind: 'plan', document: { error: { code: 'S000', message: 'no cursor interval', help: 'pass --start-cursor-ts' } } }, expected: { plan: null, error: 'S000: no cursor interval\nhelp: pass --start-cursor-ts' } },
-		{ description: 'a superseded plan asks to plan again', outcome: { kind: 'superseded' }, expected: { plan: null, error: 'The project changed on the location while it was planning; plan again' } }
+		{ description: 'a superseded plan asks to plan again', outcome: { kind: 'superseded' }, expected: { plan: null, error: 'A new version was published or the project files changed. Please plan again.' } }
 	])('$description', ({ outcome, expected }) => {
 		const result = planResultOf(outcome as never);
 		expect(result.error).toBe(expected.error);
@@ -482,6 +482,21 @@ describe('planResultOf for a replaced plan', () => {
 	])('$description', ({ replaced_by, expected }) => {
 		const result = planResultOf({ kind: 'plan', document: { error: { code: 'plan_replaced', message: 'Replaced by a newer plan', replaced_by } } } as never);
 		expect(result).toEqual({ plan: null, error: 'Replaced by a newer plan', replacedBy: expected });
+	});
+});
+
+describe('planResultOf for a cancelled plan', () => {
+	it.each([
+		{ description: 'cancelled by its requester', message: 'Cancelled' },
+		{ description: 'cancelled because no one was waiting for it', message: 'Cancelled: no one was waiting for this plan' }
+	])('is $description, not a failure', ({ message }) => {
+		const result = planResultOf({ kind: 'plan', document: { error: { code: 'plan_cancelled', message } } } as never);
+		expect(result).toEqual({ plan: null, error: message, cancelled: true });
+	});
+
+	it('leaves any other plan error a failure', () => {
+		const result = planResultOf({ kind: 'plan', document: { error: { code: 'location_silent', message: 'The location stopped reporting' } } } as never);
+		expect(result).toEqual({ plan: null, error: 'location_silent: The location stopped reporting' });
 	});
 });
 

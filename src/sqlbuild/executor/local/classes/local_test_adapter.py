@@ -21,13 +21,12 @@ from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_HELP,
     CONVERTED_DIALECT,
     FUNCTION_REASON_CATEGORY,
-    UTC_TIME_ZONE,
+    LOCAL_SESSION_SQL,
 )
 from sqlbuild.executor.local.models import ConvertedSql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.constants import LOCAL_RUN_ON
 
-_UTC_SESSION_SQL: str = f"SET TimeZone = '{UTC_TIME_ZONE}'"
 _INVALIDATED_MARKER: str = "database has been invalidated"
 _FATAL_ERRORS: frozenset[str] = frozenset({"FatalException", "InternalException"})
 
@@ -78,7 +77,8 @@ class LocalTestAdapter(DuckDbAdapter):
     def connect(self, config: dict[str, Any]) -> Any:
         connection: Any = super().connect(config)
         with StatementLifecycle.run_on_scope(LOCAL_RUN_ON):
-            _ = super().execute(connection=connection, sql=_UTC_SESSION_SQL)
+            for sql in LOCAL_SESSION_SQL:
+                _ = super().execute(connection=connection, sql=sql)
         return connection
 
     def execute(self, *, connection: Any, sql: str) -> Any:
@@ -108,10 +108,11 @@ class LocalTestAdapter(DuckDbAdapter):
             self._macros.pop(id(connection), None)
             self._functions.pop(id(connection), None)
         with StatementLifecycle.run_on_scope(LOCAL_RUN_ON):
-            _ = super().execute(connection=connection, sql=_UTC_SESSION_SQL)
+            for sql in LOCAL_SESSION_SQL:
+                _ = super().execute(connection=connection, sql=sql)
 
     def _converted_execute(self, *, connection: Any, sql: str) -> Any:
-        if self._dialect != CONVERTED_DIALECT or sql == _UTC_SESSION_SQL:
+        if self._dialect != CONVERTED_DIALECT or sql in LOCAL_SESSION_SQL:
             return super().execute(connection=connection, sql=sql)
         conversion: ConvertedSql = converted(
             sql=sql, schema=self._schema, time_zone=self._time_zone, path="test.sql"

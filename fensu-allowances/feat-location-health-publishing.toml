@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 47
+reason = "Announcing a location's publication to its supervisor and logging the snapshot's size and how long sending took."

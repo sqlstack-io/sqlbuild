@@ -28,6 +28,18 @@ class BuiltinAdapter(StrEnum):
     CLICKHOUSE = "clickhouse"
 
 
+class LoadPrivilege(StrEnum):
+    """A privilege a load's write needs on its destination table or schema."""
+
+    SELECT = "SELECT"
+    INSERT = "INSERT"
+    UPDATE = "UPDATE"
+    DELETE = "DELETE"
+    OWNERSHIP = "OWNERSHIP"
+    CREATE = "CREATE"
+    USAGE = "USAGE"
+
+
 class RelationReadStatus(StrEnum):
     """Outcome of probing whether a rendered relation can be read."""
 

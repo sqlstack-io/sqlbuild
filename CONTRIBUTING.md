@@ -121,8 +121,10 @@ moving.
 Before building, the release checks wait for the merge groups that were already queued when the
 release pull request opened: its `Verify` reads "Waiting for queued merges", and those groups
 merge into the same release while later ones are held as usual. The build starts once none of
-them is left, or 90 minutes after the release pull request opened. Don't take a pull request out
-of the queue during this wait: the groups behind it restart.
+them is left, or 90 minutes after the release pull request opened: then the next of those groups
+to merge, or the next later group to be held, starts it, and the half-hourly Release Freeze run
+starts it when neither comes. Until it starts, those earlier groups keep merging. Don't take a
+pull request out of the queue during this wait: the groups behind it restart.
 
 For focused iteration, run the narrowest relevant pytest target, for example:
 

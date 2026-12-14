@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::runs::tests::cost_budget_helpers::{
-    group_request_statements, interrupted_unreadable_group, member_turn_costs,
+    batch_turn_costs, group_request_statements, interrupted_unreadable_group, member_turn_costs,
     publication_statements, step_costs, unreadable_group_turn,
 };
 use crate::runs::tests::test_types::{
-    CostBudgetTestCase, GroupQueueCostTestCase, InterruptedUnreadableGroupTestCase, MemberTurnCost,
-    MemberTurnCostTestCase, PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
+    BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
+    InterruptedUnreadableGroupTestCase, MemberTurnCost, MemberTurnCostTestCase,
+    PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
 };
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
@@ -23,6 +24,7 @@ const STEPS: &[&str] = &[
     "cancel the group",
     "publish the group",
     "request a group run",
+    "retry a member",
 ];
 
 #[test]
@@ -106,77 +108,47 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
 }
 
 #[test]
-fn given_bodies_larger_than_one_statement_takes_when_published_then_they_split_across_statements_and_read_back_whole()
+fn given_a_worker_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_keeps_their_order_and_a_resent_batch_is_stored_once()
  {
     let test_cases = [
-        PublicationBytesTestCase {
+        BatchTurnCostTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            nodes: 8,
-            sql_bytes: (64, 1024 * 1024),
-            expected_whole_and_split: (true, true, true),
+            batches: (50, 500),
+            expected_stored: true,
+            expected_new_on_retry: 0,
+            expected_ordered: true,
         },
-        PublicationBytesTestCase {
+        BatchTurnCostTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            nodes: 8,
-            sql_bytes: (64, 1024 * 1024),
-            expected_whole_and_split: (true, true, true),
-        },
-    ];
-    for test_case in test_cases {
-        let (small, bulky) = run(async {
-            (
-                publication_statements(test_case.backend, (test_case.nodes, test_case.sql_bytes.0))
-                    .await,
-                publication_statements(test_case.backend, (test_case.nodes, test_case.sql_bytes.1))
-                    .await,
-            )
-        });
-        assert_eq!(
-            (small.1, bulky.1, bulky.0 > small.0),
-            test_case.expected_whole_and_split,
-            "{}: {} statements for small bodies, {} for bulky ones",
-            test_case.description,
-            small.0,
-            bulky.0
-        );
-    }
-}
-
-#[test]
-fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_queuing_it_issues_the_same_statements()
- {
-    let test_cases = [
-        GroupQueueCostTestCase {
-            description: "SQLite",
-            backend: Backend::Sqlite,
-            members: (10, 100),
-            expected_added_statements: 0,
-        },
-        GroupQueueCostTestCase {
-            description: "PostgreSQL",
-            backend: Backend::Postgres,
-            members: (10, 100),
-            expected_added_statements: 0,
+            batches: (50, 500),
+            expected_stored: true,
+            expected_new_on_retry: 0,
+            expected_ordered: true,
         },
     ];
     let mut completed = 0;
     for test_case in test_cases {
-        let (few, many) = run(async {
-            (
-                group_request_statements(test_case.backend, test_case.members.0).await,
-                group_request_statements(test_case.backend, test_case.members.1).await,
-            )
-        });
+        let (few, many, ordered) = run(batch_turn_costs(test_case.backend, test_case.batches));
         assert_eq!(
-            many,
-            few + test_case.expected_added_statements,
-            "{}: queuing a group of {} members issues the statements one of {} does",
-            test_case.description,
-            test_case.members.1,
-            test_case.members.0
+            ordered, test_case.expected_ordered,
+            "{}: a batch longer than a writer turn keeps its changes' times in order",
+            test_case.description
         );
+        assert_eq!(
+            many.statements_per_turn, few.statements_per_turn,
+            "{}: a writer turn of a 500-change batch issues the statements one of a 50-change batch does",
+            test_case.description
+        );
+        for cost in [&few, &many] {
+            assert_eq!(
+                (cost.stored, cost.new_on_retry),
+                (test_case.expected_stored, test_case.expected_new_on_retry),
+                "{}: the batch stores every node result, and sent again stores nothing new",
+                test_case.description
+            );
+        }
         completed += 1;
     }
     assert_eq!(completed, 2, "every case runs on both backends");
@@ -302,6 +274,83 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             claimed, test_case.expected_claimed,
             "{}: no member launches",
             test_case.description
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_bodies_larger_than_one_statement_takes_when_published_then_they_split_across_statements_and_read_back_whole()
+ {
+    let test_cases = [
+        PublicationBytesTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            nodes: 8,
+            sql_bytes: (64, 1024 * 1024),
+            expected_whole_and_split: (true, true, true),
+        },
+        PublicationBytesTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            nodes: 8,
+            sql_bytes: (64, 1024 * 1024),
+            expected_whole_and_split: (true, true, true),
+        },
+    ];
+    for test_case in test_cases {
+        let (small, bulky) = run(async {
+            (
+                publication_statements(test_case.backend, (test_case.nodes, test_case.sql_bytes.0))
+                    .await,
+                publication_statements(test_case.backend, (test_case.nodes, test_case.sql_bytes.1))
+                    .await,
+            )
+        });
+        assert_eq!(
+            (small.1, bulky.1, bulky.0 > small.0),
+            test_case.expected_whole_and_split,
+            "{}: {} statements for small bodies, {} for bulky ones",
+            test_case.description,
+            small.0,
+            bulky.0
+        );
+    }
+}
+
+#[test]
+fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_queuing_it_issues_the_same_statements()
+ {
+    let test_cases = [
+        GroupQueueCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+        GroupQueueCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                group_request_statements(test_case.backend, test_case.members.0).await,
+                group_request_statements(test_case.backend, test_case.members.1).await,
+            )
+        });
+        assert_eq!(
+            many,
+            few + test_case.expected_added_statements,
+            "{}: queuing a group of {} members issues the statements one of {} does",
+            test_case.description,
+            test_case.members.1,
+            test_case.members.0
         );
         completed += 1;
     }

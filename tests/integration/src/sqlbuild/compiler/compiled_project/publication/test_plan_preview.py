@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldPlanTestCase,
     LocationCantRunTestCase,
     PlanPreviewTestCase,
+    RecordedMovePreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
 )
@@ -32,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalo
     request_warehouse_sync,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    INCREMENTAL_MOVE_HEADER,
     ORDER_SKEW_SECONDS,
     REGION_PROVIDER_FILES,
     changed_build_and_plan_from_copy,
@@ -40,6 +42,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     every_reason_files,
     live_plan,
     location_process,
+    moved_model_plans,
     plan_before_sync,
     plan_from_copy,
     plans_from_copy,
@@ -553,7 +556,7 @@ def test_given_a_served_location_when_syncs_complete_then_it_replans_only_after_
             expected_runs=((), ("model:order_count",), (), ()),
             expected_compiles=1,
             expected_held_plans=3,
-            expected_held_test_plannings=1,
+            expected_held_test_plannings=2,
             expected_reused=(False, False, False, True),
         ),
     ],
@@ -564,7 +567,9 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
 ) -> None:
     project: Path = tmp_path / "project"
     files: dict[str, str] = _PROJECT_FILES | {
-        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"] + '[vars]\nbatch = "1"\n',
+        # One slot: the changed-build count plans in the runtime that compiles, previews in the slot's.
+        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"]
+        + '[vars]\nbatch = "1"\n\n[control]\nplan_slots = 1\n',
         "sql/models/order_count.sql": _PROJECT_FILES["sql/models/order_count.sql"].replace(
             "AS order_count", "AS order_count, @@batch AS batch"
         ),
@@ -584,7 +589,8 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     assert tuple("reused_from" in plan["timings"] for plan in plans) == test_case.expected_reused
     assert log.count("Project compile  START") == test_case.expected_compiles, log
     assert log.count(_HELD) == test_case.expected_held_plans, log
-    # Only the published project plans every SQL test, once; the plan with variables plans its own.
+    # Each runtime's published project plans every SQL test once, the compiling runtime's for the
+    # changed-build count and the slot's for its previews; the plan with variables plans its own.
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log
     assert log.count(_SYNCED_READING) == test_case.expected_held_plans + 1, log
     assert "Warehouse connected" not in log, "a synced copy opens no warehouse connection"
@@ -770,3 +776,82 @@ def test_given_a_provider_missing_secrets_when_the_location_plans_then_the_plan_
 
     assert outcome["kind"] == "plan", log
     assert outcome["document"].get("cant_run") == test_case.expected_cant_run, (outcome, log)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecordedMovePreviewTestCase(
+            description="a table whose move is recorded plans it done without its origin",
+            header="materialized table",
+            moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+            expected_old_name_action="live",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a view whose move is recorded plans it done without its origin",
+            header="materialized view",
+            moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+            expected_old_name_action="live",
+        ),
+        RecordedMovePreviewTestCase(
+            description="an incremental whose move is recorded plans it done without its origin",
+            header=INCREMENTAL_MOVE_HEADER,
+            moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
+            expected_decision="done",
+            expected_completed=True,
+            expected_code="M101",
+            expected_old_name_action="live",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a table whose move is recorded keeps its old-name view entry",
+            header="materialized table",
+            moved_builds=1,
+            dropped_types=(),
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+            expected_old_name_action="live",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a built origin dropped before any move is recorded still stops the build",
+            header="materialized table",
+            moved_builds=0,
+            dropped_types=("VIEW", "BASE TABLE"),
+            expected_decision="origin_missing",
+            expected_completed=False,
+            expected_code="M102",
+            expected_old_name_action=None,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_moved_model_when_the_location_previews_it_then_it_plans_its_move_and_old_name_as_live(
+    test_case: RecordedMovePreviewTestCase, tmp_path: Path
+) -> None:
+    expected: tuple[str, bool, list[str]] = (
+        test_case.expected_decision,
+        test_case.expected_completed,
+        [test_case.expected_code],
+    )
+
+    plans: list[tuple[str, bool, list[str], str, str | None]] = moved_model_plans(
+        tmp_path,
+        test_case.header,
+        moved_builds=test_case.moved_builds,
+        dropped_types=test_case.dropped_types,
+    )
+
+    assert (plans[0][:3], plans[0][4], plans[1]) == (
+        expected,
+        test_case.expected_old_name_action,
+        plans[0],
+    ), test_case.description

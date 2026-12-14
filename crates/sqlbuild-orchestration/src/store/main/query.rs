@@ -19,7 +19,7 @@ pub(crate) async fn query(
     parameters: Vec<Parameter>,
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     #[cfg(test)]
-    crate::store::_helpers::statement_count::count_statement();
+    let mut steps: u64 = 0;
     let started: std::time::Instant = std::time::Instant::now();
     let connection = transaction
         .connection
@@ -30,9 +30,21 @@ pub(crate) async fn query(
             let sql = sql.to_owned();
             let (connection, result) = tokio::task::spawn_blocking(move || {
                 let result = sqlite_query(&connection, &sql, &parameters);
+                #[cfg(test)]
+                let result = result.map(|rows| {
+                    (
+                        rows,
+                        crate::store::_helpers::statement_count::taken_sqlite_steps(),
+                    )
+                });
                 (connection, result)
             })
             .await?;
+            #[cfg(test)]
+            let result = result.map(|(rows, taken)| {
+                steps = taken;
+                rows
+            });
             transaction.connection = Some(Connection::Sqlite(connection));
             result
         }
@@ -48,9 +60,7 @@ pub(crate) async fn query(
         }
     };
     #[cfg(test)]
-    if let Ok(rows) = &rows {
-        crate::store::_helpers::statement_count::count_rows(rows.len());
-    }
+    crate::store::_helpers::statement_count::count_statement(transaction.mode, steps, &rows);
     note_request(|timings| {
         timings.store.0.fetch_add(1, Ordering::Relaxed);
         let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);

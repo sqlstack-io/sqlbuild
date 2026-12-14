@@ -6592,12 +6592,13 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.355.1"
+version = "0.361.0"
 dependencies = [
  "axum",
  "blake3",
  "chrono",
  "ctrlc",
+ "futures-util",
  "getrandom 0.4.3",
  "keyring",
  "reqwest 0.13.5",
@@ -6732,6 +6733,7 @@ dependencies = [
  "sqlbuild-state",
  "sqlx-core",
  "sqlx-postgres",
+ "stacker",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
@@ -6778,7 +6780,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.355.1"
+version = "0.361.0"
 dependencies = [
  "chrono",
  "fensu-policy",
@@ -6877,6 +6879,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "pyo3",
+ "serde",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-attachments",

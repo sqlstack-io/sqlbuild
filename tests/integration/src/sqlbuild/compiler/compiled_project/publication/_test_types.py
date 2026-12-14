@@ -411,8 +411,9 @@ class SiblingAssetLoadTestCase:
 class SelfSkippingRetryTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the first attempt's status reason starts: it names an asset that failed, never its error.
-    expected_first_reason: str
+    # How the first attempt's status reason may start: it names the asset that failed first, never
+    # its error, and both assets run at once, so either can fail first.
+    expected_first_reasons: tuple[str, ...]
     # The retry's status, version and status reason.
     expected_retry: tuple[str, int, str]
     # The retry's nodes, as (key, status, the node it was skipped because of).
@@ -1059,6 +1060,18 @@ class UnknownSourceAccessTestCase:
 
 
 @dataclass(frozen=True)
+class RecordedMovePreviewTestCase:
+    description: str
+    header: str
+    moved_builds: int
+    dropped_types: tuple[str, ...]
+    expected_decision: str
+    expected_completed: bool
+    expected_code: str
+    expected_old_name_action: str | None
+
+
+@dataclass(frozen=True)
 class SyncedFreshnessTestCase:
     description: str
     files: dict[str, str]
@@ -1633,6 +1646,46 @@ class RunEdgesTestCase:
     dag_keys: dict[str, str]
     # The run's lineage as (upstream, downstream) node keys.
     expected_edges: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class RuntimePlanStopTestCase:
+    description: str
+    # The command line the location plans after `--project-dir`, and the command it previews.
+    command: list[str]
+    previews: str
+    # The steps the runtime reports before it replies, and the message of the failure it replies.
+    expected_steps: list[dict[str, object]]
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class RuntimeGroupStopTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # The members the runtime reports starting, and its reply.
+    expected_progress: list[dict[str, object]]
+    expected_reply: dict[str, object]
+
+
+@dataclass(frozen=True)
+class RuntimeRefusedPlanTestCase:
+    description: str
+    # The request's key: "plan" for one plan, "group_plan" for a group of `jobs`.
+    kind: str
+    jobs: list[str]
+    # The reply's members, absent for one plan, and the message of the failure it replies.
+    expected_reply: tuple[object, str]
+
+
+@dataclass(frozen=True)
+class RuntimeGroupCompileTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # Each member the runtime reports starting and each step it names, none of them compiling.
+    expected_progress: list[dict[str, object]]
 
 
 @dataclass(frozen=True)

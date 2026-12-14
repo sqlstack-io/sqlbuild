@@ -2,16 +2,45 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import type { RunCostBreakdown } from '$lib/api';
+	import type { RunCostBreakdown, RunCostResource } from '$lib/api';
 	import HelpTip from '$lib/components/help-tip.svelte';
-	import { CREDIT_PRICE_HINT, costTitle } from '$lib/operate/cost';
+	import { CREDIT_PRICE_HINT, costOf, costTitle } from '$lib/operate/cost';
 	import { costSummary, formatQueryCost, formatSpan } from './utils';
 	import { groupedCount } from '$lib/format/plural';
 
-	let { cost, filteredBy, onnode }: { cost: RunCostBreakdown; filteredBy: ReadonlySet<string> | null; onnode?: (key: string) => void } = $props();
+	let {
+		cost,
+		shown: narrowed,
+		jobOf,
+		attemptOf,
+		onnode
+	}: {
+		cost: RunCostBreakdown;
+		/** The resources a narrowing keeps, or null for all of them. */
+		shown: RunCostResource[] | null;
+		/** A group run's job of each of its job runs; null for a run of one job. */
+		jobOf: ReadonlyMap<string, string | null> | null;
+		/** A retried job's attempt of each of its job runs, so the rows of two attempts tell apart. */
+		attemptOf?: (runId: string) => { k: number; n: number } | null;
+		onnode?: (key: string, job: string | null) => void;
+	} = $props();
 
 	const summary = $derived(costSummary(cost));
-	const shown = $derived(filteredBy ? cost.resources.filter((r) => filteredBy.has(r.nodeKey)) : cost.resources);
+	const shown = $derived(narrowed ?? cost.resources);
+	const subtotal = $derived(narrowed ? costOf(narrowed) : null);
+	/** Whose a group run's resource is: one of its job runs', none named (`missing`), or a run that isn't one of its jobs (`unmatched`). */
+	const ownerOf = (r: RunCostResource) => (!jobOf ? 'run' : r.runId === null ? 'missing' : jobOf.has(r.runId) ? 'member' : 'unmatched');
+	const jobOfRow = (r: RunCostResource) => (ownerOf(r) === 'member' && r.runId !== null ? (jobOf?.get(r.runId) ?? null) : null);
+	const missing = $derived(cost.resources.filter((r) => ownerOf(r) === 'missing').length);
+	const unmatched = $derived(cost.resources.filter((r) => ownerOf(r) === 'unmatched').length);
+	/** Why some rows count in the run's total and nowhere else. */
+	const unownedNote = $derived.by(() => {
+		const parts = [
+			missing ? `${missing === 1 ? '1 row names' : `${missing} rows name`} no job run` : '',
+			unmatched ? `${unmatched === 1 ? '1 row names' : `${unmatched} rows name`} a job run that isn't one of this group's jobs` : ''
+		].filter(Boolean);
+		return parts.length ? `${parts.join(' and ')}, so ${missing + unmatched === 1 ? 'it counts' : 'they count'} in the run's total only.` : '';
+	});
 	const counted = $derived(cost.status === 'complete' || cost.status === 'partial');
 	const share = (credits: number) => (cost.credits > 0 ? `${Math.round((credits / cost.credits) * 100)}%` : '');
 	// The run's own statements, such as creating schemas, are a resource named after the target.
@@ -42,14 +71,24 @@
 		<strong>{summary.text}</strong>
 		{#if counted && cost.usd == null}<HelpTip text={CREDIT_PRICE_HINT} label="Why credits" />{/if}
 		{#if summary.note}<span class="note">{summary.note}</span>{/if}
+		{#if subtotal && counted}<span class="subtotal" data-testid="cost-subtotal" title={costTitle(subtotal)}>{formatQueryCost(subtotal)} for the nodes shown</span>{/if}
 	</div>
+	{#if counted && unownedNote}
+		<p class="note" data-testid="cost-unowned">{unownedNote}</p>
+	{/if}
 
 	{#if counted && cost.resources.length}
 		<h4>By node</h4>
-		<DataTable class="static compact" embedded columns={nodeColumns} rows={shown} key={(r) => r.nodeKey} empty="No cost for the selected nodes.">
+		<DataTable class="static compact" embedded columns={nodeColumns} rows={shown} key={(r) => `${r.runId ?? ''} ${r.nodeKey}`} empty="No cost for the selected nodes.">
 			{#snippet row(r)}
+					{@const owner = ownerOf(r)}
+					{@const job = jobOfRow(r)}
+					{@const attempt = job && r.runId !== null ? (attemptOf?.(r.runId) ?? null) : null}
 					<tr>
-						<td class="mono">{#if runStatements(r.nodeKey)}<span class="faint" title="Statements outside any node, such as creating schemas">Run statements</span>{:else if onnode}<Button variant="link" size="inline" class="font-mono" onclick={() => onnode(r.nodeKey)}>{r.nodeKey}</Button>{:else}{r.nodeKey}{/if}</td>
+						<td class="mono" title={job ? `${r.nodeKey} in ${job}${attempt ? `, attempt ${attempt.k} of ${attempt.n}` : ''}` : undefined}>
+							{#if runStatements(r.nodeKey)}<span class="faint" title="Statements outside any node, such as creating schemas">Run statements</span>{:else if onnode && (owner === 'run' || owner === 'member')}<Button variant="link" size="inline" class="font-mono" onclick={() => onnode(r.nodeKey, job)}>{r.nodeKey}</Button>{:else}{r.nodeKey}{/if}
+							{#if job}<span class="job">{job}{#if attempt}{` · attempt ${attempt.k}/${attempt.n}`}{/if}</span>{:else if owner === 'missing'}<span class="job unowned" title="Its row doesn't name the job run that spent it">No job run</span>{:else if owner === 'unmatched'}<span class="job unowned" title={`Job run ${r.runId} isn't one of this group's jobs`}>Unmatched job run</span>{/if}
+						</td>
 						<td class="num" title={costTitle(r)}>{formatQueryCost(r)}</td>
 						<td class="num faint">{share(r.credits)}</td>
 						<td class="num faint">{formatSpan(r.seconds)}</td>
@@ -98,6 +137,21 @@
 	}
 	.note {
 		color: var(--sb-warn, var(--muted-foreground));
+	}
+	p.note {
+		margin: -6px 0 10px;
+	}
+	.subtotal {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	.job {
+		margin-left: 8px;
+		color: var(--muted-foreground);
+		font-family: var(--font-sans);
+	}
+	.unowned {
+		color: var(--sb-warning);
 	}
 	h4 {
 		margin: 14px 0 6px;

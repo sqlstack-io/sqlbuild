@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 58
+reason = "A plan slot's runtime compiling the published version's project from its discovered sets once per version, and refusing a plan for a version it can no longer compile."

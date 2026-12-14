@@ -1,12 +1,16 @@
-"""Read and replay Snowflake grants onto a compatibility view."""
+"""Read Snowflake grants: replayed onto a compatibility view, and judged for loads."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from sqlbuild.adapter.contract.models import RelationGrant
-from sqlbuild.adapter.contract.types import RelationType
+from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
+from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict, RelationGrant
+from sqlbuild.adapter.contract.types import LoadPrivilege, RelationType
 from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_relation_type
+from sqlbuild.adapters.snowflake.constants import LOAD_CATALOG_SQL, ROLE_GRANTEE_TYPE
+from sqlbuild.adapters.snowflake.models import SnowflakeLoadCatalog
 
 _VIEW_PRIVILEGES: frozenset[str] = frozenset({"SELECT", "REFERENCES"})
 _GRANTEE_KEYWORDS: dict[str, str] = {"ROLE": "ROLE", "DATABASE_ROLE": "DATABASE ROLE"}
@@ -16,6 +20,7 @@ _GRANTEE_COLUMN: int = 5
 _GRANT_OPTION_COLUMN: int = 6
 _GRANT_OPTIONS: dict[str, bool] = {"true": True}
 _OBJECT_KEYWORDS: dict[RelationType, str] = {RelationType.VIEW: "VIEW"}
+_CREATES_TABLES: frozenset[str] = frozenset({"CREATE TABLE", "OWNERSHIP"})
 
 
 def snowflake_relation_grants(rows: list[tuple[Any, ...]]) -> tuple[RelationGrant, ...]:
@@ -72,3 +77,98 @@ def show_grants_object_kind(relation_type: str) -> str:
     """Return the SHOW GRANTS object keyword for a listed relation type."""
 
     return _OBJECT_KEYWORDS.get(normalize_relation_type(relation_type), "TABLE")
+
+
+def load_catalog_queries(
+    *, information_schema: str, schemas: tuple[str, ...]
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The reads behind a `SnowflakeLoadCatalog`, as `(sql, params)`, in `load_catalog` order."""
+
+    listed: str = ", ".join(["%s"] * len(schemas))
+    return tuple(
+        (sql.format(info=information_schema, listed=listed), schemas if index else ())
+        for index, sql in enumerate(LOAD_CATALOG_SQL)
+    )
+
+
+def load_catalog(*, rows: tuple[list[tuple[object, ...]], ...]) -> SnowflakeLoadCatalog:
+    """The catalog the rows of `load_catalog_queries` describe."""
+
+    roles, schemas, tables, table_grants, schema_grants, load_ids = rows
+    grants: dict[tuple[str, str], list[tuple[str, str, str]]] = {}
+    for schema, table, grantee, granted_to, privilege in table_grants:
+        grants.setdefault((str(schema), str(table)), []).append(
+            (str(grantee), str(granted_to), str(privilege))
+        )
+    for schema, grantee, granted_to, privilege in schema_grants:
+        grants.setdefault((str(schema), ""), []).append(
+            (str(grantee), str(granted_to), str(privilege))
+        )
+    return SnowflakeLoadCatalog(
+        roles=frozenset(str(row[0]) for row in roles),
+        schemas={str(name): str(owner) for name, owner in schemas},
+        tables={(str(schema), str(name)): str(owner) for schema, name, owner in tables},
+        grants={key: tuple(listed) for key, listed in grants.items()},
+        load_id_tables=frozenset((str(schema), str(name)) for schema, name in load_ids),
+    )
+
+
+def load_privilege_verdict(
+    *, destination: LoadDestination, catalog: SnowflakeLoadCatalog
+) -> LoadPrivilegeVerdict:
+    """What `catalog` shows for certain the roles lack to load `destination`, else unchecked."""
+
+    schema, table = catalog_name(destination.schema), catalog_name(destination.table)
+    unchecked: LoadPrivilegeVerdict = LoadPrivilegeVerdict(destination=destination, checked=False)
+    if schema not in catalog.schemas:
+        return unchecked
+    if (schema, table) not in catalog.tables:
+        held, via_database_role = _held(catalog=catalog, key=(schema, ""))
+        if catalog.schemas[schema] in catalog.roles or held & _CREATES_TABLES:
+            return LoadPrivilegeVerdict(destination=destination)
+        create: tuple[LoadPrivilege, str] = (LoadPrivilege.CREATE, f"schema {destination.schema}")
+        if via_database_role:
+            return unchecked
+        return LoadPrivilegeVerdict(destination=destination, missing=(create,))
+    if catalog.tables[(schema, table)] in catalog.roles:
+        return LoadPrivilegeVerdict(destination=destination)
+    needs: set[LoadPrivilege] = set(destination.needs - {LoadPrivilege.CREATE, LoadPrivilege.USAGE})
+    if (schema, table) not in catalog.load_id_tables:
+        needs.add(LoadPrivilege.OWNERSHIP)
+    held, via_database_role = _held(catalog=catalog, key=(schema, table))
+    missing: tuple[tuple[LoadPrivilege, str], ...] = tuple(
+        (need, f"table {destination.schema}.{destination.table}")
+        for need in sorted(needs)
+        if need == LoadPrivilege.OWNERSHIP or need.value not in held
+    )
+    if missing and via_database_role:
+        return unchecked
+    return LoadPrivilegeVerdict(destination=destination, missing=missing)
+
+
+def _held(*, catalog: SnowflakeLoadCatalog, key: tuple[str, str]) -> tuple[set[str], bool]:
+    grants: tuple[tuple[str, str, str], ...] = catalog.grants.get(key, ())
+    held: set[str] = {
+        privilege
+        for grantee, to, privilege in grants
+        if to == ROLE_GRANTEE_TYPE and grantee in catalog.roles
+    }
+    return held, any(to != ROLE_GRANTEE_TYPE for _, to, _ in grants)
+
+
+def catalog_name(name: str) -> str:
+    """`name` as the catalog stores it: a quoted name exactly, an unquoted one in upper case."""
+
+    return name[1:-1] if is_quoted_identifier(name) else name.upper()
+
+
+def has_secondary_roles(*, value: object) -> bool:
+    """Whether `CURRENT_SECONDARY_ROLES()` returned `value` naming a role `ENABLED_ROLES` misses."""
+
+    if value is None:
+        return False
+    try:
+        parsed: object = json.loads(str(value))
+    except ValueError:
+        return True
+    return not isinstance(parsed, dict) or bool(parsed.get("roles") or parsed.get("value"))

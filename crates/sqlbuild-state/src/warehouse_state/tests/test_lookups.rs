@@ -1,9 +1,11 @@
 use crate::warehouse_state::main::warehouse_state::warehouse_state;
 use crate::warehouse_state::models::{RelationFilter, WarehouseStateParts};
-use crate::warehouse_state::tests::helpers::{location, owned, shop_parts};
+use crate::warehouse_state::tests::helpers::{
+    location, migration, old_name_view, owned, shop_parts,
+};
 use crate::warehouse_state::tests::test_types::{
-    ConsumptionTestCase, DescribedColumnsTestCase, FingerprintsTestCase, RelationsTestCase,
-    RoundTripTestCase, TargetMaxTestCase,
+    ConsumptionTestCase, DescribedColumnsTestCase, FingerprintsTestCase, MigrationsTestCase,
+    RelationsTestCase, RoundTripTestCase, TargetMaxTestCase,
 };
 
 #[test]
@@ -233,6 +235,65 @@ fn given_parts_when_stored_as_json_and_read_back_then_the_state_is_unchanged() {
         assert_eq!(
             read.map(|read| warehouse_state(read).parts().clone()) == Some(parts),
             test_case.expected_unchanged,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_copy_with_or_without_migration_history_when_read_then_moves_are_known_only_with_it() {
+    let test_cases = [
+        MigrationsTestCase {
+            description: "without migration history its tables stay hidden and moves and views are unknown",
+            move_schemas: None,
+            expected_listed: &[],
+            expected_moves: None,
+            expected_views: None,
+        },
+        MigrationsTestCase {
+            description: "with migration history its tables are listed and its schema's moves and views are known",
+            move_schemas: Some(&["SHOP", "ARCHIVE"]),
+            expected_listed: &["_sqlbuild_migrations", "_sqlbuild_old_name_views"],
+            expected_moves: Some(&["move-SHOP"]),
+            expected_views: Some(&["view-SHOP"]),
+        },
+    ];
+    for test_case in test_cases {
+        let state = warehouse_state(WarehouseStateParts {
+            migrations: test_case
+                .move_schemas
+                .map(|schemas| schemas.iter().map(|schema| migration(schema)).collect()),
+            old_name_views: test_case
+                .move_schemas
+                .map(|schemas| schemas.iter().map(|schema| old_name_view(schema)).collect()),
+            ..shop_parts()
+        });
+        let listed: Vec<String> = state
+            .relations(&RelationFilter {
+                database: None,
+                schemas: Some(&owned(&["shop"])),
+                names: Some(&owned(&[
+                    "_sqlbuild_migrations",
+                    "_sqlbuild_old_name_views",
+                ])),
+            })
+            .iter()
+            .map(|relation| relation.name.clone())
+            .collect();
+        let moves: Option<Vec<String>> = state
+            .migrations(&location(None, "shop"))
+            .map(|moves| moves.iter().map(|record| record.event_id.clone()).collect());
+        let views: Option<Vec<String>> = state
+            .old_name_views(&location(None, "shop"))
+            .map(|views| views.iter().map(|record| record.event_id.clone()).collect());
+        assert_eq!(
+            (listed, moves, views),
+            (
+                owned(test_case.expected_listed),
+                test_case.expected_moves.map(owned),
+                test_case.expected_views.map(owned)
+            ),
             "{}",
             test_case.description
         );

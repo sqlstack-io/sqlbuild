@@ -2,6 +2,7 @@ import type {
 	DiscoveredSet,
 	AdhocRunCheck,
 	PlanJob,
+	PlanOptions,
 	PlanProgress,
 	PlanResult,
 	PlanPage,
@@ -203,7 +204,7 @@ export interface ApiClient extends PlatformApi {
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
 	/**
 	 * Runs an ended run's frozen request again, with its job's settings: every node, or from the failure only what didn't
-	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are selections on the plan page.
+	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are plain builds of a selection.
 	 */
 	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string>;
 
@@ -221,8 +222,13 @@ export interface ApiClient extends PlatformApi {
 	 * The location may answer with the plan it kept for the same command; `fresh` makes it plan again.
 	 * `onProgress` hears the location's step while the plan waits. With `job`, `command` is empty and the
 	 * job's run is planned as launching it would start it: a clone or janitor job's own plan.
+	 * `onRequest` hears the plan's ID once the server names it; aborting `signal` stops waiting for it.
 	 */
-	planBuild(scope: Scope, command: string[], options?: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void }): Promise<PlanResult>;
+	planBuild(scope: Scope, command: string[], options?: PlanOptions): Promise<PlanResult>;
+	/** Cancel the requester's unfinished plan: a waiting plan never runs, and a running one stops at its next step. */
+	cancelPlan(scope: Scope, requestId: string): Promise<void>;
+	/** Tell the server the requester left the page of their unfinished plan, which it then cancels unless they read it again within 30 seconds; sent even as the page closes. */
+	leavePlan(scope: Scope, requestId: string): void;
 	/** One page of a large section of the plan `requestId` names, which its summary only counts. */
 	/** One page of a plan section; `name` finds rows whose name contains it, ignoring case. A group's plan names the `member` whose plan to page. */
 	planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string, member?: string): Promise<PlanPage>;

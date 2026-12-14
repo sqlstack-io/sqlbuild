@@ -88,9 +88,11 @@ removed. Keep it until every target that needs the move has built.
 On a target where the old name was never built, `origin missing` is normal. A target can ask for
 confirmation or stop the build instead; see [Missing migration origins](#missing-migration-origins).
 
-If SQLBuild built the old relation in this target but can't see it now, the build always stops with
-`M102`: the connection may lack permission, or the relation was dropped outside SQLBuild. Restore
-access, or remove `migrate_from` to build fresh on purpose.
+Once a move is recorded, the decision is `done` and SQLBuild no longer looks for the old relation,
+so it can be gone. If SQLBuild built the old relation in this target, no move is recorded, and it
+can't see the old relation now, the build stops with `M102`: the connection may lack permission, or
+the relation was dropped outside SQLBuild. Restore access, or remove `migrate_from` to build fresh on
+purpose.
 
 The old and new relations must be compatible under the model's `on_schema_change` rules; otherwise
 the build stops (`M104`). `migrate_force true` only affects the `conflict` case and is safe to leave

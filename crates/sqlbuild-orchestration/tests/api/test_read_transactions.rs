@@ -691,6 +691,7 @@ fn given_location_reads_when_recording_their_transactions_then_none_takes_a_writ
                     generation,
                     consumption: true,
                     known_version: None,
+                    migrations: true,
                 };
                 let (copy, copy_modes) = begun(read_preview_copy(store, scope, &preview)).await;
                 for (name, modes) in [

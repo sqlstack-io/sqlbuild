@@ -108,12 +108,13 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
     "test_case",
     (
         LocalPlacementE2ETestCase(
-            description="open cursor end, assertion-only read, chained subset, generated-SQL refusal",
+            description="open cursor end, assertion-only read, chained subset, ARRAY by JSON, generated-SQL refusal",
             files=EVENT_FILES,
             expected_checks={
                 "test_events_window": ("pass", "local", None),
                 "test_events_window_asserted": ("pass", "local", None),
                 "test_event_ids": ("pass", "local", None),
+                "test_event_time_lists": ("pass", "local", None),
                 "test_event_times": (
                     "error",
                     "local",

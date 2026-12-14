@@ -5,16 +5,19 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::time::Duration;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::json;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::{turns, widest_writer_turn};
+use crate::api::tests::helpers::begun;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
+use crate::runs::constants::RUN_CHANGES_PER_TURN;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
@@ -25,7 +28,7 @@ use crate::runs::models::{
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::test_types::{MemberTurnCost, Started, StepCost};
+use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
@@ -38,7 +41,10 @@ use crate::store::main::{
     begin::begin, commit::commit, migrate_store::migrate_store, query::query,
 };
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::store::tests::clock_helpers::with_database_clock;
+use crate::store::tests::store_helpers::{
+    close_test_store, costliest_writer_turn, open_test_store,
+};
 use crate::store::tests::store_test_types::{Backend, TestStore};
 
 /// The group's job key.
@@ -322,48 +328,145 @@ pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'sta
     costs
 }
 
-/// The statements publishing `nodes` models issues when each model's raw and compiled SQL are `sql_bytes` of text no other model shares, and whether the published snapshot reads every model back unchanged.
-pub(crate) async fn publication_statements(
-    backend: Backend,
-    (nodes, sql_bytes): (usize, usize),
-) -> (usize, bool) {
-    let fixture = fresh(backend).await;
-    let store = &fixture.store;
-    let roles = role_fixture(store).await;
-    let mut input = snapshot(roles.location_id);
-    // The role fixture published the location's first generation.
-    input.generation = 2;
-    let model = input.nodes["customers"].clone();
-    for index in 0..nodes {
-        let mut node = model.clone();
-        let payload = distinct_text(index, sql_bytes);
-        node.raw_sql = Some(format!("select '{payload}' as payload"));
-        node.compiled_sql = Some(format!("select '{payload}' as payload -- compiled"));
-        input.nodes.insert(format!("bulky_{index:02}"), node);
-    }
-    let (published, cost) = measured(publish_snapshot(store, &input)).await;
-    published.expect("publish");
-    let current = current_snapshot(store, roles.location_id, "development")
-        .await
-        .expect("read")
-        .expect("current snapshot");
-    let whole = input
-        .nodes
-        .iter()
-        .all(|(key, node)| current.nodes.get(key) == Some(node));
-    close_test_store(fixture).await;
-    (cost.statements, whole)
+/// How many of `run`'s nodes ended successfully.
+async fn successful_nodes(store: &ControlStore, run: Uuid) -> usize {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT COUNT(*) AS ended FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='success'",
+        vec![Parameter::Id(run)],
+    )
+    .await
+    .expect("count nodes");
+    commit(transaction).await.expect("commit");
+    rows[0]["ended"]
+        .as_i64()
+        .and_then(|ended| usize::try_from(ended).ok())
+        .expect("a count")
 }
 
-/// `bytes` of hexadecimal text without repeats, different for each `seed`, so gzip shrinks it by half at most.
-fn distinct_text(seed: usize, bytes: usize) -> String {
-    std::iter::successors(Some(sha256_hex(seed.to_string().as_bytes())), |link| {
-        Some(sha256_hex(link.as_bytes()))
+/// The worker running `wide` reports the nodes `from..from + count` as built, one change each.
+fn node_results(wide: &RunClaim, (from, count): (usize, usize)) -> Vec<RunChangeRequest> {
+    (from..from + count)
+        .map(|index| RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: wide.request.run_id,
+            claim_id: Some(wide.claim_id),
+            change: RunChange::NodeFinished {
+                node_key: format!("wide_{index:04}"),
+                outcome: NodeOutcome::Success,
+                rows_affected: Some(1),
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                error_message: None,
+                phase: None,
+                action: None,
+                warnings: Vec::new(),
+                soft_skip: false,
+            },
+        })
+        .collect()
+}
+
+/// The worker running `wide` reports `count` node results after the first `from`, in one batch, measured; then sends the same batch again.
+async fn report_batch(
+    store: &ControlStore,
+    wide: &RunClaim,
+    (from, count): (usize, usize),
+) -> BatchTurnCost {
+    let authority = RunAuthority::Worker {
+        run_id: wide.request.run_id,
+        claim_id: wide.claim_id,
+    };
+    let changes = node_results(wide, (from, count));
+    let ((applied, turns), cost) =
+        measured(begun(change_run_batch(store, (authority, &changes), None))).await;
+    assert!(
+        applied.expect("batch").iter().all(|new| *new),
+        "a first batch is new"
+    );
+    let writes = turns
+        .iter()
+        .filter(|mode| matches!(mode, TransactionMode::Write))
+        .count();
+    let again = change_run_batch(store, (authority, &changes), None)
+        .await
+        .expect("batch again");
+    BatchTurnCost {
+        statements_per_turn: cost.statements / writes,
+        stored: successful_nodes(store, wide.request.run_id).await == from + count,
+        new_on_retry: again.into_iter().filter(|new| *new).count(),
+    }
+}
+
+/// While the store's clock stands still, the worker running `wide` reports more node results after the first `from` than one writer turn applies, in one batch; whether the events it stored have strictly later times in the order they were sent.
+async fn stamped_in_order(store: &ControlStore, wide: &RunClaim, from: usize) -> bool {
+    let count = RUN_CHANGES_PER_TURN + 5;
+    let authority = RunAuthority::Worker {
+        run_id: wide.request.run_id,
+        claim_id: wide.claim_id,
+    };
+    let changes = node_results(wide, (from, count));
+    with_database_clock(Utc::now() + TimeDelta::hours(1), async {
+        change_run_batch(store, (authority, &changes), None)
+            .await
+            .expect("batch");
     })
-    .flat_map(String::into_bytes)
-    .take(bytes)
-    .map(char::from)
-    .collect()
+    .await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT occurred_at FROM recall_events WHERE run_id=$1 ORDER BY storage_id DESC LIMIT $2",
+        vec![
+            Parameter::Text(wide.request.run_id.to_string()),
+            Parameter::Integer(i64::try_from(count).expect("count")),
+        ],
+    )
+    .await
+    .expect("read events");
+    commit(transaction).await.expect("commit");
+    let times: Vec<DateTime<Utc>> = rows
+        .iter()
+        .rev()
+        .map(|row| {
+            DateTime::parse_from_rfc3339(row["occurred_at"].as_str().expect("a time"))
+                .expect("an RFC 3339 time")
+                .with_timezone(&Utc)
+        })
+        .collect();
+    times.len() == count && times.windows(2).all(|pair| pair[0] < pair[1])
+}
+
+/// For a wide member a worker runs, the cost of reporting `batches` node results in one batch each on a fresh `backend` store, and whether a batch longer than a turn keeps its times in order while the store's clock stands still.
+pub(crate) async fn batch_turn_costs(
+    backend: Backend,
+    batches: (usize, usize),
+) -> (BatchTurnCost, BatchTurnCost, bool) {
+    let mut steps: BTreeMap<&'static str, StepCost> = BTreeMap::new();
+    let width = batches.0 + batches.1 + RUN_CHANGES_PER_TURN + 5;
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let started = Box::pin(start(
+        store,
+        (WIDE_GROUP, |location| wide_group_snapshot(location, width)),
+        &mut steps,
+    ))
+    .await;
+    renew(store, &started).await;
+    let seed = claim(store, &started).await;
+    finish(store, &seed, (NodeOutcome::Success, RunOutcome::Success)).await;
+    renew(store, &started).await;
+    advance(store, &started).await;
+    renew(store, &started).await;
+    let wide = claim(store, &started).await;
+    report(store, &wide, RunChange::Started).await;
+    let few = Box::pin(report_batch(store, &wide, (0, batches.0))).await;
+    let many = Box::pin(report_batch(store, &wide, (batches.0, batches.1))).await;
+    let ordered = Box::pin(stamped_in_order(store, &wide, batches.0 + batches.1)).await;
+    close_test_store(fixture).await;
+    (few, many, ordered)
 }
 
 /// The group's snapshot with `members` member jobs, each building one node of its own.
@@ -396,37 +499,6 @@ fn member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput {
         }}),
     );
     input
-}
-
-/// On a fresh `backend` store, the statements a person's request for a run of a group of `members` member jobs issues.
-pub(crate) async fn group_request_statements(backend: Backend, members: usize) -> usize {
-    let fixture = open_test_store(backend).await.expect("required backend");
-    let store = &fixture.store;
-    migrate_store(store).await.expect("migrate");
-    let roles = role_fixture(store).await;
-    let published = publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
-        .await
-        .expect("publish");
-    snapshot_nodes(store, published.snapshot_id)
-        .await
-        .expect("decode");
-    let request = JobRunRequest {
-        run_id: Uuid::now_v7(),
-        location_id: roles.location_id,
-        target: "development".into(),
-        job_key: WIDE_GROUP.into(),
-        reason: "Build every product".into(),
-        priority: 0,
-        window: None,
-        full_refresh: false,
-        select: Vec::new(),
-        exclude: Vec::new(),
-    };
-    let (requested, cost) =
-        measured(request_job_run(store, (&roles.context, None), &request)).await;
-    requested.expect("request group");
-    close_test_store(fixture).await;
-    cost.statements
 }
 
 /// On a fresh `backend` store, a group of `members` member jobs requested and admitted under a scheduler lease, whose snapshot has since become unreadable: the store, the lease, the group and its location.
@@ -508,13 +580,12 @@ pub(crate) async fn unreadable_group_turn(
 ) -> (usize, BTreeMap<String, usize>) {
     let (fixture, lease, group, location) = unreadable_group(backend, members).await;
     let store = &fixture.store;
-    let ((), turns) = turns(async {
+    let ((), (statements, _)) = costliest_writer_turn(async {
         advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
             .await
             .expect("fail the group");
     })
     .await;
-    let statements = widest_writer_turn(&turns);
     let statuses = group_statuses(store, group).await;
     close_test_store(fixture).await;
     (statements, statuses)
@@ -690,4 +761,79 @@ pub(crate) async fn member_turn_costs(
     );
     close_test_store(fixture).await;
     costs
+}
+
+/// The statements publishing `nodes` models issues when each model's raw and compiled SQL are `sql_bytes` of text no other model shares, and whether the published snapshot reads every model back unchanged.
+pub(crate) async fn publication_statements(
+    backend: Backend,
+    (nodes, sql_bytes): (usize, usize),
+) -> (usize, bool) {
+    let fixture = fresh(backend).await;
+    let store = &fixture.store;
+    let roles = role_fixture(store).await;
+    let mut input = snapshot(roles.location_id);
+    // The role fixture published the location's first generation.
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    for index in 0..nodes {
+        let mut node = model.clone();
+        let payload = distinct_text(index, sql_bytes);
+        node.raw_sql = Some(format!("select '{payload}' as payload"));
+        node.compiled_sql = Some(format!("select '{payload}' as payload -- compiled"));
+        input.nodes.insert(format!("bulky_{index:02}"), node);
+    }
+    let (published, cost) = measured(publish_snapshot(store, &input)).await;
+    published.expect("publish");
+    let current = current_snapshot(store, roles.location_id, "development")
+        .await
+        .expect("read")
+        .expect("current snapshot");
+    let whole = input
+        .nodes
+        .iter()
+        .all(|(key, node)| current.nodes.get(key) == Some(node));
+    close_test_store(fixture).await;
+    (cost.statements, whole)
+}
+
+/// `bytes` of hexadecimal text without repeats, different for each `seed`, so gzip shrinks it by half at most.
+fn distinct_text(seed: usize, bytes: usize) -> String {
+    std::iter::successors(Some(sha256_hex(seed.to_string().as_bytes())), |link| {
+        Some(sha256_hex(link.as_bytes()))
+    })
+    .flat_map(String::into_bytes)
+    .take(bytes)
+    .map(char::from)
+    .collect()
+}
+
+/// On a fresh `backend` store, the statements a person's request for a run of a group of `members` member jobs issues.
+pub(crate) async fn group_request_statements(backend: Backend, members: usize) -> usize {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let published = publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
+        .await
+        .expect("publish");
+    snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode");
+    let request = JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    let (requested, cost) =
+        measured(request_job_run(store, (&roles.context, None), &request)).await;
+    requested.expect("request group");
+    close_test_store(fixture).await;
+    cost.statements
 }

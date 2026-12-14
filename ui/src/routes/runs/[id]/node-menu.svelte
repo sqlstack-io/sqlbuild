@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { isActiveRun } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
-	import { restartableJobs, retriableJobs } from './utils/group-retry-rows';
+	import { restartVersion, restartableJobs, retriableJobs } from './utils/group-retry-rows';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
 	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
@@ -36,8 +36,14 @@
 
 	type Menu = { x: number; y: number; label: string; keys: string[]; jobs: string[] };
 	let menu = $state<Menu | null>(null);
-	type Ask = { title: string; body: string; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
+	/** `restarting`: the running jobs a stop-first rerun asks about. */
+	type Ask = { title: string; body: string; restarting?: string[]; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
 	let ask = $state<Ask | null>(null);
+	/** The last question asked, kept while the dialog animates closed so it keeps its words and shape. */
+	let shown = $state<Ask | null>(null);
+	$effect.pre(() => {
+		if (ask) shown = ask;
+	});
 
 	/** What an element names: a tree row (a node, or a job's or folder's nodes), a timeline row or a graph card. */
 	function targetOf(el: Element): { label: string; keys: string[]; row: TreeRow | null; job: string | null } | null {
@@ -96,7 +102,9 @@
 	// A group's rerun launches the group, which needs job.run; a job's goes through the server's rerun of a build
 	// within the run, kept a run of the job (run.rerun); an ad-hoc run's is a new ad-hoc build, not linked (run.adhoc).
 	const adhoc = $derived(view.run?.kind === 'adhoc');
-	const rerunNeeds = $derived(group ? 'job.run' : adhoc ? 'run.adhoc' : 'run.rerun');
+	/** A new ad-hoc build: an ad-hoc run's rerun, and a group run's with no job of its own, which an ad-hoc build naming several jobs starts. */
+	const newBuild = $derived(adhoc || (group && !view.run?.jobKey));
+	const rerunNeeds = $derived(newBuild ? 'run.adhoc' : group ? 'job.run' : 'run.rerun');
 	const canRerun = $derived(app.can('run.rerun'));
 	const canLaunch = $derived(app.can(rerunNeeds));
 	const canCancel = $derived(app.can('run.cancel'));
@@ -123,14 +131,14 @@
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
 	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
-	const carried = $derived(adhoc ? carriedFlags(view.run?.command ?? null) : []);
+	const carried = $derived(newBuild ? carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
 
 	function rerun(c: NodeRerunChoice) {
 		const what = counted(c) ? breakdown(c) : `${plural(c.from.length, 'node')} and what depends on them in this run`;
 		ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
-			body: adhoc
+			body: newBuild
 				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
 				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
 			confirm: 'Rerun',
@@ -146,14 +154,16 @@
 		};
 	}
 	function restart(jobs: string[]) {
-		const one = jobs.length === 1;
 		ask = {
-			title: `Rerun ${names(jobs)}?`,
-			body: `Stops ${one ? 'it' : 'them'} and builds what ${one ? "it hasn't" : "they haven't"} built again, in this run. The jobs after ${one ? 'it' : 'them'} wait for the new attempt.`,
+			title: `Stop and rerun ${names(jobs)}?`,
+			body: 'Only unfinished nodes will rerun.',
+			restarting: jobs,
 			confirm: 'Rerun',
 			go: () => view.retryMembers(jobs, 'unfinished_nodes')
 		};
 	}
+	// Read from each job's latest attempt while the dialog is open, so a version published meanwhile shows.
+	const restartNote = $derived(shown?.restarting && view.run ? restartVersion(shown.restarting.flatMap((j) => (members.has(j) ? [members.get(j)!] : [])), view.run.versionPolicy, app.snapshot?.generation ?? null) : null);
 	function cancel(jobs: string[], force: boolean) {
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
@@ -226,4 +236,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
+<ConfirmDialog open={ask !== null} title={shown?.title ?? ''} body={shown?.body ?? ''} note={restartNote} icon={shown?.restarting ? RotateCcwIcon : undefined} confirm={shown?.confirm ?? ''} destructive={shown?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { groupRetryRows, restartableJobs, unstartedAttempts } from './group-retry-rows';
+import { groupRetryRows, restartVersion, restartableJobs, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
 	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
@@ -133,5 +133,14 @@ describe('the running jobs a retry stops first', () => {
 			job('s', 'stage', 'success')
 		];
 		expect(restartableJobs(children).map((r) => r.id).sort()).toEqual(['a2', 'l', 'u']);
+	});
+});
+
+describe("a stop-first rerun's version line", () => {
+	const on = (generation: number | null) => job('l1', 'load_job', 'running', null, { snapshotGeneration: generation });
+	it('names the newer version only when a newest-version group could move to it', () => {
+		expect(restartVersion([on(1)], 'newest', 2)).toBe('Current: v1. Uses v2 if compatible.');
+		// Pinned, already newest, unknown or attempts on different versions: the version can't change, or isn't one line.
+		expect([restartVersion([on(1)], 'pinned', 2), restartVersion([on(2)], 'newest', 2), restartVersion([on(1)], 'newest', null), restartVersion([on(1), on(2)], 'newest', 3)]).toEqual([null, null, null, null]);
 	});
 });

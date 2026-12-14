@@ -609,7 +609,7 @@
 	.metric .warning-note { color: var(--sb-warning); }
 	.stale-value { color: var(--sb-stale); }
 	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: stretch; }
-	.lower-grid.single { grid-template-columns: 1fr; }
+	.lower-grid.single { grid-template-columns: minmax(0, 1fr); }
 	.panel-heading { display: flex; min-height: 53px; align-items: center; padding: 0 14px 0 16px; border-bottom: 1px solid var(--border); }
 	.panel-heading > div:first-child { margin-right: auto; }
 	.panel-heading h2 { margin: 0; font: 600 13.5px var(--font-sans); }
@@ -651,7 +651,8 @@
 		.metric > span:last-child { white-space: normal; }
 	}
 	@media (max-width: 1250px) {
-		.lower-grid { grid-template-columns: 1fr; }
+		/* One column no wider than the page: a plain 1fr grows to its widest row, past the cards above it. */
+		.lower-grid { grid-template-columns: minmax(0, 1fr); }
 		.health-facts { display: none; }
 		.metric { padding-right: 12px; padding-left: 12px; }
 	}
