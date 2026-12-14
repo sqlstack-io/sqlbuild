@@ -78,18 +78,23 @@ test('a large section loads only its first page when opened, and Show more loads
 	]);
 });
 
-test('a full refresh reads its section to the end and folds it by materialization, with nothing left to show', async ({ page }) => {
+test('a full refresh lists its models a page at a time, each found by name and linked to the catalog', async ({ page }) => {
 	await openPlan(page, `/plan?mock&large&cmd=${encodeURIComponent('sqb build --full-refresh')}`);
 	await select(page, 'full_refresh');
-	// Its rows fold into one per materialization, so the pane reads every page of the section once, then stops.
-	await expect(rows(page)).toHaveCount(2, { timeout: 30_000 });
-	await expect.poll(async () => (await calls(page)).filter((c) => c.section === 'full_refresh').length, { timeout: 30_000 }).toBe(46);
-	await page.waitForTimeout(1000);
-	const reads = (await calls(page)).filter((c) => c.section === 'full_refresh');
-	expect(reads.map((c) => c.offset)).toEqual(Array.from({ length: 46 }, (_, k) => k * 50));
-	await expect(pane(page).getByRole('button', { name: /^Show more/ })).toHaveCount(0);
-	await expect(pane(page).getByText('Loading…')).toHaveCount(0);
+	await expect(pane(page).locator('h3')).toContainText('Full refresh');
+	// One row per model, read a page at a time like any other section, not every page up front.
+	await expect(rows(page)).toHaveCount(50);
+	expect((await calls(page)).filter((c) => c.section === 'full_refresh')).toEqual([{ section: 'full_refresh', offset: 0, limit: 50 }]);
+	await expect(rows(page).first().locator('a.name')).toHaveAttribute('href', /\/catalog\/model:/);
 	if (shots) await page.screenshot({ path: `${shots}/plan-b-full-refresh.png` });
+	await page.getByRole('button', { name: /^Show more/ }).click();
+	await expect(rows(page)).toHaveCount(100);
+	expect((await calls(page)).filter((c) => c.section === 'full_refresh').map((c) => c.offset)).toEqual([0, 50]);
+	// The filter asks the server for the model by name across the whole section.
+	await pane(page).getByLabel('Filter full refresh').fill(WITHHELD);
+	await expect(rows(page).locator('.name').getByText(WITHHELD, { exact: true })).toHaveCount(1);
+	expect((await calls(page)).filter((c) => c.name)).toEqual([{ section: 'full_refresh', offset: 0, limit: 50, name: WITHHELD }]);
+	for (const name of await rows(page).locator('.name').allInnerTexts()) expect(name).toContain(WITHHELD);
 });
 
 test('a changed row shows its kind and line counts, and opens its diff a few lines at a time', async ({ page }) => {
