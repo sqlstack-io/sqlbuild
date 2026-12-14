@@ -45,7 +45,9 @@ function cleanSyncs(server: RealServer): number {
 			.query(
 				`SELECT count(*) FROM recall_events WHERE event_type = 'location_health' ` +
 					`AND payload->'report'->'health'->>'kind' = 'warehouse_sync' AND payload->'report'->'health'->>'failure' IS NULL ` +
-					`AND payload->'report'->'health'->'read_failure' IS NULL`
+					`AND payload->'report'->'health'->'read_failure' IS NULL ` +
+					// Each page reports; only a sync's last page marks it completed.
+					`AND (payload->'report'->'health'->'progress'->>'completed')::boolean`
 			)
 			.trim()
 	);
@@ -105,6 +107,9 @@ for (const { slots, othersPlanWaits } of [
 			server.write('python/nodes/steps/asset.py', STEPS);
 			await server.up();
 			await server.assignRole('colleague', 'developer');
+			// The location syncs as it checks in. A sync runs in the compiler's runtime, which holding a plan may pause, so a
+			// test holds plans only once that sync has finished.
+			await server.until('the startup sync to finish', async () => cleanSyncs(server) > 0, 120_000);
 		});
 
 		test.afterAll(async () => {
