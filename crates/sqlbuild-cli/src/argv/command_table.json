@@ -8186,6 +8186,18 @@
             {
              "kind": "store_true",
              "options": [
+              "--inspect"
+             ],
+             "dest": "inspect",
+             "nargs": 0,
+             "const": true,
+             "default": false,
+             "help": "show where each scenario would run and why, without connecting or running it",
+             "group": 1
+            },
+            {
+             "kind": "store_true",
+             "options": [
               "--json"
              ],
              "dest": "json",

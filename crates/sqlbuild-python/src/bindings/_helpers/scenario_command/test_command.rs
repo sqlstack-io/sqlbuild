@@ -32,10 +32,12 @@ use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validat
 use sqlbuild_core::scenario_command::models::{
     CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags,
 };
+use sqlbuild_core::test_command::main::render_test_inspection_json::render_test_inspection_json;
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_name_width::test_name_width;
 use sqlbuild_core::test_command::models::TestFailureFacts;
+use sqlbuild_core::test_command::models::TestInspectionEntry;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::ScenarioRunResult;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
@@ -651,6 +653,58 @@ fn named<'py>(scenarios: &Bound<'py, PyTuple>, names: &[&str]) -> PyResult<Bound
     PyTuple::new(scenarios.py(), kept)
 }
 
+/// Write where each selected scenario would run and why, without connecting; returns the exit code.
+fn inspect(
+    request: &Bound<'_, PyAny>,
+    run: &TestRun<'_>,
+    decisions: &[RunOnDecision],
+    mode: RunOn,
+) -> PyResult<i32> {
+    let py: Python<'_> = request.py();
+    let entries: Vec<TestInspectionEntry> = decisions
+        .iter()
+        .map(|decision| TestInspectionEntry {
+            label: decision.name.clone(),
+            functions: decision.functions.clone(),
+            run_on: Some(decision.clone()),
+            ..TestInspectionEntry::default()
+        })
+        .collect();
+    let (payload, code) = render_test_inspection_json("scenario test", &entries, &[]);
+    let to_stdout: bool = flag(request, "json_output")?;
+    if to_stdout || !request.getattr("json_output_path")?.is_none() {
+        write_execution_json_output(
+            py,
+            PyString::new(py, &payload).into_any(),
+            to_stdout,
+            request.getattr("json_output_path")?,
+        )?;
+    }
+    if !to_stdout {
+        let header: RunHeader =
+            run_on_header(decisions, (mode, true), ("Scenarios", SCENARIO_NOUNS));
+        let columns: usize = terminal_columns(py)?;
+        let refusals: String = if mode == RunOn::Warehouse {
+            String::new()
+        } else {
+            render_refusal_report(
+                decisions,
+                (mode == RunOn::Local, true),
+                SCENARIO_NOUNS,
+                (Some(columns), run.style),
+            )
+        };
+        write(
+            &run.stream,
+            &format!(
+                "\n{}{refusals}",
+                render_run_header(&header, columns, run.style)
+            ),
+        )?;
+    }
+    Ok(code)
+}
+
 /// Run one `sqb scenario test` request.
 #[pyfunction]
 #[pyo3(signature = (*, request))]
@@ -676,6 +730,10 @@ pub(crate) fn run_scenario_test_command(
     let base: Option<BaseComparison> = since_base(request, &run)?;
     let (pipeline, scenarios, since_json) = compiled(request, &run, &planning, base)?;
     run.since_json = since_json;
+    if flag(request, "inspect")? {
+        let (decisions, _) = decide(&run, (&pipeline, &scenarios), mode)?;
+        return inspect(request, &run, &decisions, mode);
+    }
     let (mut decisions, probed): (Vec<RunOnDecision>, StatementSummary) = if run.local {
         decide(&run, (&pipeline, &scenarios), mode)?
     } else {

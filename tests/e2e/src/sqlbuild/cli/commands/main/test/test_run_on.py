@@ -411,6 +411,39 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             expected_text='"routing": "empty",\n  "selected": 0,',
         ),
         LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json reports a scenario that runs locally",
+            packages='["duckdb"]',
+            command=("scenario", "test", "--inspect", "--json", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text='"routing": "local",\n  "selected": 1,',
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json without numpy names the warehouse function setup",
+            packages='["duckdb"]',
+            command=("scenario", "test", "--inspect", "--json", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "warehouse",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": true,\n    "functions": [\n      "shout"\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json reports an empty selection",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--inspect",
+                "--json",
+                "--exclude",
+                "loud_customers__shouted",
+                "loud_customers__quiet",
+            ),
+            expected_exit_code=0,
+            expected_text='"routing": "empty",\n  "selected": 0,',
+        ),
+        LocalPythonUdfE2ETestCase(
             description="a UDF whose package is missing locally needs the warehouse",
             packages='["sqlbuild-absent-package"]',
             command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),

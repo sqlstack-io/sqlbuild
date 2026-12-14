@@ -379,6 +379,7 @@ fn given_a_local_test_refused_while_running_when_applied_then_auto_moves_it_and_
             description: "auto runs the test on the warehouse, giving the guard as the reason",
             mode: RunOn::Auto,
             expected_decision: RunOnDecision {
+                functions: Vec::new(),
                 relied_on: Vec::new(),
                 name: "test_orders".to_owned(),
                 run_on: "warehouse".to_owned(),
@@ -389,6 +390,7 @@ fn given_a_local_test_refused_while_running_when_applied_then_auto_moves_it_and_
             description: "local keeps the test local and lists the guard it can't run past",
             mode: RunOn::Local,
             expected_decision: RunOnDecision {
+                functions: Vec::new(),
                 relied_on: Vec::new(),
                 name: "test_orders".to_owned(),
                 run_on: "local".to_owned(),
