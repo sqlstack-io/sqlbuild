@@ -172,13 +172,13 @@ async fn run_results(
     let stored = &run["request_json"];
     let mut results = PastRunResults {
         run_id,
-        settings: window_settings(
+        settings: Some(window_settings(
             &serde_json::from_value(stored["settings"].clone())
                 .map_err(|error| ControlError::Schema(format!("stored run settings: {error}")))?,
             serde_json::from_value::<Option<RunWindow>>(stored["window"].clone())
                 .map_err(|error| ControlError::Schema(format!("stored run window: {error}")))?
                 .as_ref(),
-        ),
+        )),
         ..PastRunResults::default()
     };
     for (key, _) in counted(&rows) {

@@ -137,7 +137,7 @@ fn added_settings<'a>(
 ) -> Vec<&'a String> {
     let runs: BTreeSet<Uuid> = named.iter().map(|(_, run)| run.run_id).collect();
     let recorded = match (runs.len(), named.first()) {
-        (1, Some((_, run))) => Some(&run.settings),
+        (1, Some((_, run))) => run.settings.as_ref(),
         _ => None,
     };
     request

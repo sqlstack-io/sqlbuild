@@ -59,6 +59,25 @@ pub(crate) fn named_job_settings(
     Ok((resolved.named, build))
 }
 
+/// Each job `select` names, a group's jobs included, with its settings that the command's `settings` leave to it.
+pub(crate) fn each_named_job_settings(
+    publication: &IndexedPublication,
+    select: &[String],
+    settings: &BTreeMap<String, Json>,
+) -> Result<BTreeMap<String, BTreeMap<String, Json>>, Refusal> {
+    let given: BTreeSet<String> = settings.keys().cloned().collect();
+    let resolved =
+        resolve_job_settings(declared(publication), (select, &given), None).map_err(refusal)?;
+    Ok(resolved
+        .named
+        .into_iter()
+        .filter_map(|job| match resolved.declared.get(&job) {
+            Some(DeclaredRun::Job { settings, .. }) => Some((job, settings.clone())),
+            _ => None,
+        })
+        .collect())
+}
+
 /// Each job `select` names, pinned to the nodes of `selection` it gives its settings to; named jobs that give one node different values are refused, as `sqb build` refuses them.
 pub(crate) fn pinned_jobs(
     publication: &IndexedPublication,

@@ -14,10 +14,12 @@ pub fn read_past_run_keys(
     past_runs(
         source,
         ids,
-        |run| PastRunKeys {
-            selected: run.selected,
-            failed: run.failed,
-            skipped: run.skipped,
+        |_, run| {
+            Ok(PastRunKeys {
+                selected: run.selected,
+                failed: run.failed,
+                skipped: run.skipped,
+            })
         },
         |_, _, results| {
             Ok(PastRunKeys {

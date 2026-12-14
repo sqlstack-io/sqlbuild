@@ -39,11 +39,17 @@ pub struct PastRunSettings {
     pub settings: BTreeMap<String, Json>,
 }
 
-impl From<&PastRunResults> for PastRunSettings {
-    fn from(run: &PastRunResults) -> Self {
-        Self {
+impl PastRunSettings {
+    /// The settings a server reported for the run typed as `id`; a refusal when it reported none, as an older server doesn't, since the command can't start from them.
+    pub fn reported(id: &str, run: &PastRunResults) -> Result<Self, String> {
+        let settings = run.settings.clone().ok_or_else(|| {
+            format!(
+                "run {id} has no recorded settings, so this command can't start from them: the server runs an older SQLBuild that doesn't report them; pass --no-inherit to select its nodes with only this command's settings"
+            )
+        })?;
+        Ok(Self {
             run_id: run.run_id.to_string(),
-            settings: run.settings.clone(),
-        }
+            settings,
+        })
     }
 }

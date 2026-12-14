@@ -1776,6 +1776,17 @@ class InheritedRunSettingsTestCase:
 
 
 @dataclass(frozen=True)
+class InheritedJobSettingsTestCase:
+    description: str
+    # The `[settings]` vars of job `nightly_job`, which builds `days`, as TOML.
+    job_vars: str
+    # The rebuild's arguments after `build`; `{run}` is the first build's ID.
+    arguments: tuple[str, ...]
+    # The `day` the rebuild wrote, or `None` when it is refused.
+    expected_day: int | None
+
+
+@dataclass(frozen=True)
 class RecordedSettingsTestCase:
     description: str
     # The command after `sqb --project-dir <project>`.

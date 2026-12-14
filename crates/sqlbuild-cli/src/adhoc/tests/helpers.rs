@@ -191,6 +191,7 @@ pub(super) fn past_runs() -> PastRuns {
             selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
             failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
             skipped: keys(&["model:orders"]),
+            settings: Some(std::collections::BTreeMap::new()),
             ..Default::default()
         },
     )])
@@ -260,7 +261,7 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
                 .iter()
                 .map(|(audit, jobs)| ((*audit).to_owned(), keys(jobs)))
                 .collect(),
-            ..Default::default()
+            settings: Some(std::collections::BTreeMap::new()),
         },
     )])
 }
@@ -269,25 +270,25 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
 pub(super) fn past_runs_with_settings() -> PastRuns {
     let mut past = past_runs();
     let first = past.get_mut("01a1d3b9").expect("the past run");
-    first.settings = std::collections::BTreeMap::from([
+    first.settings = Some(std::collections::BTreeMap::from([
         (
             "vars".to_owned(),
             serde_json::json!({"day": 7, "region": "eu"}),
         ),
         ("warehouse".to_owned(), serde_json::json!("BIG")),
         ("full_refresh".to_owned(), serde_json::json!(true)),
-    ]);
+    ]));
     past.insert(
         "02b2e4c0".to_owned(),
         PastRunResults {
             run_id: uuid::Uuid::from_u128(2),
             selected: BTreeSet::from(["model:customers".to_owned()]),
             failed: BTreeSet::from(["model:customers".to_owned()]),
-            settings: std::collections::BTreeMap::from([
+            settings: Some(std::collections::BTreeMap::from([
                 ("start_cursor_int".to_owned(), serde_json::json!("1")),
                 ("end_cursor_int".to_owned(), serde_json::json!("9")),
                 ("ignore_audit_failures".to_owned(), serde_json::json!(true)),
-            ]),
+            ])),
             ..Default::default()
         },
     );

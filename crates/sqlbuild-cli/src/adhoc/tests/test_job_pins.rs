@@ -352,6 +352,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             selected: keys(&["model:customers", "model:orders"]),
             failed: keys(&["model:customers"]),
             skipped: BTreeSet::new(),
+            settings: Some(BTreeMap::new()),
             ..Default::default()
         },
     )]);
