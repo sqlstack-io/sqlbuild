@@ -14,6 +14,8 @@ pub(crate) mod helpers;
 pub(crate) mod load_gate_helpers;
 #[path = "load_gate/test_types.rs"]
 pub(crate) mod load_gate_test_types;
+#[path = "location_sync/helpers.rs"]
+pub(crate) mod location_sync_helpers;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
 #[path = "retries/helpers.rs"]

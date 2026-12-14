@@ -122,3 +122,27 @@ pub(super) struct UnchangedNodeRetentionTestCase {
     /// Whether the current snapshot still reads the unchanged node exactly as published.
     pub(super) expected_unchanged_node_whole: bool,
 }
+
+#[derive(Debug)]
+pub(super) struct PublicationTurnsTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) nodes: usize,
+    /// For the first publication, then the same content republished: its staging turns, the most statements any staging turn issued, and the statements of its final turn.
+    pub(super) expected_turns: [PublicationTurns; 2],
+}
+
+/// The writer turns one publication took.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct PublicationTurns {
+    pub(super) staging_turns: usize,
+    pub(super) largest_staging_turn: usize,
+    pub(super) final_turn_statements: usize,
+}
+
+#[derive(Debug)]
+pub(super) struct CollectedBodyTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) expected_whole: bool,
+}
