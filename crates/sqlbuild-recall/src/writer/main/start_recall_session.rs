@@ -3,7 +3,7 @@
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use crate::records::main::invocation_row::invocation_row;
-use crate::writer::_helpers::delivery::{Shared, deliver, locked};
+use crate::writer::_helpers::delivery::{Shared, locked, spawn_delivery};
 use crate::writer::_helpers::queue::WriterState;
 use crate::writer::_helpers::session::severity_rank;
 use crate::writer::models::{DeliveryStream, Priority, RecallSession, SessionConfig};
@@ -35,10 +35,7 @@ pub fn start_recall_session(config: SessionConfig) -> RecallSession {
         min_severity: severity_rank(&config.diagnostics_min_severity),
         delivery: Mutex::new(None),
     };
-    let spawned = std::thread::Builder::new()
-        .name("sqlbuild-recall".to_owned())
-        .spawn(move || deliver(&shared, &config));
-    match spawned {
+    match spawn_delivery(shared, config) {
         Ok(handle) => {
             *session
                 .delivery

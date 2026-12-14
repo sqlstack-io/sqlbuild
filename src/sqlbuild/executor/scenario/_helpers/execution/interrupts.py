@@ -23,10 +23,11 @@ def cleanup_interrupted_scenarios(
         return
     try:
         scenario_plan: ScenarioExecutionPlan
-        for scenario_plan in scenario_plans:
-            _ = execute_scenario_cleanup(
-                scenario_plan=scenario_plan, adapter=adapter, connection=connection
-            )
+        with interrupts.cleanup_statements():
+            for scenario_plan in scenario_plans:
+                _ = execute_scenario_cleanup(
+                    scenario_plan=scenario_plan, adapter=adapter, connection=connection
+                )
     except KeyboardInterrupt:
         interrupts.abandon()
         raise

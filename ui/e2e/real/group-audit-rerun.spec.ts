@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { RealServer } from './server';
+import { confirmRerun, RealServer } from './server';
 
 // A group of two jobs, one of which builds two models and then fails its end-of-build audit, which finds an order with
 // no payment. Every model builds, so the group run failed only that audit. Its page's "Rerun what didn't succeed"
-// opens Plan on a filter of the group, which plans only the member that ran the audit, and Run starts one new run of
-// the group that reruns the audit there alone: its result is recorded and no model is built again.
+// starts, once confirmed, one new run of the group filtered to what didn't succeed, which holds only the member that
+// ran the audit and reruns the audit there alone: its result is recorded and no model is built again.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -64,22 +64,7 @@ test("Rerun what didn't succeed on a group that failed only an audit reruns the 
 	await page.goto(`${server.uiUrl}/runs/${failed}`);
 	// The member's failed audit arrives with its events, which turns the plain Rerun into the menu.
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed', { timeout: 30_000 });
-	await page.getByTestId('rerun-menu').click();
-	await page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed}`, { timeout: 30_000 });
-	await expect(page.getByTestId('group-plan').or(page.getByTestId('adhoc-error'))).toBeVisible({ timeout: 90_000 });
-	expect(await page.getByTestId('adhoc-error').allTextContents(), 'the filter plans without an error').toEqual([]);
-	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 90_000 });
-	const stages = await page
-		.getByTestId('plan-stage')
-		.evaluateAll((stages) => stages.map((s) => [...s.querySelectorAll('[data-testid=plan-member]')].map((m) => m.getAttribute('data-job'))));
-	expect(stages, 'the plan holds only the member that ran the audit').toEqual([['checked_job']]);
-	const run = page.getByRole('button', { name: 'Run', exact: true });
-	await expect(run).toBeEnabled();
-	await run.click();
-	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
-	const rerun = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
-	expect(rerun).not.toBe(failed);
+	const rerun = await confirmRerun(page, /^Rerun what didn't succeed/);
 	await server.until('the rerun to end', async () => ended(await server.status(rerun)));
 
 	expect((await server.runs()).find((r) => r.run_id === rerun), server.tail()).toMatchObject({ job_key: GROUP, rerun_of_run_id: failed });

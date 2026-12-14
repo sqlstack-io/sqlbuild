@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from sqlbuild._native import (
@@ -32,7 +34,11 @@ from sqlbuild.executor.python_nodes.main._fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
-from sqlbuild.executor.run.constants import RUN_POST_HOOK_FAILED_CODE, RUN_PRE_HOOK_FAILED_CODE
+from sqlbuild.executor.run.constants import (
+    HOOK_IDENTITY_CACHE_SIZE,
+    RUN_POST_HOOK_FAILED_CODE,
+    RUN_PRE_HOOK_FAILED_CODE,
+)
 from sqlbuild.executor.run.models import (
     HookContext,
     HookExecutionResult,
@@ -324,6 +330,21 @@ def _invoke_python_hook(
     return False
 
 
+@lru_cache(maxsize=HOOK_IDENTITY_CACHE_SIZE)
+def _hook_identity(
+    *, function: Callable[..., object], name: str, description: str | None, project_dir: Path
+) -> PythonNodeIdentity:
+    """A hook's identity, built once per discovered function, not once per model it runs on."""
+
+    return build_python_node_identity(
+        node_type=NODE_TYPE_HOOK,
+        node_name=name,
+        function=function,
+        project_dir=project_dir,
+        decorator_config={"description": description},
+    )
+
+
 def _record_python_hook_identity(
     *,
     hook_function: DiscoveredHookFunction,
@@ -334,12 +355,11 @@ def _record_python_hook_identity(
     model_name: str,
     python_identity_recorder: PythonIdentityRecorder | None,
 ) -> None:
-    identity: PythonNodeIdentity = build_python_node_identity(
-        node_type=NODE_TYPE_HOOK,
-        node_name=hook_function.name,
+    identity: PythonNodeIdentity = _hook_identity(
         function=hook_function.function,
+        name=hook_function.name,
+        description=hook_function.description,
         project_dir=hook_function.file_path.parents[len(hook_function.relative_path.parts) - 1],
-        decorator_config={"description": hook_function.description},
     )
     if python_identity_recorder is not None:
         python_identity_recorder(identity=identity, _target_name=model_name)

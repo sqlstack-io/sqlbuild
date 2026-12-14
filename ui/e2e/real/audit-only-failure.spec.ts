@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RealServer } from './server';
+import { confirmRerun, RealServer } from './server';
 
 // Two jobs build the same two models, and an end-of-build audit over them finds an order with no payment. Every
 // model builds, so only the audit fails. On a real server the run page reads the check's result from its outcome:
@@ -55,9 +55,12 @@ test("a run that failed only an audit says so, and offers to rerun what didn't s
 	// The check's result comes with the run's events, read after the first paint.
 	await expect(page.getByTestId('rerun-menu'), 'the failed audit counts as a failure').toHaveText(/Rerun failed/, { timeout: 30_000 });
 	await expect(page.getByTestId('run-summary')).toContainText('1 audit failed');
-	await page.getByTestId('rerun-menu').click();
-	await page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${strictRun}`, { timeout: 30_000 });
+	const rerun = await confirmRerun(page, /^Rerun what didn't succeed/);
+	await server.until('the rerun to end', async () => ended(await server.status(rerun)));
+	expect((await server.runs()).find((r) => r.run_id === rerun), server.tail()).toMatchObject({ job_key: 'strict_job', rerun_of_run_id: strictRun });
+	// The tables are unchanged, so the audit fails again; what matters is that only the audit ran.
+	expect(recorded(rerun).filter((row) => row.startsWith('node ')), 'neither model is built again').toEqual([]);
+	expect(recorded(rerun).filter((row) => row.startsWith('check ')).length, 'the audit ran again').toBe(1);
 });
 
 test('a run whose job ignores audit failures reads as no failure', async ({ page }) => {

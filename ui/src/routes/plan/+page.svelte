@@ -44,7 +44,7 @@
 	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
-	import { changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
+	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
@@ -582,6 +582,8 @@
 			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy && !workError.cancelled ? workError.message : null))
 			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy && !planError.cancelled ? planError.message : null))
 	);
+	/** A plan error as shown: an ad hoc plan's leaves out the hints it can't use. */
+	const shownError = (error: string | null | undefined) => (error && !jobWork ? adhocErrorText(error) : error);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
 		problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
@@ -746,7 +748,7 @@
 		</div>
 	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
-			<p>{problem}</p>
+			<p>{shownError(problem)}</p>
 			{#each cloneCommands(problem) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
 		</div>
 	{/if}
@@ -868,7 +870,7 @@
 					{:else if memberShown?.error}
 						<div class="member-error" data-testid="plan-member-error">
 							<b>{memberShown.job} couldn't be planned</b>
-							<pre>{memberShown.error}</pre>
+							<pre>{shownError(memberShown.error)}</pre>
 						</div>
 					{:else if memberShown?.plan}
 						{#key memberShown.job}
@@ -933,13 +935,13 @@
 							member = name;
 							view = 'plan';
 						}}>{name}</button>{/each}{failedMembers.rest} couldn't be planned. {failedMembers.fix}</span>
-			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{blockedReason}</span>{/if}
+			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{shownError(blockedReason)}</span>{/if}
 		</div>
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
 		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
-		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={shownError(blockedReason) ?? undefined} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 	{#if confirmingRun}
 		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->
@@ -951,7 +953,7 @@
 					? 'The run works out its own plan when it starts, like a scheduled run.'
 					: canLaunch
 						? 'Run it as planned, or cancel to look at the plan first.'
-						: (blockedReason ?? problem ?? "Run can't start this plan.")}
+						: (shownError(blockedReason ?? problem) ?? "Run can't start this plan.")}
 				confirm={runsUnplanned ? 'Run anyway' : 'Run'}
 				disabled={!runsUnplanned && !canLaunch}
 				onconfirm={launch}
