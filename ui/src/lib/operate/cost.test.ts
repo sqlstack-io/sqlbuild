@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { RunCostRow } from '$lib/api';
-import { combinedSource, costSummary, costTitle, formatQueryCost, runCostOf } from './cost';
+import { combinedSource, costOf, costSummary, costTitle, formatQueryCost, runCostOf } from './cost';
 
 const row = (overrides: Partial<RunCostRow>): RunCostRow => ({
 	priceSource: overrides.usd === null ? null : 'config',
 	nodeKey: `${overrides.resourceType ?? 'model'}:${overrides.resourceName ?? 'orders'}`,
 	buildRunId: 'b1',
+	runId: 'r1',
 	resourceType: 'model',
 	resourceName: 'orders',
 	warehouseName: 'LOAD_WH',
@@ -53,6 +54,27 @@ describe("a run's estimated query cost", () => {
 	it("shows a group run's weakest collection and drops dollars when any job run has no price", () => {
 		const cost = runCostOf([run({ buildRunId: 'b1', status: 'complete' }), run({ buildRunId: 'b2', status: 'partial', usd: null, statementsExpected: 5, statementsObserved: 2 })]);
 		expect([cost.status, cost.usd, cost.statementsObserved, cost.statementsExpected]).toEqual(['partial', null, 6, 9]);
+	});
+
+	it("keeps each job run's cost of a node two jobs of a group run build, and sums what a narrowing shows", () => {
+		const cost = runCostOf([
+			run({ runId: 'load', buildRunId: 'b1', credits: 3.5, usd: 10.5 }),
+			row({ runId: 'load', buildRunId: 'b1', credits: 3, usd: 9 }),
+			row({ runId: 'load', buildRunId: 'b1', resourceName: 'customers', credits: 0.5, usd: 1.5 }),
+			run({ runId: 'stage', buildRunId: 'b2', credits: 3, usd: 9 }),
+			row({ runId: 'stage', buildRunId: 'b2', credits: 1, usd: 3 }),
+			row({ runId: 'stage', buildRunId: 'b2', resourceName: 'customers', credits: 2, usd: 6 })
+		]);
+		expect(cost.usd).toBe(19.5);
+		expect(cost.resources.map((r) => [r.runId, r.nodeKey, r.usd])).toEqual([
+			['load', 'model:orders', 9],
+			['stage', 'model:customers', 6],
+			['stage', 'model:orders', 3],
+			['load', 'model:customers', 1.5]
+		]);
+		expect(costOf(cost.resources.filter((r) => r.runId === 'load')).usd).toBe(10.5);
+		expect(costOf(cost.resources.filter((r) => r.runId === 'stage')).usd).toBe(9);
+		expect(costOf([]).usd).toBe(0);
 	});
 
 	it('is none until a collection synced', () => {

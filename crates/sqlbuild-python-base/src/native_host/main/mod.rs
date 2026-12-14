@@ -1,5 +1,6 @@
 pub mod check_signals;
 pub mod connection_failure;
+pub mod exit_past_running_thread;
 pub mod flush_console;
 pub mod host_entry;
 pub mod host_error;

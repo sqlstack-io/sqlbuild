@@ -383,6 +383,8 @@ pub struct PythonPlanText {
     pub identity_status: String,
     pub source_diff: Vec<String>,
     pub dependency_diff: Vec<String>,
+    /// The first-party modules whose code changed the node, such as `imported module a/b.py`.
+    pub changed_modules: Vec<String>,
     /// What the node now also waits on, or no longer, through its job and tag dependencies.
     pub wait_changes: Vec<String>,
     /// Why the node will not run on the plan's target: it, or a node upstream of it, is not on it.

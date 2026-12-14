@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adhocRerunCommand, carriedFlags, downstreamInRun, nodeRerunChoices, selectionRerun } from './selection-rerun';
+import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun } from './selection-rerun';
 
 describe('rerunning the selection', () => {
 	it('keeps every word within the run, so the new run is linked as its rerun, and keeps the excludes as written', () => {
@@ -15,9 +15,9 @@ describe('rerunning the selection', () => {
 
 	it('reruns an ad-hoc build with its own flags, but the new selection in place of its own', () => {
 		const ran = ['build', '--select', 'tag:marts', '--full-refresh', '--exclude', 'dim_x', '--max-microbatches', '4'];
-		expect(adhocRerunCommand({ select: 'fct_orders', exclude: '' }, 'r1', true, ran)).toEqual(['build', '--select', 'fct_orders+,run:r1', '--full-refresh', '--max-microbatches', '4']);
+		expect(rerunBuildCommand(selectionRerun({ select: 'fct_orders', exclude: '' }, 'r1', true), ran)).toEqual(['build', '--select', 'fct_orders+,run:r1', '--full-refresh', '--max-microbatches', '4']);
 		// A job's run has no command of its own: the job's settings apply.
-		expect(adhocRerunCommand({ select: 'fct_orders', exclude: '' }, 'r1', false, null)).toEqual(['build', '--select', 'fct_orders,run:r1']);
+		expect(rerunBuildCommand(selectionRerun({ select: 'fct_orders', exclude: '' }, 'r1', false), null)).toEqual(['build', '--select', 'fct_orders,run:r1']);
 		expect(carriedFlags(['build', '-s', 'a', 'b'])).toEqual([]);
 	});
 
@@ -63,5 +63,28 @@ describe('rerun choices for picked nodes', () => {
 		expect(nodeRerunChoices(['b', 'd'], nodes, edges).map((c) => c.key)).toEqual(['from_selected', 'selected_only']);
 		const live = [{ nodeKey: 'a', status: 'running' as const }, { nodeKey: 'b', status: 'pending' as const }];
 		expect(nodeRerunChoices(['a', 'b'], live, edges)).toMatchObject([{ key: 'from_selected', succeeded: 0 }, { key: 'selected_only', succeeded: 0 }]);
+	});
+});
+
+// A rerun repeats its run faithfully: whatever goes beyond the job's own settings is named, to be reviewed before it runs.
+describe('what a rerun repeats', () => {
+	const job = { command: null, settings: {}, window: null };
+	it("names an ad-hoc build's flags, a job run's cursor window by the kind of cursor, and a full refresh the job doesn't set", () => {
+		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": 1}'] }, null)).toEqual(['--full-refresh', '--vars', '{"a": 1}']);
+		expect(repeatedFlags({ ...job, window: { start: '100', end: '250' } }, {})).toEqual(['--start-cursor-int', '100', '--end-cursor-int', '250']);
+		expect(repeatedFlags({ ...job, window: { start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' } }, {})).toEqual(['--start-cursor-ts', '2026-12-01T00:00:00Z', '--end-cursor-ts', '2026-12-02T00:00:00Z']);
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, {})).toEqual(['--full-refresh']);
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, null), 'kept while the job is unknown').toEqual(['--full-refresh']);
+	});
+
+	it("repeats nothing the job's own settings give", () => {
+		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, { full_refresh: true }), "the job's own full refresh").toEqual([]);
+		expect(repeatedFlags({ ...job, settings: { start_cursor_ts: '2026-12-01' } }, { start_cursor_ts: '2026-12-01' }), 'a cursor setting is no full refresh').toEqual([]);
+		expect(repeatedFlags(job, null)).toEqual([]);
+	});
+
+	it('opens the Plan page on the selection with every flag, a value holding a space kept one word', () => {
+		const href = rerunPlanHref('build', 'job_group:nightly,failed:r1+,run:r1', ['orders_notify'], ['--full-refresh', '--vars', '{"a": 1}']);
+		expect(decodeURIComponent(href.slice('/plan?cmd='.length))).toBe(`sqb build -s job_group:nightly,failed:r1+,run:r1 --exclude orders_notify --full-refresh --vars '{"a": 1}'`);
 	});
 });

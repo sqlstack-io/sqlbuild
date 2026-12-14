@@ -43,11 +43,11 @@ _ORIGINAL_RETRY: str = "RetryPolicy(max_attempts=2, retry_on=RuntimeError)"
             expected_loader_version_count=2,
         ),
         PythonNodeIdentityBuildE2ETestCase(
-            description="asset retry edit keeps every version unchanged",
+            description="asset retry constant edit changes only the asset",
             edited_path=_ASSETS_PATH,
             original_text=_ORIGINAL_RETRY,
             edited_text="RetryPolicy(max_attempts=5, retry_on=RuntimeError)",
-            expected_asset_identity_status="unchanged",
+            expected_asset_identity_status="changed",
             expected_loader_version_count=1,
         ),
     ],
@@ -162,17 +162,96 @@ def test_given_built_python_nodes_when_editing_decorator_inputs_then_identity_tr
     "test_case",
     [
         PythonHelperPackageIdentityE2ETestCase(
-            description="relative-import helper edit changes the dependent task identity",
+            description="a function body one import away changes the task",
             edited_path="python/nodes/helpers/clean.py",
             original_text="value.strip().lower()",
             edited_text="value.strip().upper()",
             expected_identity_status="changed",
             expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/clean.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a function body two imports away changes the task",
+            edited_path="python/nodes/helpers/values.py",
+            original_text="    return value\n",
+            edited_text="    return value.upper()\n",
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/values.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a module-level constant two imports away changes the task",
+            edited_path="python/nodes/helpers/values.py",
+            original_text='STATUS: str = "shipped"',
+            edited_text='STATUS: str = "delivered"',
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/values.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a module-level plain assignment two imports away changes the task",
+            edited_path="python/nodes/helpers/values.py",
+            original_text='PREFIX = ""',
+            edited_text='PREFIX = "order:"',
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/values.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a module-level dict two imports away changes the task",
+            edited_path="python/nodes/helpers/values.py",
+            original_text='"shipped": 1',
+            edited_text='"shipped": 2',
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/values.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a module-level constant one import away changes the task",
+            edited_path="python/nodes/helpers/clean.py",
+            original_text='SEPARATOR = ":"',
+            edited_text='SEPARATOR = "|"',
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("imported module python/nodes/helpers/clean.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a module-level constant in the task's own file changes the task",
+            edited_path="python/nodes/orders/orders/asset.py",
+            original_text='RAW_STATUS = " Shipped "',
+            edited_text='RAW_STATUS = " Delivered "',
+            expected_identity_status="changed",
+            expected_version_count=2,
+            expected_changed_modules=("module python/nodes/orders/orders/asset.py",),
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a comment-only edit keeps the task unchanged",
+            edited_path="python/nodes/helpers/values.py",
+            original_text='STATUS: str = "shipped"',
+            edited_text='STATUS: str = "shipped"  # the current status',
+            expected_identity_status="unchanged",
+            expected_version_count=1,
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a formatting-only edit keeps the task unchanged",
+            edited_path="python/nodes/helpers/values.py",
+            original_text='"shipped": 1',
+            edited_text="'shipped' : 1",
+            expected_identity_status="unchanged",
+            expected_version_count=1,
+        ),
+        PythonHelperPackageIdentityE2ETestCase(
+            description="a docstring-only edit keeps the task unchanged",
+            edited_path="python/nodes/helpers/values.py",
+            original_text="def suffix(value):\n",
+            edited_text='def suffix(value):\n    """Return the status suffix."""\n',
+            expected_identity_status="unchanged",
+            expected_version_count=1,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_helper_package_with_relative_imports_when_editing_helper_then_task_identity_changes(
+def test_given_helper_package_when_editing_reached_code_then_only_behaviour_edits_change_the_task(
     test_case: PythonHelperPackageIdentityE2ETestCase,
     tmp_path: Path,
 ) -> None:
@@ -191,16 +270,29 @@ def test_given_helper_package_with_relative_imports_when_editing_helper_then_tas
             ).strip()
             + "\n",
             "python/nodes/helpers/__init__.py": "",
-            "python/nodes/helpers/values.py": 'STATUS = "shipped"\n',
+            "python/nodes/helpers/values.py": dedent(
+                """
+                PREFIX = ""
+                STATUS: str = "shipped"
+                RANKS = {"shipped": 1}
+
+
+                def suffix(value):
+                    return value
+                """
+            ).lstrip(),
             **node_module_files(
                 "python/nodes/helpers/clean.py",
                 dedent(
                     """
-                from .values import STATUS
+                from .values import PREFIX, RANKS, STATUS, suffix
+
+                SEPARATOR = ":"
 
 
                 def normalize_status(value):
-                    return f"{value.strip().lower()}:{STATUS}"
+                    status = suffix(STATUS)
+                    return f"{PREFIX}{value.strip().lower()}{SEPARATOR}{status}{RANKS.get(status, 0)}"
                 """
                 ).lstrip(),
             ),
@@ -211,12 +303,14 @@ def test_given_helper_package_with_relative_imports_when_editing_helper_then_tas
                 import python.nodes.helpers.clean
                 from sqlbuild.assets import asset
 
+                RAW_STATUS = " Shipped "
+
 
                 @asset
                 def orders(ctx):
                     '''Test task orders.'''
                     return ctx.result(
-                        payload={"status": python.nodes.helpers.clean.normalize_status(" Shipped ")}
+                        payload={"status": python.nodes.helpers.clean.normalize_status(RAW_STATUS)}
                     )
                 """
                 ).lstrip(),
@@ -247,6 +341,11 @@ def test_given_helper_package_with_relative_imports_when_editing_helper_then_tas
         str(entry["name"]): str(entry["identity_status"]) for entry in payload["python_nodes"]
     }
     assert statuses_by_name["orders"] == test_case.expected_identity_status
+    changed_modules: dict[str, tuple[str, ...]] = {
+        str(entry["name"]): tuple(entry.get("changed_modules", ()))
+        for entry in payload["python_nodes"]
+    }
+    assert changed_modules["orders"] == test_case.expected_changed_modules
     assert query_duckdb(
         db_path=project_dir / "warehouse.duckdb",
         sql=(

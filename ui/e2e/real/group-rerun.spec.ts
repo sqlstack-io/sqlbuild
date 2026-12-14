@@ -88,13 +88,17 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	// Opened again once it has ended, the run still marks when the version it moved to was published.
 	await page.reload();
 	await expect(page.getByTestId('publish-marker')).toHaveText('v2', { timeout: 30_000 });
-	// The retry left nothing to rerun, so Rerun offers the whole run alone, with no menu; that rerun builds each
-	// job's nodes once, however many attempts a job took.
+	// The retry left nothing to rerun, so Rerun offers the whole run alone, with no menu, and asks first; that rerun
+	// counts each job's nodes once, however many attempts a job took. Its hold job would hold it, so it isn't started.
 	await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0, { timeout: 30_000 });
 	const counted = (await page.getByTestId('run-summary').innerText()).match(/([\d,]+) nodes/)![1];
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun');
 	await page.getByTestId('rerun-menu').click();
-	await expect(page.getByTestId('index-will-run')).toHaveText(`Will run${counted}`, { timeout: 60_000 });
+	const confirm = page.getByTestId('confirm-dialog');
+	await expect(confirm).toContainText('Rerun the whole run?');
+	await expect(confirm).toContainText(`(${counted} nodes)`);
+	await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(confirm).toHaveCount(0);
 });
 
 test('the nodes a failed job held back in later jobs build once its retry succeeds', async () => {
