@@ -199,7 +199,7 @@ export function planSections(plan: PlanDocument): PlanSection[] {
 	add('Functions', plan.functions.filter((f) => !f.reason || f.reason === 'no_change').map(functionEntry), false, 'functions');
 	const seeds = builtSeeds(plan);
 	for (const [title, section, value] of SEED_SECTIONS) add(title, seeds.filter((s) => seedSection(s.reason) === section).map((s) => ({ name: s.name, value, detail: [] })), false, section);
-	add('Python', plan.python_nodes.map((p) => ({ name: p.name, value: `${p.kind} · ${p.identity_status}`, detail: [] })), false, 'python_nodes');
+	add('Python', plan.python_nodes.map((p) => ({ name: p.name, value: `${p.kind} · ${p.identity_status}`, detail: (p.changed_modules ?? []).map((m) => `changed: ${m}`) })), false, 'python_nodes');
 	// A planner warning names its model in `model_name`, or opens its message with it as the CLI prints it; it shows once, with the first entry for that model.
 	const claimed = new Set<PlanWarning>();
 	for (const entry of sections.filter((s) => s.changed).flatMap((s) => s.entries)) {
