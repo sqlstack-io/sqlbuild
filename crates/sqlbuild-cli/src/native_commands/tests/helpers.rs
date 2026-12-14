@@ -1282,6 +1282,7 @@ fn preview_copy(version: &str) -> sqlbuild_orchestration::warehouse_metadata::mo
         version: version.into(),
         unchanged: false,
         migrations: None,
+        old_name_views: None,
     }
 }
 
