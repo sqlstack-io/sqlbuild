@@ -321,6 +321,18 @@ fn given_a_local_command_line_when_inheriting_then_only_one_naming_a_run_is_read
             argv: &["build", "-sfailed:01a1d3b9", "--vars", r#"{"x": NaN}"#],
             expected_argv: Err("--vars"),
         },
+        InheritedArgvTestCase {
+            description: "the same flags with --no-inherit take the run's nodes only, so nothing is refused",
+            argv: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "--vars",
+                r#"{"x": NaN}"#,
+                "--no-inherit",
+            ],
+            expected_argv: Ok(None),
+        },
     ];
     for test_case in test_cases {
         let argv: Vec<String> = test_case

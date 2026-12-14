@@ -5,20 +5,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value as Json;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 
+use crate::adhoc::constants::NO_INHERIT_FLAG;
 use crate::adhoc::main::inheriting_selectors::inheriting_selectors;
 use crate::run_selectors::_helpers::past_runs::past_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
 
-/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run. `source` is asked only when it selects from one.
+/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run or passes `--no-inherit`. `source` is asked only when it selects from one.
 pub fn inherited_argv(
     argv: &[String],
     source: impl FnOnce() -> PastRunSource,
 ) -> Result<Option<Vec<String>>, String> {
     let selectors: Vec<String> = match inheriting_selectors(argv) {
         Ok(selectors) => selectors,
-        Err(_) if run_selector_ids(&attached_values(argv)).is_empty() => return Ok(None),
+        Err(_)
+            if run_selector_ids(&attached_values(argv)).is_empty()
+                || argv.iter().any(|token| token == NO_INHERIT_FLAG) =>
+        {
+            return Ok(None);
+        }
         Err(error) => return Err(error),
     };
     let ids: BTreeSet<String> = run_selector_ids(&selectors);
