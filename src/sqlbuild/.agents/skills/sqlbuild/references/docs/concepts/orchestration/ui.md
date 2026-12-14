@@ -63,7 +63,8 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
 - A location runs up to `[control] plan_slots` plans at once, 4 by default, so a slow plan doesn't
   hold up a quick one. Plans run in Python runtimes of their own, so connection checks, syncs,
   sensors, and republishing never wait behind them. A plan waiting for a free slot shows how many
-  plans are ahead of it.
+  plans are ahead of it. Each slot prepares the project's SQL tests during the first plan it runs
+  for a publication, so that plan takes longer than later plans in the same slot.
 - Limits: `build`, `clone`, and `janitor` verbs only, 20 unfinished plans per target, 10-minute
   expiry, 8 MiB max plan size.
 
