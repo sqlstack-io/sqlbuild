@@ -1280,8 +1280,13 @@ test("a group run's cost rows outside its job runs are named so and count in its
 	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
 	load.nodes['model:orders'] = 'failed';
 	load.failed = true;
-	// One row per owner of model:orders: a job run of the group, the group run itself (not one of its jobs), and none.
+	// A member with no job key, whose node opens alone, by its key across every job run.
+	const loose: FakeMemberRun = { id: `${stage.id.slice(0, -3)}999`, jobKey: '', cursor: 1, nodes: { 'model:orders': 'success' }, waits: [] };
+	run.members.push(loose);
+	// One row per owner of model:orders: job runs of the group, the group run itself (not one of its jobs), and none.
 	fake.runCost[run.id] = [
+		costRow(loose.id, 'build-keyless', '_total:dev', 0.5),
+		costRow(loose.id, 'build-keyless', 'model:orders', 0.5),
 		costRow(load.id, 'build-load', '_total:dev', 3),
 		costRow(load.id, 'build-load', 'model:orders', 3),
 		costRow(run.id, 'build-group', '_total:dev', 1),
@@ -1294,11 +1299,12 @@ test("a group run's cost rows outside its job runs are named so and count in its
 	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
 	const cost = page.getByTestId('run-cost');
 	const rows = cost.locator('table').first().locator('tbody tr');
-	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*No job run\s*\$6\.00/, /model:orders\s*Unmatched job run\s*\$3\.00/]);
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*No job run\s*\$6\.00/, /model:orders\s*Unmatched job run\s*\$3\.00/, /^\s*model:orders\s*\$1\.50/]);
 	await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+	await expect(rows.nth(2).getByRole('button')).toHaveCount(0);
 	await expect(cost.getByTestId('cost-unowned')).toHaveText("1 row names no job run and 1 row names a job run that isn't one of this group's jobs, so they count in the run's total only.");
 	const total = cost.locator('.total strong');
-	await expect(total).toHaveText('$18.00');
+	await expect(total).toHaveText('$19.50');
 
 	// Narrowed by the failed job, or to its node of model:orders, neither unowned row counts.
 	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
@@ -1308,7 +1314,12 @@ test("a group run's cost rows outside its job runs are named so and count in its
 	await rows.first().getByRole('button', { name: 'model:orders' }).click();
 	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
 	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
-	await expect(total).toHaveText('$18.00');
+	// The keyless member's node, opened alone, keeps every member's cost of it and neither unowned row.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.last().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/load_orders\s*\$9\.00/, /^\s*model:orders\s*\$1\.50/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$10.50 for the nodes shown');
+	await expect(total).toHaveText('$19.50');
 });
 
 test("a retried job's cost rows name each attempt, and its narrowing counts both", async ({ page }) => {
