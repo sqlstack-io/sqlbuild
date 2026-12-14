@@ -58,6 +58,20 @@ fn given_a_command_naming_a_job_and_a_past_run_when_they_set_something_different
             expected_offers_no_inherit: false,
         },
         InheritedJobSettingsTestCase {
+            description: "a job whose timestamp window is the run's instant, spelled with Z rather than an offset",
+            command: &["build", "--select", "job:dated", "failed:03c3f5d1"],
+            expected_refusal: None,
+            expected_offers_no_inherit: false,
+        },
+        InheritedJobSettingsTestCase {
+            description: "a job whose timestamp window has a zone where the run's has none",
+            command: &["build", "--select", "job:dated", "failed:04d4a6e2"],
+            expected_refusal: Some(
+                "which set --end-cursor-ts, --start-cursor-ts differently from the job",
+            ),
+            expected_offers_no_inherit: true,
+        },
+        InheritedJobSettingsTestCase {
             description: "a job whose settings the run keeps, its vars among the run's",
             command: &["build", "--select", "job:nightly", "failed:01a1d3b9"],
             expected_refusal: None,

@@ -263,3 +263,6 @@ pub(crate) const SHORT_SELECT_FLAG: &str = "-s";
 
 /// The key prefix of a published load, whose deps may name Python nodes.
 pub(crate) const LOAD_KEY_PREFIX: &str = "load:";
+
+/// The `datetime.fromisoformat` rules timestamp cursor bounds are read with.
+pub(crate) const CURSOR_ISO_PYTHON_MINOR: u8 = 12;

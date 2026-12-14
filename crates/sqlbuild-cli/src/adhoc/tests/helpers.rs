@@ -291,7 +291,7 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
     )])
 }
 
-/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, and run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings.
+/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings, and runs `03c3f5d1` and `04d4a6e2` over job `dated`'s timestamp window spelled with `Z` and without a zone.
 pub(super) fn past_runs_with_settings() -> PastRuns {
     let mut past = past_runs();
     let first = past.get_mut("01a1d3b9").expect("the past run");
@@ -303,6 +303,24 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
         ("warehouse".to_owned(), serde_json::json!("BIG")),
         ("full_refresh".to_owned(), serde_json::json!(true)),
     ]));
+    for (id, (start, end)) in [
+        ("03c3f5d1", ("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z")),
+        ("04d4a6e2", ("2026-01-01T00:00:00", "2026-02-01T00:00:00")),
+    ] {
+        past.insert(
+            id.to_owned(),
+            PastRunResults {
+                run_id: uuid::Uuid::from_u128(3),
+                selected: BTreeSet::from(["model:customers".to_owned()]),
+                failed: BTreeSet::from(["model:customers".to_owned()]),
+                settings: Some(BTreeMap::from([
+                    ("start_cursor_ts".to_owned(), json!(start)),
+                    ("end_cursor_ts".to_owned(), json!(end)),
+                ])),
+                ..Default::default()
+            },
+        );
+    }
     past.insert(
         "02b2e4c0".to_owned(),
         PastRunResults {
