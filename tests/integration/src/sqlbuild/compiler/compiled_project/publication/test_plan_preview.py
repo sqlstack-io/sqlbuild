@@ -782,38 +782,56 @@ def test_given_a_provider_missing_secrets_when_the_location_plans_then_the_plan_
             description="a table whose move is recorded plans it done without its origin",
             header="materialized table",
             moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
             expected_decision="renamed",
             expected_completed=True,
             expected_code="M101",
+            expected_old_name_action="live",
         ),
         RecordedMovePreviewTestCase(
             description="a view whose move is recorded plans it done without its origin",
             header="materialized view",
             moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
             expected_decision="renamed",
             expected_completed=True,
             expected_code="M101",
+            expected_old_name_action="live",
         ),
         RecordedMovePreviewTestCase(
             description="an incremental whose move is recorded plans it done without its origin",
             header=INCREMENTAL_MOVE_HEADER,
             moved_builds=1,
+            dropped_types=("VIEW", "BASE TABLE"),
             expected_decision="done",
             expected_completed=True,
             expected_code="M101",
+            expected_old_name_action="live",
+        ),
+        RecordedMovePreviewTestCase(
+            description="a table whose move is recorded keeps its old-name view entry",
+            header="materialized table",
+            moved_builds=1,
+            dropped_types=(),
+            expected_decision="renamed",
+            expected_completed=True,
+            expected_code="M101",
+            expected_old_name_action="live",
         ),
         RecordedMovePreviewTestCase(
             description="a built origin dropped before any move is recorded still stops the build",
             header="materialized table",
             moved_builds=0,
+            dropped_types=("VIEW", "BASE TABLE"),
             expected_decision="origin_missing",
             expected_completed=False,
             expected_code="M102",
+            expected_old_name_action=None,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_moved_model_whose_origin_is_gone_when_the_location_previews_it_then_it_plans_as_live(
+def test_given_a_moved_model_when_the_location_previews_it_then_it_plans_its_move_and_old_name_as_live(
     test_case: RecordedMovePreviewTestCase, tmp_path: Path
 ) -> None:
     expected: tuple[str, bool, list[str]] = (
@@ -822,8 +840,15 @@ def test_given_a_moved_model_whose_origin_is_gone_when_the_location_previews_it_
         [test_case.expected_code],
     )
 
-    planned: list[tuple[str, bool, list[str]]] = moved_model_plans(
-        tmp_path, test_case.header, moved_builds=test_case.moved_builds
+    plans: list[tuple[str, bool, list[str], str, str | None]] = moved_model_plans(
+        tmp_path,
+        test_case.header,
+        moved_builds=test_case.moved_builds,
+        dropped_types=test_case.dropped_types,
     )
 
-    assert planned == [expected, expected], test_case.description
+    assert (plans[0][:3], plans[0][4], plans[1]) == (
+        expected,
+        test_case.expected_old_name_action,
+        plans[0],
+    ), test_case.description

@@ -109,6 +109,32 @@ pub struct StateMigration {
     pub created_at: DateTime<Utc>,
 }
 
+/// One old-name view step as the old-name view state table holds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StateOldNameView {
+    pub location: StateLocation,
+    pub event_id: String,
+    pub target_name: Option<String>,
+    pub event_type: String,
+    pub migration_event_id: String,
+    pub destination_model: String,
+    pub old_database: Option<String>,
+    pub old_schema: Option<String>,
+    pub old_name: String,
+    pub new_database: Option<String>,
+    pub new_schema: String,
+    pub new_name: String,
+    pub view_retention: Option<String>,
+    pub archive_name: Option<String>,
+    pub column_aliases: Option<String>,
+    pub grants_copied: Option<String>,
+    pub view_sql: Option<String>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub drop_reason: Option<String>,
+    pub run_id: String,
+    pub created_at: DateTime<Utc>,
+}
+
 /// Where the facts come from: a synced copy of the warehouse state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncedProvenance {
@@ -133,6 +159,9 @@ pub struct WarehouseStateParts {
     /// Every recorded model move; `None` when the copy leaves migration history out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migrations: Option<Vec<StateMigration>>,
+    /// Every old-name view step; `None` when the copy leaves old-name view history out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_name_views: Option<Vec<StateOldNameView>>,
 }
 
 /// The facts indexed by name; every lookup is a hash lookup over the folded identifier.

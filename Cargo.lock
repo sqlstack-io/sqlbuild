@@ -6878,6 +6878,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "pyo3",
+ "serde",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-attachments",

@@ -1412,6 +1412,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/preview_state_parts.rs"]
+reason = "state_migration and state_old_name_view each move one mirrored record type into its own state type field by field; the two tables share only the state location fields."
+
+[[dupes.allowlist]]
 paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_policy/rules/execution_observability.py"]
 reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
 

@@ -4942,6 +4942,8 @@ export interface components {
             /** @description Every mirrored model move when asked for; omitted otherwise, as older locations reject it. */
             migrations?: components["schemas"]["WarehouseMigrationRecord"][] | null;
             observations: components["schemas"]["WarehouseObservationRecord"][];
+            /** @description Every mirrored old-name view step when moves are asked for; omitted otherwise. */
+            old_name_views?: components["schemas"]["WarehouseOldNameRecord"][] | null;
             relations: components["schemas"]["WarehouseCatalogRecord"][];
             /** Format: date-time */
             synced_at?: string | null;
@@ -4958,7 +4960,7 @@ export interface components {
             generation: number;
             /** @description The mirror version of the copy the location holds; an unchanged mirror returns no records. */
             known_version?: string | null;
-            /** @description Whether the copy carries recorded model moves; sent only when set, as older servers reject it. */
+            /** @description Whether the copy carries recorded model moves and old-name view history; sent only when set, as older servers reject it. */
             migrations?: boolean;
             /** Format: uuid */
             session_id: string;
@@ -7218,6 +7220,33 @@ export interface components {
             state_database?: string | null;
             state_schema: string;
             value: string;
+        };
+        /** @description Preserve nullable compatibility-view facts without projecting live warehouse existence. */
+        WarehouseOldNameRecord: {
+            archive_name?: string | null;
+            column_aliases?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            destination_model: string;
+            drop_reason?: string | null;
+            event_id: string;
+            event_type: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            grants_copied?: string | null;
+            migration_event_id: string;
+            new_database?: string | null;
+            new_name: string;
+            new_schema: string;
+            old_database?: string | null;
+            old_name: string;
+            old_schema?: string | null;
+            run_id: string;
+            state_database?: string | null;
+            state_schema: string;
+            target_name?: string | null;
+            view_retention?: string | null;
+            view_sql?: string | null;
         };
         /**
          * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
