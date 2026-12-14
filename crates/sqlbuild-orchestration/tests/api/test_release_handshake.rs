@@ -160,6 +160,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                 session_id,
                 target: input.target.clone(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             let polled = client
                 .post(format!("{}/api/locations/{location_id}/work/poll", api.url))

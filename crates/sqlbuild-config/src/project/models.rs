@@ -67,6 +67,8 @@ pub struct ControlConfig {
     pub sync_at_least_every_seconds: Option<u64>,
     /// Seconds `sqb location serve` waits after a failed warehouse read before its first retry; later retries wait twice as long.
     pub sync_retry_after_seconds: Option<u64>,
+    /// How many plans `sqb location serve` runs at once, each in its own interpreter.
+    pub plan_slots: Option<u32>,
 }
 
 /// Each declared pool's limit, and its limit on each target in `[targets]`, overrides applied.

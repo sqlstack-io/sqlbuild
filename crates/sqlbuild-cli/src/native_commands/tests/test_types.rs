@@ -670,6 +670,43 @@ pub(super) struct GroupStepsTestCase {
     pub(super) expected_steps: Vec<&'static str>,
 }
 
+/// A location holding `runtimes` plan runtimes stops serving after one of its slots planned.
+pub(super) struct HeldRuntimesTestCase {
+    pub(super) description: &'static str,
+    pub(super) runtimes: usize,
+    /// Whether each runtime's channel is open while the location serves, then after it stops.
+    pub(super) expected_open: (&'static [bool], &'static [bool]),
+}
+
+/// A group's members planned across runtimes, each reporting a step after it starts.
+pub(super) struct MemberStepsTestCase {
+    pub(super) description: &'static str,
+    /// How many idle runtimes the group borrows besides its own.
+    pub(super) idle: usize,
+    /// The member numbers shown as each member starts, in order.
+    pub(super) expected_started: &'static [usize],
+}
+
+/// A plan slot taking a runtime from a location's plan runtimes, then taking one again after runtimes come back.
+pub(super) struct LendOrderTestCase {
+    pub(super) description: &'static str,
+    /// How many idle runtimes a group plan borrows while the slot holds its first.
+    pub(super) group_borrows: usize,
+    /// The slot of the runtime taken first and of the one taken again.
+    pub(super) expected_slots: (usize, usize),
+}
+
+/// A group's members planned across its own runtime and the idle ones of the location's.
+pub(super) struct SplitGroupPlanTestCase {
+    pub(super) description: &'static str,
+    /// The location's other plan runtimes, idle when the group plan starts.
+    pub(super) idle: usize,
+    pub(super) jobs: &'static [&'static str],
+    pub(super) expected_planning_at_once: usize,
+    /// Each step the plan reports, up to the member's job.
+    pub(super) expected_steps: &'static [&'static str],
+}
+
 /// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.
 pub(super) struct HashReconcileTestCase {
     pub(super) description: &'static str,
@@ -728,4 +765,46 @@ pub(super) struct ScriptWriterTestCase {
     pub(super) writer: fn(&std::path::Path, &str),
     /// Whether this thread passed the script's bytes to `write`, holding a write handle a parallel fork could inherit.
     pub(super) expected_written_here: bool,
+}
+
+/// A plan slot told its held copy is unchanged, after another slot replaced it or not.
+pub(super) struct UnchangedCopyTestCase {
+    pub(super) description: &'static str,
+    /// The copies other slots held after it.
+    pub(super) replaced_by: &'static [&'static str],
+    /// The version the pinned copy reports and the version its file holds, or `None` when the slot reads the copy again.
+    pub(super) expected_pinned: Option<(&'static str, &'static str)>,
+}
+
+/// Plan slots holding copies in turn while each one's plan still runs.
+pub(super) struct CopiesReadTestCase {
+    pub(super) description: &'static str,
+    pub(super) versions: &'static [&'static str],
+    /// The version each slot reports and the version its plan's file holds.
+    pub(super) expected_read: &'static [(&'static str, &'static str)],
+}
+
+/// A group plan's interpreter answering with `script`, and the message each of the group's two members gets.
+pub(super) struct GroupReplyTestCase {
+    pub(super) description: &'static str,
+    pub(super) script: &'static str,
+    pub(super) expected_messages: [&'static str; 2],
+}
+
+/// A plan slot waiting for a runtime while the location's published version moves from 1 to `meanwhile`, then claiming a plan on version `claimed`.
+pub(super) struct SlotWaitTestCase {
+    pub(super) description: &'static str,
+    pub(super) meanwhile: Option<i64>,
+    pub(super) claimed: i64,
+    /// The kind of outcome the slot reports for the plan.
+    pub(super) expected_outcome: &'static str,
+}
+
+/// Idle plan slots of one location polling a server with no plan for them for `intervals` idle intervals and half of one more, with the location's files changing `changed_tenths` tenths of an interval in, if given.
+pub(super) struct IdleSlotPollsTestCase {
+    pub(super) description: &'static str,
+    pub(super) slots: usize,
+    pub(super) intervals: u32,
+    pub(super) changed_tenths: Option<u32>,
+    pub(super) expected_polls: usize,
 }

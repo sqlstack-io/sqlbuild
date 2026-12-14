@@ -165,12 +165,16 @@ pub(crate) async fn run_group_plan(
 ) -> Result<Option<Vec<LocationPlan>>, ControlError> {
     Ok(runtime_reply(runtime, request, on_progress, stopped)
         .await?
-        .map(
-            |reply| match reply.as_ref().and_then(|reply| reply["members"].as_array()) {
+        .map(|reply| {
+            let reply: Value = reply.unwrap_or_default();
+            match reply["members"].as_array() {
                 Some(replies) if replies.len() == members => {
                     replies.iter().map(reply_plan).collect()
                 }
+                _ if reply["failed"].is_object() => {
+                    vec![without_diffs(plan_error(&reply["failed"])); members]
+                }
                 _ => vec![without_diffs(plan_failure(PLAN_NOT_PRODUCED)); members],
-            },
-        ))
+            }
+        }))
 }

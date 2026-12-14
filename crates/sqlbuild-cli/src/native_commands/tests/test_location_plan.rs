@@ -11,7 +11,7 @@ use chrono::TimeDelta;
 use crate::native_commands::_helpers::location::group_plan::group_step;
 use crate::native_commands::_helpers::location::plan_document::plan_document;
 use crate::native_commands::_helpers::location::plan_request::{
-    plan_arguments, plans_changes, run_plan, selected_names,
+    plan_arguments, plans_changes, run_group_plan, run_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
 use crate::native_commands::_helpers::location::work::next_work_check;
@@ -22,12 +22,22 @@ use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
+use crate::native_commands::tests::helpers::{copies_read_by_slots, pinned_when_unchanged};
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
+use crate::native_commands::tests::helpers::{idle_slot_polls, slot_outcome_after_waiting};
+use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
+use crate::native_commands::tests::test_types::{CopiesReadTestCase, UnchangedCopyTestCase};
+use crate::native_commands::tests::test_types::{
+    GroupReplyTestCase, IdleSlotPollsTestCase, SlotWaitTestCase,
+};
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
+};
+use crate::native_commands::tests::test_types::{
+    HeldRuntimesTestCase, LendOrderTestCase, MemberStepsTestCase, SplitGroupPlanTestCase,
 };
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
@@ -432,6 +442,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
         safety_sync_seconds: 0,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     };
     for test_case in test_cases {
         let settings = serde_json::from_value(test_case.settings).expect("settings");
@@ -546,6 +557,151 @@ fn given_a_group_plans_runtime_lines_when_reporting_progress_then_each_step_name
 }
 
 #[test]
+fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them_in_group_order_and_the_runtimes_go_back()
+ {
+    const FIVE: &[&str] = &[
+        "orders_job",
+        "customers_job",
+        "products_job",
+        "inventory_job",
+        "refunds_job",
+    ];
+    let test_cases = [
+        SplitGroupPlanTestCase {
+            description: "five members and two idle runtimes plan in three at once",
+            idle: 2,
+            jobs: FIVE,
+            expected_planning_at_once: 3,
+            expected_steps: &[
+                "Planning member 1 of 5",
+                "Planning member 2 of 5",
+                "Planning member 3 of 5",
+                "Planning member 4 of 5",
+                "Planning member 5 of 5",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "with no runtime idle, the group's own plans every member",
+            idle: 0,
+            jobs: &["orders_job", "customers_job", "products_job"],
+            expected_planning_at_once: 1,
+            expected_steps: &[
+                "Planning member 1 of 3",
+                "Planning member 2 of 3",
+                "Planning member 3 of 3",
+            ],
+        },
+        SplitGroupPlanTestCase {
+            description: "more idle runtimes than members borrows one per other member",
+            idle: 3,
+            jobs: &["orders_job", "customers_job"],
+            expected_planning_at_once: 2,
+            expected_steps: &["Planning member 1 of 2", "Planning member 2 of 2"],
+        },
+    ];
+    for test_case in test_cases {
+        let ((jobs, steps), (at_once, left)) =
+            planned_across((test_case.idle, &[]), test_case.jobs);
+        let members: Vec<&str> = steps
+            .iter()
+            .filter_map(|step| step.split_once(':').map(|(member, _)| member))
+            .collect();
+        assert_eq!(
+            ((jobs, members), (at_once, left)),
+            (
+                (
+                    test_case.jobs.iter().map(|job| (*job).to_owned()).collect(),
+                    test_case.expected_steps.to_vec()
+                ),
+                (test_case.expected_planning_at_once, test_case.idle)
+            ),
+            "{}: each member's plan comes back in its place, members are numbered across the group as they start, no more runtimes plan than are idle, and each borrowed one goes back",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_members_planning_across_runtimes_when_they_report_steps_then_the_member_shown_never_goes_back()
+ {
+    const FIVE: &[&str] = &[
+        "orders_job",
+        "customers_job",
+        "products_job",
+        "inventory_job",
+        "refunds_job",
+    ];
+    let test_cases = [
+        MemberStepsTestCase {
+            description: "the group's own runtime plans every member",
+            idle: 0,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+        MemberStepsTestCase {
+            description: "two idle runtimes share the members",
+            idle: 2,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+        MemberStepsTestCase {
+            description: "every other member gets an idle runtime",
+            idle: 4,
+            expected_started: &[1, 2, 3, 4, 5],
+        },
+    ];
+    for test_case in test_cases {
+        let ((_, steps), _) = planned_across((test_case.idle, &["Generating plan"]), FIVE);
+        let shown: Vec<usize> = steps
+            .iter()
+            .filter_map(|step| {
+                let rest = step.strip_prefix("Planning member ")?;
+                rest.split_once(' ')?.0.parse().ok()
+            })
+            .collect();
+        let started: Vec<usize> = steps
+            .iter()
+            .filter(|step| !step.contains(" · "))
+            .filter_map(|step| step.strip_prefix("Planning member "))
+            .filter_map(|rest| rest.split_once(' ')?.0.parse().ok())
+            .collect();
+        assert!(
+            shown.is_sorted(),
+            "{}: a step of an earlier member never follows a later member's start: {steps:?}",
+            test_case.description
+        );
+        assert_eq!(
+            started, test_case.expected_started,
+            "{}: every member is numbered once, in the order it starts",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_plan_runtimes_when_a_plan_slot_takes_one_then_it_gets_the_lowest_idle_slot_even_after_runtimes_come_back_out_of_order()
+ {
+    let test_cases = [
+        LendOrderTestCase {
+            description: "a slot's first plan takes the first slot's runtime",
+            group_borrows: 0,
+            expected_slots: (0, 0),
+        },
+        LendOrderTestCase {
+            description: "the first slot's runtime comes back before a group's borrowed runtimes",
+            group_borrows: 2,
+            expected_slots: (0, 0),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            lent_slots(3, test_case.group_borrows),
+            test_case.expected_slots,
+            "{}: a plan slot takes the first slot's runtime, the one most likely to have compiled the published version, whenever it is idle",
+            test_case.description
+        );
+    }
+}
+
+#[test]
 fn given_a_frozen_selection_when_naming_it_for_a_plan_then_each_key_selects_what_it_froze() {
     let test_cases = [
         SelectedNamesTestCase {
@@ -582,6 +738,229 @@ fn given_a_frozen_selection_when_naming_it_for_a_plan_then_each_key_selects_what
                 .iter()
                 .map(|name| (*name).to_owned())
                 .collect::<Vec<_>>()),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_serving_location_when_it_stops_then_each_plan_runtime_channel_closes_so_its_interpreter_stops()
+ {
+    let test_cases = [
+        HeldRuntimesTestCase {
+            description: "one plan slot",
+            runtimes: 1,
+            expected_open: (&[true], &[false]),
+        },
+        HeldRuntimesTestCase {
+            description: "four plan slots, one of which planned",
+            runtimes: 4,
+            expected_open: (&[true, true, true, true], &[false, false, false, false]),
+        },
+    ];
+    for test_case in test_cases {
+        let (before, after) = runtimes_after_the_hold(test_case.runtimes);
+        assert_eq!(
+            (before.as_slice(), after.as_slice()),
+            test_case.expected_open,
+            "{}: the runtimes stay open while the location serves and close once it stops",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_plan_slots_when_one_holds_a_newer_copy_while_another_plans_then_each_plans_from_the_copy_it_reports()
+ {
+    let test_cases = [
+        CopiesReadTestCase {
+            description: "a second slot replaces the copy the first slot's plan holds",
+            versions: &["copy-1", "copy-2"],
+            expected_read: &[("copy-1", "copy-1"), ("copy-2", "copy-2")],
+        },
+        CopiesReadTestCase {
+            description: "three slots replace the copy in turn",
+            versions: &["copy-1", "copy-2", "copy-3"],
+            expected_read: &[
+                ("copy-1", "copy-1"),
+                ("copy-2", "copy-2"),
+                ("copy-3", "copy-3"),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        let (read, left) = copies_read_by_slots(test_case.versions);
+        let read: Vec<(&str, &str)> = read
+            .iter()
+            .map(|(reported, read)| (reported.as_str(), read.as_str()))
+            .collect();
+        assert_eq!(
+            (read.as_slice(), left),
+            (test_case.expected_read, 0),
+            "{}: each plan's runtime reads the copy its slot reports, and each plan's file goes when it ends",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_unchanged_held_copy_when_a_plan_slot_pins_it_then_it_pins_only_a_copy_no_other_slot_replaced()
+ {
+    let test_cases = [
+        UnchangedCopyTestCase {
+            description: "the copy is still held",
+            replaced_by: &[],
+            expected_pinned: Some(("copy-1", "copy-1")),
+        },
+        UnchangedCopyTestCase {
+            description: "another slot replaced it with a newer copy",
+            replaced_by: &["copy-2"],
+            expected_pinned: None,
+        },
+    ];
+    for test_case in test_cases {
+        let pinned: Option<(String, String)> = pinned_when_unchanged(test_case.replaced_by);
+        assert_eq!(
+            pinned
+                .as_ref()
+                .map(|(reported, read)| (reported.as_str(), read.as_str())),
+            test_case.expected_pinned,
+            "{}: a slot pins the copy the server called unchanged only while that copy is held",
+            test_case.description
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_group_plan_interpreter_reply_when_the_location_reads_it_then_a_refused_group_gives_each_member_its_failure()
+ {
+    let test_cases = [
+        GroupReplyTestCase {
+            description: "a group refused, as its version was replaced, with no member planned",
+            script: r#"read line
+echo '{"members":[],"failed":{"code":"plan_failed","message":"version 7 was replaced; plan again"}}'
+exec sleep 600"#,
+            expected_messages: [
+                "version 7 was replaced; plan again",
+                "version 7 was replaced; plan again",
+            ],
+        },
+        GroupReplyTestCase {
+            description: "a group stopped before any member, with no failure",
+            script: r#"read line
+echo '{"members":[]}'
+exec sleep 600"#,
+            expected_messages: [PLAN_NOT_PRODUCED, PLAN_NOT_PRODUCED],
+        },
+        GroupReplyTestCase {
+            description: "an interpreter that exits without a reply",
+            script: "read line\nexit 1",
+            expected_messages: [PLAN_NOT_PRODUCED, PLAN_NOT_PRODUCED],
+        },
+    ];
+    for test_case in test_cases {
+        let planned = through_scripted_runtime(test_case.script, async |runtime| {
+            run_group_plan(
+                runtime,
+                json!({"group_plan": {}}),
+                (2, |_: &Value| {}),
+                std::future::pending(),
+            )
+            .await
+            .expect("group plan request")
+            .expect("not stopped")
+        });
+        let messages: Vec<&str> = planned
+            .iter()
+            .map(|(document, _)| document["error"]["message"].as_str().unwrap_or_default())
+            .collect();
+        assert_eq!(
+            messages, test_case.expected_messages,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_plan_slot_waiting_for_a_borrowed_runtime_when_the_published_version_changes_meanwhile_then_it_checks_the_plan_against_the_version_current_at_its_claim()
+ {
+    let test_cases = [
+        SlotWaitTestCase {
+            description: "version 2 published while the slot waited, so its plan on version 2 plans",
+            meanwhile: Some(2),
+            claimed: 2,
+            expected_outcome: "plan",
+        },
+        SlotWaitTestCase {
+            description: "still version 1, so a plan on version 2 is superseded",
+            meanwhile: Some(1),
+            claimed: 2,
+            expected_outcome: "superseded",
+        },
+        SlotWaitTestCase {
+            description: "no version served once it claims, so the plan is superseded",
+            meanwhile: None,
+            claimed: 2,
+            expected_outcome: "superseded",
+        },
+        SlotWaitTestCase {
+            description: "no version served once it claims, so a plan on the version it waited on is superseded too",
+            meanwhile: None,
+            claimed: 1,
+            expected_outcome: "superseded",
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            slot_outcome_after_waiting((test_case.meanwhile, test_case.claimed)),
+            test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_idle_plan_slots_when_no_plan_waits_then_together_they_poll_once_per_idle_interval() {
+    let test_cases = [
+        IdleSlotPollsTestCase {
+            description: "one slot",
+            slots: 1,
+            intervals: 1,
+            changed_tenths: None,
+            expected_polls: 2,
+        },
+        IdleSlotPollsTestCase {
+            description: "four slots poll no more often than one",
+            slots: 4,
+            intervals: 1,
+            changed_tenths: None,
+            expected_polls: 2,
+        },
+        IdleSlotPollsTestCase {
+            description: "an edit just before the shared deadline wakes the slots, which still poll at the deadline",
+            slots: 2,
+            intervals: 1,
+            changed_tenths: Some(7),
+            expected_polls: 2,
+        },
+    ];
+    for test_case in test_cases {
+        let window = LOCATION_WORK_IDLE_POLL * test_case.intervals + LOCATION_WORK_IDLE_POLL / 2;
+        assert_eq!(
+            idle_slot_polls(
+                test_case.slots,
+                (
+                    window,
+                    test_case
+                        .changed_tenths
+                        .map(|tenths| LOCATION_WORK_IDLE_POLL * tenths / 10),
+                ),
+            ),
+            test_case.expected_polls,
             "{}",
             test_case.description
         );

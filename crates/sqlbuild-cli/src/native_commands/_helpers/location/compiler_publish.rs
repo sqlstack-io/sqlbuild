@@ -5,6 +5,7 @@ use sqlbuild_orchestration::platform::constants::PUBLISH_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::models::LocationHealth;
 use sqlbuild_orchestration::store::errors::ControlError;
 use std::path::Path;
+use std::sync::{Arc, PoisonError};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -14,6 +15,7 @@ use crate::native_commands::_helpers::location::discovery_state::LocationDiscove
 use crate::native_commands::_helpers::location::execution::{
     exchange_reply, open_location_runtime, report_location_health, stop_location_runtime,
 };
+use crate::native_commands::_helpers::location::published_sets::PUBLISHED_SETS;
 use crate::native_commands::models::{
     LocationCompileRequest, LocationCompiler, LocationLoad, LocationServe,
 };
@@ -70,6 +72,12 @@ pub(crate) async fn publish(
     if let Ok(load) = &result {
         discovered(options, session, (request.generation, load, &*discovery)).await;
         discovery.published(load, Instant::now());
+        if load.published.is_some() {
+            *PUBLISHED_SETS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) =
+                Some((request.generation, Arc::new(load.discovered.clone())));
+        }
     }
     let failed = result.is_err();
     let _ = request

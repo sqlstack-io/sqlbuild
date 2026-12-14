@@ -8,3 +8,6 @@ pub(crate) type HeldProject<'py> = (Bound<'py, PyAny>, Bound<'py, PyAny>);
 
 /// A publication, the project it compiled, and the target's local database files, which its file copy leaves out.
 pub(crate) type PublishedLocation<'py> = (PublishedGeneration, HeldProject<'py>, Vec<String>);
+
+/// The project a runtime that has published nothing compiled for a published generation's plans, or `None` in it when that project failed to compile.
+pub(crate) type PlannedProject<'py> = Option<(i64, Option<HeldProject<'py>>)>;

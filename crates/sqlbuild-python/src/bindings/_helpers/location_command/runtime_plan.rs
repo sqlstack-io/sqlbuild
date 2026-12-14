@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -10,6 +10,7 @@ use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyList, PyString};
 use serde_json::{Value, json};
+use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::preview_state_parts::preview_state_parts;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy;
@@ -23,7 +24,7 @@ use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::{
     LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
 };
-use crate::bindings::_helpers::location_command::types::HeldProject;
+use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
@@ -31,6 +32,9 @@ use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_compile::compile_driver::main::setup::discovered_target_project::discovered_target_project;
+use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_discovery_source;
+use sqlbuild_python_front::discovered_sets::models::DiscoverySource;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
@@ -79,8 +83,64 @@ fn requested_state(
     Ok(state)
 }
 
+/// A plan or, when `group`, a group plan's reply, planned from the project [`plan_project`] gives it; a request that project can't serve fails, a group's with no member planned and the failure each member reports.
+pub(super) fn plan_reply<'py>(
+    py: Python<'py>,
+    (held, planned): (Option<&HeldProject<'py>>, &mut PlannedProject<'py>),
+    request: &Value,
+    group: bool,
+) -> PyResult<Value> {
+    match plan_project(py, (held, planned), request) {
+        Ok(project) if group => runtime_group_plan(py, project, request),
+        Ok(project) => runtime_plan(py, project, request),
+        Err(error) if error.is_instance_of::<PyException>(py) => {
+            let failure = failure(py, &error)?;
+            let message: &str = failure["message"].as_str().unwrap_or_default();
+            write_stderr(py, &format!("Location plan failed: {message}\n"))?;
+            Ok(if group {
+                json!({"members": [], "failed": failure})
+            } else {
+                json!({"failed": failure})
+            })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The project a plan uses: the one this runtime published, else the one it compiled from the request's published `generation` and that generation's `discovered` sets, compiled once per generation; a request without a generation, such as a clone or janitor preview, compiles nothing here. A request for a generation this runtime hasn't compiled that comes without its sets is refused, as the location has published a newer one since.
+fn plan_project<'a, 'py>(
+    py: Python<'py>,
+    (held, planned): (Option<&'a HeldProject<'py>>, &'a mut PlannedProject<'py>),
+    request: &Value,
+) -> PyResult<Option<&'a HeldProject<'py>>> {
+    let Some(generation) = request["generation"].as_i64().filter(|_| held.is_none()) else {
+        return Ok(held);
+    };
+    if planned.as_ref().map(|(compiled, _)| *compiled) != Some(generation) {
+        let sets: DiscoveredSets = match request.get("discovered").filter(|sets| !sets.is_null()) {
+            Some(sets) => serde_json::from_value(sets.clone()).map_err(|error| {
+                PyValueError::new_err(format!("invalid discovered sets: {error}"))
+            })?,
+            None => {
+                return Err(PyException::new_err(format!(
+                    "the location published a newer version than version {generation} while this plan waited; plan again"
+                )));
+            }
+        };
+        *planned = None;
+        set_discovery_source(DiscoverySource::Saved(sets));
+        let directory = Path::new(request["project_dir"].as_str().unwrap_or_default());
+        let target: &str = request["target"].as_str().unwrap_or_default();
+        *planned = Some((
+            generation,
+            discovered_target_project(py, (directory, target))?,
+        ));
+    }
+    Ok(planned.as_ref().and_then(|(_, project)| project.as_ref()))
+}
+
 /// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built. A `plan_progress` line names each step as it starts.
-pub(super) fn runtime_plan<'py>(
+fn runtime_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
     request: &Value,
@@ -184,7 +244,7 @@ fn build_plan<'py>(
 }
 
 /// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
-pub(super) fn runtime_group_plan<'py>(
+fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
     request: &Value,

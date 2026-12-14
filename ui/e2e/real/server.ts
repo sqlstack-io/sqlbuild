@@ -133,6 +133,13 @@ export type RealServerOptions = {
 	uiUser?: 'tester' | 'colleague';
 };
 
+/** How many bytes wait unread on process `pid`'s standard input pipe. */
+function unread(pid: number): number {
+	const script = 'import fcntl,os,struct,sys,termios\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nprint(struct.unpack("i",fcntl.ioctl(fd,termios.FIONREAD,b"\\0"*4))[0])';
+	const result = spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' });
+	return Number(result.stdout.trim() || '0');
+}
+
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
 	readonly dir: string;
@@ -387,6 +394,99 @@ export class RealServer {
 	/** Lets a frozen `sqb location serve` carry on. */
 	thawLocation(): void {
 		this.locationChild!.kill('SIGCONT');
+	}
+
+	/** The location's `sqb location runtime` processes, oldest first, so the compiler's comes first. */
+	private runtimes(): number[] {
+		const rows = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' })
+			.stdout.split('\n')
+			.map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+			.filter((match) => match !== null)
+			.map(([, pid, ppid, age, args]) => ({ pid: Number(pid), ppid: Number(ppid), age: Number(age), args }));
+		const descendants = new Set([this.locationChild!.pid!]);
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const row of rows)
+				if (descendants.has(row.ppid) && !descendants.has(row.pid)) {
+					descendants.add(row.pid);
+					grew = true;
+				}
+		}
+		return rows
+			.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args))
+			.sort((a, b) => b.age - a.age || a.pid - b.pid)
+			.map((row) => row.pid);
+	}
+
+	/**
+	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them. Pauses each of its runtimes,
+	 * and each one it starts, and keeps paused those that hold a request they have not read. Only plans reach a runtime
+	 * other than the compiler's, so those hold plans. The compiler's holds one when it has an unread request once every
+	 * plan is claimed and the others hold all but one; it is let go within five seconds otherwise, before the location's
+	 * sink check gives up on it, since a sync it holds keeps the server from handing out plans. Returns the paused
+	 * runtimes for `thawRuntimes`.
+	 */
+	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
+		const compiler = this.runtimes()[0];
+		const paused = new Set<number>();
+		let compilerPaused = true;
+		const pause = () => {
+			for (const pid of this.runtimes())
+				if (!paused.has(pid) && (pid !== compiler || compilerPaused)) {
+					process.kill(pid, 'SIGSTOP');
+					paused.add(pid);
+				}
+		};
+		const started = Date.now();
+		pause();
+		const pausing = setInterval(pause, 50);
+		let holding: number[] = [];
+		try {
+			const plans = await queue();
+			const claimed = () =>
+				Number(this.query(`SELECT count(*) FROM sqb_location_work WHERE claim_id IS NOT NULL AND request_id IN (${plans.map((id) => `'${id}'`).join(', ')})`).trim());
+			let seen = '';
+			let since = Date.now();
+			await this.until(
+				`${count} runtimes to hold an unread plan`,
+				async () => {
+					const others = [...paused].filter((pid) => pid !== compiler && unread(pid) > 0);
+					const withCompiler = compilerPaused && unread(compiler) > 0 && others.length === count - 1 && claimed() === count;
+					holding = withCompiler ? [compiler, ...others] : others;
+					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
+					if (holding.length >= count && Date.now() - since >= 1_000) return true;
+					if (compilerPaused && !withCompiler && Date.now() - started >= 5_000) {
+						compilerPaused = false;
+						paused.delete(compiler);
+						this.thawRuntimes([compiler]);
+					}
+					return false;
+				},
+				60_000
+			);
+		} catch (error) {
+			this.thawRuntimes([...paused]);
+			throw error;
+		} finally {
+			clearInterval(pausing);
+		}
+		this.thawRuntimes([...paused].filter((pid) => !holding.includes(pid)));
+		return holding;
+	}
+
+	/** Lets runtimes `holdPlans` paused carry on; one the location stopped meanwhile needs nothing. */
+	thawRuntimes(pids: number[]): void {
+		for (const pid of pids)
+			try {
+				process.kill(pid, 'SIGCONT');
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+			}
+	}
+
+	/** The API path of `path` on the location's target, such as `/plans`. */
+	targetPath(path: string): string {
+		return `/api/control/locations/${this.locationId}/targets/${TARGET}${path}`;
 	}
 
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */

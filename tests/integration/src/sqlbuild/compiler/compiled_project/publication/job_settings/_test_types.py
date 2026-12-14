@@ -86,6 +86,9 @@ class GroupPreviewTestCase:
     expected_gate_builds: int
     # The project-wide work the members share, summed over them: once per group, not per member.
     expected_shared_work: dict[str, int]
+    # The location's plan slots: a group plan deals its members across the idle ones, each runtime
+    # doing the shared work once for its share, so the counts above hold once per runtime.
+    plan_slots: int = 1
 
 
 @dataclass(frozen=True)

@@ -15,9 +15,10 @@ use crate::native_commands::_helpers::location::execution::{plan_failure, withou
 use crate::native_commands::_helpers::location::group_plan::{member_input, plan_group, read_copy};
 use crate::native_commands::_helpers::location::plan_request::run_plan;
 use crate::native_commands::_helpers::location::plan_reuse::{PLAN_REUSE, reused_plan};
+use crate::native_commands::_helpers::location::published_sets::{PUBLISHED_SETS, published_sets};
 use crate::native_commands::constants::PLANNING_STEP;
 use crate::native_commands::models::{
-    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PlanKey, PlanToKeep,
+    LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey, PlanToKeep,
 };
 use crate::native_commands::types::LocationPlan;
 use crate::native_commands::types::{PlanSelection, PlanSettings};
@@ -95,7 +96,7 @@ async fn plan_one(
             .await?
             .map(|plan| (plan, None)));
     }
-    let planned: HeldCopy =
+    let planned: PinnedCopy =
         match read_copy(options, (client, session_id, generation), consumption).await? {
             Ok(planned) => planned,
             Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
@@ -128,13 +129,15 @@ async fn plan_one(
         "jobs": jobs,
         "given": given,
         "upstream": upstream,
+        "generation": generation,
+        "discovered": published_sets(&PUBLISHED_SETS, generation).as_deref(),
         "project_dir": options.project_dir,
         "target": options.target,
         "stop_marker": pings.map(|pings| &pings.stop_marker),
     }});
     let keep = PlanToKeep {
         generation,
-        version: planned.version,
+        version: planned.version.clone(),
         key,
         planned_at,
     };
