@@ -641,11 +641,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("selected_python_names", names_set(py, &read_side)?),
                 (
                     "runtime",
-                    node_runtime(
-                        &parts,
-                        (&none(py), &on_log),
-                        (&loader_projects, &refusals),
-                    )?,
+                    node_runtime(&parts, (&none(py), &on_log), (&loader_projects, &refusals))?,
                 ),
                 ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),
