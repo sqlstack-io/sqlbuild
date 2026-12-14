@@ -10,8 +10,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class LocalPythonFunctions:
-    """A local run's scalar Python functions: SQLBabel's schema, why any can't run, and how to
-    register the ones converted SQL calls on a connection."""
+    """A local run's scalar Python functions: schema, why any can't run, and registration."""
 
     schema: dict[str, dict[str, Any]]
     mismatches: dict[str, str]

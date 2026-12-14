@@ -654,10 +654,9 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
         mocked_table_functions: strings(entry.getattr("mock_table_function_names")?)?,
         real_models,
         expected_models,
-        functions: entry
-            .getattr("function_deps")?
+        functions: native_field(entry, "function_deps")?
             .try_iter()?
-            .map(|key| key?.getattr("name")?.extract())
+            .map(|key| native_field(&key?, "name")?.extract())
             .collect::<PyResult<_>>()?,
         selection_reasons: Vec::new(),
         run_on: None,
@@ -669,7 +668,7 @@ fn inspect(
     stream: &Bound<'_, PyAny>,
     plan_output: &Bound<'_, PyAny>,
     (reasons, decisions): (&HashMap<String, Vec<String>>, &[RunOnDecision]),
-    request: &Bound<'_, PyAny>,
+    (request, to_stdout): (&Bound<'_, PyAny>, bool),
 ) -> PyResult<i32> {
     let by_name: HashMap<&str, &RunOnDecision> = decisions
         .iter()
@@ -696,13 +695,10 @@ fn inspect(
             })
         })
         .collect::<PyResult<_>>()?;
-    let to_stdout: bool = native_field(request, "json_output")?.is_truthy()?;
-    if to_stdout || !native_field(request, "json_output_path")?.is_none() {
-        write_json(
-            request,
-            Some(render_test_inspection_json("test", &entries, &warnings).0),
-        )?;
-    }
+    write_json(
+        request,
+        Some(render_test_inspection_json("test", &entries, &warnings).0),
+    )?;
     let (rendered, code) = render_test_inspection(&entries, &warnings);
     if to_stdout {
         return Ok(code);
@@ -1544,7 +1540,7 @@ fn run_sql_tests<'py>(
             &stream,
             &pipeline.getattr("plan_output")?,
             (&reasons, &decisions),
-            request,
+            (request, json),
         )?;
         if mode != RunOn::Warehouse && !json {
             emit(

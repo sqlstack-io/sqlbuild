@@ -395,13 +395,19 @@ fn finish(
         Some(statements) => statements.with_section(&payload)?,
         None => payload,
     };
+    write_json(request, &payload)?;
+    Ok(exit_code)
+}
+
+/// Write `payload` to stdout or the requested JSON output file, as `request` asks.
+fn write_json(request: &Bound<'_, PyAny>, payload: &str) -> PyResult<()> {
+    let py: Python<'_> = request.py();
     write_execution_json_output(
         py,
-        PyString::new(py, &payload).into_any(),
+        PyString::new(py, payload).into_any(),
         request.getattr("json_output")?.extract()?,
         request.getattr("json_output_path")?,
-    )?;
-    Ok(exit_code)
+    )
 }
 
 /// Run `scenarios` locally on run-scoped DuckDB or on the warehouse, as `run` is set up.
@@ -671,16 +677,8 @@ fn inspect(
         })
         .collect();
     let (payload, code) = render_test_inspection_json("scenario test", &entries, &[]);
-    let to_stdout: bool = flag(request, "json_output")?;
-    if to_stdout || !request.getattr("json_output_path")?.is_none() {
-        write_execution_json_output(
-            py,
-            PyString::new(py, &payload).into_any(),
-            to_stdout,
-            request.getattr("json_output_path")?,
-        )?;
-    }
-    if !to_stdout {
+    write_json(request, &payload)?;
+    if !flag(request, "json_output")? {
         let header: RunHeader =
             run_on_header(decisions, (mode, true), ("Scenarios", SCENARIO_NOUNS));
         let columns: usize = terminal_columns(py)?;

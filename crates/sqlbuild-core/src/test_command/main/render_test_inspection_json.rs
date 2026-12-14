@@ -28,39 +28,21 @@ pub fn render_test_inspection_json(
         "local"
     };
     let mut warehouse_functions: Vec<&str> = Vec::new();
-    let cases: Vec<Value> = entries
-        .iter()
-        .map(|entry| {
-            let run_on: Option<&str> = entry.run_on.as_ref().map(|d| d.run_on.as_str());
-            if entry
-                .run_on
-                .as_ref()
-                .is_some_and(|decision| !decision.local())
-            {
-                for function in &entry.functions {
-                    if !warehouse_functions.contains(&function.as_str()) {
-                        warehouse_functions.push(function);
-                    }
-                }
+    for entry in entries {
+        let on_warehouse: bool = entry
+            .run_on
+            .as_ref()
+            .is_some_and(|decision| !decision.local());
+        if !on_warehouse {
+            continue;
+        }
+        for function in &entry.functions {
+            if !warehouse_functions.contains(&function.as_str()) {
+                warehouse_functions.push(function);
             }
-            json!({
-                "name": entry.label,
-                "run_on": run_on,
-                "reason": entry.run_on.as_ref().and_then(RunOnDecision::reason),
-                "refusals": entry.run_on.as_ref().map_or_else(Vec::new, |decision| {
-                    decision.refusals.iter().map(|refusal| json!({
-                        "code": refusal.code,
-                        "category": refusal.category,
-                        "construct": refusal.construct,
-                        "reason": refusal.reason,
-                        "help": refusal.help,
-                    })).collect()
-                }),
-                "functions": entry.functions,
-                "selected_because": entry.selection_reasons,
-            })
-        })
-        .collect();
+        }
+    }
+    let cases: Vec<Value> = entries.iter().map(case_json).collect();
     let document: Value = json!({
         "command": command,
         "routing": routing,
@@ -77,4 +59,34 @@ pub fn render_test_inspection_json(
         })).collect::<Vec<Value>>(),
     });
     (format!("{document:#}\n"), i32::from(errors > 0))
+}
+
+/// One case's routing: where it runs, why, what kept it off the local engine, and its functions.
+fn case_json(entry: &TestInspectionEntry) -> Value {
+    let decision: Option<&RunOnDecision> = entry.run_on.as_ref();
+    json!({
+        "name": entry.label,
+        "run_on": decision.map(|decision| decision.run_on.as_str()),
+        "reason": decision.and_then(RunOnDecision::reason),
+        "refusals": decision.map_or_else(Vec::new, refusals_json),
+        "functions": entry.functions,
+        "selected_because": entry.selection_reasons,
+    })
+}
+
+/// The refusals in `decision`, each with its code, category, construct, reason and help.
+fn refusals_json(decision: &RunOnDecision) -> Vec<Value> {
+    decision
+        .refusals
+        .iter()
+        .map(|refusal| {
+            json!({
+                "code": refusal.code,
+                "category": refusal.category,
+                "construct": refusal.construct,
+                "reason": refusal.reason,
+                "help": refusal.help,
+            })
+        })
+        .collect()
 }
