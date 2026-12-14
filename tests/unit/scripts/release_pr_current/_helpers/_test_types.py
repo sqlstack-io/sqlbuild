@@ -224,9 +224,10 @@ class WaitingRequeueTestCase:
 
 @dataclass(frozen=True)
 class ReleaseReplayTestCase:
-    """Groups queued that many minutes before a release opened, the merges and release checks in
-    the order they happen, and what merged, what each check decided and whether a later group is
-    held once the release builds."""
+    """Groups queued that many minutes before a release opened, the clock, merges, failures, later
+    arrivals, restarts and release checks in the order they happen, and what merged, what each
+    check decided or which run a restart or hold started, what was held, and whether a later group
+    is held once the release builds."""
 
     description: str
     queued: tuple[tuple[int, int], ...]
@@ -234,3 +235,4 @@ class ReleaseReplayTestCase:
     expected_merged: tuple[int, ...]
     expected_decisions: tuple[str, ...]
     expected_late_exit_code: int
+    expected_held: tuple[int, ...] = ()
