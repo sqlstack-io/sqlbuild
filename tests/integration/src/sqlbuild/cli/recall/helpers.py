@@ -8,10 +8,12 @@ import os
 import re
 import shlex
 import signal
+import socket
 import sqlite3
 import stat
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -485,6 +487,61 @@ def build_with_failing_recall_notices(project_dir: Path, site_dir: Path) -> int:
     _ = (site_dir / "sitecustomize.py").write_text(FAILING_RECALL_STDERR, encoding="utf-8")
     with held_store_lock(project_dir):
         return run(project_dir, "build", PYTHONPATH=str(site_dir)).returncode
+
+
+# A ClickHouse store on this host's `{port}`, given one second to flush at exit.
+UNANSWERED_STORE_TOML: str = (
+    '\n[connections.history]\nadapter = "clickhouse"\nhost = "127.0.0.1"\nport = {port}\n'
+    'user = "recall_writer"\npassword = "secret"\ndatabase = "observability"\n'
+    '\n[recall]\nshutdown_timeout = "1s"\n'
+    'write_connection = "history"\nread_connection = "history"\n'
+)
+# Each request to the store hangs this long, then its connection closes and the client retries.
+UNANSWERED_REQUEST_SECONDS: float = 2.0
+# Interpreter shutdown that marks the exit hooks and then spends five seconds finalizing, as a
+# large process does: longer than a request hangs, so a store client still retrying at exit enters
+# Python while the interpreter finalizes, which ends the process with SIGABRT.
+SLOW_INTERPRETER_EXIT: str = (
+    "import atexit\nimport pathlib\nimport time\n\n"
+    "atexit.register(pathlib.Path(__file__).with_name('exit-hooks-ran').touch)\n\n\n"
+    "class _SlowFinalization:\n"
+    "    def __del__(self, sleep=time.sleep):\n"
+    "        sleep(5.0)\n\n\n"
+    "_SLOW_FINALIZATION = _SlowFinalization()\n"
+)
+
+
+def hang_each_connection(listener: socket.socket) -> None:
+    """Accept connections on `listener` until it is shut down, closing each unanswered later."""
+
+    with contextlib.suppress(OSError):
+        while True:
+            threading.Timer(UNANSWERED_REQUEST_SECONDS, listener.accept()[0].close).start()
+
+
+@contextmanager
+def unanswered_store_port() -> Iterator[int]:
+    """A local port whose listener never answers a request, so a store client keeps waiting."""
+
+    listener: socket.socket = socket.create_server(("127.0.0.1", 0))
+    accepting: threading.Thread = threading.Thread(
+        target=hang_each_connection, args=(listener,), daemon=True
+    )
+    accepting.start()
+    try:
+        yield listener.getsockname()[1]
+    finally:
+        listener.shutdown(socket.SHUT_RDWR)
+        accepting.join()
+        listener.close()
+
+
+def slow_exit_site(site_dir: Path) -> Path:
+    """`site_dir` holding a `sitecustomize` that makes interpreter shutdown slow."""
+
+    site_dir.mkdir(parents=True, exist_ok=True)
+    _ = (site_dir / "sitecustomize.py").write_text(SLOW_INTERPRETER_EXIT, encoding="utf-8")
+    return site_dir
 
 
 def prepared_project(parent: Path, extra_toml: str, *, builds: int) -> Path:

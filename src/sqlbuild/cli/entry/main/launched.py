@@ -22,6 +22,7 @@ def main() -> int:
         from sqlbuild._native import (
             LAUNCH_RECORD_OPTION,
             defer_compile_teardown_to_exit,
+            recall_delivery_running,
             run_interruptible,
         )
         from sqlbuild.executor.python_nodes.main.exit_past_abandoned_steps import (
@@ -37,16 +38,20 @@ def main() -> int:
     sys.argv = [sys.argv[0], *arguments[int(offered) :]]
 
     def run_command() -> int:
-        """Run the command, then end past a cancelled step still running, inside the watch."""
+        """Run the command, then end past a cancelled step or Recall delivery still running."""
 
         try:
             exit_code: int = run_cli(arguments)
         except KeyboardInterrupt:
             _ = exit_past_abandoned_steps(
-                exit_code=INTERRUPTED_EXIT_CODE, last_line=INTERRUPTED_LINE
+                exit_code=INTERRUPTED_EXIT_CODE,
+                last_line=INTERRUPTED_LINE,
+                thread_outlived=recall_delivery_running(),
             )
             raise
-        _ = exit_past_abandoned_steps(exit_code=exit_code)
+        _ = exit_past_abandoned_steps(
+            exit_code=exit_code, thread_outlived=recall_delivery_running()
+        )
         return exit_code
 
     return run_interruptible(run_command)
