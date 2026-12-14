@@ -286,6 +286,10 @@ fn model_context<'py>(
     let (models, locations, columns) = inputs;
     let py = project.py();
     let none = || py.None();
+    let mut produced = PyFrozenSet::empty(py)?.into_any();
+    for field in ["model_locations", "seed_locations", "source_map"] {
+        produced = produced.call_method1("union", (native_field(&context.relations, field)?,))?;
+    }
     Ok(Bound::new(
         py,
         ModelPlanContext {
@@ -308,7 +312,7 @@ fn model_context<'py>(
                 .syntax("star_exclude_keyword")?
                 .call0()?
                 .unbind(),
-            runtime_cursor_producer_names: PyFrozenSet::empty(py)?.into_any().unbind(),
+            runtime_cursor_producer_names: produced.unbind(),
             future_cursor_config: none(),
             start_cursor_config: none(),
             invocation_time: none(),
