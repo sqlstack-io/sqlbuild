@@ -9,6 +9,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
+    RuntimeRefusedPlanTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     runtime_plan_document,
@@ -250,3 +251,45 @@ def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_com
         test_case.expected_progress,
         [runtime_plan_document(planned_alone)] * len(test_case.jobs),
     ), f"{alone_stderr}\n{group_stderr}"
+
+
+_REFUSED: str = (
+    "the location published a newer version than version 7 while this plan waited; plan again"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeRefusedPlanTestCase(
+            description="one plan",
+            kind="plan",
+            jobs=[],
+            expected_reply=(None, _REFUSED),
+        ),
+        RuntimeRefusedPlanTestCase(
+            description="a group of two",
+            kind="group_plan",
+            jobs=["orders_job", "refunds_job"],
+            expected_reply=([], _REFUSED),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_plan_on_a_version_the_runtime_never_compiled_and_without_its_sets_when_it_plans_then_it_replies_the_refusal(
+    test_case: RuntimeRefusedPlanTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    planned: dict[str, object] = {**runtime_plan_shared(project), "generation": 7}
+    if test_case.jobs:
+        planned["members"] = [
+            {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+        ]
+    else:
+        planned.update(runtime_plan_member(project, build))
+    _, reply, stderr = runtime_plan_replies(project, {test_case.kind: planned})
+
+    assert (reply.get("members"), reply.get("failed", {}).get("message")) == (
+        test_case.expected_reply
+    ), stderr

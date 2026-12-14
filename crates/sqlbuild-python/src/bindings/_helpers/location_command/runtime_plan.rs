@@ -83,7 +83,7 @@ fn requested_state(
     Ok(state)
 }
 
-/// A plan or, when `group`, a group plan's reply, planned from the project [`plan_project`] gives it; a request that project can't serve fails, a group's with no member planned.
+/// A plan or, when `group`, a group plan's reply, planned from the project [`plan_project`] gives it; a request that project can't serve fails, a group's with no member planned and the failure each member reports.
 pub(super) fn plan_reply<'py>(
     py: Python<'py>,
     (held, planned): (Option<&HeldProject<'py>>, &mut PlannedProject<'py>),
@@ -98,7 +98,7 @@ pub(super) fn plan_reply<'py>(
             let message: &str = failure["message"].as_str().unwrap_or_default();
             write_stderr(py, &format!("Location plan failed: {message}\n"))?;
             Ok(if group {
-                json!({"members": []})
+                json!({"members": [], "failed": failure})
             } else {
                 json!({"failed": failure})
             })

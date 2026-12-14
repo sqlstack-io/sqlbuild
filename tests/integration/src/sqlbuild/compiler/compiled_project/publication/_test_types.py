@@ -1668,6 +1668,16 @@ class RuntimeGroupStopTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimeRefusedPlanTestCase:
+    description: str
+    # The request's key: "plan" for one plan, "group_plan" for a group of `jobs`.
+    kind: str
+    jobs: list[str]
+    # The reply's members, absent for one plan, and the message of the failure it replies.
+    expected_reply: tuple[object, str]
+
+
+@dataclass(frozen=True)
 class RuntimeGroupCompileTestCase:
     description: str
     # The jobs of the group's members, each planning a build of the whole project.

@@ -19,7 +19,7 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::types::PlanInputsSender;
 
-/// Claim and plan one queued plan at a time while a generation is published and its inputs are current, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing.
+/// Claim and plan one queued plan at a time while a generation is published, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. A claimed plan is checked against the inputs current once it is claimed, not those from before the wait, and is superseded when no generation serves them by then.
 pub(crate) async fn run_plan_slot(
     (options, script, runtimes): (&LocationServe, &Path, &PlanRuntimes),
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
@@ -27,18 +27,19 @@ pub(crate) async fn run_plan_slot(
 ) -> Result<(), ControlError> {
     let mut reports = WorkRefusals::default();
     loop {
-        let current: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
-        let claim: Option<(Arc<PlanSlotInputs>, LocationWorkClaim, LentRuntimes<'_>)> =
-            match current {
-                Some(current) => {
-                    let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
-                    claim_plan(client, poll, claims)
-                        .await?
-                        .map(|claim| (current, claim, lent))
-                }
-                None => None,
-            };
-        let Some((current, claim, lent)) = claim else {
+        let started: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
+        let claim = match started {
+            Some(started) => {
+                let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
+                claim_plan(client, poll, claims).await?.map(|claim| {
+                    let latest: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
+                    let generation: Option<i64> = latest.as_ref().map(|latest| latest.generation);
+                    (latest.unwrap_or(started), generation, claim, lent)
+                })
+            }
+            None => None,
+        };
+        let Some((current, generation, claim, lent)) = claim else {
             tokio::select! {
                 changed = inputs.changed() => changed.map_err(|_| ControlError::Invalid("location watcher stopped".into()))?,
                 () = tokio::time::sleep(LOCATION_WORK_IDLE_POLL) => {},
@@ -57,7 +58,7 @@ pub(crate) async fn run_plan_slot(
                     &current.observed,
                 ),
             ),
-            (claim, Some(current.generation), &mut reports),
+            (claim, generation, &mut reports),
             std::future::pending(),
         )
         .await;
@@ -71,13 +72,20 @@ pub(crate) async fn run_plan_slot(
     }
 }
 
-/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan.
+/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan.
 async fn claim_plan(
     client: &LocationWorkClient,
     poll: &LocationWorkPoll,
     claims: &PlanSlotClaims,
 ) -> Result<Option<LocationWorkClaim>, ControlError> {
     let mut refusals = claims.polling.lock().await;
+    let idle_until: Option<tokio::time::Instant> = *claims
+        .idle_until
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if idle_until.is_some_and(|until| tokio::time::Instant::now() < until) {
+        return Ok(None);
+    }
     let held = claims
         .held
         .lock()
@@ -89,6 +97,12 @@ async fn claim_plan(
     };
     let (claim, counted) = poll_work(client, &poll, *refusals).await?;
     *refusals = counted;
+    *claims
+        .idle_until
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = claim
+        .is_none()
+        .then(|| tokio::time::Instant::now() + LOCATION_WORK_IDLE_POLL);
     if let Some(claim) = &claim {
         claims
             .held

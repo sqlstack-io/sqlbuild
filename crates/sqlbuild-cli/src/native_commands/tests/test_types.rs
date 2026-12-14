@@ -783,3 +783,26 @@ pub(super) struct CopiesReadTestCase {
     /// The version each slot reports and the version its plan's file holds.
     pub(super) expected_read: &'static [(&'static str, &'static str)],
 }
+
+/// A group plan's interpreter answering with `script`, and the message each of the group's two members gets.
+pub(super) struct GroupReplyTestCase {
+    pub(super) description: &'static str,
+    pub(super) script: &'static str,
+    pub(super) expected_messages: [&'static str; 2],
+}
+
+/// A plan slot waiting for a runtime while the location's published version moves from 1 to `meanwhile`, then claiming a plan on version 2.
+pub(super) struct SlotWaitTestCase {
+    pub(super) description: &'static str,
+    pub(super) meanwhile: Option<i64>,
+    /// The kind of outcome the slot reports for the plan.
+    pub(super) expected_outcome: &'static str,
+}
+
+/// Idle plan slots of one location polling a server with no plan for them for `intervals` idle intervals and half of one more.
+pub(super) struct IdleSlotPollsTestCase {
+    pub(super) description: &'static str,
+    pub(super) slots: usize,
+    pub(super) intervals: u32,
+    pub(super) expected_polls: usize,
+}

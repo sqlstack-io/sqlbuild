@@ -11,7 +11,7 @@ use chrono::TimeDelta;
 use crate::native_commands::_helpers::location::group_plan::group_step;
 use crate::native_commands::_helpers::location::plan_document::plan_document;
 use crate::native_commands::_helpers::location::plan_request::{
-    plan_arguments, plans_changes, run_plan, selected_names,
+    plan_arguments, plans_changes, run_group_plan, run_plan, selected_names,
 };
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
 use crate::native_commands::_helpers::location::work::next_work_check;
@@ -27,8 +27,12 @@ use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
+use crate::native_commands::tests::helpers::{idle_slot_polls, slot_outcome_after_waiting};
 use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
 use crate::native_commands::tests::test_types::{CopiesReadTestCase, UnchangedCopyTestCase};
+use crate::native_commands::tests::test_types::{
+    GroupReplyTestCase, IdleSlotPollsTestCase, SlotWaitTestCase,
+};
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
 };
@@ -823,6 +827,115 @@ fn given_an_unchanged_held_copy_when_a_plan_slot_pins_it_then_it_pins_only_a_cop
                 .map(|(reported, read)| (reported.as_str(), read.as_str())),
             test_case.expected_pinned,
             "{}: a slot pins the copy the server called unchanged only while that copy is held",
+            test_case.description
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_group_plan_interpreter_reply_when_the_location_reads_it_then_a_refused_group_gives_each_member_its_failure()
+ {
+    let test_cases = [
+        GroupReplyTestCase {
+            description: "a group refused, as its version was replaced, with no member planned",
+            script: r#"read line
+echo '{"members":[],"failed":{"code":"plan_failed","message":"version 7 was replaced; plan again"}}'
+exec sleep 600"#,
+            expected_messages: [
+                "version 7 was replaced; plan again",
+                "version 7 was replaced; plan again",
+            ],
+        },
+        GroupReplyTestCase {
+            description: "a group stopped before any member, with no failure",
+            script: r#"read line
+echo '{"members":[]}'
+exec sleep 600"#,
+            expected_messages: [PLAN_NOT_PRODUCED, PLAN_NOT_PRODUCED],
+        },
+        GroupReplyTestCase {
+            description: "an interpreter that exits without a reply",
+            script: "read line\nexit 1",
+            expected_messages: [PLAN_NOT_PRODUCED, PLAN_NOT_PRODUCED],
+        },
+    ];
+    for test_case in test_cases {
+        let planned = through_scripted_runtime(test_case.script, async |runtime| {
+            run_group_plan(
+                runtime,
+                json!({"group_plan": {}}),
+                (2, |_: &Value| {}),
+                std::future::pending(),
+            )
+            .await
+            .expect("group plan request")
+            .expect("not stopped")
+        });
+        let messages: Vec<&str> = planned
+            .iter()
+            .map(|(document, _)| document["error"]["message"].as_str().unwrap_or_default())
+            .collect();
+        assert_eq!(
+            messages, test_case.expected_messages,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_plan_slot_waiting_for_a_borrowed_runtime_when_the_published_version_changes_meanwhile_then_it_checks_the_plan_against_the_version_current_at_its_claim()
+ {
+    let test_cases = [
+        SlotWaitTestCase {
+            description: "version 2 published while the slot waited, so its plan on version 2 plans",
+            meanwhile: Some(2),
+            expected_outcome: "plan",
+        },
+        SlotWaitTestCase {
+            description: "still version 1, so a plan on version 2 is superseded",
+            meanwhile: Some(1),
+            expected_outcome: "superseded",
+        },
+        SlotWaitTestCase {
+            description: "no version served once it claims, so the plan is superseded",
+            meanwhile: None,
+            expected_outcome: "superseded",
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            slot_outcome_after_waiting(test_case.meanwhile),
+            test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_idle_plan_slots_when_no_plan_waits_then_together_they_poll_once_per_idle_interval() {
+    let test_cases = [
+        IdleSlotPollsTestCase {
+            description: "one slot",
+            slots: 1,
+            intervals: 1,
+            expected_polls: 2,
+        },
+        IdleSlotPollsTestCase {
+            description: "four slots poll no more often than one",
+            slots: 4,
+            intervals: 1,
+            expected_polls: 2,
+        },
+    ];
+    for test_case in test_cases {
+        let window = LOCATION_WORK_IDLE_POLL * test_case.intervals + LOCATION_WORK_IDLE_POLL / 2;
+        assert_eq!(
+            idle_slot_polls(test_case.slots, window),
+            test_case.expected_polls,
+            "{}",
             test_case.description
         );
     }
