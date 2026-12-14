@@ -99,6 +99,16 @@ test('a Cancel the server refuses says why beside the button, and the plan carri
 	const card = page.getByTestId('plan-loading');
 	await card.getByTestId('plan-cancel').click();
 	await expect(card.getByTestId('plan-cancel-error')).toHaveText('the location already took this plan');
+	// The page's error colour, resolved in the card the refusal sits in.
+	const errorColor = await card.evaluate((element) => {
+		const probe = element.appendChild(document.createElement('p'));
+		probe.style.color = 'var(--sb-error)';
+		const resolved = getComputedStyle(probe).color;
+		probe.remove();
+		return resolved;
+	});
+	await expect(card.getByTestId('plan-progress')).toBeVisible();
+	expect(await card.getByTestId('plan-cancel-error').evaluate((element) => getComputedStyle(element).color), 'the refusal reads as an error, not as progress').toBe(errorColor);
 	await expect(card.getByTestId('plan-cancel')).toBeEnabled();
 	expect(plan(first.request_id)).toMatchObject({ code: '', claimed: false });
 
