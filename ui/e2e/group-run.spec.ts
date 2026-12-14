@@ -1189,6 +1189,172 @@ test('a job figure that picks only jobs with no nodes says so, and the log shows
 	await expect(rows.filter({ hasText: 'load_orders' })).toHaveCount(0);
 });
 
+/** One run cost row as the server lists it: the build's own run ID, and the job run that spent it. */
+function costRow(jobRun: string | null, build: string, resource: string, credits: number) {
+	const [type, name] = resource.split(':');
+	return {
+		state_database: null, state_schema: 'sqb_state', observation_id: `${build}/${resource}`, run_id: build, orchestration_run_id: jobRun, attempt: 1,
+		resource_type: type, resource_name: name, warehouse_name: 'TRANSFORM_WH', warehouse_size: 'X-Small', warehouse_type: 'STANDARD', cluster_number: 1,
+		query_count: 2, attributed_seconds: String(credits * 10), bytes_scanned: 1000, estimated_credits: String(credits), estimated_usd: String(credits * 3),
+		usd_per_credit: '3', usd_per_credit_source: 'config', status: 'complete', statements_expected: 2, statements_observed: 2, limitations: '', target_name: 'dev',
+		run_started_at: '2026-12-13T10:00:00Z', run_completed_at: '2026-12-13T10:05:00Z', observed_at: '2026-12-13T11:00:00Z'
+	};
+}
+
+test("a group run's Cost tab keeps each job's cost of a node two jobs build, narrowed and not", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const k of Object.keys(load.nodes)) load.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	for (const k of Object.keys(stage.nodes)) stage.nodes[k] = 'success';
+	// Both jobs build orders and customers, at different costs: load_orders $10.50 in all, stage_orders $9.00.
+	fake.runCost[run.id] = [
+		costRow(load.id, 'build-load', '_total:dev', 3.5),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(load.id, 'build-load', 'model:customers', 0.5),
+		costRow(stage.id, 'build-stage', '_total:dev', 3),
+		costRow(stage.id, 'build-stage', 'model:orders', 1),
+		costRow(stage.id, 'build-stage', 'model:customers', 2)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tab = page.getByRole('tab', { name: /^Cost/ });
+	await tab.click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const total = cost.locator('.total strong');
+	const subtotal = cost.getByTestId('cost-subtotal');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	const shown = () => rows.evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(0, 2).map((td) => td.textContent!.replace(/\s+/g, ' ').trim()).join(' | ')));
+	const all = ['model:orders load_orders | $9.00', 'model:customers stage_orders | $6.00', 'model:orders stage_orders | $3.00', 'model:customers load_orders | $1.50'];
+
+	await expect(total).toHaveText('$19.50');
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+
+	// The failed job's figure: only its own cost of each node, beside the run's total.
+	const failed = page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' });
+	await failed.click();
+	await expect.poll(shown).toEqual(['model:orders load_orders | $9.00', 'model:customers load_orders | $1.50']);
+	await expect(subtotal).toHaveText('$10.50 for the nodes shown');
+	await expect(total).toHaveText('$19.50');
+	await expect(tab).toContainText('2');
+
+	// Show all clears it.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+	await failed.click();
+
+	// The other job, found by name.
+	const find = page.getByPlaceholder('Find a job, folder or node');
+	await find.fill('stage_orders');
+	await expect.poll(shown).toEqual(['model:customers stage_orders | $6.00', 'model:orders stage_orders | $3.00']);
+	await expect(subtotal).toHaveText('$9.00 for the nodes shown');
+
+	// One node both jobs build: each job's cost of it.
+	await find.fill('customers');
+	await expect.poll(shown).toEqual(['model:customers stage_orders | $6.00', 'model:customers load_orders | $1.50']);
+	await expect(subtotal).toHaveText('$7.50 for the nodes shown');
+
+	// A node opened from its row follows that job's alone; clearing it shows every job again.
+	await find.fill('');
+	await expect.poll(shown).toEqual(all);
+	await rows.filter({ hasText: 'stage_orders' }).getByRole('button', { name: 'model:orders' }).click();
+	await expect.poll(shown).toEqual(['model:orders stage_orders | $3.00']);
+	await expect(subtotal).toHaveText('$3.00 for the nodes shown');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+	await expect(total).toHaveText('$19.50');
+	// A node's panel shows its own job run's cost of it, as it shows that run's statements and checks.
+	await page.goto(`/runs/${run.id}?node=model:customers`);
+	const panel = page.getByTestId('node-drawer');
+	await expect(panel.getByRole('link', { name: /^load_orders/ })).toBeVisible({ timeout: 20_000 });
+	await expect(panel.locator('div:has(> span:text-is("Cost")) > b')).toHaveText('$1.50');
+});
+
+test("a group run's cost rows outside its job runs are named so and count in its total only", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	// A member with no job key, whose node opens alone, by its key across every job run.
+	const loose: FakeMemberRun = { id: `${stage.id.slice(0, -3)}999`, jobKey: '', cursor: 1, nodes: { 'model:orders': 'success' }, waits: [] };
+	run.members.push(loose);
+	// One row per owner of model:orders: job runs of the group, the group run itself (not one of its jobs), and none.
+	fake.runCost[run.id] = [
+		costRow(loose.id, 'build-keyless', '_total:dev', 0.5),
+		costRow(loose.id, 'build-keyless', 'model:orders', 0.5),
+		costRow(load.id, 'build-load', '_total:dev', 3),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(run.id, 'build-group', '_total:dev', 1),
+		costRow(run.id, 'build-group', 'model:orders', 1),
+		costRow(null, 'build-loose', '_total:dev', 2),
+		costRow(null, 'build-loose', 'model:orders', 2)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*No job run\s*\$6\.00/, /model:orders\s*Unmatched job run\s*\$3\.00/, /^\s*model:orders\s*\$1\.50/]);
+	await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+	await expect(rows.nth(2).getByRole('button')).toHaveCount(0);
+	await expect(cost.getByTestId('cost-unowned')).toHaveText("1 row names no job run and 1 row names a job run that isn't one of this group's jobs, so they count in the run's total only.");
+	const total = cost.locator('.total strong');
+	await expect(total).toHaveText('$19.50');
+
+	// Narrowed by the failed job, or to its node of model:orders, neither unowned row counts.
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.first().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	// The keyless member's node, opened alone, keeps every member's cost of it and neither unowned row.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.last().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/load_orders\s*\$9\.00/, /^\s*model:orders\s*\$1\.50/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$10.50 for the nodes shown');
+	await expect(total).toHaveText('$19.50');
+});
+
+test("a retried job's cost rows name each attempt, and its narrowing counts both", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	const again: FakeMemberRun = { id: `${load.id.slice(0, -3)}999`, jobKey: 'load_orders', cursor: 2, nodes: { ...load.nodes, 'model:orders': 'success' }, retry: { of: load.id, attempt: 2 }, waits: [] };
+	run.members.push(again);
+	fake.runCost[run.id] = [
+		costRow(load.id, 'build-load', '_total:dev', 3),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(again.id, 'build-again', '_total:dev', 2),
+		costRow(again.id, 'build-again', 'model:orders', 2),
+		costRow(stage.id, 'build-stage', '_total:dev', 1),
+		costRow(stage.id, 'build-stage', 'model:orders', 1)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	await expect(rows).toHaveText([
+		/model:orders\s*load_orders · attempt 1\/2\s*\$9\.00/,
+		/model:orders\s*load_orders · attempt 2\/2\s*\$6\.00/,
+		/model:orders\s*stage_orders\s*\$3\.00/
+	]);
+	await expect(cost.getByTestId('cost-unowned')).toHaveCount(0);
+	await expect(cost.locator('.total strong')).toHaveText('$18.00');
+	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders');
+	await expect(rows).toHaveText([/attempt 1\/2\s*\$9\.00/, /attempt 2\/2\s*\$6\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$15.00 for the nodes shown');
+});
+
 test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
 	const busy = run.members[1];
