@@ -55,7 +55,7 @@ test('rerunning the last running job stops it first, and the group run waits for
 	// It asks first, as the node menu does: the menu's confirm sends the retry.
 	const confirm = page.getByTestId('confirm-dialog');
 	await expect(confirm).toContainText('Rerun hold_job?');
-	await expect(confirm).toContainText('The jobs after it wait for the new attempt.');
+	await expect(confirm).toContainText('No job is waiting on it.');
 	await confirm.getByRole('button', { name: 'Rerun' }).click();
 
 	await server.until('the first attempt to stop and its retry to be queued', async () => {

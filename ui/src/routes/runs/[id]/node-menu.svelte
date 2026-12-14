@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { isActiveRun } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
-	import { restartableJobs, retriableJobs } from './utils/group-retry-rows';
+	import { restartLines, restartableJobs, retriableJobs } from './utils/group-retry-rows';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
 	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
@@ -36,7 +36,8 @@
 
 	type Menu = { x: number; y: number; label: string; keys: string[]; jobs: string[] };
 	let menu = $state<Menu | null>(null);
-	type Ask = { title: string; body: string; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
+	/** `restarting`: the running jobs a stop-first rerun asks about; its facts follow the page's reads while it is open. */
+	type Ask = { title: string; body: string; restarting?: string[]; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
 	let ask = $state<Ask | null>(null);
 
 	/** What an element names: a tree row (a node, or a job's or folder's nodes), a timeline row or a graph card. */
@@ -151,11 +152,19 @@
 		const one = jobs.length === 1;
 		ask = {
 			title: `Rerun ${names(jobs)}?`,
-			body: `Stops ${one ? 'it' : 'them'} and builds what ${one ? "it hasn't" : "they haven't"} built again, in this run. The jobs after ${one ? 'it' : 'them'} wait for the new attempt.`,
+			body: `Stops ${one ? 'it' : 'them'} and builds what ${one ? "it hasn't" : "they haven't"} built again, in this run.`,
+			restarting: jobs,
 			confirm: 'Rerun',
 			go: () => view.retryMembers(jobs, 'unfinished_nodes')
 		};
 	}
+	// Each job's latest attempt as the page reads it, so the facts catch up with reads that land while the dialog is open.
+	const restarted = $derived(ask?.restarting ? ask.restarting.flatMap((j) => (members.has(j) ? [members.get(j)!] : [])) : null);
+	const restartFacts = $derived(
+		restarted && view.run
+			? restartLines(restarted, { groupRunId: view.run.id, nodes: view.detail?.nodes ?? [], statements: view.whole ? view.statements : null, queue: view.queue, policy: view.run.versionPolicy, newest: app.snapshot?.generation ?? null })
+			: undefined
+	);
 	function cancel(jobs: string[], force: boolean) {
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
@@ -228,4 +237,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
+<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} details={restartFacts} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
