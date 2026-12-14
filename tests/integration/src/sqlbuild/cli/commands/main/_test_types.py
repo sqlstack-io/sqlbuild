@@ -1900,3 +1900,23 @@ class BigQueryQueryTagCompileTestCase:
     query_tag: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VariableValueCliTestCase:
+    """One build whose string variables come from the project, local file, target or CLI."""
+
+    description: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedVariableValueCliTestCase:
+    """One build whose variable layer sets a value that is not a string."""
+
+    description: str
+    project_toml_tail: str
+    local_toml: str
+    expected_message: str
