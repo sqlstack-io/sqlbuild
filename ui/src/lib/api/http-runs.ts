@@ -21,7 +21,7 @@ const planFailureText = ({ code, message, help }: PlanFailure) => [code, message
  * with its own plan summary or failure; `requestId` is the caller's to add.
  */
 export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
-	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
+	if (outcome.kind === 'superseded') return { plan: null, error: 'A new version was published or the project files changed. Please plan again.' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
 	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
 	const failure = document.error;

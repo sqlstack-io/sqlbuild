@@ -3765,6 +3765,8 @@ export interface components {
             kind: "superseded";
         };
         LocationWorkPoll: {
+            /** @description Plans this session's other plan slots are working on, which this poll leaves to them. */
+            held?: string[];
             /** @description Which work this poll takes. */
             scope: components["schemas"]["LocationWorkScope"];
             /** Format: uuid */
@@ -3814,7 +3816,7 @@ export interface components {
          * @description Which work a location takes in one poll.
          * @enum {string}
          */
-        LocationWorkScope: "all" | "republish_only";
+        LocationWorkScope: "all" | "work" | "plans" | "republish_only";
         /**
          * @description How people sign in to this server.
          * @enum {string}

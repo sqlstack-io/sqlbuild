@@ -67,3 +67,38 @@ pub(crate) type LocationSession<'a> = (
     &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
     &'a sqlbuild_orchestration::platform::models::LocationWorkPoll,
 );
+
+/// The options, the runtime script, and the runtime that plans, with whether the warehouse is connected.
+pub(crate) type LocationRuntime<'a> = (
+    &'a crate::native_commands::models::LocationServe,
+    &'a std::path::Path,
+    (
+        &'a tokio::sync::mpsc::Sender<crate::native_commands::models::LocationRuntimeRequest>,
+        bool,
+    ),
+);
+
+/// The watched files: their rules, the local databases and output folders left out, and the stamps observed.
+pub(crate) type WatchedFiles<'a> = (
+    &'a sqlbuild_cache::project_snapshot::models::SnapshotRules,
+    (&'a [std::path::PathBuf], &'a [std::path::PathBuf]),
+    &'a [sqlbuild_cache::project_snapshot::models::PathStamp],
+);
+
+/// Where the watcher shares the inputs plan slots plan against, or nothing while no generation serves them.
+pub(crate) type PlanInputsSender = tokio::sync::watch::Sender<
+    Option<std::sync::Arc<crate::native_commands::models::PlanSlotInputs>>,
+>;
+
+/// How a serving location polls for its other work: its work client, its poll with the refusals it counts with the plan slots, and the published generation with the sender of `sqb dev`'s controls.
+pub(crate) type WorkPolling<'a> = (
+    &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
+    (
+        &'a sqlbuild_orchestration::platform::models::LocationWorkPoll,
+        &'a tokio::sync::Mutex<crate::native_commands::models::WorkRefusals>,
+    ),
+    (
+        Option<i64>,
+        &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+    ),
+);

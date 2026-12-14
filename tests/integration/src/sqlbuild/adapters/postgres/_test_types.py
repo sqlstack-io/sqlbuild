@@ -46,6 +46,16 @@ class PostgresMergeTestCase:
 
 
 @dataclass(frozen=True)
+class PostgresFailedMergeTestCase:
+    description: str
+    initial_sql: str
+    # A delta whose matched rows update cleanly and whose new rows break the target's constraint,
+    # so the INSERT fails after the UPDATE has run.
+    merge_sql: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresDeleteInsertTestCase:
     description: str
     initial_sql: str

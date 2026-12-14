@@ -1670,6 +1670,25 @@ class RuntimeGroupStopTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimeRefusedPlanTestCase:
+    description: str
+    # The request's key: "plan" for one plan, "group_plan" for a group of `jobs`.
+    kind: str
+    jobs: list[str]
+    # The reply's members, absent for one plan, and the message of the failure it replies.
+    expected_reply: tuple[object, str]
+
+
+@dataclass(frozen=True)
+class RuntimeGroupCompileTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # Each member the runtime reports starting and each step it names, none of them compiling.
+    expected_progress: list[dict[str, object]]
+
+
+@dataclass(frozen=True)
 class SqlTestListingTestCase:
     description: str
     # A project directory copied whole and compiled for `target`.
