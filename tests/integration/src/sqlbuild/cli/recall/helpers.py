@@ -102,7 +102,7 @@ def byte_difference(actual: bytes, expected: bytes) -> str:
         chunk < shorter and actual[chunk : chunk + MEBIBYTE] == expected[chunk : chunk + MEBIBYTE]
     ):
         chunk += MEBIBYTE
-    offset: int = chunk
+    offset: int = min(chunk, shorter)
     while offset < shorter and actual[offset] == expected[offset]:
         offset += 1
     return f"lengths {len(actual)} and {len(expected)}; the first {offset} bytes match"

@@ -13,10 +13,10 @@ CHANGED: bytes = OUTPUT[: 2 * MEBIBYTE + 5] + b"\x00" + OUTPUT[2 * MEBIBYTE + 6 
     "test_case",
     [
         ByteDifferenceTestCase(
-            description="equal output",
-            actual=OUTPUT,
-            expected=bytes(OUTPUT),
-            expected_difference="lengths 3145728 and 3145728; the first 3145728 bytes match",
+            description="equal output that ends partway through a MiB",
+            actual=OUTPUT + OUTPUT[:777],
+            expected=OUTPUT + OUTPUT[:777],
+            expected_difference="lengths 3146505 and 3146505; the first 3146505 bytes match",
         ),
         ByteDifferenceTestCase(
             description="one byte changed past the first two MiB",
