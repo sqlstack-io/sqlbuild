@@ -539,6 +539,7 @@ def unanswered_store_port() -> Iterator[int]:
         for close in closes:
             close.cancel()
             close.function()
+            close.join()
 
 
 def slow_exit_site(site_dir: Path) -> Path:
