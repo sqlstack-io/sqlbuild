@@ -53,7 +53,7 @@
 <DataTable {columns} rows={shown} key={(c) => c.id} resource={conn.resource} empty={all.length ? 'No connections match the search.' : 'Nothing reported yet.'}>
 	{#snippet row(c)}
 		{@const bad = failing(c.tables)}
-		{@const fullAt = lastFullSync(c.tables)}
+		{@const fullAt = lastFullSync(c)}
 		<tr class="expandable" class:opened={isOpen(c)} onclick={() => toggle(c)}>
 			<td>
 				<div class="cell-name">
