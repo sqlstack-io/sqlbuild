@@ -257,6 +257,11 @@ export function jobRefreshText(job: string, triggers: Pick<Trigger, 'jobKey' | '
 	return live.some((t) => t.type === 'sensor') ? `job ${job} · on sensor` : `job ${job}`;
 }
 
+/** An ad hoc plan's error as the Plan page shows it: without S301's `--defer-to` hints, a flag ad hoc plans don't take. */
+export function adhocErrorText(error: string): string {
+	return error.replace(/^ +read (?:it|them) from it for this run: +--defer-to \S+(?:\n|$)/gm, '');
+}
+
 /** The `sqb clone` commands a plan error offers for missing upstreams (S301), each ready to copy as is. */
 export function cloneCommands(error: string): { origin: string; command: string }[] {
 	return [...error.matchAll(/^\s*copy .+?:\s+(sqb clone --from (\S+) .+)$/gm)].map((match) => ({ origin: match[2], command: match[1].trim() }));

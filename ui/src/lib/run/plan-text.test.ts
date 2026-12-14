@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanModel } from '$lib/api';
-import { actionText, changedSections, cloneCommands, jobRefreshText, loadedRows, looseWarnings, planSections, sectionSize, warningText } from './plan-text';
+import { actionText, adhocErrorText, changedSections, cloneCommands, jobRefreshText, loadedRows, looseWarnings, planSections, sectionSize, warningText } from './plan-text';
 
 const model = (name: string, over: Partial<PlanModel> = {}): PlanModel => ({
 	name,
@@ -251,5 +251,35 @@ describe('cloneCommands', () => {
 			{ origin: 'staging', command: 'sqb clone --from staging -s a' }
 		]);
 		expect(cloneCommands('S007: unknown selector sqb clone --from prod')).toEqual([]);
+	});
+});
+
+describe('adhocErrorText', () => {
+	it("leaves out S301's --defer-to hints and keeps every other line, the clone commands included", () => {
+		const error = [
+			"S301: 7 upstream models this build reads don't exist in target 'dev'",
+			'  a',
+			'',
+			'  If they exist in prod:',
+			'    read them from it for this run:  --defer-to prod',
+			'    copy them into this target:      sqb clone --from prod --to dev -s a b',
+			'  If it exists in uat:',
+			'    read it from it for this run:    --defer-to uat',
+			'    copy it into this target:        sqb clone --from uat -s a',
+			'  Or build them too:                 add + before your selection'
+		].join('\n');
+		expect(adhocErrorText(error).split('\n')).toEqual([
+			"S301: 7 upstream models this build reads don't exist in target 'dev'",
+			'  a',
+			'',
+			'  If they exist in prod:',
+			'    copy them into this target:      sqb clone --from prod --to dev -s a b',
+			'  If it exists in uat:',
+			'    copy it into this target:        sqb clone --from uat -s a',
+			'  Or build them too:                 add + before your selection'
+		]);
+		expect(cloneCommands(adhocErrorText(error))).toEqual(cloneCommands(error));
+		// Other errors that mention the flag keep it.
+		expect(adhocErrorText("--defer-to isn't available here: it reads another target")).toBe("--defer-to isn't available here: it reads another target");
 	});
 });
