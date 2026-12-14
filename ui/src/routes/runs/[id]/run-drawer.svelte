@@ -70,6 +70,8 @@
 	.drawer {
 		position: relative;
 		display: flex;
+		/* On a phone the panel takes the screen rather than its 480px, which would push its links off the edge. */
+		max-width: 100%;
 		min-height: 0;
 		flex: none;
 		flex-direction: column;

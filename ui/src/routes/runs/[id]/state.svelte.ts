@@ -289,7 +289,7 @@ export function createRunDetailState(runId: string) {
 
 	// ---- Statements and Cost: a node picked for one of them; the log has its filter text instead ----
 	// A jump's filter belongs to the tab it opened (`tab`); leaving that tab drops it.
-	let focus = $state<{ label: string; keys: string[]; tab?: BottomTab } | null>(remembered('focus', null));
+	let focus = $state<{ label: string; keys: string[]; tab?: BottomTab; job?: string } | null>(remembered('focus', null));
 
 	/** The failure summary's Show in log: its words become the log's filter text. */
 	function showInLog(query: string) {
@@ -331,7 +331,7 @@ export function createRunDetailState(runId: string) {
 		const others = logQuery.split(/\s+/).filter((w) => w && !w.toLowerCase().startsWith('job:'));
 		const next = closing ? others : [...others, `job:${jobKey}`];
 		logQuery = next.length ? `${next.join(' ')} ` : '';
-		focus = closing ? null : { label: jobKey, keys };
+		focus = closing ? null : { label: jobKey, keys, job: jobKey };
 	}
 
 	function switchTab(next: BottomTab) {

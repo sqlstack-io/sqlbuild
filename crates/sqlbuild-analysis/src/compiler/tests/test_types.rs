@@ -1,4 +1,5 @@
 use crate::compiler::_helpers::sql_tests::expected_columns::UnreadableColumns;
+use serde_json::Value;
 use sqlbabel_syntax::Dialect;
 use sqlbuild_sqltext::sql_scan::models::Unclosed;
 
@@ -250,4 +251,10 @@ pub(crate) struct PartitionInputsTestCase {
     pub(crate) description: &'static str,
     pub(crate) sql: &'static str,
     pub(crate) expected_outcome: Result<&'static str, &'static str>,
+}
+
+pub(crate) struct VariantColumnsPlanningTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static str,
+    pub(crate) expected_steps: Value,
 }

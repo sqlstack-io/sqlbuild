@@ -1145,6 +1145,50 @@ test("a job figure narrows the graph and the log to its jobs, as it narrows the 
 	await expect(boxes).toHaveCount(1);
 });
 
+test("a job figure keeps its own jobs' nodes when another job builds the same node keys", async ({ page }) => {
+	// Without a count every job builds the same five models.
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [bad, good] = run.members;
+	for (const k of Object.keys(bad.nodes)) bad.nodes[k] = 'success';
+	bad.nodes['model:orders'] = 'failed';
+	bad.failed = true;
+	for (const k of Object.keys(good.nodes)) good.nodes[k] = 'success';
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const rows = page.locator('.log tbody tr');
+	await expect(page.locator('.svelte-flow__node-member')).toHaveCount(2, { timeout: 20_000 });
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes).toContainText('load_orders');
+	await expect(page.locator('.svelte-flow__node-member')).toHaveCount(0);
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+	await expect(page.getByText(/^Filtered to/)).toContainText('the 5 nodes in the tree');
+});
+
+test('a job figure that picks only jobs with no nodes says so, and the log shows those jobs', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, waiting] = run.members;
+	running.nodes['model:load_orders_0'] = 'running';
+	Object.assign(waiting, { queued: true, nodes: {}, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'waiting on upstream' }).click();
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
+	await expect(page.getByTestId('graph-nothing')).toHaveText('1 job waiting on upstream: no nodes yet.');
+	await expect(page.getByText(/^Filtered to/)).toContainText('1 job waiting on upstream');
+	const rows = page.locator('.log tbody tr');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'load_orders' })).toHaveCount(0);
+});
+
 test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
 	const busy = run.members[1];

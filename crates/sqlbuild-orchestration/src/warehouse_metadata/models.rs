@@ -581,7 +581,7 @@ pub struct PreviewCopyRead {
     /// The mirror version of the copy the location holds; an unchanged mirror returns no records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub known_version: Option<String>,
-    /// Whether the copy carries recorded model moves; sent only when set, as older servers reject it.
+    /// Whether the copy carries recorded model moves and old-name view history; sent only when set, as older servers reject it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub migrations: bool,
 }
@@ -621,6 +621,9 @@ pub struct PreviewCopy {
     /// Every mirrored model move when asked for; omitted otherwise, as older locations reject it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub migrations: Option<Vec<WarehouseMigrationRecord>>,
+    /// Every mirrored old-name view step when moves are asked for; omitted otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_name_views: Option<Vec<WarehouseOldNameRecord>>,
     /// The mirror version these records were read at.
     pub version: String,
     /// Set when the mirror is still at the read's known version: the records are left out.

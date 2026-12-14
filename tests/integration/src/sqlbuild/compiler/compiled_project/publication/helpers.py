@@ -2523,13 +2523,14 @@ def _orders_model(header: str, extra: str = "", where: str = "") -> str:
 
 
 def moved_model_plans(
-    tmp_path: Path, header: str, *, moved_builds: int
-) -> list[tuple[str, bool, list[str]]]:
+    tmp_path: Path, header: str, *, moved_builds: int, dropped_types: tuple[str, ...]
+) -> list[tuple[str, bool, list[str], str, str | None]]:
     """Build `orders_old`, rename it to `orders_new` with `migrate_from` and build that
-    `moved_builds` times, drop the old name outside SQLBuild and edit the model.
+    `moved_builds` times, drop the old name outside SQLBuild when it is one of `dropped_types`,
+    and edit the model.
 
-    Returns the migration decision, whether it completed, and the warning codes, from a live plan
-    and from the location's plan of the synced copy.
+    Returns the migration decision, whether it completed, the warning codes, the old-name view
+    entry as JSON and its action, from a live plan and from the location's plan of the synced copy.
     """
     project: Path = tmp_path / "project"
     write_files(
@@ -2549,7 +2550,9 @@ def moved_model_plans(
     with duckdb.connect(project / "warehouse.db") as warehouse:
         drops: list[tuple[str]] = warehouse.execute(
             "SELECT 'DROP ' || CASE table_type WHEN 'VIEW' THEN 'VIEW' ELSE 'TABLE' END "
-            "|| ' main.orders_old' FROM information_schema.tables WHERE table_name = 'orders_old'"
+            "|| ' main.orders_old' FROM information_schema.tables WHERE table_name = 'orders_old' "
+            "AND list_contains(?, table_type)",
+            [list(dropped_types)],
         ).fetchall()
         for (drop,) in drops:
             _ = warehouse.execute(drop)
@@ -2564,15 +2567,31 @@ def moved_model_plans(
         project,
         ["model:orders_new"],
         {},
-        synced=("catalog", "consumption", "fingerprints", "observations", "migrations"),
+        synced=(
+            "catalog",
+            "consumption",
+            "fingerprints",
+            "observations",
+            "migrations",
+            "old_name_views",
+        ),
     )
-    plans: list[tuple[str, bool, list[str]]] = []
+    plans: list[tuple[str, bool, list[str], str, str | None]] = []
     for document in (live, preview):
         migration: dict[str, Any] = document["migrations"][0]
         codes: list[str] = list(
             filter(None, (warning.get("code") for warning in document["warnings"]))
         )
-        plans.append((migration["decision"], migration["completed_at"] is not None, codes))
+        old_name: dict[str, Any] = dict(migration["old_name"] or {})
+        plans.append(
+            (
+                migration["decision"],
+                migration["completed_at"] is not None,
+                codes,
+                json.dumps(old_name, sort_keys=True),
+                old_name.get("action"),
+            )
+        )
     return plans
 
 
