@@ -791,18 +791,20 @@ pub(super) struct GroupReplyTestCase {
     pub(super) expected_messages: [&'static str; 2],
 }
 
-/// A plan slot waiting for a runtime while the location's published version moves from 1 to `meanwhile`, then claiming a plan on version 2.
+/// A plan slot waiting for a runtime while the location's published version moves from 1 to `meanwhile`, then claiming a plan on version `claimed`.
 pub(super) struct SlotWaitTestCase {
     pub(super) description: &'static str,
     pub(super) meanwhile: Option<i64>,
+    pub(super) claimed: i64,
     /// The kind of outcome the slot reports for the plan.
     pub(super) expected_outcome: &'static str,
 }
 
-/// Idle plan slots of one location polling a server with no plan for them for `intervals` idle intervals and half of one more.
+/// Idle plan slots of one location polling a server with no plan for them for `intervals` idle intervals and half of one more, with the location's files changing `changed_tenths` tenths of an interval in, if given.
 pub(super) struct IdleSlotPollsTestCase {
     pub(super) description: &'static str,
     pub(super) slots: usize,
     pub(super) intervals: u32,
+    pub(super) changed_tenths: Option<u32>,
     pub(super) expected_polls: usize,
 }

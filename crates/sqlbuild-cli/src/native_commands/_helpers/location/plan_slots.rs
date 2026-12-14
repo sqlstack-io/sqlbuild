@@ -42,7 +42,7 @@ pub(crate) async fn run_plan_slot(
         let Some((current, generation, claim, lent)) = claim else {
             tokio::select! {
                 changed = inputs.changed() => changed.map_err(|_| ControlError::Invalid("location watcher stopped".into()))?,
-                () = tokio::time::sleep(LOCATION_WORK_IDLE_POLL) => {},
+                () = tokio::time::sleep_until(next_poll(claims)) => {},
             }
             continue;
         };
@@ -70,6 +70,17 @@ pub(crate) async fn run_plan_slot(
             .retain(|held| *held != request_id);
         turn?;
     }
+}
+
+/// When a slot that claimed nothing asks again: once the slots' shared idle deadline passes, or an idle interval from now when none is pending.
+fn next_poll(claims: &PlanSlotClaims) -> tokio::time::Instant {
+    let now = tokio::time::Instant::now();
+    claims
+        .idle_until
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .filter(|until| *until > now)
+        .unwrap_or(now + LOCATION_WORK_IDLE_POLL)
 }
 
 /// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan.

@@ -557,8 +557,8 @@ async fn claiming_server(
     (url, outcomes, polls)
 }
 
-/// The kind of outcome a plan slot reports for a plan on version 2, claimed once a group plan gives back the one runtime it borrowed, when the published version the slot waited on was 1 and is `meanwhile` by the time it claims; `stopped: ...` when the slot ends with an error instead.
-pub(super) fn slot_outcome_after_waiting(meanwhile: Option<i64>) -> String {
+/// The kind of outcome a plan slot reports for a plan on version `claimed`, claimed once a group plan gives back the one runtime it borrowed, when the published version the slot waited on was 1 and is `meanwhile` by the time it claims; `stopped: ...` when the slot ends with an error instead.
+pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64)) -> String {
     use crate::native_commands::_helpers::location::plan_runtimes::{borrow_idle, hold_runtimes};
     use crate::native_commands::_helpers::location::plan_slots::run_plan_slot;
     use crate::native_commands::models::{
@@ -589,7 +589,7 @@ pub(super) fn slot_outcome_after_waiting(meanwhile: Option<i64>) -> String {
                     "target": options.target, "reason": "Planned while a group plan borrowed every runtime",
                     "work": {"kind": "plan", "command": ["build"], "selection": [], "settings": {}, "fresh": true},
                 },
-                "generation": 2, "claim_id": Uuid::now_v7(), "session_id": session_id,
+                "generation": claimed, "claim_id": Uuid::now_v7(), "session_id": session_id,
                 "lease_expires_at": Utc::now() + chrono::TimeDelta::seconds(60),
             });
             let (url, outcomes, _) = claiming_server(claim).await;
@@ -641,8 +641,11 @@ pub(super) fn slot_outcome_after_waiting(meanwhile: Option<i64>) -> String {
         })
 }
 
-/// How many work polls `slots` idle plan slots of one location send in `window` to a server with no plan for them.
-pub(super) fn idle_slot_polls(slots: usize, window: std::time::Duration) -> usize {
+/// How many work polls `slots` idle plan slots of one location send in `window` to a server with no plan for them, when the location's files change after `changed`, if given.
+pub(super) fn idle_slot_polls(
+    slots: usize,
+    (window, changed): (std::time::Duration, Option<std::time::Duration>),
+) -> usize {
     use crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes;
     use crate::native_commands::_helpers::location::plan_slots::run_plan_slot;
     use crate::native_commands::models::{PlanRuntimes, PlanSlotClaims, PlanSlotInputs};
@@ -671,7 +674,7 @@ pub(super) fn idle_slot_polls(slots: usize, window: std::time::Duration) -> usiz
                 returned: tokio::sync::Notify::new(),
             };
             let _held = hold_runtimes(&pool, runtimes);
-            let (_published, watched) =
+            let (published, watched) =
                 tokio::sync::watch::channel(Some(std::sync::Arc::new(PlanSlotInputs {
                     generation: 1,
                     rules: sqlbuild_cache::project_snapshot::models::SnapshotRules::default(),
@@ -687,7 +690,20 @@ pub(super) fn idle_slot_polls(slots: usize, window: std::time::Duration) -> usiz
                     watched.clone(),
                 )
             }));
-            let stopped = tokio::time::timeout(window, running).await;
+            let change = async {
+                if let Some(changed) = changed {
+                    tokio::time::sleep(changed).await;
+                    published.send_modify(|_| {});
+                }
+                std::future::pending::<()>().await;
+            };
+            let stopped = tokio::time::timeout(window, async {
+                tokio::select! {
+                    stopped = running => stopped,
+                    () = change => unreachable!("a change never ends"),
+                }
+            })
+            .await;
             assert!(stopped.is_err(), "idle slots keep polling: {stopped:?}");
             polls.load(std::sync::atomic::Ordering::SeqCst)
         })

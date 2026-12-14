@@ -891,22 +891,31 @@ fn given_a_plan_slot_waiting_for_a_borrowed_runtime_when_the_published_version_c
         SlotWaitTestCase {
             description: "version 2 published while the slot waited, so its plan on version 2 plans",
             meanwhile: Some(2),
+            claimed: 2,
             expected_outcome: "plan",
         },
         SlotWaitTestCase {
             description: "still version 1, so a plan on version 2 is superseded",
             meanwhile: Some(1),
+            claimed: 2,
             expected_outcome: "superseded",
         },
         SlotWaitTestCase {
             description: "no version served once it claims, so the plan is superseded",
             meanwhile: None,
+            claimed: 2,
+            expected_outcome: "superseded",
+        },
+        SlotWaitTestCase {
+            description: "no version served once it claims, so a plan on the version it waited on is superseded too",
+            meanwhile: None,
+            claimed: 1,
             expected_outcome: "superseded",
         },
     ];
     for test_case in test_cases {
         assert_eq!(
-            slot_outcome_after_waiting(test_case.meanwhile),
+            slot_outcome_after_waiting((test_case.meanwhile, test_case.claimed)),
             test_case.expected_outcome,
             "{}",
             test_case.description
@@ -921,19 +930,36 @@ fn given_idle_plan_slots_when_no_plan_waits_then_together_they_poll_once_per_idl
             description: "one slot",
             slots: 1,
             intervals: 1,
+            changed_tenths: None,
             expected_polls: 2,
         },
         IdleSlotPollsTestCase {
             description: "four slots poll no more often than one",
             slots: 4,
             intervals: 1,
+            changed_tenths: None,
+            expected_polls: 2,
+        },
+        IdleSlotPollsTestCase {
+            description: "an edit just before the shared deadline wakes the slots, which still poll at the deadline",
+            slots: 2,
+            intervals: 1,
+            changed_tenths: Some(7),
             expected_polls: 2,
         },
     ];
     for test_case in test_cases {
         let window = LOCATION_WORK_IDLE_POLL * test_case.intervals + LOCATION_WORK_IDLE_POLL / 2;
         assert_eq!(
-            idle_slot_polls(test_case.slots, window),
+            idle_slot_polls(
+                test_case.slots,
+                (
+                    window,
+                    test_case
+                        .changed_tenths
+                        .map(|tenths| LOCATION_WORK_IDLE_POLL * tenths / 10),
+                ),
+            ),
             test_case.expected_polls,
             "{}",
             test_case.description
