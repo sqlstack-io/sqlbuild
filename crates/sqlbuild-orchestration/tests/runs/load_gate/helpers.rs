@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, ServerFacts};
+use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
@@ -24,18 +24,21 @@ use crate::run_output::tests::helpers::{output_store, segment};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
-    RunReasonCode, RunStatus,
+    JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope, RunAuthority, RunChange,
+    RunChangeRequest, RunClaim, RunOutcome, RunReasonCode, RunStatus,
 };
 use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::load_gate_test_types::{
     LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers, LocationSynced,
+    PlansAnswered,
 };
 use crate::runs::tests::location_sync_helpers::{
     build_history, location_client, sync_after, sync_history,
 };
+use crate::runs::tests::plans_helpers::plan_while_running;
 use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -60,12 +63,18 @@ const LOAD_GROUP: &str = "nightly_load_group";
 const OUTPUT_EVERY: usize = 10;
 /// How often the poller asks `/api/health`.
 const HEALTH_POLL: Duration = Duration::from_millis(200);
+/// The host people reach the server at, signing in with a password.
+const PERSON_HOST: &str = "control.example.com";
+/// How often a person's open runs page lists the location's runs.
+const RUN_LIST_POLL: Duration = Duration::from_secs(1);
 /// How often the scenario reads whether the group has ended.
 const GROUP_POLL: Duration = Duration::from_millis(100);
 /// How long the group may take before the scenario stops waiting for it.
 const GROUP_DEADLINE: Duration = Duration::from_secs(2_700);
 /// How long the API may take to stop once its requests have drained.
 const API_STOP: Duration = Duration::from_secs(60);
+/// How far apart the person's plans are.
+const PLAN_EVERY: Duration = Duration::from_secs(10);
 /// The bytes one direction of a proxied connection reads at once.
 const PROXY_CHUNK: usize = 64 * 1024;
 
@@ -130,7 +139,10 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let health = ServerHealth::new(TEST_RELEASE, true);
     let api = start_api_with_facts(
         &store,
-        ApiAuthentication::default(),
+        ApiAuthentication {
+            login: HumanLogin::Password(format!("https://{PERSON_HOST}")),
+            ..ApiAuthentication::default()
+        },
         ServerFacts {
             scheduler: true,
             output: Some(output_store(&store, output.path(), None)),
@@ -184,8 +196,45 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             Duration::from_millis(after),
         ))
     });
+    let retrying = scenario.failed_member.map(|member| {
+        tokio::spawn(retry_failed_member(
+            store.clone(),
+            (
+                group,
+                roles.context.clone(),
+                roles.administrator.identity.principal_id,
+            ),
+            format!("job_{member:02}"),
+        ))
+    });
+    // A person plans a command on a node of every fourth member, 10 s apart, answered by a location session of its own.
+    let planning = (scenario.plans > 0).then(|| {
+        let commands: Vec<Vec<String>> = nodes
+            .iter()
+            .step_by(nodes.len() / scenario.plans)
+            .take(scenario.plans)
+            .map(|node| vec!["build".to_owned(), node.clone()])
+            .collect();
+        tokio::spawn(plan_while_running(
+            (store.clone(), location.clone()),
+            (
+                roles.context.clone(),
+                roles.administrator.identity.principal_id,
+                roles.location_id,
+            ),
+            (commands, PLAN_EVERY),
+        ))
+    });
     let stop = Arc::new(AtomicBool::new(false));
     let poller = tokio::spawn(poll_health(format!("{}/api/health", api.url), stop.clone()));
+    let lister = tokio::spawn(poll_run_lists(
+        format!(
+            "{}/api/control/locations/{}/targets/development/runs?limit=100",
+            api.url, roles.location_id
+        ),
+        format!("Session {}", roles.administrator.bearer),
+        stop.clone(),
+    ));
     let (shutdown, stopping) = watch::channel(false);
     let launcher = LoadLauncher {
         location: roles.location_id,
@@ -202,6 +251,30 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
+    // A group that ended or gave up before its member failed never gets the retry, so the person stops waiting for the failure then.
+    let retried = async {
+        let retrying = retrying?;
+        retrying.abort();
+        Some(retrying.await.map_or_else(
+            |error| {
+                assert!(error.is_cancelled(), "join the retry: {error}");
+                false
+            },
+            |()| true,
+        ))
+    }
+    .await
+    .unwrap_or_default();
+    // Plans still unanswered once the group ended are a failure, not a wait.
+    let planned: Option<Result<PlansAnswered, String>> = async {
+        let planning = planning?;
+        planning.abort();
+        Some(planning.await.unwrap_or_else(|error| {
+            assert!(error.is_cancelled(), "join the plans: {error}");
+            Err("the person's plans weren't all answered before the group ended".into())
+        }))
+    }
+    .await;
     let synced: Option<Result<LocationSynced, String>> =
         async { Some(syncing?.await.expect("join the location sync")) }.await;
     workers
@@ -209,10 +282,18 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .failures
-        .extend(synced.clone().and_then(Result::err));
+        .extend(
+            synced
+                .clone()
+                .and_then(Result::err)
+                .into_iter()
+                .chain(planned.clone().and_then(Result::err)),
+        );
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
+    let (slowest_run_list_ms, run_list_answers, run_list_failures) =
+        lister.await.expect("run list poller");
     // A scheduler that already stopped on an error has dropped its end; its join reports why.
     let _ = shutdown.send(true);
     scheduling
@@ -239,6 +320,9 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         control_database_failures,
         slowest_health_ms,
         health_answers,
+        slowest_run_list_ms,
+        run_list_answers,
+        run_list_failures,
         finalised_ms: observed.1.map_or(u64::MAX, |last| {
             millis(ended.saturating_duration_since(last))
         }),
@@ -249,6 +333,8 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             millis(ended.saturating_duration_since(asked))
         }),
         location_sync: synced.and_then(Result::ok),
+        retried,
+        plans: planned.and_then(Result::ok),
         ..observed.0
     })
 }
@@ -385,6 +471,44 @@ async fn cancel_group(
     (asked, count("running"), count("queued"))
 }
 
+/// Once the first attempt of `job_key` has failed, a person retries its unfinished nodes inside the still-running group, as from the web UI.
+async fn retry_failed_member(
+    store: ControlStore,
+    (group, context, person): (Uuid, AuditContext, Uuid),
+    job_key: String,
+) {
+    for _ in 0_u64.. {
+        let failed = rows(
+            &store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND job_key=$2 AND status='failed'",
+            vec![Parameter::Id(group), Parameter::Text(job_key.clone())],
+        )
+        .await;
+        let true = failed
+            .first()
+            .and_then(|row| row["count"].as_i64())
+            .is_some_and(|count| count > 0)
+        else {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            continue;
+        };
+        break;
+    }
+    request_member_retry(
+        &store,
+        (&context, person),
+        &RetryMemberRequest {
+            run_id: Uuid::now_v7(),
+            job_group_run_id: group,
+            job_key,
+            scope: RetryMemberScope::UnfinishedNodes,
+            reason: "Retried from the web UI".into(),
+        },
+    )
+    .await
+    .expect("retry the failed member while the group runs");
+}
+
 /// Record that the scheduler launched `claim`, issue its worker a run-scoped token as `context`, and start a simulated worker for it on a thread of its own, as a worker process runs apart from the server.
 pub(crate) async fn launch(
     (store, lease): (&ControlStore, &SchedulerLease),
@@ -411,13 +535,25 @@ pub(crate) async fn launch(
         Utc::now() + TimeDelta::hours(2),
     )
     .await?;
-    let nodes: Vec<String> = claim
+    let job_nodes: Vec<String> = claim
         .request
         .job_key
         .as_ref()
         .and_then(|job| workers.job_nodes.get(job))
         .cloned()
         .unwrap_or_default();
+    // A person's retry builds only what its selection names; the failing member's first attempt fails halfway.
+    let retried = claim.request.member_attempt.is_some();
+    let fails = !retried
+        && workers
+            .scenario
+            .failed_member
+            .map(|member| format!("job_{member:02}"))
+            == claim.request.job_key;
+    let fail_at = fails.then_some(job_nodes.len() / 2);
+    let retry_nodes: Option<Vec<String>> =
+        retried.then(|| claim.request.selection.iter().cloned().collect());
+    let nodes = retry_nodes.unwrap_or(job_nodes);
     let workers = workers.clone();
     workers.active().insert(run_id);
     std::thread::spawn(move || {
@@ -426,7 +562,11 @@ pub(crate) async fn launch(
                 .enable_all()
                 .build()
                 .expect("worker runtime")
-                .block_on(work(&workers, (&token.bearer, (run_id, claim_id)), &nodes))
+                .block_on(work(
+                    &workers,
+                    (&token.bearer, (run_id, claim_id)),
+                    (&nodes, fail_at),
+                ))
         }))
         .unwrap_or_else(|_| Err("the simulated worker panicked".into()));
         let mut tally = workers.tally.lock().unwrap_or_else(PoisonError::into_inner);
@@ -451,11 +591,11 @@ pub(crate) async fn launch(
     Ok(())
 }
 
-/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
+/// A simulated worker: verify and start the run, keep its heartbeat going, run each node for the scenario's node time, and end the run as succeeded, failed at node `fail_at`, or cancelled before its next node once a heartbeat brings a cancel, reporting as the build's worker does: each node's start waits until the server has it, its end and the run's end go through the outbox, which the worker drains before it exits, and its output goes in batches. False when the run was cancelled before the worker started it, so it reported no end.
 async fn work(
     workers: &LoadWorkers,
     (bearer, (run_id, claim_id)): (&str, (Uuid, Uuid)),
-    nodes: &[String],
+    (nodes, fail_at): (&[String], Option<usize>),
 ) -> Result<bool, String> {
     let client = connect_worker(&workers.api_url, bearer, (run_id, claim_id))
         .map_err(|error| error.to_string())?;
@@ -472,7 +612,7 @@ async fn work(
         claim_id: Some(claim_id),
         change,
     };
-    let mut stopped = false;
+    let (mut stopped, mut failed) = (false, false);
     for (index, node) in nodes.iter().enumerate() {
         stopped = session.cancel_requested();
         let false = stopped else {
@@ -484,14 +624,20 @@ async fn work(
             }))
             .map_err(|error| error.to_string())?;
         tokio::time::sleep(Duration::from_millis(workers.scenario.node_work_ms)).await;
+        failed = fail_at == Some(index);
+        let failure = failed.then_some(NodeOutcome::Failed);
+        let outcome = failure.unwrap_or(NodeOutcome::Success);
         outbox
             .push(change(node_finished(
                 node,
-                (NodeOutcome::Success, Some(1)),
-                (None, None, None),
+                (outcome, Some(1)),
+                (None, failed.then_some("the slice's query failed"), None),
                 None,
             )))
             .map_err(|error| error.to_string())?;
+        let false = failed else {
+            break;
+        };
         let batch = (index + 1) / OUTPUT_EVERY;
         let true = (index + 1) % OUTPUT_EVERY == 0 else {
             continue;
@@ -508,18 +654,26 @@ async fn work(
             .await
             .map_err(|error| error.to_string())?;
     }
+    let ended_failed = failed.then(|| RunChange::Finished {
+        outcome: RunOutcome::Failed,
+        reason: "a slice failed".into(),
+        reason_code: None,
+        exit_code: Some(1),
+    });
     let cancelled = stopped.then(|| RunChange::Finished {
         outcome: RunOutcome::Cancelled,
         reason: "cancelled before its next slice".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: Some(1),
     });
-    let finished = cancelled.unwrap_or_else(|| RunChange::Finished {
-        outcome: RunOutcome::Success,
-        reason: "every slice built".into(),
-        reason_code: None,
-        exit_code: Some(0),
-    });
+    let finished = ended_failed
+        .or(cancelled)
+        .unwrap_or_else(|| RunChange::Finished {
+            outcome: RunOutcome::Success,
+            reason: "every slice built".into(),
+            reason_code: None,
+            exit_code: Some(0),
+        });
     outbox
         .push(change(finished))
         .map_err(|error| error.to_string())?;
@@ -555,6 +709,46 @@ async fn poll_health(url: String, stop: Arc<AtomicBool>) -> (u64, u64, u64) {
         tokio::time::sleep(HEALTH_POLL).await;
     }
     (slowest, answers, failing)
+}
+
+/// List the location's newest runs as a signed-in person's open runs page does, every `RUN_LIST_POLL` until `stop`: the slowest answer in milliseconds, the answers that listed runs, and the requests that failed or were refused.
+async fn poll_run_lists(
+    url: String,
+    authorization: String,
+    stop: Arc<AtomicBool>,
+) -> (u64, u64, u64) {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .expect("HTTP client");
+    let (mut slowest, mut answers, mut failures) = (0, 0, 0);
+    for _ in 0_u64.. {
+        let false = stop.load(Ordering::SeqCst) else {
+            break;
+        };
+        let asked = Instant::now();
+        let listing: Option<Value> = async {
+            client
+                .get(&url)
+                .header(reqwest::header::HOST, PERSON_HOST)
+                .header(reqwest::header::AUTHORIZATION, &authorization)
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?
+                .json()
+                .await
+                .ok()
+        }
+        .await;
+        slowest = slowest.max(millis(asked.elapsed()));
+        let listed = listing.is_some_and(|listing| listing["runs"].is_array());
+        answers += u64::from(listed);
+        failures += u64::from(!listed);
+        tokio::time::sleep(RUN_LIST_POLL).await;
+    }
+    (slowest, answers, failures)
 }
 
 /// Wait for the group run to end: its status, and when it was first seen ended; its last status and now when it doesn't end by `GROUP_DEADLINE`, or once a worker has failed or `scheduling` has stopped, since the assertions fail then anyway.
@@ -678,6 +872,25 @@ async fn observed(
         )
         .await,
     );
+    let members_failed = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_runs WHERE parent_run_id=$1 AND status='failed'",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
+    // Members other than the retry that started between the person asking for it and its end: the rest of the group kept going meanwhile.
+    let started_during_retry = count(
+        rows(
+            store,
+            "SELECT COUNT(DISTINCT m.run_id) AS count FROM sqb_runs m JOIN sqb_runs r ON r.parent_run_id=m.parent_run_id \
+             AND r.rerun_of_run_id IS NOT NULL WHERE m.parent_run_id=$1 AND m.rerun_of_run_id IS NULL \
+             AND m.started_at > r.queued_at AND m.started_at < r.ended_at",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
     let mirrored_builds = count(
         rows(
             store,
@@ -690,6 +903,8 @@ async fn observed(
     (
         LoadGateObserved {
             mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
+            members_failed: u64::try_from(members_failed).unwrap_or_default(),
+            started_during_retry: u64::try_from(started_during_retry).unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),

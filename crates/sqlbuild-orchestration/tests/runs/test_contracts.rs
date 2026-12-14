@@ -18,6 +18,8 @@ pub(crate) mod load_gate_test_types;
 pub(crate) mod location_sync_helpers;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
+#[path = "plans/helpers.rs"]
+pub(crate) mod plans_helpers;
 #[path = "retries/helpers.rs"]
 pub(crate) mod retry_helpers;
 #[path = "takeovers/helpers.rs"]
