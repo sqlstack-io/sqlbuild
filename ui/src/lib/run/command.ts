@@ -7,6 +7,7 @@ import { canSelectByPath } from '$lib/project-layout';
 import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
 import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { plural } from '$lib/format/plural';
+import { rankMatches } from '$lib/selection/suggest';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
 export type CommandParts = {
@@ -408,9 +409,8 @@ export function suggest(text: string, caret: number, nodes: SnapshotNode[]): Sug
 	const match = ctx.text.match(/^(\+?)(.*?)(\+?)$/);
 	const [, pre = '', body = '', post = ''] = match ?? [];
 	if (!body) return [];
-	return selectorPool(nodes)
-		.filter((p) => p.value.toLowerCase().includes(body.toLowerCase()))
-		.slice(0, 12)
+	// A selector is matched on its name, `finance` of `tag:finance`, unless a type is being typed.
+	return rankMatches(selectorPool(nodes), body, 12, (p) => (body.includes(':') ? p.value : p.value.slice(p.value.indexOf(':') + 1)))
 		.map((p) => ({ value: `${pre}${p.value}${post}`, label: `${pre}${p.value}${post}`, hint: p.hint }));
 }
 

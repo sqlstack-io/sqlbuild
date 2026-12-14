@@ -54,15 +54,33 @@ export type SuggestionGroup = { name: string; items: SuggestionItem[]; counts?: 
 export const VALUE_LIMIT = 6;
 const MIXED_LIMIT = 4;
 
-/** Up to `limit` entries whose value contains `query`, ignoring case, in their order. */
-export function firstMatches<E extends { value: string }>(entries: readonly E[], query: string, limit: number): E[] {
+/** How well `text` matches `query`, both lower case: 0 the same, 1 starts with it, 2 contains it, null neither. */
+export function matchTier(text: string, query: string): 0 | 1 | 2 | null {
+	if (text === query) return 0;
+	if (text.startsWith(query)) return 1;
+	return text.includes(query) ? 2 : null;
+}
+
+/**
+ * Up to `limit` items matching `query`, ignoring case: an exact match first, then those starting with it,
+ * then those containing it, each in their own order. `text` is what an item is matched on. With nothing
+ * typed, the first `limit` in order.
+ */
+export function rankMatches<E>(items: readonly E[], query: string, limit: number, text: (item: E) => string): E[] {
 	const q = query.toLowerCase();
-	const out: E[] = [];
-	for (const e of entries) {
-		if (out.length >= limit) break;
-		if (!q || e.value.toLowerCase().includes(q)) out.push(e);
+	if (!q) return items.slice(0, limit);
+	const tiers: E[][] = [[], [], []];
+	for (const item of items) {
+		const tier = matchTier(text(item).toLowerCase(), q);
+		if (tier !== null) tiers[tier].push(item);
+		if (tiers[0].length >= limit) break;
 	}
-	return out;
+	return tiers.flat().slice(0, limit);
+}
+
+/** Up to `limit` entries matching `query` by value, best matches first (see {@link rankMatches}). */
+export function firstMatches<E extends { value: string }>(entries: readonly E[], query: string, limit: number): E[] {
+	return rankMatches(entries, query, limit, (e) => e.value);
 }
 
 /** The most-used tags, for the empty field. */
@@ -173,5 +191,9 @@ export function suggest(
 	}
 	const nodes = firstMatches(names, rest, VALUE_LIMIT).map((n) => ({ insert: `${plus}${n.value}`, type: null, label: n.value, hint: n.hint, complete: true }));
 	if (nodes.length) groups.push({ name: 'Nodes', items: nodes });
-	return groups;
+	// Across groups too: a group holding a better match is listed before one holding only weaker ones.
+	const namedGroups = new Set(named.map((type) => GROUP_NAME[type]));
+	const best = (g: SuggestionGroup) => (g.name === 'This run' ? -1 : namedGroups.has(g.name) ? 1 : Math.min(...g.items.map((i) => matchTier(i.label.replace(/:$/, '').toLowerCase(), q) ?? 3)));
+	const order = new Map(groups.map((g, i) => [g, [best(g), i]]));
+	return groups.sort((a, b) => order.get(a)![0] - order.get(b)![0] || order.get(a)![1] - order.get(b)![1]);
 }

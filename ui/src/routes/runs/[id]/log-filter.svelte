@@ -2,6 +2,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import ClearInputButton from '$lib/components/clear-input-button.svelte';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
+	import { rankMatches } from '$lib/selection/suggest';
 
 	// The log's filter, read like the selector syntax: `node:`, `kind:`, `level:`, `job:`, `tag:` and
 	// `stream:` narrow the log, anything else is a free search. Typing lists the options that fit the
@@ -33,7 +34,7 @@
 		if (colon > 0) {
 			const opt = options.find((o) => o.prefix === w.slice(0, colon));
 			const part = w.slice(colon + 1);
-			return [{ items: (opt?.values ?? []).filter((v) => v.toLowerCase().includes(part)).slice(0, 12).map((v) => ({ text: `${opt!.prefix}:${v}` })) }];
+			return [{ items: rankMatches(opt?.values ?? [], part, 12, (v) => v).map((v) => ({ text: `${opt!.prefix}:${v}` })) }];
 		}
 		const prefixes = options.filter((o) => o.values.length && o.prefix.startsWith(w)).map((o) => ({ text: `${o.prefix}:`, hint: o.hint }));
 		return [...(prefixes.length ? [{ items: prefixes }] : []), ...(w ? bare(w) : [])];
