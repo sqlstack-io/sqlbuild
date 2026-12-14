@@ -1173,11 +1173,6 @@ symbols = ["AuditInput", "TypedSqlValueRenderer"]
 reason = "src/sqlbuild/_native.pyi annotates native bindings with these protocols; Fensu does not read stubs."
 
 [[targets.python.dead_code.roots]]
-modules = ["sqlbuild.adapter.contract._helpers.raw_statement_audit"]
-symbols = ["audit_raw_statement_calls"]
-reason = "A unit test runs this repository audit over the adapter sources."
-
-[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.executor.clone.main._prephase_row_from_clone_item"]
 symbols = ["prephase_row_from_clone_item"]
 reason = "The clone prephase-row tests use this entry point; production calls the helper directly."

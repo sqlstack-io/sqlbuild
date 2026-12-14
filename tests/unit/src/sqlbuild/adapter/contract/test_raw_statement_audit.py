@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from sqlbuild.adapter.contract._helpers.raw_statement_audit import audit_raw_statement_calls
 from tests.unit.src.sqlbuild.adapter.contract._test_types import (
     RawStatementAuditCase,
     RawStatementAuditFixtureCase,
 )
+from tests.unit.src.sqlbuild.adapter.contract.helpers import audit_raw_statement_calls
 
 
 @pytest.mark.parametrize(
