@@ -195,7 +195,7 @@ test('a rerun of several runs from the list opens one plan of their combined sel
 	await page.getByRole('checkbox', { name: 'Select run pa93' }).check();
 	await page.getByRole('button', { name: /^Rerun 2 of 2/ }).click();
 	const command = page.getByRole('textbox', { name: 'Command' });
-	await expect(command).toHaveValue(/^sqb build -s run:\S+ run:\S+$/, { timeout: 20_000 });
+	await expect(command).toHaveValue(/^sqb build --select run:\S+ run:\S+$/, { timeout: 20_000 });
 	await expect(command).toHaveValue(/run:run-pa93( |$)/);
 	await expect(command).toHaveValue(/run:\S*4f2a/);
 });

@@ -6,7 +6,7 @@ import { eventKindLabel, messageParts, problemHref, stopsRuns } from '$lib/platf
 import { formatAgo } from '$lib/format/time';
 import { runStatusLabel } from '$lib/status';
 import { shortName } from '$lib/build-area/labels';
-import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref } from '$lib/run/command';
+import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel, planHref, selectorOf } from '$lib/run/command';
 import { failureLine } from '$lib/run/failure';
 import { plural } from '$lib/format/plural';
 
@@ -118,7 +118,7 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				consequences: [],
 				build: item.changed.length
 					? { ...changedBuildLabel(changedBuildCounts(new Set(item.changed).size, changedBuild), 'banner'), href: CHANGED_PLAN_HREF, variant: 'stale' as const }
-					: { label: `Rebuild ${all.length}`, extra: null, tooltip: null, href: planHref(all), variant: 'stale-outline' }
+					: { label: `Rebuild ${all.length}`, extra: null, tooltip: null, href: planHref(all.map(selectorOf)), variant: 'stale-outline' }
 			};
 		}
 		case 'stale_sources':

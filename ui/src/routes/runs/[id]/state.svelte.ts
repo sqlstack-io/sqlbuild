@@ -10,7 +10,7 @@ import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
 import { rerunBuildCommand, selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
-import { commandJob, planHref } from '$lib/run/command';
+import { commandJob, selectionHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
 import { checkTally } from './utils/summary';
@@ -425,7 +425,7 @@ export function createRunDetailState(runId: string) {
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
-			? planHref(selection.select.trim().split(/\s+/), 'build', { job: run?.kind === 'job_group' ? undefined : (run?.jobKey ?? undefined), exclude: selection.exclude.trim() ? selection.exclude.trim().split(/\s+/) : [] })
+			? selectionHref(selection, { job: run?.kind === 'job_group' ? undefined : (run?.jobKey ?? undefined) })
 			: null
 	);
 
