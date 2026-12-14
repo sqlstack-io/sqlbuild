@@ -192,6 +192,13 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         step: None,
         rebuilds_recall_views: false,
     },
+    StoreMigration {
+        name: "sync_completions",
+        sqlite: include_str!("../sql/0027_sync_completions.sqlite.sql"),
+        postgres: include_str!("../sql/0027_sync_completions.postgres.sql"),
+        step: None,
+        rebuilds_recall_views: false,
+    },
 ];
 
 /// The schema version a store created by this build has.

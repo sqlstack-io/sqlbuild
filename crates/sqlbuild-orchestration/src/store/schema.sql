@@ -723,6 +723,12 @@ CREATE TABLE sqb_warehouse_scan_tokens (
     recorded_at {time} NOT NULL,
     PRIMARY KEY (location_id, target, state_database, state_schema, kind)
 );
+CREATE TABLE sqb_warehouse_sync_completions (
+    location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
+    target TEXT NOT NULL,
+    completed_at {time} NOT NULL,
+    PRIMARY KEY (location_id, target)
+);
 CREATE TABLE sqb_warehouse_catalog (
     event_id {uuid} PRIMARY KEY,
     location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),

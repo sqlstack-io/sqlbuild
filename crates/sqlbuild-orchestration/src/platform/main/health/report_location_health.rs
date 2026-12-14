@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::platform::_helpers::health::sync_completions::record_sync_completion;
 use crate::platform::_helpers::location::health_events::{append_health, health_event};
 use crate::platform::_helpers::location::location_heartbeat::location_heartbeat;
 use crate::platform::_helpers::location::published_generation::require_published_generation;
@@ -55,6 +56,7 @@ pub async fn report_location_health(
     }
     let transaction = require_published_generation(transaction, location_id, report).await?;
     let transaction = append_health(transaction, location_id, (report, event)).await?;
+    let transaction = record_sync_completion(transaction, location_id, report).await?;
     let transaction = fail_plans_on_failed_load(transaction, location_id, report).await?;
     commit(transaction).await?;
     Ok(true)

@@ -439,6 +439,9 @@ pub struct WarehouseSyncState {
     pub running: Option<RunningSync>,
     /// The newest report is a failure.
     pub failing: bool,
+    /// When the target last completed a full sync, as the server received it; null before its first since the server recorded these.
+    #[schema(required = true)]
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 /// When a target last reported a connection check, as the health read finds it.

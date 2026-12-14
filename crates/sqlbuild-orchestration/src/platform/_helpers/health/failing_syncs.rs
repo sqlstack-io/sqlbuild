@@ -3,6 +3,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
+use crate::platform::_helpers::health::sync_completions::sync_completed_at;
 use crate::platform::constants::SYNC_STALL_SECONDS;
 use crate::platform::models::{
     FailingSync, LocationFact, LocationHealth, LocationHealthObservation, RunningSync, StalledSync,
@@ -22,6 +23,8 @@ pub(crate) async fn target_sync(
     let mut sync = sync_state(observations, (target, transaction.now));
     let (transaction, requested) = pending_sync(transaction, (location_id, target)).await?;
     sync.requested = requested;
+    let (transaction, completed_at) = sync_completed_at(transaction, (location_id, target)).await?;
+    sync.completed_at = completed_at;
     Ok((transaction, sync))
 }
 
@@ -85,6 +88,7 @@ pub(crate) fn sync_state(
         requested: None,
         running,
         failing,
+        completed_at: None,
     }
 }
 
