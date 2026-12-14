@@ -1166,7 +1166,7 @@ test('a job figure that picks only jobs with no nodes says so, and the log shows
 });
 
 /** One run cost row as the server lists it: the build's own run ID, and the job run that spent it. */
-function costRow(jobRun: string, build: string, resource: string, credits: number) {
+function costRow(jobRun: string | null, build: string, resource: string, credits: number) {
 	const [type, name] = resource.split(':');
 	return {
 		state_database: null, state_schema: 'sqb_state', observation_id: `${build}/${resource}`, run_id: build, orchestration_run_id: jobRun, attempt: 1,
@@ -1250,30 +1250,74 @@ test("a group run's Cost tab keeps each job's cost of a node two jobs build, nar
 	await expect(panel.locator('div:has(> span:text-is("Cost")) > b')).toHaveText('$1.50');
 });
 
-test("a group run's cost row that names none of its job runs says so, and no job's figures count it", async ({ page }) => {
+test("a group run's cost rows outside its job runs are named so and count in its total only", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	const [load, stage] = run.members;
 	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
 	load.nodes['model:orders'] = 'failed';
 	load.failed = true;
+	// One row per owner of model:orders: a job run of the group, the group run itself (not one of its jobs), and none.
 	fake.runCost[run.id] = [
 		costRow(load.id, 'build-load', '_total:dev', 3),
 		costRow(load.id, 'build-load', 'model:orders', 3),
 		costRow(run.id, 'build-group', '_total:dev', 1),
-		costRow(run.id, 'build-group', 'model:orders', 1)
+		costRow(run.id, 'build-group', 'model:orders', 1),
+		costRow(null, 'build-loose', '_total:dev', 2),
+		costRow(null, 'build-loose', 'model:orders', 2)
 	];
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
 	const cost = page.getByTestId('run-cost');
 	const rows = cost.locator('table').first().locator('tbody tr');
-	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*no job run\s*\$3\.00/]);
-	await expect(cost.getByTestId('cost-unnamed')).toHaveText("1 row doesn't say which job run spent it, so it counts in the total but under no job.");
-	await expect(cost.locator('.total strong')).toHaveText('$12.00');
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*No job run\s*\$6\.00/, /model:orders\s*Unmatched job run\s*\$3\.00/]);
+	await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+	await expect(cost.getByTestId('cost-unowned')).toHaveText("1 row names no job run and 1 row names a job run that isn't one of this group's jobs, so they count in the run's total only.");
+	const total = cost.locator('.total strong');
+	await expect(total).toHaveText('$18.00');
 
+	// Narrowed by the failed job, or to its node of model:orders, neither unowned row counts.
 	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
 	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
 	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.first().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	await expect(total).toHaveText('$18.00');
+});
+
+test("a retried job's cost rows name each attempt, and its narrowing counts both", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	const again: FakeMemberRun = { id: `${load.id.slice(0, -3)}999`, jobKey: 'load_orders', cursor: 2, nodes: { ...load.nodes, 'model:orders': 'success' }, retry: { of: load.id, attempt: 2 }, waits: [] };
+	run.members.push(again);
+	fake.runCost[run.id] = [
+		costRow(load.id, 'build-load', '_total:dev', 3),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(again.id, 'build-again', '_total:dev', 2),
+		costRow(again.id, 'build-again', 'model:orders', 2),
+		costRow(stage.id, 'build-stage', '_total:dev', 1),
+		costRow(stage.id, 'build-stage', 'model:orders', 1)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	await expect(rows).toHaveText([
+		/model:orders\s*load_orders · attempt 1\/2\s*\$9\.00/,
+		/model:orders\s*load_orders · attempt 2\/2\s*\$6\.00/,
+		/model:orders\s*stage_orders\s*\$3\.00/
+	]);
+	await expect(cost.getByTestId('cost-unowned')).toHaveCount(0);
+	await expect(cost.locator('.total strong')).toHaveText('$18.00');
+	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders');
+	await expect(rows).toHaveText([/attempt 1\/2\s*\$9\.00/, /attempt 2\/2\s*\$6\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$15.00 for the nodes shown');
 });
 
 test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {

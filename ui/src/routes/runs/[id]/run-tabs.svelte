@@ -193,11 +193,15 @@
 			f.focus ? f.keys.has(s.nodeKey) && (f.job === null || f.jobOf.get(s.runId) === f.job) : f.narrowed.has(`${(f.jobOf.has(s.runId) ? f.jobOf.get(s.runId) : f.own) ?? ''} ${s.nodeKey}`)
 		);
 	});
-	/** Each job run's cost of the nodes the tabs follow, matched by its job and key as the statements are; null while nothing narrows them. */
+	/**
+	 * Each job run's cost of the nodes the tabs follow, matched by its job and key as the statements are; null while
+	 * nothing narrows them. A group run's row that names none of its job runs counts in the run's total only.
+	 */
 	const costShown = $derived.by(() => {
 		const f = follow;
 		if (!f || !view.cost) return null;
 		return view.cost.resources.filter((r) => {
+			if (f.jobOf.size > 0 && (r.runId === null || !f.jobOf.has(r.runId))) return false;
 			const job = r.runId !== null && f.jobOf.has(r.runId) ? f.jobOf.get(r.runId) : f.own;
 			return f.focus ? f.keys.has(r.nodeKey) && (f.job === null || (r.runId !== null && f.jobOf.get(r.runId) === f.job)) : f.narrowed.has(`${job ?? ''} ${r.nodeKey}`);
 		});
