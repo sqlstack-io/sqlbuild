@@ -1,6 +1,7 @@
 // The plan laid out as `sqb plan` prints it (crates/sqlbuild-core/src/cli_text), so the page and the
 // terminal read the same: work that runs first, one section per change reason with each model's detail,
-// then the routine models, functions, seeds and warnings.
+// then the routine models, functions, seeds and warnings. Unlike the terminal, a full refresh lists its
+// models one by one rather than counting them by materialization.
 
 import { retentionStep } from './plan-steps';
 import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning, Trigger } from '$lib/api';
