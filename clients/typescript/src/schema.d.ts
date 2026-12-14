@@ -7457,6 +7457,11 @@ export interface components {
         };
         /** @description A target's run-history sync now, as people read it. */
         WarehouseSyncState: {
+            /**
+             * Format: date-time
+             * @description When the target last completed a full sync, as the server received it; null before its first since the server recorded these.
+             */
+            completed_at: string | null;
             /** @description The newest report is a failure. */
             failing: boolean;
             requested?: null | components["schemas"]["SyncRequest"];
