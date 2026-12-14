@@ -36,6 +36,7 @@ export type RunRecord = {
 	failure?: { phase: string; code?: string | null; message?: string | null } | null;
 	snapshot_generation: number | null;
 	queued_at: string;
+	priority: number;
 };
 /** The scheduler's lease while a server holds it: which server process, and which term. */
 export type Lease = { holder: string; epoch: number };
@@ -669,9 +670,9 @@ export class RealServer {
 		return (await this.runs()).find((r) => r.run_id === runId)?.status;
 	}
 
-	startGroupRun(group: string): string {
+	startGroupRun(group: string, priority?: number): string {
 		const runId = randomUUID();
-		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test');
+		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test', ...(priority === undefined ? [] : ['--priority', String(priority)]));
 		return runId;
 	}
 
@@ -731,6 +732,11 @@ export class RealServer {
 
 	release(): void {
 		writeFileSync(this.gate, '');
+	}
+
+	/** Holds the next run of the `hold` asset until `release` again, as before the first release. */
+	hold(): void {
+		rmSync(this.gate, { force: true });
 	}
 
 	/**
