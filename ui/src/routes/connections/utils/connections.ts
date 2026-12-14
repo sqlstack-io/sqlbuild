@@ -47,7 +47,7 @@ export type Fact = { label: string; value: string; title?: string; tone?: string
 
 /** The sync's facts as key-value rows, one fact each. */
 export function syncFacts(c: WarehouseConnection, now: number): Fact[] {
-	const full = lastFullSync(c.tables);
+	const full = lastFullSync(c);
 	const total = mirrored(c.tables);
 	const facts: (Fact | null)[] = [
 		{ label: 'Last full sync', value: full ? formatAgo(full, now) : 'None yet', title: full ? formatStamp(full) : undefined, help: 'When every table last synced cleanly' },

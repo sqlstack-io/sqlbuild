@@ -615,5 +615,5 @@ export class FakeControl {
 
 /** The server's verdict and sync on the health read: no connection check reported. */
 function serverSync(running: object | null) {
-	return { verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running } };
+	return { verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running, completed_at: null } };
 }

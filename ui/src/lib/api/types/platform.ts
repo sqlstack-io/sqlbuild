@@ -295,6 +295,8 @@ export type WarehouseConnection = {
 	nextSyncAt: Iso | null;
 	/** Failed reads in a row stopped the newest sync: it resumes at `nextSyncAt` when set, otherwise after the next run, a sync request or a deploy. */
 	halted: boolean;
+	/** When the server received the newest completed sync, however long ago; null until one completes. */
+	completedAt: Iso | null;
 	/** The newest sync of each SQLBuild table, in table order. */
 	tables: WarehouseTableSync[];
 };
