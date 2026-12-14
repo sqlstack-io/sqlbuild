@@ -22,7 +22,7 @@ def main() -> int:
         from sqlbuild._native import (
             LAUNCH_RECORD_OPTION,
             defer_compile_teardown_to_exit,
-            recall_delivery_running,
+            exit_past_recall_delivery,
             run_interruptible,
         )
         from sqlbuild.executor.python_nodes.main.exit_past_abandoned_steps import (
@@ -50,6 +50,4 @@ def main() -> int:
         _ = exit_past_abandoned_steps(exit_code=exit_code)
         return exit_code
 
-    exit_code: int = run_interruptible(run_command)
-    _ = exit_past_abandoned_steps(exit_code=exit_code, thread_outlived=recall_delivery_running())
-    return exit_code
+    return exit_past_recall_delivery(run_interruptible(run_command))

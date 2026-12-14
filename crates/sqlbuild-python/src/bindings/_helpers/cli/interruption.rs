@@ -1,7 +1,8 @@
 //! The `sqb` process's Ctrl+C handling around the whole command, and what its exit must not wait for.
 
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::{pyfunction, wrap_pyfunction};
+use sqlbuild_python_base::boundary::main::imported::imported;
 
 use crate::bindings::_helpers::cli::termination::terminated;
 
@@ -17,14 +18,20 @@ fn interrupt_observed() -> bool {
     sqlbuild_python_base::native_host::main::interrupt_observed::interrupt_observed()
 }
 
-/// Whether a Recall delivery thread outlived its shutdown budget; interpreter shutdown would abort the process when it next calls into Python.
+/// `code`, unless a Recall delivery thread outlived its shutdown budget: interpreter shutdown would abort the process when that thread next calls into Python, so run the exit hooks, flush and end the process with `code` instead.
 #[pyfunction]
-fn recall_delivery_running() -> bool {
-    sqlbuild_recall::writer::main::delivery_running::delivery_running()
+fn exit_past_recall_delivery(py: Python<'_>, code: i64) -> PyResult<i64> {
+    if sqlbuild_recall::writer::main::delivery_running::delivery_running() {
+        imported(py, "atexit", "_run_exitfuncs")?.call0()?;
+        imported(py, "sys", "stdout")?.call_method0("flush")?;
+        imported(py, "sys", "stderr")?.call_method0("flush")?;
+        imported(py, "os", "_exit")?.call1((code,))?;
+    }
+    Ok(code)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(run_interruptible, module)?)?;
     module.add_function(wrap_pyfunction!(interrupt_observed, module)?)?;
-    module.add_function(wrap_pyfunction!(recall_delivery_running, module)?)
+    module.add_function(wrap_pyfunction!(exit_past_recall_delivery, module)?)
 }
