@@ -114,35 +114,59 @@ for (const how of ['✕', 'Esc'] as const) {
 	});
 }
 
-// A rerun is a selection on the one plan page: the Rerun menu opens it on what didn't succeed and what
-// depends on it within the run, it starts no job of its own, someone who may build by hand is told how to
-// widen it, and Run sends exactly the command shown, which the new run names as where it came from.
-test('Rerun opens the plan page on what failed, and Run sends the command shown', async ({ page }) => {
+// A choice on the Rerun menu says what it reruns and asks first; confirming starts the run straight away, with
+// no Plan page between, and the new run names where it came from.
+test('Rerun asks first, then starts a rerun of what failed without the plan page', async ({ page }) => {
+	const visited: string[] = [];
+	page.on('framenavigated', (frame) => frame === page.mainFrame() && visited.push(new URL(frame.url()).pathname));
 	await open(page, '/runs/run-pa93?mock');
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
-	const command = page.getByRole('textbox', { name: 'Command' });
+	const confirm = page.getByTestId('confirm-dialog');
+	await expect(confirm).toContainText("Rerun what didn't succeed?");
+	await expect(confirm).toContainText('Starts a new run now.');
+	await confirm.getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/, { timeout: 20_000 });
 	// It failed one audit and nothing depends on an audit, so the rerun is that failure alone.
-	await expect(command).toHaveValue('sqb build -s failed:run-pa93', { timeout: 20_000 });
-	await expect(page.getByTestId('plan-runs-job')).toHaveCount(0);
-	// The plan opens on the audit rather than an empty list of nodes.
-	await expect(page.getByRole('cell', { name: 'orders_match_payments' })).toBeVisible({ timeout: 20_000 });
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
-	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/);
-	await expect(page.getByTitle('sqb build -s failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
+	await expect(page.getByTitle('sqb build --select failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
+	expect(visited.filter((p) => p.endsWith('/plan')), 'no plan page on the way').toEqual([]);
+});
+
+// A rerun repeats its run faithfully. A run started with --full-refresh reruns through the Plan page with the flag
+// kept, to be reviewed there: the menu starts nothing itself. (The run waits on run 9d21's dim_customers, so it is
+// cancelled before it starts and ends with its node not run.)
+test('a rerun of a run with --full-refresh opens the Plan page with the flag kept, and starts nothing', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s dim_customers --full-refresh')}`);
+	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 20_000 });
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	const visited: string[] = [];
+	page.on('framenavigated', (frame) => frame === page.mainFrame() && visited.push(new URL(frame.url()).pathname));
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
+	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
+	await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+	expect(visited.filter((p) => p.startsWith('/runs/')), 'no new run opened').toEqual([]);
 });
 
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
-// core_build build what depends on it: the menu's default rerun stays within the run, so it can run, and
+// core_build build what depends on it: the menu's default rerun stays within the run, so it starts, and
 // the same failure with all its downstream is refused, naming the nodes outside the run.
 test('an Operator can run the default rerun of a failure whose downstream other jobs build', async ({ page }) => {
 	await open(page, '/runs/run-4f2a?mock&as=operator');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build -s failed:run-4f2a+,run:run-4f2a', { timeout: 20_000 });
-	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 20_000 });
-	await expect(page.getByTestId('plan-within-run')).toHaveCount(0);
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/(?!run-4f2a)[^/?]+/, { timeout: 20_000 });
+	await expect(page.getByText('from run 4f2a')).toBeVisible({ timeout: 20_000 });
 	// Someone who may build by hand is told how to widen it.
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s failed:run-4f2a+,run:run-4f2a')}`);
 	await expect(page.getByTestId('plan-within-run')).toHaveText('Within run 4f2a. Remove ,run:run-4f2a to also rebuild downstream outside it.', { timeout: 20_000 });

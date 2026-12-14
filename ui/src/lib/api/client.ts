@@ -204,7 +204,7 @@ export interface ApiClient extends PlatformApi {
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
 	/**
 	 * Runs an ended run's frozen request again, with its job's settings: every node, or from the failure only what didn't
-	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are selections on the plan page.
+	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are plain builds of a selection.
 	 */
 	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string>;
 

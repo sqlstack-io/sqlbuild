@@ -8,9 +8,9 @@ import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
 import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
-import { adhocRerunCommand, selectionRerun } from './utils/selection-rerun';
+import { rerunBuildCommand, selectionRerun } from './utils/selection-rerun';
 import { nodeLabel } from '$lib/operate/labels';
-import { planHref } from '$lib/run/command';
+import { commandJob, planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
 import { checkTally } from './utils/summary';
@@ -489,12 +489,27 @@ export function createRunDetailState(runId: string) {
 	 * any other run starts a build within it, which the server keeps a run of this run's job, linked the same way.
 	 */
 	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string } = selection) {
+		if (!run) return;
+		await startRerun(run.kind === 'job_group' && run.jobKey ? run.jobKey : null, selectionRerun(picked, run.id, downstream), run.command);
+	}
+
+	/**
+	 * Starts the plain build `sqb build --select <select> --exclude <exclude>` straight away, as the Plan page's Run starts
+	 * that command, and opens the new run as `runId`, so a second press after a lost answer can't start a second run; a
+	 * refusal is thrown for the dialog to show. A command naming a job group is a run of the group filtered to the rest
+	 * of its selection; any other is a build with this run's flags. The menu starts only a run that repeats no flag
+	 * beyond its job's settings this way; one that does is reviewed on the Plan page first.
+	 */
+	async function rerunCommand(select: string[], exclude: string[], runId: string) {
+		const named = commandJob({ verb: 'build', select, exclude, flags: {} });
+		await startRerun(named?.job ?? null, named ? { select: named.narrowing.select, exclude: named.narrowing.exclude } : { select, exclude }, run?.command ?? null, runId);
+	}
+
+	/** Launches `job` narrowed to `words`, or with no job a build of them with the flags `command` carries, and opens the new run. */
+	async function startRerun(job: string | null, words: { select: string[]; exclude: string[] }, command: readonly string[] | null, runId?: string) {
 		const scope = app.scope;
 		if (!scope || !run) return;
-		const { select, exclude } = selectionRerun(picked, run.id, downstream);
-		const started = run.kind === 'job_group' && run.jobKey
-			? await app.client.launchJob(scope, run.jobKey, { select, exclude })
-			: await app.client.launchAdhocRun(scope, { command: adhocRerunCommand(picked, run.id, downstream, run.command), priority: 0 });
+		const started = job ? await app.client.launchJob(scope, job, { ...words, runId }) : await app.client.launchAdhocRun(scope, { command: rerunBuildCommand(words, command), priority: 0 }, runId);
 		await goto(to(`/runs/${started.id}`));
 	}
 
@@ -745,6 +760,7 @@ export function createRunDetailState(runId: string) {
 		tick,
 		clearSelection,
 		rerunSelection,
+		rerunCommand,
 		focusNode,
 		get busy() {
 			return busy;
