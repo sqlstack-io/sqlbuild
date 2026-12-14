@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 5
+reason = "The CLI can ask whether a Recall delivery thread outlived its shutdown budget."
