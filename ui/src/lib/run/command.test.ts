@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
 import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -41,6 +42,14 @@ describe('the plan page command line', () => {
 		expect(commandJob(parseCommand('sqb build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
 		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
+	});
+
+	it('offers --vars again once the command has one, on every verb that takes it, as the CLI merges each', () => {
+		const offered = (typed: string) => suggest(typed, typed.length, NODES).map((s) => s.value);
+		const verbs = VERBS.filter((v) => flagSpec(v.name, '--vars'));
+		expect(verbs.length).toBeGreaterThan(1);
+		for (const verb of verbs) expect(offered(`sqb ${verb.name} --vars day=7 --v`), verb.name).toContain('--vars');
+		expect(offered('sqb build --verbose --v'), 'a flag that takes one value is not offered twice').not.toContain('--verbose');
 	});
 
 	it('merges --vars values as the CLI does: key by key, a later value winning, VALUE read as JSON when it parses', () => {

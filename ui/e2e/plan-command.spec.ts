@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The Plan page's command as other pages open it.
+// The Plan page's command: as other pages open it, and as its suggestions complete it.
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -22,4 +22,14 @@ test('Open in Plan… keeps the selection’s selector types, run ids and graph 
 	expect(planned(await page.getByTestId('plan-these').getAttribute('href'))).toBe(
 		'sqb build --select job:load_reference,tag:finance job:load_reference,failed:run-pa93+ job:load_reference,+tag:finance --exclude path:sql/models/staging'
 	);
+});
+
+test('the command line offers --vars again after one, as each sets more variables', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --vars day=7')}`);
+	const command = page.getByRole('textbox', { name: 'Command', exact: true });
+	await expect(command).toHaveValue('sqb build --vars day=7', { timeout: 20_000 });
+	await command.click();
+	await command.press('End');
+	await command.pressSequentially(' --v');
+	await expect(page.locator('.ac button code')).toContainText(['--vars']);
 });
