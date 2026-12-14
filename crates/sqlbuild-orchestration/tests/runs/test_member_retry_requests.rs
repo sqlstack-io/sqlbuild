@@ -24,9 +24,10 @@ use crate::runs::tests::retry_helpers::{
     view_only,
 };
 use crate::runs::tests::test_types::{
-    MemberRetryRefusalTestCase, MemberRetryScopeTestCase, NodeLimitedMemberRetryTestCase,
-    ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase, ResumeDenialTestCase,
-    ResumedMemberRetryTestCase, SkippedMemberResumeTestCase, UnstartedMemberRetryTestCase,
+    MemberRetryAdmissionTestCase, MemberRetryRefusalTestCase, MemberRetryScopeTestCase,
+    NodeLimitedMemberRetryTestCase, ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase,
+    ResumeDenialTestCase, ResumedMemberRetryTestCase, SkippedMemberResumeTestCase,
+    UnstartedMemberRetryTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
@@ -877,6 +878,141 @@ fn given_a_group_run_that_reruns_an_earlier_one_when_a_person_retries_a_member_w
                 ),
                 (request.run_id, test_case.expected_selection.to_vec()),
                 "{}",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_person_s_retry_still_running_when_an_unrelated_member_s_upstream_ends_then_that_member_starts_before_the_retry_ends()
+ {
+    let test_cases = [
+        MemberRetryAdmissionTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_while_retrying: &["inventory_job"],
+            expected_retry_status: "running",
+            expected_group: RunStatus::Success,
+        },
+        MemberRetryAdmissionTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_while_retrying: &["inventory_job"],
+            expected_retry_status: "running",
+            expected_group: RunStatus::Success,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_group_case(
+                store,
+                ("member_retry_admits_others.json", false, view_only()),
+            )
+            .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let mut first = claim_ready(store, &started).await;
+            first.insert(
+                started.staging.request.job_key.clone().unwrap_or_default(),
+                started.staging.clone(),
+            );
+            finish(
+                store,
+                &first["loads_job"],
+                (NodeOutcome::Failed, RunOutcome::Failed),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the load fails");
+            let request = member_retry(&started, ("loads_job", RetryMemberScope::UnfinishedNodes));
+            assert!(
+                request_member_retry(store, (&started.context, started.people.0), &request)
+                    .await
+                    .expect("retry"),
+                "{}: queued",
+                test_case.description
+            );
+            let retried = claim_ready(store, &started).await;
+            assert_eq!(
+                retried.keys().map(String::as_str).collect::<Vec<_>>(),
+                ["loads_job"],
+                "{}: only the retry is ready while products builds",
+                test_case.description
+            );
+            report(store, &retried["loads_job"], RunChange::Started).await;
+
+            finish(
+                store,
+                &first["products_job"],
+                (NodeOutcome::Success, RunOutcome::Success),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after products ends");
+            let admitted = claim_ready(store, &started).await;
+            let retry_status = rows(
+                store,
+                "SELECT status FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(retried["loads_job"].request.run_id)],
+            )
+            .await
+            .first()
+            .and_then(|row| row["status"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+            assert_eq!(
+                (
+                    admitted.keys().map(String::as_str).collect::<Vec<_>>(),
+                    retry_status.as_str()
+                ),
+                (
+                    test_case.expected_while_retrying.to_vec(),
+                    test_case.expected_retry_status
+                ),
+                "{}: inventory_job starts once products ends, while the load's retry still runs",
+                test_case.description
+            );
+
+            for change in [
+                node_finished("customers", NodeOutcome::Success),
+                RunChange::Finished {
+                    outcome: RunOutcome::Success,
+                    reason: "customers built".into(),
+                    reason_code: None,
+                    exit_code: Some(0),
+                },
+            ] {
+                report(store, &retried["loads_job"], change).await;
+            }
+            finish(
+                store,
+                &admitted["inventory_job"],
+                (NodeOutcome::Success, RunOutcome::Success),
+            )
+            .await;
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
+            assert_eq!(
+                runs.iter()
+                    .find(|record| record.run_id == started.group)
+                    .map(|group| group.status),
+                Some(test_case.expected_group),
+                "{}: the group ends on the retry's outcome",
                 test_case.description
             );
             completed += 1;

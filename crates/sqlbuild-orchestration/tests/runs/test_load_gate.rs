@@ -304,8 +304,8 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
             plans.slowest_ms
         );
         assert!(
-            observed.started_during_retry > 0,
-            "{}: other members kept starting between the retry request and its end: {observed:?}",
+            observed.other_nodes_started_during_retry > 0,
+            "{}: other members kept starting nodes between the retry request and its end: {observed:?}",
             test_case.description
         );
         assert_eq!(

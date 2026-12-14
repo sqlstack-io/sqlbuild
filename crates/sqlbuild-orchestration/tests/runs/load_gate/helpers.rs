@@ -891,6 +891,18 @@ async fn observed(
         )
         .await,
     );
+    // Nodes of members other than the retried one that started between the person asking for the retry and its end: the rest of the group advanced meanwhile.
+    let other_nodes_started_during_retry = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_run_nodes n JOIN sqb_runs m ON m.run_id=n.run_id \
+             JOIN sqb_runs r ON r.parent_run_id=m.parent_run_id AND r.rerun_of_run_id IS NOT NULL \
+             WHERE m.parent_run_id=$1 AND m.job_key<>r.job_key AND n.kind='node' \
+             AND n.started_at > r.queued_at AND n.started_at < r.ended_at",
+            vec![Parameter::Id(group)],
+        )
+        .await,
+    );
     let mirrored_builds = count(
         rows(
             store,
@@ -905,6 +917,8 @@ async fn observed(
             mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
             members_failed: u64::try_from(members_failed).unwrap_or_default(),
             started_during_retry: u64::try_from(started_during_retry).unwrap_or_default(),
+            other_nodes_started_during_retry: u64::try_from(other_nodes_started_during_retry)
+                .unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),

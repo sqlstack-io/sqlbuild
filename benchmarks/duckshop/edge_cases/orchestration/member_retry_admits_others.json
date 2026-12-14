@@ -1,0 +1,45 @@
+{
+  "description": "A nightly group loads customers beside products, and builds inventory from products alone. The load fails and a person retries it inside the still-running group run. Products finishes while the load's retry is still running, so inventory_job, which never waited for the load, starts then instead of after the retry ends.",
+  "node_deps": {
+    "inventory": [
+      "products"
+    ]
+  },
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    },
+    "inventory_job": {
+      "description": "Build inventory from products",
+      "selection": [
+        "inventory"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers beside products, then build inventory from products",
+      "selection": [
+        "customers",
+        "inventory",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "products_job": [],
+        "inventory_job": [
+          "products_job"
+        ]
+      }
+    }
+  }
+}

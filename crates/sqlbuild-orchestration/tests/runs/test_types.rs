@@ -1334,6 +1334,18 @@ pub(crate) struct SkippedVersionTestCase {
     pub(crate) expected_log: &'static [(&'static str, &'static str, &'static str)],
 }
 
+/// A person's retry of a failed member while an unrelated member waits only for another that is still running.
+pub(crate) struct MemberRetryAdmissionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The members claimed once the unrelated member's upstream ends, while the retry still runs.
+    pub(crate) expected_while_retrying: &'static [&'static str],
+    /// The retry's status then: started and not yet ended.
+    pub(crate) expected_retry_status: &'static str,
+    /// The group's status once every member ends.
+    pub(crate) expected_group: crate::runs::models::RunStatus,
+}
+
 /// A person's retry of a failed member whose failure made another, ended member skip nodes.
 pub(crate) struct ResumedMemberRetryTestCase {
     pub(crate) description: &'static str,
