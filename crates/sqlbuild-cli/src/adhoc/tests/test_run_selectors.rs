@@ -343,6 +343,7 @@ fn given_a_local_command_line_when_inheriting_then_only_one_naming_a_run_is_read
         let actual = inherited_argv(&argv, || {
             PastRunSource::Unavailable("no past run is read".to_owned())
         })
+        .map(|inherited| inherited.map(|(argv, _)| argv))
         .map_err(|error| {
             test_case
                 .expected_argv

@@ -131,3 +131,19 @@ pub(crate) struct NamedJobsTestCase {
     /// `None` when the build stays one ad hoc build.
     pub(crate) expected_grouping: Option<JobGroupBuild>,
 }
+
+pub(super) struct InheritedJobSettingsTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    /// Planned, or a fragment of the refusal.
+    pub(super) expected: Result<(), &'static str>,
+}
+
+pub(super) struct ReportedSettingsTestCase {
+    pub(super) description: &'static str,
+    /// The past run as a server sends it.
+    pub(super) run: &'static str,
+    pub(super) command: &'static [&'static str],
+    /// Planned, or a fragment of the refusal.
+    pub(super) expected: Result<(), &'static str>,
+}

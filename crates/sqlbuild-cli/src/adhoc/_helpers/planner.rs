@@ -26,7 +26,7 @@ use sqlbuild_orchestration::snapshots::models::PublicationCache;
 
 use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;
-use crate::adhoc::_helpers::job_pins::{named_job_settings, pinned_jobs};
+use crate::adhoc::_helpers::job_pins::{each_named_job_settings, named_job_settings, pinned_jobs};
 use crate::adhoc::_helpers::past_runs::{with_audits_and_runs, with_past_runs};
 use crate::adhoc::_helpers::publication::{IndexedPublication, python_kind};
 use crate::adhoc::models::Refusal;
@@ -43,7 +43,8 @@ use crate::argv::main::job_settings_arguments::job_settings_arguments;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
-use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::main::inherited_command::{inherited_command, inherited_settings};
+use crate::run_selectors::main::inherited_job_conflict::inherited_job_conflict;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::PastRunSettings;
 
@@ -78,19 +79,26 @@ impl PreparedPublication for IndexedPublication {
     }
 
     fn plan(&self, command: &[String], past: &PastRuns) -> Result<CommandPlan, String> {
-        let (_, mut selectors, _) = command_parts(command)?;
+        let (verb, mut selectors, explicit) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
         let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
-        let recorded: BTreeMap<String, PastRunSettings> = past
-            .iter()
-            .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
-            .collect();
-        let run = if inherits {
-            selected_past_run(&self.run_selector_ids(&select), &recorded)?
+        let recorded: BTreeMap<String, PastRunSettings> = if inherits {
+            past.iter()
+                .map(|(id, run)| Ok((id.clone(), PastRunSettings::reported(id, run)?)))
+                .collect::<Result<_, String>>()?
         } else {
-            None
+            BTreeMap::new()
         };
+        let run = selected_past_run(&self.run_selector_ids(&select), &recorded)?;
+        if let Some(run) = run.filter(|_| verb == BUILD_VERB) {
+            let jobs = each_named_job_settings(self, &select, &explicit)?;
+            inherited_job_conflict(
+                (&verb, &run.run_id),
+                &inherited_settings(command, run)?,
+                &jobs,
+            )?;
+        }
         let command = match run {
             Some(run) => inherited_command(command, run)?,
             None => command.to_vec(),

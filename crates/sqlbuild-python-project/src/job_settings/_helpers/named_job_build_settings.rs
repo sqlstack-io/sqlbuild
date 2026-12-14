@@ -9,7 +9,7 @@ use serde_json::Value;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
 use sqlbuild_analysis::job_settings::errors::NodeJobSettingsError;
 use sqlbuild_analysis::job_settings::main::resolve_job_settings::resolve_job_settings;
-use sqlbuild_analysis::job_settings::models::ResolvedJobSettings;
+use sqlbuild_analysis::job_settings::models::{DeclaredRun, ResolvedJobSettings};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_driver::main::session_warehouse_support::session_warehouse_support;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -59,6 +59,42 @@ pub(crate) fn named_job_build_settings(
     })
 }
 
+/// Each job `selectors` name, a group's jobs included, with its settings that `given` leaves to it; or `S027`.
+pub(crate) fn each_named_job_settings(
+    py: Python<'_>,
+    (selectors, given): (&[String], &BTreeSet<String>),
+    (directory, selected_target): (&Path, Option<String>),
+) -> PyResult<BTreeMap<String, BTreeMap<String, Value>>> {
+    let scope = (directory.to_path_buf(), selected_target, false);
+    with_job_scope(scope, || {
+        let Some(declared) = job_declarations(py)? else {
+            return Ok(BTreeMap::new());
+        };
+        let resolved: ResolvedJobSettings = resolved(py, declared, (selectors, given))?;
+        Ok(resolved
+            .named
+            .into_iter()
+            .filter_map(|job| match resolved.declared.get(&job) {
+                Some(DeclaredRun::Job { settings, .. }) => Some((job, settings.clone())),
+                _ => None,
+            })
+            .collect())
+    })
+}
+
+/// The named jobs' settings `given` leaves to them, or their conflict (`S027`) or selector failure.
+fn resolved(
+    py: Python<'_>,
+    declared: BTreeMap<String, DeclaredRun>,
+    (selectors, given): (&[String], &BTreeSet<String>),
+) -> PyResult<ResolvedJobSettings> {
+    match resolve_job_settings(declared, (selectors, given), None) {
+        Ok(resolved) => Ok(resolved),
+        Err(NodeJobSettingsError::Conflict(conflict)) => Err(job_setting_conflict(py, &conflict)),
+        Err(NodeJobSettingsError::Selector(failure)) => Err(job_selector_error(py, &failure)),
+    }
+}
+
 /// A job run's `settings` less its `warehouse` when the project's adapter has no session warehouse, where each node shows the name not applied; any other name stays, so an undefined one fails (`C261`).
 pub(crate) fn job_run_whole_settings(
     py: Python<'_>,
@@ -89,16 +125,7 @@ pub(crate) fn scoped_job_build_settings(
     let Some(declared) = job_declarations(py)? else {
         return Ok(BTreeMap::new());
     };
-    let resolved: ResolvedJobSettings =
-        match resolve_job_settings(declared, (selectors, given), None) {
-            Ok(resolved) => resolved,
-            Err(NodeJobSettingsError::Conflict(conflict)) => {
-                return Err(job_setting_conflict(py, &conflict));
-            }
-            Err(NodeJobSettingsError::Selector(failure)) => {
-                return Err(job_selector_error(py, &failure));
-            }
-        };
+    let resolved: ResolvedJobSettings = resolved(py, declared, (selectors, given))?;
     let directory: Bound<'_, PyAny> = directory.into_pyobject(py)?.into_any();
     let mut agreed: BTreeMap<String, Value> = resolved.build;
     for (name, value) in resolved.whole_run {

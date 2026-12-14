@@ -11,6 +11,7 @@ from _pytest.capture import CaptureResult
 
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    InheritedJobSettingsTestCase,
     InheritedRunSettingsTestCase,
     RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
@@ -162,6 +163,79 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
         test_case.expected_day,
         {"vars": {"day": 7}},
     ), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedJobSettingsTestCase(
+            description="a job and the run's nodes as two selectors, the job's vars differing",
+            job_vars="{ day = 3 }",
+            arguments=("--select", "job:nightly_job", "run:{run}"),
+            expected_day=None,
+        ),
+        InheritedJobSettingsTestCase(
+            description="a job intersected with the run's nodes, the job's vars differing",
+            job_vars="{ day = 3 }",
+            arguments=("--select", "job:nightly_job,run:{run}"),
+            expected_day=None,
+        ),
+        InheritedJobSettingsTestCase(
+            description="a job whose vars the run keeps",
+            job_vars="{ day = 7 }",
+            arguments=("--select", "job:nightly_job", "run:{run}"),
+            expected_day=7,
+        ),
+        InheritedJobSettingsTestCase(
+            description="the command gives the vars itself",
+            job_vars="{ day = 3 }",
+            arguments=("--select", "job:nightly_job", "run:{run}", "--vars", '{"day": 5}'),
+            expected_day=5,
+        ),
+        InheritedJobSettingsTestCase(
+            description="--no-inherit starts from the job alone",
+            job_vars="{ day = 3 }",
+            arguments=("--select", "job:nightly_job", "run:{run}", "--no-inherit"),
+            expected_day=3,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_run_and_a_job_that_set_vars_when_building_both_then_only_a_settled_value_builds(
+    test_case: InheritedJobSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path)
+    job: Path = tmp_path / "orchestration" / "jobs" / "nightly_job.toml"
+    job.parent.mkdir(parents=True)
+    job.write_text(
+        'name = "nightly_job"\ndescription = "Builds the days."\nselect = "days"\n'
+        f"[settings]\nvars = {test_case.job_vars}\n"
+    )
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    main([*project, "build", "--vars", '{"day": 7}'])
+    [run_id] = recalled_run_ids(tmp_path)
+    capsys.readouterr()
+
+    exit_code: int = main(
+        [
+            *project,
+            "build",
+            *(argument.replace("{run}", run_id) for argument in test_case.arguments),
+        ]
+    )
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    refusal: str = f"selects from run {run_id}, which set --vars differently from the job"
+    if test_case.expected_day is None:
+        assert (exit_code, refusal in captured.err, "--no-inherit" in captured.err) == (
+            1,
+            True,
+            True,
+        ), captured.err
+    else:
+        assert (exit_code, built_day(tmp_path)) == (0, test_case.expected_day), captured.err
 
 
 @pytest.mark.parametrize(

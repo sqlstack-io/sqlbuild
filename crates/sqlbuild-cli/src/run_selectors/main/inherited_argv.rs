@@ -12,11 +12,11 @@ use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
 
-/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run or passes `--no-inherit`. `source` is asked only when it selects from one.
+/// `argv` with the settings of the past run its selectors select from, read from `source`, under its own flags, and that run; `None` when it selects from no past run or passes `--no-inherit`, or when sqb's stricter grammar can't read it and it names no run or passes `--no-inherit`. `source` is asked only when it selects from one.
 pub fn inherited_argv(
     argv: &[String],
     source: impl FnOnce() -> PastRunSource,
-) -> Result<Option<Vec<String>>, String> {
+) -> Result<Option<(Vec<String>, PastRunSettings)>, String> {
     let selectors: Vec<String> = match inheriting_selectors(argv) {
         Ok(selectors) => selectors,
         Err(_)
@@ -33,7 +33,7 @@ pub fn inherited_argv(
     }
     let recorded = read_settings(&source(), &ids)?;
     match selected_past_run(&ids, &recorded)? {
-        Some(run) => inherited_command(argv, run).map(Some),
+        Some(run) => Ok(Some((inherited_command(argv, run)?, run.clone()))),
         None => Ok(None),
     }
 }
@@ -64,7 +64,7 @@ fn read_settings(
     past_runs(
         source,
         ids,
-        |run| PastRunSettings::from(&run),
+        |id, run| PastRunSettings::reported(id, &run),
         |id, run_id, results| {
             let text = results.settings.ok_or_else(|| {
                 format!(

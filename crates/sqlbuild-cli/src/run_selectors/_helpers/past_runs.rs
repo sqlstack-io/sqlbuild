@@ -11,11 +11,11 @@ use sqlbuild_recall::store::models::{OpenMode, RecallRunResults};
 use crate::run_selectors::_helpers::server_runs::server_runs;
 use crate::run_selectors::models::PastRunSource;
 
-/// Each run `ids` names, by the ID as typed: a server's run through `from_server`, a local run through `from_recall` with the ID as typed, the full ID and its results; or why one can't be read.
+/// Each run `ids` names, by the ID as typed: a server's run through `from_server` with the ID as typed, a local run through `from_recall` with the ID as typed, the full ID and its results; or why one can't be read.
 pub(crate) fn past_runs<T>(
     source: &PastRunSource,
     ids: &BTreeSet<String>,
-    from_server: impl Fn(PastRunResults) -> T,
+    from_server: impl Fn(&str, PastRunResults) -> Result<T, String>,
     from_recall: impl Fn(&str, String, RecallRunResults) -> Result<T, String>,
 ) -> Result<BTreeMap<String, T>, String> {
     match source {
@@ -24,12 +24,10 @@ pub(crate) fn past_runs<T>(
             ca,
             location_id,
             target,
-        } => Ok(
-            server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
-                .into_iter()
-                .map(|(id, run)| (id, from_server(run)))
-                .collect(),
-        ),
+        } => server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
+            .into_iter()
+            .map(|(id, run)| Ok((id.clone(), from_server(&id, run)?)))
+            .collect(),
         PastRunSource::Recall { store } => {
             let store = open_sqlite_store(store, OpenMode::ReadOnly).map_err(|error| {
                 format!(

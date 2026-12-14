@@ -18,21 +18,34 @@ pub fn inherited_command(command: &[String], run: &PastRunSettings) -> Result<Ve
         return Ok(command.to_vec());
     };
     let verb: &String = &command[at];
+    let mut inherited: Vec<String> = command[..=at].to_vec();
+    inherited.extend(accepted_settings_arguments(
+        verb,
+        &inherited_settings(command, run)?,
+    )?);
+    inherited.extend(command[at + 1..].iter().cloned());
+    Ok(inherited)
+}
+
+/// The settings of `run` that [`inherited_command`] puts before `command`'s own flags, by name; none for a command without a verb.
+pub fn inherited_settings(
+    command: &[String],
+    run: &PastRunSettings,
+) -> Result<BTreeMap<String, Json>, String> {
+    let Some(at) = verb_position(command) else {
+        return Ok(BTreeMap::new());
+    };
     let given: BTreeSet<String> = given_setting_dests(command).unwrap_or_default();
-    let excluded: BTreeSet<String> = exclusive_dests(verb, &given)?;
+    let excluded: BTreeSet<String> = exclusive_dests(&command[at], &given)?;
     let cursor_given: bool = WINDOW_CURSOR_SETTINGS
         .iter()
         .any(|name| given.contains(*name));
     let cursor = |name: &str| cursor_given && WINDOW_CURSOR_SETTINGS.contains(&name);
-    let run_time: BTreeMap<String, Json> = run
+    Ok(run
         .settings
         .iter()
         .filter(|(name, _)| ALLOWED_DESTS.contains(&name.as_str()))
         .filter(|(name, _)| !excluded.contains(*name) && !cursor(name))
         .map(|(name, value)| (name.clone(), value.clone()))
-        .collect();
-    let mut inherited: Vec<String> = command[..=at].to_vec();
-    inherited.extend(accepted_settings_arguments(verb, &run_time)?);
-    inherited.extend(command[at + 1..].iter().cloned());
-    Ok(inherited)
+        .collect())
 }

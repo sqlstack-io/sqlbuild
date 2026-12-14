@@ -1,3 +1,4 @@
+pub mod command_job_settings;
 pub mod declared_jobs;
 pub mod frozen_pins;
 pub mod frozen_run_flags;
