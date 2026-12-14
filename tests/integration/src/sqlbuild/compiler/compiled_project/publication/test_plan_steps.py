@@ -229,9 +229,12 @@ def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_com
     alone: dict[str, object] = {
         "plan": {**runtime_plan_shared(project), **runtime_plan_member(project, build)}
     }
+    # A location sends a group its published version and the sets that version discovered.
     group: dict[str, object] = {
         "group_plan": {
             **runtime_plan_shared(project),
+            "generation": 1,
+            "discovered": {},
             "members": [
                 {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
             ],
