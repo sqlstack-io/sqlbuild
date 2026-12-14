@@ -95,11 +95,11 @@ impl Run<'_> {
         }
         if command == TEST_COMMAND
             && truthy(&namespace.value("inspect"))
-            && (truthy(&namespace.value("json")) || namespace.value("json_output") != Value::None)
+            && namespace.value("json_output") != Value::None
         {
             return Err(self.error(
                 parser,
-                "test --inspect cannot be combined with --json or --json-output",
+                "test --inspect cannot be combined with --json-output; use --json",
             ));
         }
         namespace =
