@@ -19,4 +19,5 @@ pub const LOAD_NODE_KIND: &str = "load";
 /// The job setting, `[settings]` key and target key that turns building functions on or off.
 pub const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
 /// Why a janitor job cannot be selected: it cleans up its whole target instead of building nodes.
-pub const JANITOR_JOB_SELECTION: &str = "selects no nodes: it is a janitor job, which cleans up its whole target; `sqb janitor` does the same work";
+pub const JANITOR_JOB_SELECTION: &str =
+    "selects no nodes: it is a janitor job, which cleans up its whole target";

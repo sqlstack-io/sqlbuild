@@ -60,3 +60,8 @@ pub(crate) const RUN_RECORD_UNREADABLE: &str = "run_record_unreadable";
 pub(crate) const UNREADABLE_PUBLICATION: &str = "this location's published snapshot came from an earlier SQLBuild release and this server can't read it; it works again after the location publishes again";
 /// The most JSON bytes of rows one statement sends as its array parameter, so rows go in a number of statements that grows with their size, never with their count, and no statement grows without bound.
 pub(crate) const JSON_STATEMENT_BYTES: usize = 4 * 1024 * 1024;
+
+/// How far back a server's writer summary looks.
+pub(crate) const WRITER_ACTIVITY_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+/// The most writer waits and holds a store's summary keeps; past it, the oldest drop first.
+pub(crate) const WRITER_ACTIVITY_SAMPLES: usize = 20_000;

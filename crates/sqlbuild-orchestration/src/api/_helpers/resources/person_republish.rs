@@ -7,10 +7,11 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::RepublishWaitQuery;
 use crate::credentials::models::{AuditContext, DefaultRole, Republisher};
+use crate::discovered_sets::models::DiscoveredReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::main::work::request_republish::request_republish;
-use crate::platform::models::{DiscoveredReadback, PersonWorkRequest, RepublishStatus};
+use crate::platform::models::{PersonWorkRequest, RepublishStatus};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 

@@ -377,6 +377,30 @@ test("a person without run.cancel sees a job's cancel under way but can't cancel
 	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
 });
 
+test("a node's rerun in a group run with no job of its own, which an ad-hoc build started, needs run.adhoc, not job.run", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	run.jobKey = null;
+	run.failed = true;
+	for (const member of run.members) {
+		const [first, broken, last] = Object.keys(member.nodes);
+		Object.assign(member.nodes, { [first]: 'success', [broken]: 'failed', [last]: 'success' });
+		member.failed = true;
+	}
+	// Its rerun launches a new ad-hoc build, so a person allowed those but not to run jobs may rerun it.
+	fake.actions = fake.actions.filter((a) => a !== 'job.run');
+	const [member] = run.members;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: `Open ${member.jobKey}`, exact: true }).click({ timeout: 20_000 });
+	await tree.locator(`[data-row="n:${member.id}:${Object.keys(member.nodes)[1]}"]`).click({ button: 'right' });
+	const choice = page.getByTestId('node-menu').locator('[data-testid^="node-menu-"]').first();
+	await expect(choice).toBeVisible();
+	await expect(choice).not.toHaveAttribute('data-disabled');
+	await choice.click();
+	await expect(page.getByRole('dialog', { name: 'Rerun 1 node?' })).toContainText('starts a new ad-hoc build');
+});
+
 test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
 	const [running, failing] = run.members;

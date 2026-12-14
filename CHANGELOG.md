@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.356.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.355.1...v0.356.0) (2026-12-13)
+
+
+### Features
+
+* run a janitor job's settings with sqb janitor --job ([#2325](https://github.com/sqlstack-io/sqlbuild/issues/2325)) ([ee3ef3d](https://github.com/sqlstack-io/sqlbuild/commit/ee3ef3d829c0376643bea99eef590f3ad5cbb111))
+* **test:** extract [git] since_include paths with the --since base revision ([#2328](https://github.com/sqlstack-io/sqlbuild/issues/2328)) ([30207ce](https://github.com/sqlstack-io/sqlbuild/commit/30207ce9a337c7887a894464b7855d9c553ad620))
+* **ui:** show a job as finishing once its nodes have all ended and its run hasn't ([#2316](https://github.com/sqlstack-io/sqlbuild/issues/2316)) ([9b4f0e5](https://github.com/sqlstack-io/sqlbuild/commit/9b4f0e5313796ada69c9eff345072f8bb1cbbbf0))
+
+
+### Bug Fixes
+
+* summarize control database writer waits and holds each contended minute and in health details ([#2324](https://github.com/sqlstack-io/sqlbuild/issues/2324)) ([fc6fb1a](https://github.com/sqlstack-io/sqlbuild/commit/fc6fb1a05d1dcb850fcb5520507214fc033d335f))
+* **ui:** fit tablet widths and long names across pages ([#2326](https://github.com/sqlstack-io/sqlbuild/issues/2326)) ([5b6945d](https://github.com/sqlstack-io/sqlbuild/commit/5b6945da4c64ccbd35102c1829d0056062d566af))
+
+## [0.355.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.355.0...v0.355.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **cli:** suggest a mistyped attached audit by its own name ([#2322](https://github.com/sqlstack-io/sqlbuild/issues/2322)) ([e4ecaec](https://github.com/sqlstack-io/sqlbuild/commit/e4ecaece02d9925b14c1b142809c26a8db5023a9))
+* log writer waits per request, slow lease renewals and how late a lost lease was renewed ([#2323](https://github.com/sqlstack-io/sqlbuild/issues/2323)) ([58ab466](https://github.com/sqlstack-io/sqlbuild/commit/58ab4662b817976bd451970af35c4198692e9c98))
+* **ui:** open the run page as soon as Run is pressed, with a Starting card until the server has the run ([#2315](https://github.com/sqlstack-io/sqlbuild/issues/2315)) ([23844aa](https://github.com/sqlstack-io/sqlbuild/commit/23844aa9b387d38395c3f0b8e4b43b90efbb987f))
+* **ui:** read the checks and node states once on a cold page load, whichever answers first ([#2317](https://github.com/sqlstack-io/sqlbuild/issues/2317)) ([a770054](https://github.com/sqlstack-io/sqlbuild/commit/a7700542a235a8a94b3522f5a2ad20c05234080e))
+* **ui:** the demo recorder opens only the pages a visitor can reach ([#2320](https://github.com/sqlstack-io/sqlbuild/issues/2320)) ([acb9c53](https://github.com/sqlstack-io/sqlbuild/commit/acb9c53f7ae8222b9d12dd3185abd75410502a66))
+
 ## [0.355.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.354.0...v0.355.0) (2026-12-13)
 
 

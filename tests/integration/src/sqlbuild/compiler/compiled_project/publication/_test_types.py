@@ -1060,6 +1060,16 @@ class UnknownSourceAccessTestCase:
 
 
 @dataclass(frozen=True)
+class RecordedMovePreviewTestCase:
+    description: str
+    header: str
+    moved_builds: int
+    expected_decision: str
+    expected_completed: bool
+    expected_code: str
+
+
+@dataclass(frozen=True)
 class SyncedFreshnessTestCase:
     description: str
     files: dict[str, str]

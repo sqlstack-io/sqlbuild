@@ -230,6 +230,46 @@ pub struct ComponentDetails {
     /// The control database's writer held longer than a location's progress ping interval in this server, such as `/api/locations/{location_id}/targets/{target}/metadata has held the writer lock for 12 s`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writer_hold: Option<String>,
+    /// This server's control database writes over the last minute, when it made any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer_summary: Option<WriterSummary>,
+}
+
+/// One server's control database writes over the last minute: how many writers wait for a turn, and how long writers waited for their turn and held the writer lock, overall and by operation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WriterSummary {
+    /// How far back the summary looks, in seconds.
+    pub window_seconds: u64,
+    /// Writers waiting for a turn now.
+    pub waiting: u64,
+    /// The most writers waiting at once.
+    pub peak_waiting: u64,
+    /// Turns writers asked for.
+    pub turns: u64,
+    /// How long writers waited for their turn, in milliseconds.
+    pub wait_ms: WriterTimes,
+    /// How long writers held the writer lock, in milliseconds.
+    pub hold_ms: WriterTimes,
+    /// The same by operation, the longest total wait and hold first.
+    pub operations: Vec<WriterOperationSummary>,
+}
+
+/// One operation's control database writes over the last minute.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WriterOperationSummary {
+    /// The API route the writes served, or `background work`.
+    pub operation: String,
+    pub turns: u64,
+    pub wait_ms: WriterTimes,
+    pub hold_ms: WriterTimes,
+}
+
+/// The median, 95th percentile and longest of some writer times, in whole milliseconds; all zero when there were none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct WriterTimes {
+    pub p50: u64,
+    pub p95: u64,
+    pub max: u64,
 }
 
 /// `GET /api/health/details`: what administrators see beside the public report.

@@ -36,7 +36,7 @@
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import { stateNamed, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
-	import type { PreparingSpan } from './utils/preparing';
+	import { preparingSpan, type Preparation, type PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -69,6 +69,7 @@
 		queued = null,
 		picked = false,
 		preparing: prep = null,
+		prepared = null,
 		excluded = new Set(),
 		note,
 		terms = [],
@@ -118,6 +119,8 @@
 		picked?: boolean;
 		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
 		preparing?: PreparingSpan | null;
+		/** A group run's jobs' preparations, by run ID: each open job's first line is its own Preparing line. */
+		prepared?: ReadonlyMap<string, Preparation> | null;
 		/** Nodes the selection leaves out (`--exclude`): struck through, faintly. */
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
@@ -251,7 +254,12 @@
 		const at = new Map(held.map((id, i) => [id, i]));
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
-	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked }));
+	/** Which jobs have a Preparing line and how many steps it opens to: the lines change with these, not with each event the jobs' preparations are read from. */
+	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}`).join(' ') : '');
+	const lines = $derived.by(() => {
+		const shaped = prepShape ? untrack(() => prepared) : null;
+		return visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked, prepared: shaped });
+	});
 	// A new state or search opens everything it matches again, rows closed under the last one too.
 	// svelte-ignore state_referenced_locally
 	let narrowing = `${stateFilter}|${ui.search.trim()}`;
@@ -340,10 +348,14 @@
 	/** The Preparing line's ID among the lines opened; it opens to a line per step it reported. */
 	const PREP = 'preparing';
 	const prepOpen = $derived(!!prep?.parts.length && ui.open.has(PREP));
-	/** Closed, the line names the last step done while it prepares, and how many steps it took once done. */
-	const prepLabel = $derived(
-		!prep || prepOpen ? 'Preparing' : prep.live ? `Preparing · ${prep.parts.at(-1)?.done ?? 'starting'}…` : prep.parts.length ? `Preparing · ${plural(prep.parts.length, 'step')}` : 'Preparing'
-	);
+	/** Closed, a Preparing line names the last step done while it prepares, and how many steps it took once done. */
+	const prepLabel = (p: PreparingSpan, open: boolean) =>
+		open ? 'Preparing' : p.live ? `Preparing · ${p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
+	/**
+	 * A group run's job's preparation as it stands now, for its lines in view: only those read the clock. `lines` has a
+	 * job's Preparing line only while `prepShape` names it, so `prepared` has it whenever one is drawn.
+	 */
+	const jobPreparing = (runId: string) => preparingSpan(prepared!.get(runId)!, () => now);
 	/** The Preparing line's height above the rows, with its steps' lines when open, in the timeline of a single job's run. */
 	const prepTop = $derived(mode === 'timeline' && prep ? ROW * (1 + (prepOpen ? prep.parts.length : 0)) : 0);
 	const first = $derived(Math.max(0, Math.floor((scrollTop - prepTop) / ROW) - OVERSCAN));
@@ -420,7 +432,7 @@
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts)]).filter(Boolean).join(' · ');
+			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', r.finishing !== undefined && 'finishing…', countsOf(r.counts)]).filter(Boolean).join(' · ');
 			const label = [lead, time].filter(Boolean).join(' · ');
 			// A tooltip whose text changes while it shows flashes, so an unfinished row's leaves out the ticking time its words show.
 			const title = r.end === null ? [lead, `started ${clock((timing?.start ?? r.start!) - origin)}`].filter(Boolean).join('\n') : timing ? [label, ...timingLines(timing, origin)].join('\n') : label;
@@ -440,9 +452,11 @@
 		}
 		return { s, e, label: words.label, title: words.title, before, room: Math.max(0, before ? ahead : after), segments };
 	}
+	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
+	const markOf = (r: TreeRow) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
-	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
+	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
 	/** Each fold's name and, in the timeline, why its jobs wait. */
 	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
 		[QUEUED_FOLD]: { label: (jobs) => `${jobs} jobs queued`, why: 'waiting for a slot or their upstream jobs' },
@@ -462,6 +476,43 @@
 
 <svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
 <svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
+
+<!-- A worker's start, compile, connection and plan before its first node runs: a single job's run's first line, and
+     the first line under each open job of a group run. Its steps are in the log too. A click anywhere on the line opens
+     or closes its steps; its caret is the keyboard's way. -->
+{#snippet prepLine(p: PreparingSpan, open: boolean, toggle: () => void, depth: number, job: string | null)}
+	{@const s = sec(p.start)!}
+	{@const e = sec(p.end)!}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+	<div class="line prep" class:opens={p.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={depth + 1} aria-expanded={p.parts.length ? open : undefined} title={open ? undefined : p.steps.length ? p.steps.join('\n') : 'Starting the worker, compiling and planning'} onclick={(ev) => p.parts.length && onrow(ev, toggle)}>
+		<div class="name" style:--depth={depth}>
+			{#if p.parts.length}
+				<!-- raw-button: opens or closes the preparation's steps -->
+				<button class="caret" aria-label="{open ? 'Close' : 'Open'} Preparing{job ? ` of ${job}` : ''}" onclick={toggle}><ChevronRightIcon size={13} class={open ? 'open' : ''} /></button>
+			{:else}<span class="caret"></span>{/if}
+			<span class="label" data-testid="prep-label">{prepLabel(p, open)}</span>
+		</div>
+		<div class="track">
+			<!-- One plain bar: its steps are named in its words and on their own lines once open. -->
+			<span class="span prep-bar" style:--s={s} style:--e={e}></span>
+			<span class="note" style:--s={s} style:--e={e}>{formatSpan(e - s)}{p.live ? ' so far' : ''}</span>
+		</div>
+	</div>
+{/snippet}
+
+<!-- A step on the run's axis, from its start to the event that reported it; one without a duration is a tick. Within the
+     Preparing bar: a step stamped after the first node started by a clock ahead ends with it. -->
+{#snippet stepLine(p: PreparingSpan, step: PreparingSpan['parts'][number], depth: number)}
+	{@const a = sec(Math.min(step.start, p.end))!}
+	{@const b = sec(Math.min(step.end, p.end))!}
+	<div class="line prep step" data-testid="prep-row" role="treeitem" aria-selected="false" aria-level={depth + 1} title={step.label}>
+		<div class="name" style:--depth={depth}><span class="caret"></span><span class="label">{step.name}</span></div>
+		<div class="track">
+			<span class="span prep-step" style:--s={a} style:--e={b}></span>
+			{#if b > a}<span class="note" style:--s={a} style:--e={b}>{formatSpan(b - a)}</span>{/if}
+		</div>
+	</div>
+{/snippet}
 
 <!-- A ready job's place and what holds it back, each run it names a link. -->
 {#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
@@ -559,44 +610,17 @@
 		tabindex="0">
 		<div style:height="{prepTop + lines.length * ROW}px" class="space">
 			{#if prepTop && prep}
-				{@const s = sec(prep.start)!}
-				{@const e = sec(prep.end)!}
-				<!-- The worker's start, compile, connection and plan before its first node runs. Its steps are in the log too. -->
-				<!-- A click anywhere on the line opens or closes its steps; its caret is the keyboard's way. -->
-				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-				<div class="line prep" class:opens={prep.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={prep.parts.length ? prepOpen : undefined} title={prepOpen ? undefined : prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'} onclick={(ev) => prep.parts.length && onrow(ev, () => toggleOpen(PREP, prepOpen))}>
-					<div class="name" style:--depth={0}>
-						{#if prep.parts.length}
-							<!-- raw-button: opens or closes the preparation's steps -->
-							<button class="caret" aria-label={prepOpen ? 'Close Preparing' : 'Open Preparing'} onclick={() => toggleOpen(PREP, prepOpen)}><ChevronRightIcon size={13} class={prepOpen ? 'open' : ''} /></button>
-						{:else}<span class="caret"></span>{/if}
-						<span class="label" data-testid="prep-label">{prepLabel}</span>
-					</div>
-					<div class="track">
-						<!-- One plain bar: its steps are named in its words and on their own lines once open. -->
-						<span class="span prep-bar" style:--s={s} style:--e={e}></span>
-						<span class="note" style:--s={s} style:--e={e}>{formatSpan(e - s)}{prep.live ? ' so far' : ''}</span>
-					</div>
-				</div>
-				{#if prepOpen}
-					<!-- Each step on the run's axis, from its start to the event that reported it; one without a duration is a tick. -->
-					{#each prep.parts as step, i (i)}
-						<!-- Within the Preparing bar: a step stamped after the first node started by a clock ahead ends with it. -->
-						{@const a = sec(Math.min(step.start, prep.end))!}
-						{@const b = sec(Math.min(step.end, prep.end))!}
-						<div class="line prep step" data-testid="prep-row" role="treeitem" aria-selected="false" aria-level={2} title={step.label}>
-							<div class="name" style:--depth={1}><span class="caret"></span><span class="label">{step.name}</span></div>
-							<div class="track">
-								<span class="span prep-step" style:--s={a} style:--e={b}></span>
-								{#if b > a}<span class="note" style:--s={a} style:--e={b}>{formatSpan(b - a)}</span>{/if}
-							</div>
-						</div>
-					{/each}
-				{/if}
+				{@render prepLine(prep, prepOpen, () => toggleOpen(PREP, prepOpen), 0, null)}
+				{#if prepOpen}{#each prep.parts as step, i (i)}{@render stepLine(prep, step, 1)}{/each}{/if}
 			{/if}
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
-					{#if line.kind === 'fold'}
+					{#if line.kind === 'prep'}
+						{@render prepLine(jobPreparing(line.runId), line.open, () => toggleOpen(line.id, line.open), line.depth, jobNames.get(line.runId) ?? null)}
+					{:else if line.kind === 'step'}
+						{@const p = jobPreparing(line.runId)}
+						{@render stepLine(p, p.parts[line.index], line.depth)}
+					{:else if line.kind === 'fold'}
 						{@const label = FOLDS[line.id].label(line.jobs)}
 						<!-- Queued jobs, folded into one line until opened: all of them, or those ready and those waiting on upstream jobs. -->
 						<!-- A click anywhere on the line opens or closes it; its caret is the keyboard's way. -->
@@ -629,8 +653,8 @@
 									<!-- The status mark, and in its place the tick box on hover, focus, or once anything is ticked; the
 									     whole 24 px square ticks, so a tap on the mark works without hover. -->
 									<label class="pick" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out (Ctrl/⌘-click a row; Shift-click for a range)' : 'Add to the selection, or take it out (Ctrl/⌘-click a row; Shift-click for a range)'}
-										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={r.worst}></span></label>
-								{:else}<span class="sb-mark" data-state={r.worst}></span>{/if}
+										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={markOf(r)}></span></label>
+								{:else}<span class="sb-mark" data-state={markOf(r)}></span>{/if}
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}
@@ -677,6 +701,8 @@
 										{:else}
 											<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
 										{/if}
+										<!-- After its last node, until its run ends: the worker finishing the run. -->
+										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the worker is finishing the run"></span>{/if}
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const wait = claims.get(r.id)!}
@@ -749,6 +775,11 @@
 	.label.excluded {
 		opacity: 0.55;
 		text-decoration: line-through;
+	}
+	/* A job's time between its last node and its run's end, hatched in the running colour. */
+	.span.finish-bar {
+		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-running) 60%, transparent) 0 2px, transparent 2px 5px);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-running) 60%, transparent);
 	}
 	.span.queued-wait {
 		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
