@@ -16,7 +16,9 @@ use sqlbuild_analysis::compiler::models::{
 
 use crate::compiled_views::main::compiled_models::name_object::name_object;
 use crate::compiled_views::main::compiled_models::query_sql::query_sql;
+use crate::compiled_views::main::compiled_models::schema_entry::schema_entry;
 use crate::native_host::main::seed_column_type::seed_column_type;
+use crate::sql_test_glue::constants::VARIANT_TYPES;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -223,7 +225,29 @@ fn plan_model(
             None => query_sql(model)?.extract()?,
         },
         model_dependencies: model_dependencies(model)?,
+        variant_columns: variant_columns(model)?,
     })
+}
+
+/// The model's declared VARIANT, OBJECT and ARRAY columns, which its tests compare as JSON text.
+fn variant_columns(model: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let schema = schema_entry(model)?;
+    if schema.is_none() {
+        return Ok(Vec::new());
+    }
+    let mut names: Vec<String> = Vec::new();
+    for column in native_field(&schema, "columns")?.try_iter()? {
+        let column = column?;
+        let sql_type: Option<String> = native_field(&column, "type")?.extract()?;
+        let base: Option<String> = sql_type.as_deref().map(|sql_type| {
+            let name = sql_type.split('(').next().unwrap_or_default();
+            name.trim().to_ascii_uppercase()
+        });
+        if base.is_some_and(|base| VARIANT_TYPES.contains(&base.as_str())) {
+            names.push(native_field(&column, "name")?.extract()?);
+        }
+    }
+    Ok(names)
 }
 
 /// The names of the models among a compiled model's dependencies, in dependency order.
