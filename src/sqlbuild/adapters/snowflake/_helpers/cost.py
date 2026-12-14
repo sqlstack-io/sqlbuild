@@ -14,6 +14,7 @@ from sqlbuild.adapters.snowflake.constants import (
     DEFAULT_LIST_PRICE_EDITION,
     FALLBACK_LIST_PRICE_REGION,
     LIST_PRICE_EDITIONS,
+    LIST_PRICE_RETRY_SECONDS,
     LIST_PRICE_SOURCE,
     LIST_PRICES,
     RATE_SHEET_CURRENCY,
@@ -46,21 +47,24 @@ def list_price(*, region: str | None, edition: str = DEFAULT_LIST_PRICE_EDITION)
 
 
 def resolve_credit_price(
-    *, connection: Any, cache_dir: Path | None, today: datetime | None = None
+    *, connection: Any, cache_dir: Path | None, now: datetime | None = None
 ) -> CreditPrice:
-    """The account's rate-sheet price, else its region's list price; kept for the UTC day."""
+    """The rate-sheet price, else the list price; kept per account, role and UTC day."""
 
-    row: tuple[Any, ...] | None = _account(connection=connection)
-    account: str = str(row[0]) if row and row[0] else ""
-    region: str | None = str(row[1]) if row and len(row) > 1 and row[1] else None
+    row: tuple[Any, ...] = (*(_account(connection=connection) or ()), None, None, None, None)
+    account, region, role, secondary = row[:4]
     if not account:
         return _rate_sheet(connection=connection) or list_price(region=region)
-    key: str = f"{account}|{(today or datetime.now(UTC)).date().isoformat()}"
-    held: CreditPrice | None = _read_cache(cache_dir=cache_dir, key=key)
-    if held is not None:
-        return held
+    moment: datetime = now or datetime.now(UTC)
+    day: str = moment.date().isoformat()
+    key: str = f"{account}|{role}|{secondary}|{day}"
+    held: dict[str, Any] = {k: v for k, v in _read_cache(cache_dir).items() if k.endswith(day)}
+    kept: CreditPrice | None = _kept_price(entry=held.get(key), now=moment)
+    if kept is not None:
+        return kept
     price: CreditPrice = _rate_sheet(connection=connection) or list_price(region=region)
-    _write_cache(cache_dir=cache_dir, key=key, price=price)
+    held[key] = [str(price.usd_per_credit), price.source, moment.isoformat()]
+    _write_cache(cache_dir=cache_dir, entries=held)
     return price
 
 
@@ -103,22 +107,33 @@ def _rate_sheet(*, connection: Any) -> CreditPrice | None:
     return CreditPrice(rate, RATE_SHEET_SOURCE) if rate > 0 else None
 
 
-def _read_cache(*, cache_dir: Path | None, key: str) -> CreditPrice | None:
-    if cache_dir is None:
-        return None
+def _kept_price(*, entry: Any, now: datetime) -> CreditPrice | None:
+    """The price a cache entry holds; a list price only for the hour after it was read."""
+
     try:
-        entry: Any = json.loads((cache_dir / CREDIT_PRICE_CACHE_FILE).read_text()).get(key)
-        return CreditPrice(Decimal(str(entry["usd_per_credit"])), str(entry["source"]))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, InvalidOperation):
+        rate, source, read_at = entry
+        price: CreditPrice = CreditPrice(Decimal(str(rate)), str(source))
+        age: float = (now - datetime.fromisoformat(str(read_at))).total_seconds()
+    except (ValueError, TypeError, InvalidOperation):
         return None
+    return price if source == RATE_SHEET_SOURCE or age < LIST_PRICE_RETRY_SECONDS else None
 
 
-def _write_cache(*, cache_dir: Path | None, key: str, price: CreditPrice) -> None:
+def _read_cache(cache_dir: Path | None) -> dict[str, Any]:
+    if cache_dir is None:
+        return {}
+    try:
+        held: Any = json.loads((cache_dir / CREDIT_PRICE_CACHE_FILE).read_text())
+    except (OSError, ValueError):
+        return {}
+    return held if isinstance(held, dict) else {}
+
+
+def _write_cache(*, cache_dir: Path | None, entries: dict[str, Any]) -> None:
     if cache_dir is None:
         return
-    entry: dict[str, str] = {"usd_per_credit": str(price.usd_per_credit), "source": price.source}
     try:
         cache_dir.mkdir(parents=True, exist_ok=True)
-        (cache_dir / CREDIT_PRICE_CACHE_FILE).write_text(json.dumps({key: entry}))
+        (cache_dir / CREDIT_PRICE_CACHE_FILE).write_text(json.dumps(entries))
     except OSError:
         return

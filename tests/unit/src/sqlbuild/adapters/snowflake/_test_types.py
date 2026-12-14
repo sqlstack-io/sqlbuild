@@ -555,6 +555,25 @@ class CreditPriceCacheTestCase:
 
 
 @dataclass
+class CreditPriceLookupsTestCase:
+    """Lookups in one directory: minutes after the first, account row, rate sheet row, refused."""
+
+    description: str
+    lookups: list[tuple[int, tuple[object, ...], tuple[object, ...] | None, bool]]
+    expected_results: list[tuple[str, str, bool]]
+
+
+@dataclass
+class ConfiguredPriceTestCase:
+    description: str
+    usd_per_credit: str
+    rate_source: str
+    expected_price: str
+    expected_source: str
+    expected_price_reads: int
+
+
+@dataclass
 class AddedCostColumnsTestCase:
     description: str
     database: str | None

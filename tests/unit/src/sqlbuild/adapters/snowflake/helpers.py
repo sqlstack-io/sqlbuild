@@ -30,6 +30,8 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.adapters.snowflake.classes.snowflake_connection import _SnowflakeConnection
 from sqlbuild.adapters.snowflake.constants import ACCOUNT_SQL, RATE_SHEET_SQL
 from sqlbuild.compiler.compile.types import FunctionLanguage
+from sqlbuild.cost.models import RunCostSummary
+from sqlbuild.cost.types import CostStatus
 from sqlbuild.observability import (
     EventDispatcher,
     LifecycleEvent,
@@ -923,6 +925,28 @@ class FakeCostAccount:
 
     def cursor(self) -> FakeCostCursor:
         return FakeCostCursor(account=self)
+
+    def close(self) -> None:
+        return None
+
+
+def role_account_row(
+    role: str, secondary: str = "", account: str = "AB12345"
+) -> tuple[object, ...]:
+    """The account statement's row for a session using `role` and `secondary` roles."""
+
+    return (account, "AWS_US_EAST_1", role, secondary)
+
+
+class FakeCostCollect:
+    """A cost collection that reports the price it was given."""
+
+    def __call__(self, **kwargs: Any) -> RunCostSummary:
+        return RunCostSummary(
+            status=CostStatus.COMPLETE,
+            usd_per_credit=kwargs["usd_per_credit"],
+            rate_source=kwargs["rate_source"],
+        )
 
 
 class FakeCostCursor:
