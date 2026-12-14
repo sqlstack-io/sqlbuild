@@ -851,7 +851,7 @@ fn parsed_invocation<'py>(
         Err(error) => return Err(error),
     };
     let (inherited, refusal): (Option<Vec<String>>, Option<String>) = match &typed {
-        Some(typed) => match inherited_command_argv(&args, typed)? {
+        Some(typed) => match inherited_command_argv(&args, typed, &namespace)? {
             Ok(inherited) => (inherited, None),
             Err(refusal) => (None, Some(refusal)),
         },

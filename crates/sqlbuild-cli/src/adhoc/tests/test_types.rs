@@ -132,18 +132,24 @@ pub(crate) struct NamedJobsTestCase {
     pub(crate) expected_grouping: Option<JobGroupBuild>,
 }
 
+/// A command naming a job and selecting from a past run whose settings the job may disagree with.
 pub(super) struct InheritedJobSettingsTestCase {
     pub(super) description: &'static str,
     pub(super) command: &'static [&'static str],
-    /// Planned, or a fragment of the refusal.
-    pub(super) expected: Result<(), &'static str>,
+    /// A fragment of the refusal, or `None` when it plans.
+    pub(super) expected_refusal: Option<&'static str>,
+    /// Whether the refusal suggests `--no-inherit`.
+    pub(super) expected_offers_no_inherit: bool,
 }
 
+/// A past run as a server reports it, and a command starting from its settings.
 pub(super) struct ReportedSettingsTestCase {
     pub(super) description: &'static str,
     /// The past run as a server sends it.
     pub(super) run: &'static str,
     pub(super) command: &'static [&'static str],
-    /// Planned, or a fragment of the refusal.
-    pub(super) expected: Result<(), &'static str>,
+    /// A fragment of the refusal, or `None` when it plans.
+    pub(super) expected_refusal: Option<&'static str>,
+    /// Whether the refusal suggests `--no-inherit`.
+    pub(super) expected_offers_no_inherit: bool,
 }

@@ -1,12 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
+use sqlbuild_orchestration::runs::models::PublishedJobs;
 use sqlbuild_orchestration::runs::models::RunNarrowing;
 use sqlbuild_orchestration::runs::types::JobGroupBuild;
 use sqlbuild_orchestration::runs::types::PastRuns;
+use sqlbuild_orchestration::runs::types::PreparedPublication;
 
 /// A published node as the planner receives it from the control plane.
 pub(super) fn resource(
@@ -359,4 +361,80 @@ pub(crate) fn named_jobs(jobs: &[Named<'_>]) -> JobGroupBuild {
 /// Groups built merged with other groups or nodes.
 pub(crate) fn merged_groups(groups: &[&str]) -> JobGroupBuild {
     JobGroupBuild::Merged(groups.iter().map(|group| (*group).to_owned()).collect())
+}
+
+/// Orders and customers with jobs whose settings run `01a1d3b9` (vars `day` 7 and `region` eu, `BIG`, a full refresh) agrees with or doesn't: `nightly` agrees, `south` sets another region, `keep_orders` no full refresh, `dated` a timestamp window where run `02b2e4c0` has an integer one, and `same_window` that run's window; group `reports` runs `nightly` and `keep_orders`, and group `split` runs `nightly` and `south`, which set the vars differently from each other.
+pub(super) fn jobs_publication() -> std::sync::Arc<dyn PreparedPublication> {
+    let keys =
+        |keys: &[&str]| -> BTreeSet<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
+    let settings = |value: Value| -> BTreeMap<String, Value> {
+        serde_json::from_value(value).expect("settings")
+    };
+    let jobs = PublishedJobs {
+        selections: BTreeMap::from([
+            ("nightly".to_owned(), keys(&["model:orders"])),
+            ("south".to_owned(), keys(&["model:customers"])),
+            ("keep_orders".to_owned(), keys(&["model:orders"])),
+            ("dated".to_owned(), keys(&["model:customers"])),
+            ("same_window".to_owned(), keys(&["model:customers"])),
+            ("reports".to_owned(), keys(&["model:orders"])),
+            (
+                "split".to_owned(),
+                keys(&["model:customers", "model:orders"]),
+            ),
+        ]),
+        groups: BTreeMap::from([
+            (
+                "reports".to_owned(),
+                vec!["nightly".to_owned(), "keep_orders".to_owned()],
+            ),
+            (
+                "split".to_owned(),
+                vec!["nightly".to_owned(), "south".to_owned()],
+            ),
+        ]),
+        settings: BTreeMap::from([
+            (
+                "nightly".to_owned(),
+                settings(json!({"full_refresh": true, "vars": {"region": "eu"}})),
+            ),
+            (
+                "south".to_owned(),
+                settings(json!({"vars": {"region": "south"}})),
+            ),
+            (
+                "keep_orders".to_owned(),
+                settings(json!({"full_refresh": false, "vars": {"region": "eu"}})),
+            ),
+            (
+                "dated".to_owned(),
+                settings(json!({
+                    "start_cursor_ts": "2026-01-01T00:00:00+00:00",
+                    "end_cursor_ts": "2026-02-01T00:00:00+00:00",
+                })),
+            ),
+            (
+                "same_window".to_owned(),
+                settings(json!({"start_cursor_int": "1", "end_cursor_int": "9"})),
+            ),
+        ]),
+        ..Default::default()
+    };
+    crate::adhoc::main::adhoc_planner::adhoc_planner().prepare(
+        vec![
+            resource("model:orders", &[], &[], None),
+            resource("model:customers", &[], &[], None),
+        ],
+        jobs,
+    )
+}
+
+/// Whether `command` plans from `past` over `publication`, or why not.
+pub(super) fn planned(
+    publication: &dyn PreparedPublication,
+    command: &[&str],
+    past: &PastRuns,
+) -> Result<(), String> {
+    let command: Vec<String> = command.iter().map(|token| (*token).to_owned()).collect();
+    publication.plan(&command, past).map(|_| ())
 }

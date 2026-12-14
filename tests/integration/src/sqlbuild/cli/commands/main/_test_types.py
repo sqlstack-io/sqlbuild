@@ -1782,8 +1782,10 @@ class InheritedJobSettingsTestCase:
     job_vars: str
     # The rebuild's arguments after `build`; `{run}` is the first build's ID.
     arguments: tuple[str, ...]
-    # The `day` the rebuild wrote, or `None` when it is refused.
-    expected_day: int | None
+    # Whether the rebuild is refused, offering `--no-inherit`.
+    expected_refused: bool
+    # The `day` the table holds after the rebuild: the first build's 7 when it is refused.
+    expected_day: int
 
 
 @dataclass(frozen=True)

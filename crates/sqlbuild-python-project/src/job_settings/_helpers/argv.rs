@@ -51,8 +51,8 @@ fn project_dir(namespace: &Bound<'_, PyDict>) -> PyResult<PathBuf> {
     std::fs::canonicalize(&raw).or_else(|_| std::path::absolute(&raw).map_err(os_error))
 }
 
-/// The jobs a command line may name: its command, selectors, project directory and target.
-pub(crate) type JobScope = (String, Vec<String>, PathBuf, Option<String>);
+/// The jobs a command line may name: its command, selectors, and project directory and target.
+pub(crate) type JobScope = (String, Vec<String>, (PathBuf, Option<String>));
 
 /// The settings `argv` gives, and the [`JobScope`] when its command takes its named jobs' settings and its selectors could name one.
 pub(crate) fn job_scope(
@@ -79,7 +79,7 @@ pub(crate) fn job_scope(
         return none(given);
     }
     let target: Option<String> = argument(namespace, "target")?;
-    Ok((given, Some((command, selectors, directory, target))))
+    Ok((given, Some((command, selectors, (directory, target)))))
 }
 
 /// The settings `argv` gives, and `argv` plus its named jobs' other build-wide flags, if any.
@@ -90,7 +90,7 @@ pub(crate) fn named_job_argv(
 ) -> PyResult<(BTreeSet<String>, Option<Vec<String>>)> {
     let none = |given: BTreeSet<String>| Ok((given, None));
     let (given, scope) = job_scope(argv, namespace)?;
-    let Some((command, selectors, directory, target)) = scope else {
+    let Some((command, selectors, (directory, target))) = scope else {
         return none(given);
     };
     let settings: BTreeMap<String, Value> =

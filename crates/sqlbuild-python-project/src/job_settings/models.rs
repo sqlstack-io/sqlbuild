@@ -4,6 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use pyo3::prelude::{Bound, PyResult, Python};
+use pyo3::types::PyDict;
+
+use crate::job_settings::_helpers::argv::job_scope;
+use crate::job_settings::_helpers::named_job_build_settings::each_named_job_settings;
 use crate::job_settings::constants::AUDIT_SELECTOR;
 use crate::job_settings::types::PinnedJobs;
 
@@ -66,4 +71,27 @@ pub struct FrozenJob {
     pub exclude: Vec<String>,
     pub settings: BTreeMap<String, Value>,
     pub written: Option<(Vec<String>, Vec<String>)>,
+}
+
+/// A command's name, and each job it names, a group's jobs included, with the settings its command line leaves to that job.
+#[derive(Clone, Debug)]
+pub struct CommandJobs {
+    pub command: String,
+    pub jobs: BTreeMap<String, BTreeMap<String, Value>>,
+}
+
+impl CommandJobs {
+    /// The jobs the command `argv`, parsed as `namespace`, names; `None` when its command takes no job settings or it can't name a job. Jobs that conflict with each other are refused (`S027`), as settings a past run would give can't settle them.
+    pub fn named(
+        py: Python<'_>,
+        argv: &[String],
+        namespace: &Bound<'_, PyDict>,
+    ) -> PyResult<Option<Self>> {
+        let (given, scope) = job_scope(argv, namespace)?;
+        let Some((command, selectors, (directory, target))) = scope else {
+            return Ok(None);
+        };
+        let jobs = each_named_job_settings(py, (&selectors, &given), (&directory, target))?;
+        Ok(Some(Self { command, jobs }))
+    }
 }

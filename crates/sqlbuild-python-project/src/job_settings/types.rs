@@ -11,6 +11,3 @@ pub type PinnedJobs = BTreeMap<String, (Vec<String>, BTreeMap<String, Value>)>;
 
 /// The settings a command line gives, and its argv with its named jobs' flags when they add any.
 pub type JobSettingsArgv<'py> = (BTreeSet<String>, Option<Vec<Bound<'py, PyString>>>);
-
-/// A command's name, and each job it names with the settings its flags leave to that job.
-pub type CommandJobSettings = (String, BTreeMap<String, BTreeMap<String, Value>>);

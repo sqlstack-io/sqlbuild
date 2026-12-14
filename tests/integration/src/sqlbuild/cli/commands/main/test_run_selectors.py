@@ -172,30 +172,35 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
             description="a job and the run's nodes as two selectors, the job's vars differing",
             job_vars="{ day = 3 }",
             arguments=("--select", "job:nightly_job", "run:{run}"),
-            expected_day=None,
+            expected_refused=True,
+            expected_day=7,
         ),
         InheritedJobSettingsTestCase(
             description="a job intersected with the run's nodes, the job's vars differing",
             job_vars="{ day = 3 }",
             arguments=("--select", "job:nightly_job,run:{run}"),
-            expected_day=None,
+            expected_refused=True,
+            expected_day=7,
         ),
         InheritedJobSettingsTestCase(
             description="a job whose vars the run keeps",
             job_vars="{ day = 7 }",
             arguments=("--select", "job:nightly_job", "run:{run}"),
+            expected_refused=False,
             expected_day=7,
         ),
         InheritedJobSettingsTestCase(
             description="the command gives the vars itself",
             job_vars="{ day = 3 }",
             arguments=("--select", "job:nightly_job", "run:{run}", "--vars", '{"day": 5}'),
+            expected_refused=False,
             expected_day=5,
         ),
         InheritedJobSettingsTestCase(
             description="--no-inherit starts from the job alone",
             job_vars="{ day = 3 }",
             arguments=("--select", "job:nightly_job", "run:{run}", "--no-inherit"),
+            expected_refused=False,
             expected_day=3,
         ),
     ],
@@ -227,15 +232,15 @@ def test_given_a_local_run_and_a_job_that_set_vars_when_building_both_then_only_
     )
     captured: CaptureResult[str] = capsys.readouterr()
 
-    refusal: str = f"selects from run {run_id}, which set --vars differently from the job"
-    if test_case.expected_day is None:
-        assert (exit_code, refusal in captured.err, "--no-inherit" in captured.err) == (
-            1,
-            True,
-            True,
-        ), captured.err
-    else:
-        assert (exit_code, built_day(tmp_path)) == (0, test_case.expected_day), captured.err
+    refusal: str = (
+        f"selects from run {run_id}, which set --vars differently from the job, so it can't"
+        " start from both; give it yourself to choose, or pass --no-inherit"
+    )
+    assert (exit_code, refusal in captured.err, built_day(tmp_path)) == (
+        int(test_case.expected_refused),
+        test_case.expected_refused,
+        test_case.expected_day,
+    ), captured.err
 
 
 @pytest.mark.parametrize(

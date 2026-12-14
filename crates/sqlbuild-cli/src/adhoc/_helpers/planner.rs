@@ -43,8 +43,9 @@ use crate::argv::main::job_settings_arguments::job_settings_arguments;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
-use crate::run_selectors::main::inherited_command::{inherited_command, inherited_settings};
+use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::inherited_job_conflict::inherited_job_conflict;
+use crate::run_selectors::main::inherited_settings::inherited_settings;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::PastRunSettings;
 
