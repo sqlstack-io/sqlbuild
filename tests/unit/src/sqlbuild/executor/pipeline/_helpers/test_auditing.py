@@ -307,6 +307,31 @@ def test_given_reversed_completion_when_run_concurrently_then_results_remain_pla
     maximum_active: list[int] = [0]
     completion_order: list[str] = []
     callback_order: list[str] = []
+    # Events, not sleeps, order the work however late a worker starts: second waits until first is running, so
+    # both connections are in use at once; first holds its connection until third, which can only start once
+    # second has finished, has finished too. Each wait is bounded, so a pipeline that never runs them together
+    # fails here instead of hanging.
+    first_running: threading.Event = threading.Event()
+    third_finished: threading.Event = threading.Event()
+    no_signal: threading.Event = threading.Event()
+    no_wait: threading.Event = threading.Event()
+    no_wait.set()
+    signals_on_start: dict[str, threading.Event] = {
+        "first": first_running,
+        "second": no_signal,
+        "third": no_signal,
+    }
+    waits_for: dict[str, threading.Event] = {
+        "first": third_finished,
+        "second": first_running,
+        "third": no_wait,
+    }
+    signals_on_finish: dict[str, threading.Event] = {
+        "first": no_signal,
+        "second": no_signal,
+        "third": third_finished,
+    }
+    waited: dict[str, bool] = {}
 
     def execute_audit(**kwargs: object) -> AuditExecutionResult:
         entry: object = kwargs["audit"]
@@ -317,10 +342,12 @@ def test_given_reversed_completion_when_run_concurrently_then_results_remain_pla
             assert connection_id not in active_connections
             active_connections.add(connection_id)
             maximum_active[0] = max(maximum_active[0], len(active_connections))
-        time.sleep({"first": 0.08, "second": 0.02, "third": 0.01}[entry.name])
+        signals_on_start[entry.name].set()
+        waited[entry.name] = waits_for[entry.name].wait(timeout=10)
         with lock:
             active_connections.remove(connection_id)
             completion_order.append(entry.name)
+        signals_on_finish[entry.name].set()
         return audit_result(entry.name)
 
     monkeypatch.setattr(auditing, "execute_audit", execute_audit)
@@ -334,6 +361,7 @@ def test_given_reversed_completion_when_run_concurrently_then_results_remain_pla
     )
 
     assert tuple(result.audit_name for result in results) == test_case.expected_names
+    assert waited == {"first": True, "second": True, "third": True}
     assert completion_order == ["second", "third", "first"]
     assert tuple(callback_order) == test_case.expected_names
     assert maximum_active[0] == 2
