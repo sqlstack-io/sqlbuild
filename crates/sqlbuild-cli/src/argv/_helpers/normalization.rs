@@ -6,7 +6,7 @@ use crate::argv::constants::{
     DBT_COMMAND, DBT_DEBUG_COMMAND, DBT_PASSTHROUGH_COMMANDS, DBT_PASSTHROUGH_SEPARATOR,
     DBT_VERBOSE_OPTION, DBT_VERBOSE_OPTIONS, DEBUG_OPTION, INT_CONVERTER, JANITOR_COMMAND,
     NO_COLOR_OPTION, POSITIONAL_SELECT_COMMANDS, RENAME_COMMAND, SCOPE_COMMAND,
-    SCOPE_DEFAULT_PAGE_SIZE, SCOPE_GLOBAL_SUMMARY, SCOPE_KIND_DEST, TEST_COMMAND,
+    SCOPE_DEFAULT_PAGE_SIZE, SCOPE_GLOBAL_SUMMARY, SCOPE_KIND_DEST,
 };
 use crate::argv::models::{Namespace, ParserSpec, Value};
 
@@ -92,15 +92,6 @@ impl Run<'_> {
             && let Some(message) = scope_error(parser, &namespace)
         {
             return Err(self.error(parser, message));
-        }
-        if command == TEST_COMMAND
-            && truthy(&namespace.value("inspect"))
-            && namespace.value("json_output") != Value::None
-        {
-            return Err(self.error(
-                parser,
-                "test --inspect cannot be combined with --json-output; use --json",
-            ));
         }
         namespace =
             with_changed_counts(namespace).map_err(|message| self.error(parser, &message))?;

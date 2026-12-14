@@ -669,7 +669,7 @@ fn inspect(
     stream: &Bound<'_, PyAny>,
     plan_output: &Bound<'_, PyAny>,
     (reasons, decisions): (&HashMap<String, Vec<String>>, &[RunOnDecision]),
-    json: bool,
+    request: &Bound<'_, PyAny>,
 ) -> PyResult<i32> {
     let by_name: HashMap<&str, &RunOnDecision> = decisions
         .iter()
@@ -696,11 +696,17 @@ fn inspect(
             })
         })
         .collect::<PyResult<_>>()?;
-    let (rendered, code) = if json {
-        render_test_inspection_json("test", &entries, &warnings)
-    } else {
-        render_test_inspection(&entries, &warnings)
-    };
+    let to_stdout: bool = native_field(request, "json_output")?.is_truthy()?;
+    if to_stdout || !native_field(request, "json_output_path")?.is_none() {
+        write_json(
+            request,
+            Some(render_test_inspection_json("test", &entries, &warnings).0),
+        )?;
+    }
+    let (rendered, code) = render_test_inspection(&entries, &warnings);
+    if to_stdout {
+        return Ok(code);
+    }
     stream.call_method1("write", (rendered,))?;
     stream.call_method0("flush")?;
     Ok(code)
@@ -1538,7 +1544,7 @@ fn run_sql_tests<'py>(
             &stream,
             &pipeline.getattr("plan_output")?,
             (&reasons, &decisions),
-            json,
+            request,
         )?;
         if mode != RunOn::Warehouse && !json {
             emit(
