@@ -31,11 +31,16 @@ pub(crate) async fn run_plan_slot(
         let claim = match started {
             Some(started) => {
                 let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
-                claim_plan(client, poll, claims).await?.map(|claim| {
-                    let latest: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
-                    let generation: Option<i64> = latest.as_ref().map(|latest| latest.generation);
-                    (latest.unwrap_or(started), generation, claim, lent)
-                })
+                match claim_plan(client, poll, claims).await? {
+                    Some(claim) => {
+                        let latest: Option<Arc<PlanSlotInputs>> =
+                            inputs.borrow_and_update().clone();
+                        let generation: Option<i64> =
+                            latest.as_ref().map(|latest| latest.generation);
+                        Some((latest.unwrap_or(started), generation, claim, lent))
+                    }
+                    None => None,
+                }
             }
             None => None,
         };

@@ -54,6 +54,11 @@ _HELD_STEPS: list[dict[str, object]] = [
 ]
 
 
+_REFUSED: str = (
+    "the location published a newer version than version 7 while this plan waited; plan again"
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -253,11 +258,6 @@ def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_com
     ), f"{alone_stderr}\n{group_stderr}"
 
 
-_REFUSED: str = (
-    "the location published a newer version than version 7 while this plan waited; plan again"
-)
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -281,14 +281,13 @@ def test_given_a_plan_on_a_version_the_runtime_never_compiled_and_without_its_se
 ) -> None:
     project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
     build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
-    planned: dict[str, object] = {**runtime_plan_shared(project), "generation": 7}
-    if test_case.jobs:
-        planned["members"] = [
-            {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
-        ]
-    else:
-        planned.update(runtime_plan_member(project, build))
-    _, reply, stderr = runtime_plan_replies(project, {test_case.kind: planned})
+    shared: dict[str, object] = {**runtime_plan_shared(project), "generation": 7}
+    member: dict[str, object] = runtime_plan_member(project, build)
+    planned: dict[str, dict[str, object]] = {
+        "plan": {**shared, **member},
+        "group_plan": {**shared, "members": [{"job": job, **member} for job in test_case.jobs]},
+    }
+    _, reply, stderr = runtime_plan_replies(project, {test_case.kind: planned[test_case.kind]})
 
     assert (reply.get("members"), reply.get("failed", {}).get("message")) == (
         test_case.expected_reply

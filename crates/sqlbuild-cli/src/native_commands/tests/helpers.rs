@@ -520,34 +520,41 @@ pub(super) async fn recording_server() -> (
     (url, bodies)
 }
 
-/// A server on a local port that hands out `claim` on the first work poll and nothing after, applies every other request, and keeps the kind of each work outcome reported to it and how many polls it answered.
+/// A server on a local port that hands out `claim` on the first work poll and nothing after, applies every other request, and sends the kind of each work outcome reported to it; it also counts the polls it answered.
 async fn claiming_server(
     claim: Value,
 ) -> (
     String,
-    std::sync::Arc<Mutex<Vec<String>>>,
+    tokio::sync::mpsc::UnboundedReceiver<String>,
     std::sync::Arc<std::sync::atomic::AtomicUsize>,
 ) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("local port");
     let url = format!("http://{}", listener.local_addr().expect("address"));
-    let outcomes = std::sync::Arc::new(Mutex::new(Vec::new()));
-    let kept = outcomes.clone();
+    let (kept, outcomes) = tokio::sync::mpsc::unbounded_channel::<String>();
     let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = polls.clone();
-    let application =
-        axum::Router::new().fallback(move |uri: axum::http::Uri, body: axum::body::Bytes| {
-            let (kept, counted, claim) = (kept.clone(), counted.clone(), claim.clone());
+    let unclaimed = std::sync::Arc::new(Mutex::new(Some(claim)));
+    let application = axum::Router::new()
+        .route(
+            "/api/locations/{location_id}/work/poll",
+            axum::routing::post(move || {
+                let (counted, unclaimed) = (counted.clone(), unclaimed.clone());
+                async move {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    axum::Json(unclaimed.lock().expect("claim").take().unwrap_or_default())
+                }
+            }),
+        )
+        .fallback(move |body: axum::body::Bytes| {
+            let kept = kept.clone();
             async move {
-                if uri.path().ends_with("/work/poll") {
-                    let first = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
-                    return axum::Json(if first { claim } else { Value::Null });
-                }
                 let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-                if let Some(kind) = body["outcome"]["kind"].as_str() {
-                    kept.lock().expect("outcomes").push(kind.to_owned());
-                }
+                body["outcome"]["kind"]
+                    .as_str()
+                    .into_iter()
+                    .for_each(|kind| drop(kept.send(kind.to_owned())));
                 axum::Json(json!({ "applied": true }))
             }
         });
@@ -564,6 +571,7 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
     use crate::native_commands::models::{
         LocationRuntimeRequest, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
     };
+    use futures_util::StreamExt;
     use std::sync::Arc;
     let directory = tempfile::tempdir().expect("project");
     let inputs = |generation: i64| {
@@ -592,7 +600,7 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
                 "generation": claimed, "claim_id": Uuid::now_v7(), "session_id": session_id,
                 "lease_expires_at": Utc::now() + chrono::TimeDelta::seconds(60),
             });
-            let (url, outcomes, _) = claiming_server(claim).await;
+            let (url, mut outcomes, _) = claiming_server(claim).await;
             options.server_url = url;
             let client = connect_location_work((&options.server_url, "token"), options.location_id)
                 .expect("work client");
@@ -602,14 +610,12 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
                 scope: LocationWorkScope::Plans,
                 held: Vec::new(),
             };
-            let (runtime, mut requests) = tokio::sync::mpsc::channel(1);
-            drop(tokio::spawn(async move {
-                while let Some(request) = requests.recv().await {
-                    if let LocationRuntimeRequest::Plan(request) = request {
-                        let _ = request.reply.send(Err("no runtime in this test".into()));
-                    }
-                }
-            }));
+            let (runtime, mut requests) = tokio::sync::mpsc::channel::<LocationRuntimeRequest>(1);
+            // No runtime answers: each request is dropped unanswered, which fails its plan.
+            drop(tokio::spawn(
+                futures_util::stream::poll_fn(move |context| requests.poll_recv(context))
+                    .for_each(|request| async move { drop(request) }),
+            ));
             let pool = PlanRuntimes {
                 idle: Mutex::default(),
                 returned: tokio::sync::Notify::new(),
@@ -621,12 +627,7 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
             let reported = async {
                 published.send_replace(meanwhile.map(inputs));
                 drop(group);
-                loop {
-                    if let Some(kind) = outcomes.lock().expect("outcomes").first() {
-                        return kind.clone();
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                }
+                outcomes.recv().await.expect("a reported outcome")
             };
             // The slot runs first, so it reads version 1 and waits for the borrowed runtime before the version moves on.
             tokio::select! {
@@ -690,11 +691,10 @@ pub(super) fn idle_slot_polls(
                     watched.clone(),
                 )
             }));
+            // Without a change the timer never fires within the window.
             let change = async {
-                if let Some(changed) = changed {
-                    tokio::time::sleep(changed).await;
-                    published.send_modify(|_| {});
-                }
+                tokio::time::sleep(changed.unwrap_or(std::time::Duration::MAX)).await;
+                published.send_modify(|_| {});
                 std::future::pending::<()>().await;
             };
             let stopped = tokio::time::timeout(window, async {
