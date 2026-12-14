@@ -73,6 +73,8 @@ from sqlbuild.adapter.contract.models import (
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     QueryResult,
     RelationComments,
@@ -148,6 +150,11 @@ from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
 from sqlbuild.adapters.snowflake._helpers.grants import (
+    catalog_name,
+    has_secondary_roles,
+    load_catalog,
+    load_catalog_queries,
+    load_privilege_verdict,
     render_snowflake_view_grants,
     render_snowflake_view_revokes,
     show_grants_object_kind,
@@ -195,6 +202,7 @@ from sqlbuild.adapters.snowflake.constants import (
     RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
+    SECONDARY_ROLES_QUERY,
     SESSION_KEEP_ALIVE_KEY,
     SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
@@ -205,7 +213,7 @@ from sqlbuild.adapters.snowflake.constants import (
     TRUE_METADATA_VALUE,
     VIEW_RELATION_TYPE_TOKEN,
 )
-from sqlbuild.adapters.snowflake.models import CreditPrice
+from sqlbuild.adapters.snowflake.models import CreditPrice, SnowflakeLoadCatalog
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.cost.models import RunCostSummary
 from sqlbuild.cost.types import CostCapability, CostStatus
@@ -2463,6 +2471,43 @@ class SnowflakeAdapter(
             last_altered_at=relation_age_timestamp_utc(row[5]),
             retention_days=None if row[6] is None else int(row[6]),
         )
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """What the session's roles definitely lack to load each destination, per database."""
+
+        verdicts: dict[LoadDestination, LoadPrivilegeVerdict] = {
+            item: LoadPrivilegeVerdict(destination=item, checked=False) for item in destinations
+        }
+        secondary: list[tuple[Any, ...]] = self._fetch_inspection_rows(
+            connection=connection, query=SECONDARY_ROLES_QUERY, params=()
+        )
+        if has_secondary_roles(value=secondary[0][0] if secondary else None):
+            return tuple(verdicts.values())
+        for database in dict.fromkeys(item.database for item in destinations):
+            group: tuple[LoadDestination, ...] = tuple(
+                item for item in destinations if item.database == database
+            )
+            prefix: str = "" if database is None else f"{self.render_identifier(database)}."
+            queries: tuple[tuple[str, tuple[str, ...]], ...] = load_catalog_queries(
+                information_schema=f"{prefix}information_schema",
+                schemas=tuple(dict.fromkeys(catalog_name(item.schema) for item in group)),
+            )
+            try:
+                catalog: SnowflakeLoadCatalog = load_catalog(
+                    rows=tuple(
+                        self._fetch_inspection_rows(connection=connection, query=sql, params=params)
+                        for sql, params in queries
+                    )
+                )
+            except Exception as error:  # noqa: BLE001 - an unreadable database leaves its loads unchecked.
+                _LOGGER.info("load privileges in %s not checked: %s", database, error)
+                continue
+            verdicts.update(
+                (item, load_privilege_verdict(destination=item, catalog=catalog)) for item in group
+            )
+        return tuple(verdicts[destination] for destination in destinations)
 
     def read_relation_changes(
         self, *, connection: _SnowflakeConnection, database: str | None, schemas: tuple[str, ...]
