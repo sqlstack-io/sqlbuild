@@ -1,5 +1,6 @@
 //! `sqb plan`: compile the plan pipeline and print the plan as text or JSON.
 
+use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::with_load_privileges;
 use sqlbuild_python_compile::compile_driver::main::setup::with_planned_loads::with_planned_loads;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
@@ -610,14 +611,18 @@ fn plan<'py>(
             &native_field(request, "cli_vars")?,
         )?
         .unwrap_or_else(|| py.None().into_bound(py));
+        let adapter: Bound<'py, PyAny> = native_field(context, "adapter")?;
+        let connection_config: Bound<'py, PyAny> = native_field(context, "connection_config")?;
         pipeline = with_planned_loads(
             &invocation.discovered,
             &pipeline,
-            (
-                &native_field(context, "adapter")?,
-                &native_field(context, "connection_config")?,
-                &loader_config,
-            ),
+            (&adapter, &connection_config, &loader_config),
+        )?;
+        pipeline = with_load_privileges(
+            &invocation.discovered,
+            &pipeline,
+            (&adapter, &connection_config),
+            &loader_config,
         )?;
     }
     let changed: Option<ChangedDecision> = changed_preview(request, &invocation, &pipeline)?;

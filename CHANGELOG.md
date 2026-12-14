@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.357.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.356.0...v0.357.0) (2026-12-14)
+
+
+### Features
+
+* report a location as publishing while it sends a compiled snapshot, and log its size and time ([#2334](https://github.com/sqlstack-io/sqlbuild/issues/2334)) ([38dfe24](https://github.com/sqlstack-io/sqlbuild/commit/38dfe245533e338c1ee089940a07ba353371409f))
+* **ui:** a Preparing line under each job of a group run ([#2337](https://github.com/sqlstack-io/sqlbuild/issues/2337)) ([8be2f84](https://github.com/sqlstack-io/sqlbuild/commit/8be2f84de4634d9f6d889a338f285605640da89c))
+
+
+### Bug Fixes
+
+* bound writer turns, cancel abandoned plans and count build Python toward concurrency ([#2276](https://github.com/sqlstack-io/sqlbuild/issues/2276)) ([208aafb](https://github.com/sqlstack-io/sqlbuild/commit/208aafb612f4bcd05f94f416a79567647e5dd109))
+* **plan:** plan a recorded move as done when previewing from the synced copy ([#2333](https://github.com/sqlstack-io/sqlbuild/issues/2333)) ([78d028c](https://github.com/sqlstack-io/sqlbuild/commit/78d028ce640cc5b784ceaade91cb6f9aa2c9a2a0))
+* **test:** split local refusals by who can act and avoid a DuckDB join defect ([#2329](https://github.com/sqlstack-io/sqlbuild/issues/2329)) ([7da75df](https://github.com/sqlstack-io/sqlbuild/commit/7da75df8e87b297be81acd2c9fc8255424103077))
+* **ui:** draw a page only once its stylesheet has loaded ([#2335](https://github.com/sqlstack-io/sqlbuild/issues/2335)) ([1dd3bc6](https://github.com/sqlstack-io/sqlbuild/commit/1dd3bc61f8e8890fac7c717aca6c5b2447bba70c))
+
 ## [0.356.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.355.1...v0.356.0) (2026-12-13)
 
 
