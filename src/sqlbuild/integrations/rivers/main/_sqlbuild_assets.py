@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from pathlib import Path
 from typing import Any
 
-from sqlbuild._native import load_sqlbuild_dag
+from sqlbuild.integrations._helpers.dag_input import resolve_dag
 from sqlbuild.integrations.rivers._helpers.assets import build_asset_defs
 from sqlbuild.integrations.rivers._helpers.imports import load_rivers
 from sqlbuild.integrations.rivers.classes.sqlbuild_rivers_translator import (
@@ -27,18 +26,9 @@ def sqlbuild_assets(
     """Create a Rivers multi-asset definition from a SQLBuild DAG artifact."""
 
     rs: Any = load_rivers()
-    if dag is not None and project is not None:
-        raise RiversDagInputError(
-            "sqlbuild_assets received both 'dag' and 'project'; pass only one"
-        )
-    dag_input: SqlBuildDagInput = (
-        dag
-        if dag is not None
-        else project.dag_path
-        if project is not None
-        else Path("target/sqlbuild_dag.json")
+    resolved_dag: Mapping[str, Any] = resolve_dag(
+        dag=dag, project=project, caller="sqlbuild_assets", error_class=RiversDagInputError
     )
-    resolved_dag: Mapping[str, Any] = load_sqlbuild_dag(dag_input, error_class=RiversDagInputError)
     resolved_translator: SqlBuildRiversTranslator = translator or SqlBuildRiversTranslator()
     output_defs: tuple[Any, ...] = build_asset_defs(
         dag=resolved_dag,
