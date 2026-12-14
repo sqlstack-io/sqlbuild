@@ -1207,8 +1207,8 @@ max_positional_args = 1
 
 [[targets.python.threshold_overrides]]
 paths = ["src/sqlbuild/__init__.py"]
-thresholds = { max_crate_code_lines = 100135 }
-reason = "The runtime package is above Fensu's default code-line limit. The cap was set at 100,000 so that the crate split and UI work could land without raising it in every pull request, and binding a microbatch model's first-build window from its scenario fixtures in local runs took it to 100,120, and keeping Snowflake credit prices apart by account and role took it to 100,135; lowering it is deferred."
+thresholds = { max_crate_code_lines = 100120 }
+reason = "The runtime package is above Fensu's default code-line limit. The cap was set at 100,000 so that the crate split and UI work could land without raising it in every pull request, and binding a microbatch model's first-build window from its scenario fixtures in local runs took it to 100,120; lowering it is deferred."
 
 [targets.python.rule_options.XSB074]
 pending_budgets = [
