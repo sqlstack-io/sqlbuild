@@ -4,13 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
-use sqlbuild_recall::store::main::open_sqlite_store::open_sqlite_store;
-use sqlbuild_recall::store::main::read_run_results::read_run_results;
-use sqlbuild_recall::store::main::resolve_run::resolve_run;
-use sqlbuild_recall::store::models::OpenMode;
 
 use crate::adhoc::main::inheriting_selectors::inheriting_selectors;
-use crate::run_selectors::_helpers::server_runs::server_runs;
+use crate::run_selectors::_helpers::past_runs::past_runs;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::{PastRunSettings, PastRunSource};
@@ -59,42 +55,19 @@ fn read_settings(
     source: &PastRunSource,
     ids: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, PastRunSettings>, String> {
-    match source {
-        PastRunSource::Server {
-            origin,
-            ca,
-            location_id,
-            target,
-        } => Ok(
-            server_runs((origin, ca.as_deref()), (*location_id, target), ids)?
-                .iter()
-                .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
-                .collect(),
-        ),
-        PastRunSource::Recall { store } => {
-            let store = open_sqlite_store(store, OpenMode::ReadOnly).map_err(|error| {
+    past_runs(
+        source,
+        ids,
+        |run| PastRunSettings::from(&run),
+        |id, run_id, results| {
+            let text = results.settings.ok_or_else(|| {
                 format!(
-                    "can't read the local Recall history for run selectors: {}",
-                    error.message
+                    "run {id} has no recorded settings, so this command can't start from them: it ran before sqb recorded run settings, with recall.record_settings = false, or with flags sqb couldn't record; pass --no-inherit to select its nodes with only this command's settings"
                 )
             })?;
-            let mut runs: BTreeMap<String, PastRunSettings> = BTreeMap::new();
-            for id in ids {
-                let run_id = resolve_run(&store, id).map_err(|error| error.message)?;
-                let text = read_run_results(&store, &run_id)
-                    .map_err(|error| error.message)?
-                    .settings
-                    .ok_or_else(|| {
-                        format!(
-                            "run {id} has no recorded settings, so this command can't start from them: it ran before sqb recorded run settings, with recall.record_settings = false, or with flags sqb couldn't record; pass --no-inherit to select its nodes with only this command's settings"
-                        )
-                    })?;
-                let settings: BTreeMap<String, Json> = serde_json::from_str(&text)
-                    .map_err(|error| format!("run {id}'s recorded settings: {error}"))?;
-                runs.insert(id.clone(), PastRunSettings { run_id, settings });
-            }
-            Ok(runs)
-        }
-        PastRunSource::Unavailable(reason) => Err(reason.clone()),
-    }
+            let settings: BTreeMap<String, Json> = serde_json::from_str(&text)
+                .map_err(|error| format!("run {id}'s recorded settings: {error}"))?;
+            Ok(PastRunSettings { run_id, settings })
+        },
+    )
 }
