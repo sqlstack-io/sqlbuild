@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.358.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.357.0...v0.358.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **test:** values the warehouse treats as equal but writes differently, such as 1 and 1.0 inside a VARIANT, now fail a SQL test.
+* ctx.loader_connection, the SQLLoad source connection a loader names, is renamed ctx.source_connection, with no alias.
+
+### Features
+
+* refuse a load its identity can't write before it runs ([#2186](https://github.com/sqlstack-io/sqlbuild/issues/2186)) ([daab38a](https://github.com/sqlstack-io/sqlbuild/commit/daab38aaac9a925591de0f1d736a28906424de5b))
+
+
+### Bug Fixes
+
+* **plan:** read old-name view history in plan previews from the synced copy ([#2336](https://github.com/sqlstack-io/sqlbuild/issues/2336)) ([e330fea](https://github.com/sqlstack-io/sqlbuild/commit/e330fea4068c43feaf0101303095502c90c8f222))
+* store snapshot bodies in bounded writer turns, encoded before each turn opens ([#2331](https://github.com/sqlstack-io/sqlbuild/issues/2331)) ([367079a](https://github.com/sqlstack-io/sqlbuild/commit/367079a1a2398d2f986f94df479644e225e21b52))
+* **test:** compare VARIANT, OBJECT and ARRAY test columns by their JSON text ([#2343](https://github.com/sqlstack-io/sqlbuild/issues/2343)) ([b360351](https://github.com/sqlstack-io/sqlbuild/commit/b360351d0fd4c6cbf719593a89d54f1c1a11c077))
+* **ui:** keep the Overview and run panels inside tablet and phone screens ([#2346](https://github.com/sqlstack-io/sqlbuild/issues/2346)) ([f3ac649](https://github.com/sqlstack-io/sqlbuild/commit/f3ac64925f1ba9a1e96e9916eee2a6ae1b39d028))
+* **ui:** narrow a group run's graph and log by job and node, and say when picked jobs have no nodes ([#2345](https://github.com/sqlstack-io/sqlbuild/issues/2345)) ([cba0636](https://github.com/sqlstack-io/sqlbuild/commit/cba063654e46d2db26fcd913065056aa56aea7ca))
+* **ui:** the demo recorder skips statement SQL, which the demo never reads ([#2344](https://github.com/sqlstack-io/sqlbuild/issues/2344)) ([d04dcae](https://github.com/sqlstack-io/sqlbuild/commit/d04dcae51887d5e12fb46c9c36b785a6cc1fe173))
+
 ## [0.357.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.356.0...v0.357.0) (2026-12-14)
 
 
