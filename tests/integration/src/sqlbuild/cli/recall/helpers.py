@@ -93,6 +93,21 @@ EMIT_TASK: str = (
 )
 
 
+def byte_difference(actual: bytes, expected: bytes) -> str:
+    """Both lengths and how many leading bytes match, without the bytes themselves, so an
+    assertion on megabytes of output fails with one short line instead of a diff."""
+    shorter: int = min(len(actual), len(expected))
+    chunk: int = 0
+    while (
+        chunk < shorter and actual[chunk : chunk + MEBIBYTE] == expected[chunk : chunk + MEBIBYTE]
+    ):
+        chunk += MEBIBYTE
+    offset: int = chunk
+    while offset < shorter and actual[offset] == expected[offset]:
+        offset += 1
+    return f"lengths {len(actual)} and {len(expected)}; the first {offset} bytes match"
+
+
 def write_project(project_dir: Path, *, extra_toml: str = "", targets: int = 1) -> Path:
     """Write a DuckDB project with one model and one byte-emitting task."""
 
