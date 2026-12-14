@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 
 from sqlbuild._native import PlanOutput, PlanWarning
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -10,8 +11,8 @@ from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict
 from sqlbuild.executor.load_privileges._helpers.plan_loads import (
     checked_verdicts,
+    node_refusals,
     planned_destinations,
-    refusal,
     refused,
 )
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
@@ -32,9 +33,9 @@ def refuse_unwritable_loads(
     destinations: dict[str, tuple[LoadDestination, ...]] = planned_destinations(
         plan=plan, database=database
     )
-    wanted: dict[LoadDestination, None] = {}
-    for group in destinations.values():
-        wanted.update(dict.fromkeys(group))
+    wanted: tuple[LoadDestination, ...] = tuple(
+        dict.fromkeys(itertools.chain.from_iterable(destinations.values()))
+    )
     checks: bool = type(adapter).check_load_privileges is not StrictAdapter.check_load_privileges
     if not wanted or not checks or adapter.adapter_name in DUCKDB_BACKED_ADAPTERS:
         return plan
@@ -44,22 +45,17 @@ def refuse_unwritable_loads(
         loader_connection_config=loader_connection_config,
     )
     verdicts: dict[LoadDestination, LoadPrivilegeVerdict] = checked_verdicts(
-        adapter=adapter, config=config, wanted=tuple(wanted)
+        adapter=adapter, config=config, wanted=wanted
     )
-    identity: str = load_identity(connection_config=config)
-    refusals: dict[str, PlanWarning | None] = {}
-    for name, group in destinations.items():
-        named: tuple[LoadPrivilegeVerdict, ...] = tuple(
-            verdicts[item] for item in group if item in verdicts
-        )
-        refusals[name] = refusal(name=name, verdicts=named, identity=identity)
+    refusals: dict[str, PlanWarning] = node_refusals(
+        destinations=destinations,
+        verdicts=verdicts,
+        identity=load_identity(connection_config=config),
+    )
     return dataclasses.replace(
         plan,
         source_load_entries=tuple(
-            refused(entry=entry, refusal=refusals.get(entry.name))
-            for entry in plan.source_load_entries
+            refused(entry=entry, refusals=refusals) for entry in plan.source_load_entries
         ),
-        load_entries=tuple(
-            refused(entry=entry, refusal=refusals.get(entry.name)) for entry in plan.load_entries
-        ),
+        load_entries=tuple(refused(entry=entry, refusals=refusals) for entry in plan.load_entries),
     )

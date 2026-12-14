@@ -51,7 +51,6 @@ def execute_build_load_node(
         callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.LOAD)
     if entry.privilege_refusal is not None:
         return refused_load(
-            result=LoadExecutionResult,
             refusal=entry.privilege_refusal,
             source_name=entry.name,
             loader_name="",

@@ -602,7 +602,6 @@ class SnowflakeLoadCatalogTestCase:
     description: str
     rows: tuple[list[tuple[object, ...]], ...]
     expected_catalog: SnowflakeLoadCatalog
-    secondary_roles: bool = False
 
 
 @dataclass(frozen=True)

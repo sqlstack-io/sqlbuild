@@ -16,7 +16,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict
-from sqlbuild.executor.load_privileges.constants import LOAD_PRIVILEGE_REFUSED_CODE, WRITE_NEEDS
+from sqlbuild.executor.load_privileges.constants import (
+    LOAD_PRIVILEGE_REFUSED_CODE,
+    LOAD_PRIVILEGE_REFUSED_HELP,
+    WRITE_NEEDS,
+)
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.load_privileges")
 
@@ -32,51 +36,13 @@ def planned_destinations(
         if source is not None and source.write_strategy is not None:
             destinations[loader.name] = _destinations(sources=(source,), database=None)
     for load in plan.load_entries:
-        destinations[load.name] = _destinations(
-            sources=_load_sources(entry=load, plan=plan), database=database
+        sources: tuple[SourceEntry, ...] = (
+            tuple(source for source in plan.source_map.values() if source.load == load.name)
+            if load.every_table
+            else tuple(plan.source_map[name] for name in load.sources)
         )
+        destinations[load.name] = _destinations(sources=sources, database=database)
     return destinations
-
-
-def refusal(
-    *,
-    name: str,
-    verdicts: tuple[LoadPrivilegeVerdict, ...],
-    identity: str,
-) -> PlanWarning | None:
-    """The refusal of node `name` when its identity lacks anything `verdicts` name, else `None`."""
-
-    missing: dict[str, None] = {}
-    for verdict in verdicts:
-        for privilege, on in verdict.missing:
-            missing[f"{privilege.value} on {on}"] = None
-    if not missing:
-        return None
-    return PlanWarning(
-        model_name=name,
-        severity=WarningSeverity.ERROR,
-        message=f"{identity} lacks {', '.join(missing)} to load '{name}'",
-        code=LOAD_PRIVILEGE_REFUSED_CODE,
-        help=(
-            "Loads write through the target's `loader_connection`, or its `connection` when it "
-            "sets none. Grant the missing privileges, or set `loader_connection` to a connection "
-            "whose role can write these tables."
-        ),
-    )
-
-
-def refused[EntryT: (LoadPlanEntry, SourceLoadPlanEntry)](
-    *, entry: EntryT, refusal: PlanWarning | None
-) -> EntryT:
-    """`entry`, carrying `refusal` when there is one."""
-
-    return entry if refusal is None else dataclasses.replace(entry, privilege_refusal=refusal)
-
-
-def _load_sources(*, entry: LoadPlanEntry, plan: PlanOutput) -> tuple[SourceEntry, ...]:
-    if not entry.every_table:
-        return tuple(plan.source_map[name] for name in entry.sources)
-    return tuple(source for source in plan.source_map.values() if source.load == entry.name)
 
 
 def _destinations(
@@ -111,3 +77,38 @@ def checked_verdicts(
         _LOGGER.info("load privileges not checked: %s", error)
         return {}
     return {verdict.destination: verdict for verdict in checked}
+
+
+def node_refusals(
+    *,
+    destinations: dict[str, tuple[LoadDestination, ...]],
+    verdicts: dict[LoadDestination, LoadPrivilegeVerdict],
+    identity: str,
+) -> dict[str, PlanWarning]:
+    """Each node's refusal when its identity lacks anything its destinations' verdicts name."""
+
+    refusals: dict[str, PlanWarning] = {}
+    for name, group in destinations.items():
+        lacks: dict[str, None] = {}
+        for item in group:
+            verdict: LoadPrivilegeVerdict | None = verdicts.get(item)
+            for privilege, on in verdict.missing if verdict is not None else ():
+                lacks[f"{privilege.value} on {on}"] = None
+        if lacks:
+            refusals[name] = PlanWarning(
+                model_name=name,
+                severity=WarningSeverity.ERROR,
+                message=f"{identity} lacks {', '.join(lacks)} to load '{name}'",
+                code=LOAD_PRIVILEGE_REFUSED_CODE,
+                help=LOAD_PRIVILEGE_REFUSED_HELP,
+            )
+    return refusals
+
+
+def refused[EntryT: (LoadPlanEntry, SourceLoadPlanEntry)](
+    *, entry: EntryT, refusals: dict[str, PlanWarning]
+) -> EntryT:
+    """`entry`, carrying its refusal when it has one."""
+
+    refusal: PlanWarning | None = refusals.get(entry.name)
+    return entry if refusal is None else dataclasses.replace(entry, privilege_refusal=refusal)

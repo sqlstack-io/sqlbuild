@@ -466,7 +466,6 @@ def _execute_ingress_loader(
             refusal: PlanWarning | None = runtime.load_refusals.get(source_entry.name)
             result: LoadExecutionResult = (
                 refused_load(
-                    result=LoadExecutionResult,
                     refusal=refusal,
                     source_name=source_entry.name,
                     loader_name=loader.name,

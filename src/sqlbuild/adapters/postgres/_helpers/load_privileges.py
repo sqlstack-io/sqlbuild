@@ -7,15 +7,10 @@ from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identi
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict
 from sqlbuild.adapter.contract.types import LoadPrivilege
 
-_REPLACE_GRANTS: frozenset[LoadPrivilege] = frozenset(
-    {LoadPrivilege.SELECT, LoadPrivilege.INSERT, LoadPrivilege.DELETE}
+_TABLE_GRANTS: tuple[LoadPrivilege, ...] = tuple(
+    map(LoadPrivilege, ("SELECT", "INSERT", "UPDATE", "DELETE"))
 )
-_TABLE_GRANTS: tuple[LoadPrivilege, ...] = (
-    LoadPrivilege.SELECT,
-    LoadPrivilege.INSERT,
-    LoadPrivilege.UPDATE,
-    LoadPrivilege.DELETE,
-)
+_REPLACE_GRANTS: frozenset[LoadPrivilege] = frozenset(_TABLE_GRANTS) - {LoadPrivilege.UPDATE}
 
 
 def render_load_privileges_query(*, destinations: tuple[LoadDestination, ...]) -> str:
@@ -65,11 +60,9 @@ def load_privilege_verdict(
     if not table_found:
         missing.extend([(LoadPrivilege.CREATE, f"schema {schema}")] * (not schema_create))
         return LoadPrivilegeVerdict(destination=destination, missing=tuple(missing))
-    needs: frozenset[LoadPrivilege] = (
-        destination.needs - {LoadPrivilege.OWNERSHIP} | _REPLACE_GRANTS
-        if LoadPrivilege.OWNERSHIP in destination.needs
-        else destination.needs
-    )
+    needs: frozenset[LoadPrivilege] = destination.needs
+    if LoadPrivilege.OWNERSHIP in needs:
+        needs = needs - {LoadPrivilege.OWNERSHIP} | _REPLACE_GRANTS
     missing.extend(
         (need, f"table {table}") for need in sorted(needs & granted.keys()) if not granted[need]
     )

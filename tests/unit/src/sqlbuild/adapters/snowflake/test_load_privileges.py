@@ -27,10 +27,8 @@ _LOADER_GRANTS: tuple[tuple[str, str, str], ...] = (
     ("TRANSFORMER", "ROLE", "SELECT"),
     ("TRANSFORMER", "ROLE", "INSERT"),
 )
-_EMPTY_ROWS: tuple[list[tuple[object, ...]], ...] = ([], [], [], [], [], [])
 _CATALOG: SnowflakeLoadCatalog = SnowflakeLoadCatalog(
     roles=frozenset({"TRANSFORMER", "PUBLIC"}),
-    secondary_roles=False,
     schemas={"RAW": "LOADER"},
     tables={_TABLE: "LOADER"},
     grants={_TABLE: _LOADER_GRANTS},
@@ -92,13 +90,6 @@ _CATALOG: SnowflakeLoadCatalog = SnowflakeLoadCatalog(
             expected_checked=False,
         ),
         SnowflakeLoadPrivilegeTestCase(
-            description="active secondary roles aren't in ENABLED_ROLES, so nothing is checked",
-            needs=_MERGE,
-            catalog=dataclasses.replace(_CATALOG, secondary_roles=True),
-            expected_missing=(),
-            expected_checked=False,
-        ),
-        SnowflakeLoadPrivilegeTestCase(
             description="a schema the roles can't see may exist, so it isn't checked",
             needs=_APPEND,
             catalog=dataclasses.replace(_CATALOG, schemas={}, tables={}),
@@ -131,7 +122,7 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
         database=None, schema="raw", table="events", needs=test_case.needs
     )
     verdict: LoadPrivilegeVerdict = load_privilege_verdict(
-        destination=destination, schema="RAW", table="EVENTS", catalog=test_case.catalog
+        destination=destination, catalog=test_case.catalog
     )
     assert verdict == LoadPrivilegeVerdict(
         destination=destination,
@@ -155,7 +146,6 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
             ),
             expected_catalog=SnowflakeLoadCatalog(
                 roles=frozenset({"TRANSFORMER", "PUBLIC"}),
-                secondary_roles=False,
                 schemas={"RAW": "LOADER"},
                 tables={_TABLE: "LOADER"},
                 grants={
@@ -165,29 +155,13 @@ def test_given_a_catalog_when_judging_a_load_then_only_certain_gaps_refuse_it(
                 load_id_tables=frozenset({_TABLE}),
             ),
         ),
-        SnowflakeLoadCatalogTestCase(
-            description="secondary roles in use are noted",
-            rows=_EMPTY_ROWS,
-            secondary_roles=True,
-            expected_catalog=SnowflakeLoadCatalog(
-                roles=frozenset(),
-                secondary_roles=True,
-                schemas={},
-                tables={},
-                grants={},
-                load_id_tables=frozenset(),
-            ),
-        ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_catalog_rows_when_reading_them_then_the_catalog_keeps_what_judging_needs(
     test_case: SnowflakeLoadCatalogTestCase,
 ) -> None:
-    assert (
-        load_catalog(rows=test_case.rows, secondary_roles=test_case.secondary_roles)
-        == test_case.expected_catalog
-    )
+    assert load_catalog(rows=test_case.rows) == test_case.expected_catalog
 
 
 @pytest.mark.parametrize(

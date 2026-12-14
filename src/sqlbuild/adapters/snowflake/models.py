@@ -27,7 +27,6 @@ class SnowflakeLoadCatalog:
     """One database's catalog as the session's roles see it; grants by (schema, table or "")."""
 
     roles: frozenset[str]
-    secondary_roles: bool
     schemas: dict[str, str]
     tables: dict[tuple[str, str], str]
     grants: dict[tuple[str, str], tuple[tuple[str, str, str], ...]]

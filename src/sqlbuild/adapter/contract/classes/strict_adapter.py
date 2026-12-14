@@ -465,10 +465,7 @@ class StrictAdapter(
         """Optional: what the connection's identity lacks to load each destination."""
 
         del connection
-        return tuple(
-            LoadPrivilegeVerdict(destination=destination, checked=False)
-            for destination in destinations
-        )
+        return tuple(LoadPrivilegeVerdict(destination=item, checked=False) for item in destinations)
 
     def supports_warehouse_comments(self) -> bool:
         """Optional: whether built relations carry model, snapshot and seed descriptions."""
