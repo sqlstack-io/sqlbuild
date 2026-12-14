@@ -1544,6 +1544,18 @@ __expected__order_status AS (
 )
 SELECT 1
 """,
+    # A third of 10 differs from its declared two-decimal value unless the column type holds.
+    "order_totals__declared_type": """\
+SCENARIO (description 'Totals take the declared decimal type.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '2026-01-05 00:00:00'::{ts} AS ordered_at, 10 AS amount
+),
+__expected__order_totals AS (
+  SELECT '2026-01-05'::{ts} AS order_day, CAST(3.33 AS DECIMAL(18,2)) AS total
+)
+SELECT 1
+""",
     "order_status__empty": """\
 SCENARIO (description 'An empty input builds no orders.');
 WITH
@@ -1556,6 +1568,28 @@ __expected__order_status AS (
 SELECT 1
 """,
 }
+
+_CURSOR_WINDOW_TYPED_MODEL: str = """\
+MODEL (
+  description 'Daily totals with a declared decimal total.',
+  materialized incremental,
+  incremental_strategy delete_insert,
+  incremental_mode microbatch,
+  microbatch_strategy watermark,
+  cursor_watermark_mode all,
+  cursor order_day,
+  cursor_type timestamp,
+  cursor_grain day,
+  batch_size 7d,
+  cursor_inputs (
+    orders (column ordered_at, roles [filter, watermark]),
+  ),
+  columns (order_day (type {ts}), total (type DECIMAL(18,2))),
+);
+SELECT DATE_TRUNC('day', o.ordered_at) AS order_day, SUM(o.amount) / 3 AS total
+FROM __ref("orders") AS o
+GROUP BY DATE_TRUNC('day', o.ordered_at)
+"""
 
 _CURSOR_MERGE_MODEL: str = """\
 MODEL (
@@ -1590,6 +1624,7 @@ def build_cursor_window_project_files(*, project_toml: str, timestamp_type: str)
         "sql/models/daily_orders_from_second.sql": _CURSOR_WINDOW_MODEL.format(
             cursor_start="\n  cursor_start '2026-01-02',"
         ),
+        "sql/models/order_totals.sql": _CURSOR_WINDOW_TYPED_MODEL.replace("{ts}", timestamp_type),
         "sql/models/order_status.sql": _CURSOR_MERGE_MODEL,
         **{
             f"tests/scenarios/{name}.sql": scenario.replace("{ts}", timestamp_type)

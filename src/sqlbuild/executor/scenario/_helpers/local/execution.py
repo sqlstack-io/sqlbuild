@@ -736,8 +736,10 @@ def _build_local_execution_plan(
                 resolved_sql=entry.resolved_sql if bound_at_run else model_local.sql,
                 pre_hooks=None,
                 post_hooks=None,
-                type_enforcement=False,
-                contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
+                type_enforcement=bound_at_run and entry.type_enforcement,
+                contract_columns=entry.contract_columns
+                if bound_at_run
+                else _local_contract_columns(columns=entry.contract_columns, cast=cast),
                 cursor_input_relations=tuple(
                     replace(
                         relation,
@@ -838,13 +840,14 @@ def _bound_local_model(
         )
     )
     try:
-        local, _cast = convert_model(entry=replace(entry, resolved_sql=resolution.resolved_sql))
+        local, cast = convert_model(entry=replace(entry, resolved_sql=resolution.resolved_sql))
     except LocalSqlRefusedError as refused:
         first: Mapping[str, Any] = refused.refusals[0] if refused.refusals else {}
         raise LocalRunRefusedError(
             str(first.get("reason") or refused),
             category=str(first.get("category") or ""),
             construct=str(first.get("construct") or STATEMENT_CONSTRUCT),
+            help=first.get("help"),
         ) from refused
     for macro in local.macros:
         _ = adapter.execute(connection=connection, sql=macro)
@@ -855,6 +858,8 @@ def _bound_local_model(
         cursor_bounds=resolution.bounds,
         empty_cursor_inputs=resolution.empty_cursor_inputs,
         waiting_on_empty_inputs=resolution.waiting_on_empty_inputs,
+        type_enforcement=False,
+        contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
     )
 
 
@@ -1332,12 +1337,7 @@ def _run_refusal(*, name: str, error: Exception) -> dict[str, str] | None:
 
     if not isinstance(error, LocalRunRefusedError):
         return None
-    return {
-        "test": name,
-        "category": error.category,
-        "construct": error.construct,
-        "reason": str(error),
-    }
+    return dict(test=name, category=error.category, construct=error.construct, reason=str(error))
 
 
 def _local_target(table_name: str) -> CompiledRelationLocation:

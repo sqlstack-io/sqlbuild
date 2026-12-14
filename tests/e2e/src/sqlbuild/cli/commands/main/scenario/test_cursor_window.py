@@ -26,6 +26,7 @@ _SUPPORTED: tuple[str, ...] = (
     "orders__empty",
     "orders__batch_boundaries",
     "orders__from_cursor_start",
+    "order_totals__declared_type",
 )
 
 
@@ -39,7 +40,7 @@ _SUPPORTED: tuple[str, ...] = (
             run_on="local",
             scenarios=_SUPPORTED,
             expected_exit_code=0,
-            expected_text="PASS=3  FAIL=0  TOTAL=3",
+            expected_text="PASS=4  FAIL=0  TOTAL=4",
             expected_network_attempts=False,
         ),
         CursorWindowScenarioTestCase(
@@ -49,7 +50,7 @@ _SUPPORTED: tuple[str, ...] = (
             run_on="auto",
             scenarios=_SUPPORTED,
             expected_exit_code=0,
-            expected_text="PASS=3  FAIL=0  TOTAL=3",
+            expected_text="PASS=4  FAIL=0  TOTAL=4",
             expected_network_attempts=False,
         ),
         CursorWindowScenarioTestCase(
@@ -59,7 +60,7 @@ _SUPPORTED: tuple[str, ...] = (
             run_on="warehouse",
             scenarios=_SUPPORTED,
             expected_exit_code=0,
-            expected_text="PASS=3  FAIL=0  TOTAL=3",
+            expected_text="PASS=4  FAIL=0  TOTAL=4",
             expected_network_attempts=False,
         ),
         CursorWindowScenarioTestCase(
