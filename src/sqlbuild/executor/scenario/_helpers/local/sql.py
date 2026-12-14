@@ -111,7 +111,9 @@ def convert_sql_for_local_duckdb(
                 for refusal in conversion.refusals
             ),
         )
-    return LocalSql(sql=conversion.sql, macros=conversion.macros)
+    return LocalSql(
+        sql=conversion.sql, macros=conversion.macros, python_functions=conversion.python_functions
+    )
 
 
 def replace_local_relations(*, sql: str, relation_replacements: dict[str, str]) -> str:

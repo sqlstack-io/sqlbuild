@@ -51,6 +51,10 @@ _UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
         "Metadata-Version: 2.1\nName: sqlbuild_unversioned\n",
     ),
 )
+# Installed as `sitecustomize`, so the CLI runs as on an install without numpy.
+_WITHOUT_NUMPY: tuple[tuple[str, str], ...] = (
+    ("sitecustomize.py", 'import sys\n\nsys.modules["numpy"] = None\n'),
+)
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 _HASH_OVERRIDE: str = (
@@ -306,6 +310,65 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             command=("test", "--sql", "--run-on", "local", "--select", "test_quiet_customers"),
             expected_exit_code=1,
             expected_text="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a scenario calling the UDF runs it in DuckDB",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a scenario compares the UDF's own result, so a wrong expectation fails",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "loud_customers__quiet"),
+            expected_exit_code=1,
+            expected_text="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a scenario calling a UDF whose package is missing names it",
+            packages='["sqlbuild-absent-package"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--verbose",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-absent-package is not installed where the tests",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a test calling the UDF is refused before it runs",
+            packages="[]",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=2,
+            expected_text="which DuckDB registers only with numpy, not installed where the tests run",
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a scenario calling the UDF is refused before it runs",
+            packages="[]",
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--verbose",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=2,
+            expected_text="which DuckDB registers only with numpy, not installed where the tests run",
+            site_files=_WITHOUT_NUMPY,
         ),
         LocalPythonUdfE2ETestCase(
             description="a UDF whose packages are installed locally runs in DuckDB",

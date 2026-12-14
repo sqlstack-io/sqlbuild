@@ -40,15 +40,22 @@ from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CONVERTED_DIALECT,
+    FUNCTION_REASON_CATEGORY,
     LOCAL_SESSION_SQL,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
+from sqlbuild.executor.local.main._local_python_functions import local_python_functions
 from sqlbuild.executor.local.main._local_seeds import load_local_seed, local_seed_cast, seed_columns
 from sqlbuild.executor.local.main._prune_local_conversion_cache import (
     prune_local_conversion_cache,
 )
 from sqlbuild.executor.local.main._use_local_conversion_cache import use_local_conversion_cache
-from sqlbuild.executor.local.models import LocalRefusal, LocalSeed, LocalSeedCast
+from sqlbuild.executor.local.models import (
+    LocalPythonFunctions,
+    LocalRefusal,
+    LocalSeed,
+    LocalSeedCast,
+)
 from sqlbuild.executor.run.constants import CLOSING_SEMICOLON
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scenario._helpers.execution.model_execution import execute_scenario_models
@@ -249,14 +256,19 @@ def _run_local_scenario(
             ),
             seed_results=seed_results,
         )
-    local_plan, macros = _build_local_execution_plan(
+    python: LocalPythonFunctions = local_python_functions(
+        functions=scenario_plan.function_entries, adapter=adapter
+    )
+    local_plan, macros, functions = _build_local_execution_plan(
         scenario_plan=scenario_plan,
         relations={**inputs.relations, **_seed_relations(seeds)},
         source_dialect=source_dialect,
         conversion=conversion,
+        python_schema=python.schema,
     )
     for macro in macros:
         _ = adapter.execute(connection=connection, sql=macro)
+    python.register(connection=connection, functions=functions)
     result: ScenarioRunResult = _execute_local_plan(
         scenario_plan=local_plan,
         adapter=adapter,
@@ -279,6 +291,21 @@ def local_scenario_refusals(
 ) -> tuple[dict[str, object], ...]:
     """Why a scenario cannot run locally, from its fixtures created in an in-memory DuckDB."""
 
+    python: LocalPythonFunctions = local_python_functions(
+        functions=scenario_plan.function_entries, adapter=adapter
+    )
+    mismatched: list[dict[str, object]] = [
+        {
+            "category": FUNCTION_REASON_CATEGORY,
+            "construct": name,
+            "reason": f"the scenario calls project function {name}, {reason}",
+        }
+        for name, reason in (
+            python.mismatches if source_dialect == CONVERTED_DIALECT else {}
+        ).items()
+    ]
+    if mismatched:
+        return tuple(mismatched)
     connection: Any = adapter.connect({"database": _MEMORY_DATABASE})
     try:
         seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
@@ -300,6 +327,7 @@ def local_scenario_refusals(
             relations={**inputs.relations, **_seed_relations(seeds)},
             source_dialect=source_dialect,
             conversion=conversion,
+            python_schema=python.schema,
         )
     except LocalSqlRefusedError as refused:
         return tuple(dict(refusal) for refusal in refused.refusals)
@@ -654,8 +682,9 @@ def _build_local_execution_plan(
     relations: Mapping[str, list[list[str]]],
     source_dialect: str | None,
     conversion: LocalConversion,
-) -> tuple[ScenarioExecutionPlan, tuple[str, ...]]:
-    """The scenario plan over the local fixture tables, and the DuckDB macros its SQL calls."""
+    python_schema: dict[str, dict[str, Any]],
+) -> tuple[ScenarioExecutionPlan, tuple[str, ...], tuple[Mapping[str, Any], ...]]:
+    """The local scenario plan, and the DuckDB macros and Python functions its SQL calls."""
 
     relation_replacements: dict[str, str] = _build_relation_replacements(
         scenario_plan=scenario_plan
@@ -665,10 +694,12 @@ def _build_local_execution_plan(
         "relations": {
             **relations,
             **_model_relations(scenario_plan=scenario_plan, conversion=conversion),
-        }
+        },
+        "functions": python_schema,
     }
 
     macros: list[str] = []
+    functions: list[Mapping[str, Any]] = []
 
     def convert(*, sql: str, resource_kind: str, resource_name: str) -> LocalSql:
         return convert_sql_for_local_duckdb(
@@ -685,6 +716,11 @@ def _build_local_execution_plan(
     function_entries: list[FunctionPlanEntry] = []
     function_entry: FunctionPlanEntry
     for function_entry in scenario_plan.function_entries:
+        if (
+            function_entry.language == FunctionLanguage.PYTHON
+            and source_dialect == CONVERTED_DIALECT
+        ):
+            continue
         function_sql: str = replace_local_relations(
             sql=function_entry.body_sql, relation_replacements=relation_replacements
         )
@@ -695,6 +731,7 @@ def _build_local_execution_plan(
                 resource_name=function_entry.name,
             )
             macros.extend(function_local.macros)
+            functions.extend(function_local.python_functions)
             function_sql = function_local.sql
         function_entries.append(replace(function_entry, body_sql=function_sql))
 
@@ -703,6 +740,7 @@ def _build_local_execution_plan(
     for entry in scenario_plan.model_entries:
         model_local, cast = _converted_model(entry=entry, convert=convert, dialect=source_dialect)
         macros.extend(model_local.macros)
+        functions.extend(model_local.python_functions)
         model_entries.append(
             replace(
                 entry,
@@ -724,6 +762,7 @@ def _build_local_execution_plan(
             resource_name=expected_expectation.model_name,
         )
         macros.extend(expected_local.macros)
+        functions.extend(expected_local.python_functions)
         expected_expectations.append(
             replace(
                 expected_expectation,
@@ -741,6 +780,7 @@ def _build_local_execution_plan(
             resource_name=assertion_expectation.name,
         )
         macros.extend(assertion_local.macros)
+        functions.extend(assertion_local.python_functions)
         assertion_expectations.append(replace(assertion_expectation, sql=assertion_local.sql))
 
     local_plan: ScenarioExecutionPlan = replace(
@@ -753,7 +793,11 @@ def _build_local_execution_plan(
         expected_expectations=tuple(expected_expectations),
         assertion_expectations=tuple(assertion_expectations),
     )
-    return local_plan, tuple(dict.fromkeys(macros))
+    return (
+        local_plan,
+        tuple(dict.fromkeys(macros)),
+        tuple({function["name"]: function for function in functions}.values()),
+    )
 
 
 def _converted_model(

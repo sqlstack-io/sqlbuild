@@ -2664,8 +2664,9 @@ def python_udf_files(
     `imports` heads its Python file, such as a module only the warehouse runtime has, and
     `runtime_version` is the Python it declares, by default the one running the tests.
 
-    `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
-    `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
+    `test_loud_customers` and scenario `loud_customers__shouted` expect the shouted names, a NULL
+    name staying NULL; `test_quiet_customers` and `loud_customers__quiet` expect an unshouted one,
+    so they fail wherever the UDF really runs.
     """
 
     return {
@@ -2694,12 +2695,18 @@ def python_udf_files(
         ),
         "tests/unit/test_loud_customers.sql": _loud_customers_test(shouted_bob="'BOB!'"),
         "tests/unit/test_quiet_customers.sql": _loud_customers_test(shouted_bob="'bob!'"),
+        "tests/scenarios/loud_customers__shouted.sql": _loud_customers_test(
+            shouted_bob="'BOB!'", header="SCENARIO (description 'Names are shouted.');"
+        ),
+        "tests/scenarios/loud_customers__quiet.sql": _loud_customers_test(
+            shouted_bob="'bob!'", header="SCENARIO (description 'Bob stays quiet.');"
+        ),
     }
 
 
-def _loud_customers_test(*, shouted_bob: str) -> str:
+def _loud_customers_test(*, shouted_bob: str, header: str = "TEST();") -> str:
     return (
-        "TEST();\n\nWITH\n"
+        f"{header}\n\nWITH\n"
         "__source__raw_customers AS (\n"
         "  SELECT 1 AS customer_id, 'ada' AS name\n"
         "  UNION ALL SELECT 2 AS customer_id, NULL AS name\n"
