@@ -25,8 +25,21 @@ MODEL (
   ),
 );
 
-SELECT
-  u.delivery_id,
-  u.shipment_id,
-  u.ordered_on
-FROM __source("edge__delivery_updates") AS u
+WITH updates AS (
+  SELECT
+    u.delivery_id,
+    u.shipment_id,
+    u.ordered_on
+  FROM __source("edge__delivery_updates") AS u
+),
+
+final AS (
+  SELECT
+    u.delivery_id,
+    u.shipment_id,
+    u.ordered_on
+  FROM updates AS u
+)
+
+SELECT *
+FROM final
