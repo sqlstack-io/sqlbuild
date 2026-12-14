@@ -23,6 +23,7 @@ const STEPS: &[&str] = &[
     "cancel the group",
     "publish the group",
     "request a group run",
+    "retry a member",
 ];
 
 #[test]
