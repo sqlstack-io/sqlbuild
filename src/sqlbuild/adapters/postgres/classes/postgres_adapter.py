@@ -2538,8 +2538,6 @@ class PostgresAdapter(
             for key in keys
         )
         source_select_sql: str = f"({sql}) AS __source"
-        # One transaction: an UPDATE left committed by a failed or cancelled INSERT would raise the
-        # target's cursor maximum, so the retry's window would skip the new rows below it.
         with self.transaction(connection):
             if update_columns:
                 update_set: str = ", ".join(
