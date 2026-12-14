@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.361.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.2...v0.361.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** read each build's crate tree once per side in the build feature check ([#2374](https://github.com/sqlstack-io/sqlbuild/issues/2374)) ([75115ed](https://github.com/sqlstack-io/sqlbuild/commit/75115ed27fb50f5a430f16586af335d1f1174a37))
+
 ## [0.361.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.1...v0.361.2) (2026-12-14)
 
 
