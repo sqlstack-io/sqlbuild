@@ -19,6 +19,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { latestAttempts } from './utils';
+	import type { NodelessJobs } from './utils/run-tree';
 	import { checksOf } from './utils/checks';
 	import { picks } from '$lib/selection/graph-pick';
 
@@ -26,7 +27,7 @@
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
 	// boxes, as the group's job page does, coloured by this run's member runs and nodes. The run page's
 	// tree can narrow it to some nodes: it then draws the jobs holding them, each opening to only those.
-	let { view, narrowed = null }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null } = $props();
+	let { view, narrowed = null, nodeless = null }: { view: RunDetailState; narrowed?: ReadonlySet<string> | null; nodeless?: NodelessJobs | null } = $props();
 
 	const catalog = useCatalogNodes();
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
@@ -83,7 +84,7 @@
 		const checksNow = untrack(() => runChecks);
 		const out: CatalogNode[] = [];
 		for (const r of view.currentNodes) {
-			if (keep && !keep.has(r.nodeKey)) continue;
+			if (keep && !keep.has(`${r.jobKey ?? ''} ${r.nodeKey}`)) continue;
 			const c = byKey.get(r.nodeKey);
 			if (!c) continue;
 			const added = adds.get(r.nodeKey);
@@ -171,7 +172,7 @@
 		const byJob = new Map<string, RunNode[]>();
 		for (const n of view.currentNodes) {
 			const job = jobOf.get(n.runId);
-			if (!job || (keep && !keep.has(n.nodeKey))) continue;
+			if (!job || (keep && !keep.has(`${n.jobKey ?? ''} ${n.nodeKey}`))) continue;
 			const own = byJob.get(job);
 			if (own) own.push(n);
 			else byJob.set(job, [n]);
@@ -217,7 +218,7 @@
 </script>
 
 {#if narrowed?.size === 0}
-	<div class="wait" data-testid="graph-nothing">No node matches what the tree is narrowed to.</div>
+	<div class="wait" data-testid="graph-nothing">{nodeless ? `${nodeless.note}.` : 'No node matches what the tree is narrowed to.'}</div>
 {:else if isGroup}
 	<div class="sb-flow relative flex min-h-0 flex-1 flex-col" onclickcapture={(e) => (badgeClicked = onBadge(e))}>
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->

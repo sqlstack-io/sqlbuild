@@ -7,7 +7,7 @@ import type { Preparation } from './preparing';
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
 const node = (runId: string, name: string, status: RunNode['status'], start: number | null = null, end: number | null = null) =>
-	({ runId, nodeKey: `model:${name}`, status, startedAt: start === null ? null : at(start), endedAt: end === null ? null : at(end) }) as unknown as RunNode;
+	({ runId, jobKey: `${runId}_job`, nodeKey: `model:${name}`, status, startedAt: start === null ? null : at(start), endedAt: end === null ? null : at(end) }) as unknown as RunNode;
 const entry = (name: string, path: string) => [`model:${name}`, { key: `model:${name}`, kind: 'table', path, group: null } as unknown as CatalogNode] as const;
 
 // A big job: 60 nodes, 50 under sql/models/core/staging (one folder chain) and 10 under
@@ -299,15 +299,21 @@ describe('visibleRows', () => {
 	});
 
 	it('keeps for the graph and the log the nodes the tree shows: under a job or folder the search names, and only those in a state', () => {
-		expect(narrowedKeys(tree, { search: 'stg_49', state: null, selected: null })).toEqual(['model:stg_49']);
+		expect(narrowedKeys(tree, { search: 'stg_49', state: null, selected: null })).toEqual(['big_job model:stg_49']);
 		// A job's name holds the search: every node of that job, and none of the other job.
-		expect(narrowedKeys(tree, { search: 'small_j', state: null, selected: null })).toEqual(['model:a', 'model:b', 'model:c']);
+		expect(narrowedKeys(tree, { search: 'small_j', state: null, selected: null })).toEqual(['small_job model:a', 'small_job model:b', 'small_job model:c']);
 		// A folder's name holds it: that folder's nodes, with a state on top only the failed one.
 		expect(narrowedKeys(tree, { search: 'marts', state: null, selected: null })).toHaveLength(10);
-		expect(narrowedKeys(tree, { search: 'marts', state: 'failed', selected: null })).toEqual(['model:mart_failed']);
+		expect(narrowedKeys(tree, { search: 'marts', state: 'failed', selected: null })).toEqual(['big_job model:mart_failed']);
 		// The tree shows the same nodes under a job its search names.
 		const open = new Set(['j:small']);
 		expect(labels(visibleRows(tree, view({ search: 'small_j', open })))).toEqual(['small_job', '  a', '  b', '  c']);
+	});
+
+	it('keeps a node by its job when two jobs build the same node key', () => {
+		const both = runTree([run('small', 'small_job', 'failed'), run('other', 'other_job', 'success')], [node('small', 'a', 'failed'), node('small', 'b', 'success'), node('other', 'a', 'success')], catalog);
+		expect(narrowedKeys(both, { search: 'small_j', state: null, selected: null })).toEqual(['small_job model:a', 'small_job model:b']);
+		expect(narrowedKeys(both, { search: '', state: 'built', selected: null }).sort()).toEqual(['other_job model:a', 'small_job model:b']);
 	});
 });
 
