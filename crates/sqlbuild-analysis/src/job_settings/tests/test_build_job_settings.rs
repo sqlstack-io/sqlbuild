@@ -4,8 +4,10 @@ use serde_json::json;
 
 use crate::job_settings::_helpers::build_job_settings::build_job_settings;
 use crate::job_settings::_helpers::named_jobs::named_jobs;
-use crate::job_settings::tests::helpers::{declared, given_vars_build, strings};
-use crate::job_settings::tests::test_types::{BuildJobSettingsTestCase, GivenVarsTestCase};
+use crate::job_settings::tests::helpers::{declared, frozen_vars_build, given_vars_build, strings};
+use crate::job_settings::tests::test_types::{
+    BuildJobSettingsTestCase, FrozenVarsTestCase, GivenVarsTestCase,
+};
 
 #[test]
 fn given_named_jobs_when_merging_build_settings_then_they_must_agree() {
@@ -120,6 +122,12 @@ fn given_vars_on_the_command_line_when_resolving_named_jobs_then_each_variable_s
             expected_vars: Ok(None),
         },
         GivenVarsTestCase {
+            description: "a job --vars leaves no variables agrees with a job that sets vars = {}",
+            named: &["a_job", "e_job"],
+            given_vars: json!({"amount": "3", "region": "east"}),
+            expected_vars: Ok(None),
+        },
+        GivenVarsTestCase {
             description: "--vars naming a variable no job sets keeps every job's",
             named: &["a_job"],
             given_vars: json!({"other": "1"}),
@@ -130,6 +138,30 @@ fn given_vars_on_the_command_line_when_resolving_named_jobs_then_each_variable_s
         assert_eq!(
             given_vars_build(test_case.named, test_case.given_vars),
             test_case.expected_vars.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_frozen_build_with_vars_when_applying_its_jobs_then_it_keeps_what_the_server_weighed() {
+    let test_cases = [
+        FrozenVarsTestCase {
+            description: "frozen with the job's other variables, the build applies them",
+            job_settings: json!({"vars": {"region": "north"}}),
+            expected_vars: Some(json!({"region": "north"})),
+        },
+        FrozenVarsTestCase {
+            description: "frozen before variables merged by name, the build applies none of the job's",
+            job_settings: json!({}),
+            expected_vars: None,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            frozen_vars_build(test_case.job_settings),
+            Ok(test_case.expected_vars),
             "{}",
             test_case.description
         );

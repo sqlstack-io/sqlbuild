@@ -1,6 +1,7 @@
 pub mod conflict_help;
 pub mod consumed_setting;
 pub mod declared_runs;
+pub mod frozen_given_settings;
 pub mod given_setting_names;
 pub mod group_setting_mismatch;
 pub mod in_job_folder;

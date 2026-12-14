@@ -11,6 +11,7 @@ use crate::job_settings::_helpers::node_job_settings::node_job_settings;
 use crate::job_settings::_helpers::node_values::node_values;
 use crate::job_settings::constants::JOB_SETTINGS;
 use crate::job_settings::errors::NodeJobSettingsError;
+use crate::job_settings::main::frozen_given_settings::frozen_given_settings;
 use crate::job_settings::main::given_setting_names::given_setting_names;
 use crate::job_settings::main::resolve_job_settings::resolve_job_settings;
 use crate::job_settings::models::{
@@ -332,6 +333,20 @@ pub(super) fn resolves_build_wide(name: &str, named: &[&str], given: &[&str]) ->
 
 /// The `vars` a build naming `named` takes when `--vars` gives `vars`, or its conflict's message.
 pub(super) fn given_vars_build(named: &[&str], vars: Json) -> Result<Option<Json>, String> {
+    let given: BTreeSet<String> = given_setting_names(&BTreeMap::from([("vars".to_owned(), vars)]));
+    vars_build(named, &given)
+}
+
+/// The `vars` a frozen build of `a_job` with `--vars amount=3` applies, the server having frozen `job_settings`.
+pub(super) fn frozen_vars_build(job_settings: Json) -> Result<Option<Json>, String> {
+    let settings: BTreeMap<String, Json> =
+        BTreeMap::from([("vars".to_owned(), json!({"amount": "3"}))]);
+    let frozen: BTreeMap<String, Json> = serde_json::from_value(job_settings).unwrap_or_default();
+    vars_build(&["a_job"], &frozen_given_settings(&settings, &frozen))
+}
+
+/// The `vars` a build naming `named` takes with `given`; `a_job`, `b_job` and `c_job` set `amount` and `region`, `d_job` sets no variables and `e_job` sets `vars = {}`.
+fn vars_build(named: &[&str], given: &BTreeSet<String>) -> Result<Option<Json>, String> {
     let mut declared: BTreeMap<String, DeclaredRun> = jobs_setting(
         "vars",
         [
@@ -340,16 +355,17 @@ pub(super) fn given_vars_build(named: &[&str], vars: Json) -> Result<Option<Json
             Some(json!({"amount": "9", "region": "south"})),
         ],
     );
+    let job = |settings: BTreeMap<String, Json>| DeclaredRun::Job {
+        settings,
+        retry: None,
+        file: None,
+    };
+    declared.insert("d_job".to_owned(), job(BTreeMap::new()));
     declared.insert(
-        "d_job".to_owned(),
-        DeclaredRun::Job {
-            settings: BTreeMap::new(),
-            retry: None,
-            file: None,
-        },
+        "e_job".to_owned(),
+        job(BTreeMap::from([("vars".to_owned(), json!({}))])),
     );
-    let given: BTreeSet<String> = given_setting_names(&BTreeMap::from([("vars".to_owned(), vars)]));
-    resolve_job_settings(declared, (&job_selectors(named), &given), None)
+    resolve_job_settings(declared, (&job_selectors(named), given), None)
         .map(|resolved| resolved.build.get("vars").cloned())
         .map_err(conflict_message)
 }

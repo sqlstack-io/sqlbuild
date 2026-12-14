@@ -48,6 +48,13 @@ pub(super) struct GivenVarsTestCase {
     pub(super) expected_vars: Result<Option<Json>, &'static str>,
 }
 
+/// The `vars` a frozen build applies from its jobs, given the build-wide job settings it was frozen with.
+pub(super) struct FrozenVarsTestCase {
+    pub(super) description: &'static str,
+    pub(super) job_settings: Json,
+    pub(super) expected_vars: Option<Json>,
+}
+
 /// How a setting of one scope merges across two named jobs and against the command line.
 pub(super) struct JobSettingScopeTestCase {
     pub(super) description: &'static str,
