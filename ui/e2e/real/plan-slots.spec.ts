@@ -110,6 +110,12 @@ for (const { slots, othersPlanWaits } of [
 			// The location syncs as it checks in. A sync runs in the compiler's runtime, which holding a plan may pause, so a
 			// test holds plans only once that sync has finished.
 			await server.until('the startup sync to finish', async () => cleanSyncs(server) > 0, 120_000);
+			// A slot starts its runtime for its first plan, which may read the plan before a hold pauses it, so one plan runs
+			// first, of a model no test plans, so no later plan reuses it.
+			const warm = randomUUID();
+			const warmed = await server.send('tester', 'POST', server.targetPath('/plans'), { request_id: warm, command: ['build', '--select', 'order_payments'], fresh: true });
+			expect(warmed.status, JSON.stringify(warmed.body)).toBe(200);
+			await server.until('a first plan to finish', async () => finished(server, 'plan', warm), 120_000);
 		});
 
 		test.afterAll(async () => {
