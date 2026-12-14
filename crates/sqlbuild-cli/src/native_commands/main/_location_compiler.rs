@@ -82,4 +82,3 @@ pub(crate) async fn run_location_compiler(
     stop_location_runtime(compiler).await?;
     result
 }
-
