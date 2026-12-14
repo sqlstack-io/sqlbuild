@@ -6,6 +6,10 @@ use crate::job_settings::models::{CommandLineValues, JobSettingSpec, NodeConsume
 
 /// The warehouse the job's nodes run on.
 pub const WAREHOUSE_SETTING: &str = "warehouse";
+/// The variables a build reads, which the command line gives one by one.
+pub const VARS_SETTING: &str = "vars";
+/// How the settings a command gives name one of its variables: this, then the variable's name.
+pub const GIVEN_VARIABLE_PREFIX: &str = "vars.";
 /// The help of two named jobs giving one node different `[retry]` tables, which no flag overrides.
 pub const RETRY_CONFLICT_HELP: &str =
     "make the jobs agree, set [retry] in only one of them, or build with --no-job-settings";

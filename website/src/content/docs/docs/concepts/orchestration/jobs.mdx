@@ -119,7 +119,8 @@ to ignore them.
 
 Precedence (first set wins):
 
-1. CLI flag (replaces the setting across all named jobs rather than merging, settling disagreements)
+1. CLI flag (replaces the setting across all named jobs, settling disagreements; `--vars` replaces
+   only the variables it sets, and the jobs' other variables still apply)
 2. Named job's `[settings]`
 3. Target setting
 4. Project setting
@@ -142,7 +143,8 @@ job's nodes:
 | `[retry]` | Retry policy for the job's nodes |
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
-agree on it unless a CLI flag overrides it. Named jobs disagreeing on a build-wide setting fail with
+agree on it unless a CLI flag overrides it. For `vars`, they must agree on every variable `--vars`
+does not set. Named jobs disagreeing on a build-wide setting fail with
 `S027`, as do two named jobs giving one node different values; `S027` then lists every such node.
 
 A job's settings apply only to the job's own selection (`+job:nightly_orders_job` builds upstream

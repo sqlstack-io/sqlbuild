@@ -169,6 +169,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 r#"{"start_cursor": "2026-01-01"}"#,
             )],
             job_settings: r#"{"start_cursor": "2026-01-01"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
                 ["run.rewrite_history", false, "missing run.rewrite_history permission for this target"]]"#,
             expected_launch: Err("missing run.rewrite_history permission for this target"),
@@ -179,6 +180,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"full_refresh": true}"#)],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
                 ["run.rewrite_history", false, "missing run.rewrite_history permission for this target"]]"#,
             expected_launch: Err("missing run.rewrite_history permission for this target"),
@@ -189,6 +191,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"reload": true}"#)],
             job_settings: r#"{"reload": true}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
                 ["run.load", false, "missing run.load permission for this target"]]"#,
             expected_launch: Err("missing run.load permission for this target"),
@@ -199,6 +202,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &["orders"], r#"{"defer_to": "production"}"#)],
             job_settings: r#"{"defer_to": "production"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"]]"#,
             expected_launch: Err(JOB_DENIED),
         },
@@ -208,6 +212,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"defer_to": "production"}"#)],
             job_settings: r#"{"defer_to": "production"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -221,6 +226,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 r#"{"vars": {"amount": "5"}, "warehouse": "REPORTS_XS"}"#,
             )],
             job_settings: r#"{"vars": {"amount": "5"}, "warehouse": "REPORTS_XS"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -230,6 +236,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &[], r#"{"full_refresh": true}"#)],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -239,6 +246,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &["orders"], "{}")],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -248,7 +256,22 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &[], r#"{"warehouse": "REPORTS_XS"}"#)],
             job_settings: r#"{"warehouse": "REPORTS_XS"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"]]"#,
+            expected_launch: Err(JOB_DENIED),
+        },
+        PinnedPermissionTestCase {
+            description: "a job's variables --vars leaves it still need job.run on the whole build",
+            generation: 11,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"], ["run.vars", true, null]]"#,
             expected_launch: Err(JOB_DENIED),
         },
     ];
@@ -282,6 +305,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                     .collect();
                 launched.job_settings =
                     serde_json::from_str(test_case.job_settings).expect("job settings");
+                launched.settings = serde_json::from_str(test_case.settings).expect("settings");
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
                 let (transaction, decided) = permission_decisions(
                     transaction,

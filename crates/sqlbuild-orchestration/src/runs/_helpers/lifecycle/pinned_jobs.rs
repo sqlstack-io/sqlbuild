@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::runs::constants::VARS_SETTING;
 use crate::runs::models::{PinnedJob, RunRequest};
 
 /// Keep each pinned job's nodes that `request` still selects; a job left with none stays named.
@@ -13,16 +14,25 @@ pub(crate) fn narrow_pinned_jobs(request: &mut RunRequest) {
     }
 }
 
-/// The build-wide settings a run applies: the command line's, then those its pinned jobs give.
+/// The build-wide settings a run applies: the command line's, then those its pinned jobs give; their variables merge by name, the command line's winning.
 pub(crate) fn build_settings(
     (settings, job_settings): (&BTreeMap<String, Value>, &BTreeMap<String, Value>),
 ) -> BTreeMap<String, Value> {
     let mut effective: BTreeMap<String, Value> = job_settings.clone();
-    effective.extend(
-        settings
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone())),
-    );
+    for (name, value) in settings {
+        match (effective.get_mut(name), value) {
+            (Some(Value::Object(vars)), Value::Object(given)) if name == VARS_SETTING => {
+                vars.extend(
+                    given
+                        .iter()
+                        .map(|(name, value)| (name.clone(), value.clone())),
+                );
+            }
+            _ => {
+                effective.insert(name.clone(), value.clone());
+            }
+        }
+    }
     effective
 }
 
@@ -44,12 +54,18 @@ fn gives_node_settings(request: &RunRequest, job: &PinnedJob) -> bool {
             .any(|name| !request.settings.contains_key(name))
 }
 
-/// Whether `job` set one of the build-wide settings `request` takes from its jobs.
+/// Whether `job` set one of the build-wide settings `request` takes from its jobs; its variables count less those the command line gives.
 pub(crate) fn gives_build_settings(request: &RunRequest, job: &PinnedJob) -> bool {
-    request
-        .job_settings
-        .iter()
-        .any(|(name, value)| job.settings.get(name) == Some(value))
+    request.job_settings.iter().any(|(name, value)| {
+        match (job.settings.get(name), request.settings.get(name)) {
+            (Some(Value::Object(vars)), Some(Value::Object(given))) if name == VARS_SETTING => {
+                let mut left = vars.clone();
+                left.retain(|variable, _| !given.contains_key(variable));
+                *value == Value::Object(left)
+            }
+            (setting, _) => setting == Some(value),
+        }
+    })
 }
 
 /// Every setting `request` applies anywhere: build-wide, then each applying job's own for its nodes.

@@ -40,6 +40,14 @@ pub(super) struct BuildJobSettingsTestCase {
     pub(super) expected_settings: Result<BTreeMap<&'static str, Json>, &'static str>,
 }
 
+/// The `vars` a build naming jobs takes when `--vars` gives some variables, or the conflict.
+pub(super) struct GivenVarsTestCase {
+    pub(super) description: &'static str,
+    pub(super) named: &'static [&'static str],
+    pub(super) given_vars: Json,
+    pub(super) expected_vars: Result<Option<Json>, &'static str>,
+}
+
 /// How a setting of one scope merges across two named jobs and against the command line.
 pub(super) struct JobSettingScopeTestCase {
     pub(super) description: &'static str,

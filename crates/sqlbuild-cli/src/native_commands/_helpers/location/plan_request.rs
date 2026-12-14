@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use serde_json::Value;
+use sqlbuild_analysis::job_settings::main::given_setting_names::given_setting_names;
 use sqlbuild_orchestration::runs::models::{PinnedJob, RunCommand};
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::{mpsc, oneshot};
@@ -55,12 +56,18 @@ pub(crate) fn plans_changes(
     changed.is_some_and(|changed| !matches!(changed, Value::Null | Value::Bool(false)))
 }
 
-/// Every setting a plan request's command gives, `settings` and `given` together, and [`plans_changes`].
+/// Every setting a plan request's command gives, `settings`, each of its variables on its own, and the rest of `given` together, and [`plans_changes`].
 pub(crate) fn given_and_changes(
     (settings, given): (&BTreeMap<String, Value>, &BTreeSet<String>),
     jobs: &BTreeMap<String, PinnedJob>,
 ) -> (BTreeSet<String>, bool) {
-    let all: BTreeSet<String> = given.iter().chain(settings.keys()).cloned().collect();
+    let mut all: BTreeSet<String> = given_setting_names(settings);
+    all.extend(
+        given
+            .iter()
+            .filter(|name| !settings.contains_key(*name))
+            .cloned(),
+    );
     (all, plans_changes(settings, jobs))
 }
 

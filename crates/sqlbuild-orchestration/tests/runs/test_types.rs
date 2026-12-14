@@ -656,6 +656,8 @@ pub(crate) struct PinnedPermissionTestCase {
     /// Each pinned job: its name, nodes and settings as JSON.
     pub(crate) jobs: &'static [(&'static str, &'static [&'static str], &'static str)],
     pub(crate) job_settings: &'static str,
+    /// The command line's own settings, as JSON.
+    pub(crate) settings: &'static str,
     /// The dry run's `[action, allowed, reason]` for each permission, as JSON.
     pub(crate) expected_permissions: &'static str,
     /// The launch, or the reason it is refused.

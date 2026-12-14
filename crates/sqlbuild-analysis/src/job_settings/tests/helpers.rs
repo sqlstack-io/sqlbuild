@@ -11,6 +11,7 @@ use crate::job_settings::_helpers::node_job_settings::node_job_settings;
 use crate::job_settings::_helpers::node_values::node_values;
 use crate::job_settings::constants::JOB_SETTINGS;
 use crate::job_settings::errors::NodeJobSettingsError;
+use crate::job_settings::main::given_setting_names::given_setting_names;
 use crate::job_settings::main::resolve_job_settings::resolve_job_settings;
 use crate::job_settings::models::{
     DeclaredRun, JobRetry, JobSettingSpec, NodeConsumer, NodeJobSettings, SettingScope,
@@ -327,6 +328,38 @@ pub(super) fn resolves_build_wide(name: &str, named: &[&str], given: &[&str]) ->
         .map_or((true, false), |resolved| {
             (false, resolved.build.contains_key(name))
         })
+}
+
+/// The `vars` a build naming `named` takes when `--vars` gives `vars`, or its conflict's message.
+pub(super) fn given_vars_build(named: &[&str], vars: Json) -> Result<Option<Json>, String> {
+    let mut declared: BTreeMap<String, DeclaredRun> = jobs_setting(
+        "vars",
+        [
+            Some(json!({"amount": "5", "region": "north"})),
+            Some(json!({"amount": "9", "region": "north"})),
+            Some(json!({"amount": "9", "region": "south"})),
+        ],
+    );
+    declared.insert(
+        "d_job".to_owned(),
+        DeclaredRun::Job {
+            settings: BTreeMap::new(),
+            retry: None,
+            file: None,
+        },
+    );
+    let given: BTreeSet<String> = given_setting_names(&BTreeMap::from([("vars".to_owned(), vars)]));
+    resolve_job_settings(declared, (&job_selectors(named), &given), None)
+        .map(|resolved| resolved.build.get("vars").cloned())
+        .map_err(conflict_message)
+}
+
+/// A conflict's message; the `job:` selectors here always resolve.
+fn conflict_message(error: NodeJobSettingsError) -> String {
+    let NodeJobSettingsError::Conflict(conflict) = error else {
+        panic!("job: selectors of declared jobs failed to resolve");
+    };
+    conflict.message
 }
 
 /// Whether `a_job` and `b_job` giving one model `first` and `second` for `name` conflict.

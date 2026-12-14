@@ -7,6 +7,7 @@ use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::job_settings::constants::JOB_SETTING_CONFLICT_CODE;
 use sqlbuild_analysis::job_settings::errors::NodeJobSettingsError;
+use sqlbuild_analysis::job_settings::main::given_setting_names::given_setting_names;
 use sqlbuild_analysis::job_settings::main::resolve_job_settings::resolve_job_settings;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_orchestration::runs::models::PinnedJob;
@@ -51,7 +52,7 @@ pub(crate) fn named_job_settings(
     select: &[String],
     settings: &BTreeMap<String, Json>,
 ) -> Result<(Vec<String>, BTreeMap<String, Json>), Refusal> {
-    let given: BTreeSet<String> = settings.keys().cloned().collect();
+    let given: BTreeSet<String> = given_setting_names(settings);
     let resolved =
         resolve_job_settings(declared(publication), (select, &given), None).map_err(refusal)?;
     let mut build: BTreeMap<String, Json> = resolved.whole_run;
@@ -70,7 +71,7 @@ pub(crate) fn pinned_jobs(
         |token: &str, exclude: &[String]| -> Result<BTreeSet<ObjectKey>, SelectorError> {
             selected_keys(publication, &[token.to_owned()], exclude, include_python)
         };
-    let given: BTreeSet<String> = settings.keys().cloned().collect();
+    let given: BTreeSet<String> = given_setting_names(settings);
     let resolved = resolve_job_settings(
         declared(publication),
         (select, &given),

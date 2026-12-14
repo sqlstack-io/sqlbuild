@@ -68,6 +68,11 @@ JOB_PROJECT_FILES: dict[str, str] = {
         'select = "orders"\n'
         '[settings]\nfull_refresh = true\nvars = { amount = "5" }\n'
     ),
+    "orchestration/jobs/regional_job.toml": (
+        'name = "regional_job"\ndescription = "Rebuild orders for a region."\n'
+        'select = "orders"\n'
+        '[settings]\nfull_refresh = true\nvars = { amount = "5", region = "north" }\n'
+    ),
     "orchestration/jobs/limited_job.toml": (
         'name = "limited_job"\ndescription = "Orders, one at a time."\nselect = "orders"\n'
         "[settings]\nconcurrency = 1\n"

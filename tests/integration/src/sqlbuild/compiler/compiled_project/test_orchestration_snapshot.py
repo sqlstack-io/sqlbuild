@@ -1469,6 +1469,9 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                 "sql/models/int_edge_ticket_tokens.sql": (
                     "MODEL (description 'Ticket tokens.');\nSELECT 1 AS ticket_id\n"
                 ),
+                "sql/models/int_edge_job_variables.sql": (
+                    "MODEL (description 'Job variables.');\nSELECT 1 AS line_id\n"
+                ),
                 "sql/functions/sql/udf__ticket_token.sql": (
                     'FUNCTION (\n  description "Token",\n  arguments (ticket_id INTEGER),\n'
                     "  returns INTEGER,\n);\n\nticket_id + 1\n"
@@ -1481,6 +1484,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             expected_jobs=(
                 "edge_functions_excluded_job",
                 "edge_functions_not_built_job",
+                "edge_job_variables_job",
                 "edge_snapshot_inventory_job",
                 "edge_snapshot_orders_job",
                 "edge_snapshot_products_job",

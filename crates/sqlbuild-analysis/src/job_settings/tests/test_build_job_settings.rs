@@ -4,8 +4,8 @@ use serde_json::json;
 
 use crate::job_settings::_helpers::build_job_settings::build_job_settings;
 use crate::job_settings::_helpers::named_jobs::named_jobs;
-use crate::job_settings::tests::helpers::{declared, strings};
-use crate::job_settings::tests::test_types::BuildJobSettingsTestCase;
+use crate::job_settings::tests::helpers::{declared, given_vars_build, strings};
+use crate::job_settings::tests::test_types::{BuildJobSettingsTestCase, GivenVarsTestCase};
 
 #[test]
 fn given_named_jobs_when_merging_build_settings_then_they_must_agree() {
@@ -79,5 +79,59 @@ fn given_named_jobs_when_merging_build_settings_then_they_must_agree() {
             })
             .map_err(str::to_owned);
         assert_eq!(merged, expected, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_vars_on_the_command_line_when_resolving_named_jobs_then_each_variable_settles_only_itself()
+{
+    let test_cases = [
+        GivenVarsTestCase {
+            description: "a variable --vars gives leaves the job's others",
+            named: &["a_job"],
+            given_vars: json!({"amount": "3"}),
+            expected_vars: Ok(Some(json!({"region": "north"}))),
+        },
+        GivenVarsTestCase {
+            description: "jobs that differ only on a variable --vars gives build together",
+            named: &["a_job", "b_job"],
+            given_vars: json!({"amount": "3"}),
+            expected_vars: Ok(Some(json!({"region": "north"}))),
+        },
+        GivenVarsTestCase {
+            description: "jobs that differ on a variable --vars does not give still conflict",
+            named: &["a_job", "c_job"],
+            given_vars: json!({"amount": "3"}),
+            expected_vars: Err(
+                "jobs a_job and c_job set vars differently ({\"region\":\"north\"} and \
+                 {\"region\":\"south\"}); a build applies vars to everything it runs",
+            ),
+        },
+        GivenVarsTestCase {
+            description: "--vars giving every variable the jobs set leaves them none",
+            named: &["a_job", "c_job"],
+            given_vars: json!({"amount": "3", "region": "east"}),
+            expected_vars: Ok(None),
+        },
+        GivenVarsTestCase {
+            description: "a job left no variables agrees with a job that sets none",
+            named: &["a_job", "d_job"],
+            given_vars: json!({"amount": "3", "region": "east"}),
+            expected_vars: Ok(None),
+        },
+        GivenVarsTestCase {
+            description: "--vars naming a variable no job sets keeps every job's",
+            named: &["a_job"],
+            given_vars: json!({"other": "1"}),
+            expected_vars: Ok(Some(json!({"amount": "5", "region": "north"}))),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            given_vars_build(test_case.named, test_case.given_vars),
+            test_case.expected_vars.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
     }
 }

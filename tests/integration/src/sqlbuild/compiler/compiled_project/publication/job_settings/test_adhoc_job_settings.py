@@ -116,6 +116,15 @@ FUNCTION_REFRESHED: re.Pattern[str] = re.compile(
             expected_amounts=[(1,)],
         ),
         JobPreviewRunTestCase(
+            description="--vars sets one variable and the job's other variable still applies",
+            command=("build", "--select", "job:regional_job", "--vars", "region=south"),
+            expected_actions={"orders": ("create_table", "full_refresh")},
+            expected_job_keys={"full_refresh_jobs": ["regional_job"]},
+            expected_error_code=None,
+            expected_run_status="success",
+            expected_amounts=[(5,)],
+        ),
+        JobPreviewRunTestCase(
             description="a build naming no job takes no job settings",
             command=("build", "--select", "orders"),
             expected_actions={"orders": ("incremental_append", "normal_incremental")},

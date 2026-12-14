@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use serde_json::Value;
+use sqlbuild_analysis::job_settings::main::given_setting_names::given_setting_names;
 use sqlbuild_orchestration::runs::models::{RunCommand, RunRequest};
 
 use crate::job_settings::_helpers::pinned_build::pinned_build;
@@ -19,7 +20,7 @@ pub fn frozen_pins(
         return Ok(None);
     }
     let directory = (project_dir.extract()?, Some(frozen.target.clone()));
-    let given: BTreeSet<String> = settings.keys().cloned().collect();
+    let given: BTreeSet<String> = given_setting_names(settings);
     let command = frozen.command.as_str();
     pinned_build(
         project_dir.py(),

@@ -1592,6 +1592,13 @@ class JobSettingsBuildTestCase:
 
 
 @dataclass(frozen=True)
+class JobVarsMergeTestCase:
+    description: str
+    build_args: tuple[str, ...]
+    expected_row: tuple[int, str]
+
+
+@dataclass(frozen=True)
 class JobSettingsConflictTestCase:
     description: str
     command_args: tuple[str, ...]
