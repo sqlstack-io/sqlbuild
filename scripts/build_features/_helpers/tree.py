@@ -21,11 +21,7 @@ from scripts.build_features.models import ResolvedCrate
 
 
 def run_cargo_tree(*, root: Path, selection: tuple[str, ...], target: str) -> str:
-    """Return `cargo tree` output for the selected package on one target.
-
-    Cargo lists a crate's dependencies once per side and marks later appearances of the crate
-    with `REPEAT_MARKER`, so the output stays small however often a crate is shared.
-    """
+    """Return `cargo tree` output for one package and target; repeats end in `REPEAT_MARKER`."""
     completed: subprocess.CompletedProcess[str] = subprocess.run(
         (
             "cargo",
