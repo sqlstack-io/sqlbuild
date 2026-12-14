@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectionVocabulary } from '$lib/api';
-import { rankMatches, suggest } from './suggest';
+import { nothingMatches, rankMatches, suggest } from './suggest';
 
 const vocabulary: SelectionVocabulary = {
 	snapshotId: 's',
@@ -38,5 +38,31 @@ describe('suggestion ranking', () => {
 	it('still lists a type’s values first when what is typed starts its name', () => {
 		expect(rows('tag')[0]).toBe('tag:');
 		expect(rows('tag')).toContain('tag:finance');
+	});
+});
+
+describe('suggestions after operators, and saying nothing matches', () => {
+	it('offers the far end of a path between as node names, and what follows a comma as a new part', () => {
+		expect(rows('stg_orders~fact')).toEqual(['stg_orders~fact_orders']);
+		expect(rows('stg_orders~fact+')).toEqual(['stg_orders~fact_orders+']);
+		expect(rows('tag:finance,stg_o')).toEqual(['tag:finance,stg_orders']);
+		expect(rows('stg_orders~')).toEqual([]);
+		expect(rows('tag:finance,~stg'), 'a path between needs a start').toEqual([]);
+		const runs = [{ insert: 'failed:run-1+', type: 'failed', label: 'run-1', complete: true }];
+		expect(suggest('stg_orders,fai', vocabulary, names, [], runs)[0].items.map((i) => i.insert), 'run selectors after a pasted comma').toEqual(['stg_orders,failed:run-1+']);
+	});
+
+	it('keeps a trailing + on what it offers for the name before it', () => {
+		expect(rows('stg_orders+')).toEqual(['stg_orders+']);
+		expect(rows('+fact_orders+')).toEqual(['+fact_orders+']);
+	});
+
+	it('says nothing matches a word the suggestions cover, never a glob, a run selector or an unfinished operator', () => {
+		const none = (typed: string, v: SelectionVocabulary | null = vocabulary, n = names) => nothingMatches(typed, suggest(typed, v, n), v, n);
+		expect(['zzz', 'tag:zzz', 'stg_orders~zzz', '+zzz+'].map((t) => none(t))).toEqual([true, true, true, true]);
+		expect(['', 'stg_orders', 'stg_*', 'failed:run-1+', 'model:zzz', 'stg_orders~', 'a,', 'job_group:x'].map((t) => none(t))).toEqual([false, false, false, false, false, false, false, false]);
+		// Before the vocabulary or names are known, nothing is said to match nothing.
+		expect(none('tag:zzz', null)).toBe(false);
+		expect(none('zzz', vocabulary, [])).toBe(false);
 	});
 });

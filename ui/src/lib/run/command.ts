@@ -406,12 +406,36 @@ export function suggest(text: string, caret: number, nodes: SnapshotNode[]): Sug
 	}
 	const inSelector = !ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag);
 	if (!inSelector || !ctx.text) return [];
-	const match = ctx.text.match(/^(\+?)(.*?)(\+?)$/);
-	const [, pre = '', body = '', post = ''] = match ?? [];
+	// After `~` or `,`, the word to complete starts there; what comes before it is kept.
+	const cut = Math.max(ctx.text.lastIndexOf('~'), ctx.text.lastIndexOf(','));
+	const match = ctx.text.slice(cut + 1).match(/^(\+?)(.*?)(\+?)$/);
+	const [, plus = '', body = '', post = ''] = match ?? [];
+	const pre = ctx.text.slice(0, cut + 1) + plus;
 	if (!body) return [];
 	// A selector is matched on its name, `finance` of `tag:finance`, unless a type is being typed.
-	return rankMatches(selectorPool(nodes), body, 12, (p) => (body.includes(':') ? p.value : p.value.slice(p.value.indexOf(':') + 1)))
+	// The far end of a path between (`a~b`) is a node, never a tag or folder.
+	const pool = ctx.text[cut] === '~' ? [...new Set(nodes.map((n) => n.key.slice(n.key.indexOf(':') + 1)))].map((value) => ({ value, hint: nodes.find((n) => n.key.endsWith(`:${value}`))?.kind ?? '' })) : selectorPool(nodes);
+	return rankMatches(pool, body, 12, (p) => (body.includes(':') || p.value.toLowerCase().startsWith(body.toLowerCase()) ? p.value : p.value.slice(p.value.indexOf(':') + 1)))
 		.map((p) => ({ value: `${pre}${p.value}${post}`, label: `${pre}${p.value}${post}`, hint: p.hint }));
+}
+
+/**
+ * The selector being typed at the caret when {@link suggest} offers nothing for it, to say nothing matches;
+ * otherwise null. Not for the verb, a flag or a flag's value, a glob, a type the suggestions hold no values
+ * for (`failed:`, `job:`), a quoted word, or text ending in an operator still waiting for its other side. A
+ * bare word may name a job, which `sqb` reads as the job's nodes, so it is said only once `jobs` is known
+ * and no job holds it.
+ */
+export function unmatchedSelector(text: string, caret: number, suggestions: readonly Suggestion[], jobs: readonly string[] | null): string | null {
+	const ctx = tokenAt(text, caret);
+	if (suggestions.length || !ctx.text || ctx.text.startsWith('-') || tokenize(text.slice(0, ctx.start)).length < 2) return null;
+	if (ctx.previousFlag && !SELECTOR_FLAGS.has(ctx.previousFlag)) return null;
+	const word = ctx.text.replace(/^\+/, '').replace(/\+$/, '');
+	if (!word || /[*?[]|[~,]$|['"]/.test(word)) return null;
+	const last = word.slice(Math.max(word.lastIndexOf('~'), word.lastIndexOf(',')) + 1);
+	const colon = last.indexOf(':');
+	if (colon >= 0) return ['tag', 'path', 'seed', 'source'].includes(last.slice(0, colon)) ? ctx.text : null;
+	return jobs && !jobs.some((j) => j.toLowerCase().includes(last.toLowerCase())) ? ctx.text : null;
 }
 
 /** Inserts `value` in place of the token at the caret; returns the new text and caret. */

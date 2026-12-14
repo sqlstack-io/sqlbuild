@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, unmatchedSelector, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
@@ -65,6 +65,24 @@ describe('the plan page command line', () => {
 		expect(values('sqb build --select shop.ord')).toEqual(['source:shop.orders']);
 		expect(values('sqb build --select fin')).toEqual(['tag:finance']);
 		expect(values('sqb build --select marts')).toEqual(['path:sql/models/marts']);
+	});
+
+	it('suggests after ~ and a comma, a path between ending in a node, and says when a selector matches nothing', () => {
+		const values = (typed: string) => suggest(typed, typed.length, NODES).map((s) => s.value);
+		expect(values('sqb build --select countries~cust')).toEqual(['countries~customers']);
+		expect(values('sqb build --select countries~fin'), 'no tag after ~').toEqual([]);
+		expect(values('sqb build --select tag:finance,cust+')).toEqual(['tag:finance,customers+']);
+		const unmatched = (typed: string, jobs: string[] | null = ['nightly']) => unmatchedSelector(typed, typed.length, suggest(typed, typed.length, NODES), jobs);
+		expect(unmatched('sqb build --select zzz')).toBe('zzz');
+		expect(unmatched('sqb build zzz'), 'a bare selector').toBe('zzz');
+		expect(unmatched('sqb build --select tag:zzz')).toBe('tag:zzz');
+		expect(values('sqb build --select customers~ord')).toEqual(['customers~shop.orders']);
+		// A word that starts a type's values lists them, as written.
+		expect(values('sqb build --select source')).toEqual(['source:shop.orders']);
+		expect(values('sqb build --select tag')[0]).toBe('tag:finance');
+		expect(unmatched('sqb build --select night'), 'a job, which sqb reads as its nodes').toBeNull();
+		expect(unmatched('sqb build --select zzz', null), 'jobs not known yet').toBeNull();
+		for (const typed of [`sqb build --select 'zz`, 'sqb build --select source', 'sqb bui', 'sqb build --select cust', 'sqb build --select stg_*', 'sqb build --select failed:run-1+', 'sqb build --warehouse zzz', 'sqb build --zz', 'sqb build --select a~']) expect(unmatched(typed), typed).toBeNull();
 	});
 
 	it('reads --changed as the CLI does: its counts only after =, never the next token', () => {

@@ -6,7 +6,7 @@
 	import type { ChoiceOption } from '$lib/list/choice';
 	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
-	import { suggest, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
+	import { nothingMatches, suggest, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
 	import SelectorIcon from './selector-icon.svelte';
@@ -76,7 +76,9 @@
 	const draftParts = $derived(field.parts.map(parsePart));
 	const groups = $derived<SuggestionGroup[]>(focused ? suggest(field.text, vocabulary, names, field.tokens.length || field.parts.length || tone === 'except' ? [] : recent.map((r) => ({ select: r.exclude ? `${r.select} --exclude ${r.exclude}` : r.select, count: r.count })), tone === 'except' ? [] : runs) : []);
 	const items = $derived(groups.flatMap((g) => g.items));
-	const typed = $derived(field.text.replace(/^\+/, '').replace(/^[a-z_]+:/, '').toLowerCase());
+	/** Nothing matches what is typed: one quiet row says so, and the text stays as typed. */
+	const unmatched = $derived(focused && nothingMatches(field.text, groups, vocabulary, names));
+	const typed = $derived(field.text.slice(Math.max(field.text.lastIndexOf('~'), field.text.lastIndexOf(',')) + 1).replace(/^\+/, '').replace(/\+$/, '').replace(/^[a-z_]+:/, '').toLowerCase());
 
 	// The values each type takes, for the chips' pickers: built once per vocabulary, not per chip.
 	const nameOptions = $derived<ChoiceOption[]>(names.map((n) => ({ value: n.value, label: n.value, count: n.count })));
@@ -224,7 +226,12 @@
 		</span>
 	</div>
 	{#if holds}<ClearInputButton label="Clear {label.toLowerCase()}" onclear={clear} />{/if}
-	{#if focused && groups.length}
+	{#if unmatched}
+		<div class="sel-suggest" onmousedown={(e) => e.preventDefault()}>
+			<div class="sg-none" role="status">Nothing matches <code class="syntax">{field.text.trim()}</code></div>
+			{@render syntaxHelp()}
+		</div>
+	{:else if focused && groups.length}
 		<div class="sel-suggest" role="listbox" aria-label="{label} suggestions" tabindex="-1" onmousedown={(e) => e.preventDefault()}>
 			{#each groups as g (g.name)}
 				<div class="sg-group">
@@ -244,18 +251,23 @@
 					{/each}
 				</div>
 			{/each}
-			<div class="sg-foot">
-				<span><code><b>+</b>x</code> upstream</span>
-				<span><code>x<b>+</b></code> downstream</span>
-				<span><code>a<b>~</b>b</code> path between</span>
-				<span><code>a b</code> either</span>
-				<span><code>a<b>,</b>b</code> both</span>
-				<span><code>*</code> glob</span>
-				<span class="keys"><kbd>Tab</kbd> make chip · <kbd>⌫</kbd> edit chip as text</span>
-			</div>
+			{@render syntaxHelp()}
 		</div>
 	{/if}
 </div>
+
+
+{#snippet syntaxHelp()}
+	<div class="sg-foot">
+		<span><code><b>+</b>x</code> upstream</span>
+		<span><code>x<b>+</b></code> downstream</span>
+		<span><code>a<b>~</b>b</code> path between</span>
+		<span><code>a b</code> either</span>
+		<span><code>a<b>,</b>b</code> both</span>
+		<span><code>*</code> glob</span>
+		<span class="keys"><kbd>Tab</kbd> make chip · <kbd>⌫</kbd> edit chip as text</span>
+	</div>
+{/snippet}
 
 <style>
 	.sel-field {
@@ -340,6 +352,14 @@
 		background: var(--popover);
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 		cursor: default;
+	}
+	.sg-none {
+		padding: 8px 10px;
+		color: var(--sb-text-faint);
+		font-size: 12px;
+	}
+	.sg-none code {
+		color: var(--foreground);
 	}
 	.sg-group + .sg-group {
 		border-top: 1px solid var(--border);

@@ -88,6 +88,22 @@ export function popularTags(tags: readonly VocabularyEntry[], limit = 4): Vocabu
 	return [...tags].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)).slice(0, limit);
 }
 
+/**
+ * Whether to say nothing matches `typed`: something is typed, no suggestion holds it, and it is a word the
+ * suggestions cover. A glob, a type they have no values for here (`failed:`, `model:`, or `audit:` on a run's
+ * page), text ending in an operator still waiting for its other side, or anything typed before the
+ * vocabulary and names are known may be right without a suggestion.
+ */
+export function nothingMatches(typed: string, groups: readonly SuggestionGroup[], vocabulary: SelectionVocabulary | null, names: readonly NameEntry[]): boolean {
+	const word = typed.trim().replace(/^\+/, '').replace(/\+$/, '');
+	if (!vocabulary || !word || groups.some((g) => g.items.length) || /[*?[]|[~,]$/.test(word)) return false;
+	const last = word.slice(Math.max(word.lastIndexOf('~'), word.lastIndexOf(',')) + 1);
+	const colon = last.indexOf(':');
+	if (colon < 0) return names.length > 0;
+	const type = last.slice(0, colon);
+	return type in VALUES_OF && vocabulary[VALUES_OF[type]].length > 0;
+}
+
 /** A node a page's suggestions are limited to: its key (`kind:name`), its job, and the catalog's tags and file when known. */
 export type ScopedNode = { key: string; jobKey: string | null; tags: readonly string[]; path: string | null };
 
@@ -155,6 +171,23 @@ export function suggest(
 	recent: readonly { select: string; count: number | null }[] = [],
 	runs: readonly SuggestionItem[] = []
 ): SuggestionGroup[] {
+	// After `~` (path between) the other end is a node name; after a `,` typed or pasted, a new part starts.
+	const cut = Math.max(typed.lastIndexOf('~'), typed.lastIndexOf(','));
+	if (cut >= 0) {
+		const head = typed.slice(0, cut + 1);
+		const tail = typed.slice(cut + 1);
+		if (typed[cut] === ',') return suggest(tail, vocabulary, names, [], runs).map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, insert: head + i.insert })) }));
+		const down = tail.endsWith('+') ? '+' : '';
+		const name = tail.slice(0, tail.length - down.length);
+		const start = head.slice(0, -1).split(',').pop()!.replace(/^\+/, '');
+		if (!name || !start) return [];
+		const nodes = firstMatches(names, name, VALUE_LIMIT).map((n) => ({ insert: `${head}${n.value}${down}`, type: null, label: n.value, hint: n.hint, complete: true }));
+		return nodes.length ? [{ name: 'Nodes', items: nodes }] : [];
+	}
+	// A trailing `+` (downstream) stays on what is inserted; the name before it is what is matched.
+	if (typed.length > 1 && typed.endsWith('+') && !typed.slice(0, -1).endsWith('+')) {
+		return suggest(typed.slice(0, -1), vocabulary, names, [], runs).map((g) => ({ ...g, items: g.items.filter((i) => i.complete).map((i) => ({ ...i, insert: `${i.insert}+` })) })).filter((g) => g.items.length);
+	}
 	const plus = typed.startsWith('+') ? '+' : '';
 	const rest = typed.slice(plus.length);
 	const groups: SuggestionGroup[] = [];

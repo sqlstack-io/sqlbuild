@@ -29,7 +29,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, suggest, unmatchedSelector, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
@@ -51,6 +51,7 @@
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
+	import { vocabularyFor } from '$lib/state/selection.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 
@@ -488,6 +489,11 @@
 	let acOpen = $state(false);
 	let acIndex = $state(0);
 	const suggestions = $derived<Suggestion[]>(acOpen ? suggest(cmd, caret, snapshotNodes.data ?? []) : []);
+	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
+	/** The location's jobs, read from the shared selection vocabulary: a bare word naming one selects its nodes. */
+	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
+	const jobNames = $derived(vocabulary.data ? [...vocabulary.data.jobs, ...vocabulary.data.jobGroups].map((j) => j.value) : null);
+	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
 
 	function track() {
 		caret = cmdEl?.selectionStart ?? cmd.length;
@@ -509,6 +515,7 @@
 	function onKeydown(e: KeyboardEvent) {
 		// The command is one line that wraps to show itself whole; Enter never adds a line break.
 		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
+		if (e.key === 'Escape' && acOpen && unmatched) acOpen = false;
 		if (!acOpen || !suggestions.length) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -707,6 +714,8 @@
 						</button>
 					{/each}
 				</div>
+			{:else if unmatched}
+				<div class="ac"><p class="none" role="status">Nothing matches <code>{unmatched}</code></p></div>
 			{/if}
 		</div>
 	</div>
@@ -1062,6 +1071,11 @@
 	}
 	.ac code {
 		flex: none;
+	}
+	.ac .none {
+		padding: 5px 12px;
+		color: var(--sb-text-faint);
+		font-size: 12px;
 	}
 	.ac span {
 		min-width: 0;
