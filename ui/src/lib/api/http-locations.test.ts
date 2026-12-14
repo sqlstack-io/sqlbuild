@@ -87,7 +87,7 @@ describe('location processes', () => {
 
 describe('toLocationDetail', () => {
 	const location = { id: 'loc:prod', name: 'orders', health: null, lastSeenAt: null, target: { name: 'prod', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
-	const server = (fact: 'deploy_failed_on_previous' | 'healthy', tier: 'needs_attention' | null) => ({ verdict: { fact, tier }, warehouse_sync: { failing: false } });
+	const server = (fact: 'deploy_failed_on_previous' | 'healthy', tier: 'needs_attention' | null) => ({ verdict: { fact, tier }, warehouse_sync: { failing: false, completed_at: null } });
 
 	it("shows the server's state, without inventing a failed deploy or error text", () => {
 		const detail = toLocationDetail(location, { ...server('deploy_failed_on_previous', 'needs_attention'), state: 'falling_back', observations: [seen(5, { kind: 'heartbeat' }), seen(20, { kind: 'compile_failed', generation: 3 }), seen(40, { kind: 'connection', generation: 2, healthy: true })] }, null, now);
@@ -107,7 +107,7 @@ describe('toLocationDetail', () => {
 
 	it("names the server's refusal of a location on another SQLBuild version, and nothing once it checks in again", () => {
 		const reason = 'this location runs SQLBuild 0.330.0 and the server runs SQLBuild 0.331.0; run the same SQLBuild version on both';
-		const refused = toLocationDetail(location, { verdict: { fact: 'not_checking_in', tier: 'stops_runs' }, warehouse_sync: { failing: false }, state: 'broken', observations: [seen(400, { kind: 'heartbeat' })], release_refusal: { refused_at: at(300), reason } }, null, now);
+		const refused = toLocationDetail(location, { verdict: { fact: 'not_checking_in', tier: 'stops_runs' }, warehouse_sync: { failing: false, completed_at: null }, state: 'broken', observations: [seen(400, { kind: 'heartbeat' })], release_refusal: { refused_at: at(300), reason } }, null, now);
 		const back = toLocationDetail(location, { ...server('healthy', null), state: 'healthy', observations: [seen(5, { kind: 'heartbeat' })], release_refusal: null }, null, now);
 		expect([refused.releaseRefusal, back.releaseRefusal]).toEqual([{ refusedAt: at(300), reason }, null]);
 	});
@@ -115,7 +115,7 @@ describe('toLocationDetail', () => {
 
 describe('warehouseSyncOf', () => {
 	/** The server's sync: nothing asked for and nothing running. */
-	const idle = { failing: false };
+	const idle = { failing: false, completed_at: null };
 	const sync = (at: string, table: 'catalog' | 'statistics', failure: 'read' | 'delivery' | 'busy' | null, error?: string) => ({
 		received_at: at,
 		report: { event_id: at, session_id: 's1', target: 'development', health: { kind: 'warehouse_sync' as const, generation: 1, location: { schema: 'main' }, table, failure, records_sent: 0, elapsed_millis: 5, error } }
@@ -140,6 +140,7 @@ describe('warehouseSyncOf', () => {
 			syncing: null,
 			stalled: false,
 			completed: null,
+			completedAt: null,
 			failing: { since: '2026-11-08T12:03:00Z', reason: 'failed while reading the warehouse', halted: false, unreachable: false, retrySeconds: null, retryAt: null }
 		});
 	});
@@ -168,7 +169,7 @@ describe('warehouseSyncOf', () => {
 			sync('2026-11-08T12:02:00Z', 'catalog', null),
 			sync('2026-11-08T12:01:00Z', 'statistics', null),
 			sync('2026-11-08T12:00:00Z', 'statistics', null)
-		]);
+		], idle);
 		expect([connection.id, connection.target, connection.stateLocation, connection.lastTest]).toEqual(['loc:development', 'development', { database: null, schema: 'main' }, null]);
 		expect(connection.tables.map((t) => [t.table, t.at, t.failure, t.lastSyncedAt])).toEqual([
 			['catalog', '2026-11-08T12:02:00Z', null, '2026-11-08T12:02:00Z'],
@@ -189,13 +190,13 @@ describe('warehouseSyncOf', () => {
 			counted('2026-11-08T12:02:00Z', 'catalog', 120),
 			counted('2026-11-08T12:01:00Z', 'catalog', 90)
 		];
-		const connection = toWarehouseConnection(location, observations);
+		const connection = toWarehouseConnection(location, observations, idle);
 		expect(connection.tables.map((t) => [t.table, t.mirroredTotal])).toEqual([
 			['catalog', 120],
 			['statistics', 4_800]
 		]);
 		expect(connection.nextSyncAt).toBe('2026-11-08T12:33:00Z');
-		const uncounted = toWarehouseConnection(location, [sync('2026-11-08T12:40:00Z', 'catalog', null)]);
+		const uncounted = toWarehouseConnection(location, [sync('2026-11-08T12:40:00Z', 'catalog', null)], idle);
 		expect([uncounted.nextSyncAt, uncounted.tables[0].mirroredTotal]).toEqual([null, null]);
 	});
 
@@ -204,9 +205,9 @@ describe('warehouseSyncOf', () => {
 		const failed = sync('2026-11-08T12:03:00Z', 'catalog', 'read', 'permission denied for table _sqlbuild_catalog');
 		const progress = { position: 2, kinds: 14, rows: 40, elapsed_millis: 900, completed: false, halted: true };
 		const stopped = { ...failed, report: { ...failed.report, health: { ...failed.report.health, progress } } };
-		const halted = toWarehouseConnection(location, [stopped, sync('2026-11-08T12:02:00Z', 'statistics', null)]);
+		const halted = toWarehouseConnection(location, [stopped, sync('2026-11-08T12:02:00Z', 'statistics', null)], idle);
 		expect([halted.halted, halted.nextSyncAt, halted.tables.find((t) => t.table === 'catalog')?.error]).toEqual([true, null, 'permission denied for table _sqlbuild_catalog']);
-		const resumed = toWarehouseConnection(location, [sync('2026-11-08T12:10:00Z', 'catalog', null), stopped]);
+		const resumed = toWarehouseConnection(location, [sync('2026-11-08T12:10:00Z', 'catalog', null), stopped], idle);
 		expect(resumed.halted).toBe(false);
 	});
 
@@ -222,7 +223,7 @@ describe('warehouseSyncOf', () => {
 			changes: [],
 			connection: { adapter: 'snowflake', account: 'orders-account', user: 'orders_loader', role: 'LOADER', warehouse: 'ORDERS_WH', database: 'ORDERS', auth_method: 'key_pair', warehouses: [{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', name: 'large', origin: 'job' as const, setting: '[settings] warehouse', environment: [] }, { group: 'query', warehouse: 'ORDERS_WH', origin: 'connection' as const, environment: ['SNOWFLAKE_WAREHOUSE'] }] }
 		};
-		expect(toWarehouseConnection(location, [], published).details).toEqual({
+		expect(toWarehouseConnection(location, [], idle, published).details).toEqual({
 			adapter: 'snowflake',
 			account: 'orders-account',
 			host: null,
@@ -238,14 +239,14 @@ describe('warehouseSyncOf', () => {
 			]
 		});
 		expect(connectionDetailsOf({ ...published, connection: null })).toBeNull();
-		expect(toWarehouseConnection(location, []).details).toBeNull();
+		expect(toWarehouseConnection(location, [], idle).details).toBeNull();
 	});
 
 	it('shows a slow read retrying a smaller page as no failure and not as a clean sync', () => {
 		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const slow = sync('2026-11-08T12:03:00Z', 'catalog', null, 'no reply within 120 s');
 		const observations = [{ ...slow, report: { ...slow.report, health: { ...slow.report.health, read_failure: { kind: 'timed_out' as const, seconds: 120 } } } }, sync('2026-11-08T12:01:00Z', 'catalog', null)];
-		expect(toWarehouseConnection(location, observations).tables.map((t) => [t.failure, t.lastSyncedAt])).toEqual([[null, '2026-11-08T12:01:00Z']]);
+		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.lastSyncedAt])).toEqual([[null, '2026-11-08T12:01:00Z']]);
 		const result = warehouseSyncOf(observations, idle);
 		expect([result?.lastSyncedAt, result?.lastError, result?.failing]).toEqual(['2026-11-08T12:01:00Z', null, null]);
 	});
@@ -253,8 +254,8 @@ describe('warehouseSyncOf', () => {
 	it('shows a build holding the warehouse file as a wait, not a failure', () => {
 		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const observations = [sync('2026-11-08T12:03:00Z', 'catalog', 'busy'), sync('2026-11-08T12:01:00Z', 'catalog', null)];
-		expect(toWarehouseConnection(location, observations).tables.map((t) => [t.failure, t.waiting, t.lastSyncedAt])).toEqual([['Waiting for a build that holds the warehouse file', true, '2026-11-08T12:01:00Z']]);
-		expect(warehouseSyncOf(observations, idle)).toEqual({ lastSyncedAt: '2026-11-08T12:01:00Z', lastError: null, lastReportedAt: '2026-11-08T12:03:00Z', requested: null, syncing: null, stalled: false, completed: null, failing: null });
+		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.waiting, t.lastSyncedAt])).toEqual([['Waiting for a build that holds the warehouse file', true, '2026-11-08T12:01:00Z']]);
+		expect(warehouseSyncOf(observations, idle)).toEqual({ lastSyncedAt: '2026-11-08T12:01:00Z', lastError: null, lastReportedAt: '2026-11-08T12:03:00Z', requested: null, syncing: null, stalled: false, completed: null, completedAt: null, failing: null });
 	});
 
 	it('says why a read failed and on what page size, without the warehouse message', () => {
@@ -271,7 +272,7 @@ describe('warehouseSyncOf', () => {
 			const report = sync(time, table, null);
 			return { ...report, report: { ...report.report, health: { ...report.report.health, progress: { position, kinds: 14, rows, elapsed_millis: 12_800, completed } } } };
 		};
-		const running = (stalled: boolean) => ({ failing: false, running: { started_at: '2026-11-08T12:09:47Z', progressed_at: '2026-11-08T12:10:00Z', position: 13, kinds: 14, rows: 1640, table: 'catalog' as const, stalled } });
+		const running = (stalled: boolean) => ({ failing: false, completed_at: null, running: { started_at: '2026-11-08T12:09:47Z', progressed_at: '2026-11-08T12:10:00Z', position: 13, kinds: 14, rows: 1640, table: 'catalog' as const, stalled } });
 		const first = warehouseSyncOf([at('2026-11-08T12:10:00Z', 'catalog', 13, 1640, false)], running(false));
 		expect([first?.syncing, first?.stalled]).toEqual([{ position: 13, kinds: 14, table: 'catalog', rows: 1640, startedAt: '2026-11-08T12:09:47Z' }, false]);
 		expect(firstSyncPending(first)).toBe(true);
@@ -280,15 +281,33 @@ describe('warehouseSyncOf', () => {
 		const later = warehouseSyncOf([at('2026-11-08T12:10:00Z', 'catalog', 13, 10, false), at('2026-11-08T12:00:00Z', 'statistics', 14, 31_204, true)], running(false));
 		expect(later?.completed).toEqual({ at: '2026-11-08T12:00:00Z', kinds: 14, rows: 31_204, elapsedMs: 12_800 });
 		expect(firstSyncPending(later)).toBe(false);
-		const requested = { failing: false, requested: { requested_at: '2026-11-08T12:11:00Z', requested_by: 'ada' } };
-		expect(warehouseSyncOf([], requested)).toEqual({ lastSyncedAt: null, lastError: null, requested: { at: '2026-11-08T12:11:00Z', by: 'ada' }, syncing: null, stalled: false });
+		const requested = { failing: false, completed_at: null, requested: { requested_at: '2026-11-08T12:11:00Z', requested_by: 'ada' } };
+		expect(warehouseSyncOf([], requested)).toEqual({ lastSyncedAt: null, lastError: null, requested: { at: '2026-11-08T12:11:00Z', by: 'ada' }, syncing: null, stalled: false, completedAt: null });
 		expect(warehouseSyncOf([], idle)).toBeNull();
+	});
+
+	it("keeps a sync's completion once its report ages out of the recent ones, and falls back to the reports before the server records one", () => {
+		const progress = (time: string, position: number, completed: boolean) => {
+			const report = sync(time, 'catalog', null);
+			return { ...report, report: { ...report.report, health: { ...report.report.health, progress: { position, kinds: 14, rows: 10, elapsed_millis: 900, completed } } } };
+		};
+		// A long sync's 100 newest reports leave out the report that completed the one before it.
+		const long = Array.from({ length: 100 }, (_, i) => progress(new Date(Date.parse('2026-11-08T13:00:00Z') - i * 1000).toISOString(), 1 + (i % 13), false));
+		const running = { failing: false, running: { started_at: '2026-11-08T12:58:00Z', progressed_at: '2026-11-08T13:00:00Z', position: 13, kinds: 14, rows: 1640, table: 'catalog' as const, stalled: false } };
+		const kept = warehouseSyncOf(long, { ...running, completed_at: '2026-11-08T12:00:00Z' });
+		expect([kept?.completed, kept?.completedAt, firstSyncPending(kept)]).toEqual([null, '2026-11-08T12:00:00Z', false]);
+		expect(firstSyncPending(warehouseSyncOf(long, { ...running, completed_at: null }))).toBe(true);
+		// After an upgrade the server has no completion yet, so the recent reports still end the first sync.
+		const upgraded = warehouseSyncOf([progress('2026-11-08T13:00:00Z', 2, false), progress('2026-11-08T12:00:00Z', 14, true)], { ...running, completed_at: null });
+		expect([upgraded?.completed?.at, upgraded?.completedAt, firstSyncPending(upgraded)]).toEqual(['2026-11-08T12:00:00Z', null, false]);
+		// With no sync report left among the recent ones, the completion still dates the last clean sync.
+		expect(warehouseSyncOf([], { failing: false, completed_at: '2026-11-08T12:00:00Z' })).toEqual({ lastSyncedAt: '2026-11-08T12:00:00Z', lastError: null, requested: null, syncing: null, stalled: false, completedAt: '2026-11-08T12:00:00Z' });
 	});
 
 	it("shows a failed read's warehouse error after its stage", () => {
 		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const observations = [sync('2026-11-08T12:03:00Z', 'catalog', 'read', 'Insufficient privileges on schema STATE')];
-		expect(toWarehouseConnection(location, observations).tables.map((t) => [t.failure, t.error])).toEqual([['Failed while reading the warehouse', 'Insufficient privileges on schema STATE']]);
+		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.error])).toEqual([['Failed while reading the warehouse', 'Insufficient privileges on schema STATE']]);
 		expect(warehouseSyncOf(observations, idle)?.lastError).toBe('catalog: failed while reading the warehouse: Insufficient privileges on schema STATE');
 	});
 

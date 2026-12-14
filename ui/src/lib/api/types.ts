@@ -84,6 +84,8 @@ export type WarehouseSync = {
 	stalled: boolean;
 	/** The newest completed sync among recent reports; null when none completed in them. */
 	completed?: { at: Iso; kinds: number; rows: number; elapsedMs: number } | null;
+	/** When the server received the newest completed sync, however long ago; null until one completes. */
+	completedAt?: Iso | null;
 	/** While the newest report is a failure: since when, why, and how it retries; null while the sync works. */
 	failing?: { since: Iso; reason: string; halted: boolean; unreachable: boolean; retrySeconds: number | null; retryAt: Iso | null } | null;
 };

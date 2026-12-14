@@ -273,6 +273,7 @@ export function toEffectiveWarehouse(w: Wire['EffectiveWarehouse']): EffectiveWa
 export function toWarehouseConnection(
 	location: Location,
 	observations: Wire['LocationHealthObservation'][],
+	server: Wire['WarehouseSyncState'],
 	published: Wire['PublishedSnapshot'] | null = null
 ): WarehouseConnection {
 	const { syncs, newest } = syncsOf(observations);
@@ -300,6 +301,7 @@ export function toWarehouseConnection(
 		// The report that completes a sync names the next safety sync; one still running names none.
 		nextSyncAt: syncs[0]?.report.health.next_sync_at ?? null,
 		halted: syncs[0]?.report.health.progress?.halted ?? false,
+		completedAt: server.completed_at,
 		tables
 	};
 }
@@ -310,19 +312,22 @@ export function warehouseSyncOf(observations: Wire['LocationHealthObservation'][
 	const requested = server.requested ? { at: server.requested.requested_at, by: server.requested.requested_by } : null;
 	const running = server.running;
 	const syncing = running ? { position: running.position, kinds: running.kinds, table: running.table, rows: running.rows, startedAt: running.started_at } : null;
-	if (!syncs.length) return requested ? { lastSyncedAt: null, lastError: null, requested, syncing, stalled: running?.stalled ?? false } : null;
+	const completedAt = server.completed_at;
+	// A completed sync can be older than every report the server still keeps.
+	if (!syncs.length) return requested || completedAt ? { lastSyncedAt: completedAt, lastError: null, requested, syncing, stalled: running?.stalled ?? false, completedAt } : null;
 	const failing = [...newest.values()].flatMap(({ report: { health } }) =>
 		health.failure && health.failure !== 'busy' ? [`${health.table}: failed while ${SYNC_STAGE[health.failure]}${readCauseOf(health)}${health.error ? `: ${health.error}` : ''}`] : []
 	);
 	const done = syncs.find((s) => s.report.health.progress?.completed);
 	return {
-		lastSyncedAt: syncs.find(syncedCleanly)?.received_at ?? null,
+		lastSyncedAt: syncs.find(syncedCleanly)?.received_at ?? completedAt,
 		lastError: failing.length ? failing.sort().join('\n') : null,
 		lastReportedAt: syncs[0].received_at,
 		requested,
 		syncing,
 		stalled: running?.stalled ?? false,
 		completed: done?.report.health.progress ? { at: done.received_at, kinds: done.report.health.progress.kinds, rows: done.report.health.progress.rows, elapsedMs: done.report.health.progress.elapsed_millis } : null,
+		completedAt,
 		failing: failingSyncOf(syncs)
 	};
 }
@@ -351,5 +356,5 @@ export function liveSyncOf(sync: WarehouseSync | null | undefined) {
 
 /** Plans, history and costs read the server's copy of the warehouse; until a first sync completes, it may be missing or partial. */
 export function firstSyncPending(sync: WarehouseSync | null | undefined): boolean {
-	return !!liveSyncOf(sync) && !sync?.completed;
+	return !!liveSyncOf(sync) && !sync?.completed && !sync?.completedAt;
 }

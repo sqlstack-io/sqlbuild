@@ -777,6 +777,7 @@ export class MockPlatformApi implements PlatformApi {
 						lastTest: this.#connectionTests.get(`${l.id}/${c.name}`) ?? (broken ? failedTest : c.lastTest),
 						nextSyncAt: new Date(Date.now() + 26 * 60_000).toISOString(),
 						halted: false,
+						completedAt: synced,
 						tables: tableNames.map((table, i) =>
 							broken && table === 'statistics'
 								? { table, at: failedAt, recordsSent: 0, elapsedMs: 30_000, failure: 'Failed while reading the warehouse: no reply within 30 s, on a page of 100 relations', error: 'canceling statement due to statement timeout', waiting: false, lastSyncedAt: lastGood, mirroredTotal: 21_400 }

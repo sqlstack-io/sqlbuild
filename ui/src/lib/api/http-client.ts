@@ -1053,7 +1053,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				locations.map(async (location) => {
 					const [{ data, response }, snapshot] = await locationHealth(location.id);
 					if (response.status === 403) healthRefused.add(location.id);
-					return data ? [toWarehouseConnection(location, data.observations, snapshot)] : [];
+					return data ? [toWarehouseConnection(location, data.observations, data.warehouse_sync, snapshot)] : [];
 				})
 			);
 			return read.flat();

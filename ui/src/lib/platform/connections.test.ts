@@ -20,7 +20,7 @@ const table = (name: string, minutesAgo: number | null, mirroredTotal: number | 
 
 const details: ConnectionDetails = { adapter: 'snowflake', account: 'example-account', host: null, user: 'SQB_BUILDER', role: 'TRANSFORMER', warehouse: 'ORDERS_WH', database: 'ORDERS', authMethod: 'key_pair', warehouses: [] };
 
-const connection = (id: string, d: ConnectionDetails | null): WarehouseConnection => ({ id, location: 'Orders', target: id, details: d, stateLocation: null, lastTest: null, nextSyncAt: null, halted: false, tables: [] });
+const connection = (id: string, d: ConnectionDetails | null): WarehouseConnection => ({ id, location: 'Orders', target: id, details: d, stateLocation: null, lastTest: null, nextSyncAt: null, halted: false, completedAt: null, tables: [] });
 
 describe('connection details', () => {
 	it('keeps the same rows before details are published', () => {
@@ -58,20 +58,31 @@ describe('last check', () => {
 describe('state history sync summary', () => {
 	it('counts tables and dates the last full sync by the table synced longest ago', () => {
 		const tables = [table('orders', 13), table('customers', 4)];
-		expect(lastFullSync(tables)).toBe(ago(13));
-		expect(syncSummary({ tables, nextSyncAt: null, halted: false }, now)).toBe('2 tables · last full sync 13m ago');
-		expect(lastFullSync([...tables, table('inventory', null)])).toBeNull();
+		expect(lastFullSync({ tables, completedAt: null })).toBe(ago(13));
+		expect(syncSummary({ tables, nextSyncAt: null, halted: false, completedAt: null }, now)).toBe('2 tables · last full sync 13m ago');
+		expect(lastFullSync({ tables: [...tables, table('inventory', null)], completedAt: null })).toBeNull();
+	});
+
+	it("dates a full sync older than the recent reports by the server's time, and a newer one by the reports", () => {
+		// A long sync's reports pushed the older tables' clean syncs out of the recent ones.
+		const partial = [table('orders', 2), table('inventory', null)];
+		expect(lastFullSync({ tables: partial, completedAt: ago(40) })).toBe(ago(40));
+		expect(syncSummary({ tables: partial, nextSyncAt: null, halted: false, completedAt: ago(40) }, now)).toBe('2 tables · last full sync 40m ago');
+		expect(lastFullSync({ tables: [], completedAt: ago(40) })).toBe(ago(40));
+		const tables = [table('orders', 13), table('customers', 4)];
+		expect(lastFullSync({ tables, completedAt: ago(40) })).toBe(ago(13));
+		expect(lastFullSync({ tables, completedAt: ago(1) })).toBe(ago(1));
 	});
 
 	it('adds the mirrored total and the next sync once reported', () => {
 		const tables = [table('orders', 13, 120_000), table('customers', 4, 10_400)];
-		expect(syncSummary({ tables, nextSyncAt: new Date(now + 17 * MINUTE).toISOString(), halted: false }, now)).toBe('2 tables · last full sync 13m ago · 130k records mirrored · next in 17m');
+		expect(syncSummary({ tables, nextSyncAt: new Date(now + 17 * MINUTE).toISOString(), halted: false, completedAt: null }, now)).toBe('2 tables · last full sync 13m ago · 130k records mirrored · next in 17m');
 	});
 
 	it('says a sync stopped after failed reads, and resumes on its retry or on the next run or request', () => {
 		const tables = [table('orders', 13), table('customers', 4)];
-		expect(syncSummary({ tables, nextSyncAt: new Date(now + 30 * MINUTE).toISOString(), halted: true }, now)).toBe('2 tables · last full sync 13m ago · stopped after failed reads, retrying in 30m');
-		expect(syncSummary({ tables, nextSyncAt: null, halted: true }, now)).toBe('2 tables · last full sync 13m ago · stopped after failed reads until the next run or a sync request');
+		expect(syncSummary({ tables, nextSyncAt: new Date(now + 30 * MINUTE).toISOString(), halted: true, completedAt: null }, now)).toBe('2 tables · last full sync 13m ago · stopped after failed reads, retrying in 30m');
+		expect(syncSummary({ tables, nextSyncAt: null, halted: true, completedAt: null }, now)).toBe('2 tables · last full sync 13m ago · stopped after failed reads until the next run or a sync request');
 	});
 
 	it('shortens large counts', () => {
