@@ -14,4 +14,5 @@ pub(crate) mod recent_health;
 pub(crate) mod release_refusal;
 pub(crate) mod servers;
 pub(crate) mod skipped_events;
+pub(crate) mod sync_completions;
 pub(crate) mod work_refusals;
