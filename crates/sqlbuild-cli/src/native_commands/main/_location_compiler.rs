@@ -11,17 +11,11 @@ use crate::native_commands::_helpers::location::compiler_discovery::{
     check_discovered, sleep_until,
 };
 use crate::native_commands::_helpers::location::compiler_publish::publish;
-use crate::native_commands::_helpers::location::compiler_restart::restarted_for_changes;
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
-use crate::native_commands::_helpers::location::execution::exchange_reply;
-use crate::native_commands::_helpers::location::execution::{
-    open_location_runtime, stop_location_runtime,
-};
+use crate::native_commands::_helpers::location::execution::stop_location_runtime;
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
 use crate::native_commands::_helpers::location::plan_compiler::plan_in_runtime;
-use crate::native_commands::models::{
-    LocationCompileRequest, LocationCompiler, LocationLoad, LocationRuntimeRequest, LocationServe,
-};
+use crate::native_commands::models::{LocationCompiler, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::DiscoveryControls;
 
 pub(crate) async fn run_location_compiler(

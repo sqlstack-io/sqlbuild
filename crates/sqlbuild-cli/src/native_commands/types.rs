@@ -89,3 +89,16 @@ pub(crate) type WatchedFiles<'a> = (
 pub(crate) type PlanInputsSender = tokio::sync::watch::Sender<
     Option<std::sync::Arc<crate::native_commands::models::PlanSlotInputs>>,
 >;
+
+/// How a serving location polls for its other work: its work client, its poll with the refusals it counts with the plan slots, and the published generation with the sender of `sqb dev`'s controls.
+pub(crate) type WorkPolling<'a> = (
+    &'a sqlbuild_orchestration::platform::models::LocationWorkClient,
+    (
+        &'a sqlbuild_orchestration::platform::models::LocationWorkPoll,
+        &'a tokio::sync::Mutex<crate::native_commands::models::WorkRefusals>,
+    ),
+    (
+        Option<i64>,
+        &'a tokio::sync::watch::Sender<crate::native_commands::models::DevControlState>,
+    ),
+);

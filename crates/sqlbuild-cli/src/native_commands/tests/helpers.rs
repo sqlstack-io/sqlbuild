@@ -1092,6 +1092,7 @@ fn preview_copy(version: &str) -> sqlbuild_orchestration::warehouse_metadata::mo
         consumption: Vec::new(),
         version: version.into(),
         unchanged: false,
+        migrations: None,
     }
 }
 

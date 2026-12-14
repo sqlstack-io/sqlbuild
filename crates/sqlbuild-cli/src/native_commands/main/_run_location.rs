@@ -44,7 +44,7 @@ use crate::native_commands::models::{
     DevControlState, LocationMetadataSync, LocationRuntimeRequest, LocationServe, LocationWatch,
     LocationWorkTurn, PlanSlotClaims, WorkRefusals,
 };
-use crate::native_commands::types::PlanInputsSender;
+use crate::native_commands::types::{PlanInputsSender, WorkPolling};
 
 pub(super) async fn run_location(
     options: LocationServe,
@@ -197,11 +197,7 @@ async fn poll_location(
         &Path,
         (&mpsc::Sender<LocationRuntimeRequest>, bool),
     ),
-    (client, (poll, polling), (generation, republisher)): (
-        &LocationWorkClient,
-        (&LocationWorkPoll, &tokio::sync::Mutex<WorkRefusals>),
-        (Option<i64>, &watch::Sender<DevControlState>),
-    ),
+    (client, (poll, polling), (generation, republisher)): WorkPolling<'_>,
     (mut watch, mut work_at, mut metadata): (LocationWatch, Instant, Option<LocationMetadataSync>),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<(LocationWatch, Instant, Option<LocationMetadataSync>)>, ControlError> {
