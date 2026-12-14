@@ -724,38 +724,29 @@ def _build_local_execution_plan(
     model_entries: list[ModelPlanEntry] = []
     entry: ModelPlanEntry
     for entry in scenario_plan.model_entries:
-        if _binds_cursor_at_run(entry):
-            _ = convert_model(entry=replace(entry, resolved_sql=_window_probe_sql(entry)))
-            model_entries.append(
-                replace(
-                    entry,
-                    destination=relation_plan.model_locations[entry.name],
-                    pre_hooks=None,
-                    post_hooks=None,
-                    type_enforcement=False,
-                    cursor_input_relations=tuple(
-                        replace(
-                            relation,
-                            relation=replace_local_relations(
-                                sql=relation.relation, relation_replacements=relation_replacements
-                            ),
-                        )
-                        for relation in entry.cursor_input_relations
-                    ),
-                )
-            )
-            continue
-        model_local, cast = convert_model(entry=entry)
+        bound_at_run: bool = _binds_cursor_at_run(entry)
+        model_local, cast = convert_model(
+            entry=replace(entry, resolved_sql=_window_probe_sql(entry)) if bound_at_run else entry
+        )
         macros.extend(model_local.macros)
         model_entries.append(
             replace(
                 entry,
                 destination=relation_plan.model_locations[entry.name],
-                resolved_sql=model_local.sql,
+                resolved_sql=entry.resolved_sql if bound_at_run else model_local.sql,
                 pre_hooks=None,
                 post_hooks=None,
                 type_enforcement=False,
                 contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
+                cursor_input_relations=tuple(
+                    replace(
+                        relation,
+                        relation=replace_local_relations(
+                            sql=relation.relation, relation_replacements=relation_replacements
+                        ),
+                    )
+                    for relation in entry.cursor_input_relations
+                ),
             )
         )
 
@@ -847,7 +838,7 @@ def _bound_local_model(
         )
     )
     try:
-        local, cast = convert_model(entry=replace(entry, resolved_sql=resolution.resolved_sql))
+        local, _cast = convert_model(entry=replace(entry, resolved_sql=resolution.resolved_sql))
     except LocalSqlRefusedError as refused:
         first: Mapping[str, Any] = refused.refusals[0] if refused.refusals else {}
         raise LocalRunRefusedError(
@@ -864,7 +855,6 @@ def _bound_local_model(
         cursor_bounds=resolution.bounds,
         empty_cursor_inputs=resolution.empty_cursor_inputs,
         waiting_on_empty_inputs=resolution.waiting_on_empty_inputs,
-        contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
     )
 
 
