@@ -18,10 +18,12 @@
 # are waiting and build nothing. That Verify is no attempt, so those groups merge, and each merge
 # refreshes the release and checks again. They also wait while another Release Please run is
 # queued, since it checks main as it will be then. The checks build once neither is left, or once
-# the release pull request has been open RELEASE_WAIT_MINUTES (default 90). Only the groups they
-# wait for merge during the wait: hold holds groups queued after the release opened, so new
-# arrivals can't hold a release back. A waiting Verify is only ever pending, so it never lets the
-# release merge, and requeue returns nothing during it.
+# the release pull request has been open RELEASE_WAIT_MINUTES (default 90). Only groups queued
+# before the release opened merge while Verify still waits, past the cap too until a run builds:
+# hold holds groups queued after the release opened, so new arrivals can't hold a release back,
+# and starts Release Freeze to restart checks left waiting with nothing to wait for, so a capped
+# release builds as soon as any group reaches hold. A waiting Verify is only ever pending, so it
+# never lets the release merge, and requeue returns nothing during it.
 #
 #   release_freeze.sh relevant BASE HEAD  print the commits in BASE..HEAD that change the release
 #   release_freeze.sh attempt             succeed while a release attempt is under way; exit 1
@@ -100,19 +102,26 @@ queue_wait() {
       "or longer; building without waiting for queued merges" >&2
     return 1
   fi
-  # shellcheck disable=SC2016 # GraphQL variables, not shell ones
-  entries="$(gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
-    -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-      mergeQueue(branch: "main") { entries(first: 100) {
-        nodes { enqueuedAt pullRequest { number } } } } } }' \
-    --jq "[.data.repository.mergeQueue.entries.nodes[]
-      | select(.pullRequest.number != ${number} and .enqueuedAt < \"${opened}\")
-      | \"#\(.pullRequest.number)\"] | join(\" \")")" || return 2
+  entries="$(queued_before "${number}" "${opened}")" || return 2
   if [[ -z "${entries}" ]]; then
     echo "No pull request queued before release pull request #${number} opened is still queued" >&2
     return 1
   fi
   echo "${entries}"
+}
+
+# Prints the pull requests in the merge queue queued before release pull request $1 opened at $2,
+# as "#N" words, however long it has been open. A merge group rebuilt behind a dropped entry keeps
+# its pull request's enqueuedAt.
+queued_before() {
+  # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+  gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+    -f query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+      mergeQueue(branch: "main") { entries(first: 100) {
+        nodes { enqueuedAt pullRequest { number } } } } } }' \
+    --jq "[.data.repository.mergeQueue.entries.nodes[]
+      | select(.pullRequest.number != $1 and .enqueuedAt < \"$2\")
+      | \"#\(.pullRequest.number)\"] | join(\" \")"
 }
 
 wait_for_queue() {
@@ -192,12 +201,13 @@ restart() {
   fi
 }
 
-# For release pull request $1, opened at $2, whose checks wait: prints "<number> <queued pull
-# requests they wait for>" and exits 3, or exits 2 when the queue can't be read.
+# For release pull request $1, opened at $2, whose checks wait: prints "<number> <pull requests
+# queued before it opened>" and exits 3, or exits 2 when the queue can't be read. Past the cap
+# they still go through: nothing is built until a run sees the cap, and the first of them to merge
+# starts that run, so holding them would only stall the queue until the scheduled restart.
 waiting_for() {
-  local entries status=0
-  entries="$(queue_wait "$1" "$2" 2> /dev/null)" || status=$?
-  (( status != 2 )) || return 2
+  local entries
+  entries="$(queued_before "$1" "$2")" || return 2
   echo "$1 ${entries}"
   return 3
 }
@@ -304,6 +314,15 @@ hold() {
       fi
     done
   cancel_group_runs "${head}"
+  # Checks left waiting past the cap, or for groups that have all left, build only once Release
+  # Please runs again. Start the Release Freeze workflow, whose restart step runs one at a time, now
+  # rather than at its next scheduled run: many groups reach hold at once, and calling restart from
+  # each could start Release Please twice.
+  if (( status == 3 )); then
+    workflow_api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release-freeze.yml/dispatches" \
+      -f ref=main > /dev/null \
+      || echo "::warning::Could not start Release Freeze; the schedule restarts the waiting checks"
+  fi
   echo "::error::Held for release pull request #${number}; requeued once the release merges," \
     "its checks fail, or the hold times out"
   return 1
