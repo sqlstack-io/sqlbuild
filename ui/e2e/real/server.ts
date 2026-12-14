@@ -134,11 +134,17 @@ export type RealServerOptions = {
 	uiUser?: 'tester' | 'colleague';
 };
 
-/** How many bytes wait unread on process `pid`'s standard input pipe. */
-function unread(pid: number): number {
-	const script = 'import fcntl,os,struct,sys,termios\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nprint(struct.unpack("i",fcntl.ioctl(fd,termios.FIONREAD,b"\\0"*4))[0])';
-	const result = spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' });
-	return Number(result.stdout.trim() || '0');
+/** The first bytes waiting on process `pid`'s standard input pipe, copied with `tee` so the process still reads them. */
+function waiting(pid: number): string {
+	const script =
+		'import ctypes,os,sys\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nr,w=os.pipe()\n' +
+		'n=ctypes.CDLL(None,use_errno=True).tee(fd,w,ctypes.c_size_t(16),ctypes.c_uint(2))\nsys.stdout.write(os.read(r,n).decode("utf-8","replace") if n>0 else "")';
+	return spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' }).stdout;
+}
+
+/** Whether a plan request waits unread for runtime `pid`; the location's other runtimes, such as recall delivery's, wait on other requests. */
+function waitingPlan(pid: number): boolean {
+	return waiting(pid).startsWith('{"plan":');
 }
 
 export class RealServer {
@@ -421,11 +427,12 @@ export class RealServer {
 
 	/**
 	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them. Pauses each of its runtimes,
-	 * and each one it starts, and keeps paused those that hold a request they have not read. Only plans reach a runtime
-	 * other than the compiler's, so those hold plans. The compiler's holds one when it has an unread request once every
-	 * plan is claimed and the others hold all but one; it is let go within five seconds otherwise, before the location's
-	 * sink check gives up on it, since a sync it holds keeps the server from handing out plans. Returns the paused
-	 * runtimes for `thawRuntimes`.
+	 * and each one it starts, and keeps paused those whose unread input is a plan request. Recall delivery and other
+	 * location work run in runtimes of their own, so input waiting on a runtime is a plan only when it reads as one. The
+	 * compiler's holds one when a plan waits on it once every plan is claimed and the others hold all but one; it is let
+	 * go within five seconds otherwise, before the location's sink check gives up on it, since a sync it holds keeps the
+	 * server from handing out plans. A runtime started for a held plan may read it before it is paused, so a slot should
+	 * have planned once before its plans are held. Returns the paused runtimes for `thawRuntimes`.
 	 */
 	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
 		const compiler = this.runtimes()[0];
@@ -451,8 +458,8 @@ export class RealServer {
 			await this.until(
 				`${count} runtimes to hold an unread plan`,
 				async () => {
-					const others = [...paused].filter((pid) => pid !== compiler && unread(pid) > 0);
-					const withCompiler = compilerPaused && unread(compiler) > 0 && others.length === count - 1 && claimed() === count;
+					const others = [...paused].filter((pid) => pid !== compiler && waitingPlan(pid));
+					const withCompiler = compilerPaused && waitingPlan(compiler) && others.length === count - 1 && claimed() === count;
 					holding = withCompiler ? [compiler, ...others] : others;
 					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
 					if (holding.length >= count && Date.now() - since >= 1_000) return true;

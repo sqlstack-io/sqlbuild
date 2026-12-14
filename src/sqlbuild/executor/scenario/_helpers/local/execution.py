@@ -11,9 +11,11 @@ from typing import Any
 
 from sqlbuild._native import (
     CompiledRelationLocation,
+    CursorBounds,
     FunctionPlanEntry,
     MaterializationType,
     ModelPlanEntry,
+    PlanAction,
     ScenarioArtifactKind,
     ScenarioAssertionExpectationPlan,
     ScenarioExecutionPlan,
@@ -22,8 +24,11 @@ from sqlbuild._native import (
     ScenarioRelationPlan,
     SeedPlanEntry,
     SourceEntry,
+    cursor_sentinel_to_token,
+    empty_cursor_window,
     error_code,
     error_help,
+    replace_cursor_markers,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter
@@ -34,6 +39,7 @@ from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TablePromotionMode, TypeFamily
 from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.compiler.compile.types import FunctionLanguage
+from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.errors.contracts.exceptions import LocalRunRefusedError
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
 from sqlbuild.executor.functions.main._execute import execute_function
@@ -41,6 +47,7 @@ from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CONVERTED_DIALECT,
     LOCAL_SESSION_SQL,
+    STATEMENT_CONSTRUCT,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
 from sqlbuild.executor.local.main._local_seeds import load_local_seed, local_seed_cast, seed_columns
@@ -50,7 +57,12 @@ from sqlbuild.executor.local.main._prune_local_conversion_cache import (
 from sqlbuild.executor.local.main._use_local_conversion_cache import use_local_conversion_cache
 from sqlbuild.executor.local.models import LocalRefusal, LocalSeed, LocalSeedCast
 from sqlbuild.executor.run.constants import CLOSING_SEMICOLON
-from sqlbuild.executor.run.models import ModelExecutionResult
+from sqlbuild.executor.run.main._table_cursor import resolve_table_cursor
+from sqlbuild.executor.run.models import (
+    ModelExecutionResult,
+    ModelMaterializationContext,
+    TableCursorResolution,
+)
 from sqlbuild.executor.scenario._helpers.execution.model_execution import execute_scenario_models
 from sqlbuild.executor.scenario._helpers.lifecycle.expectations import (
     execute_scenario_assertion_expectations,
@@ -187,6 +199,7 @@ def execute_local_scenario_run(
                 retained=True,
                 local_duckdb_path=duckdb_path,
                 error_help=error_help(exc),
+                local_refusal=_run_refusal(name=scenario_plan.name, error=exc),
             )
         )
     finally:
@@ -249,7 +262,7 @@ def _run_local_scenario(
             ),
             seed_results=seed_results,
         )
-    local_plan, macros = _build_local_execution_plan(
+    local_plan, macros, convert_model = _build_local_execution_plan(
         scenario_plan=scenario_plan,
         relations={**inputs.relations, **_seed_relations(seeds)},
         source_dialect=source_dialect,
@@ -258,6 +271,13 @@ def _run_local_scenario(
     for macro in macros:
         _ = adapter.execute(connection=connection, sql=macro)
     result: ScenarioRunResult = _execute_local_plan(
+        prepare=partial(
+            _bound_local_model,
+            scenario_plan=local_plan,
+            adapter=adapter,
+            connection=connection,
+            convert_model=convert_model,
+        ),
         scenario_plan=local_plan,
         adapter=adapter,
         connection=connection,
@@ -654,8 +674,8 @@ def _build_local_execution_plan(
     relations: Mapping[str, list[list[str]]],
     source_dialect: str | None,
     conversion: LocalConversion,
-) -> tuple[ScenarioExecutionPlan, tuple[str, ...]]:
-    """The scenario plan over the local fixture tables, and the DuckDB macros its SQL calls."""
+) -> tuple[ScenarioExecutionPlan, tuple[str, ...], Callable[..., tuple[LocalSql, frozenset[str]]]]:
+    """The local scenario plan, the DuckDB macros its SQL calls, and the run's model conversion."""
 
     relation_replacements: dict[str, str] = _build_relation_replacements(
         scenario_plan=scenario_plan
@@ -698,20 +718,37 @@ def _build_local_execution_plan(
             function_sql = function_local.sql
         function_entries.append(replace(function_entry, body_sql=function_sql))
 
+    convert_model: Callable[..., tuple[LocalSql, frozenset[str]]] = partial(
+        _converted_model, convert=convert, dialect=source_dialect
+    )
     model_entries: list[ModelPlanEntry] = []
     entry: ModelPlanEntry
     for entry in scenario_plan.model_entries:
-        model_local, cast = _converted_model(entry=entry, convert=convert, dialect=source_dialect)
+        bound_at_run: bool = _binds_cursor_at_run(entry)
+        model_local, cast = convert_model(
+            entry=replace(entry, resolved_sql=_window_probe_sql(entry)) if bound_at_run else entry
+        )
         macros.extend(model_local.macros)
         model_entries.append(
             replace(
                 entry,
                 destination=relation_plan.model_locations[entry.name],
-                resolved_sql=model_local.sql,
+                resolved_sql=entry.resolved_sql if bound_at_run else model_local.sql,
                 pre_hooks=None,
                 post_hooks=None,
-                type_enforcement=False,
-                contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
+                type_enforcement=bound_at_run and entry.type_enforcement,
+                contract_columns=entry.contract_columns
+                if bound_at_run
+                else _local_contract_columns(columns=entry.contract_columns, cast=cast),
+                cursor_input_relations=tuple(
+                    replace(
+                        relation,
+                        relation=replace_local_relations(
+                            sql=relation.relation, relation_replacements=relation_replacements
+                        ),
+                    )
+                    for relation in entry.cursor_input_relations
+                ),
             )
         )
 
@@ -753,7 +790,77 @@ def _build_local_execution_plan(
         expected_expectations=tuple(expected_expectations),
         assertion_expectations=tuple(assertion_expectations),
     )
-    return local_plan, tuple(dict.fromkeys(macros))
+    return local_plan, tuple(dict.fromkeys(macros)), convert_model
+
+
+def _binds_cursor_at_run(entry: ModelPlanEntry) -> bool:
+    """Whether the model's SQL waits for the cursor window its run reads from its inputs."""
+
+    return BoundSentinel.START in entry.resolved_sql or BoundSentinel.END in entry.resolved_sql
+
+
+def _window_probe_sql(entry: ModelPlanEntry) -> str:
+    """The model's SQL bound to the empty window, so a refused bound type shows before the run."""
+
+    window: CursorBounds = empty_cursor_window(
+        cursor_type=entry.cursor_type, cursor_start=entry.cursor_start
+    )
+    return replace_cursor_markers(
+        sql=entry.resolved_sql,
+        start_sql=cursor_sentinel_to_token(sentinel=window.start),
+        end_sql=cursor_sentinel_to_token(sentinel=window.end),
+    )
+
+
+def _bound_local_model(
+    *,
+    entry: ModelPlanEntry,
+    scenario_plan: ScenarioExecutionPlan,
+    adapter: BaseAdapter,
+    connection: Any,
+    convert_model: Callable[..., tuple[LocalSql, frozenset[str]]],
+) -> ModelPlanEntry:
+    """`entry` bound to the window its local inputs give, as on the warehouse, then converted."""
+
+    if not _binds_cursor_at_run(entry):
+        return entry
+    relation_plan: ScenarioRelationPlan = scenario_plan.relation_plan
+    resolution: TableCursorResolution = resolve_table_cursor(
+        context=ModelMaterializationContext(
+            entry=replace(entry, action=PlanAction.CREATE_TABLE),
+            adapter=adapter,
+            connection=connection,
+            model_locations=relation_plan.model_locations,
+            seed_locations=relation_plan.seed_locations,
+            source_map=relation_plan.source_map,
+            python_source_read_map=relation_plan.source_map,
+            model_audits=(),
+            run_id=f"local-{scenario_plan.name}",
+            query_change_tracking=False,
+        )
+    )
+    try:
+        local, cast = convert_model(entry=replace(entry, resolved_sql=resolution.resolved_sql))
+    except LocalSqlRefusedError as refused:
+        first: Mapping[str, Any] = refused.refusals[0] if refused.refusals else {}
+        raise LocalRunRefusedError(
+            str(first.get("reason") or refused),
+            category=str(first.get("category") or ""),
+            construct=str(first.get("construct") or STATEMENT_CONSTRUCT),
+            help=first.get("help"),
+        ) from refused
+    for macro in local.macros:
+        _ = adapter.execute(connection=connection, sql=macro)
+    return replace(
+        entry,
+        resolved_sql=local.sql,
+        cursor_input_relations=(),
+        cursor_bounds=resolution.bounds,
+        empty_cursor_inputs=resolution.empty_cursor_inputs,
+        waiting_on_empty_inputs=resolution.waiting_on_empty_inputs,
+        type_enforcement=False,
+        contract_columns=_local_contract_columns(columns=entry.contract_columns, cast=cast),
+    )
 
 
 def _converted_model(
@@ -894,6 +1001,7 @@ def _model_relations(
 
 def _execute_local_plan(
     *,
+    prepare: Callable[..., ModelPlanEntry],
     scenario_plan: ScenarioExecutionPlan,
     adapter: BaseAdapter,
     connection: Any,
@@ -930,6 +1038,7 @@ def _execute_local_plan(
         run_id=run_id,
         promotion_mode=promotion_mode,
         contract_dialect=source_dialect,
+        prepare=prepare,
     )
     if _has_failed(model_results):
         local_model_results: tuple[ModelExecutionResult, ...] = _with_local_model_error_codes(
@@ -1221,6 +1330,14 @@ def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
             },
         )
     return result
+
+
+def _run_refusal(*, name: str, error: Exception) -> dict[str, str] | None:
+    """A refusal only the run finds, such as SQL bound to its window; preflight reports the rest."""
+
+    if not isinstance(error, LocalRunRefusedError):
+        return None
+    return dict(test=name, category=error.category, construct=error.construct, reason=str(error))
 
 
 def _local_target(table_name: str) -> CompiledRelationLocation:
