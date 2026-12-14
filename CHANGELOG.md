@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.361.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.360.0...v0.361.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** confirm a stop-first rerun of a running job in a short dialog ([#2364](https://github.com/sqlstack-io/sqlbuild/issues/2364)) ([b493713](https://github.com/sqlstack-io/sqlbuild/commit/b4937139090c152750b0202c19726cd1b6c93910))
+
 ## [0.360.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.359.0...v0.360.0) (2026-12-14)
 
 
