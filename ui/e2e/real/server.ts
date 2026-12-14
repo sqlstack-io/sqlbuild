@@ -460,8 +460,10 @@ export class RealServer {
 		this.serverArgs = { config, env };
 		this.locationArgs = { serverUrl, token, env };
 		this.startServer();
-		this.startLocation();
 		this.startUi(serverUrl);
+		// The location checks in once as it starts, and again 30 s later if the server wasn't serving yet.
+		await this.until('the server to serve', async () => (await fetch(`${serverUrl}/api/health`).catch(() => null))?.ok === true);
+		this.startLocation();
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
 		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
