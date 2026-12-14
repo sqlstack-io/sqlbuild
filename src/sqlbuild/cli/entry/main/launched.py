@@ -38,20 +38,18 @@ def main() -> int:
     sys.argv = [sys.argv[0], *arguments[int(offered) :]]
 
     def run_command() -> int:
-        """Run the command, then end past a cancelled step or Recall delivery still running."""
+        """Run the command, then end past a cancelled step still running, inside the watch."""
 
         try:
             exit_code: int = run_cli(arguments)
         except KeyboardInterrupt:
             _ = exit_past_abandoned_steps(
-                exit_code=INTERRUPTED_EXIT_CODE,
-                last_line=INTERRUPTED_LINE,
-                thread_outlived=recall_delivery_running(),
+                exit_code=INTERRUPTED_EXIT_CODE, last_line=INTERRUPTED_LINE
             )
             raise
-        _ = exit_past_abandoned_steps(
-            exit_code=exit_code, thread_outlived=recall_delivery_running()
-        )
+        _ = exit_past_abandoned_steps(exit_code=exit_code)
         return exit_code
 
-    return run_interruptible(run_command)
+    exit_code: int = run_interruptible(run_command)
+    _ = exit_past_abandoned_steps(exit_code=exit_code, thread_outlived=recall_delivery_running())
+    return exit_code

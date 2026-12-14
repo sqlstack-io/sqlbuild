@@ -2305,6 +2305,12 @@ reason = "A page following a run repeats its output reads every few seconds; thi
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
+path = "crates/sqlbuild-recall/src/writer/_helpers/delivery.rs"
+symbols = ["spawn_delivery"]
+reason = "A delivery thread still retrying at the shutdown deadline is left running and may still call into the store's Python client; this process-wide count of unfinished delivery threads lets the CLI end the process without finalizing the interpreter under such a thread, which would abort it. A thread counts until it has dropped everything it owns."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
 path = "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/run_recall.rs"
 symbols = ["shared_run_statements", "InFlightEntry::drop"]
 reason = "Everyone following a large run polls the same page of its statements; this process-wide map of the page reads under way lets requests share one read instead of each running it against the control store; a request waits out a read already under way, whose snapshot may predate it, and shares the next. An entry lives only while its read runs, in a task of its own that removes it however the read ends, so an abandoned request never holds a connection. Authorization still runs on every request."

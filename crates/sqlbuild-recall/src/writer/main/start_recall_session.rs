@@ -1,10 +1,9 @@
 //! `start_recall_session`: begin recording one invocation.
 
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use crate::records::main::invocation_row::invocation_row;
-use crate::writer::_helpers::delivery::{LIVE_DELIVERIES, Shared, deliver, locked};
+use crate::writer::_helpers::delivery::{Shared, locked, spawn_delivery};
 use crate::writer::_helpers::queue::WriterState;
 use crate::writer::_helpers::session::severity_rank;
 use crate::writer::models::{DeliveryStream, Priority, RecallSession, SessionConfig};
@@ -36,15 +35,7 @@ pub fn start_recall_session(config: SessionConfig) -> RecallSession {
         min_severity: severity_rank(&config.diagnostics_min_severity),
         delivery: Mutex::new(None),
     };
-    LIVE_DELIVERIES.fetch_add(1, Ordering::SeqCst);
-    let spawned = std::thread::Builder::new()
-        .name("sqlbuild-recall".to_owned())
-        .spawn(move || {
-            deliver(&shared, &config);
-            drop((shared, config));
-            LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
-        });
-    match spawned {
+    match spawn_delivery(shared, config) {
         Ok(handle) => {
             *session
                 .delivery
@@ -52,7 +43,6 @@ pub fn start_recall_session(config: SessionConfig) -> RecallSession {
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
         }
         Err(error) => {
-            LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
             let mut state = locked(&session.shared.state);
             state.degraded = Some(format!("cannot start the Recall delivery thread: {error}"));
             state.rejecting = true;

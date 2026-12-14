@@ -511,12 +511,13 @@ SLOW_INTERPRETER_EXIT: str = (
 )
 
 
-def hang_each_connection(listener: socket.socket) -> None:
-    """Accept connections on `listener` until it is shut down, closing each unanswered later."""
+def hang_each_connection(listener: socket.socket, closes: list[threading.Timer]) -> None:
+    """Accept connections on `listener` until it is shut down, each closed unanswered later."""
 
     with contextlib.suppress(OSError):
         while True:
-            threading.Timer(UNANSWERED_REQUEST_SECONDS, listener.accept()[0].close).start()
+            closes.append(threading.Timer(UNANSWERED_REQUEST_SECONDS, listener.accept()[0].close))
+            closes[-1].start()
 
 
 @contextmanager
@@ -524,8 +525,9 @@ def unanswered_store_port() -> Iterator[int]:
     """A local port whose listener never answers a request, so a store client keeps waiting."""
 
     listener: socket.socket = socket.create_server(("127.0.0.1", 0))
+    closes: list[threading.Timer] = []
     accepting: threading.Thread = threading.Thread(
-        target=hang_each_connection, args=(listener,), daemon=True
+        target=hang_each_connection, args=(listener, closes), daemon=True
     )
     accepting.start()
     try:
@@ -534,6 +536,9 @@ def unanswered_store_port() -> Iterator[int]:
         listener.shutdown(socket.SHUT_RDWR)
         accepting.join()
         listener.close()
+        for close in closes:
+            close.cancel()
+            close.function()
 
 
 def slow_exit_site(site_dir: Path) -> Path:

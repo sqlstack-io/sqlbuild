@@ -12,10 +12,7 @@ from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandon
 def exit_past_abandoned_steps(
     *, exit_code: int, last_line: str | None = None, thread_outlived: bool = False
 ) -> None:
-    """End at once after the exit hooks and `last_line`, if an item's thread outlived its pool.
-
-    `thread_outlived` names another thread that may still call into Python, which interpreter
-    shutdown would abort."""
+    """End at once after the exit hooks and `last_line` if a step's or other thread outlived it."""
 
     if not (thread_outlived or abandoned_steps_running()):
         return

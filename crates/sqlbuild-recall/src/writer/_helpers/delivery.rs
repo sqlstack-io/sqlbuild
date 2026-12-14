@@ -1,7 +1,8 @@
 //! The delivery thread: table setup, batched writes with retries, heartbeats, the final delivery rows and maintenance. It alone opens and uses the store connection.
 
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::records::main::delivery_row::delivery_row;
@@ -326,6 +327,24 @@ fn final_rows(config: &SessionConfig, state: &WriterState) -> Vec<RecallRow> {
             delivery_row(&config.envelope, stream.as_str(), (&counts, flushed), &now)
         })
         .collect()
+}
+
+/// Start the delivery thread, counted in `LIVE_DELIVERIES` until it has dropped everything it owns.
+pub(crate) fn spawn_delivery(
+    shared: Arc<Shared>,
+    config: SessionConfig,
+) -> std::io::Result<JoinHandle<()>> {
+    LIVE_DELIVERIES.fetch_add(1, Ordering::SeqCst);
+    let spawned = std::thread::Builder::new()
+        .name("sqlbuild-recall".to_owned())
+        .spawn(move || {
+            deliver(&shared, &config);
+            drop((shared, config));
+            LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
+        });
+    spawned.inspect_err(|_| {
+        LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
+    })
 }
 
 /// The delivery thread body.
