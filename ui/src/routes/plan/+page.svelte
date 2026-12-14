@@ -910,7 +910,7 @@
 					{#if waiting === 'plan' && shownProgress}
 						<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
 					{/if}
-					{#if waiting === 'plan' && cancelError && cancelError.id === waitedPlan?.id}<p class="progress-step cancel-error" role="alert" data-testid="plan-cancel-error">{cancelError.message}</p>{/if}
+					{#if waiting === 'plan' && cancelError && cancelError.id === waitedPlan?.id}<p class="cancel-error" role="alert" data-testid="plan-cancel-error">{cancelError.message}</p>{/if}
 					{#snippet action()}
 						{#if waiting === 'plan' && waitedPlan}
 							<Button variant="outline" size="sm" onclick={cancelWaitedPlan} disabled={cancellingPlan} data-testid="plan-cancel">{cancellingPlan ? 'Cancelling…' : 'Cancel'}</Button>
@@ -962,8 +962,11 @@
 </div>
 
 <style>
-	/* A refused cancel can name a long unbroken value, which wraps inside the card. */
+	/* A refused cancel reads as an error under the progress, and a long unbroken value wraps inside the card. */
 	.cancel-error {
+		margin: 2px 0 0;
+		color: var(--sb-error);
+		font-size: 11.5px;
 		overflow-wrap: anywhere;
 	}
 	.cmd {
