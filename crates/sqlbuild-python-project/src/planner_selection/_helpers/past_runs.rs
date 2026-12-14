@@ -18,6 +18,7 @@ use sqlbuild_cli::run_selectors::types::PastRunKeysById;
 use crate::compiled_views::main::project::audits::audits;
 use crate::resource_views::main::audit_reads::name::name;
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
+use sqlbuild_cli::run_selectors::main::without_attached_audits::without_attached_audits;
 
 thread_local! {
     /// Where the running command's run selectors read past runs from, `None` for commands that select neither audits nor past runs; per thread, as the job scope is.
@@ -106,9 +107,11 @@ fn graph_results(keys: &PastRunKeys) -> RunResults {
     }
 }
 
-/// Run node keys as selector graph keys; an audit by its name.
+/// Run node keys as selector graph keys, less the attached audits their nodes bring; any other audit by its name.
 fn graph_keys(nodes: &BTreeSet<String>) -> BTreeSet<ObjectKey> {
-    nodes.iter().filter_map(|node| run_key(node)).collect()
+    without_attached_audits(nodes)
+        .filter_map(|node| run_key(node))
+        .collect()
 }
 
 fn run_key(node: &str) -> Option<ObjectKey> {
