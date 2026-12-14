@@ -193,6 +193,19 @@
 			f.focus ? f.keys.has(s.nodeKey) && (f.job === null || f.jobOf.get(s.runId) === f.job) : f.narrowed.has(`${(f.jobOf.has(s.runId) ? f.jobOf.get(s.runId) : f.own) ?? ''} ${s.nodeKey}`)
 		);
 	});
+	/**
+	 * Each job run's cost of the nodes the tabs follow, matched by its job and key as the statements are; null while
+	 * nothing narrows them. A group run's row that names none of its job runs counts in the run's total only.
+	 */
+	const costShown = $derived.by(() => {
+		const f = follow;
+		if (!f || !view.cost) return null;
+		return view.cost.resources.filter((r) => {
+			if (f.jobOf.size > 0 && (r.runId === null || !f.jobOf.has(r.runId))) return false;
+			const job = r.runId !== null && f.jobOf.has(r.runId) ? f.jobOf.get(r.runId) : f.own;
+			return f.focus ? f.keys.has(r.nodeKey) && (f.job === null || (r.runId !== null && f.jobOf.get(r.runId) === f.job)) : f.narrowed.has(`${job ?? ''} ${r.nodeKey}`);
+		});
+	});
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
 	/** The selected nodes' lines, and the run lines of the job runs holding them (started, compiled, finished…). */
@@ -245,7 +258,7 @@
 		t === 'statements'
 			? view.whole ? statements.length : undefined
 			: t === 'cost'
-				? view.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
+				? view.cost ? (costShown ?? view.cost.resources).length : undefined
 				: view.whole ? logCount : undefined;
 	/** The nodes the tabs follow, counted as the tree counts them: a node two jobs build is two. */
 	const followedCount = $derived(view.focus ? sel.size : (narrowed?.size ?? 0));
@@ -376,7 +389,7 @@
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
-			<CostTab cost={view.cost} filteredBy={filtering ? sel : null} onnode={(key) => view.focusNode(key, 'cost')} />
+			<CostTab cost={view.cost} shown={costShown} jobOf={grouped ? jobByRun : null} {attemptOf} onnode={(key, job) => view.focusNode(key, 'cost', job)} />
 		{:else if view.costRes.error}
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}

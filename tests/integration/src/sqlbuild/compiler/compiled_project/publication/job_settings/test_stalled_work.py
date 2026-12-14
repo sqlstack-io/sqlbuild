@@ -23,7 +23,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     JobSettingsLocation,
     ask_work,
     job_settings_location,
-    runtime_pid,
+    runtime_pids,
+    signal_runtimes,
     wait_for_changed_build,
     wait_for_finish,
     wait_for_step,
@@ -79,10 +80,13 @@ def fulfil(ctx: AssetContext) -> None:
 def test_given_a_long_plan_when_its_location_reports_progress_or_falls_silent_then_it_waits_or_fails_at_its_limit(
     test_case: StalledWorkTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # One plan slot, whose runtime a first plan starts, so stopping every runtime stops the next plan.
+    monkeypatch.setenv("SQLBUILD_CONTROL_PLAN_SLOTS", "1")
     with job_settings_location(tmp_path, monkeypatch) as location:
         wait_for_changed_build(tmp_path / "control/.sqlbuild/control.sqlite3")
-        interpreter: int = runtime_pid(location.served.pid)
-        os.kill(interpreter, signal.SIGSTOP)
+        _ = wait_for_finish(location, test_case.kind, ask_work(location, test_case.kind), 120)
+        interpreters: list[int] = runtime_pids(location.served.pid)
+        signal_runtimes(interpreters, signal.SIGSTOP)
         try:
             request_id: str = ask_work(location, test_case.kind)
             wait_for_step(location, test_case.kind, test_case.expected_step, request_id)
@@ -91,12 +95,12 @@ def test_given_a_long_plan_when_its_location_reports_progress_or_falls_silent_th
                 assert work_pending(location, test_case.kind, request_id)
                 time.sleep(2)
         finally:
-            os.kill(interpreter, signal.SIGCONT)
+            signal_runtimes(interpreters, signal.SIGCONT)
         finished: dict[str, Any] = wait_for_finish(location, test_case.kind, request_id, 120)
         assert test_case.expected_failure not in str(finished), finished
         assert work_failure(test_case.kind, finished) is None, finished
 
-        os.kill(interpreter, signal.SIGSTOP)
+        signal_runtimes(interpreters, signal.SIGSTOP)
         try:
             request_id = ask_work(location, test_case.kind)
             wait_for_step(location, test_case.kind, test_case.expected_step, request_id)
@@ -110,7 +114,7 @@ def test_given_a_long_plan_when_its_location_reports_progress_or_falls_silent_th
             finally:
                 os.kill(location.served.pid, signal.SIGCONT)
         finally:
-            os.kill(interpreter, signal.SIGCONT)
+            signal_runtimes(interpreters, signal.SIGCONT)
         failure: str | None = work_failure(test_case.kind, failed)
         assert failure is not None and test_case.expected_failure in failure, failed
         assert test_case.limit_seconds - 5 <= elapsed <= test_case.limit_seconds + 15, elapsed

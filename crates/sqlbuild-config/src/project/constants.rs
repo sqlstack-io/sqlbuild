@@ -271,11 +271,12 @@ pub(crate) const TARGET_KEYS: [&str; 37] = [
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
 ];
-pub(crate) const CONTROL_KEYS: [&str; 4] = [
+pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "location",
     "server",
     "sync_at_least_every",
     "sync_retry_after",
+    "plan_slots",
 ];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
@@ -390,6 +391,9 @@ pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
     ("sinks", "was renamed event_sinks"),
 ];
+
+/// The most plans a location may run at once, each in its own interpreter.
+pub const MAX_PLAN_SLOTS: i64 = 32;
 /// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.
 pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
 /// The `schema` value that keeps each node's own schema.

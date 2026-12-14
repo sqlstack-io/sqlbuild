@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlbuild.runtime.execution_limits._helpers.context import (
     current_bookkeeping_context,
+    current_interrupt_cleanup_context,
     current_invocation_connections_context,
     current_item_deadline_context,
 )
@@ -30,8 +31,13 @@ def tracked_statement_connection(*, adapter: Any, connection: Any) -> Generator[
     deadline: ItemDeadline | None = current_item_deadline_context.get()
     if deadline is not None:
         registries.extend(enclosing.connections for enclosing in deadline.chain())
+    interrupt_cleanup: bool = current_interrupt_cleanup_context.get()
     for registry in registries:
-        registry.add(adapter=adapter, connection=connection)
+        registry.add(
+            adapter=adapter,
+            connection=connection,
+            interrupt_cleanup=interrupt_cleanup and registry is running_statements,
+        )
     try:
         yield
     finally:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.adapters.postgres._test_types import (
     PostgresBuildFlowTestCase,
     PostgresDeleteInsertTestCase,
+    PostgresFailedMergeTestCase,
     PostgresMergeTestCase,
     PostgresQueryTestCase,
     PostgresRebuiltRowsTestCase,
@@ -186,6 +188,64 @@ def test_given_merge_sql_when_merging_then_postgres_upserts_without_constraint(
         sql=f"SELECT id, name FROM {target} ORDER BY id",
     )
     assert rows == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresFailedMergeTestCase(
+            description=(
+                "a later update and an earlier new row: the update rolls back with the insert, "
+                "so the cursor maximum stays where the retry's window starts"
+            ),
+            initial_sql=(
+                "SELECT 1 AS customer_id, 'ann' AS name, TIMESTAMP '2026-12-01 10:00' AS updated_at "
+                "UNION ALL SELECT 2, 'bob', TIMESTAMP '2026-12-01 10:05'"
+            ),
+            merge_sql=(
+                "SELECT 1 AS customer_id, 'ann2' AS name, "
+                "TIMESTAMP '2026-12-01 12:00' AS updated_at "
+                "UNION ALL SELECT 3, NULL, TIMESTAMP '2026-12-01 11:00'"
+            ),
+            expected_rows=(
+                (1, "ann", datetime(2026, 12, 1, 10, 0)),
+                (2, "bob", datetime(2026, 12, 1, 10, 5)),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_merge_whose_insert_fails_when_merging_then_postgres_keeps_the_target_unchanged(
+    test_case: PostgresFailedMergeTestCase,
+    adapter: PostgresAdapter,
+    connection: Any,
+    postgres_schema: str,
+) -> None:
+    target: str = qualified_name(schema=postgres_schema, name="customers_latest")
+    adapter.execute(
+        connection=connection,
+        sql=(
+            f"CREATE TABLE {target} "
+            "(customer_id INTEGER, name VARCHAR NOT NULL, updated_at TIMESTAMP)"
+        ),
+    )
+    adapter.execute(connection=connection, sql=f"INSERT INTO {target} {test_case.initial_sql}")
+
+    with pytest.raises(Exception, match="null value"):
+        adapter.merge(
+            connection=connection,
+            destination=target,
+            sql=test_case.merge_sql,
+            unique_key=("customer_id",),
+            statement_recorder=build_statement_recorder(),
+        )
+
+    rows: tuple[tuple[object, ...], ...] = fetch_rows(
+        adapter=adapter,
+        connection=connection,
+        sql=f"SELECT customer_id, name, updated_at FROM {target} ORDER BY customer_id",
+    )
+    assert rows == test_case.expected_rows, test_case.description
 
 
 @pytest.mark.parametrize(

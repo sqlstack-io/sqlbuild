@@ -148,6 +148,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 session_id: Uuid::now_v7(),
                 target: request.target.clone(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             assert!(
                 matches!(
@@ -409,6 +410,7 @@ fn given_a_process_the_server_doesnt_know_when_its_work_requests_are_refused_the
                 session_id: Uuid::now_v7(),
                 target: "development".into(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             let made_up = LocationWorkPoll {
                 target: "a target it never published".into(),

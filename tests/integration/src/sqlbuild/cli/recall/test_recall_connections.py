@@ -12,20 +12,26 @@ from tests.integration.src.sqlbuild.cli.recall._test_types import (
     MissingEnvFileTestCase,
     ReadOnlyReaderTestCase,
     RecallConnectionErrorTestCase,
+    SlowInterpreterExitTestCase,
     SplitCredentialsTestCase,
     UnsetWriterVariableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
     DEPLOYMENT_TARGET_TOML,
+    INCOMPLETE_HISTORY,
     NATIVE_SQB,
+    ORDERS_MODEL,
     OWN_LOGIN_LOCAL_TOML,
     SPLIT_CREDENTIALS_TOML,
+    UNANSWERED_STORE_TOML,
     make_store_behind,
     recall_rows,
     run,
     run_program,
     shared_store_project,
+    slow_exit_site,
     store_schema,
+    unanswered_store_port,
     write_project,
 )
 
@@ -413,3 +419,48 @@ def test_given_a_deployment_target_env_file_missing_when_running_then_only_store
         assert fragment in stderr, stderr
     for fragment in test_case.unexpected_stderr_fragments:
         assert fragment not in stderr, stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SlowInterpreterExitTestCase(
+            description="a successful compile exits 0 while delivery to the store still retries",
+            orders_model=ORDERS_MODEL,
+            expected_exit_code=0,
+            expected_last_line=(
+                "sqb compile completed successfully; only its Recall history is affected."
+            ),
+        ),
+        SlowInterpreterExitTestCase(
+            description="a failing compile keeps its own exit code while delivery still retries",
+            orders_model='MODEL (description "One row per order");\n\nSELECT order_id FROM (\n',
+            expected_exit_code=1,
+            expected_last_line="sqb compile failed with exit code 1.",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_unreachable_store_when_the_interpreter_exits_slowly_then_the_status_is_kept(
+    test_case: SlowInterpreterExitTestCase, tmp_path: Path
+) -> None:
+    site_dir: Path = slow_exit_site(tmp_path / "site")
+
+    with unanswered_store_port() as port:
+        project_dir: Path = write_project(
+            tmp_path / "orders_shop", extra_toml=UNANSWERED_STORE_TOML.format(port=port)
+        )
+        _ = (project_dir / "sql/models/orders.sql").write_text(
+            test_case.orders_model, encoding="utf-8"
+        )
+        compiled: subprocess.CompletedProcess[bytes] = run(
+            project_dir, "compile", PYTHONPATH=str(site_dir)
+        )
+
+    stderr: str = compiled.stderr.decode(errors="replace")
+    assert (compiled.returncode, stderr.rstrip().splitlines()[-1]) == (
+        test_case.expected_exit_code,
+        test_case.expected_last_line,
+    ), stderr
+    assert len(INCOMPLETE_HISTORY.findall(stderr)) == 1, stderr
+    assert (site_dir / "exit-hooks-ran").is_file()

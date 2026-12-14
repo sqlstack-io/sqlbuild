@@ -106,3 +106,14 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 	});
 	return rows;
 }
+
+/**
+ * The version line of a stop-first rerun's confirmation, only when the version may change: a newest-version group
+ * whose attempts all run one version older than the newest published. The server picks the newest version that can
+ * still serve the job as the retry starts, so the newest is named only as a candidate.
+ */
+export function restartVersion(attempts: readonly Run[], policy: 'newest' | 'pinned' | null, newest: number | null): string | null {
+	const on = [...new Set(attempts.map((a) => a.snapshotGeneration))];
+	if (policy !== 'newest' || on.length !== 1 || on[0] === null || newest === null || newest <= on[0]) return null;
+	return `Current: v${on[0]}. Uses v${newest} if compatible.`;
+}

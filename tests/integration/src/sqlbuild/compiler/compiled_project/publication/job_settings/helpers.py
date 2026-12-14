@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -725,12 +726,17 @@ def wait_for_changed_build(control_store: Path) -> None:
     time.sleep(2)
 
 
-def runtime_pid(supervisor: int) -> int:
-    """The interpreter `sqb location serve` compiles and plans in: its `location runtime` child."""
+def runtime_pids(supervisor: int) -> list[int]:
+    """The interpreters `sqb location serve` compiles and plans in: its runtime children."""
     found: bytes = subprocess.check_output(
         ["pgrep", "-P", str(supervisor), "-f", "location runtime"]
     )
-    return int(found.split()[0])
+    return [int(pid) for pid in found.split()]
+
+
+def signal_runtimes(interpreters: list[int], number: signal.Signals) -> None:
+    """Send `number` to each of `interpreters`."""
+    _ = [os.kill(interpreter, number) for interpreter in interpreters]
 
 
 def work_path(location: JobSettingsLocation, kind: str) -> str:

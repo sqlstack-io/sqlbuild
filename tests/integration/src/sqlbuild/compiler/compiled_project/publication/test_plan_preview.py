@@ -556,7 +556,7 @@ def test_given_a_served_location_when_syncs_complete_then_it_replans_only_after_
             expected_runs=((), ("model:order_count",), (), ()),
             expected_compiles=1,
             expected_held_plans=3,
-            expected_held_test_plannings=1,
+            expected_held_test_plannings=2,
             expected_reused=(False, False, False, True),
         ),
     ],
@@ -567,7 +567,9 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
 ) -> None:
     project: Path = tmp_path / "project"
     files: dict[str, str] = _PROJECT_FILES | {
-        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"] + '[vars]\nbatch = "1"\n',
+        # One slot: the changed-build count plans in the runtime that compiles, previews in the slot's.
+        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"]
+        + '[vars]\nbatch = "1"\n\n[control]\nplan_slots = 1\n',
         "sql/models/order_count.sql": _PROJECT_FILES["sql/models/order_count.sql"].replace(
             "AS order_count", "AS order_count, @@batch AS batch"
         ),
@@ -587,7 +589,8 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     assert tuple("reused_from" in plan["timings"] for plan in plans) == test_case.expected_reused
     assert log.count("Project compile  START") == test_case.expected_compiles, log
     assert log.count(_HELD) == test_case.expected_held_plans, log
-    # Only the published project plans every SQL test, once; the plan with variables plans its own.
+    # Each runtime's published project plans every SQL test once, the compiling runtime's for the
+    # changed-build count and the slot's for its previews; the plan with variables plans its own.
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log
     assert log.count(_SYNCED_READING) == test_case.expected_held_plans + 1, log
     assert "Warehouse connected" not in log, "a synced copy opens no warehouse connection"

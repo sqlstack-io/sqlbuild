@@ -60,7 +60,12 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   Browsers read a hidden tab only about once a minute, so closing one tab while another tab on the
   same plan is hidden can cancel the plan after 30 seconds, and the hidden tab then shows it as
   cancelled.
-- Limits: `build`, `clone`, and `janitor` verbs only, 4 unfinished plans per target, 10-minute
+- A location runs up to `[control] plan_slots` plans at once, 4 by default, so a slow plan doesn't
+  hold up a quick one. Plans run in Python runtimes of their own, so connection checks, syncs,
+  sensors, and republishing never wait behind them. A plan waiting for a free slot shows how many
+  plans are ahead of it. Each slot compiles a publication and prepares its SQL tests during the
+  first build plan it runs for it, so that plan takes longer than later plans in the same slot.
+- Limits: `build`, `clone`, and `janitor` verbs only, 20 unfinished plans per target, 10-minute
   expiry, 8 MiB max plan size.
 
 ## Run ad-hoc commands
@@ -101,10 +106,12 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
 { "command": ["build", "--select", "failed:01a1e000-0000-7000-8000-000000000001+,run:01a1e000-0000-7000-8000-000000000001"] }
 ```
 
-- In the Web UI, **Rerun what didn't succeed + downstream** opens the Plan page prefilled with
+- In the Web UI, **Rerun what didn't succeed + downstream** starts a build of
   `failed:<id>+,run:<id>` (or `failed:<id>` if only audits failed, which reruns those audits
-  without rebuilding their models). When nodes downstream of a failure succeeded, **Rerun just
-  what didn't succeed** adds `--exclude` with those nodes.
+  without rebuilding their models) once you confirm. When nodes downstream of a failure succeeded,
+  **Rerun just what didn't succeed** adds `--exclude` with those nodes. Each choice shows how many
+  nodes it reruns. A rerun repeats the run's flags: when the run had flags beyond its job's settings,
+  such as `--full-refresh`, the choice opens the Plan page with them instead, so you review them first.
 - An audit selected with the model it checks runs once, after the model.
 - For a failed `clone`, retry failed items with
   `["clone", "--from", "production", "--select", "failed:<id>"]`. A `janitor` run's objects aren't

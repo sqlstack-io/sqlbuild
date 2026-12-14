@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.361.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.360.0...v0.361.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** confirm a stop-first rerun of a running job in a short dialog ([#2364](https://github.com/sqlstack-io/sqlbuild/issues/2364)) ([b493713](https://github.com/sqlstack-io/sqlbuild/commit/b4937139090c152750b0202c19726cd1b6c93910))
+
+## [0.360.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.359.0...v0.360.0) (2026-12-14)
+
+
+### Features
+
+* plan in up to four slots per location, each in its own runtime ([#2353](https://github.com/sqlstack-io/sqlbuild/issues/2353)) ([dcb6851](https://github.com/sqlstack-io/sqlbuild/commit/dcb6851828edee36086b3b6f8e596c4713f7839f))
+
+
+### Bug Fixes
+
+* **postgres:** run a merge's UPDATE and INSERT in one transaction ([#2363](https://github.com/sqlstack-io/sqlbuild/issues/2363)) ([e526419](https://github.com/sqlstack-io/sqlbuild/commit/e526419cafb0068bbe372be699574df736c4cbce))
+
+## [0.359.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.358.0...v0.359.0) (2026-12-14)
+
+
+### Features
+
+* **ui:** the Rerun menu starts the rerun once confirmed ([#2340](https://github.com/sqlstack-io/sqlbuild/issues/2340)) ([4a5ec28](https://github.com/sqlstack-io/sqlbuild/commit/4a5ec28b998d86663f0a373400e8c77bdb77e59c))
+
+
+### Bug Fixes
+
+* a command whose Recall delivery outlives its shutdown budget exits with its own status ([#2355](https://github.com/sqlstack-io/sqlbuild/issues/2355)) ([4c20220](https://github.com/sqlstack-io/sqlbuild/commit/4c202205f92408cb4680bc9dd0e54581102373f9))
+* keep a first Ctrl+C's late cancel from cutting scenario cleanup short ([#2348](https://github.com/sqlstack-io/sqlbuild/issues/2348)) ([c7de55e](https://github.com/sqlstack-io/sqlbuild/commit/c7de55eeeac40a42f8451ae393fbff6a4d06c3ce))
+* **plan:** fingerprint every module a Python node reaches; Python nodes plan changed once after upgrading ([#2339](https://github.com/sqlstack-io/sqlbuild/issues/2339)) ([0bf34a3](https://github.com/sqlstack-io/sqlbuild/commit/0bf34a3fe0be29ebcfbb4bd028786b976eda55b1))
+* **ui:** a group run's Cost tab keeps each job's cost of a node, and narrows by job and node ([#2357](https://github.com/sqlstack-io/sqlbuild/issues/2357)) ([78cd7d1](https://github.com/sqlstack-io/sqlbuild/commit/78cd7d1e6554567ab1173a8acfaffea0522163e6))
+* **ui:** show a refused plan cancel in the error colour under the plan's progress ([#2362](https://github.com/sqlstack-io/sqlbuild/issues/2362)) ([262fe80](https://github.com/sqlstack-io/sqlbuild/commit/262fe80ea09c0230b55e0a71d88059eb5a77b0a9))
+* **ui:** the Plan page hides the --defer-to hint ad hoc plans can't take, and the live-reads guard catches an unthrottled run read ([#2350](https://github.com/sqlstack-io/sqlbuild/issues/2350)) ([c853a4d](https://github.com/sqlstack-io/sqlbuild/commit/c853a4d6ecd5e6704f0464e3973384e9c6e555d1))
+
 ## [0.358.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.357.0...v0.358.0) (2026-12-14)
 
 

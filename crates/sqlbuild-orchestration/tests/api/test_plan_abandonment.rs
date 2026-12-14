@@ -8,12 +8,13 @@ use uuid::Uuid;
 use crate::api::tests::helpers::begun;
 use crate::api::tests::plans_helpers::{
     claim_when, expected_state, late_reports_fenced, owner_context, person, plan_request,
-    plan_state, register_instance,
+    plan_state, queue_plans, register_instance,
 };
 use crate::api::tests::test_types::{PlanAbandonTestCase, PlanCancelTestCase};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::BuiltinRole;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::models::LocationWorkProgress;
@@ -284,6 +285,7 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                     .await
                     .expect("queue has room");
             }
+            queue_plans(store, (&context, admin), location, PLAN_QUEUE_LIMIT - 4).await;
             let full = plan(late, plan_request(&["build", "products"])).await;
             let key = |request: &PlanRequest| (location, "development", request.request_id);
             leave_person_plan(store, (&context, colleague), key(&mine))

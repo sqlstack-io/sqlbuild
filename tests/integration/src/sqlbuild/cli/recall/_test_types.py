@@ -128,6 +128,14 @@ class FailingStderrTestCase:
 
 
 @dataclass(frozen=True)
+class SlowInterpreterExitTestCase:
+    description: str
+    orders_model: str
+    expected_exit_code: int
+    expected_last_line: str
+
+
+@dataclass(frozen=True)
 class CorruptStoreRaceTestCase:
     description: str
     targets: tuple[str, ...]
