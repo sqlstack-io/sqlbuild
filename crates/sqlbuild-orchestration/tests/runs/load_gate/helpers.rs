@@ -31,7 +31,10 @@ use crate::runs::models::{
 use crate::runs::tests::group_finish_helpers::node_finished;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::load_gate_test_types::{
-    LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers,
+    LoadGateObserved, LoadLauncher, LoadScenario, LoadTally, LoadWorkers, LocationSynced,
+};
+use crate::runs::tests::location_sync_helpers::{
+    build_history, location_client, sync_after, sync_history,
 };
 use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState};
@@ -40,7 +43,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 use crate::store::main::{migrate_store::migrate_store, open_server_store::open_server_store};
 use crate::store::models::{ControlPool, ControlStore, Parameter};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, shared};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::{
@@ -102,14 +105,12 @@ pub(crate) fn measured_in_own_process(
 
 /// The scenario run in this process on a runtime with threads of its own, as a server has, also written to standard output for the parent.
 fn measured_here(scenario: LoadScenario) -> Option<LoadGateObserved> {
-    let measured = shared(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
-            .enable_all()
-            .build()
-            .expect("server runtime")
-            .block_on(group_under_load(scenario))
-    })?;
+    let measured = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .expect("server runtime")
+        .block_on(group_under_load(scenario))?;
     println!(
         "{MEASUREMENT_MARKER}{}",
         serde_json::to_string(&measured).expect("measurement JSON")
@@ -137,6 +138,27 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             ..ServerFacts::default()
         },
     )
+    .await;
+    let generation = input.generation;
+    let nodes: Vec<String> = job_nodes.values().flatten().cloned().collect();
+    let location = location_client(&store, (&api.url, &roles.context), roles.location_id).await;
+    // The location mirrors its state table before the group starts; it restarts later, when some builds are gone and some new.
+    let syncing = async {
+        let after = scenario.restart_after_ms?;
+        let builds = scenario.history_builds;
+        sync_history(
+            &location,
+            generation,
+            &build_history(&nodes, builds, (0, 0)),
+        )
+        .await
+        .expect("mirror the location's history before the group starts");
+        Some(tokio::spawn(sync_after(
+            location.clone(),
+            (generation, build_history(&nodes, builds, (2, 1))),
+            Duration::from_millis(after),
+        )))
+    }
     .await;
     let workers = LoadWorkers {
         api_url: api.url.clone(),
@@ -180,6 +202,14 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let (group_status, ended) = group_end(&store, (group, &workers.tally), &scheduling).await;
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
+    let synced: Option<Result<LocationSynced, String>> =
+        async { Some(syncing?.await.expect("join the location sync")) }.await;
+    workers
+        .tally
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .failures
+        .extend(synced.clone().and_then(Result::err));
     stop.store(true, Ordering::SeqCst);
     let (slowest_health_ms, health_answers, control_database_failures) =
         poller.await.expect("health poller");
@@ -218,6 +248,7 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         cancel_settled_ms: cancelled.map_or(0, |(asked, _, _)| {
             millis(ended.saturating_duration_since(asked))
         }),
+        location_sync: synced.and_then(Result::ok),
         ..observed.0
     })
 }
@@ -647,9 +678,18 @@ async fn observed(
         )
         .await,
     );
+    let mirrored_builds = count(
+        rows(
+            store,
+            "SELECT COUNT(*) AS count FROM sqb_warehouse_fingerprints WHERE location_id=$1 AND target='development'",
+            vec![Parameter::Id(location)],
+        )
+        .await,
+    );
     let tally = tally.lock().unwrap_or_else(PoisonError::into_inner);
     (
         LoadGateObserved {
+            mirrored_builds: u64::try_from(mirrored_builds).unwrap_or_default(),
             members_succeeded: u64::try_from(members_succeeded).unwrap_or_default(),
             nodes_succeeded: u64::try_from(nodes_succeeded).unwrap_or_default(),
             left_open: u64::try_from(left_open).unwrap_or(u64::MAX),

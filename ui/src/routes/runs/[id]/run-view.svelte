@@ -36,20 +36,21 @@
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
+	import { blockedBy, JOB_OUTCOMES, memberOutcomes, rootCauses } from './utils/job-outcomes';
 	import { restartableJobs, unstartedAttempts } from './utils/group-retry-rows';
-	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree } from './utils/run-tree';
+	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree, type NodelessJobs } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { vocabularyOver } from '$lib/selection/suggest';
 	import { runTerms } from './utils/run-terms';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
+	import { plural } from '$lib/format/plural';
 	import SelectionActions from './selection-actions.svelte';
 	import NodeMenu from './node-menu.svelte';
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
-	import { preparation, preparingSpan } from './utils/preparing';
+	import { preparation, preparations, preparingSpan } from './utils/preparing';
 
 	let { runId }: { runId: string } = $props();
 
@@ -118,11 +119,23 @@
 	const prepared = $derived(detail && !detail.children.length ? preparation(view.events, runId, nodes) : null);
 	// A tick moves only the end of a preparation still under way; the pass over the run's events and nodes is above.
 	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
-	/** The axis starts when the worker launched, or at the first node start, not at queue time. */
+	/** A group run's jobs' preparations, by run ID: each job's tree opens on its own Preparing line. */
+	const jobsPrepared = $derived(detail?.children.length ? preparations(view.events, nodes, new Set(detail.children.map((c) => c.id))) : null);
+	/**
+	 * When a group run's first worker launched, from its jobs' runs, which come with the run, and their events, which may
+	 * come later: a number, so a read that doesn't move it leaves the axis alone.
+	 */
+	const firstLaunch = $derived.by(() => {
+		let at = Infinity;
+		for (const c of detail?.children ?? []) if (c.launchedAt) at = Math.min(at, Date.parse(c.launchedAt));
+		for (const p of jobsPrepared?.values() ?? []) at = Math.min(at, p.start);
+		return at;
+	});
+	/** The axis starts when the first worker launched, or at the first node start, not at queue time. */
 	const origin = $derived.by(() => {
 		if (preparing) return preparing.start;
 		const starts = nodes.map((n) => (n.startedAt ? Date.parse(n.startedAt) : Infinity));
-		const first = Math.min(...starts);
+		const first = Math.min(firstLaunch, ...starts);
 		if (Number.isFinite(first)) return first;
 		return view.run?.startedAt ? Date.parse(view.run.startedAt) : app.now;
 	});
@@ -251,6 +264,16 @@
 	});
 	/** Null when nothing narrows; an empty set when the narrowing matches nothing. */
 	const narrowed = $derived(narrowKey === null ? null : new Set(narrowKey ? narrowKey.split(',') : []));
+	/**
+	 * A job figure, and nothing else, that picks only jobs with no nodes: the graph says so and the log shows those jobs'
+	 * own lines, rather than nothing. With a search, state or selection on top, nothing matching is the right answer.
+	 */
+	const nodeless = $derived.by((): NodelessJobs | null => {
+		if (!view.jobFilter || stateFilter || treeState.search.trim() || view.selection.keys || narrowed?.size !== 0 || !shownTree.length || shownTree.some((r) => r.counts.total)) return null;
+		const jobs = `${plural(shownTree.length, 'job')} ${view.jobFilter}`;
+		const live = JOB_OUTCOMES.find((o) => o.text === view.jobFilter)?.live;
+		return { jobs, note: `${jobs}: ${live ? 'no nodes yet' : 'no nodes in this run'}`, runs: new Set(shownTree.flatMap((r) => (r.runId ? [r.runId] : []))) };
+	});
 	/** Whether only the selection narrows, so the log tabs can say the nodes are selected. */
 	const selectionOnly = $derived(!stateFilter && !treeState.search.trim() && !view.jobFilter);
 	/** What the reader narrowed by, not the nodes it matches, so a live update never counts as a new narrowing. */
@@ -279,7 +302,7 @@
 		});
 	});
 	/** Beside the tree column, the timeline draws what the tree narrows to, by default the nodes needing attention. */
-	const columnNodes = $derived(columnMode ? nodes.filter((n) => (narrowed ? narrowed.has(n.nodeKey) : attention.has(n.nodeKey))) : []);
+	const columnNodes = $derived(columnMode ? nodes.filter((n) => (narrowed ? narrowed.has(`${n.jobKey ?? ''} ${n.nodeKey}`) : attention.has(n.nodeKey))) : []);
 	/** What the view beside a filtering tree draws: the column's timeline rows, or the graph's nodes. */
 
 	// ---- resizable split between the timeline and the bottom tabs ----
@@ -392,13 +415,13 @@
 							{:else if columnMode && topView === 'timeline'}
 								<RunGantt nodes={columnNodes} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={DEMO ? undefined : (key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
-								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
+								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} {nodeless} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} prepared={jobsPrepared} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
 									<div class="tree-filter"><RunTree tree={shownTree} {blockers} queued={view.queued} retriable={retryAlone} retrying={view.busy !== null} onretryjob={retryJob} {restartable} onrestartjob={restartJob} picked={!!view.jobFilter} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} done={doneWord} mode="filter" ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
-									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
+									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} {nodeless} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
 								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
@@ -432,7 +455,7 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" class:log-pane={graphShown} style:flex={1 - topFrac}>
-					{#if tabsShown}<RunTabs {view} {narrowed} {narrowedBy} {selectionOnly} {terms} {tagsOf} />{/if}
+					{#if tabsShown}<RunTabs {view} {narrowed} {nodeless} {narrowedBy} {selectionOnly} {terms} {tagsOf} />{/if}
 				</div>
 				{/if}
 			</div>

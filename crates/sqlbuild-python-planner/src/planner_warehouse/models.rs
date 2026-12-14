@@ -51,6 +51,9 @@ use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_key::fingerpri
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_lookup::fingerprint_cache_lookup;
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_shared_digest::fingerprint_cache_shared_digest;
 use sqlbuild_analysis::planner_warehouse::models::FingerprintCacheKey;
+use sqlbuild_core::constants::{
+    COLUMN_MIGRATION_TABLE_NAME, MIGRATION_TABLE_NAME, OLD_NAME_VIEW_TABLE_NAME,
+};
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -63,12 +66,14 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_front::native_host::types::ConsumptionReads;
+use sqlbuild_python_front::state_rows::main::migrations::synced_events::synced_events;
 use sqlbuild_python_front::state_rows::models::EventTableLayout;
 use sqlbuild_python_project::fingerprints::main::selected_set::selected_set;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_state::consumption::constants::RECENT_EXECUTIONS;
 use sqlbuild_state::consumption::main::recent_executions::recent_executions;
 use sqlbuild_state::consumption::models::ConsumptionRow;
+use sqlbuild_state::events::constants::OLD_NAME_VIEW_COLUMNS;
 use sqlbuild_state::warehouse_state::models::{
     InvalidObservation, RelationFilter, StateFingerprint, StateLocation, StateRelation,
     WarehouseState,
@@ -556,6 +561,57 @@ impl SyncedReads {
         })
     }
 
+    /// The model moves, old-name view steps or their state tables `read` asks for, if the copy holds them.
+    fn synced_history<'py>(
+        &self,
+        py: Python<'py>,
+        read: &StateHistoryRead<'_, 'py>,
+    ) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let location = |(database, schema): &(Bound<'py, PyAny>, Bound<'py, PyAny>)| {
+            PyResult::Ok(StateLocation {
+                database: database.extract()?,
+                schema: schema.extract()?,
+            })
+        };
+        Ok(match read {
+            StateHistoryRead::MigrationEvents {
+                layout,
+                location: at,
+                ..
+            } if layout.name == MIGRATION_TABLE_NAME => self
+                .state
+                .migrations(&location(at)?)
+                .map(|moves| synced_events(py, layout, &moves))
+                .transpose()?
+                .map(Bound::into_any),
+            StateHistoryRead::MigrationEvents {
+                layout,
+                location: at,
+                ..
+            } if layout.name == OLD_NAME_VIEW_TABLE_NAME => self
+                .state
+                .old_name_views(&location(at)?)
+                .map(|views| synced_events(py, layout, &views))
+                .transpose()?
+                .map(Bound::into_any),
+            StateHistoryRead::MigrationTables { database, filter } => {
+                let names: Option<Vec<String>> = filter.1.extract()?;
+                let column_moves: bool = names.is_none_or(|names| {
+                    names
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(COLUMN_MIGRATION_TABLE_NAME))
+                });
+                let held: bool = self.state.parts().migrations.is_some()
+                    && self.state.parts().old_name_views.is_some();
+                (held && !column_moves)
+                    .then(|| self.listed(py, database, filter.clone()))
+                    .transpose()?
+                    .map(Bound::into_any)
+            }
+            _ => None,
+        })
+    }
+
     fn listed<'py>(
         &self,
         py: Python<'py>,
@@ -766,9 +822,12 @@ impl WarehouseReads for SyncedReads {
 
     fn state_history<'py>(
         &self,
-        _py: Python<'py>,
+        py: Python<'py>,
         read: StateHistoryRead<'_, 'py>,
     ) -> PyResult<Read<Bound<'py, PyAny>>> {
+        if let Some(read) = self.synced_history(py, &read)? {
+            return Ok(Read::Known(read));
+        }
         Ok(unknown(
             self,
             match read {
@@ -820,9 +879,21 @@ impl WarehouseReads for SyncedReads {
     fn old_name_view_columns<'py>(
         &self,
         _py: Python<'py>,
-        _location: (Bound<'py, PyAny>, Bound<'py, PyAny>),
+        (database, schema): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     ) -> PyResult<Read<Vec<String>>> {
-        Ok(unknown(self, "recorded migrations"))
+        let location = StateLocation {
+            database: database.extract()?,
+            schema: schema.extract()?,
+        };
+        Ok(match self.state.old_name_views(&location) {
+            Some(_) => Read::Known(
+                OLD_NAME_VIEW_COLUMNS
+                    .iter()
+                    .map(|&column| column.to_owned())
+                    .collect(),
+            ),
+            None => unknown(self, "recorded migrations"),
+        })
     }
 
     fn deferred_relations<'py>(

@@ -40,7 +40,7 @@ from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CONVERTED_DIALECT,
-    UTC_TIME_ZONE,
+    LOCAL_SESSION_SQL,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
 from sqlbuild.executor.local.main._local_seeds import load_local_seed, local_seed_cast, seed_columns
@@ -100,7 +100,6 @@ from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
 
 _LOCAL_STEP_FAILED_MESSAGE: str = "local scenario step failed"
 _CANNOT_RUN_LOCALLY_HELP: str = "Run this scenario on the warehouse with --run-on warehouse."
-_UTC_SESSION_SQL: str = f"SET TimeZone = '{UTC_TIME_ZONE}'"
 _FIXTURE_RESOURCE_KIND: str = "fixture"
 _TYPE_REASON_CATEGORY: str = "fixture type"
 _FIXTURE_REASON_CATEGORY: str = "fixture"
@@ -214,7 +213,8 @@ def _run_local_scenario(
     seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
         scenario_plan=scenario_plan, source_dialect=source_dialect, conversion=conversion
     )
-    _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
+    for sql in LOCAL_SESSION_SQL:
+        _ = adapter.execute(connection=connection, sql=sql)
     inputs: _LocalInputs = _create_local_fixtures(
         scenario_plan=scenario_plan,
         source_dialect=source_dialect,
@@ -284,7 +284,8 @@ def local_scenario_refusals(
         seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
             scenario_plan=scenario_plan, source_dialect=source_dialect, conversion=conversion
         )
-        _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
+        for sql in LOCAL_SESSION_SQL:
+            _ = adapter.execute(connection=connection, sql=sql)
         inputs: _LocalInputs = _create_local_fixtures(
             scenario_plan=scenario_plan,
             source_dialect=source_dialect,

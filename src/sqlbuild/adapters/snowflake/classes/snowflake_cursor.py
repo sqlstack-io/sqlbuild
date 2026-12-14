@@ -182,7 +182,7 @@ class _SnowflakeCursor:
                     try:
                         result = operation(sql, *args, **retry_kwargs)
                     except Exception as retry_error:
-                        query_id: str | None = self._record_failure(
+                        query_id: str | None = self._record(
                             context=context,
                             sql=sql,
                             started_at=started_at,
@@ -193,7 +193,7 @@ class _SnowflakeCursor:
                         )
                         lifecycle.failed(error=retry_error, query_id=query_id)
                         raise
-                    query_id = self._record_success(
+                    query_id = self._record(
                         context=context,
                         sql=sql,
                         started_at=started_at,
@@ -203,7 +203,7 @@ class _SnowflakeCursor:
                     )
                     lifecycle.completed(query_id=query_id)
                     return self if result is self.raw_cursor else result
-                query_id = self._record_failure(
+                query_id = self._record(
                     context=context,
                     sql=sql,
                     started_at=started_at,
@@ -214,7 +214,7 @@ class _SnowflakeCursor:
                 )
                 lifecycle.failed(error=error, query_id=query_id)
                 raise
-            query_id = self._record_success(
+            query_id = self._record(
                 context=context,
                 sql=sql,
                 started_at=started_at,
@@ -240,19 +240,22 @@ class _SnowflakeCursor:
     def __iter__(self) -> Iterator[Any]:
         return iter(self.raw_cursor)
 
-    def _record_failure(
+    def _record(
         self,
         *,
         context: CostResourceContext | None,
         sql: str,
         started_at: datetime,
         started_monotonic: float,
-        error: Exception,
         previous_query_id: str | None,
         statement_id: str,
+        error: Exception | None = None,
     ) -> str | None:
+        """Record the statement, failed with `error` or else succeeded, and return its query ID."""
+
         completed_at: datetime = datetime.now(UTC)
         elapsed_seconds: float = time.monotonic() - started_monotonic
+        status: str = "success" if error is None else "failed"
         query_id: str | None = _submitted_query_id(
             cursor=self.raw_cursor, previous_query_id=previous_query_id
         )
@@ -262,7 +265,7 @@ class _SnowflakeCursor:
                 statement_id=statement_id,
                 sql=sql,
                 query_id=query_id,
-                status="failed",
+                status=status,
                 started_at=started_at,
                 completed_at=completed_at,
                 error=error,
@@ -270,40 +273,7 @@ class _SnowflakeCursor:
             _notify_statement_complete(
                 context=context,
                 query_id=query_id,
-                status="failed",
-                elapsed_seconds=elapsed_seconds,
-            )
-        return query_id
-
-    def _record_success(
-        self,
-        *,
-        context: CostResourceContext | None,
-        sql: str,
-        started_at: datetime,
-        started_monotonic: float,
-        previous_query_id: str | None,
-        statement_id: str,
-    ) -> str | None:
-        completed_at: datetime = datetime.now(UTC)
-        elapsed_seconds: float = time.monotonic() - started_monotonic
-        query_id: str | None = _submitted_query_id(
-            cursor=self.raw_cursor, previous_query_id=previous_query_id
-        )
-        if context is not None:
-            record_statement(
-                context=context,
-                statement_id=statement_id,
-                sql=sql,
-                query_id=query_id,
-                status="success",
-                started_at=started_at,
-                completed_at=completed_at,
-            )
-            _notify_statement_complete(
-                context=context,
-                query_id=query_id,
-                status="success",
+                status=status,
                 elapsed_seconds=elapsed_seconds,
             )
         return query_id

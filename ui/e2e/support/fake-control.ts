@@ -80,8 +80,11 @@ export type FakeMemberRun = {
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
 	id: string;
-	jobKey: string;
+	/** Null for a group run with no job of its own, as an ad-hoc build naming several jobs starts. */
+	jobKey: string | null;
 	members: FakeMemberRun[];
+	/** It ended, failed: its jobs ended and one failed. */
+	failed?: boolean;
 	/** When a person asked to cancel the group run, which is still stopping. */
 	cancelRequestedAt?: string;
 	/** How its jobs pick their version; `newest` when unset. */
@@ -130,6 +133,8 @@ export class FakeControl {
 	actions: string[] = [...ACTIONS];
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
+	/** A run's cost rows as the server lists them, by run ID: a group run's carry each job run's ID. */
+	readonly runCost: Record<string, Record<string, unknown>[]> = {};
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
@@ -366,6 +371,7 @@ export class FakeControl {
 			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'job_group' && r.status === 'queued');
 			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
 		}
+		if (part === 'cost') return this.runCost[run.id] ?? [];
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
 		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.
@@ -460,8 +466,8 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'job_group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && (run.replaced || run.cancelled) ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: member && run.cancelled?.forced ? 'the cancel was forced, so the worker was killed without waiting for it to stop' : null, cancel_forced: member && !!run.cancelled?.forced,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy || run.cancelled) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && (run.replaced || run.cancelled) ? 'cancelled' : queued ? 'queued' : run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: member && run.cancelled?.forced ? 'the cancel was forced, so the worker was killed without waiting for it to stop' : null, cancel_forced: member && !!run.cancelled?.forced,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: run.failed || (member && (run.blockedBy || run.cancelled)) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],
 			waiting_for: (member && run.waitingFor) || []

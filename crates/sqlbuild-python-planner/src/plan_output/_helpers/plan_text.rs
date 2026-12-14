@@ -25,6 +25,7 @@ use crate::plan_output::_helpers::display::model_materialization_label;
 use crate::plan_output::_helpers::migrations::pre_build_lines;
 use crate::plan_output::_helpers::plan_json::unified_diff;
 use crate::plan_output::_helpers::plan_json::{ERROR_ACTION, PLANNING_ERROR_REASON};
+use crate::plan_output::_helpers::python_identity::changed_modules;
 use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
@@ -379,7 +380,9 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         "value",
     )?)?;
     let mut diffs: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    let mut modules: Vec<String> = Vec::new();
     if identity_status == CHANGED_IDENTITY {
+        modules = changed_modules(entry)?;
         let sources = [
             (
                 definition_source_text(&native_field(entry, "previous_definition_json")?)?,
@@ -412,6 +415,7 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         identity_status,
         source_diff,
         dependency_diff,
+        changed_modules: modules,
         skip_reason: native_field(entry, "skip_reason")?.extract()?,
     })
 }
@@ -570,6 +574,14 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             model_name: optional_text(&native_field(&warning, "model_name")?)?,
             code: optional_text(&native_field(&warning, "code")?)?,
         });
+    }
+    for entries in ["source_load_entries", "load_entries"] {
+        for entry in items(&native_field(&plan, entries)?)? {
+            let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
+            if !refusal.is_none() {
+                warnings.push(planning_error_text(&refusal)?);
+            }
+        }
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
     for seed in items(&native_field(&plan, "seed_entries")?)? {

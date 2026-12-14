@@ -18,8 +18,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { renamedOptions, withSampleCost } from './demo-sample-cost.mjs';
 
 const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
-// The location's change feed is a live stream; a trigger's change history is an ordinary read.
-const SKIPPED = [/^\/api\/auth\//, /\/targets\/[^/]+\/changes$/, /^\/api\/openapi\.json$/];
+// The location's change feed is a live stream; a trigger's change history is an ordinary read. A statement's
+// SQL is never read by the demo, which offers none (DEMO_OFF in src/lib/api/index.ts).
+const SKIPPED = [/^\/api\/auth\//, /\/targets\/[^/]+\/changes$/, /^\/api\/openapi\.json$/, /\/runs\/[^/]+\/statements\/sql$/];
 const AUDIT = '/api/control/audit';
 const USAGE = 'usage: node scripts/record-demo.mjs <recording.json.gz> --server <url> [--replace FROM=TO]... [--renamed OLD=NEW]... <session.har>...';
 

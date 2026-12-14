@@ -11,8 +11,10 @@ use crate::platform::_helpers::maintenance::retention::prune_run_logs;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationFact, LocationHealth, LocationHealthReport};
 use crate::runs::models::RunLogRetention;
-use crate::runs::tests::helpers::{logged_worker, rows, seed_logged_runs, snapshot};
-use crate::runs::tests::test_types::RunLogRetentionTestCase;
+use crate::runs::tests::helpers::{
+    log_pruning_turn_steps, logged_worker, rows, seed_logged_runs, snapshot,
+};
+use crate::runs::tests::test_types::{RunLogCostTestCase, RunLogRetentionTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -316,5 +318,38 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_60_or_240_finished_runs_when_pruning_their_logs_then_no_pruning_writer_turn_costs_more_with_the_longer_history()
+ {
+    let test_cases = [RunLogCostTestCase {
+        description: "SQLite keeping the newest 20 logs",
+        history: (60, 240),
+        expected_most_growth_percent: 125,
+        expected_pruned: 5,
+    }];
+    for test_case in test_cases {
+        let ((few, few_pruned), (many, many_pruned)) = run(async {
+            (
+                log_pruning_turn_steps(test_case.history.0).await,
+                log_pruning_turn_steps(test_case.history.1).await,
+            )
+        });
+        assert_eq!(
+            (few_pruned, many_pruned),
+            (test_case.expected_pruned, test_case.expected_pruned),
+            "{}: each prunes the logs past the newest 20",
+            test_case.description
+        );
+        let growth = many * 100 / few.max(1);
+        assert!(
+            growth <= test_case.expected_most_growth_percent,
+            "{}: the costliest pruning turn took {many} VM steps with {} finished runs and {few} with {}, {growth}%",
+            test_case.description,
+            test_case.history.1,
+            test_case.history.0
+        );
     }
 }

@@ -10,3 +10,4 @@ pub mod register_migration_projections;
 pub mod register_migration_rows;
 pub mod stored_columns_binding;
 pub mod stored_old_name_columns;
+pub mod synced_events;

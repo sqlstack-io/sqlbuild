@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::assembly::project::types::ObjectKey;
 use crate::python_plan::_helpers::lifecycle::gate_frontier::gate_frontier;
 use crate::python_plan::main::upstream_closure::upstream_closure;
 use crate::python_plan::models::{LifecycleNode, RoundTripLoader, RunLifecycle};
@@ -24,20 +23,18 @@ pub fn run_lifecycle(
             .into_iter()
             .filter(|name| selected.contains(name))
             .collect();
-        let waits_for: BTreeSet<ObjectKey> = closure
-            .iter()
-            .filter(|name| runs(name))
-            .filter_map(|name| nodes.get(name))
-            .flat_map(|node| node.sql_deps.iter().cloned())
-            .collect();
-        if waits_for.is_empty() {
+        let gates: Vec<String> = closure.into_iter().filter(|name| runs(name)).collect();
+        let reads_sql = |name: &String| {
+            nodes
+                .get(name)
+                .is_some_and(|node| !node.sql_deps.is_empty())
+        };
+        if !gates.iter().any(reads_sql) {
             ingress_loaders.insert(loader.clone());
             continue;
         }
-        let gates: Vec<String> = closure.into_iter().filter(|name| runs(name)).collect();
         round_trip_loaders.push(RoundTripLoader {
             name: loader.clone(),
-            waits_for: waits_for.into_iter().collect(),
             frontier: gate_frontier(loader, &gates, nodes, upstream),
             gates,
         });

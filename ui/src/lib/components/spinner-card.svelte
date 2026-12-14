@@ -3,8 +3,8 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 
-	/** What is under way, with its step or details below the title; `failed` shows an alert instead of the spinner. */
-	let { title, failed = false, children }: { title: string; failed?: boolean; children?: Snippet } = $props();
+	/** What is under way, with its step or details below the title and an optional `action` beside them; `failed` shows an alert instead of the spinner. */
+	let { title, failed = false, children, action }: { title: string; failed?: boolean; children?: Snippet; action?: Snippet } = $props();
 </script>
 
 <div class="spinner-card" class:failed>
@@ -13,6 +13,7 @@
 		<div>{title}</div>
 		{@render children?.()}
 	</div>
+	{@render action?.()}
 </div>
 
 <style>

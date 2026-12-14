@@ -56,7 +56,6 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
             expected_read_side: &["package_scores", "score_orders"],
             expected_round_trips: &[(
                 "partner_scores",
-                &[("model", "orders")],
                 &["package_scores", "score_orders"],
                 &["package_scores"],
             )],
@@ -85,7 +84,6 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
             expected_read_side: &["fetch_rates", "package_scores", "score_orders"],
             expected_round_trips: &[(
                 "partner_scores",
-                &[("model", "orders")],
                 &["fetch_rates", "package_scores", "score_orders"],
                 &["fetch_rates", "package_scores"],
             )],
@@ -150,12 +148,8 @@ fn given_selection_when_classifying_lifecycle_then_matches_python_regions() {
                 round_trip_loaders: test_case
                     .expected_round_trips
                     .iter()
-                    .map(|(name, waits_for, gates, frontier)| RoundTripLoader {
+                    .map(|(name, gates, frontier)| RoundTripLoader {
                         name: (*name).to_owned(),
-                        waits_for: waits_for
-                            .iter()
-                            .map(|(kind, name)| ((*kind).to_owned(), (*name).to_owned()))
-                            .collect(),
                         gates: names(gates),
                         frontier: names(frontier),
                     })

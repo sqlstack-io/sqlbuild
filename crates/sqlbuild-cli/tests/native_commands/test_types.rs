@@ -118,7 +118,7 @@ pub(crate) struct LocationHealthTestCase {
 pub(crate) struct StoreMigrationCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) arguments: &'static [&'static str],
-    pub(crate) expected_stdout: &'static str,
+    pub(crate) expected_stdout: String,
     /// Whether the SQLite store file exists after the command.
     pub(crate) expected_store: bool,
 }

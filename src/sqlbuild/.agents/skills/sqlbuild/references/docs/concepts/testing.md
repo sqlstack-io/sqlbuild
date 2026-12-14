@@ -81,6 +81,9 @@ Test names share the project-wide resource namespace (cases of a
 - **CTE syntax:** Names must be unquoted ASCII identifiers (never starting with `__helper__`);
   expected CTEs must be plain `SELECT`s (optional set ops, no nested `WITH` or `SELECT *` except
   `SELECT * FROM __empty_fixture()`) with unique, named columns.
+- **Semi-structured columns:** On Snowflake, a model column declared `VARIANT`, `OBJECT` or `ARRAY`
+  is compared by its JSON text (`TO_JSON`), locally and in the warehouse, so both runs agree.
+  Values that compare equal but are written differently, such as `1` and `1.0`, differ.
 - **References in test CTEs:** `__expected__`, `__assert__`, and helpers can call `__ref()`,
   `__source()`, `__seed()`, and `__dbt_ref()`. Mocked names read the mock CTE; unmocked `__ref()`
   runs the real model SQL; `__source()`, `__seed()`, and `__dbt_ref()` must be mocked (`P013` on

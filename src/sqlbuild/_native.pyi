@@ -4541,6 +4541,7 @@ def parse_cli_invocation(argv: Sequence[str], *, use_color: bool) -> ParsedCliIn
 def run_cli(argv: Sequence[str] | None = None, handlers: object | None = None) -> int: ...
 def run_interruptible(run: Callable[[], int]) -> int: ...
 def interrupt_observed() -> bool: ...
+def exit_past_recall_delivery(code: int) -> int: ...
 def termination_requested() -> bool: ...
 def scope_test_ctes(
     texts: list[tuple[str, str]], syntax: dict[str, object]
@@ -6389,6 +6390,9 @@ def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | Non
 def baselined_model_definition_hash(
     *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
 ) -> str: ...
+def python_imported_files(
+    *, path: Path, source: str, search_roots: tuple[Path, ...]
+) -> list[Path]: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,
@@ -9190,6 +9194,7 @@ class CompiledResourceType(StrEnum):
     SQL_TEST = "sql_test"
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
+    PYTHON = "python"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -14527,6 +14532,7 @@ class LoadPlanEntry(NativeRecord):
     is_reload: bool
     plan_lines: tuple[str, ...]
     python_deps: tuple[str, ...]
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14537,6 +14543,7 @@ class LoadPlanEntry(NativeRecord):
         is_reload: bool = ...,
         plan_lines: tuple[str, ...] = ...,
         python_deps: tuple[str, ...] = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class SourceLoadPlanEntry(NativeRecord):
@@ -14551,6 +14558,7 @@ class SourceLoadPlanEntry(NativeRecord):
     cursor_column: str | None
     unique_key: tuple[str, ...]
     is_reload: bool
+    privilege_refusal: PlanWarning | None
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14562,6 +14570,7 @@ class SourceLoadPlanEntry(NativeRecord):
         cursor_column: str | None = ...,
         unique_key: tuple[str, ...] = ...,
         is_reload: bool = ...,
+        privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
 class FunctionPlanEntry(NativeRecord):
@@ -14678,6 +14687,7 @@ class ChainStep(NativeRecord):
     comparison_body_sql: str | None
     expected_columns: tuple[str, ...] | None
     expected_lifted_ctes: tuple[tuple[str, str], ...]
+    variant_columns: tuple[str, ...]
     def __init__(
         self,
         model_name: str,
@@ -14687,6 +14697,7 @@ class ChainStep(NativeRecord):
         comparison_body_sql: str | None = ...,
         expected_columns: tuple[str, ...] | None = ...,
         expected_lifted_ctes: tuple[tuple[str, str], ...] = ...,
+        variant_columns: tuple[str, ...] = ...,
     ) -> None: ...
 
 class SqlTestPlanEntry(NativeRecord):

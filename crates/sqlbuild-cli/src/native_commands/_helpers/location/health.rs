@@ -20,12 +20,12 @@ use crate::native_commands::models::{LocationCompiler, LocationServe, SinkTally}
 
 use crate::native_commands::constants::STARTING_EXIT_CODE;
 
-/// 0 only when healthy; 1 when anything failed or is down; 3 while the newest instance's first load runs, or 0 then when `allow_starting`, as a container health check counts a starting location alive.
+/// 0 only when healthy; 1 when anything failed or is down; 3 while the newest instance's first load compiles or publishes, or 0 then when `allow_starting`, as a container health check counts a starting location alive.
 pub(crate) fn health_exit_code(state: LocationState, allow_starting: bool) -> i32 {
     match state {
         LocationState::Healthy => 0,
-        LocationState::Starting if allow_starting => 0,
-        LocationState::Starting => STARTING_EXIT_CODE,
+        LocationState::Starting | LocationState::Publishing if allow_starting => 0,
+        LocationState::Starting | LocationState::Publishing => STARTING_EXIT_CODE,
         LocationState::Broken
         | LocationState::FallingBack
         | LocationState::MissingSecrets

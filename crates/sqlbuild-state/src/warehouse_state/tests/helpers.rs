@@ -3,12 +3,61 @@
 use chrono::{DateTime, TimeZone, Utc};
 
 use crate::warehouse_state::models::{
-    StateColumn, StateConsumption, StateFingerprint, StateLatestRun, StateLocation,
-    StateObservation, StateRelation, SyncedProvenance, WarehouseStateParts,
+    StateColumn, StateConsumption, StateFingerprint, StateLatestRun, StateLocation, StateMigration,
+    StateObservation, StateOldNameView, StateRelation, SyncedProvenance, WarehouseStateParts,
 };
 
 pub(crate) fn owned(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
+}
+
+/// A recorded move of `orders` into `schema`, kept in that schema's state tables.
+pub(crate) fn migration(schema: &str) -> StateMigration {
+    StateMigration {
+        location: location(Some("WAREHOUSE"), schema),
+        event_id: format!("move-{schema}"),
+        target_name: Some("prod".to_owned()),
+        origin_model: Some("orders_old".to_owned()),
+        origin_database: Some("WAREHOUSE".to_owned()),
+        origin_schema: Some("OLD".to_owned()),
+        origin_name: "ORDERS_OLD".to_owned(),
+        destination_model: "orders".to_owned(),
+        destination_database: Some("WAREHOUSE".to_owned()),
+        destination_schema: schema.to_owned(),
+        destination_name: "ORDERS".to_owned(),
+        origin_version_hash: "v1".to_owned(),
+        discovery: "manual".to_owned(),
+        decision: "renamed".to_owned(),
+        run_id: "run-1".to_owned(),
+        created_at: at(1),
+    }
+}
+
+/// The old-name view left behind by [`migration`] into `schema`.
+pub(crate) fn old_name_view(schema: &str) -> StateOldNameView {
+    StateOldNameView {
+        location: location(Some("WAREHOUSE"), schema),
+        event_id: format!("view-{schema}"),
+        target_name: Some("prod".to_owned()),
+        event_type: "view_created".to_owned(),
+        migration_event_id: format!("move-{schema}"),
+        destination_model: "orders".to_owned(),
+        old_database: Some("WAREHOUSE".to_owned()),
+        old_schema: Some("OLD".to_owned()),
+        old_name: "ORDERS_OLD".to_owned(),
+        new_database: Some("WAREHOUSE".to_owned()),
+        new_schema: schema.to_owned(),
+        new_name: "ORDERS".to_owned(),
+        view_retention: Some("30d".to_owned()),
+        archive_name: None,
+        column_aliases: None,
+        grants_copied: None,
+        view_sql: None,
+        expires_at: Some(at(31)),
+        drop_reason: None,
+        run_id: "run-1".to_owned(),
+        created_at: at(1),
+    }
 }
 
 pub(crate) fn at(day: u32) -> DateTime<Utc> {
@@ -109,6 +158,8 @@ pub(crate) fn shop_parts() -> WarehouseStateParts {
             relation(None, "archive", "Orders"),
             relation(Some("WAREHOUSE"), "SHOP", "_sqlbuild_fingerprints"),
             relation(Some("WAREHOUSE"), "SHOP", "_sqlbuild_consumption"),
+            relation(Some("WAREHOUSE"), "SHOP", "_sqlbuild_migrations"),
+            relation(Some("WAREHOUSE"), "SHOP", "_sqlbuild_old_name_views"),
         ],
         fingerprints: vec![
             fingerprint(shop.clone(), ("orders", "run-1"), 1),
@@ -139,5 +190,7 @@ pub(crate) fn shop_parts() -> WarehouseStateParts {
             consumption(location(Some("REPORTING"), "SHOP"), "execution-2"),
         ],
         has_consumption: true,
+        migrations: None,
+        old_name_views: None,
     }
 }
