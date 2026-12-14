@@ -2538,25 +2538,28 @@ class PostgresAdapter(
             for key in keys
         )
         source_select_sql: str = f"({sql}) AS __source"
-        if update_columns:
-            update_set: str = ", ".join(
-                f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
-                for col in update_columns
+        # One transaction: an UPDATE left committed by a failed or cancelled INSERT would raise the
+        # target's cursor maximum, so the retry's window would skip the new rows below it.
+        with self.transaction(connection):
+            if update_columns:
+                update_set: str = ", ".join(
+                    f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
+                    for col in update_columns
+                )
+                update_sql: str = (
+                    f"UPDATE {destination} AS __target SET {update_set} "
+                    f"FROM {source_select_sql} WHERE {key_match_sql}"
+                )
+                statement_recorder.record(update_sql)
+                self.execute(connection=connection, sql=update_sql)
+            insert_sql: str = (
+                f"INSERT INTO {destination} ({col_list}) "
+                f"SELECT {col_list} FROM {source_select_sql} "
+                f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
             )
-            update_sql: str = (
-                f"UPDATE {destination} AS __target SET {update_set} "
-                f"FROM {source_select_sql} WHERE {key_match_sql}"
-            )
-            statement_recorder.record(update_sql)
-            self.execute(connection=connection, sql=update_sql)
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({col_list}) "
-            f"SELECT {col_list} FROM {source_select_sql} "
-            f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
-        )
-        statement_recorder.record(insert_sql)
-        insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
-        return self.affected_row_count(cursor=insert_cursor)
+            statement_recorder.record(insert_sql)
+            insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
+            return self.affected_row_count(cursor=insert_cursor)
 
     def add_columns(
         self,
