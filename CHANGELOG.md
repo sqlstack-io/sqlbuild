@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.361.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.0...v0.361.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **scenario:** take a microbatch model's first-build window from its scenario fixtures ([#2367](https://github.com/sqlstack-io/sqlbuild/issues/2367)) ([e6428ce](https://github.com/sqlstack-io/sqlbuild/commit/e6428ce6fb845253f675b814a069b796c30c2cce))
+* **selectors:** rerun a recorded run without every audit sharing its audits' names ([#2368](https://github.com/sqlstack-io/sqlbuild/issues/2368)) ([8259d86](https://github.com/sqlstack-io/sqlbuild/commit/8259d8656e19ec49ce657b0869e163b22d87bbb2))
+
 ## [0.361.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.360.0...v0.361.0) (2026-12-14)
 
 
