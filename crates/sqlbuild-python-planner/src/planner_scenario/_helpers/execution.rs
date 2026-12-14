@@ -161,13 +161,19 @@ pub(crate) fn build_scenario_execution_plan<'py>(
         )?;
         let query =
             resolve_model_dbt_refs(&query_sql(&model)?.extract::<String>()?, &context.relations)?;
+        let microbatch: bool = builds_in_microbatches(&model)?;
         let cursor_window = scenario_cursor_window(&model)?;
         let record = compiled_model_record(&model)?;
         let changes = PyDict::new(py);
         changes.set_item("destination", destination)?;
         changes.set_item("query_sql", query)?;
         let model = replaced_keywords(&record, &changes)?;
-        let model_context = model_context(&project, &context, (&models, &locations, &columns))?;
+        let model_context = model_context(
+            &project,
+            &context,
+            (&models, &locations, &columns),
+            microbatch,
+        )?;
         let result = object(
             py,
             plan_model(
@@ -278,16 +284,23 @@ fn complete_fixtures<'py>(
     Ok(completion.sql_by_key.into_any())
 }
 
+/// A model's plan context; only a microbatch model binds its window at run time, from inputs.
 fn model_context<'py>(
     project: &Bound<'py, PyAny>,
     context: &SqlContext<'py>,
     inputs: (&Bound<'py, PyDict>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    microbatch: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (models, locations, columns) = inputs;
     let py = project.py();
     let none = || py.None();
     let mut produced: Vec<Bound<'py, PyAny>> = Vec::new();
-    for field in ["model_locations", "seed_locations", "source_map"] {
+    let fields: &[&str] = if microbatch {
+        &["model_locations", "seed_locations", "source_map"]
+    } else {
+        &[]
+    };
+    for field in fields {
         produced.extend(
             native_field(&context.relations, field)?
                 .cast::<PyDict>()?
@@ -432,14 +445,18 @@ fn expectations<'py>(
     ))
 }
 
+/// Whether the model builds in microbatches.
+fn builds_in_microbatches(model: &Bound<'_, PyAny>) -> PyResult<bool> {
+    config_value(model.py(), &model_values(model)?, INCREMENTAL_MODE_KEY)?
+        .eq(MICROBATCH_INCREMENTAL_MODE)
+}
+
 /// The SQL-test wide window for a non-microbatch model whose SQL reads the cursor intrinsics.
 fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py = model.py();
     let query: String = query_sql(model)?.extract()?;
     let values = model_values(model)?;
-    let microbatch: bool =
-        config_value(py, &values, INCREMENTAL_MODE_KEY)?.eq(MICROBATCH_INCREMENTAL_MODE)?;
-    if microbatch
+    if builds_in_microbatches(model)?
         || !CURSOR_INTRINSIC_NAMES
             .iter()
             .any(|name| query.contains(name))
