@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { QueueEntry, Run, RunNode, RunStatement } from '$lib/api';
-import { groupRetryRows, restartLines, restartableJobs, unstartedAttempts } from './group-retry-rows';
+import type { Run, RunNode } from '$lib/api';
+import { groupRetryRows, restartVersion, restartableJobs, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
 	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
@@ -136,50 +136,11 @@ describe('the running jobs a retry stops first', () => {
 	});
 });
 
-describe("a running job's stop-first rerun confirmation", () => {
-	const load = job('l1', 'load_job', 'running', null, { priority: 5, snapshotGeneration: 12 });
-	const nodes = [node('l1', 'stg_orders', 'success'), node('l1', 'fct_orders', 'running'), node('l1', 'rpt_orders', 'pending'), node('x1', 'other', 'running')];
-	const statement = (runId: string, status: RunStatement['status']) => ({ runId, status }) as RunStatement;
-	// Two running on this job, one finished, and one running on another job, which this rerun doesn't stop.
-	const statements = [statement('l1', 'running'), statement('l1', 'running'), statement('l1', 'completed'), statement('x1', 'running')];
-	const entry = (id: string, jobKey: string, upstream: string[], group = 'g1') => ({ run: { id, jobKey, parentRunId: group }, position: 1, waits: upstream.map((job) => ({ kind: 'upstream_job', runId: `${job}-run`, jobKey: job, attempt: null })) }) as unknown as QueueEntry;
-	// The server lists every unfinished upstream job: publish waits on load through export. audit waits on another
-	// job, and another group run's export waits on its own load_job.
-	const queue = [entry('p1', 'publish_job', ['load_job', 'export_job']), entry('e1', 'export_job', ['load_job']), entry('a1', 'audit_job', ['other_job']), entry('o1', 'export_job', ['load_job'], 'g2')];
-	const context = { groupRunId: 'g1', nodes, statements, queue, policy: 'pinned' as const, newest: 14 };
-
-	it('names what stops, what it keeps, its version, the jobs already waiting and how it queues', () => {
-		expect(restartLines([load], context)).toEqual([
-			'Cancels 2 running statements, on fct_orders.',
-			'Keeps the node it built; builds the other 2 again, including the one it was building.',
-			'Runs v12 again: this group run keeps one version.',
-			"export_job and publish_job, already waiting on it, wait for the new attempt; the rerun doesn't build their nodes.",
-			'The new attempt keeps priority 5 and joins the queue with a fresh time.'
-		]);
-	});
-
-	it("names the version the newest policy would pick only as a candidate, and leaves out what the page hasn't read", () => {
-		const [stops, , version, waiting] = restartLines([load], { ...context, statements: null, queue: null, policy: 'newest' });
-		expect([stops, version, waiting]).toEqual(['Stops fct_orders, which is running.', 'Runs the newest version that can serve it when it starts, v14 if it still fits; this attempt runs v12.', 'Jobs after it wait for the new attempt.']);
-		expect(restartLines([load], { ...context, policy: 'newest', newest: 12 })[2]).toBe('Runs v12 again, unless a newer version that can serve it is published before it starts.');
-	});
-
-	it('matches waits by job, so a queue read from before an earlier retry still names the job waiting', () => {
-		// The queue still lists export_job's wait on load_job's first attempt; the page has moved on to its second.
-		const second = job('l2', 'load_job', 'running', 2, { priority: 5, snapshotGeneration: 12 });
-		expect(restartLines([second], { ...context, nodes: [node('l2', 'fct_orders', 'running')] })[3]).toBe("export_job and publish_job, already waiting on it, wait for the new attempt; the rerun doesn't build their nodes.");
-	});
-
-	it("counts no function as kept, since the server creates a function again for the unbuilt nodes that call it", () => {
-		const fn = (status: RunNode['status']) => ({ runId: 'l1', nodeKey: 'udf:cents', kind: 'udf', status }) as RunNode;
-		const lines = restartLines([load], { ...context, nodes: [fn('success'), ...nodes] });
-		expect(lines.slice(1, 3)).toEqual(['Keeps the node it built; builds the other 2 again, including the one it was building.', 'Functions it built are created again where the nodes it builds again call them.']);
-		// A function not built yet is built again like any other node, and nothing more is said.
-		expect(restartLines([load], { ...context, nodes: [fn('pending'), ...nodes] }).slice(1, 3)).toEqual(['Keeps the node it built; builds the other 3 again, including the one it was building.', 'Runs v12 again: this group run keeps one version.']);
-	});
-
-	it('says when nothing had finished and nothing waits', () => {
-		const lines = restartLines([load], { ...context, nodes: [node('l1', 'fct_orders', 'running'), node('l1', 'rpt_orders', 'pending')], queue: [] });
-		expect([lines[1], lines[3]]).toEqual(['Builds all 2 nodes again, including the one it was building; none had finished.', 'No job is waiting on it.']);
+describe("a stop-first rerun's version line", () => {
+	const on = (generation: number | null) => job('l1', 'load_job', 'running', null, { snapshotGeneration: generation });
+	it('names the newer version only when a newest-version group could move to it', () => {
+		expect(restartVersion([on(1)], 'newest', 2)).toBe('Current: v1. Uses v2 if compatible.');
+		// Pinned, already newest, unknown or attempts on different versions: the version can't change, or isn't one line.
+		expect([restartVersion([on(1)], 'pinned', 2), restartVersion([on(2)], 'newest', 2), restartVersion([on(1)], 'newest', null), restartVersion([on(1), on(2)], 'newest', 3)]).toEqual([null, null, null, null]);
 	});
 });

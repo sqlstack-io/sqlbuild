@@ -674,10 +674,6 @@ export function createRunDetailState(runId: string) {
 		get banners() {
 			return banners;
 		},
-		/** The location's queue: empty while no job of the run is queued, null while it is unread. */
-		get queue() {
-			return anyQueued ? (queueRes.data ?? null) : [];
-		},
 		get statements() {
 			return statements;
 		},

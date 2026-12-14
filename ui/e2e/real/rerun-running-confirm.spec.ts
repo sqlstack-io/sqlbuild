@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
 
 // A running job of a group run is rerun from its row while a later job waits on it and a new version is published.
-// The confirmation says what stops, what it keeps and builds again, the version, which job already waits and how the
-// new attempt queues; then the server's state is checked against each of those. Every wait watches the server.
+// The confirmation is short, with a version line only when the version may change; the server's state is then
+// checked: the attempt stopped, only unfinished nodes rerun, priority kept, a fresh queue time and the next job waiting.
 test.use({ viewport: { width: 1280, height: 900 } });
 
 let server: RealServer;
@@ -79,18 +79,12 @@ async function confirmAndCheck(page: Page, groupRunId: string, first: RunRecord)
 	return retry;
 }
 
-test('a newest-version group: the confirmation names what stops, keeps and waits, and the retry matches it', async ({ page }) => {
+test('a newest-version group: the confirmation names the newer version, and the retry runs it', async ({ page }) => {
 	test.setTimeout(300_000);
 	const { groupRunId, first, published } = await heldWithNewVersion(page, 'restart_job_group', 'newest');
 	const confirm = page.getByTestId('confirm-dialog');
-	await expect(confirm).toContainText('Rerun held_job?');
-	await expect(confirm.locator('li')).toHaveText([
-		'Stops held, which is running.',
-		'Keeps the node it built; builds the other 1 again, including the one it was building.',
-		`Runs the newest version that can serve it when it starts, v${published} if it still fits; this attempt runs v${first.snapshot_generation}.`,
-		"after_hold_job, already waiting on it, waits for the new attempt; the rerun doesn't build its nodes.",
-		`The new attempt keeps priority ${first.priority} and joins the queue with a fresh time.`
-	]);
+	await expect(confirm.getByRole('heading')).toHaveText('Stop and rerun held_job?');
+	await expect(confirm.locator('.lead')).toHaveText(['Only unfinished nodes will rerun.', `Current: v${first.snapshot_generation}. Uses v${published} if compatible.`]);
 	await confirm.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
 	await page.screenshot({ path: test.info().outputPath('confirm-newest.png') });
 
@@ -103,7 +97,8 @@ test('a pinned group: the confirmation keeps the version, and so does the retry'
 	const { groupRunId, first, published } = await heldWithNewVersion(page, 'pinned_restart_job_group', 'pinned');
 	expect(published).toBeGreaterThan(first.snapshot_generation!);
 	const confirm = page.getByTestId('confirm-dialog');
-	await expect(confirm.locator('li').nth(2)).toHaveText(`Runs v${first.snapshot_generation} again: this group run keeps one version.`);
+	// Pinned: the version can't change, so no version line.
+	await expect(confirm.locator('.lead')).toHaveText(['Only unfinished nodes will rerun.']);
 	await confirm.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
 	await page.screenshot({ path: test.info().outputPath('confirm-pinned.png') });
 	const retry = await confirmAndCheck(page, groupRunId, first);
