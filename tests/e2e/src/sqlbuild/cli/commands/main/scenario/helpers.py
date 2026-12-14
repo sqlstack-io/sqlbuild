@@ -1528,11 +1528,56 @@ __expected__daily_orders AS (
 )
 SELECT 1
 """,
+    # The plan binds this first build to its whole window; the inputs it reads change nothing.
+    "order_status__far_apart_loads": """\
+SCENARIO (description 'Orders loaded centuries apart all land in the first build.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '1900-01-01 00:00:00'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2999-12-31 00:00:00'::{ts}, 100
+),
+__expected__order_status AS (
+  SELECT 1 AS order_id, '1900-01-01 00:00:00'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2999-12-31 00:00:00'::{ts}, 100
+)
+SELECT 1
+""",
+    "order_status__empty": """\
+SCENARIO (description 'An empty input builds no orders.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, NULL::{ts} AS ordered_at, 1 AS amount WHERE FALSE
+),
+__expected__order_status AS (
+  SELECT 1 AS order_id, NULL::{ts} AS ordered_at, 1 AS amount WHERE FALSE
+)
+SELECT 1
+""",
 }
+
+_CURSOR_MERGE_MODEL: str = """\
+MODEL (
+  description 'Each order loaded in the window, merged by order.',
+  materialized incremental,
+  incremental_strategy merge,
+  unique_key [order_id],
+  cursor ordered_at,
+  cursor_type timestamp,
+  cursor_grain second,
+  cursor_inputs (
+    orders ordered_at,
+  ),
+);
+SELECT o.order_id, o.ordered_at, o.amount
+FROM __ref("orders") AS o
+WHERE o.ordered_at >= __cursor_start() AND o.ordered_at < __cursor_end()
+"""
 
 
 def build_cursor_window_project_files(*, project_toml: str, timestamp_type: str) -> dict[str, str]:
-    """A project whose microbatch model's first-build window comes from its fixtures' rows."""
+    """Microbatch models whose first-build window comes from their fixtures, and a merge model."""
 
     return {
         "sqlbuild_project.toml": project_toml,
@@ -1545,6 +1590,7 @@ def build_cursor_window_project_files(*, project_toml: str, timestamp_type: str)
         "sql/models/daily_orders_from_second.sql": _CURSOR_WINDOW_MODEL.format(
             cursor_start="\n  cursor_start '2026-01-02',"
         ),
+        "sql/models/order_status.sql": _CURSOR_MERGE_MODEL,
         **{
             f"tests/scenarios/{name}.sql": scenario.replace("{ts}", timestamp_type)
             for name, scenario in _CURSOR_WINDOW_SCENARIOS.items()

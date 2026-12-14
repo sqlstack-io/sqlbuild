@@ -63,6 +63,16 @@ _SUPPORTED: tuple[str, ...] = (
             expected_network_attempts=False,
         ),
         CursorWindowScenarioTestCase(
+            description="duckdb warehouse keeps a merge model's planned window",
+            project_toml=_DUCKDB,
+            timestamp_type="TIMESTAMP",
+            run_on="warehouse",
+            scenarios=("order_status__far_apart_loads", "order_status__empty"),
+            expected_exit_code=0,
+            expected_text="PASS=2  FAIL=0  TOTAL=2",
+            expected_network_attempts=False,
+        ),
+        CursorWindowScenarioTestCase(
             description="a window DuckDB cannot hold is refused locally without connecting",
             project_toml=_SNOWFLAKE,
             timestamp_type="TIMESTAMP_NTZ",
