@@ -81,9 +81,7 @@ const sectionWord = (section: PlanPageSection) => SECTION_WORD[section] ?? secti
 /** A count in a breakdown, such as "87 query" or "1 seed": seeds say one or many. */
 const counted = (n: number, word: string) => (word === 'seeds' ? plural(n, 'seed') : `${n.toLocaleString()} ${word}`);
 /** Sections whose rows are catalog models, so they link to the catalog. */
-const MODEL_ROWS = new Set<PlanPageSection>(['query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed', 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'held_back', 'unchanged']);
-/** A whole plan's full refresh, which plan-text sums by materialization rather than listing as a section of models. */
-const TITLE_SECTION: Record<string, PlanPageSection> = { 'Full refresh': 'full_refresh' };
+const MODEL_ROWS = new Set<PlanPageSection>(['full_refresh', 'query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed', 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'held_back', 'unchanged']);
 /** The notes a section's subtitle can say once for its rows: why `--changed` runs them. */
 const ROW_NOTES = new Set(['run_reason', 'reads']);
 
@@ -324,7 +322,7 @@ const REST_TEMPLATE = 'Other warnings';
 export function sectionCounts(plan: PlanDocument, sections: PlanSection[]): PlanSectionCount[] {
 	if (plan.sections) return plan.sections;
 	const counts: PlanSectionCount[] = sections.flatMap((s) => {
-		const section = s.section ?? TITLE_SECTION[s.title];
+		const section = s.section;
 		return section ? [{ section, total: sectionSize(s), notes: [] }] : [];
 	});
 	const warnings = looseWarnings(plan, sections).length;
@@ -338,7 +336,7 @@ export function sectionCounts(plan: PlanDocument, sections: PlanSection[]): Plan
  */
 export function planGroups(plan: PlanDocument, refresh: (job: string) => string = (job) => `job ${job}`, diffs: ReadonlyMap<string, PlanDiff | null> = new Map()): PlanGroup[] {
 	const sections: PlanSection[] = [...planSections(plan), ...(plan.changed ? changedSections(plan.changed, refresh, plan.pages) : [])];
-	const textOf = new Map(sections.map((s) => [s.section ?? TITLE_SECTION[s.title], s]));
+	const textOf = new Map(sections.map((s) => [s.section, s]));
 	const counts = sectionCounts(plan, sections);
 	const warnings = looseWarnings(plan, sections);
 	const warningTotal = counts.find((c) => c.section === 'warnings')?.total ?? 0;
@@ -356,8 +354,7 @@ export function planGroups(plan: PlanDocument, refresh: (job: string) => string 
 		let complete = true;
 		for (const c of mine) {
 			const entries = textOf.get(c.section)?.entries ?? [];
-			// The server's count of rows sent, which is the next page's offset: a full refresh folds its rows into one per
-			// materialization, so the rows shown say nothing of how many have arrived.
+			// The server's count of rows sent, which is the next page's offset.
 			const loaded = loadedRows(plan, c.section);
 			if (!whole) pages.push({ section: c.section, loaded, total: c.total });
 			// A section's rows follow the one before only once that one is all loaded, so rows read in order.
