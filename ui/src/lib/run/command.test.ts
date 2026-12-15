@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
 import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
@@ -264,5 +264,22 @@ describe('changed build counts', () => {
 		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' });
 		expect(counts).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: 'Model orders cannot plan a full rebuild' });
 		expect(changedBuildLabel(counts, 'bar')).toEqual({ label: 'Build 4 changed', extra: null, tooltip: 'Plan failing: Model orders cannot plan a full rebuild' });
+	});
+});
+
+describe('the pieces a shown command wraps between', () => {
+	it('keeps an option with its value and a quoted value whole, and leaves a switch and its next word apart', () => {
+		expect(commandUnits(`sqb build -s a b --full-refresh dim_x --vars '{"day": 7}' --warehouse WH_LARGE --changed=definition --start-cursor-int -5`)).toEqual([
+			'sqb',
+			'build',
+			'-s a',
+			'b',
+			'--full-refresh',
+			'dim_x',
+			`--vars '{"day": 7}'`,
+			'--warehouse WH_LARGE',
+			'--changed=definition',
+			'--start-cursor-int -5'
+		]);
 	});
 });

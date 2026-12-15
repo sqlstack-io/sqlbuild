@@ -2,6 +2,7 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import CommandText from '$lib/run/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import type { Run } from '$lib/api';
@@ -56,7 +57,7 @@
 
 		<InspectorSection title="What ran">
 			<dl>
-				{#if p?.command}<dt>Command</dt><dd>{@render copyable(p.command, 'Copy command')}</dd>{/if}
+				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText text={p.command} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>

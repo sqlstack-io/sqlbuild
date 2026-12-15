@@ -67,6 +67,24 @@ export function shellQuote(word: string): string {
 	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
+/**
+ * `text`, a command as written, in the pieces a line of it may wrap between: each word as written, quotes kept, and
+ * an option with its value as one, such as `--warehouse WH_LARGE`. A switch and a word written `--flag=value` stand alone.
+ */
+export function commandUnits(text: string): string[] {
+	const words = text.match(/(?:[^\s'"\\]+|'[^']*'?|"(?:\\.|[^"\\])*"?|\\.?)+/g) ?? [];
+	const verb = (words[0] === 'sqb' ? words[1] : words[0]) as LaunchVerb;
+	const isOption = (word: string | undefined) => !!word && word.startsWith('-') && !/^-\d/.test(word);
+	const units: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		const type = VERBS.some((v) => v.name === verb) ? flagSpec(verb, word)?.type : undefined;
+		const takesValue = isOption(word) && !word.includes('=') && type !== 'bool' && type !== 'attached';
+		units.push(takesValue && i + 1 < words.length && !isOption(words[i + 1]) ? `${word} ${words[++i]}` : word);
+	}
+	return units;
+}
+
 /** The argument tokens after `sqb`, exactly as the server receives them. */
 export function commandTokens(text: string): string[] {
 	const tokens = tokenize(text);
