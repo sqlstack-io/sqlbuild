@@ -49,16 +49,17 @@ def list_price(*, region: str | None, edition: str = DEFAULT_LIST_PRICE_EDITION)
 def resolve_credit_price(
     *, connection: Any, cache_dir: Path | None, now: datetime | None = None
 ) -> CreditPrice:
-    """The rate-sheet price, else the list price; kept per account, role and UTC day."""
+    """The rate-sheet price, else the list price; kept per account and role."""
 
     row: tuple[Any, ...] = (*(_account(connection=connection) or ()), None, None, None, None)
     account, region, role, secondary = row[:4]
     if not account:
         return _rate_sheet(connection=connection) or list_price(region=region)
     moment: datetime = now or datetime.now(UTC)
-    day: str = moment.date().isoformat()
-    key: str = f"{account}|{role}|{secondary}|{day}"
-    held: dict[str, Any] = {k: v for k, v in _read_cache(cache_dir).items() if k.endswith(day)}
+    key: str = f"{account}|{role}|{secondary}"
+    held: dict[str, Any] = {
+        k: v for k, v in _read_cache(cache_dir).items() if _kept_price(entry=v, now=moment)
+    }
     kept: CreditPrice | None = _kept_price(entry=held.get(key), now=moment)
     if kept is not None:
         return kept
@@ -108,15 +109,18 @@ def _rate_sheet(*, connection: Any) -> CreditPrice | None:
 
 
 def _kept_price(*, entry: Any, now: datetime) -> CreditPrice | None:
-    """The price a cache entry holds; a list price only for the hour after it was read."""
+    """A cache entry's price: a rate sheet's for its UTC day, a list price's for the next hour."""
 
     try:
         rate, source, read_at = entry
         price: CreditPrice = CreditPrice(Decimal(str(rate)), str(source))
-        age: float = (now - datetime.fromisoformat(str(read_at))).total_seconds()
+        read: datetime = datetime.fromisoformat(str(read_at))
+        age: float = (now - read).total_seconds()
     except (ValueError, TypeError, InvalidOperation):
         return None
-    return price if source == RATE_SHEET_SOURCE or age < LIST_PRICE_RETRY_SECONDS else None
+    if source == RATE_SHEET_SOURCE:
+        return price if read.date() == now.date() else None
+    return price if age < LIST_PRICE_RETRY_SECONDS else None
 
 
 def _read_cache(cache_dir: Path | None) -> dict[str, Any]:

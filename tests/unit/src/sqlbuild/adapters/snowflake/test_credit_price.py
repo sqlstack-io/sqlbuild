@@ -317,6 +317,32 @@ def test_given_table_from_before_prices_when_adding_columns_twice_then_both_exis
                 ("2.00", "rate_sheet", True),
             ],
         ),
+        CreditPriceLookupsTestCase(
+            description="a refusal just before midnight is kept for its whole hour",
+            lookups=[
+                (890, role_account_row("ANALYST"), None, True),
+                (910, role_account_row("ANALYST"), _GRANTED, False),
+                (951, role_account_row("ANALYST"), _GRANTED, False),
+            ],
+            expected_results=[
+                ("3.00", "list_price", True),
+                ("3.00", "list_price", False),
+                ("1.73", "rate_sheet", True),
+            ],
+        ),
+        CreditPriceLookupsTestCase(
+            description="a rate-sheet price read just before midnight is read again after it",
+            lookups=[
+                (890, role_account_row("ANALYST"), _GRANTED, False),
+                (895, role_account_row("ANALYST"), (Decimal("9.99"), "USD"), False),
+                (910, role_account_row("ANALYST"), (Decimal("2.00"), "USD"), False),
+            ],
+            expected_results=[
+                ("1.73", "rate_sheet", True),
+                ("1.73", "rate_sheet", False),
+                ("2.00", "rate_sheet", True),
+            ],
+        ),
     ],
     ids=lambda case: case.description,
 )
