@@ -25,6 +25,7 @@ const variable = (v: Partial<SelectionVariable> & { name: string }): SelectionVa
 const VARIABLES = [
 	variable({ name: 'lookback_days', allowed: ['3', '7', '14'], projectDefault: '3', targetValue: '14', jobs: [{ job: 'core_build', value: '7' }] }),
 	variable({ name: 'region', projectDefault: 'eu' }),
+	variable({ name: 'currency', allowed: ['USD', 'EUR'], projectDefault: 'USD', jobs: [{ job: 'core_build', value: 'GBP' }] }),
 	variable({ name: 'secret_prefix', projectDefault: '[REDACTED]', jobs: [{ job: 'other', value: '[REDACTED]' }] })
 ];
 const data = (over: Partial<AssistData> = {}): AssistData => ({
@@ -42,7 +43,7 @@ describe('the Plan command’s suggestions', () => {
 	it('lists the options people reach for first, with how many warehouses and variables each offers', () => {
 		const flags = at('sqb build --v')!;
 		expect(flags.items.map((i) => i.label)).toEqual(['--vars', '--verbose']);
-		expect(flags.items[0].facts[0].text).toBe('3 variables');
+		expect(flags.items[0].facts[0].text).toBe('4 variables');
 		expect(at('sqb build --')!.items.slice(0, 4).map((i) => i.label)).toEqual(['--select', '--exclude', '--warehouse', '--vars']);
 		expect(at('sqb build --wa')!.items[0].facts[0].text).toBe('3 on prod');
 	});
@@ -72,6 +73,12 @@ describe('the Plan command’s suggestions', () => {
 		const outside = at('sqb build --vars lookback_days=9')!;
 		expect(outside.miss).toContain('takes one of these');
 		expect(outside.items.some((i) => i.label === '9')).toBe(false);
+		// The start of an allowed value is inside the list, and is never itself a choice.
+		const start = at('sqb build --vars lookback_days=1')!;
+		expect([start.miss, start.items.map((i) => i.label)]).toEqual([null, ['14']]);
+		// Current is the value in force: here the job's, which the list doesn't allow, so no row is.
+		expect(at('sqb build --select job:core_build --vars currency=')!.items.map((i) => `${i.label}${i.now ? '*' : ''}`)).toEqual(['USD', 'EUR']);
+		expect(at('sqb build --vars currency=')!.items.map((i) => `${i.label}${i.now ? '*' : ''}`)).toEqual(['USD*', 'EUR']);
 		// Without a list of values, what was typed is a choice.
 		expect(at('sqb build --vars region=apac')!.items[0]).toMatchObject({ label: 'apac', insert: 'region=apac' });
 	});
@@ -92,12 +99,27 @@ describe('the Plan command’s suggestions', () => {
 		expect(loose.unsure, 'the top row only holds the text').toBe(true);
 		expect(at('sqb build --select zzz')!.miss).toBe('Nothing matches `zzz`');
 		expect(at('sqb build --select tag:orders_team,cust')!.from, 'the plan keeps the parts before the comma').toBe('sqb build --select tag:orders_team'.length);
+		expect(at('sqb build ord')!.from, 'a whole word stays in the plan, so it never plans the whole project').toBe('sqb build ord'.length);
+	});
+
+	it('marks a loose warehouse or variable match as unsure, and puts matches from the start first', () => {
+		expect(at('sqb build --warehouse arg')!.unsure).toBe(true);
+		expect(at('sqb build --warehouse tr')!.unsure).toBe(false);
+		expect(at('sqb build --warehouse LARGE')!.unsure, 'by the warehouse it means too').toBe(false);
+		expect(at('sqb build --vars days')!.unsure).toBe(true);
+		const r = at('sqb build --vars re')!;
+		expect([r.unsure, r.items[0].label]).toEqual([false, 'region']);
 	});
 
 	it('picks a variable’s value in place of an earlier setting of it', () => {
 		const text = 'sqb build --vars region=eu --vars region=';
 		const result = assist(text, text.length, data())!;
 		expect(applyItem(text, result, { ...result.items[0], insert: 'region=us' }).text).toBe('sqb build --vars region=us ');
+		// A later setting would win, so it goes too, and the caret stays after the picked value.
+		const later = 'sqb build --vars region= --vars region=eu --full-refresh';
+		const first = assist(later, 'sqb build --vars region='.length, data())!;
+		const picked = applyItem(later, first, { ...first.items[0], insert: 'region=us' });
+		expect(picked).toEqual({ text: 'sqb build --vars region=us --full-refresh', caret: 'sqb build --vars region=us '.length });
 	});
 });
 

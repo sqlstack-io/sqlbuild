@@ -204,12 +204,14 @@ function valueItems(v: SelectionVariable, job: string | null, target: string): I
 		...layers(v, job, {}, target).map((l) => ({ value: valueText(l.value), said: l.from === 'target' ? `${target} value` : l.label, from: l.from })),
 		...v.jobs.filter((j) => j.job !== job).map((j) => ({ value: j.value, said: `Job ${j.job}`, from: 'job' as const }))
 	].filter((s) => !hidden(s.value));
+	const force = layers(v, job, {}, target)[0];
+	const inForce = force && !hidden(force.value) ? valueText(force.value) : null;
 	const candidates = v.allowed ? [...set.filter((s) => v.allowed!.includes(s.value)), ...v.allowed.map((value) => ({ value, said: 'Allowed', from: undefined }))] : set;
 	const seen = new Set<string>();
-	return candidates.flatMap(({ value, said, from }, i) => {
+	return candidates.flatMap(({ value, said, from }) => {
 		if (seen.has(value)) return [];
 		seen.add(value);
-		return [{ key: value, label: value, insert: shellQuote(`${v.name}=${value}`), now: i === 0, facts: [{ text: said, from, title: from && fromTitle(from, target) }], tags: [], detail: [] }];
+		return [{ key: value, label: value, insert: shellQuote(`${v.name}=${value}`), now: value === inForce, facts: [{ text: said, from, title: from && fromTitle(from, target) }], tags: [], detail: [] }];
 	});
 }
 
@@ -275,9 +277,10 @@ function selectorAssist(text: string, caret: number, parts: CommandParts, data: 
 			.map((s) => ({ key: `${g.name}|${s.insert}`, label: s.insert, insert: s.insert, next: !s.complete, group: g.name, count: s.count, facts: s.hint ? [{ text: s.hint }] : [], tags: [], detail: [], selector: { type: s.type, label: s.label, plus: s.insert.slice(Math.max(s.insert.lastIndexOf(','), s.insert.lastIndexOf('~')) + 1).startsWith('+'), complete: s.complete } }))
 	);
 	if (!items.length && !unmatched(ctx.text, parts.verb, data.vocabulary)) return null;
-	// The plan leaves out only the comma part being typed, so `job:nightly,ord` still plans the job.
+	// The plan leaves out only the comma part being typed, so `job:nightly,ord` still plans the job. A whole word
+	// stays in: without it the command could have no selector, and plan the whole project or an empty `--select`.
 	const comma = ctx.text.lastIndexOf(',') + 1;
-	const from = comma ? ctx.start + comma - 1 : ctx.start;
+	const from = comma ? ctx.start + comma - 1 : ctx.end;
 	const lead = items[0]?.selector?.label.toLowerCase() ?? '';
 	return { kind: 'selector', from, start: ctx.start, end: ctx.end, title: 'Selectors', typed, unsure: !!items.length && !!typed && !lead.startsWith(typed), items, miss: items.length ? null : `Nothing matches \`${ctx.text}\``, notes: [] };
 }
@@ -302,8 +305,9 @@ export function assist(text: string, caret: number, data: AssistData): Assist | 
 		const all = Object.keys(names)
 			.sort((a, b) => Number(b === now) - Number(a === now) || a.localeCompare(b))
 			.map((name) => warehouseItem(name, names[name], effective, name === now, data.target));
-		const hits = all.filter((item) => item.label.toLowerCase().includes(q) || item.facts[0].text.toLowerCase().includes(q));
-		return { kind: 'warehouse', from: place.from, start: place.start, end: place.end, title: `Warehouses on ${data.target}`, typed: place.query, items: hits.length ? hits : all, miss: hits.length ? null : `No warehouse named \`${place.query}\` on \`${data.target}\``, notes: notesFor('warehouse', parts, data) };
+		const strong = (item: Item) => item.label.toLowerCase().startsWith(q) || item.facts[0].text.toLowerCase().startsWith(q);
+		const hits = byStart(all.filter((item) => item.label.toLowerCase().includes(q) || item.facts[0].text.toLowerCase().includes(q)), strong);
+		return { kind: 'warehouse', from: place.from, start: place.start, end: place.end, title: `Warehouses on ${data.target}`, typed: place.query, unsure: !!q && !!hits.length && !strong(hits[0]), items: hits.length ? hits : all, miss: hits.length ? null : `No warehouse named \`${place.query}\` on \`${data.target}\``, notes: notesFor('warehouse', parts, data) };
 	}
 	const variables = data.variables?.variables;
 	if (place && place.kind !== 'warehouse' && takes('--vars') && variables) {
@@ -316,18 +320,19 @@ export function assist(text: string, caret: number, data: AssistData): Assist | 
 		if (place.kind === 'var-name') {
 			const q = place.query.toLowerCase();
 			const all = variables.map((v) => variableItem(v, own, inCommand, data));
-			const hits = all.filter((item) => item.label.toLowerCase().includes(q));
-			return { kind: 'var-name', from: place.from, start: place.start, end: place.end, title: `Variables on ${data.target}`, typed: place.query, items: hits.length ? hits : all, miss: hits.length ? null : `No variable named \`${place.query}\``, notes: notesFor('vars', parts, data) };
+			const strong = (item: Item) => item.label.toLowerCase().startsWith(q);
+			const hits = byStart(all.filter((item) => item.label.toLowerCase().includes(q)), strong);
+			return { kind: 'var-name', from: place.from, start: place.start, end: place.end, title: `Variables on ${data.target}`, typed: place.query, unsure: !!q && !!hits.length && !strong(hits[0]), items: hits.length ? hits : all, miss: hits.length ? null : `No variable named \`${place.query}\``, notes: notesFor('vars', parts, data) };
 		}
 		const variable = variables.find((v) => v.name === place.name);
 		const subject = variable && variableItem(variable, own, inCommand, data);
 		const all = variable ? valueItems(variable, own, data.target) : [];
 		// A declared list of values is the only choice: a value outside it can't be picked.
-		const outside = !!variable?.allowed && !!place.query && !variable.allowed.includes(place.query);
+		const outside = !!variable?.allowed && !!place.query && !variable.allowed.some((a) => a.toLowerCase().startsWith(place.query.toLowerCase()));
 		const hits = all.filter((item) => item.label.toLowerCase().startsWith(place.query.toLowerCase()));
 		// What was typed is a choice too, so Enter finishes a value no list holds.
 		const typed: Item[] =
-			place.query && !outside && !all.some((item) => item.label === place.query)
+			place.query && !variable?.allowed && !all.some((item) => item.label === place.query)
 				? [{ key: `typed:${place.query}`, label: place.query, insert: shellQuote(`${place.name}=${place.query}`), facts: [{ text: 'As typed', from: 'run', title: fromTitle('run', data.target) }], tags: [], detail: [] }]
 				: [];
 		const said: Note[] = variable ? [] : [{ tone: 'warn', text: `No variable named \`${place.name}\`` }];
@@ -361,18 +366,24 @@ export function applyItem(text: string, result: Assist, item: Item): { text: str
 	const rest = text.slice(result.end).replace(/^\s+/, '');
 	const tail = open && rest ? ` ${rest}` : rest;
 	if (result.kind !== 'var-value') return { text: head + tail, caret: head.length };
-	const kept = dropEarlier(head, item.insert.replace(/^['"]/, '').split('=')[0]);
-	return { text: kept + tail, caret: kept.length };
+	return dropOthers(head + tail, item.insert.replace(/^['"]/, '').split('=')[0], result.start, head.length);
 }
 
-/** `text` without every `--vars name=…` but its last, since the last would win anyway. */
-function dropEarlier(text: string, name: string): string {
+/** `text` without every `--vars name=…` but the one whose value starts at `keep`, which would otherwise lose to a later one. */
+function dropOthers(text: string, name: string, keep: number, caret: number): { text: string; caret: number } {
 	const all = spans(text);
-	const pairs = all.flatMap((s, i) => (s.value === '--vars' && all[i + 1]?.value.startsWith(`${name}=`) ? [{ start: s.start, end: all[i + 1].end }] : []));
+	const pairs = all.flatMap((s, i) => (s.value === '--vars' && all[i + 1]?.value.startsWith(`${name}=`) && all[i + 1].start !== keep ? [{ start: s.start, end: all[i + 1].end }] : []));
 	let out = text;
-	for (const pair of pairs.slice(0, -1).reverse()) out = out.slice(0, pair.start) + out.slice(pair.end).replace(/^\s+/, '');
-	return out;
+	for (const pair of pairs.reverse()) {
+		const gap = out.slice(pair.end).match(/^\s*/)![0].length;
+		out = out.slice(0, pair.start) + out.slice(pair.end + gap);
+		if (pair.start < caret) caret -= pair.end + gap - pair.start;
+	}
+	return { text: out, caret };
 }
+
+/** `items` with the ones `strong` holds first, each part in its order. */
+const byStart = (items: Item[], strong: (item: Item) => boolean) => [...items.filter(strong), ...items.filter((item) => !strong(item))];
 
 /**
  * Where in `text` the server's refused word sits: `location.word` indexes the command's tokens as sent, after a
