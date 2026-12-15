@@ -65,3 +65,71 @@ test('the Plan page’s command says nothing matches a selector, and completes a
 		await expect(page.locator('.ac button code').first()).toHaveText(offered);
 	}
 });
+
+// At the width of a laptop window split in two, where the Plan command sits near the right edge.
+test.describe('a narrow window', () => {
+	test.use({ viewport: { width: 1100, height: 560 } });
+
+	/**
+	 * Where the highlighted row sits against its menu's box, the menu's own place on screen, and whether anything
+	 * else scrolled: arrows scroll the menu, never the page.
+	 */
+	const state = (page: Page, menu: string, row: string) =>
+		page.locator(menu).evaluate((m, row) => {
+			const box = m.getBoundingClientRect();
+			const r = m.querySelector(row)!.getBoundingClientRect();
+			const scrolled = [document.scrollingElement!, ...document.querySelectorAll('body *')].filter((e) => !m.contains(e) && e.scrollTop > 0).length;
+			return { whole: r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5, menuTop: Math.round(box.top), scrollTop: m.scrollTop, overflows: m.scrollHeight > m.clientHeight, scrolled };
+		}, row);
+
+	async function traverse(page: Page, key: (k: string) => Promise<void>, menu: string, row: string, heading: string, steps: number) {
+		const start = await state(page, menu, row);
+		expect(start.overflows, 'the list is longer than its menu').toBe(true);
+		for (const k of ['ArrowDown', 'ArrowUp']) {
+			for (let i = 0; i < steps; i++) {
+				await key(k);
+				const now = await state(page, menu, row);
+				expect(now.whole, `${k} ${i + 1}`).toBe(true);
+				expect([now.menuTop, now.scrolled], 'the page stays put').toEqual([start.menuTop, start.scrolled]);
+			}
+			if (k === 'ArrowDown') expect((await state(page, menu, row)).scrollTop).toBeGreaterThan(0);
+		}
+		// Back on the first row, its group heading shows too.
+		expect((await state(page, menu, row)).scrollTop).toBe(0);
+		await expect(page.locator(menu).locator(heading).first()).toBeInViewport();
+	}
+
+	test('the Plan command’s arrows keep the highlighted row in view, and the menu ends inside the window', async ({ page }) => {
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select')}`);
+		const command = page.getByRole('textbox', { name: 'Command', exact: true });
+		await expect(command).toHaveValue('sqb build --select', { timeout: 20_000 });
+		await command.click();
+		await command.press('End');
+		await command.pressSequentially(' ');
+		const rows = await page.locator('.ac button').count();
+		await traverse(page, (k) => command.press(k), '.ac', 'button.on', '.ac-head', rows - 1);
+		// The options list, opened by a field near the window's right edge, ends inside it.
+		await command.fill('sqb build --select job:core_build --');
+		await command.press('End');
+		await command.pressSequentially('warehouse ');
+		const right = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().right);
+		await expect(page.locator('.ac .tail')).toHaveText('default');
+		expect(await right('.ac')).toBeLessThanOrEqual(1100 - 8);
+		expect(await right('.ac .tail')).toBeLessThanOrEqual(1100 - 8);
+		await command.fill('sqb build --');
+		await command.press('End');
+		await command.pressSequentially('-');
+		await command.press('Backspace');
+		await expect(page.locator('.ac button').first()).toBeVisible();
+		expect(await right('.ac')).toBeLessThanOrEqual(1100 - 8);
+	});
+
+	test('the selection bar’s arrows keep the highlighted row in view', async ({ page }) => {
+		await openLineage(page);
+		await expect(options(page).first()).toBeVisible();
+		const rows = await options(page).count();
+		await traverse(page, (k) => field(page).press(k), '.sel-suggest[role="listbox"]', '.sg-row.active', '.sg-head', rows - 1);
+		const box = await page.locator('.sel-suggest').evaluate((e) => e.getBoundingClientRect().right);
+		expect(box).toBeLessThanOrEqual(1100 - 8);
+	});
+});

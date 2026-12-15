@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
@@ -49,6 +50,7 @@
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
+	import { revealRow, withinWindow } from '$lib/browser/menu';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
@@ -499,6 +501,14 @@
 	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
 	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
 
+	let acEl = $state<HTMLElement | null>(null);
+	/** Scrolls the list, not the page, to the highlighted row. */
+	const revealActive = () => revealRow(acEl, acEl?.querySelector('button.on'), '.ac-head');
+	// A new list starts at its top, where its highlight is.
+	$effect(() => {
+		if (suggestions.length) untrack(revealActive);
+	});
+
 	function track() {
 		caret = cmdEl?.selectionStart ?? cmd.length;
 		acOpen = true;
@@ -524,12 +534,10 @@
 		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
 		if (e.key === 'Escape' && acOpen && unmatched) acOpen = false;
 		if (!acOpen || !suggestions.length) return;
-		if (e.key === 'ArrowDown') {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			acIndex = (acIndex + 1) % suggestions.length;
-		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			acIndex = (acIndex - 1 + suggestions.length) % suggestions.length;
+			acIndex = (acIndex + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
+			void tick().then(revealActive);
 		} else if (e.key === 'Enter' || e.key === 'Tab') {
 			e.preventDefault();
 			pick(suggestions[acIndex]);
@@ -713,7 +721,7 @@
 			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
-				<div class="ac">
+				<div class="ac" bind:this={acEl} {@attach withinWindow}>
 					{#each suggestions as s, i (`${s.group ?? ''}|${s.value}`)}
 						{#if s.group && s.group !== suggestions[i - 1]?.group}<p class="ac-head">{s.group}</p>{/if}
 						<!-- raw-button: an option in the command's autocomplete list -->
@@ -723,7 +731,7 @@
 					{/each}
 				</div>
 			{:else if unmatched}
-				<div class="ac"><p class="none" role="status">Nothing matches <code>{unmatched}</code></p></div>
+				<div class="ac" {@attach withinWindow}><p class="none" role="status">Nothing matches <code>{unmatched}</code></p></div>
 			{/if}
 		</div>
 	</div>
@@ -1057,6 +1065,7 @@
 		left: 0;
 		z-index: 60;
 		width: 520px;
+		max-width: calc(100vw - 16px);
 		max-height: 300px;
 		overflow: auto;
 		margin-top: 4px;
