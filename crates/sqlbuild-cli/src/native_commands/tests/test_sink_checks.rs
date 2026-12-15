@@ -68,7 +68,7 @@ fn given_an_idle_interpreter_when_its_sinks_are_due_then_the_location_reports_th
             .enable_all()
             .build()
             .expect("runtime");
-        let (url, answered) = runtime.block_on(answering_server(&[]));
+        let (url, answered) = runtime.block_on(answering_server((&[], true)));
         let options = crate::native_commands::models::LocationServe {
             server_url: url,
             ..location_options(directory.path())

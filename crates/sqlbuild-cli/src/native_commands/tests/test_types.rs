@@ -562,12 +562,22 @@ pub(super) struct UnreachedReadsTestCase {
 
 pub(super) struct ServerRecoveryTestCase {
     pub(super) description: &'static str,
-    /// What the server answers in turn before it answers 200.
-    pub(super) statuses: &'static [u16],
+    /// What the server answers in turn before it answers 200: a status, and the control database cause case its error body names.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
     pub(super) attempts: usize,
-    /// Whether the sync was failing after each attempt.
-    pub(super) expected_failing: Vec<bool>,
-    pub(super) expected_line: &'static str,
+    /// After each attempt: the seconds until the next one, rounded up, and whether the sync was failing.
+    pub(super) expected_attempts: Vec<(u64, bool)>,
+    /// Whether the page was delivered, and the recovery line the sync then printed.
+    pub(super) expected_outcome: (bool, Option<&'static str>),
+}
+
+pub(super) struct RetriedReplanTestCase {
+    pub(super) description: &'static str,
+    /// What the server answers in turn before it answers 200 with nothing applied: a status, and the control database cause case its error body names. A failed delivery that is not busy takes two answers, the page's and its health report's.
+    pub(super) answers: &'static [(u16, Option<&'static str>)],
+    pub(super) attempts: usize,
+    /// Whether the page was delivered, and whether the completed sync plans again.
+    pub(super) expected_outcome: (bool, bool),
 }
 
 pub(super) struct SinkCheckTestCase {
@@ -618,4 +628,38 @@ pub(super) struct GroupStepsTestCase {
     pub(super) description: &'static str,
     pub(super) reported: Vec<serde_json::Value>,
     pub(super) expected_steps: Vec<&'static str>,
+}
+
+/// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.
+pub(super) struct HashReconcileTestCase {
+    pub(super) description: &'static str,
+    pub(super) rows: usize,
+    /// Rows at the start of the table the warehouse replaced with new events since the server mirrored it.
+    pub(super) replaced: usize,
+    /// The records sent, the history pages posted, the hashes named for removal, whether every page and removal named one scan the pages left incomplete, and the change token kept on the server.
+    pub(super) expected_outcome: (usize, usize, usize, bool, Option<String>),
+}
+
+/// A location starting against a server that keeps `tokens`, or that knows no reconcile request at all.
+pub(super) struct ScanTokenTestCase {
+    pub(super) description: &'static str,
+    /// The control server: a current one, or one older than the location.
+    pub(super) server: FakeServer,
+    /// The change tokens the server keeps for the location's state tables.
+    pub(super) tokens: serde_json::Value,
+    /// The reader's answer to the location's first read.
+    pub(super) page: serde_json::Value,
+    /// The change token the location's first read skips on, whether the sync stopped, and the history pages posted.
+    pub(super) expected_outcome: (Option<String>, bool, usize),
+}
+
+/// A fake control server over what it holds and was sent.
+pub(super) type FakeServer = fn(std::sync::Arc<std::sync::Mutex<FakeControl>>) -> axum::Router;
+
+/// What a fake control server holds and was sent.
+#[derive(Default)]
+pub(super) struct FakeControl {
+    pub(super) held: Vec<String>,
+    pub(super) tokens: serde_json::Value,
+    pub(super) requests: Vec<(String, serde_json::Value)>,
 }

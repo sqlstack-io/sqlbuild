@@ -11,6 +11,7 @@ use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::errors::ControlError;
 
@@ -19,6 +20,33 @@ use crate::store::errors::ControlError;
 pub enum ControlStore {
     Sqlite(SqliteStore),
     Postgres(sqlx_postgres::PgPool),
+}
+
+/// The connections a server's PostgreSQL pool may open, and whether its installation set them in `server.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControlPool {
+    pub connections: u32,
+    pub configured: bool,
+}
+
+impl ControlPool {
+    /// The size `configured` in `server.toml`, or else 10 connections plus 2 for each of the `workers` the server's launchers may run at once.
+    #[must_use]
+    pub fn for_server(configured: Option<std::num::NonZeroU32>, workers: usize) -> Self {
+        match configured {
+            Some(connections) => Self {
+                connections: connections.get(),
+                configured: true,
+            },
+            None => Self {
+                connections: crate::store::constants::POOL_CONNECTIONS.saturating_add(
+                    crate::store::constants::POOL_CONNECTIONS_PER_WORKER
+                        .saturating_mul(u32::try_from(workers).unwrap_or(u32::MAX)),
+                ),
+                configured: false,
+            },
+        }
+    }
 }
 
 /// A SQLite store's file, and an idle connection that keeps its WAL index between transactions.
@@ -199,6 +227,14 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
+    /// Append many new facts of one invocation in a fixed number of statements, however many there are: each event's storage ID, in the order given. Every event belongs to `invocation_id` and is new: one the store already holds is an error, since a retried fact is appended one at a time with its conflict evidence.
+    pub(crate) async fn append_control_events(
+        self,
+        (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
+    ) -> Result<(Self, Vec<i64>), ControlError> {
+        append_events(self, (invocation_id, events)).await
+    }
+
     /// Whether the store is PostgreSQL, for the few reads written differently there.
     pub(crate) fn is_postgres(&self) -> bool {
         matches!(self.connection, Some(Connection::Postgres(_)))

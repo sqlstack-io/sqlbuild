@@ -18,6 +18,7 @@ use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
+use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{
@@ -140,7 +141,7 @@ pub(crate) async fn advance_group(
     Ok(transaction)
 }
 
-/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did.
+/// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
     group: &JobGroupContext,
@@ -162,30 +163,25 @@ async fn skip_blocked_members(
                 .or_else(|| row["node_key"].as_str())
                 .map(str::to_owned)
         });
-        for node_key in &request.selection {
-            transaction = group_change(
-                transaction,
-                (
-                    request.run_id,
-                    RunChange::NodeFinished {
-                        node_key: node_key.clone(),
-                        outcome: NodeOutcome::Skipped,
-                        rows_affected: None,
-                        table_rows: None,
-                        no_change_reason: None,
-                        error_code: None,
-                        skipped_because_of: cause.clone(),
-                        error_message: None,
-                        phase: None,
-                        action: None,
-                        warnings: Vec::new(),
-                        soft_skip: false,
-                    },
-                ),
-                origin,
-            )
-            .await?;
-        }
+        let skips: Vec<RunChange> = request
+            .selection
+            .iter()
+            .map(|node_key| RunChange::NodeFinished {
+                node_key: node_key.clone(),
+                outcome: NodeOutcome::Skipped,
+                rows_affected: None,
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: cause.clone(),
+                error_message: None,
+                phase: None,
+                action: None,
+                warnings: Vec::new(),
+                soft_skip: false,
+            })
+            .collect();
+        transaction = publish_node_finishes(transaction, request.run_id, skips).await?;
         transaction = group_change(
             transaction,
             (
@@ -204,7 +200,7 @@ async fn skip_blocked_members(
     Ok(transaction)
 }
 
-/// Store the group's node results from its members, then end it with the verdict `group_verdict` gives.
+/// Store the group's node results from its members, in statements that do not grow with their number, then end it with the verdict `group_verdict` gives.
 async fn finish_group(
     transaction: ControlTransaction,
     group: &JobGroupContext,
@@ -219,9 +215,7 @@ async fn finish_group(
     (transaction, failures) = member_failures(transaction, parent_id).await?;
     let (changes, outcomes, facts) =
         group_node_results(&parent.request_json.selection, &nodes, failures)?;
-    for change in changes {
-        transaction = group_change(transaction, (parent_id, change), origin).await?;
-    }
+    transaction = publish_node_finishes(transaction, parent_id, changes).await?;
     let cancelled = cancelled_members(group);
     let earlier_failure;
     (transaction, earlier_failure) =

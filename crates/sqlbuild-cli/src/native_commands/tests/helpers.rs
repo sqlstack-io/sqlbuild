@@ -3,9 +3,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::{DateTime, TimeZone, Utc};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use sqlbuild_orchestration::warehouse_metadata::models::{MetadataBatch, WarehouseStateLocation};
+use sqlbuild_orchestration::warehouse_metadata::constants::RECORD_HASH_PAGE;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    MetadataBatch, WarehouseHistoryKind, WarehouseStateLocation,
+};
 use uuid::Uuid;
 
 use crate::argv::main::namespace_defaults::namespace_defaults;
@@ -14,12 +17,15 @@ use crate::argv::models::{ArgvOutcome, ArgvSettings};
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
 use crate::native_commands::_helpers::command::paths::location_watch;
 use crate::native_commands::_helpers::location::execution::{
-    acknowledge_metadata_page, settle_publication,
+    acknowledge_metadata_page, close_metadata_reader, settle_publication,
 };
+use crate::native_commands::_helpers::location::history_reconcile::load_scan_tokens;
 use crate::native_commands::_helpers::location::plan_reuse::remember_plan;
+use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{
     LocationMetadataPage, LocationMetadataSync, LocationServe, PlanKey, PlanReuse, PlanToKeep,
 };
+use crate::native_commands::tests::test_types::{FakeControl, FakeServer};
 use crate::native_commands::types::LocationPlan;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
 use sqlbuild_orchestration::platform::models::{
@@ -346,9 +352,9 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
-/// A server on a local port that answers `statuses` in turn, then `200`, each with `{"applied": true}`, and how many it answered.
+/// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": applied}`.
 pub(super) async fn answering_server(
-    statuses: &'static [u16],
+    (answers, applied): (&'static [(u16, Option<&'static str>)], bool),
 ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -358,11 +364,19 @@ pub(super) async fn answering_server(
     let counter = answered.clone();
     let application = axum::Router::new().fallback(move || {
         let seen = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let status = statuses.get(seen).copied().unwrap_or(200);
+        let (status, cause) = answers.get(seen).copied().unwrap_or((200, None));
         async move {
             (
                 axum::http::StatusCode::from_u16(status).expect("status"),
-                axum::Json(json!({ "applied": true })),
+                axum::Json(cause.map_or_else(
+                    || json!({ "applied": applied }),
+                    |case| {
+                        json!({
+                            "error": "All 10 control database connections were busy for 30 s",
+                            "cause": { "case": case, "since": "2026-12-10T00:00:00Z" },
+                        })
+                    },
+                )),
             )
         }
     });
@@ -429,3 +443,85 @@ pub(super) fn through_scripted_runtime<T>(
         planned
     })
 }
+
+/// A janitor event of `one_location()`'s state table, as a location's reader returns it.
+pub(super) fn state_event(event_id: &str) -> Value {
+    json!({
+        "state_database": "analytics", "state_schema": "state", "event_id": event_id,
+        "schema_version": 1, "event_type": "archive", "occurred_at": "2026-02-03T04:05:06Z",
+        "run_id": "cleanup-run", "relation_database": "analytics", "relation_schema": "state",
+        "relation_type": "BASE TABLE", "original_name": "orders",
+        "original_qualified_name": "analytics.state.orders", "archive_name": "_sqb_archive_orders",
+        "archive_qualified_name": "analytics.state._sqb_archive_orders",
+        "archived_at": "2026-01-02T03:04:05Z",
+    })
+}
+
+/// A control server that answers reconcile requests from `control`, records every other request and accepts it.
+pub(super) fn current_control(
+    control: std::sync::Arc<std::sync::Mutex<FakeControl>>,
+) -> axum::Router {
+    let metadata = "/api/locations/{location}/targets/{target}/metadata";
+    axum::Router::new()
+        .route(
+            &format!("{metadata}/record-hashes"),
+            axum::routing::post(held_hashes_page),
+        )
+        .route(
+            &format!("{metadata}/scan-tokens"),
+            axum::routing::post(kept_tokens),
+        )
+        .route(
+            &format!("{metadata}/watermark"),
+            axum::routing::post(|| async { axum::Json(json!("2026-02-03T04:05:06Z")) }),
+        )
+        .fallback(accept_request)
+        .with_state(control)
+}
+
+/// A control server older than its location: it records every request and knows none of the reconcile requests.
+pub(super) fn older_control(
+    control: std::sync::Arc<std::sync::Mutex<FakeControl>>,
+) -> axum::Router {
+    axum::Router::new()
+        .fallback(
+            |state: axum::extract::State<std::sync::Arc<std::sync::Mutex<FakeControl>>>,
+             uri: axum::http::Uri,
+             body: axum::body::Bytes| async move {
+                drop(accept_request(state, uri, body).await);
+                axum::http::StatusCode::NOT_FOUND
+            },
+        )
+        .with_state(control)
+}
+
+/// One page of the held hashes after the request's cursor.
+async fn held_hashes_page(
+    axum::extract::State(control): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<FakeControl>>,
+    >,
+    axum::Json(read): axum::Json<Value>,
+) -> axum::Json<Value> {
+    let control = control.lock().expect("fake control");
+    let after: String = read["after"].as_str().unwrap_or_default().to_owned();
+    let page: Vec<String> = control
+        .held
+        .iter()
+        .filter(|hash| **hash > after)
+        .take(RECORD_HASH_PAGE + 1)
+        .cloned()
+        .collect();
+    let next: Option<String> =
+        (page.len() > RECORD_HASH_PAGE).then(|| page[RECORD_HASH_PAGE - 1].clone());
+    axum::Json(json!({
+        "hashes": page.into_iter().take(RECORD_HASH_PAGE).collect::<Vec<_>>(),
+        "next": next,
+    }))
+}
+
+/// The change tokens the server keeps.
+async fn kept_tokens(
+    axum::extract::State(control): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<FakeControl>>,
+    >,
+) ->

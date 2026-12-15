@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.342.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.341.0...v0.342.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* ctx.loader_connection, the SQLLoad source connection a loader names, is renamed ctx.source_connection, with no alias.
+
+### Features
+
+* let Python nodes declare the targets they run on ([#2164](https://github.com/sqlstack-io/sqlbuild/issues/2164)) ([3eebf7e](https://github.com/sqlstack-io/sqlbuild/commit/3eebf7e3a454ecb043894c704c63c12fc4edd36d))
+* **ui:** Lineage draws folders that read each other as one box ([#2168](https://github.com/sqlstack-io/sqlbuild/issues/2168)) ([cff5059](https://github.com/sqlstack-io/sqlbuild/commit/cff505975fdcfde86b6488c111046e669816284f))
+* write loads through a target's loader_connection ([#2159](https://github.com/sqlstack-io/sqlbuild/issues/2159)) ([4a9b906](https://github.com/sqlstack-io/sqlbuild/commit/4a9b9067585865446e8d30232ad29a57bd9c1307))
+
+
+### Bug Fixes
+
+* end large job groups in a fixed number of statements ([#2180](https://github.com/sqlstack-io/sqlbuild/issues/2180)) ([3dc6069](https://github.com/sqlstack-io/sqlbuild/commit/3dc6069e242e7f2aec68efafefc72b16b9b112e9))
+* hash synced state's --changed identities as the planner does ([#2188](https://github.com/sqlstack-io/sqlbuild/issues/2188)) ([bd99096](https://github.com/sqlstack-io/sqlbuild/commit/bd99096c5bce61d35b5d80acbf0537ffae08432b))
+* independent Python assets in a run execute side by side up to concurrency ([#2156](https://github.com/sqlstack-io/sqlbuild/issues/2156)) ([90f39a2](https://github.com/sqlstack-io/sqlbuild/commit/90f39a2e23658910cb83fccbbee8cc037bcab00e))
+* keep Run off on the Plan page for a narrowed job group ([#2165](https://github.com/sqlstack-io/sqlbuild/issues/2165)) ([5206ee0](https://github.com/sqlstack-io/sqlbuild/commit/5206ee0ffec6a37e81a6402c35774991e1fbdd1f))
+* plan again after a history sync page whose failed delivery may have applied ([#2178](https://github.com/sqlstack-io/sqlbuild/issues/2178)) ([f93ff05](https://github.com/sqlstack-io/sqlbuild/commit/f93ff0559f52449093b08be55359c1cc766ceae0))
+* queue control database writers before they take a connection ([#2169](https://github.com/sqlstack-io/sqlbuild/issues/2169)) ([846954b](https://github.com/sqlstack-io/sqlbuild/commit/846954b21fc810a7175a2a5deb2f94d3b51170ce))
+* size the control database pool for the server's workers ([#2170](https://github.com/sqlstack-io/sqlbuild/issues/2170)) ([c8d9c0b](https://github.com/sqlstack-io/sqlbuild/commit/c8d9c0bf5669f2740aec9a7b273de345ece2f0b0))
+* start ready loaders beside unrelated Python assets under one concurrency budget ([#2176](https://github.com/sqlstack-io/sqlbuild/issues/2176)) ([671636a](https://github.com/sqlstack-io/sqlbuild/commit/671636a99b2880edf22896474dc457becd0b40f7))
+* **ui:** a click on a switch that is still saving is sent after it, so the latest click wins ([#2189](https://github.com/sqlstack-io/sqlbuild/issues/2189)) ([cbff11f](https://github.com/sqlstack-io/sqlbuild/commit/cbff11f0942f5d8845c87811128608d40e76f573))
+* **ui:** count what a wide sensor condition selects ([#2181](https://github.com/sqlstack-io/sqlbuild/issues/2181)) ([118cf24](https://github.com/sqlstack-io/sqlbuild/commit/118cf24e8ae3a9d7bd561ae77fa8c73f04d38f70))
+* **ui:** draw a trigger's page from the list at once, so one slow read never leaves it blank ([#2185](https://github.com/sqlstack-io/sqlbuild/issues/2185)) ([2cf80c7](https://github.com/sqlstack-io/sqlbuild/commit/2cf80c7809750716644bbdc659e6ce58e30ad711))
+* **ui:** keep a running row's tooltip steady on the run page ([#2190](https://github.com/sqlstack-io/sqlbuild/issues/2190)) ([7eb38b5](https://github.com/sqlstack-io/sqlbuild/commit/7eb38b5e6ce6664e1e40b36e955b6dc34be745d0))
+* **ui:** Lineage starts on the first card inside a box larger than the view ([#2177](https://github.com/sqlstack-io/sqlbuild/issues/2177)) ([839f7f3](https://github.com/sqlstack-io/sqlbuild/commit/839f7f3d6f9a03d2ea14a9ba4249cde3373e6b57))
+* **ui:** move trigger switches on the click, with a pending state and a toast on failure ([#2175](https://github.com/sqlstack-io/sqlbuild/issues/2175)) ([6ec9d36](https://github.com/sqlstack-io/sqlbuild/commit/6ec9d36633e486a7faf47950737ac48fae07542b))
+* wait out a busy control database instead of reporting the history sync failing ([#2172](https://github.com/sqlstack-io/sqlbuild/issues/2172)) ([33ce15a](https://github.com/sqlstack-io/sqlbuild/commit/33ce15a407633bce65ba7a86af3b9f62a1fbb326))
+
 ## [0.341.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.340.0...v0.341.0) (2026-12-10)
 
 

@@ -61,6 +61,7 @@ pub(crate) fn check_project(
             motherduck: check.motherduck,
             database: None,
             caller: Arc::new(UnopenedWarehouse),
+            load_method: None,
         },
     )]);
     Ok((

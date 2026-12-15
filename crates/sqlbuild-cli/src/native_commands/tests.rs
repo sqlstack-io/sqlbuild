@@ -11,6 +11,8 @@ mod decision;
 mod env_reload;
 #[path = "tests/helpers.rs"]
 mod helpers;
+#[path = "tests/test_history_reconcile.rs"]
+mod history_reconcile;
 #[path = "tests/test_init.rs"]
 mod init;
 #[path = "tests/test_location_discovery.rs"]

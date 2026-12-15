@@ -5,7 +5,7 @@ use sqlbuild_orchestration::platform::main::installation::run_heartbeat::run_hea
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -35,9 +35,13 @@ pub(crate) async fn run_control(
         Some(address) => Some(start_standby(address, &facts.health).await?),
         None => None,
     };
+    let pool: ControlPool = ControlPool::for_server(
+        config.server.database_connections,
+        config.launchers.max_workers(),
+    );
     let store = match standby {
-        Some(_) => open_store_waiting(namespace, &config.server, &facts.health).await?,
-        None => open_control_store(namespace, Some(&config.server)).await?,
+        Some(_) => open_store_waiting(namespace, &config.server, (&facts.health, pool)).await?,
+        None => open_control_store(namespace, Some(&config.server), pool).await?,
     };
     let run_output = control_output(namespace, &config, (&store, &mut facts))?;
     let (workers, handoff) = open_control_workers(

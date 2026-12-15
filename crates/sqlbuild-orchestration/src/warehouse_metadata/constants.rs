@@ -8,6 +8,12 @@ pub const MAX_HISTORY_RECORDS: usize = 100;
 pub const MAX_HISTORY_PAGE_RECORDS: usize = 2000;
 /// Encoded records one page carries before the reader ends it, far below the API body bound.
 pub const HISTORY_PAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Hex characters of a record's hash: 128 bits.
+pub(crate) const RECORD_HASH_CHARS: usize = 32;
+/// Record hashes one read page returns: about 330 KB of hex.
+pub const RECORD_HASH_PAGE: usize = 10_000;
+/// Hashes one removal request names, and rows one removal transaction deletes, so writers never wait long.
+pub const RECORD_REMOVAL_CHUNK: usize = 500;
 pub(crate) const CATALOG_MIRROR: &str = "sqb_warehouse_catalog";
 /// The table part of a catalog relation's scoped event id.
 pub(crate) const CATALOG_EVENT_TABLE: &str = "catalog";
@@ -50,8 +56,8 @@ pub(crate) const PREVIEW_REQUIRED_TABLES: [WarehouseHistoryKind; 3] = [
 pub(crate) const OUTCOME_RECENT_RUNS: i64 = 25;
 /// How far back, in runs, the newest failed or warned runs are looked for.
 pub(crate) const OUTCOME_FAILURE_WINDOW: i64 = 500;
-/// Records one ingestion transaction applies before committing, so a page never holds the write lock long.
-pub(crate) const INGESTION_CHUNK_RECORDS: usize = 200;
+/// Records one ingestion transaction applies before committing, so a page never holds the write lock long: each record is about three statements, so a chunk holds the lock for about 150 round trips to the control database.
+pub(crate) const INGESTION_CHUNK_RECORDS: usize = 50;
 
 /// The audit result metadata field marking a failure its build let through.
 pub(crate) const IGNORED_KEY: &str = "ignored";

@@ -266,6 +266,13 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
     },
     TargetField {
         group: None,
+        name: "loader_connection",
+        rule: MergeRule::Overlay {
+            decided_by: &["loader_connection"],
+        },
+    },
+    TargetField {
+        group: None,
         name: "ignore_audit_failures",
         rule: MergeRule::Overlay {
             decided_by: &["ignore_audit_failures"],
@@ -310,7 +317,4 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
         group: None,
         name: "allow_missing_secrets",
         rule: MergeRule::Overlay {
-            decided_by: &["allow_missing_secrets"],
-        },
-    },
-];
+    

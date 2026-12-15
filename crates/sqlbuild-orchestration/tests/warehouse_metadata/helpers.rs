@@ -1,6 +1,29 @@
 //! A small served copy and the state fixture that holds the same facts.
 
 use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::api::tests::warehouse_history_helpers::seed_target;
+use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::runs::tests::helpers::snapshot;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
+use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
+use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janitor_events;
+use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
+use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
+use crate::warehouse_metadata::models::{
+    MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseJanitorRecord,
+    WarehouseRecordHashRead, WarehouseRecordRemoval, WarehouseStateLocation,
+};
+use crate::warehouse_metadata::tests::test_types::{IngestPage, ReconcileOutcome};
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -52,3 +75,177 @@ pub(crate) fn stored_parts() -> Value {
         "has_consumption": true,
     })
 }
+
+/// One location's mirrored fingerprints after it delivered a page of `records` rows once in full, or first only its leading `committed` rows (what a delivery cut off after its first chunks committed) and then the whole page again: each row's source id and stored record, in id order, whether the last delivery applied anything, and whether the rows match a clean delivery's at another location.
+pub(crate) async fn redelivered_fingerprints(
+    backend: Backend,
+    (records, committed): (usize, Option<usize>),
+) -> Option<(Vec<String>, bool, bool)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/fingerprint_lookup.json");
+    let data: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture"))
+        .expect("fingerprint inputs");
+    let page: Vec<Value> = (0..records)
+        .map(|index| {
+            let mut record = data["record"].clone();
+            record["event_id"] = json!(format!("orders-build-{index:04}"));
+            record["run_id"] = json!(format!("orders-run-{index:04}"));
+            record
+        })
+        .collect();
+    let clean: Uuid = create_location(store, "orders", "test-admin")
+        .await
+        .expect("clean location");
+    let retried: Uuid = create_location(store, "inventory", "test-admin")
+        .await
+        .expect("retried location");
+    deliver(store, clean, &[page.as_slice()]).await;
+    let leading: &[Value] = &page[..committed.unwrap_or(0)];
+    let applied: bool = deliver(store, retried, &[leading, page.as_slice()]).await;
+    let clean_rows: Vec<(String, String)> = mirrored(store, clean).await;
+    let retried_rows: Vec<(String, String)> = mirrored(store, retried).await;
+    close_test_store(fixture).await;
+    Some((
+        retried_rows.iter().map(|(id, _)| id.clone()).collect(),
+        applied,
+        retried_rows == clean_rows,
+    ))
+}
+
+/// Deliver each non-empty page in turn to `location` in one reader session; whether the last one applied anything.
+async fn deliver(store: &ControlStore, location: Uuid, pages: &[&[Value]]) -> bool {
+    publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("snapshot");
+    let session_id: Uuid = Uuid::now_v7();
+    report_location_health(
+        store,
+        location,
+        &LocationHealthReport {
+            event_id: Uuid::now_v7(),
+            session_id,
+            target: "development".into(),
+            health: LocationHealth::Heartbeat {},
+        },
+    )
+    .await
+    .expect("reader session");
+    let mut applied = false;
+    for records in pages.iter().filter(|records| !records.is_empty()) {
+        let batch: MetadataBatch = serde_json::from_value(json!({"kind": "fingerprints",
+            "session_id": session_id, "generation": 1, "records": records}))
+        .expect("batch");
+        applied = ingest_fingerprints(store, (location, "development"), &batch)
+            .await
+            .expect("ingest")
+            .applied;
+    }
+    applied
+}
+
+/// `location`'s mirrored fingerprints: source id and stored record, in source id order.
+async fn mirrored(store: &ControlStore, location: Uuid) -> Vec<(String, String)> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT source_event_id, record_json, definition_text_hash FROM sqb_warehouse_fingerprints \
+         WHERE location_id=$1 ORDER BY source_event_id",
+        vec![Parameter::Id(location)],
+    )
+    .await
+    .expect("mirrored fingerprints");
+    commit(transaction).await.expect("close");
+    rows.iter()
+        .map(|row| {
+            (
+                row["source_event_id"]
+                    .as_str()
+                    .expect("source id")
+                    .to_owned(),
+                format!("{}|{}", row["record_json"], row["definition_text_hash"]),
+            )
+        })
+        .collect()
+}
+
+/// The hash a location gives `record` as its typed `T`, the struct it reads and sends.
+pub(crate) fn typed_hash<T: serde::de::DeserializeOwned + serde::Serialize>(
+    record: &Value,
+) -> String {
+    record_hash(&serde_json::from_value::<T>(record.clone()).expect("typed record")).expect("hash")
+}
+
+/// The fixture record of a history kind.
+pub(crate) fn history_record(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration")
+        .join(name);
+    serde_json::from_str::<Value>(&std::fs::read_to_string(path).expect("fixture"))
+        .expect("fixture JSON")["record"]
+        .clone()
+}
+
+/// The record hashes the server holds in `record`'s namespace after its location delivered it once as `kind`.
+pub(crate) async fn held_hashes(
+    backend: Backend,
+    (kind, record, ingest): (&str, Value, IngestPage),
+) -> Option<Vec<String>> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace: WarehouseStateLocation = serde_json::from_value(
+        json!({"database": record["state_database"], "schema": record["state_schema"]}),
+    )
+    .expect("namespace");
+    ingest(store, scope, &plain_batch(session_id, kind, vec![record]))
+        .await
+        .expect("ingest");
+    let held = hashes(store, scope, (session_id, kind, namespace), None).await;
+    close_test_store(fixture).await;
+    Some(held)
+}
+
+/// Four janitor events a to d delivered, b and d then stored as before record hashes; b sent again, a read after the first held hash, and c removed, which also removes d.
+pub(crate) async fn reconciled_janitor_events(backend: Backend) -> Option<ReconcileOutcome> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    let (location, session_id) = seed_target(store).await;
+    let scope = (location, "development");
+    let namespace = WarehouseStateLocation {
+        database: None,
+        schema: "main".into(),
+    };
+    let reading = (session_id, "janitor_events", namespace.clone());
+    let [a, b, c, d] = ["a", "b", "c", "d"].map(janitor_event);
+    ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(
+            session_id,
+            "janitor_events",
+            vec![a, b.clone(), c.clone(), d],
+        ),
+    )
+    .await
+    .expect("deliver");
+    restamp_hashes(store, location, (&["event-b", "event-d"], None)).await;
+    let before = hashes(store, scope, reading.clone(), None).await;
+    let refilled = ingest_janitor_events(
+        store,
+        scope,
+        &plain_batch(session_id, "janitor_events", vec![b]),
+    )
+    .await
+    .expect("send again")
+    .applied;
+    let after_refill = hashes(store, scope, reading.clone(), None).await;
+    let after_first = hashes(store, scope, reading.clone(), after_refill.first().cloned()).await;
+    let removed = remove_records(
+        store,
+        

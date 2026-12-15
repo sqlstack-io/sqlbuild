@@ -11,8 +11,10 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::freshness::validate_batch;
 use crate::warehouse_metadata::_helpers::ingestion::{
-    batch_records, begin_ingestion, commit_ingestion, next_ingestion_chunk, scoped_event_id,
+    batch_records, begin_ingestion, commit_ingestion, fill_record_hash, next_ingestion_chunk,
+    scoped_event_id,
 };
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::constants::INGESTION_CHUNK_RECORDS;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseFreshnessRecord, WarehouseSyncResponse,
@@ -66,13 +68,18 @@ pub async fn ingest_source_freshness(
         )?;
         keys.push(event_id);
         let received_at = transaction.now;
+        let hash: String = record_hash(record)?;
         let inserted;
         (transaction, inserted) = query(transaction,
-        "INSERT INTO sqb_warehouse_freshness (event_id,location_id,target,observed_at,record_json,received_at,state_database,state_schema) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
+        "INSERT INTO sqb_warehouse_freshness (event_id,location_id,target,observed_at,record_json,received_at,state_database,state_schema,record_hash) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
         vec![Parameter::Id(event_id), Parameter::Id(location_id), Parameter::Text(target.into()),
             Parameter::Time(record.observed_at), Parameter::Json(json!(record)), Parameter::Time(received_at),
-            Parameter::OptionalText(record.state_database.clone()), Parameter::Text(record.state_schema.clone())]).await?;
+            Parameter::OptionalText(record.state_database.clone()), Parameter::Text(record.state_schema.clone()), Parameter::Text(hash.clone())]).await?;
+        if inserted.is_empty() {
+            transaction =
+                fill_record_hash(transaction, "sqb_warehouse_freshness", (event_id, &hash)).await?;
+        }
         applied |= !inserted.is_empty();
     }
     commit_ingestion(

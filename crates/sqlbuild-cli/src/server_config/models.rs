@@ -1,6 +1,7 @@
 //! Each section of `server.toml`; a flag given on the command line overrides the file.
 
 use std::net::IpAddr;
+use std::num::NonZeroU32;
 
 use sqlbuild_orchestration::api::models::{OidcAuthentication, TrustedProxyAuthentication};
 
@@ -21,13 +22,15 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable, password sign-in, default role, scheduler, attention snooze, stale-claim timeout and slow-request limit.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout and slow-request limit.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
     pub(crate) host: Option<IpAddr>,
     pub(crate) port: Option<u16>,
     pub(crate) database_env: Option<String>,
+    /// Connections the PostgreSQL control database pool may open; by default 10 plus 2 per launcher worker.
+    pub(crate) database_connections: Option<NonZeroU32>,
     pub(crate) password_origin: Option<String>,
     pub(crate) default_role: Option<String>,
     pub(crate) scheduler: Option<bool>,
