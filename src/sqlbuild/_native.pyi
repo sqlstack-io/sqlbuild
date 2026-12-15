@@ -5146,6 +5146,10 @@ def compute_scenario_hash_prefix(
     run_namespace: str | None = None,
     prefix_length: int = 12,
 ) -> str: ...
+def build_local_scenario_relations(
+    scenario_plan: ScenarioExecutionPlan,
+) -> tuple[ScenarioRelationPlan, dict[str, str]]: ...
+def local_scenario_table_name(*, kind: str, logical_name: str) -> str: ...
 def build_scenario_hash_index(
     *,
     project_name: str,

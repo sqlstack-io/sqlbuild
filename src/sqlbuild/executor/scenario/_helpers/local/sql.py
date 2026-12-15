@@ -6,7 +6,6 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from sqlbuild._native import ScenarioArtifactKind
 from sqlbuild.executor.local.constants import (
     CONVERTED_DIALECT,
     DIALECT_REASON_CATEGORY,
@@ -51,12 +50,6 @@ _SNOWFLAKE_TYPES: dict[str, str] = {
     "JSON": "VARIANT",
     "BLOB": "BINARY",
 }
-
-
-def local_table_name(*, kind: ScenarioArtifactKind, logical_name: str) -> str:
-    """The DuckDB table a local run creates for one fixture or builds for one model."""
-
-    return f"__sqb_local__{kind.value}__{logical_name}"
 
 
 def snowflake_type(local_type: str) -> str | None:
