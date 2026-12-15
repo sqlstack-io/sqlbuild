@@ -14,7 +14,7 @@
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
 	import { heldBy, rootFailed } from './utils/job-outcomes';
-	import { attemptFailure, failureLine } from '$lib/run/failure';
+	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -205,10 +205,15 @@
 			<p class="said" data-testid="job-forced" title={run.statusReason ?? undefined}>Cancelled (forced)</p>
 		{/if}
 		{#if run?.failure}
-			<!-- Its latest attempt failed before any node could; the server says where and why. -->
+			<!-- Its latest attempt failed outside any node. As on the run's banner, the server's words lead only with advice
+			     on fixing it; otherwise where it stopped leads. What it left unrun follows. -->
+			{@const message = failureMessage(run.failure)}
+			{@const advised = run.failure.help && message}
+			{@const facts = [advised ? attemptFailure(run) : message, unrunFact(run.nodeCounts)].filter(Boolean).join(' · ')}
 			<div class="error" data-testid="job-error">
-				<p class="said">{attemptFailure(run)}</p>
-				{#if run.failure.message}<p class="faint">{run.failure.message}</p>{/if}
+				<p class="said">{advised ? sentence(advised) : attemptFailure(run)}</p>
+				{#if run.failure.help}<p class="faint" data-testid="job-error-help">Fix: {run.failure.help}</p>{/if}
+				{#if facts}<p class="faint" data-testid="job-error-facts">{facts}</p>{/if}
 			</div>
 		{:else if failures.length}
 			{@const first = failures[0]}
