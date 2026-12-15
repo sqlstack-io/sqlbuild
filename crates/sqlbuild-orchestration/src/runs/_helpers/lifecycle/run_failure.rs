@@ -12,8 +12,8 @@ use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure, RunOrigin,
-    RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
+    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
+    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -248,7 +248,7 @@ fn percent_encoded(text: &str) -> String {
     encoded
 }
 
-/// Why a failed run failed outside any node, with the help its worker sent; `None` when its failed nodes or audits say why.
+/// Why a failed run failed outside any node, with the help its worker sent, both redacted as warehouse error text; `None` when its failed nodes or audits say why.
 pub(in crate::runs) fn failure_cause(
     never: (bool, bool),
     (failed_node_count, status_reason, help): (i64, Option<&str>, Option<&str>),
@@ -260,7 +260,7 @@ pub(in crate::runs) fn failure_cause(
             phase: failure_phase(never, &recall.phases),
             code,
             message: message.or_else(|| status_reason.map(redact_error_text)),
-            help: help.map(str::to_owned),
+            help: help.map(redact_error_text),
         }
     })
 }

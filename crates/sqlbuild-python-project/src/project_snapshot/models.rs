@@ -480,10 +480,14 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Record why the command failed outside any node and what its error advised; a failed run with no failed node reports them as its status reason and help.
+    /// Record why the command failed outside any node and what its error advised, redacted as warehouse error text and the message on one line, as a refusal's is; a failed run with no failed node reports them as its status reason and help.
     pub fn command_failed(&self, message: &str, help: Option<&str>) -> PyResult<()> {
+        let message: String = redact_error_text(message)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         *self.command_failure.lock().map_err(|_| poisoned())? =
-            Some((message.to_owned(), help.map(str::to_owned)));
+            Some((message, help.map(redact_error_text)));
         Ok(())
     }
 
@@ -1469,16 +1473,18 @@ impl WorkerBuild {
         if let Some(failure) = self.command_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok(failure);
         }
+        // A node that never ran under a command that exited nonzero is kept, so what it held back still reads as held back by it, but as a skip the verdict never names.
         let completed = self.completed.lock().map_err(|_| poisoned())?;
         let started: BTreeMap<String, (NodeOutcome, Option<String>)> = completed
             .iter()
-            .filter(|(_, (outcome, _))| exit_code == 0 || *outcome != NodeOutcome::NotRun)
-            .map(|(key, fact)| (key.clone(), fact.clone()))
+            .map(|(key, (outcome, cause))| match outcome {
+                NodeOutcome::NotRun if exit_code != 0 => {
+                    (key.clone(), (NodeOutcome::Skipped, None))
+                }
+                _ => (key.clone(), (*outcome, cause.clone())),
+            })
             .collect();
-        let (_, reason) = run_verdict(
-            &started,
-            &intended_roots(&self.execution.upstream_outcomes),
-        );
+        let (_, reason) = run_verdict(&started, &intended_roots(&self.execution.upstream_outcomes));
         let reason = reason.unwrap_or_else(|| format!("the command exited with code {exit_code}"));
         Ok((reason, None))
     }
