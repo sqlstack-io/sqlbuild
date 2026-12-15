@@ -1892,7 +1892,7 @@ def test_given_a_failing_seed_audit_when_a_worker_builds_then_its_seed_fails_wit
                 "seed:order_codes",
                 "failed",
                 "R006",
-                "accepted_values (code) found 1 row, severity error; seed already loaded",
+                "accepted_values (code) found 1 row, severity error; target table not replaced",
             ),
         ], worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:

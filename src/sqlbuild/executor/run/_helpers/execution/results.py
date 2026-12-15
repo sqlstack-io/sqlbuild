@@ -33,6 +33,7 @@ from sqlbuild.executor.run.constants import (
     RUN_STAGING_FAILED_CODE,
     RUN_TYPE_ENFORCEMENT_FAILED_CODE,
     RUN_UNKNOWN_FAILED_CODE,
+    STAGING_KEPT,
 )
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.models import (
@@ -95,7 +96,7 @@ def build_failed_result(
         message=f"model {entry.name} failed phase={phase.value} error={result.error_message}"
     )
     if staging_relation is not None:
-        statement_recorder.log(message=f"staging relation kept for inspection: {staging_relation}")
+        statement_recorder.log(message=f"{STAGING_KEPT}: {staging_relation}")
     return replace(result, lifecycle_events=statement_recorder.snapshot())
 
 
