@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 69
+reason = "A scenario's Python functions run in local tests, and test routing can be inspected as JSON."
