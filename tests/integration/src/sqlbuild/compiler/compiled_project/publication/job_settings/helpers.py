@@ -533,10 +533,8 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
-def operator_check(
-    location: JobSettingsLocation, control: Path, run_id: str, flags: tuple[str, ...]
-) -> dict[str, Any]:
-    """An Operator's dry run of rebuilding run `run_id` with `flags`, as the Plan page checks it."""
+def operator_session(location: JobSettingsLocation, control: Path) -> tuple[str, str]:
+    """A signed-in Operator on the location's development target, who may view but not read SQL."""
     operator: dict[str, Any] = provision_person(control, "create-principal", "orders-operator")
     assert person_request(
         location.api,
@@ -550,6 +548,13 @@ def operator_check(
         },
         session=location.session,
     ) == {"applied": True}
+    return person_login(location.api, operator["name"])
+
+
+def operator_check(
+    location: JobSettingsLocation, control: Path, run_id: str, flags: tuple[str, ...]
+) -> dict[str, Any]:
+    """An Operator's dry run of rebuilding run `run_id` with `flags`, as the Plan page checks it."""
     return person_request(
         location.api,
         "/api/control/runs/adhoc/check",
@@ -559,8 +564,21 @@ def operator_check(
             "command": ["build", "--select", f"run:{run_id}", *flags],
             "priority": 0,
         },
-        session=person_login(location.api, operator["name"]),
+        session=operator_session(location, control),
     )
+
+
+def person_run(
+    location: JobSettingsLocation, run_id: str, session: tuple[str, str]
+) -> dict[str, Any]:
+    """Run `run_id` as its page reads it for the person signed in with `session`."""
+    api: SnapshotApi = location.api
+    family: dict[str, Any] = person_read(
+        api,
+        f"/api/control/locations/{api.location_id}/targets/development/runs/{run_id}/family",
+        session=session,
+    )
+    return next(run for run in family["runs"] if run["run_id"] == run_id)
 
 
 def rerun_nodes(

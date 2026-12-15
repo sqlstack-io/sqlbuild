@@ -119,6 +119,8 @@ class LaunchedRerunTestCase:
     # The person's build naming a job whose run the Operator reruns.
     launch: tuple[str, ...]
     expected_settings: dict[str, Any]
+    # The dry run's variables, as an Operator without view.sql reads them.
+    expected_variables: list[dict[str, Any]]
     # Each permission the check decides, as (action, allowed).
     expected_permissions: list[tuple[str, bool]]
 
@@ -131,6 +133,8 @@ class OperatorRerunTestCase:
     # The options after `build --select run:<id>`.
     flags: tuple[str, ...]
     expected_settings: dict[str, Any]
+    # The dry run's variables, as an Operator without view.sql reads them.
+    expected_variables: list[dict[str, Any]]
     # Each permission the check decides, as (action, allowed).
     expected_permissions: list[tuple[str, bool]]
 
@@ -141,8 +145,9 @@ class InheritedSettingsTestCase:
     first: tuple[str, ...]
     rerun_flags: tuple[str, ...]
     expected_settings: dict[str, Any]
+    # The rerun's dry run's variables, as an administrator with view.sql reads them.
+    expected_variables: list[dict[str, Any]]
     expected_amounts: list[tuple[int]]
-    expected_first_command: tuple[str, ...]
 
 
 @dataclass(frozen=True)

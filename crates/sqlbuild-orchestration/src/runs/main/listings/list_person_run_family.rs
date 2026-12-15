@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::reads::run_family_in;
+use crate::runs::_helpers::lifecycle::withheld_vars::{reads_variable_values, shown_run};
 use crate::runs::models::RunFamily;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
@@ -20,7 +21,19 @@ pub async fn list_person_run_family(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| run_family_in(transaction, (location_id, target), (run_id, since)),
+        |transaction| async move {
+            let (transaction, values) =
+                reads_variable_values(transaction, credentials, (location_id, target)).await?;
+            let (transaction, mut family) =
+                run_family_in(transaction, (location_id, target), (run_id, since)).await?;
+            if let Some(family) = &mut family {
+                family.runs = std::mem::take(&mut family.runs)
+                    .into_iter()
+                    .map(|run| shown_run(run, values))
+                    .collect();
+            }
+            Ok((transaction, family))
+        },
     )
     .await
 }

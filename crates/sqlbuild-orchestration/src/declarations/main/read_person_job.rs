@@ -1,4 +1,4 @@
-//! One job's declaration needs the same view as the job list: every current node of the target.
+//! One job's declaration needs the same view as the job list: every current node of the target; its variables' values need view.sql there too.
 
 use uuid::Uuid;
 
@@ -10,6 +10,7 @@ use crate::declarations::_helpers::job_detail::{
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::main::published_job::published_job;
 use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
+use crate::runs::_helpers::lifecycle::withheld_vars::reads_variable_values;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -40,7 +41,9 @@ pub async fn read_person_job(
     let (kind, job, members) = declared_job(&definitions, job_key)?;
     let (member_of, pools, concurrency) =
         snapshot_relations(&definitions, (job_key, &job), (caps, (location_id, target)));
-    let (settings, ignore_audit_failures) = declared_settings(&job);
+    let (transaction, values) =
+        reads_variable_values(transaction, credentials, (location_id, target)).await?;
+    let (settings, variables, ignore_audit_failures) = declared_settings(&job, values);
     let (transaction, nodes) =
         read_snapshot_nodes(transaction, snapshot_id, &job.selection).await?;
     commit(transaction).await?;
@@ -50,6 +53,7 @@ pub async fn read_person_job(
         description: job.description,
         snapshot_id,
         settings,
+        variables,
         members,
         member_of,
         cursor_type: cursor_type(&nodes),

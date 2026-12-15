@@ -1854,12 +1854,15 @@ pub(crate) struct LoadCancelTestCase {
     pub(crate) expected_settled_ms_at_most: u64,
 }
 
-/// A recorded command and its settings, and how a run read shows them.
+/// A recorded command and its settings, and how a run read shows them to a reader with or without view.sql.
 #[derive(Debug)]
 pub(crate) struct WithheldVarsTestCase {
     pub(crate) description: &'static str,
+    /// Whether the reader holds view.sql on every current node of the target.
+    pub(crate) values: bool,
     pub(crate) command: &'static [&'static str],
     pub(crate) settings: serde_json::Value,
     pub(crate) expected_command: &'static [&'static str],
     pub(crate) expected_settings: serde_json::Value,
+    pub(crate) expected_variables: serde_json::Value,
 }

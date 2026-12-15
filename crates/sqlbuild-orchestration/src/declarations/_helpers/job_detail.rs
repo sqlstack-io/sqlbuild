@@ -8,13 +8,13 @@ use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
 use crate::declarations::constants::{
-    CONCURRENCY_SETTING, DEFER_SETTING_PREFIX, IGNORE_AUDIT_FAILURES_SETTING, VARS_SETTING,
-    WITHHELD_SETTING,
+    CONCURRENCY_SETTING, DEFER_SETTING_PREFIX, IGNORE_AUDIT_FAILURES_SETTING, WITHHELD_SETTING,
 };
 use crate::declarations::models::{
     Definitions, JobDefinition, JobGroupDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
 };
-use crate::runs::models::RunKind;
+use crate::runs::_helpers::lifecycle::withheld_vars::shown_variables;
+use crate::runs::models::{RunKind, ShownVariable};
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
 
@@ -117,10 +117,16 @@ fn sharing(pool: &str, job_key: &str, all: &[DeclaredPools<'_>]) -> BTreeSet<Str
     shared
 }
 
-/// The settings a run of the job executes with, as people see them, and its own `ignore_audit_failures` setting.
-pub(crate) fn declared_settings(job: &JobDefinition) -> (BTreeMap<String, Value>, Option<bool>) {
+/// The settings a run of the job executes with and its variables, as a reader sees them, with their values when `values` is set, and its own `ignore_audit_failures` setting.
+pub(crate) fn declared_settings(
+    job: &JobDefinition,
+    values: bool,
+) -> (BTreeMap<String, Value>, Vec<ShownVariable>, Option<bool>) {
+    let mut settings = job.run_settings();
+    let variables = shown_variables(&mut settings, values);
     (
-        shown_settings(&job.run_settings()),
+        shown_settings(&settings),
+        variables,
         ignores_audit_failures(job),
     )
 }
@@ -159,7 +165,7 @@ pub(crate) fn snapshot_relations(
     )
 }
 
-/// `vars` can carry credentials and a deferral can name a storage path, so only their presence shows.
+/// A deferral can name a storage path, so only its presence shows.
 pub(crate) fn shown_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     settings
         .iter()
@@ -175,8 +181,7 @@ pub(crate) fn shown_settings(settings: &BTreeMap<String, Value>) -> BTreeMap<Str
 }
 
 fn withheld(name: &str, value: &Value) -> bool {
-    name == VARS_SETTING
-        || (name.starts_with(DEFER_SETTING_PREFIX) && !value.as_str().is_some_and(target_name))
+    name.starts_with(DEFER_SETTING_PREFIX) && !value.as_str().is_some_and(target_name)
 }
 
 /// Target names are TOML bare keys in the project file: letters, digits, `_` and `-`.

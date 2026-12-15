@@ -52,6 +52,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     job_settings_location,
     loader_warehouses,
     operator_check,
+    operator_session,
+    person_run,
     planned_actions,
     planned_members,
     preview,
@@ -644,7 +646,16 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
     assert group["status"] == "success", group
 
 
-# A run read names the variables a run set and withholds their values; the warehouse still gets them.
+# A run read names the variables a run set to everyone, and shows their values only to a person
+# with view.sql; an installation token is no such person. The warehouse gets the values either way.
+FIRST_COMMAND: tuple[str, ...] = (
+    "build",
+    "--select",
+    "orders",
+    "--vars",
+    '{"amount": "5"}',
+    "--full-refresh",
+)
 WITHHELD_FIRST_COMMAND: tuple[str, ...] = (
     "build",
     "--select",
@@ -653,6 +664,7 @@ WITHHELD_FIRST_COMMAND: tuple[str, ...] = (
     '{"amount":"[REDACTED]"}',
     "--full-refresh",
 )
+NAMED_AMOUNT: list[dict[str, Any]] = [{"name": "amount"}]
 
 
 @pytest.mark.parametrize(
@@ -660,19 +672,19 @@ WITHHELD_FIRST_COMMAND: tuple[str, ...] = (
     [
         InheritedSettingsTestCase(
             description="a rerun naming a past run runs with that run's vars and full refresh",
-            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            first=FIRST_COMMAND,
             rerun_flags=(),
-            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
+            expected_settings={"full_refresh": True},
+            expected_variables=[{"name": "amount", "value": "5"}],
             expected_amounts=[(5,)],
-            expected_first_command=WITHHELD_FIRST_COMMAND,
         ),
         InheritedSettingsTestCase(
             description="a typed var overrides the run's and its full refresh still applies",
-            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            first=FIRST_COMMAND,
             rerun_flags=("--vars", '{"amount": "9"}'),
-            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
+            expected_settings={"full_refresh": True},
+            expected_variables=[{"name": "amount", "value": "9"}],
             expected_amounts=[(9,)],
-            expected_first_command=WITHHELD_FIRST_COMMAND,
         ),
     ],
     ids=lambda case: case.description,
@@ -686,16 +698,29 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
         command: list[str] = ["build", "--select", f"run:{first['run_id']}", *test_case.rerun_flags]
         checked: dict[str, Any] = dry_run(location, command)
         rerun: dict[str, Any] = adhoc_run(location, command)
+        as_admin: dict[str, Any] = person_run(location, first["run_id"], location.session)
+        as_operator: dict[str, Any] = person_run(
+            location, first["run_id"], operator_session(location, tmp_path / "control")
+        )
         amounts: list[tuple[Any, ...]] = duckdb_rows(
             location.project / "warehouse.duckdb",
             "SELECT DISTINCT amount FROM orders ORDER BY amount",
         )
     assert (first["status"], rerun["status"]) == ("success", "success"), rerun
-    assert (checked["settings"], rerun["settings"], tuple(first["command"])) == (
+    assert (checked["settings"], checked["variables"], rerun["settings"], rerun["variables"]) == (
         test_case.expected_settings,
+        test_case.expected_variables,
         test_case.expected_settings,
-        test_case.expected_first_command,
-    ), (checked, rerun, first)
+        NAMED_AMOUNT,
+    ), (checked, rerun)
+    assert (tuple(as_admin["command"]), as_admin["variables"]) == (
+        FIRST_COMMAND,
+        [{"name": "amount", "value": "5"}],
+    ), as_admin
+    assert [(tuple(run["command"]), run["variables"]) for run in (as_operator, first)] == [
+        (WITHHELD_FIRST_COMMAND, NAMED_AMOUNT),
+        (WITHHELD_FIRST_COMMAND, NAMED_AMOUNT),
+    ], (as_operator, first)
     assert amounts == test_case.expected_amounts
 
 
@@ -707,6 +732,7 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
             job="limited_job",
             flags=(),
             expected_settings={"concurrency": 1},
+            expected_variables=[],
             expected_permissions=[("run.rerun", True)],
         ),
         OperatorRerunTestCase(
@@ -714,13 +740,15 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
             job="limited_job",
             flags=("--no-inherit",),
             expected_settings={"concurrency": 1},
+            expected_variables=[],
             expected_permissions=[("run.rerun", True)],
         ),
         OperatorRerunTestCase(
             description="an Operator's rerun of a job that rewrites history still needs run.rewrite_history",
             job="refresh_job",
             flags=(),
-            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
+            expected_settings={"full_refresh": True},
+            expected_variables=NAMED_AMOUNT,
             expected_permissions=[("run.rerun", True), ("run.rewrite_history", False)],
         ),
     ],
@@ -738,9 +766,10 @@ def test_given_a_job_run_with_settings_when_an_operator_reruns_it_then_run_rerun
     decided: list[tuple[str, bool]] = [
         (permission["action"], permission["allowed"]) for permission in checked["permissions"]
     ]
-    assert (checked["error"], checked["settings"], decided) == (
+    assert (checked["error"], checked["settings"], checked["variables"], decided) == (
         None,
         test_case.expected_settings,
+        test_case.expected_variables,
         test_case.expected_permissions,
     ), checked
 
@@ -751,7 +780,8 @@ def test_given_a_job_run_with_settings_when_an_operator_reruns_it_then_run_rerun
         LaunchedRerunTestCase(
             description="vars a person added when launching the job need run.vars, as if typed now",
             launch=("build", "--select", "job:limited_job", "--vars", '{"amount": "7"}'),
-            expected_settings={"vars": {"amount": "[REDACTED]"}},
+            expected_settings={},
+            expected_variables=NAMED_AMOUNT,
             expected_permissions=[("run.adhoc", False), ("run.vars", False)],
         ),
     ],
@@ -767,8 +797,9 @@ def test_given_a_job_run_a_person_launched_with_extra_settings_when_an_operator_
     decided: list[tuple[str, bool]] = [
         (permission["action"], permission["allowed"]) for permission in checked["permissions"]
     ]
-    assert (checked["settings"], decided) == (
+    assert (checked["settings"], checked["variables"], decided) == (
         test_case.expected_settings,
+        test_case.expected_variables,
         test_case.expected_permissions,
     ), checked
 

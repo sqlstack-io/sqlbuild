@@ -534,8 +534,10 @@ pub struct JobDetailRecord {
     pub ignore_audit_failures: Option<bool>,
     /// The most of the job's nodes a run builds at once on the snapshot's target; absent for older snapshots.
     pub resolved_concurrency: Option<ResolvedConcurrency>,
-    /// Command settings; `vars` and a `defer_*` value that is not a target name show as `[REDACTED]`, and text values pass through secret redaction.
+    /// Command settings other than `vars`, which `variables` shows; a `defer_*` value that is not a target name shows as `[REDACTED]`, and text values pass through secret redaction.
     pub settings: BTreeMap<String, serde_json::Value>,
+    /// The variables a run of the job sets, by name.
+    pub variables: Vec<crate::runs::models::ShownVariable>,
     /// A group's member jobs in run order; empty for a job.
     pub members: Vec<JobMember>,
     /// The groups this job belongs to.

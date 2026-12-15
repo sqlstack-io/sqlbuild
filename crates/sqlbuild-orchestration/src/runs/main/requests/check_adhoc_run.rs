@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
+use crate::runs::_helpers::lifecycle::withheld_vars::{reads_variable_values, shown_variables};
 use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permission_decisions};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
@@ -78,6 +79,7 @@ pub async fn check_adhoc_run(
                 selection: Vec::new(),
                 write_set: Vec::new(),
                 settings: Default::default(),
+                variables: Vec::new(),
                 permissions: Vec::new(),
                 error: Some(refusal),
                 launchable: false,
@@ -92,14 +94,23 @@ pub async fn check_adhoc_run(
     };
     let (transaction, permissions) =
         decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
+    let (transaction, values) = reads_variable_values(
+        transaction,
+        principal_id,
+        (request.location_id, &request.target),
+    )
+    .await?;
     commit(transaction).await?;
+    let mut settings = frozen.settings;
+    let variables = shown_variables(&mut settings, values);
     Ok(AdhocCheck {
         snapshot_id: Some(frozen.snapshot_id),
         launchable: permissions.iter().all(|permission| permission.allowed),
         verb: Some(verb),
         selection: frozen.selection.into_iter().collect(),
         write_set: frozen.write_set.into_iter().collect(),
-        settings: frozen.settings,
+        settings,
+        variables,
         permissions,
         error: None,
         still_running,

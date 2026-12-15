@@ -1,39 +1,82 @@
-//! Run reads name the variables a run set but withhold their values, as the job page does; stored runs keep them.
+//! A variable shows its name to every reader and its value only to one who holds view.sql on every current node of the target; stored runs keep the values.
 
 use std::collections::BTreeMap;
 
-use serde::Serializer;
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
+use crate::credentials::models::Action;
 use crate::declarations::constants::WITHHELD_SETTING;
 use crate::runs::constants::VARS_SETTING;
+use crate::runs::models::{RunRecord, ShownVariable};
+use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
+use crate::store::errors::ControlError;
+use crate::store::models::ControlTransaction;
 
 const VARS_OPTION: &str = "--vars";
 const OPTIONS_TERMINATOR: &str = "--";
 /// `--v`, the shortest abbreviation the command parser can read as `--vars` (where no other option starts with it).
 const SHORTEST_VARS_ABBREVIATION: usize = 3;
 
-/// `settings` with each variable's value shown as `[REDACTED]` under its own name.
-pub(crate) fn withheld_settings(mut settings: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
-    if let Some(vars) = settings.get_mut(VARS_SETTING) {
-        *vars = match vars {
-            Value::Object(values) => withheld_names(values),
-            _ => Value::String(WITHHELD_SETTING.into()),
-        };
-    }
-    settings
+/// Whether the person may read variable values on the target: view.sql on every node of its current snapshot, decided without recording a denial.
+pub(crate) async fn reads_variable_values(
+    transaction: ControlTransaction,
+    principal_id: Uuid,
+    (location_id, target): (Uuid, &str),
+) -> Result<(ControlTransaction, bool), ControlError> {
+    holds_on_current_nodes(
+        transaction,
+        principal_id,
+        (Action::ViewSql, location_id, target),
+    )
+    .await
 }
 
-/// Serializes `settings` as [`withheld_settings`] shows them, for a response that must not carry variable values.
-pub(crate) fn serialize_withheld_settings<S: Serializer>(
-    settings: &BTreeMap<String, Value>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(&withheld_settings(settings.clone()), serializer)
+/// `settings`' variables by name, each with its value when `values` is set, taken out of `settings`; a job may declare them as JSON text.
+pub(crate) fn shown_variables(
+    settings: &mut BTreeMap<String, Value>,
+    values: bool,
+) -> Vec<ShownVariable> {
+    let vars: Map<String, Value> = match settings.remove(VARS_SETTING) {
+        Some(Value::Object(vars)) => vars,
+        Some(Value::String(text)) => match serde_json::from_str::<Value>(&text) {
+            Ok(Value::Object(vars)) => vars,
+            _ => return Vec::new(),
+        },
+        _ => return Vec::new(),
+    };
+    let mut shown: Vec<ShownVariable> = vars
+        .into_iter()
+        .map(|(name, value)| ShownVariable {
+            name,
+            value: values.then_some(value),
+        })
+        .collect();
+    shown.sort_by(|left, right| left.name.cmp(&right.name));
+    shown
+}
+
+/// `run` as a reader sees it: its variables by name, with their values in them and in its command only when `values` is set.
+pub(crate) fn shown_run(mut run: RunRecord, values: bool) -> RunRecord {
+    (run.command, run.variables) = shown_command(run.command, &mut run.settings, values);
+    run
+}
+
+/// A run's command and the variables taken out of its `settings`, as a reader sees them: values only when `values` is set.
+pub(crate) fn shown_command(
+    command: Option<Vec<String>>,
+    settings: &mut BTreeMap<String, Value>,
+    values: bool,
+) -> (Option<Vec<String>>, Vec<ShownVariable>) {
+    let variables = shown_variables(settings, values);
+    match values {
+        true => (command, variables),
+        false => (command.map(withheld_command), variables),
+    }
 }
 
 /// `command` with each `--vars` value withheld in the form it was typed: `{"name":"[REDACTED]"}` or `name=[REDACTED]`, after `--vars` or `--vars=`.
-pub(crate) fn withheld_command(command: Vec<String>) -> Vec<String> {
+fn withheld_command(command: Vec<String>) -> Vec<String> {
     let mut shown: Vec<String> = Vec::with_capacity(command.len());
     let mut tokens = command.into_iter().peekable();
     while let Some(token) = tokens.next() {

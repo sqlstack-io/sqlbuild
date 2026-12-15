@@ -1,4 +1,4 @@
-//! Bounded metadata projection; it never includes SQL, sampled rows, captured output or variable values.
+//! Bounded metadata projection; it never includes SQL, sampled rows or captured output.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +13,6 @@ use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::reason_codes::reason_codes;
 use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
-use crate::runs::_helpers::lifecycle::withheld_vars::{withheld_command, withheld_settings};
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
@@ -189,11 +188,7 @@ async fn runs_where(
             })
             .collect();
         match decode_row::<RunRecord>(row) {
-            Ok(mut run) => {
-                run.settings = withheld_settings(std::mem::take(&mut run.settings));
-                run.command = run.command.map(withheld_command);
-                runs.push(run);
-            }
+            Ok(run) => runs.push(run),
             Err(error) => {
                 let why = decode_failure(error);
                 let marker: UnreadableRun = decode_row(

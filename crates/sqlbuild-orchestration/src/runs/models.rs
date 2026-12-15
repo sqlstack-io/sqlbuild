@@ -12,7 +12,6 @@ use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::narrowing;
-use crate::runs::_helpers::lifecycle::withheld_vars;
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -466,6 +465,9 @@ pub struct RunRecord {
         deserialize_with = "narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// The variables the run sets, by name; `settings` leaves them out, and reads that may not show their values withhold them from `command` too.
+    #[serde(default)]
+    pub variables: Vec<ShownVariable>,
     /// What the run does: a build, or a clone or janitor that copies or cleans up each object as a node.
     #[serde(default, deserialize_with = "narrowing::frozen_work")]
     pub work: RunWork,
@@ -1688,6 +1690,15 @@ pub struct AdhocPermission {
     pub reason: Option<String>,
 }
 
+/// A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShownVariable {
+    pub name: String,
+    /// Absent for a reader without view.sql on every current node of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+}
+
 /// What launching the command would run and whether this person may launch it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AdhocCheck {
@@ -1695,9 +1706,11 @@ pub struct AdhocCheck {
     pub verb: Option<String>,
     pub selection: Vec<String>,
     pub write_set: Vec<String>,
-    /// The settings the launch would apply, each variable's value shown as `[REDACTED]`.
-    #[serde(serialize_with = "withheld_vars::serialize_withheld_settings")]
+    /// The settings the launch would apply other than its variables, which `variables` shows.
     pub settings: BTreeMap<String, serde_json::Value>,
+    /// The variables the launch would set, by name.
+    #[serde(default)]
+    pub variables: Vec<ShownVariable>,
     pub permissions: Vec<AdhocPermission>,
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
     pub error: Option<String>,
