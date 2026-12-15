@@ -6,9 +6,14 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
+use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{PastRunResults, RunWindow};
+use crate::runs::tests::claim_helpers::{publish_audit_results, succeed};
 use crate::runs::tests::helpers::{insert_check, queue, request, set_node_status, snapshot};
-use crate::runs::tests::test_types::{PastRunLookupTestCase, PastRunSettingsTestCase};
+use crate::runs::tests::test_types::{
+    IgnoredAuditFailuresTestCase, PastRunLookupTestCase, PastRunSettingsTestCase,
+};
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -220,6 +225,115 @@ fn given_a_run_with_cursor_flags_when_read_then_its_window_replaces_them_in_the_
             assert_eq!(
                 settings,
                 vec![test_case.expected_settings.to_owned()],
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_ignored_audit_failures_when_failed_names_the_run_then_only_failures_it_did_not_ignore_are_failed()
+ {
+    let test_cases = [
+        IgnoredAuditFailuresTestCase {
+            description: "SQLite: the ignored not_null check on orders is left out; the failed model, the unique check and not_null on customers stay",
+            backend: Backend::Sqlite,
+            audits: &[("not_null", true)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+        IgnoredAuditFailuresTestCase {
+            description: "SQLite: a warning is no ignored failure, so every failed check stays",
+            backend: Backend::Sqlite,
+            audits: &[("not_null", false)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:not_null:model:orders:order_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+        IgnoredAuditFailuresTestCase {
+            description: "PostgreSQL: the ignored not_null check on orders is left out; the failed model, the unique check and not_null on customers stay",
+            backend: Backend::Postgres,
+            audits: &[("not_null", true)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let run_id = Uuid::from_u128(FIRST);
+            queue(
+                store,
+                &request(
+                    (location, published.snapshot_id),
+                    FIRST,
+                    1,
+                    &["customers", "orders"],
+                ),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("claimable");
+            let audits: Vec<(String, bool)> = test_case
+                .audits
+                .iter()
+                .map(|(audit, ignored)| ((*audit).to_owned(), *ignored))
+                .collect();
+            publish_audit_results(store, &claim, &audits).await;
+            succeed(store, &claim).await;
+            set_node_status(store, (run_id, "customers"), "failed").await;
+            for check in [
+                "audit:not_null:model:orders:order_id",
+                "audit:unique:model:orders:order_id",
+                "audit:not_null:model:customers:customer_id",
+            ] {
+                insert_check(store, (run_id, check), "failed").await;
+            }
+            let transaction = begin(store, TransactionMode::Read).await.expect("read");
+            let ids = BTreeSet::from([run_id.to_string()]);
+            let (transaction, past) = read_past_runs(transaction, (location, "development"), &ids)
+                .await
+                .expect("read past runs");
+            commit(transaction).await.expect("commit");
+            let failed = past
+                .expect("the run")
+                .remove(&run_id.to_string())
+                .expect("its results")
+                .failed;
+            assert_eq!(
+                failed,
+                test_case
+                    .expected_failed
+                    .iter()
+                    .map(|key| (*key).to_owned())
+                    .collect(),
                 "{}",
                 test_case.description
             );
