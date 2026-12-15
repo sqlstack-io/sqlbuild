@@ -5,4 +5,5 @@ pub(crate) mod events;
 pub(crate) mod replacements;
 pub(crate) mod session;
 pub(crate) mod sinks;
+pub(crate) mod stand_in;
 pub(crate) mod writer;
