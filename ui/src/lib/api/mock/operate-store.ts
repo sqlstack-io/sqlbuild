@@ -22,6 +22,7 @@ import type {
 	AdhocRunCheck,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	PlanChanged,
 	PlanResult,
@@ -77,6 +78,7 @@ import type {
 	SensorEvaluation,
 	SensorFailing,
 } from '../types';
+import { WITHHELD } from '../types';
 import { newRequestId } from '$lib/browser/request-id';
 import {
 	serverLimitOf,
@@ -103,7 +105,7 @@ import {
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
-import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, MOCK_VARIABLES, refusedPart, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
 import {
 	commandOf,
 	computeNodes,
@@ -705,6 +707,14 @@ export class MockOperate {
 				.map((j) => ({ value: j.key, count: jobNodes(j.key).length }))
 				.sort((a, b) => a.value.localeCompare(b.value));
 		return this.#ctx.reply({ snapshotId: 'mock-snapshot', jobs: entries('job'), jobGroups: entries('job_group'), ...mockVocabulary() });
+	}
+
+	selectionVariables(scope: Scope): Promise<SelectionVariables> {
+		void scope;
+		// As Core proposes: values for people who may read SQL, which holds them substituted; names for everyone.
+		const shown = (value: string | null) => (value === null || this.#ctx.can('view.sql') ? value : WITHHELD);
+		const variables = MOCK_VARIABLES.map((v) => ({ ...v, projectDefault: shown(v.projectDefault), targetValue: shown(v.targetValue), jobs: v.jobs.map((j) => ({ ...j, value: shown(j.value)! })) }));
+		return this.#ctx.reply({ snapshotId: 'mock-snapshot', anyReaders: 1, variables });
 	}
 
 	// ---- actions: runs ----
@@ -1449,12 +1459,19 @@ export class MockOperate {
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
+		// As on the server: the word refused, by its index in the command as sent, and the refused part of it.
+		const wordOf = (matches: (token: string) => boolean, part?: (token: string) => { start: number; end: number }): AdhocRunCheck['errorLocation'] => {
+			const word = request.command.findLastIndex(matches);
+			if (word < 0) return null;
+			const token = request.command[word];
+			return { word, token, ...(part ? part(token) : { start: 0, end: token.length }) };
+		};
+		const refused = (error: string, errorLocation: AdhocRunCheck['errorLocation'] = null): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, errorLocation, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
-		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
+		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`, verbName ? { word: 0, token: verbName, start: 0, end: verbName.length } : null);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
-		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
+		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`, wordOf((t) => t === unknownFlag || t.startsWith(`${unknownFlag}=`), () => ({ start: 0, end: unknownFlag.length })));
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
 		const pastToken = (t: string) => /^\+?(failed|skipped|run|audit):/.test(t);
 		const past = parts.select.filter(pastToken);
@@ -1462,7 +1479,10 @@ export class MockOperate {
 		const resolution = plain.length || !past.length ? resolveSelection(plain, parts.exclude.filter((t) => !pastToken(t))) : { nodes: [], unknown: [] };
 		const fromRuns = past.length ? evaluateMockSelection(past.join(' '), parts.exclude.filter(pastToken).join(' ')) : { keys: [], error: null };
 		if (fromRuns.error) return refused(fromRuns.error.message);
-		if (resolution.unknown.length) return refused(`no nodes match selector '${resolution.unknown[0]}'`);
+		if (resolution.unknown.length) {
+			const term = resolution.unknown[0];
+			return refused(`no nodes match selector '${term}'`, wordOf((t) => t === term, refusedPart));
+		}
 		const audits = fromRuns.keys.filter((k) => k.startsWith('audit:'));
 		resolution.nodes = [...new Set([...resolution.nodes, ...fromRuns.keys.filter((k) => !k.startsWith('audit:'))])];
 		if (!resolution.nodes.length && !audits.length) return refused('the selection resolves to no nodes');
@@ -1522,6 +1542,7 @@ export class MockOperate {
 			settings,
 			permissions,
 			error: null,
+			errorLocation: null,
 			launchable: permissions.every((p) => p.allowed),
 			// As on the server: every run the command names, in --exclude too, that is still under way.
 			stillRunning: this.#namedRuns([...parts.select, ...parts.exclude]).flatMap(({ written, id }) => {

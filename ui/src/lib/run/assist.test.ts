@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
+import { applyItem, assist, refusedRange, type AssistData } from './assist';
+
+const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
+const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
+const VOCABULARY: SelectionVocabulary = {
+	snapshotId: 's',
+	tags: entries(['orders_team', 3]),
+	paths: [],
+	jobs: entries(['core_build', 9]),
+	jobGroups: [],
+	jobPaths: [],
+	sources: [],
+	seeds: [],
+	kinds: [],
+	audits: []
+};
+const effective: EffectiveWarehouse[] = [
+	{ group: 'build', job: null, warehouse: 'TRANSFORM_WH', name: 'transform', origin: 'target', setting: null, environment: [] },
+	{ group: 'query', job: null, warehouse: 'ADHOC_WH', name: 'adhoc', origin: 'target', setting: null, environment: [] },
+	{ group: 'build', job: 'core_build', warehouse: 'LARGE_WH', name: 'large', origin: 'job', setting: null, environment: [] }
+];
+const variable = (v: Partial<SelectionVariable> & { name: string }): SelectionVariable => ({ declared: true, description: null, allowed: null, projectDefault: null, targetValue: null, jobs: [], readBy: 1, ...v });
+const VARIABLES = [
+	variable({ name: 'lookback_days', allowed: ['3', '7', '14'], projectDefault: '3', targetValue: '14', jobs: [{ job: 'core_build', value: '7' }] }),
+	variable({ name: 'region', projectDefault: 'eu' }),
+	variable({ name: 'secret_prefix', projectDefault: '[REDACTED]', jobs: [{ job: 'other', value: '[REDACTED]' }] })
+];
+const data = (over: Partial<AssistData> = {}): AssistData => ({
+	nodes: [node('model:orders', 'table'), node('model:order_items', 'table'), node('model:customers', 'table')],
+	vocabulary: VOCABULARY,
+	warehouses: { names: { transform: 'TRANSFORM_WH', large: 'LARGE_WH', adhoc: 'ADHOC_WH' }, effective },
+	variables: { snapshotId: 's', anyReaders: 2, variables: VARIABLES },
+	target: 'prod',
+	can: () => true,
+	...over
+});
+const at = (text: string, over?: Partial<AssistData>) => assist(text, text.length, data(over));
+
+describe('the Plan command’s suggestions', () => {
+	it('lists the options people reach for first, with how many warehouses and variables each offers', () => {
+		const flags = at('sqb build --v')!;
+		expect(flags.items.map((i) => i.label)).toEqual(['--vars', '--verbose']);
+		expect(flags.items[0].facts[0].text).toBe('3 variables');
+		expect(at('sqb build --')!.items.slice(0, 4).map((i) => i.label)).toEqual(['--select', '--exclude', '--warehouse', '--vars']);
+		expect(at('sqb build --wa')!.items[0].facts[0].text).toBe('3 on prod');
+	});
+
+	it('marks the warehouse the command runs on without --warehouse: the job’s own, else the target’s for the verb', () => {
+		const list = (text: string) => at(text)!.items.map((i) => `${i.label}${i.now ? '*' : ''}`);
+		expect(list('sqb build --warehouse ')).toEqual(['transform*', 'adhoc', 'large']);
+		expect(list('sqb test --warehouse ')).toEqual(['adhoc*', 'large', 'transform']);
+		const job = at('sqb build --select job:core_build --warehouse ')!;
+		expect(job.items[0]).toMatchObject({ label: 'large', now: true });
+		expect(job.items[0].tags.map((t) => [t.text, t.from])).toEqual([['Job core_build', 'job']]);
+		expect(job.notes.map((n) => n.text)).toContain('Overrides `core_build`’s warehouse `large`.');
+		expect(at('sqb build --warehouse=LARGE')!.items.map((i) => i.label), 'by the warehouse it means too').toEqual(['large']);
+	});
+
+	it('gives a variable the value in force by precedence: this command, then the job, then the target, then the project', () => {
+		const value = (text: string) => at(text)!.items.find((i) => i.label === 'lookback_days')!.facts[0];
+		expect(value('sqb build --vars ')).toMatchObject({ text: '14', from: 'target' });
+		expect(value('sqb build --select job:core_build --vars ')).toMatchObject({ text: '7', from: 'job' });
+		expect(value('sqb build --select job:core_build --vars lookback_days=3 --vars ')).toMatchObject({ text: '3', from: 'run' });
+	});
+
+	it('offers only a variable’s allowed values, and refuses one outside them', () => {
+		const values = at('sqb build --vars lookback_days=')!;
+		expect(values.items.map((i) => i.label)).toEqual(['14', '3', '7']);
+		expect(values.subject?.label).toBe('lookback_days');
+		const outside = at('sqb build --vars lookback_days=9')!;
+		expect(outside.miss).toContain('takes one of these');
+		expect(outside.items.some((i) => i.label === '9')).toBe(false);
+		// Without a list of values, what was typed is a choice.
+		expect(at('sqb build --vars region=apac')!.items[0]).toMatchObject({ label: 'apac', insert: 'region=apac' });
+	});
+
+	it('names a withheld value as hidden and never offers it as a value', () => {
+		const secret = at('sqb build --vars sec')!.items[0];
+		expect(secret.facts[0]).toMatchObject({ text: 'Hidden', code: false });
+		expect(JSON.stringify(secret.detail)).not.toContain('[REDACTED]');
+		expect(at('sqb build --vars secret_prefix=')!.items).toEqual([]);
+	});
+
+	it('lists node names first for a bare word, and marks a loose match as unsure', () => {
+		const ord = at('sqb build --select ord')!;
+		expect(ord.items[0].group).toBe('Nodes');
+		expect(ord.unsure).toBe(false);
+		const loose = at('sqb build --select rders')!;
+		expect(loose.items[0].label).toBe('orders');
+		expect(loose.unsure, 'the top row only holds the text').toBe(true);
+		expect(at('sqb build --select zzz')!.miss).toBe('Nothing matches `zzz`');
+		expect(at('sqb build --select tag:orders_team,cust')!.from, 'the plan keeps the parts before the comma').toBe('sqb build --select tag:orders_team'.length);
+	});
+
+	it('picks a variable’s value in place of an earlier setting of it', () => {
+		const text = 'sqb build --vars region=eu --vars region=';
+		const result = assist(text, text.length, data())!;
+		expect(applyItem(text, result, { ...result.items[0], insert: 'region=us' }).text).toBe('sqb build --vars region=us ');
+	});
+});
+
+describe('the refused word', () => {
+	it('finds the server’s word in the typed text, and only the refused comma part of it', () => {
+		const text = 'sqb build  -s  job:core_build,zzz';
+		const range = refusedRange(text, { word: 2, token: 'job:core_build,zzz', start: 15, end: 18 })!;
+		expect(text.slice(range.start, range.end)).toBe('zzz');
+		expect(refusedRange('build --zz', { word: 1, token: '--zz', start: 0, end: 4 })).toEqual({ start: 6, end: 10 });
+	});
+
+	it('underlines a quoted word whole, and nothing when the words sent aren’t the words typed', () => {
+		const quoted = `sqb build -s 'a b'`;
+		expect(refusedRange(quoted, { word: 2, token: 'a b', start: 2, end: 3 })).toEqual({ start: 13, end: 18 });
+		expect(refusedRange('sqb build -s orders', { word: 2, token: 'job:x,orders', start: 6, end: 12 })).toBeNull();
+		expect(refusedRange('sqb build', null)).toBeNull();
+	});
+});

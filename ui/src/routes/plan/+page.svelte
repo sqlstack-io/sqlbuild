@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
@@ -30,7 +29,13 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { applySuggestion, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, suggest, unmatchedSelector, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, windowOf, withFullRefresh, withVerb, withWindow } from '$lib/run/command';
+	import { applyItem, assist, refusedRange, type Item } from '$lib/run/assist';
+	import { refusalOf, type Refusal } from '$lib/run/refusal';
+	import AssistList from '$lib/run/assist/list.svelte';
+	import AssistDetail from '$lib/run/assist/detail.svelte';
+	import Said from '$lib/run/assist/said.svelte';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
@@ -51,10 +56,9 @@
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
-	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
-	import { marked, typedFragment } from '$lib/selection/suggest';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
+	import { nextRow } from '$lib/browser/menu';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -70,6 +74,10 @@
 	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
 	let cmdEl = $state<HTMLTextAreaElement>();
 	let lineWidth = $state(0);
+	let lineEl = $state<HTMLElement>();
+	let footEl = $state<HTMLElement>();
+	/** The height an open list has between the command and the page's footer. */
+	let assistRoom = $state<number | null>(null);
 	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
 	$effect(() => {
 		void cmd;
@@ -81,7 +89,29 @@
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
-	const typed = $derived(parseCommand(cmd));
+	// ---- autocomplete, read by the plan: an option still being typed is left out of it ----
+	let caret = $state(0);
+	let acOpen = $state(false);
+	/** The highlighted row; with a loose match or none, nothing is highlighted until the arrows move. */
+	let acIndex = $state(0);
+	/** The arrows or the pointer have moved the highlight since the last keystroke. */
+	let acMoved = $state(false);
+	/** The suggestions opened by typing, not by a click into text already there. */
+	let acTyping = $state(false);
+	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
+	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
+	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
+	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
+	/** The project's variables on the target, for `--vars`. */
+	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
+	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
+	const assisted = $derived(
+		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action) }) : null
+	);
+	/** The option still being typed, which the plan leaves out while the list can still finish it: until a value is picked or the suggestions close. */
+	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && assisted.items.length ? { from: assisted.from, end: assisted.end } : null);
+	const planText = $derived(held ? `${cmd.slice(0, held.from)}${cmd.slice(held.end)}` : cmd);
+	const typed = $derived(parseCommand(planText));
 	/** For a job run, an option still being typed is left out until it is finished. */
 	const settled = $derived(settledJobCommand(typed));
 	/** The job the command names, whose kind decides whether a clone naming it is its run. */
@@ -102,11 +132,11 @@
 	);
 	const job = $derived(jobRun?.job ?? null);
 	const parts = $derived(jobRun ? settled.parts : typed);
-	const typing = $derived(!!jobRun && settled.typing);
+	const typing = $derived((!!jobRun && settled.typing) || !!held);
 	const verb = $derived(parts.verb);
 	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
-	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(cmd), priority: 0 });
+	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
 	/** In the demo, the commands its recording planned; any other command has no plan to show. */
 	let demoPlans = $state<string[][] | null>(null);
@@ -164,8 +194,9 @@
 	let checkError = $state<string | null>(null);
 	let seq = 0;
 	$effect(() => {
+		// Read through the key: the request object is rebuilt when nothing in it changed, such as when the caret moves.
 		const key = requestKey;
-		const body = request;
+		const body = JSON.parse(key) as AdhocRunRequest;
 		const scope = app.scope;
 		if (!scope || jobWork || kindPending) return;
 		const mine = ++seq;
@@ -489,72 +520,66 @@
 	const graphKeys = $derived(picked.length > GRAPH_LIMIT && planParts.length ? planChanged : picked);
 
 	// ---- autocomplete ----
-	let caret = $state(0);
-	let acOpen = $state(false);
-	/** The row the arrows or the pointer highlighted; -1 for none, as a list starts. */
-	let acIndex = $state(-1);
-	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
-	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
-	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
-	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
-	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
-	const suggestions = $derived<Suggestion[]>(acOpen ? suggest(cmd, caret, { vocabulary: vocabulary.data ?? null, nodes: snapshotNodes.data ?? [], warehouses }) : []);
-	/** The vocabulary's jobs: a bare word naming one selects its nodes. */
-	const jobNames = $derived(vocabulary.data ? [...vocabulary.data.jobs, ...vocabulary.data.jobGroups].map((j) => j.value) : null);
-	/** What Enter and Tab take: the highlighted row, or the only one; with several and none highlighted, nothing, and the text stays as typed. */
-	const chosen = $derived<Suggestion | undefined>(suggestions[acIndex] ?? (suggestions.length === 1 ? suggestions[0] : undefined));
-	/** The word being typed, when there is one: with several rows matching it, the list says how many and how to choose. */
-	const typedWord = $derived(cmd.slice(0, caret).split(/\s/).pop() ?? '');
-	/** The part of that word a row's text is matched on, which the list marks, as the selection bar does. */
-	const acFragment = $derived(typedFragment(typedWord.slice(typedWord.lastIndexOf('=') + 1)));
-	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
-	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
+	/** The row Enter and Tab take: none while the typed text matches nothing or only loosely, until the arrows move. */
+	const assistIndex = $derived((assisted?.miss || assisted?.unsure) && !acMoved ? -1 : Math.min(acIndex, (assisted?.items.length ?? 1) - 1));
+	/** A list of suggestions is open under the command, where a refusal's note would go. */
+	const listShowing = $derived(!!assisted && (assisted.items.length > 0 || !!assisted.miss || assisted.kind === 'var-value'));
 
-	let acEl = $state<HTMLElement | null>(null);
-	/** Scrolls the list, not the page, to the highlighted row. */
-	const revealActive = () => revealRow(acEl, acEl?.querySelector('button.on'), '.ac-head');
-	// A new list starts at its top.
-	$effect(() => {
-		if (suggestions.length) untrack(revealActive);
-	});
-
-	function track() {
+	function track(typing = false) {
 		caret = cmdEl?.selectionStart ?? cmd.length;
 		acOpen = true;
-		acIndex = -1;
+		acIndex = 0;
+		acMoved = false;
+		acTyping = typing;
 	}
 
-	function pick(s: Suggestion) {
-		const complete = s.complete !== false;
-		const next = applySuggestion(cmd, caret, s.value, complete);
+	function pick(item: Item) {
+		if (!assisted) return;
+		const next = applyItem(cmd, assisted, item);
 		cmd = next.text;
-		acOpen = false;
+		caret = next.caret;
+		acOpen = !!item.next;
+		acIndex = 0;
+		acMoved = false;
+		acTyping = !!item.next;
+		edited(!!item.next);
 		queueMicrotask(() => {
 			cmdEl?.focus();
 			cmdEl?.setSelectionRange(next.caret, next.caret);
-			caret = next.caret;
-			// A selector type such as `tag:` goes on to list its values.
-			if (!complete) track();
 		});
 	}
 
+	function hover(i: number) {
+		acIndex = i;
+		acMoved = true;
+	}
+
 	function onKeydown(e: KeyboardEvent) {
+		const items = assisted?.items ?? [];
+		const open = acOpen && items.length > 0;
 		// The command is one line that wraps to show itself whole; Enter never adds a line break.
-		if (e.key === 'Enter' && !(acOpen && suggestions.length)) e.preventDefault();
-		if (e.key === 'Escape' && acOpen && unmatched) acOpen = false;
-		if (!acOpen || !suggestions.length) return;
+		if (e.key === 'Enter') e.preventDefault();
+		// Esc also closes a list that only says nothing matches.
+		if (e.key === 'Escape') acOpen = false;
+		if (e.key === 'Enter' && !open) {
+			acOpen = false;
+			settle();
+		}
+		if (!open) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			acIndex = nextRow(acIndex, suggestions.length, e.key === 'ArrowDown');
-			void tick().then(revealActive);
-		} else if (e.key === 'Tab' && !chosen) {
-			// Several matches and none chosen: the text stays as typed and focus moves on, as Tab always does.
-			acOpen = false;
-		} else if (e.key === 'Enter' || e.key === 'Tab') {
+			acIndex = nextRow(assistIndex, items.length, e.key === 'ArrowDown');
+			acMoved = true;
+		} else if ((e.key === 'Enter' || e.key === 'Tab') && assistIndex >= 0) {
 			e.preventDefault();
-			if (chosen) pick(chosen);
-		} else if (e.key === 'Escape') {
+			pick(items[assistIndex]);
+		} else if (e.key === 'Tab' && assisted?.unsure) {
+			// Tab asks for a completion, so it takes the closest row; Enter keeps the text.
+			e.preventDefault();
+			pick(items[0]);
+		} else if (e.key === 'Enter') {
 			acOpen = false;
+			settle();
 		}
 	}
 
@@ -618,6 +643,101 @@
 	);
 	/** A plan error as shown: an ad hoc plan's leaves out the hints it can't use. */
 	const shownError = (error: string | null | undefined) => (error && !jobWork ? adhocErrorText(error) : error);
+	/** The word the server's refusal is about, in the command as typed: found in the planned text, then moved past an option held back. */
+	const refusedWord = $derived.by(() => {
+		if (jobRun || !fresh || !check?.error || problem !== check.error) return null;
+		const range = refusedRange(planText, check.errorLocation);
+		if (!range || !held) return range;
+		const shift = range.start >= held.from ? held.end - held.from : 0;
+		return { start: range.start + shift, end: range.end + shift };
+	});
+	/** A refused command, said quietly: on its word and beside Run, in place of a bar that moves the page. */
+	const refusal = $derived(problem ? refusalOf(shownError(problem) ?? problem, typed.verb, refusedWord) : null);
+	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */
+	let judging = $state<'none' | 'others' | 'all'>('all');
+	/** The last change to the command was typed, and the caret hasn't moved since. */
+	let typingHere = $state(false);
+	let cmdFocused = $state(false);
+	let overWord = $state(false);
+	let squiggleEl = $state<HTMLElement>();
+	let judgeTimers: ReturnType<typeof setTimeout>[] = [];
+	/** A refusal shown before the last edit, about a word the edit came after. */
+	let carried = $state<Refusal | null>(null);
+	let lastShown: { refusal: Refusal; text: string } | null = null;
+	/** The command changed: other words are judged after a pause, the one being typed after a longer one. */
+	function edited(typing: boolean) {
+		judgeTimers.forEach(clearTimeout);
+		// An underline already on screen stays while the typing goes on after its word, as a spell check's does.
+		const word = lastShown?.refusal.word;
+		carried = lastShown && word && caret > word.end && cmd.slice(word.start, word.end) === lastShown.text ? lastShown.refusal : null;
+		judging = 'none';
+		typingHere = typing;
+		judgeTimers = [setTimeout(() => (judging = 'others'), 800), setTimeout(() => (judging = 'all'), 1600)];
+	}
+	/** Enter with the list closed, or leaving the command: it is judged as it stands. */
+	function settle() {
+		judgeTimers.forEach(clearTimeout);
+		judging = 'all';
+		typingHere = false;
+	}
+	const caretInWord = $derived(!!refusal?.word && caret >= refusal.word.start && caret <= refusal.word.end);
+	const refusalShown = $derived.by(() => {
+		// The word being typed waits longer, and as long as the list still offers ways to finish it.
+		const unfinished = typingHere && cmdFocused && caretInWord && (judging === 'others' || (listShowing && !!assisted?.items.length));
+		if (refusal && judging !== 'none' && !unfinished) return refusal;
+		return carried && judging !== 'all' && !(fresh && !problem) ? carried : null;
+	});
+	$effect(() => {
+		const word = refusalShown?.word;
+		lastShown = refusalShown && word ? { refusal: refusalShown, text: cmd.slice(word.start, word.end) } : null;
+	});
+	$effect(() => {
+		if (!listShowing || !lineEl) return;
+		const measure = () => {
+			const bottom = footEl && footEl.offsetParent ? footEl.getBoundingClientRect().top : innerHeight;
+			assistRoom = Math.max(120, bottom - lineEl!.getBoundingClientRect().bottom - 12);
+		};
+		measure();
+		addEventListener('resize', measure);
+		return () => removeEventListener('resize', measure);
+	});
+	/** The note on the refused word: under the pointer, or while the caret is in the word and no list is open. */
+	const noteOpen = $derived(!!refusalShown?.word && !listShowing && (overWord || (cmdFocused && caretInWord)));
+	/** A word in the right half of the screen has its note hang from the word's right end. */
+	let noteFlip = $state(false);
+	$effect(() => {
+		if (!noteOpen || !squiggleEl) return;
+		const word = squiggleEl.querySelector('u')?.getClientRects()[0];
+		noteFlip = !!word && word.left > innerWidth / 2;
+	});
+	function overRefused(e: PointerEvent) {
+		const word = squiggleEl?.querySelector('u');
+		overWord = !!word && [...word.getClientRects()].some((box) => e.clientX >= box.left - 2 && e.clientX <= box.right + 2 && e.clientY >= box.top - 3 && e.clientY <= box.bottom + 6);
+	}
+	/** Where the command's text sits in its box, so the underline lies over its word. */
+	let textBox = $state({ left: 0, top: 0, width: 0 });
+	$effect(() => {
+		void cmd;
+		void lineWidth;
+		void refusalShown;
+		if (cmdEl) textBox = { left: cmdEl.offsetLeft, top: cmdEl.offsetTop, width: cmdEl.clientWidth };
+	});
+	/** The options the plan was made with, a chip per variable; all but the first four are counted. */
+	const optionChips = $derived.by(() => {
+		const all = Object.entries(shown?.settings ?? {}).flatMap(([name, value]): { lead?: string; text: string }[] => {
+			if (value === true) return [{ text: name }];
+			if (name === 'vars') {
+				try {
+					const vars: unknown = typeof value === 'string' ? JSON.parse(value) : value;
+					if (vars && typeof vars === 'object' && !Array.isArray(vars)) return Object.entries(vars).map(([key, set]) => ({ lead: 'vars', text: `${key}=${typeof set === 'string' ? set : JSON.stringify(set)}` }));
+				} catch {
+					// Not an object: shown as it came.
+				}
+			}
+			return [{ text: `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }];
+		});
+		return { shown: all.slice(0, 4), more: all.slice(4) };
+	});
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
 		problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
@@ -710,7 +830,7 @@
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
 		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
-		<div class="line" bind:clientWidth={lineWidth}>
+		<div class="line" bind:this={lineEl} bind:clientWidth={lineWidth} style:--assist-room={assistRoom === null ? undefined : `${assistRoom}px`}>
 			<span class="faint">$</span>
 			<textarea
 				bind:this={cmdEl}
@@ -719,12 +839,21 @@
 				oninput={() => {
 					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
 					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
-					track();
+					track(true);
+					edited(true);
 				}}
-				onclick={track}
-				onkeyup={(e) => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && track()}
+				onclick={() => ((typingHere = false), track())}
+				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ((typingHere = false), track())}
 				onkeydown={onKeydown}
-				onblur={() => setTimeout(() => (acOpen = false), 120)}
+				onfocus={() => (cmdFocused = true)}
+				onblur={() => {
+					cmdFocused = false;
+					overWord = false;
+					settle();
+					setTimeout(() => (acOpen = false), 120);
+				}}
+				onpointermove={overRefused}
+				onpointerleave={() => (overWord = false)}
 				spellcheck="false"
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
@@ -732,20 +861,16 @@
 			></textarea>
 			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
-			{#if acOpen && suggestions.length}
-				<div class="ac" bind:this={acEl} {@attach withinWindow}>
-					{#if typedWord && suggestions.length > 1}<p class="ac-count" role="status">{suggestions.length} matches · ↑↓</p>{/if}
-					{#each suggestions as s, i (`${s.group ?? ''}|${s.value}`)}
-						{@const [a, m, b] = marked(s.label, acFragment)}
-						{#if s.group && s.group !== suggestions[i - 1]?.group}<p class="ac-head">{s.group}</p>{/if}
-						<!-- raw-button: an option in the command's autocomplete list -->
-						<button class:on={s === chosen} onmouseenter={() => (acIndex = i)} onmousedown={(e) => (e.preventDefault(), pick(s))}>
-							<code>{a}{#if m}<mark>{m}</mark>{/if}{b}</code><span>{s.hint}</span>{#if s.tail}<em class="tail">{s.tail}</em>{/if}
-						</button>
-					{/each}
-				</div>
-			{:else if unmatched}
-				<div class="ac" {@attach withinWindow}><p class="none" role="status">Nothing matches <code>{unmatched}</code></p></div>
+			{#if refusalShown?.word}
+				<!-- The refused word, underlined over the command with the command's own metrics; why, in a note on it. -->
+				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><span aria-hidden="true">{cmd.slice(0, refusalShown.word.start)}</span><u><span aria-hidden="true">{cmd.slice(refusalShown.word.start, refusalShown.word.end)}</span>{#if noteOpen}<span class="word-note" class:flip={noteFlip} role="tooltip" data-testid="plan-refused-note"><span><Said text={refusalShown.text} /></span></span>{/if}</u></div>
+			{/if}
+			{#if assisted && listShowing}
+				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
+					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
+				{:else}
+					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -785,16 +910,19 @@
 			<p>The plan was cancelled.</p>
 			<Button variant="outline" size="sm" onclick={planAgain}><RotateCwIcon />Plan again</Button>
 		</div>
-	{:else if problem}
-		<div class="problem-bar" data-testid="adhoc-error">
-			<p>{shownError(problem)}</p>
-			{#each cloneCommands(problem) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
-		</div>
 	{/if}
 
 	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
+			{#if refusalShown?.full}
+				<!-- `sqb` said more than a line: what it said, in place of the last plan. -->
+				<div class="no-plan" data-testid="plan-refused-body">
+					<p class="empty">No plan for this command.</p>
+					<pre>{refusalShown.full}</pre>
+					{#each cloneCommands(refusalShown.full) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
+				</div>
+			{:else}
 			{#if jobWork}
 				<!-- Keyed by the plan asked for, so another narrowing or a republish starts with no search, filter or open groups. -->
 				{#key workKey}<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />{/key}
@@ -804,7 +932,9 @@
 					{#if shown.verb !== 'build'}
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
-					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
+					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
+					{#each optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? 'Variable' : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
+					{#if optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={optionChips.more.map((chip) => chip.text).join('\n')}>+{optionChips.more.length}</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.synced_copy && !p.plan.synced_copy.synced_at)}<span class="audits-note" data-testid="plan-partly-synced" title="Not every table this plan reads had synced from the warehouse when it was made, so it can show a change as new or miss one. The run plans again, live, when it starts.">Planned from a copy not fully synced yet</span>{/if}
 					<div class="tabs">
@@ -943,6 +1073,7 @@
 				</DataTable>
 			{/if}
 			{/if}
+			{/if}
 		</PageBody>
 
 		{#if waiting}
@@ -964,7 +1095,7 @@
 
 	</div>
 
-	<div class="foot" class:hidden={notInDemo}>
+	<div class="foot" class:hidden={notInDemo} bind:this={footEl}>
 		<div class="why">
 			{#if !canLaunch && failedMembers && blockedReason === memberFailure}
 				<!-- Each named member opens its error in the plan above. -->
@@ -974,6 +1105,8 @@
 							member = name;
 							view = 'plan';
 						}}>{name}</button>{/each}{failedMembers.rest} couldn't be planned. {failedMembers.fix}</span>
+			{:else if refusalShown}
+				<span class="run-why" role="alert" data-testid="adhoc-error"><TriangleAlertIcon size={12} /><span><Said text={refusalShown.text} /></span></span>
 			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{shownError(blockedReason)}</span>{/if}
 		</div>
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
@@ -1073,73 +1206,93 @@
 		white-space: pre-wrap;
 		outline: none;
 	}
-	.ac {
+	/* The refused word, underlined over the command with the command's own metrics. */
+	.squiggle {
 		position: absolute;
-		top: 100%;
-		left: 0;
-		z-index: 60;
-		width: 520px;
-		max-width: calc(100vw - 16px);
-		max-height: 300px;
-		overflow: auto;
-		margin-top: 4px;
-		padding: 4px 0;
+		padding: 6px 0 0;
+		color: transparent;
+		font-family: var(--font-mono);
+		font-size: 12.5px;
+		line-height: 1.5;
+		overflow-wrap: break-word;
+		white-space: pre-wrap;
+		pointer-events: none;
+	}
+	.squiggle u {
+		position: relative;
+		text-decoration: underline wavy var(--sb-error);
+		text-decoration-skip-ink: none;
+		text-underline-offset: 3px;
+	}
+	.word-note {
+		position: absolute;
+		top: calc(100% + 8px);
+		left: -4px;
+		z-index: 55;
+		display: inline-flex;
+		width: max-content;
+		max-width: min(460px, 80vw);
+		padding: 4px 9px 5px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--popover);
 		box-shadow: var(--sb-elev);
-	}
-	.ac button {
-		display: flex;
-		width: 100%;
-		align-items: baseline;
-		gap: 8px;
-		padding: 5px 12px;
-		text-align: left;
-	}
-	.ac button.on {
-		background: var(--sb-hover);
-	}
-	.ac code {
-		flex: none;
-	}
-	.ac mark {
-		background: color-mix(in srgb, var(--primary) 25%, transparent);
-		color: inherit;
-	}
-	.ac .ac-head {
-		padding: 6px 12px 2px;
-		color: var(--sb-text-faint);
-		font-size: 11px;
-		font-weight: 600;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
-	}
-	.ac .tail {
-		flex: none;
-		margin-left: auto;
-		color: var(--muted-foreground);
+		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
+		font-family: var(--font-sans);
 		font-size: 11.5px;
-		font-style: normal;
-		font-variant-numeric: tabular-nums;
+		line-height: 1.4;
+		white-space: normal;
 	}
-	.ac .ac-count {
-		padding: 5px 12px 1px;
-		color: var(--sb-text-faint);
-		font-size: 11px;
+	.word-note.flip {
+		right: -4px;
+		left: auto;
 	}
-	.ac .none {
-		padding: 5px 12px;
-		color: var(--sb-text-faint);
+	/* Phones: the note sits under the command, from its text's left edge, so it can't pass the screen's. */
+	@media (max-width: 767px) {
+		.squiggle u {
+			position: static;
+		}
+		.word-note,
+		.word-note.flip {
+			top: calc(100% + 4px);
+			right: auto;
+			left: 0;
+			max-width: 100%;
+		}
+	}
+	.run-why {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
 		font-size: 12px;
 	}
-	.ac span {
-		min-width: 0;
-		overflow: hidden;
-		color: var(--sb-text-faint);
-		font-size: 11px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.no-plan {
+		display: flex;
+		max-width: 760px;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+		padding: 26px 0;
+	}
+	.no-plan p {
+		margin: 0;
+	}
+	.no-plan .empty {
+		color: var(--foreground);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.no-plan pre {
+		margin: 6px 0 0;
+		padding: 10px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--sb-inset);
+		color: var(--sb-mono);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		white-space: pre-wrap;
 	}
 	.body {
 		display: flex;
@@ -1190,19 +1343,6 @@
 	:global(.plan-main.stale) {
 		opacity: 0.55;
 	}
-	.problem-bar {
-		margin: 0;
-		padding: 7px 24px;
-		border-bottom: 1px solid color-mix(in srgb, var(--sb-error) 35%, var(--border));
-		background: color-mix(in srgb, var(--sb-error) 7%, transparent);
-		color: var(--sb-error);
-		font-family: var(--font-mono);
-		font-size: 12px;
-	}
-	.problem-bar p {
-		margin: 0;
-		white-space: pre-wrap;
-	}
 	.replaced-bar {
 		display: flex;
 		align-items: center;
@@ -1252,6 +1392,21 @@
 	}
 	.summary .sb-tag {
 		color: var(--foreground);
+	}
+	/* The tabs first, where the options can't move them, and each option cut short. */
+	.summary .tabs {
+		order: -1;
+		margin: 0 6px 0 0;
+	}
+	.summary .chip {
+		display: inline-block;
+		overflow: hidden;
+		max-width: 30ch;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.summary .chip span {
+		margin-right: 6px;
 	}
 	.within {
 		margin: 0;

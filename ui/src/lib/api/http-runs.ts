@@ -167,6 +167,9 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	return { ...next, [list]: [...(next[list] as unknown[]), ...page.rows] };
 }
 
+/** The refused word, which servers before it was added don't send. */
+type WithErrorLocation = { error_location?: AdhocRunCheck['errorLocation'] };
+
 /** The server's dry run of an ad-hoc command. */
 export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	return {
@@ -176,6 +179,7 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		settings: wire.settings,
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
+		errorLocation: (wire as WithErrorLocation).error_location ?? null,
 		launchable: wire.launchable,
 		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
 	};

@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import type { EffectiveWarehouse, SelectionVocabulary, SnapshotNode } from '$lib/api';
-import { applySuggestion, changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, unmatchedSelector, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import type { SelectionVocabulary, SnapshotNode } from '$lib/api';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { applyItem, assist } from './assist';
+import { groupedCount } from '$lib/format/plural';
 import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
@@ -11,6 +13,16 @@ const NODES: SnapshotNode[] = [
 	node('seed:countries', 'seed', 'sql/seeds/countries.csv'),
 	node('source:shop.orders', 'source', 'sources.yml')
 ];
+
+/** The command line's suggestions at the caret, as rows: what picking each inserts, its group and its node count. */
+function suggest(text: string, caret: number, data: { vocabulary: SelectionVocabulary | null; nodes: SnapshotNode[] }) {
+	return (assist(text, caret, { ...data, target: 'prod', can: () => true })?.items ?? []).map((i) => ({ value: i.insert, group: i.group, tail: i.count == null ? undefined : groupedCount(i.count), complete: !i.next }));
+}
+/** The selector the command line says nothing matches at the end of `typed`, or null. */
+function unmatched(typed: string, vocabulary: SelectionVocabulary | null): string | null {
+	const miss = assist(typed, typed.length, { vocabulary, nodes: NODES, target: 'prod', can: () => true })?.miss;
+	return miss ? miss.split('`')[1] : null;
+}
 
 describe('the plan page command line', () => {
 	it('sends the tokens after sqb exactly as typed, for the server to resolve', () => {
@@ -113,33 +125,17 @@ describe('the plan page command line', () => {
 		expect(types('audit', 'audit')).toEqual(['audit:', 'audit:orders_match_payments']);
 		for (const verb of ['test', 'seed', 'freshness', 'load', 'clone']) expect(types(verb, 'audit'), verb).toEqual([]);
 		expect(values('sqb janitor core'), 'janitor takes no selectors').toEqual([]);
-		const unmatched = (typed: string) => unmatchedSelector(typed, typed.length, rows(typed), ['core_build']);
-		expect(unmatched('sqb seed --select audit:zzz'), 'a type the verb refuses').toBeNull();
-		expect(unmatched('sqb build --select job:zzz')).toBe('job:zzz');
+		expect(unmatched('sqb seed --select audit:zzz', VOCABULARY), 'a type the verb refuses').toBeNull();
+		expect(unmatched('sqb build --select job:zzz', VOCABULARY)).toBe('job:zzz');
 	});
 
 	it('inserts a selector type without a space, to go on typing its value', () => {
-		expect(applySuggestion('sqb build --select jo', 21, 'job_group:', false)).toEqual({ text: 'sqb build --select job_group:', caret: 29 });
-		expect(applySuggestion('sqb build --select jo --full-refresh', 21, 'job:core_build')).toEqual({ text: 'sqb build --select job:core_build --full-refresh', caret: 34 });
-	});
-
-	it('lists the target’s warehouses by the name --warehouse takes, the one the command runs on without it first', () => {
-		const effective: EffectiveWarehouse[] = [
-			{ group: 'build', job: null, warehouse: 'TRANSFORM_WH', name: 'transform', origin: 'target', setting: null, environment: [] },
-			{ group: 'query', job: null, warehouse: 'ADHOC_WH', name: 'adhoc', origin: 'target', setting: null, environment: [] },
-			{ group: 'build', job: 'core_build', warehouse: 'LARGE_WH', name: 'large', origin: 'job', setting: null, environment: [] }
-		];
-		const warehouses = { names: { transform: 'TRANSFORM_WH', large: 'LARGE_WH', adhoc: 'ADHOC_WH' }, effective };
-		const offered = (typed: string) => suggest(typed, typed.length, { vocabulary: VOCABULARY, nodes: NODES, warehouses }).map((s) => `${s.value} ${s.hint}${s.tail ? ` ${s.tail}` : ''}`);
-		expect(offered('sqb build --warehouse ')).toEqual(['transform TRANSFORM_WH default', 'adhoc ADHOC_WH', 'large LARGE_WH']);
-		expect(offered('sqb build --select job:core_build --warehouse '), "a job's own").toEqual(['large LARGE_WH default', 'adhoc ADHOC_WH', 'transform TRANSFORM_WH']);
-		expect(offered('sqb build --select job:core_build,orders --exclude x --warehouse ')[0]).toBe('large LARGE_WH default');
-		expect(offered('sqb seed --select job:core_build --warehouse ')[0], 'only build takes a job’s own').toBe('transform TRANSFORM_WH default');
-		for (const verb of ['test', 'freshness', 'janitor']) expect(offered(`sqb ${verb} --warehouse `)[0], verb).toBe('adhoc ADHOC_WH default');
-		expect(offered('sqb build --select job_group:nightly_all --warehouse '), 'members may each have their own').toEqual(['adhoc ADHOC_WH', 'large LARGE_WH', 'transform TRANSFORM_WH']);
-		expect(offered('sqb build --warehouse la')).toEqual(['large LARGE_WH']);
-		expect(offered('sqb build --warehouse LARGE_WH'), 'never the identifier: a typed word stays as typed').toEqual([]);
-		expect(suggest('sqb build --warehouse ', 22, { vocabulary: null, nodes: [], warehouses: { names: {}, effective: [] } }), 'a target without names').toEqual([]);
+		const pick = (text: string, insert: string) => {
+			const result = assist(text, 21, { vocabulary: VOCABULARY, nodes: NODES, target: 'prod', can: () => true })!;
+			return applyItem(text, result, result.items.find((i) => i.insert === insert)!);
+		};
+		expect(pick('sqb build --select jo', 'job_group:')).toEqual({ text: 'sqb build --select job_group:', caret: 29 });
+		expect(pick('sqb build --select jo --full-refresh', 'job:core_build')).toEqual({ text: 'sqb build --select job:core_build --full-refresh', caret: 34 });
 	});
 
 	it('suggests after ~ and a comma, a path between ending in a node, and says when a selector matches nothing', () => {
@@ -147,17 +143,18 @@ describe('the plan page command line', () => {
 		expect(values('sqb build --select countries~cust')).toEqual(['countries~customers']);
 		expect(values('sqb build --select countries~fin'), 'no tag after ~').toEqual([]);
 		expect(values('sqb build --select tag:finance,cust+')).toEqual(['tag:finance,customers+']);
-		const unmatched = (typed: string, jobs: string[] | null = ['nightly']) => unmatchedSelector(typed, typed.length, suggest(typed, typed.length, { vocabulary: null, nodes: NODES }), jobs);
-		expect(unmatched('sqb build --select zzz')).toBe('zzz');
-		expect(unmatched('sqb build zzz'), 'a bare selector').toBe('zzz');
-		expect(unmatched('sqb build --select tag:zzz')).toBe('tag:zzz');
+		const jobs = (...names: string[]): SelectionVocabulary => ({ ...VOCABULARY, jobs: names.map((value) => ({ value, count: 1 })), jobGroups: [] });
+		const none = (typed: string, vocabulary: SelectionVocabulary | null = jobs('nightly')) => unmatched(typed, vocabulary);
+		expect(none('sqb build --select zzz')).toBe('zzz');
+		expect(none('sqb build zzz'), 'a bare selector').toBe('zzz');
+		expect(none('sqb build --select tag:zzz')).toBe('tag:zzz');
 		expect(values('sqb build --select customers~ord'), 'a source by kind, as sqb reads it').toEqual(['customers~source:shop.orders']);
 		// A word that starts a type's values lists them, as written.
 		expect(values('sqb build --select source')).toEqual(['source:', 'source:shop.orders']);
 		expect(values('sqb build --select tag')[0], 'the type, to go on typing its value').toBe('tag:');
-		expect(unmatched('sqb build --select night'), 'a job, which sqb reads as its nodes').toBeNull();
-		expect(unmatched('sqb build --select zzz', null), 'jobs not known yet').toBeNull();
-		for (const typed of [`sqb build --select 'zz`, 'sqb build --select source', 'sqb bui', 'sqb build --select cust', 'sqb build --select stg_*', 'sqb build --select failed:run-1+', 'sqb build --warehouse zzz', 'sqb build --zz', 'sqb build --select a~']) expect(unmatched(typed), typed).toBeNull();
+		expect(none('sqb build --select night'), 'a job, which sqb reads as its nodes').toBeNull();
+		expect(none('sqb build --select zzz', null), 'jobs not known yet').toBeNull();
+		for (const typed of [`sqb build --select 'zz`, 'sqb build --select source', 'sqb bui', 'sqb build --select cust', 'sqb build --select stg_*', 'sqb build --select failed:run-1+', 'sqb build --warehouse zzz', 'sqb build --zz', 'sqb build --select a~']) expect(none(typed), typed).toBeNull();
 	});
 
 	it('reads --changed as the CLI does: its counts only after =, never the next token', () => {

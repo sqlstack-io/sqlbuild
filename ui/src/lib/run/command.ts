@@ -1,12 +1,10 @@
-// Splits the plan page's command line into the tokens the server checks, and
-// produces autocomplete suggestions from the command table, the selection bar's
-// vocabulary and the target's warehouses. The server resolves selectors and refuses
-// flags; nothing here decides whether a command may run. Pure: no side effects.
+// Splits the plan page's command line into the tokens the server checks, and reads and rewrites the command for
+// the page's own controls; its suggestions are in `assist.ts`. The server resolves selectors and refuses flags;
+// nothing here decides whether a command may run. Pure: no side effects.
 
-import type { ChangedBuild, CursorWindow, EffectiveWarehouse, LaunchVerb, SelectionVocabulary, SnapshotNode } from '$lib/api';
-import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
-import { groupedCount, plural } from '$lib/format/plural';
-import { rankMatches, suggest as suggestSelection, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
+import type { ChangedBuild, CursorWindow, LaunchVerb } from '$lib/api';
+import { flagSpec, verbSpec, VERBS } from './command-table';
+import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
 export type CommandParts = {
@@ -170,27 +168,6 @@ export function withVerb(text: string, verb: LaunchVerb): string {
 	const vars = flagSpec(verb, '--vars') ? parts.vars : undefined;
 	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
-
-export type Suggestion = {
-	value: string;
-	label: string;
-	hint: string;
-	/** The heading it is listed under, as the selection bar groups it. */
-	group?: string;
-	/** What the row's right edge says: a selector's node count, or that the command runs on a warehouse without the flag. */
-	tail?: string;
-	/** False for a selector type such as `tag:`, which is inserted without a space to go on typing its value. */
-	complete?: boolean;
-};
-
-/** What the Plan page suggests from besides the command table. */
-export type SuggestionData = {
-	/** The location's selection vocabulary, as the selection bar reads it; null until it loads. */
-	vocabulary: SelectionVocabulary | null;
-	nodes: readonly SnapshotNode[];
-	/** The target's warehouses: the names `--warehouse` takes with the warehouse each means, and the effective ones. */
-	warehouses?: { names: Readonly<Record<string, string>>; effective: readonly EffectiveWarehouse[] };
-};
 
 export type TokenContext = { start: number; end: number; text: string; previousFlag: string | null };
 
@@ -410,100 +387,4 @@ export function jobRunProblem(parts: CommandParts): string | null {
 /** How `sqb` names a node in a selector: seeds and sources by kind, everything else by bare name. */
 export function selectorOf(key: string): string {
 	return key.startsWith('seed:') || key.startsWith('source:') ? key : key.slice(key.indexOf(':') + 1);
-}
-
-/**
- * Whether a verb takes a selector type: `sqb` refuses `test:` outside build and test (S013), and `audit:` where
- * nothing runs audits (S010); on test an audit selects no tests, so it is not offered there either.
- */
-function takesSelector(verb: LaunchVerb, type: string): boolean {
-	if (type === 'test') return verb === 'build' || verb === 'test';
-	if (type === 'audit') return verb === 'build' || verb === 'audit';
-	return true;
-}
-
-/** Verbs whose warehouse is the target's query warehouse; every other verb builds on its build warehouse. */
-const QUERY_WAREHOUSE_VERBS: ReadonlySet<LaunchVerb> = new Set(['test', 'freshness', 'janitor']);
-
-/**
- * The target's warehouses after `--warehouse`, by the name the flag takes with the warehouse it means beside it.
- * The one the command runs on without the flag is listed first and marked: a job's own when a build selects that
- * job, else the query warehouse for test, freshness and janitor and the build warehouse for the rest; none for a
- * job group.
- */
-function warehouseSuggestions(typed: string, parts: CommandParts, warehouses: SuggestionData['warehouses']): Suggestion[] {
-	if (!warehouses) return [];
-	const { '--warehouse': _, ...flags } = parts.flags;
-	const job = parts.verb === 'build' ? commandJob({ ...parts, flags }) : null;
-	const own = job && !job.jobGroup ? warehouses.effective.find((w) => w.group === 'build' && w.job === job.job) : undefined;
-	// A job group's members may each run on their own, so none is marked for it.
-	const usual = job?.jobGroup ? undefined : (own ?? warehouses.effective.find((w) => !w.job && w.group === (QUERY_WAREHOUSE_VERBS.has(parts.verb) ? 'query' : 'build')))?.name;
-	const names = Object.keys(warehouses.names).sort((a, b) => Number(b === usual) - Number(a === usual) || a.localeCompare(b));
-	return rankMatches(names, typed, names.length, (name) => name).map((name) => ({ value: name, label: name, hint: warehouses.names[name], tail: name === usual ? 'default' : undefined }));
-}
-
-export function suggest(text: string, caret: number, data: SuggestionData): Suggestion[] {
-	const parts = parseCommand(text);
-	const ctx = tokenAt(text, caret);
-	const verb = VERBS.find((v) => v.name === parts.verb)!;
-	const tokens = tokenize(text);
-	if (ctx.text.startsWith('-')) {
-		return verb.flags
-			.filter((f) => f.flag.startsWith(ctx.text) && (f.repeatable || !tokens.includes(f.flag) || ctx.text === f.flag))
-			.slice(0, 14)
-			.map((f) => ({ value: f.flag, label: f.flag, hint: `${f.type}${f.requires ? ` · needs ${f.requires}` : ''} · ${f.description}` }));
-	}
-	const spec: FlagSpec | undefined = ctx.previousFlag ? flagSpec(parts.verb, ctx.previousFlag) : undefined;
-	const before = tokenize(text.slice(0, ctx.start));
-	const prevToken = before.at(-1) ?? '';
-	if (spec && spec.type !== 'selector' && spec.type !== 'attached' && prevToken === ctx.previousFlag) {
-		if (spec.flag === '--warehouse') return warehouseSuggestions(ctx.text, parts, data.warehouses);
-		if (spec.choices) return spec.choices.filter((c) => c.startsWith(ctx.text)).map((c) => ({ value: c, label: c, hint: spec.flag }));
-		if (spec.type === 'timestamp' && !ctx.text) return [{ value: new Date().toISOString().slice(0, 10) + 'T00:00:00Z', label: 'today 00:00 UTC', hint: 'timestamp' }];
-		return [];
-	}
-	// Selectors, where the verb takes them: as a selector flag's value, or bare after the verb. With nothing
-	// typed yet, only straight after a selector flag.
-	const inSelector = before.length >= 2 && verb.flags.some((f) => f.type === 'selector') && (!ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag));
-	if (!inSelector || (!ctx.text && !(ctx.previousFlag && prevToken === ctx.previousFlag))) return [];
-	// Node names as `sqb` reads them; seeds and sources come from the vocabulary's own groups once it is known.
-	const names = new Map<string, NameEntry>();
-	for (const n of data.nodes) {
-		const value = selectorOf(n.key);
-		if ((data.vocabulary && (n.kind === 'seed' || n.kind === 'source')) || names.has(value)) continue;
-		names.set(value, { value, hint: n.kind });
-	}
-	return suggestSelection(ctx.text, data.vocabulary, [...names.values()]).flatMap((g) =>
-		g.items
-			.filter((i) => !i.type || takesSelector(parts.verb, i.type))
-			.map((i) => ({ value: i.insert, label: i.insert, hint: i.hint ?? '', group: g.name, tail: i.count == null ? undefined : groupedCount(i.count), complete: i.complete }))
-	);
-}
-
-/**
- * The selector being typed at the caret when {@link suggest} offers nothing for it, to say nothing matches;
- * otherwise null. Not for the verb, a flag or a flag's value, a glob, a type the suggestions hold no values
- * for (`failed:`, `run:`) or that the verb doesn't take, a quoted word, or text ending in an operator still
- * waiting for its other side. Values come from the vocabulary, and a bare word may name a job, which `sqb`
- * reads as the job's nodes, so it is said only once `jobs`, the vocabulary's, are known and none holds it.
- */
-export function unmatchedSelector(text: string, caret: number, suggestions: readonly Suggestion[], jobs: readonly string[] | null): string | null {
-	const ctx = tokenAt(text, caret);
-	if (suggestions.length || !ctx.text || ctx.text.startsWith('-') || tokenize(text.slice(0, ctx.start)).length < 2) return null;
-	if (ctx.previousFlag && !SELECTOR_FLAGS.has(ctx.previousFlag)) return null;
-	const word = ctx.text.replace(/^\+/, '').replace(/\+$/, '');
-	if (!word || /[*?[]|[~,]$|['"]/.test(word)) return null;
-	const last = word.slice(Math.max(word.lastIndexOf('~'), word.lastIndexOf(',')) + 1);
-	const colon = last.indexOf(':');
-	if (!jobs) return null;
-	if (colon >= 0) return last.slice(0, colon) in VALUES_OF && takesSelector(parseCommand(text).verb, last.slice(0, colon)) ? ctx.text : null;
-	return jobs.some((j) => j.toLowerCase().includes(last.toLowerCase())) ? null : ctx.text;
-}
-
-/** Inserts `value` in place of the token at the caret, then a space unless it is incomplete (`tag:`); returns the new text and caret. */
-export function applySuggestion(text: string, caret: number, value: string, complete = true): { text: string; caret: number } {
-	const ctx = tokenAt(text, caret);
-	const rest = text.slice(ctx.end).replace(/^\s+/, '');
-	const next = complete ? `${text.slice(0, ctx.start)}${value} ${rest}` : `${text.slice(0, ctx.start)}${value}${text.slice(ctx.end)}`;
-	return { text: next, caret: ctx.start + value.length + (complete ? 1 : 0) };
 }

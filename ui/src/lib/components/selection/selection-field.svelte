@@ -8,10 +8,10 @@
 	import type { ChoiceOption } from '$lib/list/choice';
 	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
-	import { marked, nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
+	import { nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
-	import SelectorIcon from './selector-icon.svelte';
+	import SelectorLabel from './selector-label.svelte';
 	import { groupedCount } from '$lib/format/plural';
 
 	// One row of the selection bar: SQLBuild's selection syntax typed as text, each finished token
@@ -259,12 +259,8 @@
 					<div class="sg-head"><span>{g.name}</span>{#if g.counts}<span>nodes</span>{/if}</div>
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
-						{@const [a, m, b] = marked(item.label, typed)}
 						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => ((active = i), (keyed = false))}>
-							<SelectorIcon type={item.type} folder={item.label.includes('/')} recent={g.name === 'Recent'} />
-							<span class="syntax">
-								{#if item.type && item.complete}<span class="t-sel">{item.insert.startsWith('+') ? '+' : ''}{item.type}:</span>{:else if item.insert.startsWith('+') && item.complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}
-							</span>
+							<SelectorLabel type={item.type} label={item.label} insert={item.insert} complete={item.complete} fragment={typed} recent={g.name === 'Recent'} />
 							{#if item.hint}<span class="hint">{item.hint}</span>{/if}
 							{#if item.count != null}<span class="tail">{groupedCount(item.count)}</span>{/if}
 							{#if item === chosen && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}
@@ -412,23 +408,10 @@
 	}
 	.sg-row.active {
 		background: var(--sb-hover);
+		box-shadow: inset 2px 0 0 var(--primary);
 	}
-	.sg-row .syntax {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.t-sel {
-		color: color-mix(in srgb, var(--primary) 70%, var(--foreground));
-	}
-	.t-op,
 	.sg-foot b {
 		color: var(--sb-stale);
-	}
-	mark {
-		background: color-mix(in srgb, var(--primary) 25%, transparent);
-		color: inherit;
 	}
 	.hint {
 		min-width: 0;

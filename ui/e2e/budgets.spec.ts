@@ -616,30 +616,31 @@ const CALLS_PER_ADDED_NODE: Record<string, number> = {
 // the bundler's preload links, one per file the page loads, so splitting the app into more files shows here.
 // Each head budget is the page's count on main plus 4, except where noted.
 const BUDGETS: Record<string, Budget> = {
-	// The job page's head (every large group gesture) allows 146, main's count plus 2: BreakableName is a file
+	// The job page's head (every large group gesture) allows 147, main's count plus 3: BreakableName is a file
 	// of its own now that pages outside the job page use it too, and so is the list icon, which the navigation
-	// and a run's node menu share.
+	// and a run's node menu share, and the selector row, which the selection bar and the Plan command share.
 	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
 	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
 	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,692 nodes, 42 cards.
-	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 146, drawn: 45, reads: 0 },
+	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 147, drawn: 45, reads: 0 },
 	// 40 pointer moves across denser cards: one transform write each, plus the cards panned into view.
 	// Measured restyles 110, relayouts 22, forced 1, widest 419, animations 4, animated 1, mutations 105.
-	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 146, drawn: 45, reads: 0 },
+	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 147, drawn: 45, reads: 0 },
 	// 60 wheel steps: the viewport transform is written once per step that moves (35; the rest stop at
 	// the zoom limit), the zoom buttons toggle 3 times, and the settle restyles 7 edge paths, redraws the
 	// grid, sets the canvas classes and starts the cards' 36 fades (the widest recalculation, 223
 	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,380 nodes, 9 cards.
-	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 146, drawn: 12, reads: 0 },
+	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 147, drawn: 12, reads: 0 },
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
-	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 146, drawn: 12, reads: 0 },
-	// The lineage page's head (every Lineage gesture) allows 144, main's count plus 1: the list icon is a file of
+	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 147, drawn: 12, reads: 0 },
+	// The lineage page's head (every Lineage gesture) allows 145, main's count plus 2: the selector row the Plan
+	// command shares with the selection bar is a file of its own, and the list icon is a file of
 	// its own now that the navigation and a run's node menu share it.
 	// 45 moving steps, then the settle: canvas classes, the grid redraw and the compact level.
 	// Measured restyles 67, relayouts 92, forced 0, widest 319, animations 52, animated 13, mutations 59,
 	// 2,900 nodes, 13 cards.
-	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 144, drawn: 16, reads: 0 },
+	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 145, drawn: 16, reads: 0 },
 	// 40 transform writes, 2 card classes and the settle. Measured restyles 48, relayouts 0, forced 0–1,
 	// widest 50, mutations 44.
 	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
@@ -647,8 +648,8 @@ const BUDGETS: Record<string, Budget> = {
 	// which restyles each card's contents as it shows. Folders that read each other open in one box per loop,
 	// each direction between them its own line rather than one two-way line. Measured restyles 9609,
 	// relayouts 27196, forced 1, widest 19155, mutations 9628, nodes 60841, drawn 595, calls 10,367,057.
-	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 144, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
-	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 144, drawn: 16, reads: 0 },
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 145, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
+	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 145, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation, which takes down an Overview whose replies have
 	// all landed and drawn. Measured the same at 1× and 6×: restyles 63, relayouts 2,249, forced 3,
@@ -667,14 +668,15 @@ const BUDGETS: Record<string, Budget> = {
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// restyles 69/73/66, relayouts 1,050/781/1,011, forced 0, widest 268/251/324, mutations 115/116/112.
-	// The Plan page's head allows 129, main's count plus 1: its command shares the selection bar's suggestion
-	// code (the menu keys, selector syntax and chips), which the bundler splits into files of their own.
-	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 129, drawn: 50, reads: 1 },
-	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 129, drawn: 50, reads: 1 },
-	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2732, head: 129, drawn: 50, reads: 0 },
+	// The Plan page's head allows 133, main's count plus 5: its command shares the selection bar's suggestion
+	// code (the menu keys, selector syntax, chips and selector row) and its stylesheet, which the bundler splits
+	// into files of their own.
+	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 133, drawn: 50, reads: 1 },
+	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 133, drawn: 50, reads: 1 },
+	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2732, head: 133, drawn: 50, reads: 0 },
 	// Show more reads the next page once and adds its 50 rows. Measured restyles 68, relayouts 366,
 	// forced 0, widest 251, mutations 54.
-	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 129, drawn: 100, reads: 1 },
+	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 133, drawn: 100, reads: 1 },
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run. The folder tree windows its rows like any long list; drawing every folder or node
 	// instead adds thousands of rows.

@@ -71,40 +71,34 @@ test('in the selection bar, a prefix several names share waits for a row: Enter 
 	await expect(chips(page)).toHaveText([new RegExp(first), /^\s*ord\s*$/]);
 });
 
-test('in the Plan page’s command, a prefix several names share waits for a row, and the one match a word has is taken', async ({ page }) => {
+test('in the Plan page’s command, a word that begins a name highlights it, and a loose match waits: Enter keeps the text and Tab takes the top row', async ({ page }) => {
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select ')}`);
 	const command = page.getByRole('textbox', { name: 'Command', exact: true });
 	await expect(command).toHaveValue(/^sqb build --select/, { timeout: 20_000 });
 	await command.click();
 	await command.press('End');
-	await command.pressSequentially('ord');
-	const rows = page.locator('.ac button');
-	// The count line agrees with the rows once every source has answered.
-	await expect.poll(async () => (await page.locator('.ac-count').textContent())?.trim() === `${await rows.count()} matches · ↑↓`, { timeout: 20_000 }).toBe(true);
-	expect(await rows.count()).toBeGreaterThan(1);
-	await expect(page.locator('.ac button.on')).toHaveCount(0);
-	await command.press('Enter');
-	await expect(command).toHaveValue('sqb build --select ord');
-	await expect(command).toBeFocused();
-	await command.press('ArrowDown');
-	await expect(rows.first()).toHaveClass(/\bon\b/);
-	const first = await rows.first().locator('code').innerText();
-	await command.press('Enter');
-	await expect(command).toHaveValue(`sqb build --select ${first} `);
-	// One match is highlighted already, and Enter takes it.
+	const list = page.getByTestId('assist-list');
+	const rows = list.getByRole('option');
+	// Node names first for a bare word, the typed text marked, and the count in the header.
 	await command.pressSequentially('stg_or');
-	await expect(rows).toHaveCount(1);
-	await expect(rows.first()).toHaveClass(/\bon\b/);
-	await expect(page.locator('.ac-count')).toHaveCount(0);
+	await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+	await expect(rows.first().locator('mark')).toHaveText('stg_or');
+	await expect.poll(async () => (await list.locator('.head .count').textContent())?.trim() === String(await rows.count()), { timeout: 20_000 }).toBe(true);
 	await command.press('Enter');
-	await expect(command).toHaveValue(`sqb build --select ${first} stg_orders `);
-	// Tab never traps the keyboard: focus moves on and the text stays as typed.
-	await command.pressSequentially('ord');
-	await expect(page.locator('.ac-count')).toHaveText(/^\d+ matches/);
+	await expect(command).toHaveValue('sqb build --select stg_orders ');
+	// Text only somewhere inside a name: nothing is highlighted.
+	await command.pressSequentially('rders');
+	await expect(rows.first()).toBeVisible();
+	await expect(list.locator('[aria-selected="true"]')).toHaveCount(0);
+	const top = (await rows.first().locator('.sel-text').innerText()).trim();
+	await command.press('Enter');
+	await expect(command).toHaveValue('sqb build --select stg_orders rders');
+	await expect(command).toBeFocused();
+	await command.press('Backspace');
+	await command.pressSequentially('s');
 	await command.press('Tab');
-	await expect(command).not.toBeFocused();
-	await expect(command).toHaveValue(`sqb build --select ${first} stg_orders ord`);
-	await expect(page.locator('.ac')).toHaveCount(0);
+	await expect(command).toHaveValue(`sqb build --select stg_orders ${top} `);
+	await expect(command).toBeFocused();
 });
 
 test('the Plan page’s command says nothing matches a selector, and completes after ~ and a comma', async ({ page }) => {
@@ -114,7 +108,7 @@ test('the Plan page’s command says nothing matches a selector, and completes a
 	await command.click();
 	await command.press('End');
 	await command.pressSequentially('zzz');
-	await expect(page.locator('.ac [role="status"]')).toHaveText('Nothing matches zzz');
+	await expect(page.getByTestId('assist-list')).toContainText('Nothing matches zzz');
 	for (const [typed, offered] of [
 		['stg_orders~fact', 'stg_orders~fact_orders'],
 		['tag:finance,stg_o', 'tag:finance,stg_orders']
@@ -123,7 +117,9 @@ test('the Plan page’s command says nothing matches a selector, and completes a
 		await command.press('End');
 		await command.pressSequentially(' ');
 		await command.press('Backspace');
-		await expect(page.locator('.ac button code').first()).toHaveText(offered);
+		await expect(page.getByTestId('assist-list').getByRole('option').first()).toBeVisible();
+		await command.press('Tab');
+		await expect(command).toHaveValue(`sqb build --select ${offered} `);
 	}
 });
 
@@ -143,9 +139,9 @@ test.describe('a narrow window', () => {
 			return { whole: r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5, menuTop: Math.round(box.top), scrollTop: m.scrollTop, overflows: m.scrollHeight > m.clientHeight, scrolled };
 		}, row);
 
-	async function traverse(page: Page, key: (k: string) => Promise<void>, menu: string, row: string, heading: string, steps: number) {
-		// A list opens with no row highlighted; the first arrow down highlights its first row.
-		await key('ArrowDown');
+	async function traverse(page: Page, key: (k: string) => Promise<void>, menu: string, row: string, heading: string, steps: number, opensOnFirst = false) {
+		// The selection bar's list opens with no row highlighted, and the first arrow down highlights its first row.
+		if (!opensOnFirst) await key('ArrowDown');
 		const start = await state(page, menu, row);
 		expect(start.overflows, 'the list is longer than its menu').toBe(true);
 		for (const k of ['ArrowDown', 'ArrowUp']) {
@@ -162,29 +158,32 @@ test.describe('a narrow window', () => {
 		await expect(page.locator(menu).locator(heading).first()).toBeInViewport();
 	}
 
-	test('the Plan command’s arrows keep the highlighted row in view, and the menu ends inside the window', async ({ page }) => {
+	test('the Plan command’s arrows keep the highlighted row in view, round the ends too, and the menu ends inside the window', async ({ page }) => {
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select')}`);
 		const command = page.getByRole('textbox', { name: 'Command', exact: true });
 		await expect(command).toHaveValue('sqb build --select', { timeout: 20_000 });
 		await command.click();
 		await command.press('End');
 		await command.pressSequentially(' ');
-		const rows = await page.locator('.ac button').count();
-		await traverse(page, (k) => command.press(k), '.ac', 'button.on', '.ac-head', rows - 1);
+		const menu = '[data-testid="assist-list"] .rows';
+		const rows = await page.locator(menu).getByRole('option').count();
+		await traverse(page, (k) => command.press(k), menu, '[aria-selected="true"]', '.group', rows - 1, true);
+		// Up from the first row wraps to the last, and the list follows it.
+		await command.press('ArrowUp');
+		await expect(page.locator(menu).getByRole('option').last()).toHaveAttribute('aria-selected', 'true');
+		expect((await state(page, menu, '[aria-selected="true"]')).whole).toBe(true);
+		// And down from the last row wraps to the first, back at the list's top.
+		await command.press('ArrowDown');
+		await expect(page.locator(menu).getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+		expect((await state(page, menu, '[aria-selected="true"]')).scrollTop).toBe(0);
 		// The options list, opened by a field near the window's right edge, ends inside it.
 		await command.fill('sqb build --select job:core_build --');
 		await command.press('End');
 		await command.pressSequentially('warehouse ');
 		const right = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().right);
-		await expect(page.locator('.ac .tail')).toHaveText('default');
-		expect(await right('.ac')).toBeLessThanOrEqual(1100 - 8);
-		expect(await right('.ac .tail')).toBeLessThanOrEqual(1100 - 8);
-		await command.fill('sqb build --');
-		await command.press('End');
-		await command.pressSequentially('-');
-		await command.press('Backspace');
-		await expect(page.locator('.ac button').first()).toBeVisible();
-		expect(await right('.ac')).toBeLessThanOrEqual(1100 - 8);
+		await expect(page.getByTestId('assist-list').locator('.now')).toHaveText('Current');
+		expect(await right('[data-testid="assist-list"]')).toBeLessThanOrEqual(1100 - 8);
+		expect(await right('[data-testid="assist-list"] .now')).toBeLessThanOrEqual(1100 - 8);
 	});
 
 	test('the selection bar’s arrows keep the highlighted row in view', async ({ page }) => {
@@ -194,5 +193,37 @@ test.describe('a narrow window', () => {
 		await traverse(page, (k) => field(page).press(k), '.sel-suggest[role="listbox"]', '.sg-row.active', '.sg-head', rows - 1);
 		const box = await page.locator('.sel-suggest').evaluate((e) => e.getBoundingClientRect().right);
 		expect(box).toBeLessThanOrEqual(1100 - 8);
+	});
+});
+
+test.describe('a phone', () => {
+	test.use({ viewport: { width: 390, height: 640 } });
+
+	test('the Plan command’s lists take the box’s width and end above the Run bar; the variables’ details go under them', async ({ page }) => {
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select job:activity_microbatch')}`);
+		const command = page.getByRole('textbox', { name: 'Command', exact: true });
+		await expect(command).toHaveValue('sqb build --select job:activity_microbatch', { timeout: 20_000 });
+		await command.click();
+		await command.press('End');
+		const box = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+		const runBarTop = () => page.getByRole('button', { name: 'Run' }).evaluate((e) => e.closest('.foot')!.getBoundingClientRect().top);
+
+		await command.pressSequentially(' --');
+		await expect(page.getByTestId('assist-list')).toBeVisible();
+		const [line, list] = [await box('.cmd .line'), await box('[data-testid="assist-list"]')];
+		expect(Math.abs(list.left - line.left)).toBeLessThanOrEqual(1);
+		expect(Math.abs(list.right - line.right)).toBeLessThanOrEqual(1);
+		expect(list.bottom).toBeLessThanOrEqual(await runBarTop());
+
+		await command.pressSequentially('vars ');
+		await expect(page.getByTestId('assist-detail')).toBeVisible();
+		const [detail, rows, pane] = [await box('[data-testid="assist-detail"]'), await box('[data-testid="assist-detail"] .rows'), await box('[data-testid="assist-detail"] .pane')];
+		expect(Math.abs(detail.right - line.right)).toBeLessThanOrEqual(1);
+		expect(detail.bottom).toBeLessThanOrEqual(await runBarTop());
+		expect(pane.top).toBeGreaterThanOrEqual(rows.bottom - 1);
+		// Rows the list has no room for scroll into view rather than being cut off.
+		const scrolls = await page.locator('[data-testid="assist-detail"] .rows').evaluate((e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY === 'auto');
+		expect(scrolls).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	});
 });
