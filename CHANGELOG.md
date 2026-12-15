@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.365.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.364.0...v0.365.0) (2026-12-15)
+
+
+### Features
+
+* build on SQLBabel 0.86.1 and sqlclean 0.18.0 ([#2378](https://github.com/sqlstack-io/sqlbuild/issues/2378)) ([5f8700c](https://github.com/sqlstack-io/sqlbuild/commit/5f8700c0270021d91646af6039525feee9564e61))
+* **ui:** richer suggestions on the Plan page, taken only when chosen, and commands that wrap between whole flags ([#2385](https://github.com/sqlstack-io/sqlbuild/issues/2385)) ([6eac8dc](https://github.com/sqlstack-io/sqlbuild/commit/6eac8dc0b474781e44229f7109497d5ec3581320))
+
+
+### Bug Fixes
+
+* a nested extra path is reachable through its parent folder ([#2392](https://github.com/sqlstack-io/sqlbuild/issues/2392)) ([efd3bad](https://github.com/sqlstack-io/sqlbuild/commit/efd3badac577b08b50deed2a44a05f0ae04952a7))
+* show variable values only to people with view.sql ([#2388](https://github.com/sqlstack-io/sqlbuild/issues/2388)) ([739ea13](https://github.com/sqlstack-io/sqlbuild/commit/739ea13ec180f52cd825d9f5105715085cad9c4f))
+* **ui:** name a retried job's attempt on its row, linked to the one before ([#2393](https://github.com/sqlstack-io/sqlbuild/issues/2393)) ([4acba28](https://github.com/sqlstack-io/sqlbuild/commit/4acba285742e557d3c90b4d3303d07a9054bed95))
+
 ## [0.364.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.363.0...v0.364.0) (2026-12-15)
 
 
