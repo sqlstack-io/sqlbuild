@@ -79,7 +79,9 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	await expect(page.getByTestId('version-chip')).toHaveText('v1 → v2', { timeout: 30_000 });
 	await expect(page.getByTestId('run-summary')).toContainText('3 jobs');
 	for (const job of ['load_job', 'stage_job', 'hold_job']) await expect(jobRows(page, job)).toHaveCount(1);
-	await expect(jobRows(page, 'load_job')).not.toContainText('failed');
+	// The row reads as the retry that succeeded; only its attempt label names the failed attempt before it.
+	await expect(jobRows(page, 'load_job')).toHaveClass(/\bs-built\b/);
+	await expect(jobRows(page, 'load_job').locator('.counts')).not.toContainText('failed');
 	// The retry started on v2 while the other jobs ran on v1, so its row is tagged.
 	await expect(jobRows(page, 'load_job').locator('.version')).toHaveText('v2');
 	// load_job's panel lists both attempts, each with the version it started on.
