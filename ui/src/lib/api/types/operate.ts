@@ -968,10 +968,41 @@ export type AdhocRunCheck = {
 	permissions: AdhocPermission[];
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
+	/** The word `error` is about; null when it names none, such as a missing publication. */
+	errorLocation: AdhocErrorLocation | null;
 	launchable: boolean;
 	/** The runs the selection names that are still under way: `failed:` and `skipped:` take only what ended before the request. */
 	stillRunning: RunSoFar[];
 };
+
+/**
+ * The word of a refused command: `word` indexes the command's tokens as sent, the verb first, and `token` is that word.
+ * `start` and `end` are JavaScript string indexes in it, covering only the refused comma part of a selector.
+ */
+export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
+
+/**
+ * A project variable as `--vars` sets it for one target: its declaration, every place that sets it, and how many SQL
+ * nodes read it. Every value is a string; a value the person may not see reads WITHHELD.
+ */
+export type SelectionVariable = {
+	name: string;
+	/** False for a name SQL reads that nothing declares. */
+	declared: boolean;
+	description: string | null;
+	/** The only values it takes, when declared with them. */
+	allowed: string[] | null;
+	projectDefault: string | null;
+	/** Its value on this target, which overrides the project's. */
+	targetValue: string | null;
+	/** Jobs whose settings set it, and to what. */
+	jobs: { job: string; value: string }[];
+	/** SQL nodes that read `@@name`. */
+	readBy: number;
+};
+
+/** The variables a target's commands can set. `anyReaders` counts the Python nodes that may read any variable. */
+export type SelectionVariables = { snapshotId: string | null; anyReaders: number; variables: SelectionVariable[] };
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {

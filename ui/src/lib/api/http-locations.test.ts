@@ -220,7 +220,7 @@ describe('warehouseSyncOf', () => {
 			sqb_version: '1.0.0',
 			published_at: '2026-11-08T12:00:00Z',
 			changes: [],
-			connection: { adapter: 'snowflake', account: 'orders-account', user: 'orders_loader', role: 'LOADER', warehouse: 'ORDERS_WH', database: 'ORDERS', auth_method: 'key_pair', warehouses: [{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', name: 'large', origin: 'job' as const, setting: '[settings] warehouse', environment: [] }, { group: 'query', warehouse: 'ORDERS_WH', origin: 'connection' as const, environment: ['SNOWFLAKE_WAREHOUSE'] }] }
+			connection: { adapter: 'snowflake', account: 'orders-account', user: 'orders_loader', role: 'LOADER', warehouse: 'ORDERS_WH', database: 'ORDERS', auth_method: 'key_pair', names: { large: 'LARGE_WH' }, warehouses: [{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', name: 'large', origin: 'job' as const, setting: '[settings] warehouse', environment: [] }, { group: 'query', warehouse: 'ORDERS_WH', origin: 'connection' as const, environment: ['SNOWFLAKE_WAREHOUSE'] }] }
 		};
 		expect(toWarehouseConnection(location, [], published).details).toEqual({
 			adapter: 'snowflake',
@@ -235,7 +235,9 @@ describe('warehouseSyncOf', () => {
 			warehouses: [
 				{ group: 'build', job: 'nightly_orders', warehouse: 'LARGE_WH', name: 'large', origin: 'job', setting: '[settings] warehouse', environment: [] },
 				{ group: 'query', job: null, warehouse: 'ORDERS_WH', name: null, origin: 'connection', setting: null, environment: ['SNOWFLAKE_WAREHOUSE'] }
-			]
+			],
+			// The names `--warehouse` takes, kept for the Plan page to suggest.
+			names: { large: 'LARGE_WH' }
 		});
 		expect(connectionDetailsOf({ ...published, connection: null })).toBeNull();
 		expect(toWarehouseConnection(location, []).details).toBeNull();

@@ -54,20 +54,65 @@ export type SuggestionGroup = { name: string; items: SuggestionItem[]; counts?: 
 export const VALUE_LIMIT = 6;
 const MIXED_LIMIT = 4;
 
-/** Up to `limit` entries whose value contains `query`, ignoring case, in their order. */
-export function firstMatches<E extends { value: string }>(entries: readonly E[], query: string, limit: number): E[] {
+/** The part of `text`, a selector being typed, that names are matched on: after a `~` or `,`, without `+` or a type, lower case. */
+export function typedFragment(text: string): string {
+	return text.slice(Math.max(text.lastIndexOf('~'), text.lastIndexOf(',')) + 1).replace(/^\+/, '').replace(/\+$/, '').replace(/^[a-z_]+:/, '').toLowerCase();
+}
+
+/** `label` split around the first place `fragment` appears in it, ignoring case, for a menu to mark what matched. */
+export function marked(label: string, fragment: string): [string, string, string] {
+	const at = fragment ? label.toLowerCase().indexOf(fragment) : -1;
+	return at < 0 ? [label, '', ''] : [label.slice(0, at), label.slice(at, at + fragment.length), label.slice(at + fragment.length)];
+}
+
+/** How well `text` matches `query`, both lower case: 0 the same, 1 starts with it, 2 contains it, null neither. */
+export function matchTier(text: string, query: string): 0 | 1 | 2 | null {
+	if (text === query) return 0;
+	if (text.startsWith(query)) return 1;
+	return text.includes(query) ? 2 : null;
+}
+
+/**
+ * Up to `limit` items matching `query`, ignoring case: an exact match first, then those starting with it,
+ * then those containing it, each in their own order. `text` is what an item is matched on. With nothing
+ * typed, the first `limit` in order.
+ */
+export function rankMatches<E>(items: readonly E[], query: string, limit: number, text: (item: E) => string): E[] {
 	const q = query.toLowerCase();
-	const out: E[] = [];
-	for (const e of entries) {
-		if (out.length >= limit) break;
-		if (!q || e.value.toLowerCase().includes(q)) out.push(e);
+	if (!q) return items.slice(0, limit);
+	const tiers: E[][] = [[], [], []];
+	for (const item of items) {
+		const tier = matchTier(text(item).toLowerCase(), q);
+		if (tier !== null) tiers[tier].push(item);
+		if (tiers[0].length >= limit) break;
 	}
-	return out;
+	return tiers.flat().slice(0, limit);
+}
+
+/** Up to `limit` entries matching `query` by value, best matches first (see {@link rankMatches}). */
+export function firstMatches<E extends { value: string }>(entries: readonly E[], query: string, limit: number): E[] {
+	return rankMatches(entries, query, limit, (e) => e.value);
 }
 
 /** The most-used tags, for the empty field. */
 export function popularTags(tags: readonly VocabularyEntry[], limit = 4): VocabularyEntry[] {
 	return [...tags].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)).slice(0, limit);
+}
+
+/**
+ * Whether to say nothing matches `typed`: something is typed, no suggestion holds it, and it is a word the
+ * suggestions cover. A glob, a type they have no values for here (`failed:`, `model:`, or `audit:` on a run's
+ * page), text ending in an operator still waiting for its other side, or anything typed before the
+ * vocabulary and names are known may be right without a suggestion.
+ */
+export function nothingMatches(typed: string, groups: readonly SuggestionGroup[], vocabulary: SelectionVocabulary | null, names: readonly NameEntry[]): boolean {
+	const word = typed.trim().replace(/^\+/, '').replace(/\+$/, '');
+	if (!vocabulary || !word || groups.some((g) => g.items.length) || /[*?[]|[~,]$/.test(word)) return false;
+	const last = word.slice(Math.max(word.lastIndexOf('~'), word.lastIndexOf(',')) + 1);
+	const colon = last.indexOf(':');
+	if (colon < 0) return names.length > 0;
+	const type = last.slice(0, colon);
+	return type in VALUES_OF && vocabulary[VALUES_OF[type]].length > 0;
 }
 
 /** A node a page's suggestions are limited to: its key (`kind:name`), its job, and the catalog's tags and file when known. */
@@ -137,6 +182,23 @@ export function suggest(
 	recent: readonly { select: string; count: number | null }[] = [],
 	runs: readonly SuggestionItem[] = []
 ): SuggestionGroup[] {
+	// After `~` (path between) the other end is a node name; after a `,` typed or pasted, a new part starts.
+	const cut = Math.max(typed.lastIndexOf('~'), typed.lastIndexOf(','));
+	if (cut >= 0) {
+		const head = typed.slice(0, cut + 1);
+		const tail = typed.slice(cut + 1);
+		if (typed[cut] === ',') return suggest(tail, vocabulary, names, [], runs).map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, insert: head + i.insert })) }));
+		const down = tail.endsWith('+') ? '+' : '';
+		const name = tail.slice(0, tail.length - down.length);
+		const start = head.slice(0, -1).split(',').pop()!.replace(/^\+/, '');
+		if (!name || !start) return [];
+		const nodes = firstMatches(names, name, VALUE_LIMIT).map((n) => ({ insert: `${head}${n.value}${down}`, type: null, label: n.value, hint: n.hint, complete: true }));
+		return nodes.length ? [{ name: 'Nodes', items: nodes }] : [];
+	}
+	// A trailing `+` (downstream) stays on what is inserted; the name before it is what is matched.
+	if (typed.length > 1 && typed.endsWith('+') && !typed.slice(0, -1).endsWith('+')) {
+		return suggest(typed.slice(0, -1), vocabulary, names, [], runs).map((g) => ({ ...g, items: g.items.filter((i) => i.complete).map((i) => ({ ...i, insert: `${i.insert}+` })) })).filter((g) => g.items.length);
+	}
 	const plus = typed.startsWith('+') ? '+' : '';
 	const rest = typed.slice(plus.length);
 	const groups: SuggestionGroup[] = [];
@@ -173,5 +235,9 @@ export function suggest(
 	}
 	const nodes = firstMatches(names, rest, VALUE_LIMIT).map((n) => ({ insert: `${plus}${n.value}`, type: null, label: n.value, hint: n.hint, complete: true }));
 	if (nodes.length) groups.push({ name: 'Nodes', items: nodes });
-	return groups;
+	// Across groups too: a group holding a better match is listed before one holding only weaker ones.
+	const namedGroups = new Set(named.map((type) => GROUP_NAME[type]));
+	const best = (g: SuggestionGroup) => (g.name === 'This run' ? -1 : namedGroups.has(g.name) ? 1 : Math.min(...g.items.map((i) => matchTier(i.label.replace(/:$/, '').toLowerCase(), q) ?? 3)));
+	const order = new Map(groups.map((g, i) => [g, [best(g), i]]));
+	return groups.sort((a, b) => order.get(a)![0] - order.get(b)![0] || order.get(a)![1] - order.get(b)![1]);
 }

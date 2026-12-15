@@ -171,6 +171,8 @@ export type LocationDetail = {
 	warehouseConnection: string | null;
 	/** The newest publication's effective warehouses and where each came from; empty without session warehouses. */
 	warehouses: EffectiveWarehouse[];
+	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
+	warehouseNames: Record<string, string>;
 	connectionTest: ConnectionTest | null;
 	/** Jobs and groups this server's pool caps make run alone in a pool: the server's own warning, not a check-in. */
 	poolCapWarnings: PoolCapWarning[];
@@ -260,6 +262,8 @@ export type ConnectionDetails = {
 	authMethod: ConnectionAuthMethod | null;
 	/** Each command group's effective warehouse, then each job's own; empty without session warehouses. */
 	warehouses: EffectiveWarehouse[];
+	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; `--warehouse` takes the name. */
+	names: Record<string, string>;
 };
 
 /** One warehouse a target's commands connect with, and where it was set. */
