@@ -33,6 +33,10 @@ describe('rerunning the selection', () => {
 		// The rerun takes the run's settings, so a --no-inherit, which would lose them, is left out too.
 		expect(carriedFlags(['build', '-s', 'orders', '--vars', 'a=[REDACTED]', '--no-inherit', '--full-refresh'])).toEqual(['--full-refresh']);
 		expect(carriedFlags(['build', '-s', 'orders', '--no-inh', '--no-ignore-audit-failures'])).toEqual(['--no-ignore-audit-failures']);
+		// The node menu's direct launch builds its command the same way, so a withheld value never reaches a new run.
+		const launched = rerunBuildCommand({ select: ['failed:r1+,run:r1'], exclude: [] }, ran);
+		expect(launched.join(' ')).not.toContain('[REDACTED]');
+		expect(launched).toEqual(['build', '--select', 'failed:r1+,run:r1', '--full-refresh', '--warehouse', 'WH_S', '--max-micro', '4']);
 	});
 
 	it('names the variables a verb that doesn’t take a past run’s settings can’t repeat', () => {
