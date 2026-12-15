@@ -232,10 +232,10 @@ copies finished runs from there every 5 minutes through the target's `write_conn
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
 
-A worker stopped before it recorded its invocation leaves heartbeats and events but no
-`recall_invocations` row. Once its run has ended and its last heartbeat is stale, the copy writes
-that row from the first heartbeat, with the command and subcommand, and sets `history_incomplete`
-on it.
+A worker stopped before it recorded its invocation leaves events but no `recall_invocations` row.
+Once its run has ended and no more of its rows can come, the copy writes that row with
+`history_incomplete` set. The row names the command and subcommand when the invocation recorded a
+heartbeat, and leaves them empty otherwise.
 
 The server deletes a finished run's log
 [`run_log_days`](../orchestration/server.md#set-retention) after it ends (14 days by

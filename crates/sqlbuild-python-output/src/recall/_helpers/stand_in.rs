@@ -23,6 +23,7 @@ pub(crate) struct HeaderWatch {
 }
 
 /// The header a copied invocation ends with.
+#[derive(Debug, PartialEq)]
 pub(crate) enum Header {
     /// Its own.
     Own,
