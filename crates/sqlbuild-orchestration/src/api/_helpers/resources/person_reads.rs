@@ -55,7 +55,7 @@ use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_r
 use crate::runs::models::{
     NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily, RunIgnoredAuditFailure,
     RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
-    RunNodeRecord, RunOutput,
+    RunNodeRecord,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -78,6 +78,7 @@ use crate::warehouse_history::main::runs::read_person_run_node_errors::read_pers
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use crate::warehouse_history::models::RunOutput;
 use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCostRecord};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};

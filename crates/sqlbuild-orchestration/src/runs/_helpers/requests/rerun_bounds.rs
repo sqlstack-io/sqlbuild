@@ -16,6 +16,9 @@ const AUDIT_PREFIX: &str = "audit:";
 /// The only verb a rerun can be.
 const RERUN_VERB: &str = "build";
 
+/// The option that takes a past run's nodes without its settings; it changes nothing a rerun writes.
+const NO_INHERIT_OPTION: &str = "--no-inherit";
+
 /// Nodes outside the named runs listed in a refusal before the rest are counted.
 const LISTED_NODES: usize = 10;
 
@@ -33,6 +36,7 @@ pub(crate) fn rerun_fit(
         match token {
             "--select" | "-s" => selecting = true,
             "--exclude" => selecting = false,
+            NO_INHERIT_OPTION => {}
             option if option.starts_with('-') => options.push(option),
             term if selecting => {
                 let ids = run_ids(term);
@@ -70,11 +74,11 @@ pub(crate) fn rerun_fit(
     if verb != RERUN_VERB {
         return RerunFit::Beyond(format!("a rerun is a build, not sqb {verb}"));
     }
-    if !options.is_empty() || !request.settings.is_empty() {
+    let added: Vec<&String> = added_settings(request, &named);
+    if !options.is_empty() || !added.is_empty() {
         let shown: Vec<String> = if options.is_empty() {
-            request
-                .settings
-                .keys()
+            added
+                .into_iter()
                 .map(|name| format!("--{}", name.replace('_', "-")))
                 .collect()
         } else {
@@ -124,6 +128,24 @@ pub(crate) fn rerun_fit(
         },
         if outside.len() == 1 { "was" } else { "were" }
     ))
+}
+
+/// The settings `request` froze that its named run didn't record with the same value, by name: a setting it started from, as its job's own or the run's window, repeats the run, so only these change what a rerun writes. Every setting counts when the selection names more than one run.
+fn added_settings<'a>(
+    request: &'a RunRequest,
+    named: &[(&String, &PastRunResults)],
+) -> Vec<&'a String> {
+    let runs: BTreeSet<Uuid> = named.iter().map(|(_, run)| run.run_id).collect();
+    let recorded = match (runs.len(), named.first()) {
+        (1, Some((_, run))) => Some(&run.settings),
+        _ => None,
+    };
+    request
+        .settings
+        .iter()
+        .filter(|(name, value)| recorded.and_then(|settings| settings.get(*name)) != Some(*value))
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// The one past run `command`'s selectors name, when they name exactly one; a run named only in `--exclude` is not rerun, so doesn't count.

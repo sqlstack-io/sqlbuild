@@ -8,6 +8,7 @@ use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    RunWindow,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -495,6 +496,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     excluding = token == "--exclude";
                     continue;
                 }
+                "--no-inherit" => continue,
                 term => {
                     let mut parts = term.split(',').map(|part| self.part_keys(part, past));
                     let mut keys = parts.next().unwrap_or_else(|| Ok(Default::default()))?;
@@ -1043,6 +1045,24 @@ pub(crate) struct PastRunLookupTestCase {
     pub(crate) ids: &'static [&'static str],
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
+}
+
+/// A past run launched with cursor flags, and with or without a cursor window.
+pub(crate) struct PastRunSettingsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) window: Option<RunWindow>,
+    /// The settings a command selecting from the run starts from, as JSON.
+    pub(crate) expected_settings: &'static str,
+}
+
+/// A finished run whose attached checks failed, some of them with errors its Recall marks as ignored.
+pub(crate) struct IgnoredAuditFailuresTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The audit results on `orders.order_id` the run's Recall holds: an ignored error, or else a warning.
+    pub(crate) audits: &'static [(&'static str, bool)],
+    pub(crate) expected_failed: &'static [&'static str],
 }
 
 /// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.

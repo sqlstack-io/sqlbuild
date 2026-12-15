@@ -11,12 +11,18 @@ from _pytest.capture import CaptureResult
 
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    InheritedRunSettingsTestCase,
+    RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
+    UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    built_day,
     recalled_run_ids,
+    recorded_build_settings,
     write_run_selector_project,
+    write_run_settings_project,
 )
 
 
@@ -104,3 +110,114 @@ def test_given_a_failed_local_build_when_a_run_selector_is_too_short_then_the_pl
         True,
         True,
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedRunSettingsTestCase(
+            description="run: rebuilds with the run's --vars",
+            arguments=("--select", "run:{run}"),
+            expected_day=7,
+        ),
+        InheritedRunSettingsTestCase(
+            description="a typed --vars key wins over the run's",
+            arguments=("--select", "run:{run}", "--vars", '{"day": 30}'),
+            expected_day=30,
+        ),
+        InheritedRunSettingsTestCase(
+            description="--no-inherit takes the run's nodes with only the command's settings",
+            arguments=("--select", "run:{run}", "--no-inherit"),
+            expected_day=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_starts_from_its_settings(
+    test_case: InheritedRunSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path)
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    main([*project, "build", "--vars", '{"day": 7}', "--target", "dev"])
+    [run_id] = recalled_run_ids(tmp_path)
+    capsys.readouterr()
+
+    exit_code: int = main(
+        [
+            *project,
+            "build",
+            *(argument.replace("{run}", run_id) for argument in test_case.arguments),
+        ]
+    )
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (
+        exit_code,
+        built_day(tmp_path),
+        json.loads(recorded_build_settings(tmp_path)[0] or "null"),
+    ) == (
+        0,
+        test_case.expected_day,
+        {"vars": {"day": 7}},
+    ), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnrecordedRunSettingsTestCase(
+            description="with recall.record_settings off, the rebuild says the run recorded none",
+            recall_toml="\n[recall]\nrecord_settings = false\n",
+            expected_error="has no recorded settings, so this command can't start from them",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_settings_recording_off_when_rebuilding_from_a_run_then_the_command_says_they_were_not_recorded(
+    test_case: UnrecordedRunSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path, recall_toml=test_case.recall_toml)
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    main([*project, "build", "--vars", '{"day": 7}'])
+    [run_id] = recalled_run_ids(tmp_path)
+    capsys.readouterr()
+
+    exit_code: int = main([*project, "build", "--select", f"failed:{run_id},run:{run_id}"])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (
+        exit_code,
+        f"run {run_id} {test_case.expected_error}" in captured.err + captured.out,
+        recorded_build_settings(tmp_path),
+    ) == (1, True, [None]), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecordedSettingsTestCase(
+            description="a command without run settings records none, not that it recorded nothing",
+            command=("compile",),
+            expected_settings=["{}"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_command_without_run_settings_when_recalled_then_it_records_an_empty_set(
+    test_case: RecordedSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(tmp_path)
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (exit_code, recorded_build_settings(tmp_path, test_case.command[0])) == (
+        0,
+        test_case.expected_settings,
+    ), captured.err

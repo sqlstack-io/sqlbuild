@@ -68,6 +68,10 @@ pub(crate) const FRESHNESS_VERB: &str = "freshness";
 
 /// The parser destination holding the verb itself, which is not a setting.
 pub(crate) const COMMAND_DEST: &str = "command";
+/// `--no-inherit` clears it: the command takes a past run's nodes, not its settings. It is not a run setting.
+pub(crate) const INHERIT_DEST: &str = "inherit";
+/// The flag that clears [`INHERIT_DEST`], found by a raw scan when the ad-hoc grammar can't read a command.
+pub(crate) const NO_INHERIT_FLAG: &str = "--no-inherit";
 
 /// The destination holding the kinds `--changed=` counts; the job setting carries them as `changed`.
 pub(crate) const CHANGED_COUNTS_DEST: &str = "changed_counts";

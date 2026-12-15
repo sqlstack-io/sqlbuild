@@ -77,6 +77,7 @@ pub(crate) fn defaults() -> RecallSettings {
         destination_database: None,
         destination_schema: None,
         audit_evidence: AuditEvidence::WarnAndError,
+        record_settings: true,
     }
 }
 
