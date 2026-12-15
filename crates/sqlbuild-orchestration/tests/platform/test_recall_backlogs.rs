@@ -209,6 +209,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                             oldest_missing_at: (*missing > 0)
                                 .then(|| Utc::now() - TimeDelta::minutes(*minutes)),
                             delivered: 0,
+                            incomplete: 0,
                             error: error.map(str::to_owned),
                         },
                     },
@@ -239,6 +240,7 @@ fn given_recall_delivery_reports_when_problems_are_read_then_only_a_backlog_olde
                             missing: 0,
                             oldest_missing_at: None,
                             delivered: 1,
+                            incomplete: 0,
                             error: None,
                         },
                     },
@@ -490,6 +492,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
                             missing: *missing,
                             oldest_missing_at: (*missing > 0).then_some(oldest),
                             delivered: 0,
+                            incomplete: 0,
                             error: failed.then(|| "connection refused".to_owned()),
                         },
                     },

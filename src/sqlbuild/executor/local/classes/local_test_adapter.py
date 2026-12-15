@@ -22,6 +22,8 @@ from sqlbuild.executor.local.constants import (
     CONVERTED_DIALECT,
     FUNCTION_REASON_CATEGORY,
     LOCAL_SESSION_SQL,
+    SQLBABEL_FUNCTION_CATEGORY,
+    SQLBABEL_PREFIX,
 )
 from sqlbuild.executor.local.models import ConvertedSql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
@@ -155,19 +157,25 @@ class LocalTestAdapter(DuckDbAdapter):
             connection.complete()
         for function in missing:
             name: str = function["name"]
-            handler: Callable[..., Any] = self._handler(name)
+            project: bool = name in self._function_sources
+            handlers: dict[str, Callable[..., Any]] = {name: self._handler(name)} if project else {}
+            category, construct = (
+                (FUNCTION_REASON_CATEGORY, name)
+                if project
+                else (SQLBABEL_FUNCTION_CATEGORY, name.removeprefix(SQLBABEL_PREFIX))
+            )
             try:
                 sqlbabel.register_functions(
                     connection=connection.raw_connection,
                     functions=[function],
-                    handlers={name: handler},
+                    handlers=handlers,
                 )
             except Exception as error:
                 raise LocalRunRefusedError(
-                    f"the test calls project function {name}, which DuckDB could not register "
+                    f"the test calls {category} {construct}, which DuckDB could not register "
                     f"where the tests run: {type(error).__name__}: {error}",
-                    category=FUNCTION_REASON_CATEGORY,
-                    construct=name,
+                    category=category,
+                    construct=construct,
                     help=CANNOT_RUN_LOCALLY_HELP,
                 ) from error
             with self._macros_lock:

@@ -3605,6 +3605,11 @@ export interface components {
             delivered: number;
             /** @description Why the pass stopped early, redacted and bounded; absent when it finished. */
             error?: string | null;
+            /**
+             * Format: int64
+             * @description Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+             */
+            incomplete?: number;
             /** @enum {string} */
             kind: "recall_delivery";
             /**

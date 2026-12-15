@@ -50,3 +50,8 @@ pub(crate) fn health_event(
         payload: json!({"location_id": location_id, "report": report}),
     }
 }
+
+/// Whether a count is zero, so a report with none of it serializes without the field and older servers still read it.
+pub(crate) const fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
