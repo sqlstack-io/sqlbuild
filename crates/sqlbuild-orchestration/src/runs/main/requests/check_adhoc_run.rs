@@ -9,9 +9,10 @@ use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
 use crate::runs::_helpers::requests::adhoc::{
-    group_refusal, named_members, permission_decisions, refused_check, viewed_nodes,
+    group_refusal, named_members, permission_decisions, viewed_nodes,
 };
 use crate::runs::_helpers::requests::group_plan::frozen_command;
+use crate::runs::_helpers::requests::refused_check::refused_check;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
@@ -42,12 +43,12 @@ pub async fn check_adhoc_run(
         nodes,
     )
     .await?;
-    let (transaction, frozen) = match current {
+    let (transaction, frozen) = match current.as_ref() {
         Some((snapshot, publication)) if viewing => {
             let (transaction, frozen) = frozen_command(
                 transaction,
                 context,
-                (snapshot.snapshot_id, &publication),
+                (snapshot.snapshot_id, publication),
                 (request, Uuid::nil()),
             )
             .await?;
@@ -73,8 +74,13 @@ pub async fn check_adhoc_run(
     ) = match frozen {
         Ok(frozen) => frozen,
         Err(refusal) => {
+            let prepared = current
+                .as_ref()
+                .map(|(_, publication)| &publication.prepared);
+            let (transaction, refused) =
+                refused_check(transaction, request, (prepared, viewing), refusal).await?;
             commit(transaction).await?;
-            return Ok(refused_check(refusal));
+            return Ok(refused);
         }
     };
     let note: Option<String> = match frozen.command {
@@ -101,6 +107,7 @@ pub async fn check_adhoc_run(
         variables,
         permissions,
         error: None,
+        error_location: None,
         still_running,
         note,
     })

@@ -25,6 +25,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     NarrowedJobRunTestCase,
     OperatorRerunTestCase,
     PublishedJobRunTestCase,
+    RefusedWordTestCase,
     TypedWarehouseTestCase,
     WarehouseFailureTestCase,
 )
@@ -826,3 +827,39 @@ def test_given_two_runs_of_a_job_when_a_run_of_it_is_narrowed_to_both_then_it_ru
             location, test_case.job, (f"run:{first['run_id']}", f"run:{second['run_id']}")
         )
     assert narrowed["status"] == test_case.expected_status, narrowed
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefusedWordTestCase(
+            description="a named job's refused comma part",
+            command=("build", "-s", "job:limited_job,zzz"),
+            expected_location={"word": 2, "token": "job:limited_job,zzz", "start": 16, "end": 19},
+        ),
+        RefusedWordTestCase(
+            description="a flag ad-hoc runs refuse",
+            command=("build", "-s", "orders", "--target", "production"),
+            expected_location={"word": 3, "token": "--target", "start": 0, "end": 8},
+        ),
+        RefusedWordTestCase(
+            description="an unknown flag",
+            command=("build", "--everything"),
+            expected_location={"word": 1, "token": "--everything", "start": 0, "end": 12},
+        ),
+        RefusedWordTestCase(
+            description="a refusal of the whole selection names no word",
+            command=("seed", "orders"),
+            expected_location=None,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_refused_command_when_a_person_dry_runs_it_then_the_refused_word_is_located(
+    test_case: RefusedWordTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        check: dict[str, Any] = dry_run(location, list(test_case.command))
+    assert check["error"] is not None, check
+    assert check.get("error_location") == test_case.expected_location, check["error"]

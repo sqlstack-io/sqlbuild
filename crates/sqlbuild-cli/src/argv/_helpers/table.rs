@@ -1,12 +1,12 @@
 //! The embedded `sqb` command table, read once into parser specs.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use serde_json::Value as Json;
 
 use crate::argv::constants::{
-    COMMAND_TABLE, DBT_COMMAND_PLACEHOLDER, DBT_EXECUTION_TABLE, SUPPRESS_DEST,
+    COMMAND_TABLE, DBT_COMMAND_PLACEHOLDER, DBT_EXECUTION_TABLE, LONG_OPTION_PREFIX, SUPPRESS_DEST,
 };
 use crate::argv::models::{
     ActionKind, ActionSpec, ChoiceHelp, Default, GroupSpec, HelpText, Nargs, ParserSpec, Value,
@@ -244,4 +244,24 @@ fn text(json: &Json, key: &str) -> Option<String> {
 
 fn plain_text(json: &Json) -> String {
     json.as_str().unwrap_or_default().to_owned()
+}
+
+/// How many values the option `word` names takes, exactly or by an abbreviation only one option shares.
+pub(crate) fn option_nargs(parser: &ParserSpec, word: &str) -> Option<Nargs> {
+    let actions: BTreeSet<usize> = match parser.option_index.get(word) {
+        Some(action) => BTreeSet::from([*action]),
+        None if word.len() > LONG_OPTION_PREFIX.len() && word.starts_with(LONG_OPTION_PREFIX) => {
+            parser
+                .option_actions
+                .iter()
+                .filter(|(option, _)| option.starts_with(word))
+                .map(|(_, action)| *action)
+                .collect()
+        }
+        None => BTreeSet::new(),
+    };
+    let [action] = actions.into_iter().collect::<Vec<usize>>()[..] else {
+        return None;
+    };
+    parser.actions.get(action).map(|action| action.nargs)
 }

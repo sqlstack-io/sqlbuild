@@ -286,3 +286,5 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 189] = [
 
 /// Columns for the help text of a parse that only reads options, which nothing shows.
 pub(crate) const UNSHOWN_COLUMNS: i64 = 80;
+/// What a long option starts with; only long options may be abbreviated.
+pub(crate) const LONG_OPTION_PREFIX: &str = "--";

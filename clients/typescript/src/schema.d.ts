@@ -2372,6 +2372,7 @@ export interface components {
         AdhocCheck: {
             /** @description Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector. */
             error?: string | null;
+            error_location?: null | components["schemas"]["CommandLocation"];
             launchable: boolean;
             /** @description What a clone or janitor check could not know offline, in one line. */
             note?: string | null;
@@ -2791,6 +2792,20 @@ export interface components {
             nodes: components["schemas"]["LineageNodeColumns"][];
             /** Format: uuid */
             snapshot_id?: string | null;
+        };
+        /** @description The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it. */
+        CommandLocation: {
+            /** Format: int32 */
+            end: number;
+            /**
+             * Format: int32
+             * @description Where the refused part starts and ends in the word, in UTF-16 code units, as JavaScript indexes strings.
+             */
+            start: number;
+            /** @description The word as sent. */
+            token: string;
+            /** Format: int32 */
+            word: number;
         };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {

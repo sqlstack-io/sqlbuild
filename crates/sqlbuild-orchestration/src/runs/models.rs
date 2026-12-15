@@ -1714,6 +1714,9 @@ pub struct AdhocCheck {
     pub permissions: Vec<AdhocPermission>,
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
     pub error: Option<String>,
+    /// The word of the command `error` comes from, when one word causes it.
+    #[serde(default)]
+    pub error_location: Option<CommandLocation>,
     pub launchable: bool,
     /// The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request.
     #[serde(default)]
@@ -1885,6 +1888,17 @@ pub struct SelectionLocation {
     pub field: SelectionField,
     pub token: String,
     /// Where the token starts and ends in its field, in UTF-16 code units, as JavaScript indexes strings.
+    pub start: u32,
+    pub end: u32,
+}
+
+/// The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CommandLocation {
+    pub word: u32,
+    /// The word as sent.
+    pub token: String,
+    /// Where the refused part starts and ends in the word, in UTF-16 code units, as JavaScript indexes strings.
     pub start: u32,
     pub end: u32,
 }
