@@ -14,6 +14,7 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::_helpers::publication::{IndexedPublication, python_kind};
 use crate::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
+use crate::run_selectors::main::without_attached_audits::without_attached_audits;
 
 thread_local! {
     /// The past runs of the plan or evaluation running on this thread.
@@ -56,8 +57,7 @@ fn graph_results(results: &PastRunResults, include_python: bool) -> RunResults {
 }
 
 fn graph_keys(nodes: &BTreeSet<String>, include_python: bool) -> BTreeSet<ObjectKey> {
-    nodes
-        .iter()
+    without_attached_audits(nodes)
         .filter_map(|node| run_key(node, include_python))
         .collect()
 }

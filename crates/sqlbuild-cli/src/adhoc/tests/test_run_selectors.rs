@@ -62,6 +62,19 @@ fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_e
             expected_selection: Ok(&["model:customers", "model:stg_orders"]),
         },
         RunSelectorPlanTestCase {
+            description: "run: of a build of orders freezes orders, not every audit sharing the name of its attached audit",
+            command: &["build", "run:01a1d3c2"],
+            expected_selection: Ok(&["model:orders"]),
+        },
+        RunSelectorPlanTestCase {
+            description: "audit: still names every attached audit of that name",
+            command: &["build", "audit:not_null"],
+            expected_selection: Ok(&[
+                "audit:not_null:model:customers:customer_id",
+                "audit:not_null:model:orders:order_id",
+            ]),
+        },
+        RunSelectorPlanTestCase {
             description: "an unknown audit is refused",
             command: &["build", "audit:orders_match_payment"],
             expected_selection: Err("unknown audit name 'orders_match_payment'"),

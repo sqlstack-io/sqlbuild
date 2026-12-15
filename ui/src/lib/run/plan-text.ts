@@ -1,11 +1,11 @@
 // The plan laid out as `sqb plan` prints it (crates/sqlbuild-core/src/cli_text), so the page and the
 // terminal read the same: work that runs first, one section per change reason with each model's detail,
-// then the routine models, functions, seeds and warnings.
+// then the routine models, functions, seeds and warnings. Unlike the terminal, a full refresh lists its
+// models one by one rather than counting them by materialization.
 
 import { retentionStep } from './plan-steps';
 import type { PlanChanged, PlanDocument, PlanModel, PlanPageSection, PlanWarning, Trigger } from '$lib/api';
 import { formatIn } from '$lib/format/time';
-import { plural } from '$lib/format/plural';
 
 export type PlanEntry = {
 	name: string;
@@ -153,12 +153,6 @@ function changedEntry(m: PlanModel, reason: string, windowStart?: string): PlanE
 	};
 }
 
-/** Whether the plan reads as one full refresh: every model being built is one, as in the CLI. */
-export function isFullRefresh(plan: PlanDocument): boolean {
-	const active = builtModels(plan);
-	return active.length > 0 && !plan.pages?.routine_models && active.every((m) => m.reason === 'full_refresh');
-}
-
 /** The plan's sections in the order `sqb plan` prints them. Skipped models are left out, as there. */
 export function planSections(plan: PlanDocument): PlanSection[] {
 	const active = builtModels(plan);
@@ -182,20 +176,14 @@ export function planSections(plan: PlanDocument): PlanSection[] {
 	add('Changed functions', plan.functions.filter((f) => f.reason && f.reason !== 'no_change').map(functionEntry), true, 'changed_functions');
 	add('Planning failed', plan.models.filter((m) => m.error).map((m) => changedEntry(m, 'planning_error')), true, 'planning_error');
 	add('Window before cursor_start', plan.models.filter((m) => m.skip_reason).map((m) => ({ name: m.name, value: m.skip_reason ?? '', detail: [] })), false, 'window_before_cursor_start');
-	if (isFullRefresh(plan)) {
-		const counts = new Map<string, number>();
-		for (const m of active) counts.set(m.materialization_type, (counts.get(m.materialization_type) ?? 0) + 1);
-		add('Full refresh', [...counts].map(([kind, n]) => ({ name: kind, value: `${plural(n, 'model')}`, detail: [] })), true);
-	} else {
-		const starts = plan.synced_copy?.cursor_window_starts ?? {};
-		for (const [reason, title] of REASON_GROUPS) add(title, active.filter((m) => m.reason === reason).map((m) => changedEntry(m, reason, starts[m.name])), true, reason);
-		// Under --changed a routine model runs because something it reads changed, or for its own reason, such as no completed record.
-		const why = changedRuns(plan);
-		add('Models', active.filter((m) => ROUTINE.has(m.reason)).map((m) => {
-			const run = why.get(m.name);
-			return { name: m.name, value: materializationLabel(m), detail: [...cursorLines(m, true, starts[m.name]), ...(m.reinitialised_by ? [`recomputes in full: ${m.reinitialised_by} is rebuilt`] : []), ...(m.paused ? ['paused: scheduled refreshes are suspended'] : []), ...(run ? [run.downstream_of ? `reads ${keyName(run.downstream_of)}` : run.reason] : [])] };
-		}), false, 'routine_models');
-	}
+	const starts = plan.synced_copy?.cursor_window_starts ?? {};
+	for (const [reason, title] of REASON_GROUPS) add(title, active.filter((m) => m.reason === reason).map((m) => changedEntry(m, reason, starts[m.name])), true, reason);
+	// Under --changed a routine model runs because something it reads changed, or for its own reason, such as no completed record.
+	const why = changedRuns(plan);
+	add('Models', active.filter((m) => ROUTINE.has(m.reason)).map((m) => {
+		const run = why.get(m.name);
+		return { name: m.name, value: materializationLabel(m), detail: [...cursorLines(m, true, starts[m.name]), ...(m.reinitialised_by ? [`recomputes in full: ${m.reinitialised_by} is rebuilt`] : []), ...(m.paused ? ['paused: scheduled refreshes are suspended'] : []), ...(run ? [run.downstream_of ? `reads ${keyName(run.downstream_of)}` : run.reason] : [])] };
+	}), false, 'routine_models');
 	add('Functions', plan.functions.filter((f) => !f.reason || f.reason === 'no_change').map(functionEntry), false, 'functions');
 	const seeds = builtSeeds(plan);
 	for (const [title, section, value] of SEED_SECTIONS) add(title, seeds.filter((s) => seedSection(s.reason) === section).map((s) => ({ name: s.name, value, detail: [] })), false, section);

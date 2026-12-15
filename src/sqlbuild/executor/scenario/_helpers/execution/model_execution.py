@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import ModelPlanEntry, ScenarioExecutionPlan
@@ -27,8 +28,9 @@ def execute_scenario_models(
     schema_prepared: bool = False,
     stop_requested: threading.Event | None = None,
     contract_dialect: str | None = None,
+    prepare: Callable[..., ModelPlanEntry] | None = None,
 ) -> tuple[ModelExecutionResult, ...]:
-    """Execute scenario model entries in planned dependency order."""
+    """Execute scenario model entries in planned dependency order, each `prepare`d first."""
 
     results: list[ModelExecutionResult] = []
     entry: ModelPlanEntry
@@ -43,7 +45,7 @@ def execute_scenario_models(
         ) as lifecycle:
             result: ModelExecutionResult = execute_scenario_model(
                 scenario_plan=scenario_plan,
-                entry=entry,
+                entry=entry if prepare is None else prepare(entry=entry),
                 adapter=adapter,
                 connection=connection,
                 run_id=run_id,

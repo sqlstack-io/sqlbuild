@@ -43,7 +43,7 @@ const DESCRIPTIONS = {
 	'--no-load': 'Skip loaders',
 	'--load': 'Load managed sources before building',
 	'--reload': 'Reload managed sources (loaders get is_reload=True)',
-	'--vars': 'Project variables as a JSON object, e.g. {"day": "7"}',
+	'--vars': 'Project variables as KEY=VALUE or JSON; repeatable',
 	'--fail-fast': 'Stop at the first failed node',
 	'--full-refresh': 'Rebuild incremental models and snapshots from scratch',
 	'--allow-snapshot-full-refresh': 'Allow a full refresh of snapshot models',
@@ -78,6 +78,8 @@ const REQUIRES = new Map([
 ]);
 /** Flags gated apart from their destination: `--load` needs run.load, the `--no-load` sharing it does not. */
 const FLAG_REQUIRES = new Map([['--load', 'run.load']]);
+/** Converters whose repeated values the CLI merges into one, as it does each `--vars` (`merged_vars`), so the flag takes more than one. */
+const MERGED_CONVERTERS = new Set(['parse_cli_vars']);
 
 function valueType(action) {
 	const flag = action.options[0];
@@ -112,7 +114,7 @@ function extract(table) {
 				aliases: action.options.filter((o) => o !== flag),
 				type: valueType(action),
 				choices: action.choices ?? null,
-				repeatable: action.kind === 'extend' || action.kind === 'append',
+				repeatable: action.kind === 'extend' || action.kind === 'append' || MERGED_CONVERTERS.has(action.type),
 				requires: FLAG_REQUIRES.get(flag) ?? REQUIRES.get(action.dest) ?? null,
 				description: help || DESCRIPTIONS[flag] || ''
 			});

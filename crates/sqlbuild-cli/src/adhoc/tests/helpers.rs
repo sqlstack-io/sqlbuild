@@ -40,7 +40,7 @@ pub(super) fn orders_publication()
     publication_of(orders_resources())
 }
 
-/// [`orders_publication`] with a singular audit and an audit attached to a column of `orders`.
+/// [`orders_publication`] with a singular audit, an audit attached to a column of `orders`, and a `not_null` audit on a column of both `orders` and `customers`.
 pub(super) fn audited_orders_publication()
 -> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
     let mut resources = orders_resources();
@@ -49,6 +49,18 @@ pub(super) fn audited_orders_publication()
         resource(
             "audit:not_null_orders_id:model:orders:order_id",
             &["model:orders"],
+            &[],
+            None,
+        ),
+        resource(
+            "audit:not_null:model:orders:order_id",
+            &["model:orders"],
+            &[],
+            None,
+        ),
+        resource(
+            "audit:not_null:model:customers:customer_id",
+            &["model:customers"],
             &[],
             None,
         ),
@@ -177,23 +189,33 @@ pub(super) fn expected_pins(
         .map_err(str::to_owned)
 }
 
-/// A past run where `stg_orders` and the end-of-build audit failed and `orders` was skipped.
+/// A past run where `stg_orders` and the end-of-build audit failed and `orders` was skipped, and one that built `orders` and ran its `not_null` audit.
 pub(super) fn past_runs() -> PastRuns {
     let keys = |keys: &[&str]| {
         keys.iter()
             .map(|key| (*key).to_owned())
             .collect::<BTreeSet<String>>()
     };
-    PastRuns::from([(
-        "01a1d3b9".to_owned(),
-        PastRunResults {
-            run_id: uuid::Uuid::nil(),
-            selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
-            failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
-            skipped: keys(&["model:orders"]),
-            ..Default::default()
-        },
-    )])
+    PastRuns::from([
+        (
+            "01a1d3b9".to_owned(),
+            PastRunResults {
+                run_id: uuid::Uuid::nil(),
+                selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
+                failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
+                skipped: keys(&["model:orders"]),
+                ..Default::default()
+            },
+        ),
+        (
+            "01a1d3c2".to_owned(),
+            PastRunResults {
+                run_id: uuid::Uuid::nil(),
+                selected: keys(&["model:orders", "audit:not_null:model:orders:order_id"]),
+                ..Default::default()
+            },
+        ),
+    ])
 }
 
 /// The `reports` group of `nightly`, which builds the orders and their totals, and `weekly`, which builds the customers; a singular audit reads models of both members, and another audit is attached to `orders`.

@@ -18,6 +18,7 @@ TREE_FIELD_SEPARATOR: str = "|"
 BUILD_DEPENDENCIES_DEPTH_OFFSET: float = 0.5
 BUILD_DEPENDENCIES_HEADING: str = "[build-dependencies]"
 PROC_MACRO_MARKER: str = " (proc-macro)"
+REPEAT_MARKER: str = " (*)"
 HOST_SIDE: str = "host"
 TARGET_SIDE: str = "target"
 FEATURE_CRATE: str = "crates/sqlbuild-build-features/Cargo.toml"
