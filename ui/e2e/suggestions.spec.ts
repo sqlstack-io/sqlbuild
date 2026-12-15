@@ -197,7 +197,7 @@ test.describe('a narrow window', () => {
 });
 
 test.describe('a phone', () => {
-	test.use({ viewport: { width: 390, height: 640 } });
+	test.use({ viewport: { width: 390, height: 844 } });
 
 	test('the Plan command’s lists take the box’s width and end above the Run bar; the variables’ details go under them', async ({ page }) => {
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select job:activity_microbatch')}`);
@@ -221,9 +221,21 @@ test.describe('a phone', () => {
 		expect(Math.abs(detail.right - line.right)).toBeLessThanOrEqual(1);
 		expect(detail.bottom).toBeLessThanOrEqual(await runBarTop());
 		expect(pane.top).toBeGreaterThanOrEqual(rows.bottom - 1);
-		// Rows the list has no room for scroll into view rather than being cut off.
-		const scrolls = await page.locator('[data-testid="assist-detail"] .rows').evaluate((e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY === 'auto');
-		expect(scrolls).toBe(true);
+		// Every variable shows, the last one whole, and the details scroll below them.
+		const last = await box('[data-testid="assist-detail"] .rows [role="option"]:last-of-type');
+		expect(last.bottom).toBeLessThanOrEqual(rows.bottom);
+		expect(await page.locator('[data-testid="assist-detail"] .pane').evaluate((e) => getComputedStyle(e).overflowY)).toBe('auto');
+		// The footer's status line stays in sight, uncovered.
+		const status = page.locator('.foot .why');
+		await expect(status).toHaveText('Finish the option you are typing');
+		const covered = await status.evaluate((e) => {
+			const r = e.firstElementChild!.getBoundingClientRect();
+			return !e.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2));
+		});
+		expect(covered).toBe(false);
+		// On a shorter screen the details give way, and the list still ends above the Run bar.
+		await page.setViewportSize({ width: 390, height: 640 });
+		await expect.poll(async () => (await box('[data-testid="assist-detail"]')).bottom <= (await runBarTop())).toBe(true);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	});
 });

@@ -203,16 +203,17 @@
 			min-height: 0;
 			flex-direction: column;
 		}
+		/* The variables show whole where the screen has room; the details give way first, scrolling down to a few lines. */
 		.rows {
-			max-height: 136px;
+			max-height: none;
+			min-height: 72px;
 			flex: 0 1 auto;
-			min-height: 64px;
 			border-right: 0;
 			border-bottom: 1px solid var(--border);
 		}
 		.pane {
-			min-height: 0;
-			flex: 1 1 auto;
+			min-height: 112px;
+			flex: 0 1000 auto;
 		}
 		dl {
 			grid-template-columns: 84px minmax(0, 1fr);
