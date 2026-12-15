@@ -92,12 +92,12 @@ class PartialFixtureE2ETestCase:
 
 
 @dataclass(frozen=True)
-class SqlTestInspectConflictE2ETestCase:
-    """Test case for mutually exclusive inspection output modes."""
+class SqlTestInspectJsonFileE2ETestCase:
+    """Test case for writing a test plan inspection to a JSON file."""
 
     description: str
-    expected_exit_code: int
-    expected_stderr_fragment: str
+    expected_command: str
+    expected_stdout_fragment: str
 
 
 @dataclass(frozen=True)
