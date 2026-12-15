@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credentials::models::Action;
-use crate::declarations::models::PoolSlots;
+use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::narrowing;
@@ -465,6 +465,9 @@ pub struct RunRecord {
         deserialize_with = "narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
+    /// The variables the run sets, by name; `settings` leaves them out, and reads that may not show their values withhold them from `command` too.
+    #[serde(default)]
+    pub variables: Vec<ShownVariable>,
     /// What the run does: a build, or a clone or janitor that copies or cleans up each object as a node.
     #[serde(default, deserialize_with = "narrowing::frozen_work")]
     pub work: RunWork,
@@ -1703,7 +1706,11 @@ pub struct AdhocCheck {
     pub verb: Option<String>,
     pub selection: Vec<String>,
     pub write_set: Vec<String>,
+    /// The settings the launch would apply other than its variables, which `variables` shows.
     pub settings: BTreeMap<String, serde_json::Value>,
+    /// The variables the launch would set, by name.
+    #[serde(default)]
+    pub variables: Vec<ShownVariable>,
     pub permissions: Vec<AdhocPermission>,
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
     pub error: Option<String>,

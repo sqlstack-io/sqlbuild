@@ -20,7 +20,9 @@ pub async fn read_person_sensor_events(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| sensor_events(transaction, ((location_id, target), (name, choice)), origin),
+        |transaction, _| {
+            sensor_events(transaction, ((location_id, target), (name, choice)), origin)
+        },
     )
     .await?;
     Ok(events)

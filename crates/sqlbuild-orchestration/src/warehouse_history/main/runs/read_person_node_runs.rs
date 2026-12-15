@@ -20,7 +20,7 @@ pub async fn read_person_node_runs(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| node_runs_in(transaction, (location_id, target, node_key), limit),
+        |transaction, _| node_runs_in(transaction, (location_id, target, node_key), limit),
     )
     .await?;
     Ok(runs)
