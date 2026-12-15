@@ -177,6 +177,14 @@ test("a run lists its variables, and its rerun leaves them for sqb to take from 
 	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
 	await row.click();
 	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
+	// The rerun starts from the run's stored variables.
+	const rerun = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(rerun).toBeEnabled({ timeout: 20_000 });
+	await rerun.click();
+	await expect(page).not.toHaveURL(new RegExp(source), { timeout: 20_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
 });
 
 // sqb seed doesn't take a past run's settings, so its rerun couldn't repeat the variables the run stored: the

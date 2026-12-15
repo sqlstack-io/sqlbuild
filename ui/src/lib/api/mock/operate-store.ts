@@ -393,7 +393,7 @@ export class MockOperate {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
+		const all = execution(this.#shownRecord(rec), this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
 			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
@@ -625,7 +625,7 @@ export class MockOperate {
 	listRunOutput(scope: Scope, runId: string): Promise<RunOutputLine[]> {
 		const rec = this.#require(runId);
 		const now = Date.now();
-		return this.#ctx.reply(execution(rec, this.#nodesOf(rec, now)).output);
+		return this.#ctx.reply(execution(this.#shownRecord(rec), this.#nodesOf(rec, now)).output);
 	}
 
 	listQueue(scope: Scope): Promise<QueueEntry[]> {
@@ -888,6 +888,7 @@ export class MockOperate {
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
 			parent.run.kind = 'job_group';
 			parent.run.adhocJobs = jobs;
+			parent.run.variables = check.variables;
 			jobs.forEach((j, i) => {
 				const job = jobDef(j)!;
 				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: j, parent: id, by, select: selectorTerms(job), exclude: job.exclude, flags: parts.flags, nodes: jobNodes(j), priority: request.priority });
@@ -1127,7 +1128,7 @@ export class MockOperate {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
 		// As on the server: a reader without view.sql gets each variable's name, and its value withheld in the command.
-		if (!this.#ctx.can('view.sql') && run.variables.some((v) => 'value' in v)) {
+		if (!this.#ctx.can('view.sql')) {
 			run.variables = this.#shownVariables(run.variables);
 			run.command = run.command && withheldVars(run.command);
 		}
@@ -1520,15 +1521,18 @@ export class MockOperate {
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
 		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
-		// The variables go apart from the settings, by name, as the server sends them.
-		const variables = Object.entries(merged.vars)
+		// The variables go apart from the settings, by name, as the server sends them. As on the server, a build, test or
+		// audit of past runs starts from their stored variables, whoever starts it, and what was typed goes on top.
+		const inherits = ['build', 'test', 'audit'].includes(parts.verb) && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));
+		const stored = inherits ? this.#namedRuns(parts.select).flatMap(({ id }) => this.#require(id).run.variables) : [];
+		const variables = Object.entries({ ...Object.fromEntries(stored.map((v) => [v.name, v.value])), ...merged.vars })
 			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([name, value]) => ({ name, value }));
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
 		const flagGates = Object.keys(parts.flags).flatMap((f) => flagSpec(parts.verb, f)?.requires ?? []).filter((a) => a !== 'run.vars' && a !== 'run.load');
-		const gates = [...new Set([...flagGates, ...(variables.length ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
+		const gates = [...new Set([...flagGates, ...(Object.keys(merged.vars).length ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
 		const fit = this.#rerunFit(parts, selection);
 		const launch =
 			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)

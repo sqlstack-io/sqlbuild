@@ -231,7 +231,7 @@ export const JOB_DEFS: JobDef[] = [
     "activity_microbatch",
     description="Incremental activity models, four microbatches at a time",
     select="path:sql/models/activity",
-    settings={"--max-microbatches": 4, "--vars": {"lookback_days": 7}},
+    settings={"--max-microbatches": 4},
     owner="analytics",
     schedule=schedule(cron="{cron:activity_microbatch}", timezone="UTC",
                       catch_up=catch_up.all(max=3)),
