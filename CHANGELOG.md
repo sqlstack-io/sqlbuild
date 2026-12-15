@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.367.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.366.0...v0.367.0) (2026-12-15)
+
+
+### Features
+
+* run local tests on SQLBabel 0.88.0 ([#2404](https://github.com/sqlstack-io/sqlbuild/issues/2404)) ([e2cd111](https://github.com/sqlstack-io/sqlbuild/commit/e2cd1119871d9a45a6160526d7c115a781a8f809))
+
+
+### Bug Fixes
+
+* a run that fails outside any node says why and what to do ([#2400](https://github.com/sqlstack-io/sqlbuild/issues/2400)) ([a89b751](https://github.com/sqlstack-io/sqlbuild/commit/a89b751e66de81270c0df25422b768a4726c214c))
+* **recall:** deliver a worker invocation whose header never reached the server ([#2398](https://github.com/sqlstack-io/sqlbuild/issues/2398)) ([049126b](https://github.com/sqlstack-io/sqlbuild/commit/049126bf50e622c8cdbd5aa7ff57d45689cd973c))
+* **ui:** draw a suggestion's + in Lineage's purple ([#2403](https://github.com/sqlstack-io/sqlbuild/issues/2403)) ([c0cd28e](https://github.com/sqlstack-io/sqlbuild/commit/c0cd28e3c9fad7a95fdd0e473c296fc11ffac9d1))
+* **ui:** read run events and the first sync as the server sends them ([#2402](https://github.com/sqlstack-io/sqlbuild/issues/2402)) ([af35d52](https://github.com/sqlstack-io/sqlbuild/commit/af35d520e95e2f00aa9bd986621df10b7c5f9c25))
+
 ## [0.366.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.365.0...v0.366.0) (2026-12-15)
 
 
