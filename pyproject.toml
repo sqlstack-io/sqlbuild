@@ -21,7 +21,7 @@ dependencies = [
   "sqlbuild-cli==0.362.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
   "sqlload-api==0.98.0",
-  "sqlbabel==0.83.0",
+  "sqlbabel==0.86.1",
 ]
 
 [project.optional-dependencies]
