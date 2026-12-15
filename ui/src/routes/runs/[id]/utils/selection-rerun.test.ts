@@ -39,6 +39,24 @@ describe('rerunning the selection', () => {
 		expect(launched).toEqual(['build', '--select', 'failed:r1+,run:r1', '--full-refresh', '--warehouse', 'WH_S', '--max-micro', '4']);
 	});
 
+	it('starts no rerun with a withheld value, by any of the run page’s three ways in', () => {
+		// As a reader without view.sql reads them: only --vars repeats nothing, so Rerun starts it after asking;
+		// with --full-refresh as well it is reviewed on the Plan page first.
+		const varsOnly = ['build', '-s', 'orders', '--vars', '{"amount": "[REDACTED]"}', '--va=region=[REDACTED]'];
+		const withFlag = ['build', '-s', 'orders', '--vars', 'day=[REDACTED]', '--full-refresh'];
+		// The node menu, as rerunSelection sends it.
+		const fromMenu = rerunBuildCommand(selectionRerun({ select: 'orders', exclude: '' }, 'r1', true), varsOnly);
+		expect(fromMenu).toEqual(['build', '--select', 'orders+,run:r1']);
+		// Rerun's confirmed choice, as rerunCommand sends it.
+		expect(repeatedFlags({ command: varsOnly, settings: {}, window: null }, null), 'asks, with no Plan page').toEqual([]);
+		const confirmed = rerunBuildCommand({ select: ['failed:r1+,run:r1'], exclude: ['dim_x'] }, varsOnly);
+		expect(confirmed).toEqual(['build', '--select', 'failed:r1+,run:r1', '--exclude', 'dim_x']);
+		// The Plan link Rerun opens, whose command the Plan page's Run starts as written.
+		const plan = decodeURIComponent(rerunPlanHref('build', 'failed:r1+,run:r1', [], repeatedFlags({ command: withFlag, settings: {}, window: null }, null)));
+		expect(plan).toBe('/plan?cmd=sqb build -s failed:r1+,run:r1 --full-refresh');
+		for (const sent of [fromMenu.join(' '), confirmed.join(' '), plan]) expect(sent).not.toMatch(/REDACTED|--v/);
+	});
+
 	it('names the variables a verb that doesn’t take a past run’s settings can’t repeat', () => {
 		// Names only, as a reader without view.sql gets them, or with values: either way they can't be repeated.
 		const variables = [{ name: 'amount' }, { name: 'region', value: 'eu' }];
