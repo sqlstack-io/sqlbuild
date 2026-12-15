@@ -1260,6 +1260,9 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
         )
         assert str(first_reason).startswith(test_case.expected_first_reasons), first_reason
         assert "unreachable" not in str(first_reason), "the reason never quotes the error"
+        # gate_job checks the files against its pinned snapshot before it runs, so changing
+        # them earlier refuses it and ends the group run before the retry.
+        wait_until_gate_read(group)
         write_files(project_dir=group.worker.project, files=exports(self_skipping))
         published: subprocess.CompletedProcess[str] = publish_generation(
             group.worker.project, group.worker.api, 2

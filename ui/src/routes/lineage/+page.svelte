@@ -8,7 +8,8 @@
 	import { countBy } from '$lib/list/count-by';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
-	import { buildHref, readSelectionParams } from '$lib/selection/command';
+	import { readSelectionParams } from '$lib/selection/command';
+	import { selectionHref } from '$lib/run/command';
 	import { isKnownType } from '$lib/selection/syntax';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import Loading from '$lib/components/loading.svelte';
@@ -652,7 +653,7 @@
 		{#if changedCounts.changed + changedCounts.neverBuilt}<GatedButton size="bar" requires="run.adhoc" variant="stale" hint={changedLabel.tooltip} onclick={() => goto(to(CHANGED_PLAN_HREF))}
 				><HammerIcon /><span>{changedLabel.label}{#if changedLabel.extra}<span class="label-extra">{changedLabel.extra}</span>{/if}</span></GatedButton
 			>{/if}
-		<GatedButton size="bar" requires="run.adhoc" variant="default" hint="Open the plan for what the selection bar selects" onclick={() => goto(to(buildHref(selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute</GatedButton>
+		<GatedButton size="bar" requires="run.adhoc" variant="default" hint="Open the plan for what the selection bar selects" onclick={() => goto(to(selectionHref(selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute</GatedButton>
 	{/if}
 </AppTopbar>
 

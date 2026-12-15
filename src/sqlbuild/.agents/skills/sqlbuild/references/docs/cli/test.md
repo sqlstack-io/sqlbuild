@@ -41,6 +41,7 @@ sqb test [SELECTOR ...] [flags]
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
 | `--verbose`, `--json` | Print full local-refusal details and passing expectations; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 Parameterized cases report as `<parent> [<case>]` in text and as separate checks in `--json`

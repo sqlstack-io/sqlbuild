@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.362.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.5...v0.362.0) (2026-12-15)
+
+
+### Features
+
+* a command selecting from a past run starts from that run's settings ([#2359](https://github.com/sqlstack-io/sqlbuild/issues/2359)) ([1738a3b](https://github.com/sqlstack-io/sqlbuild/commit/1738a3b9c2a0751902848838dc6e8fbe00017137))
+
+## [0.361.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.4...v0.361.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* **selectors:** leave a run's ignored audit failures out of failed: on the server ([#2369](https://github.com/sqlstack-io/sqlbuild/issues/2369)) ([44963eb](https://github.com/sqlstack-io/sqlbuild/commit/44963eb573be40e7f169cfd8ed2ea001c5b92eab))
+
+## [0.361.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.3...v0.361.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ui:** plan a selection as typed, and offer --vars again ([#2375](https://github.com/sqlstack-io/sqlbuild/issues/2375)) ([128828d](https://github.com/sqlstack-io/sqlbuild/commit/128828dfd1f9ae2d2668c4bdf126d1b01be52b8b))
+
 ## [0.361.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.2...v0.361.3) (2026-12-14)
 
 
