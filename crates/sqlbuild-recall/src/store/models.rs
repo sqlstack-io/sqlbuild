@@ -106,6 +106,8 @@ pub struct RecallRunResults {
     pub failed: std::collections::BTreeSet<String>,
     /// Resources it skipped.
     pub skipped: std::collections::BTreeSet<String>,
+    /// The settings object, as JSON text, that the invocation which ran it recorded; `None` when it recorded none, as before settings were recorded or with `recall.record_settings` off.
+    pub settings: Option<String>,
 }
 
 /// The rows of a read-only query.

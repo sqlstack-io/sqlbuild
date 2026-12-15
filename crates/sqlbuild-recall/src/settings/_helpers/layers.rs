@@ -38,6 +38,7 @@ pub(crate) fn overlay(base: RecallSection, layer: RecallSection) -> RecallSectio
             .or(base.diagnostics_min_severity),
         max_output_bytes: layer.max_output_bytes.or(base.max_output_bytes),
         audit_evidence: layer.audit_evidence.or(base.audit_evidence),
+        record_settings: layer.record_settings.or(base.record_settings),
     }
 }
 

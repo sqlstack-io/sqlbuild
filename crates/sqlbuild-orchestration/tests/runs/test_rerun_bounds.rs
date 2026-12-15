@@ -86,6 +86,19 @@ fn given_past_runs_when_people_build_selections_that_name_them_then_run_rerun_co
             expected_launch: Ok(true),
         },
         RerunScopeTestCase {
+            description: "an Operator reruns a run's nodes without its settings under run.rerun, as --no-inherit writes nothing more",
+            person: AdhocPerson::Operator,
+            command: &[
+                "build",
+                "failed:01a1e000-0000-7000-8000-000000000001+",
+                "--no-inherit",
+            ],
+            expected_check: json!({"selection": ["model:customers", "source:shop.customers"], "write_set": CUSTOMERS_WRITES,
+                "permissions": [["run.rerun", true]], "error": null, "launchable": true}),
+            expected_beyond: None,
+            expected_launch: Ok(true),
+        },
+        RerunScopeTestCase {
             description: "a person whose role may build by hand but not rerun builds a rerun under run.adhoc",
             person: AdhocPerson::Builder,
             command: &["build", "failed:01a1e000-0000-7000-8000-000000000001+"],

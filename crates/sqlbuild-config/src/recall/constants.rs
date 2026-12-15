@@ -2,12 +2,13 @@
 
 pub const RECALL_SECTION: &str = "recall";
 /// Keys `[recall]` and `targets.<name>.recall` accept, sorted.
-pub const RECALL_KEYS: [&str; 8] = [
+pub const RECALL_KEYS: [&str; 9] = [
     "audit_evidence",
     "diagnostics_min_severity",
     "enabled",
     "max_output_bytes",
     "read_connection",
+    "record_settings",
     "retention",
     "shutdown_timeout",
     "write_connection",
