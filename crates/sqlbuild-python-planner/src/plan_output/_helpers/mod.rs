@@ -5,4 +5,5 @@ pub(crate) mod plan_json;
 pub(crate) mod plan_text;
 pub(crate) mod python_identity;
 pub(crate) mod safety;
+pub(crate) mod unbounded_loaders;
 pub(crate) mod values;

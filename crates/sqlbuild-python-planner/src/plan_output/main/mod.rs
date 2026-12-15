@@ -9,6 +9,7 @@ pub mod inclusive_cursor_end;
 pub mod items;
 pub mod maximum_start_safety;
 pub mod optional_facts;
+pub mod refuse_unbounded_loads;
 pub mod register_display;
 pub mod register_migrations;
 pub mod register_plan_json;

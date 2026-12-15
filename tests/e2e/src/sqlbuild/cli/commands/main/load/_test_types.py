@@ -168,6 +168,31 @@ class LoaderCursorWindowRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MixedCursorBuildE2ETestCase:
+    """Two builds of a loader without a cursor, a cursor loader and a cursor model, then a load."""
+
+    description: str
+    first_order_ids: tuple[int, int, int]
+    second_order_ids: tuple[int, int, int]
+    window: tuple[str, ...]
+    expected_plan_fragment: str
+    expected_orders: tuple[tuple[object, ...], ...]
+    expected_daily_orders: tuple[tuple[object, ...], ...]
+    expected_windows: tuple[str, ...]
+    expected_load_error_fragment: str
+
+
+@dataclass(frozen=True)
+class SqlStageUnboundedLoaderE2ETestCase:
+    """A windowed build of a SQL-stage loader without a cursor and a self-managed cursor loader."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_scores: tuple[tuple[object, ...], ...]
+    expected_event_windows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class LoaderWindowSettingE2ETestCase:
     """A `@loader` option shaping SQLLoad's window on a loader that writes its own table."""
 

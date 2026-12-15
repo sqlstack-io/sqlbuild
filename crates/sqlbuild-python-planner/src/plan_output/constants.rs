@@ -16,3 +16,11 @@ pub const RUN_TESTS_JSON_KEY: &str = "run_tests";
 pub const BUILD_FUNCTIONS_JSON_KEY: &str = "build_functions";
 /// The plan JSON reason of a model built under a new name.
 pub const RENAMED_REASON: &str = "renamed";
+/// The `CursorOverrides` fields that set a cursor window.
+pub const CURSOR_WINDOW_FIELDS: [&str; 6] =
+    ["start_ts", "end_ts", "start_int", "end_int", "start", "end"];
+/// The command that only loads, so a cursor window must bound every loader it runs.
+pub const LOAD_COMMAND: &str = "load";
+/// Why `sqb load` refuses a cursor window over a loader without a cursor column.
+pub const UNBOUNDED_LOAD_HELP: &str =
+    "set cursor_column on the @loader, or leave its source out with --exclude";
