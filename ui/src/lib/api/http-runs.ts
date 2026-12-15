@@ -221,7 +221,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		statusReason: wire.status_reason ?? null,
 		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
 		cancelForced: wire.cancel_forced ?? false,
-		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null, help: (wire.failure as { help?: string | null }).help ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,

@@ -66,8 +66,8 @@ export type FakeMemberRun = {
 	cancelRequestedAt?: string;
 	/** The job run has ended cancelled; `forced` when a person forced the cancel. */
 	cancelled?: { forced: boolean };
-	/** The job run has ended blocked, held back by this job's failed run; the server lists it under that job's root failures. */
-	blockedBy?: string;
+	/** The job run has ended blocked, held back by these jobs' failed runs; as the server does, only the first one's root failures list it. */
+	blockedBy?: string | string[];
 	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
 	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 	/** Rows a running node has written so far, as the server reports them, by node key. */
@@ -382,7 +382,7 @@ export class FakeControl {
 				.filter((m) => m.failed && !m.replaced)
 				.flatMap((m) => {
 					const failed = Object.keys(m.nodes).filter((key) => m.nodes[key] === 'failed').sort();
-					const blocked_jobs = live.members.filter((b) => b.blockedBy === m.jobKey).map((b) => b.jobKey);
+					const blocked_jobs = live.members.filter((b) => [b.blockedBy].flat()[0] === m.jobKey).map((b) => b.jobKey);
 					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs, blocked_nodes: [], blocked_node_count: 0 }));
 				})
 				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));

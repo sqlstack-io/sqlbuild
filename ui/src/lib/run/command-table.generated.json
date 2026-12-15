@@ -332,6 +332,112 @@
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
 				}
+			],
+			"refused": [
+				{
+					"flag": "--no-sql-analysis",
+					"aliases": [
+						"--no-sql-validation"
+					],
+					"reason": "workers always verify the published SQL"
+				},
+				{
+					"flag": "--no-cache",
+					"aliases": [],
+					"reason": "workers manage their own cache"
+				},
+				{
+					"flag": "--discover",
+					"aliases": [],
+					"reason": "workers run the discovered sets the snapshot saved"
+				},
+				{
+					"flag": "--defer-to",
+					"aliases": [],
+					"reason": "it reads another target"
+				},
+				{
+					"flag": "--defer-clone-from",
+					"aliases": [],
+					"reason": "it clones from another target"
+				},
+				{
+					"flag": "--defer-sources-to",
+					"aliases": [],
+					"reason": "it reads another target"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--manifest",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--event-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--allow-missing-migration-origin",
+					"aliases": [],
+					"reason": "it can lose data"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--dbt-project-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-profiles-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target-path",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
+				}
 			]
 		},
 		{
@@ -430,6 +536,82 @@
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
 				}
+			],
+			"refused": [
+				{
+					"flag": "--no-sql-analysis",
+					"aliases": [
+						"--no-sql-validation"
+					],
+					"reason": "workers always verify the published SQL"
+				},
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--since",
+					"aliases": [],
+					"reason": "it needs the worker's Git checkout"
+				},
+				{
+					"flag": "--explain",
+					"aliases": [],
+					"reason": "it needs the worker's Git checkout"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--dbt-project-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-profiles-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target-path",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
+				}
 			]
 		},
 		{
@@ -488,6 +670,45 @@
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
 				}
+			],
+			"refused": [
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
+				}
 			]
 		},
 		{
@@ -545,6 +766,77 @@
 					"repeatable": false,
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
+				}
+			],
+			"refused": [
+				{
+					"flag": "--no-sql-analysis",
+					"aliases": [
+						"--no-sql-validation"
+					],
+					"reason": "workers always verify the published SQL"
+				},
+				{
+					"flag": "--defer-to",
+					"aliases": [],
+					"reason": "it reads another target"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--dbt-project-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-profiles-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target-path",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
 				}
 			]
 		},
@@ -623,6 +915,72 @@
 					"repeatable": false,
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
+				}
+			],
+			"refused": [
+				{
+					"flag": "--no-sql-analysis",
+					"aliases": [
+						"--no-sql-validation"
+					],
+					"reason": "workers always verify the published SQL"
+				},
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--dbt-project-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-profiles-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target-path",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
 				}
 			]
 		},
@@ -752,6 +1110,45 @@
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
 				}
+			],
+			"refused": [
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
+				}
 			]
 		},
 		{
@@ -842,6 +1239,72 @@
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
 				}
+			],
+			"refused": [
+				{
+					"flag": "--no-sql-analysis",
+					"aliases": [
+						"--no-sql-validation"
+					],
+					"reason": "workers always verify the published SQL"
+				},
+				{
+					"flag": "--to",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--select-file",
+					"aliases": [],
+					"reason": "it reads a file on the worker"
+				},
+				{
+					"flag": "--dbt-project-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-profiles-dir",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--dbt-target-path",
+					"aliases": [],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--json-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--event-output",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
+				}
 			]
 		},
 		{
@@ -909,6 +1372,45 @@
 					"repeatable": false,
 					"requires": "run.warehouse",
 					"description": "warehouse for this invocation; overrides the target's command-group warehouse and the connection warehouse"
+				}
+			],
+			"refused": [
+				{
+					"flag": "--drop-old-name-view",
+					"aliases": [],
+					"reason": "it drops a live view early; run sqb janitor yourself for that"
+				},
+				{
+					"flag": "--json",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--target",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--as",
+					"aliases": [],
+					"reason": "the run's target is the one you are viewing"
+				},
+				{
+					"flag": "--project-dir",
+					"aliases": [
+						"--sqb-project-dir"
+					],
+					"reason": "workers run the published project"
+				},
+				{
+					"flag": "--no-color",
+					"aliases": [],
+					"reason": "workers own the run's output"
+				},
+				{
+					"flag": "--debug",
+					"aliases": [],
+					"reason": "it prints executed SQL"
 				}
 			]
 		}

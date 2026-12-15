@@ -9,13 +9,15 @@
 </script>
 
 {#each banners as b (b.key)}
-	<div class="banner {b.tone}" role="status">
+	<div class="banner {b.tone}" role="status" data-testid="run-banner-{b.key}">
 		<span class="icon">
 			{#if b.tone === 'error'}<CircleAlertIcon size={15} />{:else if b.tone === 'warn'}<TriangleAlertIcon size={15} />{:else}<HourglassIcon size={15} />{/if}
 		</span>
 		<div class="text">
 			<strong>{b.title}</strong>
 			{#each b.body as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}
+			{#if b.help}<p class="help" data-testid="banner-help"><span>Fix:</span> {b.help}</p>{/if}
+			{#if b.facts}<p class="facts" data-testid="banner-facts">{b.facts}</p>{/if}
 		</div>
 		{#if b.detail}
 			<details>
@@ -57,6 +59,13 @@
 	strong {
 		margin-right: 6px;
 		font-weight: 600;
+	}
+	.help span {
+		font-weight: 600;
+	}
+	.facts {
+		color: var(--muted-foreground);
+		font-size: 12px;
 	}
 	a {
 		color: var(--primary);
