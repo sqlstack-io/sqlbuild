@@ -28,8 +28,6 @@ use sqlbuild_analysis::planner_warehouse::main::cursor_query_groups::cursor_quer
 use sqlbuild_analysis::planner_warehouse::main::cursor_query_identity::cursor_query_identity;
 use sqlbuild_analysis::planner_warehouse::main::cursor_query_sql::cursor_query_sql;
 use sqlbuild_analysis::planner_warehouse::models::{CursorTagRequest, PhysicalCursorQuery};
-use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
-use sqlbuild_cursor::algebra::models::Grain;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -45,7 +43,6 @@ use sqlbuild_python_front::cursor::main::scalars::compare_values::compare_values
 use sqlbuild_python_front::cursor::main::scalars::render_value::render_value;
 use sqlbuild_python_front::cursor::main::scalars::to_inclusive::to_inclusive;
 use sqlbuild_python_front::cursor::main::scalars::try_parse::try_parse;
-use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_front::model_config::main::config::config_cursor_bound::config_cursor_bound;
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
 use sqlbuild_python_project::compile_attachment::main::resolve_cursor_input_roles::resolve_cursor_input_roles;
@@ -783,7 +780,6 @@ fn eligible_target_maxes<'py>(
     if invocation_time.is_none() {
         return Ok(values);
     }
-    let session = CursorSession::new(py)?;
     let mut requests: Vec<(&CursorModel<'py>, Bound<'py, PyAny>)> = Vec::new();
     for info in models {
         let config = &info.start_cursor_config;
@@ -815,15 +811,7 @@ fn eligible_target_maxes<'py>(
             )?,
         );
         let horizon = parse(py, &allowed, CURSOR_TYPE_TIMESTAMP)?;
-        let bucket = session.python_scalar(&floor_to_grain(
-            &session.scalar(target_max)?,
-            Some(
-                session
-                    .grain(&info.effective_grain)?
-                    .unwrap_or(Grain::Second),
-            ),
-        ))?;
-        let order: i64 = object(py, compare_values(&bucket, &horizon)?)?.extract()?;
+        let order: i64 = object(py, compare_values(target_max, &horizon)?)?.extract()?;
         if order <= 0 {
             continue;
         }

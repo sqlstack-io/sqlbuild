@@ -170,13 +170,3 @@ class EligibleMaxFailureTestCase:
     description: str
     model_count: int
     expected_error_fragment: str
-
-
-@dataclass(frozen=True)
-class EligibleMaxReadTestCase:
-    """A day-grain target's rows against an automatic-start horizon of today."""
-
-    description: str
-    target_rows: tuple[str, ...]
-    expected_eligible_reads: int
-    expected_eligible_max: CursorScalar | None
