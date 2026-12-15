@@ -41,6 +41,7 @@ pub(in crate::runs) async fn refused_check(
             selection: Vec::new(),
             write_set: Vec::new(),
             settings: Default::default(),
+            variables: Vec::new(),
             permissions: Vec::new(),
             error: Some(refusal),
             error_location,

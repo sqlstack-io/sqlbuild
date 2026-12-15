@@ -2378,6 +2378,7 @@ export interface components {
             note?: string | null;
             permissions: components["schemas"]["AdhocPermission"][];
             selection: string[];
+            /** @description The settings the launch would apply other than its variables, which `variables` shows. */
             settings: {
                 [key: string]: unknown;
             };
@@ -2385,6 +2386,8 @@ export interface components {
             snapshot_id?: string | null;
             /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
             still_running?: components["schemas"]["RunSoFar"][];
+            /** @description The variables the launch would set, by name. */
+            variables?: components["schemas"]["ShownVariable"][];
             verb?: string | null;
             write_set: string[];
         };
@@ -3428,7 +3431,7 @@ export interface components {
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             select?: string | null;
             selection: string[];
-            /** @description Command settings; `vars` and a `defer_*` value that is not a target name show as `[REDACTED]`, and text values pass through secret redaction. */
+            /** @description Command settings other than `vars`, which `variables` shows; a `defer_*` value that is not a target name shows as `[REDACTED]`, and text values pass through secret redaction. */
             settings: {
                 [key: string]: unknown;
             };
@@ -3436,6 +3439,8 @@ export interface components {
             snapshot_id: string;
             /** @description Empty when the declaration applies to every target. */
             targets: string[];
+            /** @description The variables a run of the job sets, by name. */
+            variables: components["schemas"]["ShownVariable"][];
             /** @description What a run of the job does, as on `JobRecord`. */
             work: components["schemas"]["RunWork"];
         };
@@ -6053,6 +6058,8 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            /** @description The variables the run sets, by name; `settings` leaves them out, and reads that may not show their values withhold them from `command` too. */
+            variables?: components["schemas"]["ShownVariable"][];
             version_policy?: null | components["schemas"]["VersionPolicy"];
             /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
             waiting_for?: components["schemas"]["NodeWait"][];
@@ -6696,6 +6703,12 @@ export interface components {
             principal_id: string;
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target. */
+        ShownVariable: {
+            name: string;
+            /** @description Absent for a reader without view.sql on every current node of the target. */
+            value?: unknown;
         };
         /** @description One lifecycle event sink's deliveries in a run. */
         SinkDelivery: {
