@@ -94,26 +94,27 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'force_cancel_requested':
 			return e.message;
 		case 'terminated':
-			// A run that never started says so, in the same words everywhere.
-			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
-			return `Finished${e.message.match(/^Terminated: (\w+)/) ? `: ${e.message.match(/^Terminated: (\w+)/)![1].replace('_', ' ')}` : ''}`;
+			// The server's event says only that the run ended; how is the run's status.
+			return 'Finished';
 		case 'invocation_started':
 			// The worker has loaded and its command starts: how long that took since the worker started.
 			return loadMs === undefined ? 'Worker ready' : `Worker ready · ${phaseSeconds(loadMs)}`;
 		case 'invocation_phase':
 			return e.phase ? phaseSummary(e.phase) : 'Prepared';
+		// The server sends how long the command took, and the error's type when it stopped on one.
 		case 'invocation_completed':
-			return `sqb finished: ${e.message}`;
+			return ['sqb finished', e.message].filter(Boolean).join(' · ');
 		case 'invocation_failed':
-			return `sqb finished with failures: ${e.message}`;
+			return ['sqb finished with failures', e.message].filter(Boolean).join(' · ');
 		case 'resource_attempt_started':
 			return 'Started';
 		case 'resource_attempt_completed':
 			return e.message;
 		case 'resource_attempt_failed':
-			return e.message.replace(/^[A-Za-z0-9_]+: /, 'Failed: ');
+			// The event carries the error's code, not its text, which the node's line reads.
+			return e.errorCode ? `Failed · ${e.errorCode}` : 'Failed';
 		case 'resource_attempt_skipped':
-			return e.message;
+			return 'Skipped';
 		case 'statement_submitted':
 			return 'Query sent to the warehouse';
 		case 'statement_started':

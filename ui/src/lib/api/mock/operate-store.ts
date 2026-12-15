@@ -789,6 +789,8 @@ export class MockOperate {
 		const now = Date.now();
 		for (const r of [rec, ...this.#children(rec)]) {
 			if (isTerminal(r.run.status)) continue;
+			// As on the server: the person cancels the run, and the group's cancel stops each member it finds uncancelled.
+			r.run.cancelledBy ??= r === rec ? { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' } : { name: null, group: true, reason: 'parent group cancellation requested' };
 			r.script.cancel = {
 				requestedAt: new Date(now).toISOString(),
 				requestedBy: this.#ctx.user(),
@@ -824,11 +826,13 @@ export class MockOperate {
 		const cancel = member.script.cancel;
 		if (force) {
 			if (!cancel) throw new ApiError('only a run being cancelled can be forced; cancel it first', 400);
+			member.run.cancelledBy = { name: this.#ctx.user().displayName, group: false, reason: 'Force cancelled from the web UI' };
 			cancel.sigkillAt = cancel.terminatedAt = new Date(now).toISOString();
 			cancel.exitCode = 137;
 			member.run.cancelForced = true;
 			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
 		} else if (!cancel) {
+			member.run.cancelledBy ??= { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' };
 			const requestedAt = new Date(now).toISOString();
 			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
 			if (!member.run.startedAt) {
