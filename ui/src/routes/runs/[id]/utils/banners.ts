@@ -3,7 +3,7 @@
 import type { CancelProgress, RunDetail } from '$lib/api';
 import { formatAgo, formatStamp } from '$lib/format/time';
 import { describeNodeWaits, describeWait, formatSeconds, nodeWaitTechnical, waitTechnical } from '$lib/operate/labels';
-import { failureDetail, failureWords } from '$lib/run/failure';
+import { failureMessage, failureWords, noneStarted, sentence, unrunFact } from '$lib/run/failure';
 import type { Banner } from '../types';
 
 const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/, '$1m');
@@ -49,11 +49,24 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 			detail: run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}` : undefined
 		});
 	}
-	// The server says why a run failed when none of its own nodes or checks does. The first error the run
-	// printed, readable with its output, leads; the server's account of where it stopped stays beside it.
+	// The server says why a run failed when none of its own nodes or checks does. The first error the run printed,
+	// readable with its output, leads, unless the server gives advice with its words: then they are the cause, and the
+	// advice follows. With neither, its code. A node that never ran is never named as the cause.
 	if (run.failure) {
-		const detail = failureDetail(run.failure);
-		out.push({ key: 'failed', tone: 'error', title: `The run ${failureWords(run.failure)}.`, body: [{ text: cause ?? detail }], detail: cause && detail ? detail : undefined });
+		const f = run.failure;
+		const message = failureMessage(f);
+		const lead = f.help && message ? message : (cause ?? message);
+		const account = message && message !== lead ? [f.code, message].filter(Boolean).join(': ') : null;
+		out.push({
+			key: 'failed',
+			tone: 'error',
+			title: noneStarted(run.nodeCounts) && f.phase === 'build' ? 'The run stopped before any node ran.' : `The run ${failureWords(f)}.`,
+			// The run's output is quoted as it printed it; only the server's own words become a sentence.
+			body: [{ text: lead ? (lead === message ? sentence(lead) : lead) : f.code ? `Failed with ${f.code}. Its output has the details.` : 'Its output has the details.' }],
+			help: f.help || undefined,
+			facts: [lead && f.code, unrunFact(run.nodeCounts)].filter(Boolean).join(' · ') || undefined,
+			detail: [cause && cause !== lead ? cause : null, account].filter(Boolean).join('\n') || undefined
+		});
 	}
 	if (run.waitingFor.length) {
 		out.push({

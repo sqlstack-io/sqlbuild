@@ -1,6 +1,7 @@
 // A run that failed outside any node, in words, from the server's `failure`: where it stopped, and the error. Pure.
 
-import type { Run, RunFailure, RunFailurePhase } from '$lib/api';
+import type { NodeCounts, Run, RunFailure, RunFailurePhase } from '$lib/api';
+import { plural } from '$lib/format/plural';
 
 const STOPPED: Record<RunFailurePhase, string> = {
 	launch: "couldn't launch",
@@ -13,8 +14,26 @@ const STOPPED: Record<RunFailurePhase, string> = {
 /** Where the run stopped, as a phrase that follows its name: "couldn't start". */
 export const failureWords = (failure: RunFailure) => STOPPED[failure.phase];
 
+/**
+ * The failure's words, unless they only name a node that never ran: older servers give that as the reason when the
+ * command failed before any node did, and the node is never the cause.
+ */
+export const failureMessage = (failure: RunFailure) => (failure.message && !/^\S+(?: and \d+ more)? never ran$/.test(failure.message) ? failure.message : null);
+
 /** The error as the server names it: its type or code, then its words. */
-export const failureDetail = (failure: RunFailure) => [failure.code, failure.message].filter(Boolean).join(': ');
+export const failureDetail = (failure: RunFailure) => [failure.code, failureMessage(failure)].filter(Boolean).join(': ');
+
+/** No node of the run started: every one it selected was left unrun. */
+export const noneStarted = (counts: NodeCounts) => counts.notRun > 0 && counts.success + counts.warn + counts.failed + counts.running === 0;
+
+/** The nodes a failed run left unrun: "1 selected node didn't start" when none started, else "3 nodes didn't run". */
+export function unrunFact(counts: NodeCounts): string | null {
+	if (!counts.notRun) return null;
+	return noneStarted(counts) ? `${plural(counts.notRun, 'selected node')} didn't start` : `${plural(counts.notRun, 'node')} didn't run`;
+}
+
+/** `sqb`'s words start in lower case; on their own they start a sentence. Codes such as `error[D011]` stay as they are. */
+export const sentence = (text: string) => (/^[a-z]+ /.test(text) ? `${text[0].toUpperCase()}${text.slice(1)}` : text);
 
 /** Where the run stopped and the error's name, for a line with no room for its words: "couldn't start: PythonNodeDiscoveryError". */
 export const failureLine = (failure: RunFailure) => `${failureWords(failure)}${failure.code ? `: ${failure.code}` : ''}`;

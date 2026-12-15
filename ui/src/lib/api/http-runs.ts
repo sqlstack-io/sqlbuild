@@ -223,7 +223,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		cancelForced: wire.cancel_forced ?? false,
 		// A group's cancel stops each running member as the group, not as the person.
 		...(wire.cancelled_by ? { cancelledBy: { name: wire.canceller_name ?? null, group: wire.cancelled_by === 'system:group', reason: wire.cancel_reason ?? null } } : {}),
-		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null, help: (wire.failure as { help?: string | null }).help ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,

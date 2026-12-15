@@ -63,7 +63,8 @@ export type RunCost = {
 /** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
 export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
 /** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
-export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null };
+/** Why a run failed outside any node: where, its code, its redacted, bounded words, and `sqb`'s advice on fixing it (from servers that send it). */
+export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null; help?: string | null };
 
 export type Run = {
 	id: string;
