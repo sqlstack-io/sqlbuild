@@ -1,15 +1,14 @@
-//! A variable shows its name to every reader and its value only to one who holds view.sql on every current node of the target; stored runs keep the values.
+//! Runs as a reader sees them: `--vars` values withheld, in settings and command, from one who may not read them; stored runs keep the values.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::credentials::models::Action;
 use crate::declarations::constants::WITHHELD_SETTING;
-use crate::runs::constants::VARS_SETTING;
+use crate::runs::main::listings::reads_variable_values::reads_variable_values;
+use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::{RunRecord, ShownVariable};
-use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -18,60 +17,62 @@ const OPTIONS_TERMINATOR: &str = "--";
 /// `--v`, the shortest abbreviation the command parser can read as `--vars` (where no other option starts with it).
 const SHORTEST_VARS_ABBREVIATION: usize = 3;
 
-/// Whether the person may read variable values on the target: view.sql on every node of its current snapshot, decided without recording a denial.
-pub(crate) async fn reads_variable_values(
+/// `runs` as the person sees them on the target: their variables' values only with view.sql on every current node.
+pub(crate) async fn shown_runs(
     transaction: ControlTransaction,
     principal_id: Uuid,
     (location_id, target): (Uuid, &str),
-) -> Result<(ControlTransaction, bool), ControlError> {
-    holds_on_current_nodes(
-        transaction,
-        principal_id,
-        (Action::ViewSql, location_id, target),
-    )
-    .await
+    runs: Vec<RunRecord>,
+) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
+    let (transaction, values) =
+        reads_variable_values(transaction, principal_id, (location_id, target)).await?;
+    let shown: Vec<RunRecord> = runs.into_iter().map(|run| shown_run(run, values)).collect();
+    Ok((transaction, shown))
 }
 
-/// `settings`' variables by name, each with its value when `values` is set, taken out of `settings`; a job may declare them as JSON text.
-pub(crate) fn shown_variables(
-    settings: &mut BTreeMap<String, Value>,
-    values: bool,
-) -> Vec<ShownVariable> {
-    let vars: Map<String, Value> = match settings.remove(VARS_SETTING) {
-        Some(Value::Object(vars)) => vars,
-        Some(Value::String(text)) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(vars)) => vars,
-            _ => return Vec::new(),
-        },
-        _ => return Vec::new(),
-    };
-    let mut shown: Vec<ShownVariable> = vars
-        .into_iter()
-        .map(|(name, value)| ShownVariable {
-            name,
-            value: values.then_some(value),
-        })
-        .collect();
-    shown.sort_by(|left, right| left.name.cmp(&right.name));
-    shown
+/// `settings` without their variables, and the variables as the person sees them on the target.
+pub(crate) async fn shown_settings_variables(
+    transaction: ControlTransaction,
+    principal_id: Uuid,
+    (location_id, target): (Uuid, &str),
+    settings: BTreeMap<String, Value>,
+) -> Result<
+    (
+        ControlTransaction,
+        (BTreeMap<String, Value>, Vec<ShownVariable>),
+    ),
+    ControlError,
+> {
+    let (transaction, values) =
+        reads_variable_values(transaction, principal_id, (location_id, target)).await?;
+    Ok((transaction, shown_variables(settings, values)))
 }
 
 /// `run` as a reader sees it: its variables by name, with their values in them and in its command only when `values` is set.
-pub(crate) fn shown_run(mut run: RunRecord, values: bool) -> RunRecord {
-    (run.command, run.variables) = shown_command(run.command, &mut run.settings, values);
-    run
+pub(crate) fn shown_run(run: RunRecord, values: bool) -> RunRecord {
+    let (command, settings, variables) = shown_command(run.command, run.settings, values);
+    RunRecord {
+        command,
+        settings,
+        variables,
+        ..run
+    }
 }
 
-/// A run's command and the variables taken out of its `settings`, as a reader sees them: values only when `values` is set.
+/// A run's command, its `settings` without their variables, and those variables, as a reader sees them: values only when `values` is set.
 pub(crate) fn shown_command(
     command: Option<Vec<String>>,
-    settings: &mut BTreeMap<String, Value>,
+    settings: BTreeMap<String, Value>,
     values: bool,
-) -> (Option<Vec<String>>, Vec<ShownVariable>) {
-    let variables = shown_variables(settings, values);
+) -> (
+    Option<Vec<String>>,
+    BTreeMap<String, Value>,
+    Vec<ShownVariable>,
+) {
+    let (settings, variables) = shown_variables(settings, values);
     match values {
-        true => (command, variables),
-        false => (command.map(withheld_command), variables),
+        true => (command, settings, variables),
+        false => (command.map(withheld_command), settings, variables),
     }
 }
 

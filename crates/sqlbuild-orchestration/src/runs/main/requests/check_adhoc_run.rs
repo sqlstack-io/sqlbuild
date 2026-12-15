@@ -7,8 +7,10 @@ use uuid::Uuid;
 use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::lifecycle::withheld_vars::{reads_variable_values, shown_variables};
-use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permission_decisions};
+use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
+use crate::runs::_helpers::requests::adhoc::{
+    group_refusal, named_members, permission_decisions, refused_check,
+};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
@@ -73,19 +75,7 @@ pub async fn check_adhoc_run(
         Ok(frozen) => frozen,
         Err(refusal) => {
             commit(transaction).await?;
-            return Ok(AdhocCheck {
-                snapshot_id: None,
-                verb: None,
-                selection: Vec::new(),
-                write_set: Vec::new(),
-                settings: Default::default(),
-                variables: Vec::new(),
-                permissions: Vec::new(),
-                error: Some(refusal),
-                launchable: false,
-                still_running: Vec::new(),
-                note: None,
-            });
+            return Ok(refused_check(refusal));
         }
     };
     let note: Option<String> = match frozen.command {
@@ -94,15 +84,14 @@ pub async fn check_adhoc_run(
     };
     let (transaction, permissions) =
         decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
-    let (transaction, values) = reads_variable_values(
+    let (transaction, (settings, variables)) = shown_settings_variables(
         transaction,
         principal_id,
         (request.location_id, &request.target),
+        frozen.settings,
     )
     .await?;
     commit(transaction).await?;
-    let mut settings = frozen.settings;
-    let variables = shown_variables(&mut settings, values);
     Ok(AdhocCheck {
         snapshot_id: Some(frozen.snapshot_id),
         launchable: permissions.iter().all(|permission| permission.allowed),

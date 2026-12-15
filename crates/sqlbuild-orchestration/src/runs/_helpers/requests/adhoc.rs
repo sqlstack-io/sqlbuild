@@ -29,8 +29,8 @@ use crate::runs::_helpers::requests::rerun_bounds::{rerun_fit, rerun_source};
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
-    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc, RerunFit,
-    RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
+    AdhocCheck, AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc,
+    RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
 use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
@@ -497,5 +497,22 @@ pub(in crate::runs) fn named_members(group: Option<&FrozenGroup>) -> Vec<&RunReq
             members.iter().map(|(_, member)| member).collect()
         }
         _ => Vec::new(),
+    }
+}
+
+/// A dry run that reveals nothing but why it is refused.
+pub(crate) fn refused_check(refusal: String) -> AdhocCheck {
+    AdhocCheck {
+        snapshot_id: None,
+        verb: None,
+        selection: Vec::new(),
+        write_set: Vec::new(),
+        settings: Default::default(),
+        variables: Vec::new(),
+        permissions: Vec::new(),
+        error: Some(refusal),
+        launchable: false,
+        still_running: Vec::new(),
+        note: None,
     }
 }

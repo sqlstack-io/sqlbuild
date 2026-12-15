@@ -583,8 +583,8 @@ def person_run(
         f"/api/control/locations/{api.location_id}/targets/development/runs",
         session=session,
     )["runs"]
-    from_family: dict[str, Any] = next(run for run in family["runs"] if run["run_id"] == run_id)
-    from_list: dict[str, Any] = next(run for run in listed if run["run_id"] == run_id)
+    from_family: dict[str, Any] = {run["run_id"]: run for run in family["runs"]}[run_id]
+    from_list: dict[str, Any] = {run["run_id"]: run for run in listed}[run_id]
     assert (from_list["command"], from_list["variables"]) == (
         from_family["command"],
         from_family["variables"],

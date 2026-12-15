@@ -158,9 +158,10 @@ fn given_a_run_with_variables_when_a_person_reads_it_then_values_show_only_with_
             .iter()
             .map(|word| (*word).to_owned())
             .collect();
-        let mut settings: BTreeMap<String, Value> =
+        let settings: BTreeMap<String, Value> =
             serde_json::from_value(test_case.settings.clone()).expect("settings object");
-        let (command, variables) = shown_command(Some(command), &mut settings, test_case.values);
+        let (command, settings, variables) =
+            shown_command(Some(command), settings, test_case.values);
         let shown: (Option<Vec<String>>, Value, Value) = (
             command,
             serde_json::to_value(settings).expect("settings json"),

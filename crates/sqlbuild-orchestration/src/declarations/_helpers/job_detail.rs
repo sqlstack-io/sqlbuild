@@ -13,7 +13,7 @@ use crate::declarations::constants::{
 use crate::declarations::models::{
     Definitions, JobDefinition, JobGroupDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
 };
-use crate::runs::_helpers::lifecycle::withheld_vars::shown_variables;
+use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::{RunKind, ShownVariable};
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
@@ -122,8 +122,7 @@ pub(crate) fn declared_settings(
     job: &JobDefinition,
     values: bool,
 ) -> (BTreeMap<String, Value>, Vec<ShownVariable>, Option<bool>) {
-    let mut settings = job.run_settings();
-    let variables = shown_variables(&mut settings, values);
+    let (settings, variables) = shown_variables(job.run_settings(), values);
     (
         shown_settings(&settings),
         variables,
