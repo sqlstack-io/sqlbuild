@@ -175,6 +175,7 @@ export function loadErrorOf(observations: Wire['LocationHealthObservation'][], h
 
 export function toLocationDetail(location: Location, read: Wire['PersonLocationHealth'], published: Wire['PublishedSnapshot'] | null, now: number): LocationDetail {
 	const { observations, state: health } = read;
+	const details = connectionDetailsOf(published);
 	return {
 		id: location.id,
 		name: location.name,
@@ -189,7 +190,8 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		target: location.target,
 		snapshot: snapshotOf(published),
 		warehouseConnection: null,
-		warehouses: connectionDetailsOf(published)?.warehouses ?? [],
+		warehouses: details?.warehouses ?? [],
+		warehouseNames: details?.names ?? {},
 		connectionTest: connectionTestOf(observations),
 		verdict: verdictOf(read.verdict),
 		releaseRefusal: read.release_refusal ? { refusedAt: read.release_refusal.refused_at, reason: read.release_refusal.reason } : null
@@ -254,7 +256,8 @@ export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null)
 				warehouse: c.warehouse ?? null,
 				database: c.database ?? null,
 				authMethod: c.auth_method ?? null,
-				warehouses: (c.warehouses ?? []).map(toEffectiveWarehouse)
+				warehouses: (c.warehouses ?? []).map(toEffectiveWarehouse),
+				names: c.names ?? {}
 			}
 		: null;
 }

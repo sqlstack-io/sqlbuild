@@ -18,7 +18,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
+import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, previousAttempt, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
@@ -216,6 +216,11 @@ export function createRunDetailState(runId: string) {
 	let memberRun = $state<string | null>(remembered('memberRun', null));
 	/** Each job's latest attempt, by job, so an open job and a refusal follow a retry. */
 	const latestByJob = $derived(new Map(latestAttempts(detail?.children ?? []).map((c) => [c.jobKey ?? c.id, c.id])));
+	/** A retried job's attempt before its latest, by the latest's run ID, for its row to say and link to. */
+	const previousAttempts = $derived.by(() => {
+		const children = detail?.children ?? [];
+		return new Map(latestAttempts(children).flatMap((c) => (c.memberAttempt ? [[c.id, previousAttempt(children, c)] as const] : [])));
+	});
 	const jobOfRun = (id: string) => (detail?.children ?? []).find((c) => c.id === id)?.jobKey ?? id;
 	/** The open job's latest attempt: a retry queued while it is open takes its place. */
 	const openMember = $derived(memberRun ? (latestByJob.get(jobOfRun(memberRun)) ?? memberRun) : null);
@@ -589,6 +594,10 @@ export function createRunDetailState(runId: string) {
 		},
 		get currentNodes() {
 			return current;
+		},
+		/** A retried job's attempt before its latest, by the latest's run ID. */
+		get previousAttempts() {
+			return previousAttempts;
 		},
 		/** Each queued job and what holds it back, by run ID; null while no job is queued or the queue is unread. */
 		get queued() {

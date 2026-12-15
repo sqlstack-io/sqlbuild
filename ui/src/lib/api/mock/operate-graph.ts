@@ -7,7 +7,7 @@ import { SEED_AUDIT_CHECK } from './seed-audit-run';
 /** End-of-build checks a selection can name with `check:`, as a rerun target. */
 const END_CHECKS = new Set([SEED_AUDIT_CHECK, 'revenue_reconciles']);
 import { DISCOVERED_NODES } from './discovered';
-import type { SelectionProblem, SelectionVocabulary, VocabularyEntry } from '../types/operate';
+import type { SelectionProblem, SelectionVariable, SelectionVocabulary, VocabularyEntry } from '../types/operate';
 import { MODELS_ROOT, PATH_SELECTOR_ROOTS, PYTHON_NODES_ROOT, SQL_ROOT } from '$lib/project-layout';
 
 function node(
@@ -171,6 +171,29 @@ function matchTerm(term: string): Set<string> | null {
 }
 
 export type Resolution = { nodes: string[]; unknown: string[] };
+
+/**
+ * The mock project's variables on its target, as `--vars` sets them. `lookback_days` and `currency` declare their
+ * values; `fiscal_year_start` is read but declared nowhere.
+ */
+export const MOCK_VARIABLES: SelectionVariable[] = [
+	{ name: 'lookback_days', declared: true, description: 'Days of orders to reload.', allowed: ['3', '7', '14', '30'], projectDefault: '3', targetValue: null, jobs: [{ job: 'activity_microbatch', value: '7' }], readBy: 6 },
+	{ name: 'schema_prefix', declared: true, description: 'Prefix of every schema the project writes.', allowed: null, projectDefault: 'analytics', targetValue: 'prod_analytics', jobs: [], readBy: 14 },
+	{ name: 'currency', declared: true, description: 'Currency revenue is reported in.', allowed: ['USD', 'EUR', 'GBP'], projectDefault: 'USD', targetValue: null, jobs: [{ job: 'revenue_refresh', value: 'EUR' }], readBy: 4 },
+	{ name: 'include_test_orders', declared: true, description: 'Keep orders placed by test accounts.', allowed: ['true', 'false'], projectDefault: 'false', targetValue: null, jobs: [], readBy: 3 },
+	{ name: 'region', declared: true, description: 'Region the reports cover.', allowed: null, projectDefault: null, targetValue: null, jobs: [], readBy: 2 },
+	{ name: 'fiscal_year_start', declared: false, description: null, allowed: null, projectDefault: null, targetValue: null, jobs: [], readBy: 1 }
+];
+
+/** Where in a refused term `sqb` points: the first comma part that matches nothing alone, else the whole term. */
+export function refusedPart(term: string): { start: number; end: number } {
+	let at = 0;
+	for (const part of term.split(',')) {
+		if (term.includes(',') && !matchTerm(part)) return { start: at, end: at + part.length };
+		at += part.length + 1;
+	}
+	return { start: 0, end: term.length };
+}
 
 /** Union of the `select` terms minus the `exclude` terms; an empty selection means the whole project. */
 export function resolveSelection(select: readonly string[], exclude: readonly string[] = []): Resolution {

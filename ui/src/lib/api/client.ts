@@ -60,6 +60,7 @@ import type {
 	SnapshotChange,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	SnapshotNode,
 	StatementSql,
@@ -213,6 +214,8 @@ export interface ApiClient extends PlatformApi {
 	evaluateSelection(scope: Scope, request: SelectionRequest): Promise<SelectionEvaluation>;
 	/** Tags, folders, jobs, sources, seeds and kinds of the current publication, with node counts. */
 	selectionVocabulary(scope: Scope): Promise<SelectionVocabulary>;
+	/** The project's variables on the scope's target, as `--vars` sets them. */
+	selectionVariables(scope: Scope): Promise<SelectionVariables>;
 	/** The server's pre-launch check: resolution, write set and authorization. */
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck>;
 	/** `runId` is the run's ID, picked by the caller so it can open the run's page before the server answers; a new one when unset. */
