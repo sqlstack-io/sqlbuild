@@ -96,17 +96,12 @@ fn cast_target(spelling: &str) -> Option<DataType> {
         return None;
     };
     match (select.expressions.as_slice(), &select.from) {
-        ([Expression::Cast(cast)], None) => match &cast.to {
-            DataType::Custom { .. } => {
-                collated_string_type(spelling).or_else(|| Some(cast.to.clone()))
-            }
-            to => Some(to.clone()),
-        },
+        ([Expression::Cast(cast)], None) => Some(cast.to.clone()),
         _ => None,
     }
 }
 
-/// A collated string column's type, which keeps the length a cast's custom type drops.
+/// The string type a collated spelling names, such as `VARCHAR(10)` for `VARCHAR(10) COLLATE UTF8_LCASE`, which the parser reads as a custom type at any depth.
 fn collated_string_type(spelling: &str) -> Option<DataType> {
     let parsed: Parsed = match parse_strict(&format!("{DATABRICKS_COLUMN_TYPE_PREFIX}{spelling})"))
     {
@@ -203,7 +198,10 @@ fn canonical(data_type: &DataType) -> Option<String> {
         DataType::Binary { .. } => "BINARY".to_owned(),
         DataType::Geography { srid, .. } => spatial("GEOGRAPHY", *srid),
         DataType::Geometry { srid, .. } => spatial("GEOMETRY", *srid),
-        DataType::Custom { name } => name.to_ascii_uppercase(),
+        DataType::Custom { name } => match collated_string_type(name) {
+            Some(string) => return canonical(&string),
+            None => name.to_ascii_uppercase(),
+        },
         DataType::UserDefined { .. } => return canonical(&user_defined_custom(data_type)?),
         _ => return None,
     })

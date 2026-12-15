@@ -221,6 +221,18 @@ fn given_a_databricks_type_spelling_when_normalising_then_its_parser_decides_and
             expected_as_polyglot: true,
         },
         DatabricksTypeTestCase {
+            description: "an array element's collation is not its type",
+            spelling: "ARRAY<VARCHAR(10) COLLATE UTF8_LCASE>",
+            expected_type: Some(("ARRAY<VARCHAR(10)>", TypeFamily::Other)),
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a map key's and value's collations are not their types",
+            spelling: "MAP<STRING COLLATE UTF8_LCASE, CHAR(3) COLLATE UTF8_BINARY>",
+            expected_type: Some(("MAP<STRING,CHAR(3)>", TypeFamily::Other)),
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
             description: "an interval keeps its fields",
             spelling: "INTERVAL YEAR TO MONTH",
             expected_type: Some(("INTERVALYEARTOMONTH", TypeFamily::Other)),
