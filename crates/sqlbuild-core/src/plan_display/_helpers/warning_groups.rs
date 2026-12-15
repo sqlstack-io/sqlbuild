@@ -44,8 +44,7 @@ pub(crate) fn group_json(group: &WarningGroup<'_>) -> Value {
     })
 }
 
-/// The template with each elided word every warning in the group shares put back, such as a date they all name;
-/// a word whose parts differ between warnings, such as `2026-03-01` and `2026-06-01`, stays one elision.
+/// The template with each elided word all its warnings share put back; elisions joined without a space are one word.
 fn summary(group: &WarningGroup<'_>) -> String {
     let pieces: Vec<&str> = group.template.split(ELIDED_NAME).collect();
     let elided: Vec<Vec<String>> = group
@@ -56,7 +55,6 @@ fn summary(group: &WarningGroup<'_>) -> String {
     let mut out = pieces[0].to_owned();
     let mut slot = 0;
     while slot + 1 < pieces.len() {
-        // Elisions joined by text with no space between them, as `…-…-…` is, make one word.
         let mut end = slot + 1;
         while end + 1 < pieces.len() && !pieces[end].contains(char::is_whitespace) {
             end += 1;
@@ -126,11 +124,10 @@ fn elided_message(warning: &Value) -> (String, Vec<String>) {
     elide_generated(&message, quoted)
 }
 
-/// Each `'…'`, `` `…` `` or `"…"` span as one elision, and each span with its quotes (a `…` already there is its
-/// own); an unclosed quote stays.
+/// Each `'…'`, `` `…` `` or `"…"` span or `…` as one elision, with its text; an unclosed quote stays.
 fn elide_quoted(message: &str) -> (String, Vec<String>) {
     let mut out = String::with_capacity(message.len());
-    let mut spans = Vec::new();
+    let mut spans: Vec<String> = Vec::new();
     let mut rest = message;
     while let Some(character) = rest.chars().next() {
         let after = &rest[character.len_utf8()..];
@@ -152,11 +149,10 @@ fn elide_quoted(message: &str) -> (String, Vec<String>) {
     (out, spans)
 }
 
-/// Each word with a digit or a double underscore, as generated names have, as one elision, and the text of every
-/// elision in order: the quoted spans `elide_quoted` took out and the words taken out here.
+/// Each word with a digit or a double underscore as one elision, with every elision's text in order, `quoted` included.
 fn elide_generated(message: &str, quoted: Vec<String>) -> (String, Vec<String>) {
     let mut out = String::with_capacity(message.len());
-    let mut elided = Vec::new();
+    let mut elided: Vec<String> = Vec::new();
     let mut quoted = quoted.into_iter();
     let mut word = String::new();
     for character in message.chars().chain(std::iter::once(' ')) {
