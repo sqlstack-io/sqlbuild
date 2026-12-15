@@ -16,7 +16,8 @@ use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection:
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
 use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_orchestration::runs::models::{
-    CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem, SelectionVocabulary,
+    CommandLocation, CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem,
+    SelectionVocabulary,
 };
 use sqlbuild_orchestration::runs::types::PastRuns;
 use sqlbuild_orchestration::runs::types::{
@@ -24,7 +25,7 @@ use sqlbuild_orchestration::runs::types::{
 };
 use sqlbuild_orchestration::snapshots::models::PublicationCache;
 
-use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
+use crate::adhoc::_helpers::evaluation::{evaluate, refused_word, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;
 use crate::adhoc::_helpers::job_pins::{named_job_settings, pinned_jobs};
 use crate::adhoc::_helpers::past_runs::{with_audits_and_runs, with_past_runs};
@@ -104,6 +105,15 @@ impl PreparedPublication for IndexedPublication {
         past: &PastRuns,
     ) -> Result<Vec<String>, Box<SelectionProblem>> {
         with_past_runs(past, || evaluate(self, (select, exclude)))
+    }
+
+    fn refused_word(
+        &self,
+        command: &[String],
+        past: &PastRuns,
+        refusal: &str,
+    ) -> Option<CommandLocation> {
+        with_past_runs(past, || refused_word(self, command, refusal))
     }
 
     fn vocabulary(&self) -> SelectionVocabulary {

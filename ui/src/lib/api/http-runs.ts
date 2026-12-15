@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
 import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
-import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
+import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 type Wire = components['schemas'];
 
@@ -167,6 +167,9 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	return { ...next, [list]: [...(next[list] as unknown[]), ...page.rows] };
 }
 
+/** The refused word, which servers before it was added don't send. */
+type WithErrorLocation = { error_location?: AdhocRunCheck['errorLocation'] };
+
 /** The server's dry run of an ad-hoc command. */
 export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	return {
@@ -174,8 +177,10 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		selection: wire.selection,
 		writeSet: wire.write_set,
 		settings: wire.settings,
+		variables: variablesOf(wire),
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
+		errorLocation: (wire as WithErrorLocation).error_location ?? null,
 		launchable: wire.launchable,
 		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
 	};
@@ -231,6 +236,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
 		settings: wire.settings ?? {},
+		variables: variablesOf(wire),
 		command: wire.command ?? null,
 		adhocJobs: wire.adhoc_jobs ?? [],
 		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },

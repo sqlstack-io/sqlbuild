@@ -13,7 +13,7 @@
 	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
-	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
+	import { downstreamInRun, repeatedFlags, rerunPlanHref, unrepeatableVars } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -70,7 +70,10 @@
 	/** The permission `row`'s rerun needs once reviewed: a run of the group for a group's selection, else an ad-hoc build. */
 	const needs = (row: RerunRow) => (presetText(row, runId, group).startsWith('job_group:') ? 'job.run' : 'run.adhoc');
 	/** Why `row` can't be rerun as its run ran, or null; never a cut-down version instead. */
-	const reviewBlocked = (row: RerunRow | null) => (row && review && !app.can(needs(row)) ? app.refusal(`${what}, which needs ${needs(row)}`) : null);
+	const reviewBlocked = (row: RerunRow | null) => (row && review && !app.can(needs(row)) ? app.refusal(`${what}, which needs ${needs(row)}`) : row && lostVars.length ? lostVarsReason : null);
+	/** Variables the run set that its rerun can't repeat, since the run withholds their values; never a rerun without them. */
+	const lostVars = $derived(view.run ? unrepeatableVars(view.run) : []);
+	const lostVarsReason = $derived(`sqb ${verb} doesn't take variables from the run. Start it from the Plan page with ${lostVars.join(', ')}.`);
 	/** Opens `row` on the Plan page with the run's verb and flags, or asks to start it when it repeats none. */
 	const pick = (row: RerunRow | null) => {
 		if (row && review) void goto(to(rerunPlanHref(verb, presetText(row, runId, group), row.exclude ?? [], repeats)));

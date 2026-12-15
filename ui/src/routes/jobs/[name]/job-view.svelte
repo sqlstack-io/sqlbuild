@@ -1,6 +1,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
@@ -145,7 +146,7 @@
 	const pools = $derived(def?.pools ?? []);
 	/** Runs holding a pool's slots now, where the server reports them. */
 	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
-	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length)));
+	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
 	function toggleTrigger(trigger: Trigger) {
@@ -424,6 +425,10 @@
 									{#each Object.entries(def.settings) as [flag, value] (flag)}
 										<p class="setting"><code>{flag}{value === true ? '' : ` ${value}`}</code></p>
 									{/each}
+								{/if}
+								{#if def.variables.length}
+									<p class="label">Variables</p>
+									<VariableValues variables={def.variables} testid="job-variables" />
 								{/if}
 							</InspectorSection>
 						{/if}

@@ -2,9 +2,11 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import CommandText from '$lib/run/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import type { Run } from '$lib/api';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
@@ -56,7 +58,7 @@
 
 		<InspectorSection title="What ran">
 			<dl>
-				{#if p?.command}<dt>Command</dt><dd>{@render copyable(p.command, 'Copy command')}</dd>{/if}
+				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText text={p.command} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>
@@ -69,6 +71,10 @@
 					<dd data-testid="run-settings">
 						{#each settings as [name, value] (name)}<div><code>{name} = {typeof value === 'string' ? value : JSON.stringify(value)}</code></div>{/each}
 					</dd>
+				{/if}
+				{#if d?.run.variables.length}
+					<dt>Variables</dt>
+					<dd><VariableValues variables={d.run.variables} testid="run-variables" /></dd>
 				{/if}
 				{#if p}
 					<dt>Project</dt>

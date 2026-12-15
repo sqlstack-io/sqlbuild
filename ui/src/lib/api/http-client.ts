@@ -44,7 +44,8 @@ type Wire = components['schemas'];
 export const UNAVAILABLE = [
 	'effectiveAccess',
 	'explainAccess',
-	'lookupDecision'
+	'lookupDecision',
+	'selectionVariables'
 ] as const satisfies readonly (keyof ApiClient)[];
 type Unavailable = (typeof UNAVAILABLE)[number];
 const isUnavailable = (method: keyof ApiClient): method is Unavailable => (UNAVAILABLE as readonly string[]).includes(method);

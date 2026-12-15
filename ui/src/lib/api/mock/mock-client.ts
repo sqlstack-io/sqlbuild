@@ -14,6 +14,7 @@ import type {
 	ConditionShape,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	PlanJob,
 	PlanOptions,
@@ -483,6 +484,11 @@ export class MockApiClient implements ApiClient {
 	async selectionVocabulary(scope: Scope): Promise<SelectionVocabulary> {
 		this.#location(scope);
 		return this.#operate.selectionVocabulary(scope);
+	}
+
+	async selectionVariables(scope: Scope): Promise<SelectionVariables> {
+		this.#location(scope);
+		return this.#operate.selectionVariables(scope);
 	}
 
 	async checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {

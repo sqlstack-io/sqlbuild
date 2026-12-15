@@ -1,11 +1,9 @@
-// Splits the plan page's command line into the tokens the server checks, and
-// produces autocomplete suggestions from the command table and the snapshot's
-// nodes. The server resolves selectors and refuses flags; nothing here decides
-// whether a command may run. Pure: no side effects.
+// Splits the plan page's command line into the tokens the server checks, and reads and rewrites the command for
+// the page's own controls; its suggestions are in `assist.ts`. The server resolves selectors and refuses flags;
+// nothing here decides whether a command may run. Pure: no side effects.
 
-import { canSelectByPath } from '$lib/project-layout';
-import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
-import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
+import type { ChangedBuild, CursorWindow, LaunchVerb } from '$lib/api';
+import { flagSpec, verbSpec, VERBS } from './command-table';
 import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
@@ -65,6 +63,24 @@ export function tokenize(text: string): string[] {
 /** `word` as `tokenize` reads it back: single-quoted when it is empty or holds whitespace, a quote or a backslash. */
 export function shellQuote(word: string): string {
 	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * `text`, a command as written, in the pieces a line of it may wrap between: each word as written, quotes kept, and
+ * an option with its value as one, such as `--warehouse WH_LARGE`. A switch and a word written `--flag=value` stand alone.
+ */
+export function commandUnits(text: string): string[] {
+	const words = text.match(/(?:[^\s'"\\]+|'[^']*'?|"(?:\\.|[^"\\])*"?|\\.?)+/g) ?? [];
+	const verb = (words[0] === 'sqb' ? words[1] : words[0]) as LaunchVerb;
+	const isOption = (word: string | undefined) => !!word && word.startsWith('-') && !/^-\d/.test(word);
+	const units: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		const type = VERBS.some((v) => v.name === verb) ? flagSpec(verb, word)?.type : undefined;
+		const takesValue = isOption(word) && !word.includes('=') && type !== 'bool' && type !== 'attached';
+		units.push(takesValue && i + 1 < words.length && !isOption(words[i + 1]) ? `${word} ${words[++i]}` : word);
+	}
+	return units;
 }
 
 /** The argument tokens after `sqb`, exactly as the server receives them. */
@@ -152,8 +168,6 @@ export function withVerb(text: string, verb: LaunchVerb): string {
 	const vars = flagSpec(verb, '--vars') ? parts.vars : undefined;
 	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
-
-export type Suggestion = { value: string; label: string; hint: string };
 
 export type TokenContext = { start: number; end: number; text: string; previousFlag: string | null };
 
@@ -373,50 +387,4 @@ export function jobRunProblem(parts: CommandParts): string | null {
 /** How `sqb` names a node in a selector: seeds and sources by kind, everything else by bare name. */
 export function selectorOf(key: string): string {
 	return key.startsWith('seed:') || key.startsWith('source:') ? key : key.slice(key.indexOf(':') + 1);
-}
-
-function selectorPool(nodes: SnapshotNode[]): { value: string; hint: string }[] {
-	const unique = (values: string[]) => [...new Set(values)].sort();
-	return [
-		...unique(nodes.flatMap((n) => n.tags)).map((t) => ({ value: `tag:${t}`, hint: 'tag' })),
-		// Only folders a `path:` selector accepts, below `sql/models/` or `python/nodes/`.
-		...unique(nodes.map((n) => n.path.replace(/\/?[^/]*$/, '')).filter(canSelectByPath)).map((p) => ({ value: `path:${p}`, hint: 'folder' })),
-		...nodes.map((n) => ({ value: selectorOf(n.key), hint: n.kind }))
-	];
-}
-
-export function suggest(text: string, caret: number, nodes: SnapshotNode[]): Suggestion[] {
-	const parts = parseCommand(text);
-	const ctx = tokenAt(text, caret);
-	const verb = VERBS.find((v) => v.name === parts.verb)!;
-	const tokens = tokenize(text);
-	if (ctx.text.startsWith('-')) {
-		return verb.flags
-			.filter((f) => f.flag.startsWith(ctx.text) && (f.repeatable || !tokens.includes(f.flag) || ctx.text === f.flag))
-			.slice(0, 14)
-			.map((f) => ({ value: f.flag, label: f.flag, hint: `${f.type}${f.requires ? ` · needs ${f.requires}` : ''} · ${f.description}` }));
-	}
-	const spec: FlagSpec | undefined = ctx.previousFlag ? flagSpec(parts.verb, ctx.previousFlag) : undefined;
-	const prevToken = tokenize(text.slice(0, ctx.start)).at(-1) ?? '';
-	if (spec && spec.type !== 'selector' && spec.type !== 'attached' && prevToken === ctx.previousFlag) {
-		if (spec.choices) return spec.choices.filter((c) => c.startsWith(ctx.text)).map((c) => ({ value: c, label: c, hint: spec.flag }));
-		if (spec.type === 'timestamp' && !ctx.text) return [{ value: new Date().toISOString().slice(0, 10) + 'T00:00:00Z', label: 'today 00:00 UTC', hint: 'timestamp' }];
-		return [];
-	}
-	const inSelector = !ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag);
-	if (!inSelector || !ctx.text) return [];
-	const match = ctx.text.match(/^(\+?)(.*?)(\+?)$/);
-	const [, pre = '', body = '', post = ''] = match ?? [];
-	if (!body) return [];
-	return selectorPool(nodes)
-		.filter((p) => p.value.toLowerCase().includes(body.toLowerCase()))
-		.slice(0, 12)
-		.map((p) => ({ value: `${pre}${p.value}${post}`, label: `${pre}${p.value}${post}`, hint: p.hint }));
-}
-
-/** Inserts `value` in place of the token at the caret; returns the new text and caret. */
-export function applySuggestion(text: string, caret: number, value: string): { text: string; caret: number } {
-	const ctx = tokenAt(text, caret);
-	const next = `${text.slice(0, ctx.start)}${value} ${text.slice(ctx.end).replace(/^\s+/, '')}`;
-	return { text: next, caret: ctx.start + value.length + 1 };
 }
