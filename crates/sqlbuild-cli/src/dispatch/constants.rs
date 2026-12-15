@@ -776,7 +776,7 @@ const SCENARIO_COMMON: [Field; 7] = [
     EXCLUDE,
     attr("retain", "scenario_retain"),
 ];
-const SCENARIO_TEST_FIELDS: [Field; 15] = [
+const SCENARIO_TEST_FIELDS: [Field; 16] = [
     SCENARIO_COMMON[0],
     SCENARIO_COMMON[1],
     SCENARIO_COMMON[2],
@@ -792,6 +792,7 @@ const SCENARIO_TEST_FIELDS: [Field; 15] = [
     same("scenario_timeout"),
     same("since"),
     same("explain"),
+    same("inspect"),
 ];
 const SCENARIO_TEST_ARGUMENTS: [Field; 1] = [request(
     class("ScenarioTestCommandRequest"),

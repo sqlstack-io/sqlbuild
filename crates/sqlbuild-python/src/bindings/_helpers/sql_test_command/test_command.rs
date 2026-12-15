@@ -37,6 +37,7 @@ use sqlbuild_core::run_output::main::render_run_header::render_run_header;
 use sqlbuild_core::run_output::models::{FailureEntry, HeaderCause, RunCounts};
 use sqlbuild_core::test_command::main::expectation_child_rows::expectation_child_rows;
 use sqlbuild_core::test_command::main::render_test_inspection::render_test_inspection;
+use sqlbuild_core::test_command::main::render_test_inspection_json::render_test_inspection_json;
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_group_name::test_group_name;
@@ -653,6 +654,10 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
         mocked_table_functions: strings(entry.getattr("mock_table_function_names")?)?,
         real_models,
         expected_models,
+        functions: native_field(entry, "function_deps")?
+            .try_iter()?
+            .map(|key| native_field(&key?, "name")?.extract())
+            .collect::<PyResult<_>>()?,
         selection_reasons: Vec::new(),
         run_on: None,
     })
@@ -662,7 +667,8 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
 fn inspect(
     stream: &Bound<'_, PyAny>,
     plan_output: &Bound<'_, PyAny>,
-    (reasons, decisions): (&HashMap<String, Vec<String>>, &[RunOnDecision]),
+    (reasons, decisions, mode): (&HashMap<String, Vec<String>>, &[RunOnDecision], RunOn),
+    (request, to_stdout): (&Bound<'_, PyAny>, bool),
 ) -> PyResult<i32> {
     let by_name: HashMap<&str, &RunOnDecision> = decisions
         .iter()
@@ -689,7 +695,14 @@ fn inspect(
             })
         })
         .collect::<PyResult<_>>()?;
+    write_json(
+        request,
+        Some(render_test_inspection_json("test", &entries, &warnings, mode).0),
+    )?;
     let (rendered, code) = render_test_inspection(&entries, &warnings);
+    if to_stdout {
+        return Ok(code);
+    }
     stream.call_method1("write", (rendered,))?;
     stream.call_method0("flush")?;
     Ok(code)
@@ -1522,12 +1535,14 @@ fn run_sql_tests<'py>(
         let style: CliStyle = CliStyle {
             use_color: invocation.getattr("use_color")?.is_truthy()?,
         };
+        let json: bool = native_field(request, "json_output")?.is_truthy()?;
         let code: i32 = inspect(
             &stream,
             &pipeline.getattr("plan_output")?,
-            (&reasons, &decisions),
+            (&reasons, &decisions, mode),
+            (request, json),
         )?;
-        if mode != RunOn::Warehouse {
+        if mode != RunOn::Warehouse && !json {
             emit(
                 &stream,
                 &render_refusal_report(

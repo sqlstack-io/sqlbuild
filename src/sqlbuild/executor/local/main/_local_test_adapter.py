@@ -19,5 +19,7 @@ def local_test_adapter(*, project: Any, adapter: BaseAdapter) -> LocalTestAdapte
         project_adapter=adapter,
         schema=project_schema(project) if dialect == CONVERTED_DIALECT else None,
         time_zone=session_time_zone(project),
-        function_sources=python_function_sources(project) if dialect == CONVERTED_DIALECT else {},
+        function_sources=python_function_sources(getattr(project, "functions", ()))
+        if dialect == CONVERTED_DIALECT
+        else {},
     )
