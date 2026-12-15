@@ -1,11 +1,14 @@
 //! Typed reads of configuration fields with the Python loader's defaults and type checks.
 
 use crate::models::ConfigValue;
-use crate::project::_helpers::keys::Place;
+use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Loaded};
+
+/// The keys a `[vars.<name>]` declaration may hold.
+const DECLARATION_KEYS: [&str; 3] = ["default", "description", "allowed"];
 
 /// `mapping.get(key)`.
 pub(crate) fn get<'a>(mapping: &'a Entries, key: &str) -> Option<&'a ConfigValue> {
@@ -311,4 +314,129 @@ pub(crate) fn member(class: &'static str, value: &str) -> Built {
 /// A loaded value paired with its key.
 pub(crate) fn keyed<K, T>(key: K, loaded: Loaded<T>) -> Loaded<(K, T)> {
     loaded.map(|value| (key, value))
+}
+
+/// The values the project sets, by name, and the variables it declares.
+pub(crate) struct ProjectVariables {
+    pub(crate) values: Built,
+    pub(crate) declarations: Built,
+}
+
+/// A plain string sets a value. A table declares the variable, and its `default` sets the value.
+pub(crate) fn project_variables(
+    payload: Option<&ConfigValue>,
+    file: ConfigFile,
+) -> Loaded<ProjectVariables> {
+    let mapping = coerce_mapping(
+        payload,
+        Place {
+            file,
+            label: "mapping",
+        },
+    )?;
+    let mut values: Vec<(String, Built)> = Vec::new();
+    let mut declarations: Vec<(String, Built)> = Vec::new();
+    for (key, value) in mapping {
+        let name: &str = key_name(key);
+        match value {
+            ConfigValue::String(_) => values.push((name.to_owned(), Built::Value(value.clone()))),
+            ConfigValue::Map(fields) => {
+                let (default, declaration) = declaration(name, fields, file)?;
+                if let Some(default) = default {
+                    values.push((name.to_owned(), Built::Value(ConfigValue::String(default))));
+                }
+                declarations.push((name.to_owned(), declaration));
+            }
+            _ => {
+                return Err(ConfigFailure::at(
+                    file,
+                    format!("expected string value for '{name}'"),
+                ));
+            }
+        }
+    }
+    Ok(ProjectVariables {
+        values: Built::Dict(values),
+        declarations: Built::Dict(declarations),
+    })
+}
+
+fn optional_text(
+    fields: &Entries,
+    key: &str,
+    label: &str,
+    file: ConfigFile,
+) -> Loaded<Option<String>> {
+    match get(fields, key) {
+        None => Ok(None),
+        Some(ConfigValue::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(ConfigFailure::at(
+            file,
+            format!("{label} {key} must be a string"),
+        )),
+    }
+}
+
+/// The declared default, and the declaration's description and allowed values.
+fn declaration(name: &str, fields: &Entries, file: ConfigFile) -> Loaded<(Option<String>, Built)> {
+    let label: String = format!("[vars.{name}]");
+    validate_allowed_keys(
+        fields,
+        &DECLARATION_KEYS,
+        Place {
+            file,
+            label: &label,
+        },
+    )?;
+    let default: Option<String> = optional_text(fields, "default", &label, file)?;
+    let description: Option<String> = optional_text(fields, "description", &label, file)?;
+    let allowed_label: String = format!("{label} allowed");
+    let allowed: Option<Vec<String>> = get(fields, "allowed")
+        .map(|value| {
+            string_sequence(
+                Some(value),
+                Place {
+                    file,
+                    label: &allowed_label,
+                },
+            )
+        })
+        .transpose()?;
+    if allowed.as_ref().is_some_and(Vec::is_empty) {
+        return Err(ConfigFailure::at(
+            file,
+            format!("{allowed_label} must list at least one value"),
+        ));
+    }
+    if let (Some(default), Some(allowed)) = (&default, &allowed)
+        && !allowed.contains(default)
+    {
+        return Err(ConfigFailure::at(
+            file,
+            format!(
+                "{label} default '{default}' is not one of its allowed values: {}",
+                quoted(allowed)
+            ),
+        ));
+    }
+    let declared: Built = Built::Dict(vec![
+        (
+            "description".to_owned(),
+            Built::Value(description.map_or(ConfigValue::Null, ConfigValue::String)),
+        ),
+        (
+            "allowed".to_owned(),
+            allowed.map_or(Built::Value(ConfigValue::Null), Built::Tuple),
+        ),
+    ]);
+    Ok((default, declared))
+}
+
+/// `'7', '14', '30'`.
+fn quoted(values: &[String]) -> String {
+    values
+        .iter()
+        .map(|value| format!("'{value}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

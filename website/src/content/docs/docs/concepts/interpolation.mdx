@@ -65,6 +65,41 @@ def grant_role(ctx):
     return ctx.vars["grants"]["primary_role"]
 ```
 
+### Declaring a variable
+
+Declare a variable in its own `[vars.<name>]` table in `sqlbuild_project.toml` to give it a
+description and the values it may take. Targets, `sqlbuild_local.toml`, jobs and `--vars` keep
+setting plain values.
+
+```toml
+[vars.lookback_days]
+default = "7"
+description = "Days of orders to reload."
+allowed = ["7", "14", "30"]
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `default` | string | The project's value; any later layer replaces it |
+| `description` | string | What the variable is for |
+| `allowed` | list of strings | The values the variable may take, from any layer |
+
+All three keys are optional, and any other key fails with `D001`. A `default` outside `allowed`
+fails with `D001` when the config loads. A value outside `allowed` from a target, the local file, a
+job or `--vars` fails compilation with `P001`:
+
+```text
+error[P001]: variable 'lookback_days' is set to a value that is not one of its allowed values: '7', '14', '30'
+```
+
+Details:
+
+- The error never shows the rejected value, because it can come from an environment variable.
+- Without `allowed`, a declared variable takes any value, including a JSON object from `--vars`.
+- Without `default`, a declared variable has no value until another layer sets one.
+- Only `sqlbuild_project.toml` declares variables. A table under `[vars]` or `[targets.<name>.vars]`
+  anywhere else fails with `D001`, as does any value that is not a string.
+
 ## Environment variables
 
 Inject shell environment variables with `@@ENV:NAME` in SQL (fails compilation if unset):

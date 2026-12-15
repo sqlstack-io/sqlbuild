@@ -6,8 +6,9 @@ use crate::project::_helpers::defaults::{
     load_defaults, load_materialization_defaults, load_path_defaults,
 };
 use crate::project::_helpers::fields::{
-    coerce_mapping, get, has, object, optional_mapping, optional_str, optional_text_allowing_empty,
-    require_str, string_mapping, string_sequence, text_or_none,
+    ProjectVariables, coerce_mapping, get, has, object, optional_mapping, optional_str,
+    optional_text_allowing_empty, project_variables, require_str, string_mapping, string_sequence,
+    text_or_none,
 };
 use crate::project::_helpers::help::{
     Setting, SettingValue, join_helps, setting_help, setting_note,
@@ -220,7 +221,7 @@ fn sections(payload: &Entries) -> Loaded<Fields> {
     )
     .map(setting_overrides)
     .unwrap_or_default();
-    Ok(vec![
+    let mut fields: Fields = vec![
         ("settings", load_settings(settings, PROJECT_FILE)?),
         ("setting_keys", Built::FrozenSet(setting_keys)),
         (
@@ -265,12 +266,15 @@ fn sections(payload: &Entries) -> Loaded<Fields> {
             "path_defaults",
             load_path_defaults(get(payload, "path_defaults"), PROJECT_FILE)?,
         ),
-        ("vars", string_mapping(get(payload, "vars"), PROJECT_FILE)?),
-        (
-            "local_test_allow",
-            load_testing(get(payload, "testing"), PROJECT_FILE)?,
-        ),
-    ])
+    ];
+    let variables: ProjectVariables = project_variables(get(payload, "vars"), PROJECT_FILE)?;
+    fields.push(("vars", variables.values));
+    fields.push(("var_declarations", variables.declarations));
+    fields.push((
+        "local_test_allow",
+        load_testing(get(payload, "testing"), PROJECT_FILE)?,
+    ));
+    Ok(fields)
 }
 
 fn targets(payload: &Entries) -> Loaded<Built> {

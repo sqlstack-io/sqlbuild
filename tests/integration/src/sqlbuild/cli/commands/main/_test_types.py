@@ -1920,3 +1920,26 @@ class RejectedVariableValueCliTestCase:
     project_toml_tail: str
     local_toml: str
     expected_message: str
+
+
+@dataclass(frozen=True)
+class DeclaredVariableCliTestCase:
+    """One build of a project that declares a variable, with its value set by one layer."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_schema: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedDeclaredVariableCliTestCase:
+    """One build that fails on a declaration or on a value outside its allowed values."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_fragments: tuple[str, ...]

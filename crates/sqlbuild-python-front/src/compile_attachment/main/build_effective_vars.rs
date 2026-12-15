@@ -1,11 +1,12 @@
 //! Merge effective vars using the locked precedence order.
 
+use crate::compile_attachment::_helpers::allowed_values::reject_disallowed_values;
 use crate::contracts::main::effective_config_vars::effective_config_vars;
 use crate::model_config::main::config::expanded_effective_vars::expanded_effective_vars;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::pyfunction;
 
-/// Merge effective vars using the locked precedence order.
+/// Merge effective vars using the locked precedence order, then check declared allowed values.
 #[pyfunction]
 #[pyo3(signature = (*, project_config, local_config, target_config, cli_vars))]
 pub fn build_effective_vars<'py>(
@@ -22,5 +23,7 @@ pub fn build_effective_vars<'py>(
         cli_vars,
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    expanded_effective_vars(merged.cast()?)
+    let expanded: Bound<'py, PyAny> = expanded_effective_vars(merged.cast()?)?;
+    reject_disallowed_values(project_config, &expanded)?;
+    Ok(expanded)
 }

@@ -415,12 +415,18 @@ project relation names in Python SQL fail (`P008` at compile time, warning at ru
 [vars]
 schema_prefix = "analytics"
 
+[vars.lookback_days]
+default = "7"
+description = "Days of orders to reload."
+allowed = ["7", "14", "30"]
+
 [targets.prod.vars]
 schema_prefix = "prod_analytics"
 ```
 
-Substituted in SQL via `@@name`; target vars override project vars. See
-[Variables and placeholders](/docs/concepts/interpolation).
+Substituted in SQL via `@@name`; target vars override project vars. A `[vars.<name>]` table declares
+a variable with an optional `default`, `description` and `allowed` values. See
+[Variables and placeholders](/docs/concepts/interpolation#declaring-a-variable).
 
 ## Janitor
 
