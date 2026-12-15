@@ -33,6 +33,7 @@
 		blocker,
 		nodes,
 		retriable,
+		resumes = null,
 		restartable,
 		onretry,
 		onclose,
@@ -50,6 +51,8 @@
 		nodes: RunNode[];
 		/** It built nothing and its group run is under way, so it can be retried on its own. */
 		retriable: boolean;
+		/** The line a retry names what it resumes with; null when nothing waits for this job alone. */
+		resumes?: string | null;
 		/** It is running in a group run under way, so a retry stops it first and runs what it hasn't built. */
 		restartable: boolean;
 		onretry: () => void;
@@ -188,6 +191,7 @@
 			<!-- It built nothing, so a retry runs its nodes again in this run. -->
 			<div class="retry" data-testid="job-retry">
 				<Button size="sm" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Runs its nodes again in this run" onclick={onretry}>Retry job</Button>
+				{#if resumes}<span class="resumes" data-testid="job-retry-resumes">{resumes}</span>{/if}
 			</div>
 		{:else if restartable}
 			<!-- Running: the retry stops it, and the jobs after it wait for the new attempt instead of being skipped. -->
@@ -340,6 +344,10 @@
 </Modal>
 
 <style>
+	.resumes {
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
 	.cancel,
 	.retry {
 		display: flex;

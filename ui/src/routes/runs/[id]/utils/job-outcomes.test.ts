@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupRootFailure, Run, RunNode } from '$lib/api';
-import { blockedBy, causeLine, memberOutcomes, rootCauses } from './job-outcomes';
+import { blockedBy, causeLine, memberOutcomes, resumedBy, resumesLine, rootCauses } from './job-outcomes';
 
 const member = (id: string, jobKey: string, status: Run['status'], endedAt: string | null = null, statusReason: string | null = null) =>
 	({ id, jobKey, status, endedAt, statusReason, memberAttempt: null, rerunOfRunId: null, parentRunId: 'g' }) as unknown as Run;
@@ -104,5 +104,28 @@ describe('why a blocked job was held back', () => {
 	it('says nothing for a job no root failure names, or a root failure that held back nothing', () => {
 		expect(blockedBy('ok_job', failures)).toBeNull();
 		expect(blockedBy('report_job', failures)).toBeNull();
+	});
+});
+
+describe('what a retry lets go on', () => {
+	const root = (jobKey: string, blockedJobs: string[]) => ({ jobKey, nodeKey: null, blockedJobs, blockedNodes: [], blockedNodeCount: 0 }) as GroupRootFailure;
+	// The server files marts under load alone, though marts also waits on customers.
+	const failures = [root('load', ['stage', 'marts']), root('customers', ['crm'])];
+	const ran = [member('a', 'load', 'failed'), member('b', 'customers', 'failed'), member('c', 'stage', 'blocked'), member('d', 'marts', 'blocked'), member('e', 'crm', 'blocked')];
+
+	it('names every job held back once the retry covers each failure, and none while another failure or a cancel may hold them', () => {
+		expect(resumedBy(['load'], failures.slice(0, 1), ran)).toEqual(['stage', 'marts']);
+		expect(resumedBy(['load'], failures, ran)).toEqual([]);
+		expect(resumedBy(['load', 'customers'], failures, ran)).toEqual(['stage', 'marts', 'crm']);
+		expect(resumedBy(['load'], failures.slice(0, 1), [...ran, member('f', 'audit', 'cancelled')])).toEqual([]);
+	});
+
+	it('names two jobs past three and counts the rest, with its subject in number', () => {
+		expect([resumesLine([]), resumesLine(['a']), resumesLine(['a', 'b', 'c']), resumesLine(['a', 'b', 'c', 'd'], 2)]).toEqual([
+			null,
+			'If it succeeds, a resumes.',
+			'If it succeeds, a, b and c resume.',
+			'If they succeed, a, b and 2 more resume.'
+		]);
 	});
 });

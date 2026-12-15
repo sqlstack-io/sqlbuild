@@ -86,6 +86,25 @@ export function heldBy(jobKey: string, failures: readonly GroupRootFailure[]): {
 export const rootFailed = (h: { root: GroupRootFailure; moreNodes: number }) => (h.root.nodeKey ? `${nodeLabel(h.root.nodeKey)} failed${h.moreNodes ? ` (+${h.moreNodes})` : ''}` : 'failed');
 
 /**
+ * The jobs a retry of `jobKeys` lets go on, when that is certain: the server files each held-back job under one failed
+ * job only, though it may wait on others, so the page can promise them only when the retry covers every failed job and
+ * no job was cancelled. Otherwise none, as a job named here might still wait.
+ */
+export function resumedBy(jobKeys: readonly string[], failures: readonly GroupRootFailure[], children: readonly Run[]): string[] {
+	if (failures.some((f) => !jobKeys.includes(f.jobKey)) || latestAttempts(children).some((r) => r.status === 'cancelled')) return [];
+	return [...new Set(failures.flatMap((f) => f.blockedJobs))].filter((job) => !jobKeys.includes(job));
+}
+
+/** What a retry's confirmation and button say resumes: two jobs by name, the rest counted. */
+export function resumesLine(jobs: readonly string[], retried = 1): string | null {
+	if (!jobs.length) return null;
+	const named = jobs.length <= 3 ? jobs : jobs.slice(0, 2);
+	const rest = jobs.length - named.length;
+	const list = rest ? `${named.join(', ')} and ${rest} more` : named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
+	return `${retried > 1 ? 'If they succeed' : 'If it succeeds'}, ${list} ${jobs.length === 1 ? 'resumes' : 'resume'}.`;
+}
+
+/**
  * Why a blocked job didn't run, for its row: the job that held it back and what failed there, from the server's root
  * failures; a second cause is a count. Null for a job no root failure names, which says only that it was blocked.
  */
