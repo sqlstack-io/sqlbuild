@@ -8,6 +8,7 @@ import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
+import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
@@ -881,6 +882,8 @@ export class MockOperate {
 			this.#ctx.changes.emit('runs');
 			return this.#ctx.reply(this.#view(parent, scope));
 		}
+		// As on the server: the run keeps its variables' names and withholds their values.
+		const vars = typeof check.settings.vars === 'string' ? Object.fromEntries(Object.keys(JSON.parse(check.settings.vars)).map((k) => [k, WITHHELD])) : null;
 		const rec = this.#create(scope, {
 			id: runId ?? this.#newId(),
 			origin: fit && !fit.beyond ? 'rerun' : 'manual',
@@ -888,12 +891,13 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
+			flags: vars ? { ...parts.flags, '--vars': JSON.stringify(vars) } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
-			command: request.command
+			command: vars ? withheldVars(request.command, JSON.stringify(vars)) : request.command
 		});
+		if (vars) rec.run.settings = { vars };
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
@@ -1757,6 +1761,17 @@ export class MockOperate {
 }
 
 /** A node as `sqb plan --changed` names it, such as `model:orders`. */
+/** `command` with its `--vars` words as one, `vars`, which holds each variable's name with its value withheld. */
+function withheldVars(command: readonly string[], vars: string): string[] {
+	const out: string[] = [];
+	for (let i = 0; i < command.length; i++) {
+		if (command[i] !== '--vars' && !command[i].startsWith('--vars=')) out.push(command[i]);
+		else if (!out.includes('--vars')) out.push('--vars', vars);
+		if (command[i] === '--vars') i++;
+	}
+	return out;
+}
+
 function changedKey(key: string): string {
 	const kind = snapshotNode(key)?.kind ?? 'table';
 	return `${['view', 'table', 'incremental'].includes(kind) ? 'model' : kind}:${key}`;

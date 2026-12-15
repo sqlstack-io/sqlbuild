@@ -26,6 +26,12 @@ describe('rerunning the selection', () => {
 		expect(carriedFlags(ran)).toEqual(['--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S']);
 	});
 
+	it('leaves out variables the run withholds, in any form, and keeps the flags around them', () => {
+		const ran = ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}', '--full-refresh', '--vars=region=[REDACTED]', '--va', 'day=[REDACTED]', '--warehouse', 'WH_S'];
+		expect(carriedFlags(ran)).toEqual(['--full-refresh', '--warehouse', 'WH_S']);
+		expect(repeatedFlags({ command: ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}'], settings: {}, window: null }, null), 'nothing left to review first').toEqual([]);
+	});
+
 	it('finds the run’s nodes downstream, through nodes outside the run, without the seeds', () => {
 		const edges = [
 			{ from: 'a', to: 'b' },

@@ -157,6 +157,28 @@ test('a rerun of a run with --full-refresh opens the Plan page with the flag kep
 	expect(visited.filter((p) => p.startsWith('/runs/')), 'no new run opened').toEqual([]);
 });
 
+// A run withholds its variables' values from everyone. Its details name the variables, and its rerun leaves them out
+// of the command: the rerun selects from the run, so sqb takes them from the run itself.
+test("a run names its variables without their values, and its rerun leaves them for sqb to take from the run", async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb build -s dim_customers --full-refresh --vars '{"amount": 10, "region": "eu"}'`)}`);
+	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 20_000 });
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-settings')).toHaveText('vars: amount, region · values hidden');
+	await expect(page.getByTestId('details-drawer')).not.toContainText('"eu"');
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
+	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
+});
+
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
 // core_build build what depends on it: the menu's default rerun stays within the run, so it starts, and
 // the same failure with all its downstream is refused, naming the nodes outside the run.

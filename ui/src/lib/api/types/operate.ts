@@ -27,6 +27,9 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
+/** What a run shows for each variable's value: every reader sees the names, and nobody the values. */
+export const WITHHELD = '[REDACTED]';
+
 /** Why the run was requested. Group children inherit their parent's origin. */
 export const RUN_ORIGINS = ['manual', 'schedule', 'sensor', 'rerun', 'backfill'] as const;
 export type RunOrigin = (typeof RUN_ORIGINS)[number];
@@ -88,9 +91,9 @@ export type Run = {
 	memberAttempt: number | null;
 	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
 	narrowing: { select: string[]; exclude: string[] } | null;
-	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. */
+	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. Each variable in `vars` reads WITHHELD. */
 	settings: Record<string, unknown>;
-	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
+	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`, its `--vars` values WITHHELD; null for every other run. */
 	command: string[] | null;
 	/** The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
 	adhocJobs: string[];

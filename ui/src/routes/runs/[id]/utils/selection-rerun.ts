@@ -5,7 +5,7 @@ import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, verbSpec } from '$lib/run/command-table';
 import { shellQuote, WINDOW_FLAGS } from '$lib/run/command';
 import type { LaunchVerb } from '$lib/api';
-import type { RunNodeStatus } from '$lib/api/types';
+import { WITHHELD, type RunNodeStatus } from '$lib/api/types';
 
 /** What `--select` and `--exclude` take to rerun `select` (sqb's words, space-separated) within run `runId`. */
 export function selectionRerun(selection: { select: string; exclude: string }, runId: string, downstream: boolean): { select: string[]; exclude: string[] } {
@@ -20,7 +20,8 @@ export function selectionRerun(selection: { select: string; exclude: string }, r
 /**
  * The flags of an ad-hoc build other than its selection, word for word, such as `--full-refresh`: a rerun replays the
  * run with only its selection changed. `command` is the run's words after `sqb`, read as they are, never re-split, so a
- * value holding a space stays one word. A job's run has none, and takes the job's settings.
+ * value holding a space stays one word. A job's run has none, and takes the job's settings. A `--vars` whose values the
+ * run withholds is left out: the rerun selects from the run, so sqb takes its variables from the run itself.
  */
 export function carriedFlags(command: readonly string[] | null): string[] {
 	if (!command) return [];
@@ -39,9 +40,14 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 		const equals = word.indexOf('=');
 		const spec = option(equals > 0 ? word.slice(0, equals) : word);
 		if (spec?.type === 'selector') continue;
+		const takesValue = equals < 0 && spec && spec.type !== 'bool' && spec.type !== 'attached' && i + 1 < command.length && !isOption(command[i + 1]);
+		const value = equals > 0 ? word.slice(equals + 1) : takesValue ? command[i + 1] : '';
+		if (spec?.dest === 'vars' && value.includes(WITHHELD)) {
+			if (takesValue) i++;
+			continue;
+		}
 		out.push(word);
-		const takesValue = equals < 0 && spec && spec.type !== 'bool' && spec.type !== 'attached';
-		if (takesValue && i + 1 < command.length && !isOption(command[i + 1])) out.push(command[++i]);
+		if (takesValue) out.push(command[++i]);
 	}
 	return out;
 }
@@ -51,7 +57,7 @@ const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : 
 /**
  * What a rerun of `run` repeats beyond its job's own settings, sqb's words: an ad-hoc run's flags, or a job run's cursor
  * window or a full refresh its job's settings (`job`, null while unknown) don't set. A rerun that repeats any is reviewed
- * on the Plan page before it starts; none is dropped.
+ * on the Plan page before it starts; none is dropped but a withheld `--vars`, which sqb takes from the run.
  */
 export function repeatedFlags(run: { command: readonly string[] | null; settings: Record<string, unknown>; window: { start: string; end: string } | null }, job: Record<string, unknown> | null): string[] {
 	if (run.command) return carriedFlags(run.command);
