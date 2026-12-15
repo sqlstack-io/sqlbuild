@@ -18,9 +18,9 @@ use crate::run_on::tests::helpers::{
     refused_in_macro_output, refused_in_macro_source, refused_with_code, run_on_document, unplaced,
 };
 use crate::run_on::tests::test_types::{
-    CausesTestCase, ExecutionEnginesTestCase, FullReportTestCase, HeaderTestCase,
-    InspectionTestCase, JsonTestCase, LocalRefusalTestCase, LocalReportTestCase, ReadTestCase,
-    RenderTestCase, ResolveTestCase, SummaryTestCase,
+    CausesTestCase, EarlierRefusalTestCase, ExecutionEnginesTestCase, FullReportTestCase,
+    HeaderTestCase, InspectionTestCase, JsonTestCase, LocalRefusalTestCase, LocalReportTestCase,
+    ReadTestCase, RenderTestCase, ResolveTestCase, SummaryTestCase,
 };
 
 use crate::run_output::models::{ExplainRow, HeaderCause};
@@ -433,7 +433,6 @@ fn given_a_test_refused_before_running_when_its_run_also_refuses_then_the_first_
         run_on: "local".to_owned(),
         ..refused("test_orders", "fn:HASH", 26)
     };
-    let mut decisions = vec![before.clone(), local("test_customers")];
     let during_run = LocalRefusal {
         category: "project function".to_owned(),
         construct: "HASH".to_owned(),
@@ -441,26 +440,34 @@ fn given_a_test_refused_before_running_when_its_run_also_refuses_then_the_first_
         width: 1,
         ..LocalRefusal::default()
     };
-
-    apply_local_refusals(
-        &mut decisions,
-        vec![
-            ("test_orders".to_owned(), during_run.clone()),
-            ("test_customers".to_owned(), during_run.clone()),
-        ],
-        RunOn::Local,
-    );
-
-    assert_eq!(
-        decisions,
-        vec![
+    let test_cases = [EarlierRefusalTestCase {
+        description: "the earlier refusal stays; a test refused only by its run takes the run's",
+        decisions: vec![before.clone(), local("test_customers")],
+        during_run: during_run.clone(),
+        expected_decisions: vec![
             before,
             RunOnDecision {
                 refusals: vec![during_run],
                 ..local("test_customers")
             },
-        ]
-    );
+        ],
+    }];
+    for test_case in test_cases {
+        let refused_during_run: Vec<(String, LocalRefusal)> = test_case
+            .decisions
+            .iter()
+            .map(|decision| (decision.name.clone(), test_case.during_run.clone()))
+            .collect();
+        let mut decisions = test_case.decisions;
+
+        apply_local_refusals(&mut decisions, refused_during_run, RunOn::Local);
+
+        assert_eq!(
+            decisions, test_case.expected_decisions,
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]

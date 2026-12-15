@@ -6,8 +6,7 @@ use crate::test_command::constants::ERROR_SEVERITY;
 use crate::test_command::models::{TestInspectionEntry, TestPlanWarning};
 use serde_json::{Value, json};
 
-/// Each case's routing, the plan's: `empty`, `unresolved`, `warehouse` or `local`, and the exit code.
-/// `--run-on local` never uses the warehouse: a refused case is reported local with its refusals.
+/// Each case's routing, the plan's (`empty`, `unresolved`, `warehouse` or `local`) and the exit code; under `--run-on local` a refused case reports local.
 #[must_use]
 pub fn render_test_inspection_json(
     command: &str,
