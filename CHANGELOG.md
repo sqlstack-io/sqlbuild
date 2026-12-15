@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.366.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.365.0...v0.366.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** say which jobs a retry lets go on ([#2397](https://github.com/sqlstack-io/sqlbuild/issues/2397)) ([d9f0f8e](https://github.com/sqlstack-io/sqlbuild/commit/d9f0f8e4206c2168ce5f26c643ae9ba09492b2b8))
+
+
+### Bug Fixes
+
+* **ui:** lead a run's failure with its error and advice, never a node that didn't run ([#2395](https://github.com/sqlstack-io/sqlbuild/issues/2395)) ([3b195b3](https://github.com/sqlstack-io/sqlbuild/commit/3b195b3a0146ce6b12390ddd2c070468c9b534ee))
+* **ui:** read ad-hoc refusals by their code ([#2399](https://github.com/sqlstack-io/sqlbuild/issues/2399)) ([f20ec98](https://github.com/sqlstack-io/sqlbuild/commit/f20ec980ff9ac9437d2d863299e26dfbd04e339d))
+
 ## [0.365.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.364.0...v0.365.0) (2026-12-15)
 
 

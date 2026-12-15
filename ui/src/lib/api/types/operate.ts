@@ -76,6 +76,8 @@ export type Run = {
 	cancelRequestedAt: Iso | null;
 	/** A person forced its cancel, so its worker was stopped without waiting for it. */
 	cancelForced: boolean;
+	/** Who cancelled it, by name, or its group when the group's cancel stopped it, and the reason given; absent until a cancel. */
+	cancelledBy?: { name: string | null; group: boolean; reason: string | null };
 	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
 	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
@@ -407,6 +409,8 @@ export type RunEvent = {
 	statementId: string | null;
 	attempt: number | null;
 	message: string;
+	/** A failed attempt's error code, such as `N001`; the server sends no error text with an event. */
+	errorCode?: string;
 	/** For `audit_completed`: which check ran, how it came out and how many rows it found. */
 	check?: RunEventCheck | null;
 	/** For `invocation_phase`: which step finished, how long it took, what it counted, what it is about and its sub-steps. */

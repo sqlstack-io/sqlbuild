@@ -202,6 +202,7 @@ pub(crate) fn member_finished(outcome: RunOutcome) -> RunChange {
         reason: "synthetic member ended".into(),
         reason_code: None,
         exit_code: Some(1),
+        help: None,
     }
 }
 

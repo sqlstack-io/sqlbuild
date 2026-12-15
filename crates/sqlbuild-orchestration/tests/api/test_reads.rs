@@ -830,6 +830,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                         reason: "Stop scoped read fixture".into(),
                         reason_code: Some(RunReasonCode::WorkerLost),
                         exit_code: Some(1),
+                        help: None,
                     },
                 },
             )

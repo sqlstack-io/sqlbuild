@@ -1032,7 +1032,12 @@ pub(crate) struct RunFailureSummary {
     pub(crate) first_audit: Option<(String, Option<String>, Option<String>)>,
     pub(crate) failed_audit_count: i64,
     pub(crate) succeeded_node_count: i64,
-    pub(crate) error: Option<(crate::runs::models::RunFailurePhase, Option<String>)>,
+    /// Why the run failed outside any node: where, its message and the help its worker sent.
+    pub(crate) error: Option<(
+        crate::runs::models::RunFailurePhase,
+        Option<String>,
+        Option<String>,
+    )>,
 }
 
 /// A typed run ID's run, and the keys it selected, failed and skipped.

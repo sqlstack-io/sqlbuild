@@ -277,6 +277,7 @@ pub(crate) async fn report_run(
         reason: "the worker finished".into(),
         reason_code: None,
         exit_code: Some(1),
+        help: None,
     });
     report_changes(store, claim, changes).await
 }

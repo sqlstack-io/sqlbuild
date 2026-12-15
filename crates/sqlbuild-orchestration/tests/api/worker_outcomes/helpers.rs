@@ -270,6 +270,7 @@ async fn member_claim(
             reason: "customers failed".into(),
             reason_code: None,
             exit_code: Some(1),
+            help: None,
         },
     ] {
         report(store, &staging, change).await;
@@ -355,6 +356,7 @@ async fn release_downstream(
             reason: reason.unwrap_or_else(|| "completed".into()),
             reason_code: None,
             exit_code: Some(0),
+            help: None,
         },
     )
     .await;
@@ -419,6 +421,7 @@ async fn finish_through_api(
             reason: reason.clone().unwrap_or_else(|| "completed".into()),
             reason_code: None,
             exit_code: Some(0),
+            help: None,
         })
     };
     for wrong in [RunOutcome::Success, RunOutcome::Warn]

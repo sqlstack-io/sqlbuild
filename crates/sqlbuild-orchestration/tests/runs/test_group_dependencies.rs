@@ -408,6 +408,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, chain, ended).await;
             for products in first.get("products_job").into_iter() {
@@ -523,6 +524,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, orders, finished).await;
             assert_eq!(
@@ -602,6 +604,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, running, ended).await;
             advance_groups(store, &started.lease, (&limits, scope))
