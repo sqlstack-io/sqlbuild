@@ -6,7 +6,7 @@ import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
 import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
-import { flagSpec, VERBS } from '$lib/run/command-table';
+import { flagSpec, verbSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
 import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
@@ -106,7 +106,28 @@ import {
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
-import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, MOCK_VARIABLES, refusedPart, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import { ancestors, descendants, END_CHECKS, evaluateMockSelection, isWritable, mockVocabulary, MOCK_VARIABLES, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import ADHOC_REFUSALS from './adhoc-refusals.json';
+
+/** The values each recorded refusal names, which the mock's own refusal puts in their place, in order. */
+const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = {
+	unknownVerb: ['deploy'],
+	unknownFlag: ['--zz'],
+	refusedFlag: ['--debug', 'it prints executed SQL'],
+	badValue: ['build', '--concurrency', "'x'"],
+	unknownName: ['zzz'],
+	unknownTag: ['zzz'],
+	unknownJob: ['zzz'],
+	loneAudit: ['zzz'],
+	badVars: ['notjson']
+};
+
+/** A refusal as a real server words it (adhoc-refusals.json, which e2e/real/adhoc-refusals.spec.ts records and checks), naming `values`. */
+function serverRefusal(name: keyof typeof ADHOC_REFUSALS, ...values: string[]): string {
+	let error = ADHOC_REFUSALS[name].error!;
+	for (const [i, recorded] of (RECORDED_VALUES[name] ?? []).entries()) error = error.split(recorded).join(values[i] ?? '');
+	return error;
+}
 import {
 	commandOf,
 	computeNodes,
@@ -1490,24 +1511,55 @@ export class MockOperate {
 		};
 		const refused = (error: string, errorLocation: AdhocRunCheck['errorLocation'] = null): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, variables: [], permissions: [], error, errorLocation, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
-		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`, verbName ? { word: 0, token: verbName, start: 0, end: verbName.length } : null);
+		// As the server words it (adhoc-refusals.json); it locates no word for a missing or unknown verb.
+		if (!verbName) return refused(serverRefusal('noCommand'));
+		if (!VERBS.some((v) => v.name === verbName)) return refused(serverRefusal('unknownVerb', verbName));
+		// Help ends the server's parse before anything is checked; its answer names no word.
+		if (request.command.some((t) => t === '-h' || t === '--help')) return refused(serverRefusal('help'));
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
+		const flagWord = (flag: string) => wordOf((t) => t === flag || t.startsWith(`${flag}=`), () => ({ start: 0, end: flag.length }));
+		for (const flag of Object.keys(parts.flags)) {
+			const named = verbSpec(parts.verb).refused.find((r) => r.flag === flag || r.aliases.includes(flag));
+			if (named) return refused(serverRefusal('refusedFlag', named.flag, named.reason), flagWord(flag));
+		}
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
-		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`, wordOf((t) => t === unknownFlag || t.startsWith(`${unknownFlag}=`), () => ({ start: 0, end: unknownFlag.length })));
+		if (unknownFlag) return refused(serverRefusal('unknownFlag', unknownFlag), flagWord(unknownFlag));
+		const notWhole = Object.entries(parts.flags).find(([f, v]) => flagSpec(parts.verb, f)?.type === 'int' && typeof v === 'string' && !/^-?\d+$/.test(v));
+		if (notWhole) return refused(serverRefusal('badValue', parts.verb, notWhole[0], `'${notWhole[1]}'`), flagWord(notWhole[0]));
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
 		const pastToken = (t: string) => /^\+?(failed|skipped|run|audit):/.test(t);
 		const past = parts.select.filter(pastToken);
 		const plain = parts.select.filter((t) => !pastToken(t));
 		const resolution = plain.length || !past.length ? resolveSelection(plain, parts.exclude.filter((t) => !pastToken(t))) : { nodes: [], unknown: [] };
 		const fromRuns = past.length ? evaluateMockSelection(past.join(' '), parts.exclude.filter(pastToken).join(' ')) : { keys: [], error: null };
-		if (fromRuns.error) return refused(fromRuns.error.message);
-		if (resolution.unknown.length) {
-			const term = resolution.unknown[0];
-			return refused(`no nodes match selector '${term}'`, wordOf((t) => t === term, refusedPart));
+		if (fromRuns.error) {
+			// As on the server: an unknown audit is S007 by its name and its word, and a run ID it can't read has no code or word.
+			const { refused: part, location } = fromRuns.error;
+			if (part?.type === 'audit') return refused(serverRefusal('loneAudit', part.value), location ? wordOf((t) => t === location.token) : null);
+			return refused(fromRuns.error.message);
 		}
+		// The first comma part the server refuses: an unknown name, job or audit (S007), or a tag no node has (S000), named
+		// without its graph operators.
+		const tags = new Set(SNAPSHOT_NODES.flatMap((n) => n.tags));
+		for (const term of [...plain, ...parts.exclude.filter((t) => !pastToken(t))]) {
+			let at = 0;
+			for (const part of term.split(',')) {
+				const bare = part.replace(/^\d*\+|\+\d*$/g, '').replace(/^@/, '');
+				const [, kind, value] = /^(tag|job|audit):(.*)$/.exec(bare) ?? [null, null, bare];
+				const known = kind === 'tag' ? tags.has(value) : kind === 'audit' ? END_CHECKS.has(value) : resolveSelection([part]).unknown.length === 0;
+				if (!known) {
+					const said = kind === 'tag' ? serverRefusal('unknownTag', value) : kind === 'job' ? serverRefusal('unknownJob', value) : kind === 'audit' ? serverRefusal('loneAudit', value) : serverRefusal('unknownName', value);
+					const start = term.includes(',') ? at : 0;
+					return refused(said, wordOf((t) => t === term, () => ({ start, end: term.includes(',') ? at + part.length : term.length })));
+				}
+				at += part.length + 1;
+			}
+		}
+		// What the parts above don't model (such as an audit inside a list) is still refused, never silently dropped.
+		if (resolution.unknown.length) return refused(serverRefusal('unknownName', resolution.unknown[0]), wordOf((t) => t === resolution.unknown[0]));
 		const audits = fromRuns.keys.filter((k) => k.startsWith('audit:'));
 		resolution.nodes = [...new Set([...resolution.nodes, ...fromRuns.keys.filter((k) => !k.startsWith('audit:'))])];
-		if (!resolution.nodes.length && !audits.length) return refused('the selection resolves to no nodes');
+		if (!resolution.nodes.length && !audits.length) return refused(serverRefusal('emptySelection'));
 		const isSource = (n: string) => snapshotNode(n)?.kind === 'source';
 		const isManaged = (n: string) => snapshotNode(n)?.kind === 'loader';
 		const selection =
@@ -1518,7 +1570,7 @@ export class MockOperate {
 					: parts.verb === 'load'
 						? resolution.nodes.filter(isManaged)
 						: resolution.nodes;
-		const empty = { seed: 'the selectors match no seeds in the current publication', load: 'the selectors match no managed sources in the current publication' } as Partial<Record<LaunchVerb, string>>;
+		const empty = { seed: serverRefusal('noSeeds'), load: serverRefusal('noManaged') } as Partial<Record<LaunchVerb, string>>;
 		if (!selection.length && !(audits.length && parts.verb === 'build')) return refused(empty[parts.verb] ?? 'no sources are selected or upstream of the selection');
 		const writable = selection.filter((n) => !isSource(n));
 		const writeSet =
@@ -1539,7 +1591,7 @@ export class MockOperate {
 		delete settings.load;
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
-		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
+		if ('error' in merged) return refused(serverRefusal('badVars', parts.vars?.find((v) => 'error' in mergeVars([v])) ?? parts.vars?.at(-1) ?? ''), wordOf((t) => t === '--vars' || t.startsWith('--vars='), () => ({ start: 0, end: '--vars'.length })));
 		// The variables go apart from the settings, by name, as the server sends them. As on the server, a build, test or
 		// audit of past runs starts from their stored variables, whoever starts it, and what was typed goes on top.
 		const inherits = ['build', 'test', 'audit'].includes(parts.verb) && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));

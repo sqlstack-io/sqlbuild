@@ -138,7 +138,9 @@ test('a refused word is underlined where it was typed, with why on the word and 
 	// One the list can't finish is judged once typing pauses: only its refused comma part is underlined.
 	await command.pressSequentially('ance,zzz');
 	await expect(page.getByTestId('assist-list')).toContainText('Nothing matches tag:finance,zzz');
-	await expect(page.getByTestId('adhoc-error')).toHaveText('Nothing matches tag:finance,zzz', { timeout: 20_000 });
+	// The server's own words, read by their code, which shows beside them.
+	await expect(page.getByTestId('adhoc-error')).toContainText("Unknown selector name 'zzz'", { timeout: 20_000 });
+	await expect(page.getByTestId('adhoc-error-code')).toHaveText('S007');
 	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('zzz');
 	await expect(page.locator('.plan-main.stale')).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
@@ -149,5 +151,5 @@ test('a refused word is underlined where it was typed, with why on the word and 
 	await expect(page.getByTestId('plan-refused-note')).toHaveCount(0);
 	const word = await page.locator('.squiggle u').boundingBox();
 	await page.mouse.move(word!.x + word!.width / 2, word!.y + word!.height / 2);
-	await expect(page.getByTestId('plan-refused-note')).toHaveText('Nothing matches tag:finance,zzz');
+	await expect(page.getByTestId('plan-refused-note')).toHaveText("Unknown selector name 'zzz'");
 });

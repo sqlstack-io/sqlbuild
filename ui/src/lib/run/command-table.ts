@@ -20,7 +20,10 @@ export type FlagSpec = {
 	description: string;
 };
 
-export type VerbSpec = { name: LaunchVerb; description: string; flags: FlagSpec[] };
+/** A flag the verb's parser takes that an ad-hoc run refuses by name, and why. */
+export type RefusedFlag = { flag: string; aliases: string[]; reason: string };
+
+export type VerbSpec = { name: LaunchVerb; description: string; flags: FlagSpec[]; refused: RefusedFlag[] };
 
 export const VERBS = table.verbs as VerbSpec[];
 
