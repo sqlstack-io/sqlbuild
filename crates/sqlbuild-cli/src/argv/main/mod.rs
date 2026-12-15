@@ -11,4 +11,5 @@ pub(crate) mod namespace_defaults;
 pub mod option_value_words;
 pub mod parse_cli_arguments;
 pub mod parse_dbt_execution_arguments;
+pub mod reads_no_next_word;
 pub mod verb_position;
