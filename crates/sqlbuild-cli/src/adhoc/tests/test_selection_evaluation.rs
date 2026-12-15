@@ -311,8 +311,8 @@ fn given_a_refused_command_when_checked_then_the_word_it_comes_from_is_located()
         },
         RefusedWordTestCase {
             description: "offsets count UTF-16 code units, as JavaScript indexes strings",
-            command: &["build", "-s", "customers,tag:café"],
-            expected_location: Some((2, "customers,tag:café", 10, 18)),
+            command: &["build", "-s", "customers,tag:📦"],
+            expected_location: Some((2, "customers,tag:📦", 10, 16)),
         },
         RefusedWordTestCase {
             description: "the refused selector, not the first one, among several words",
@@ -338,6 +338,16 @@ fn given_a_refused_command_when_checked_then_the_word_it_comes_from_is_located()
             description: "a flag missing its value is the last one typed",
             command: &["build", "--vars", "day=1", "--vars"],
             expected_location: Some((3, "--vars", 0, 6)),
+        },
+        RefusedWordTestCase {
+            description: "a bad value of a repeated flag is its first occurrence",
+            command: &["build", "--concurrency", "x", "--concurrency", "4"],
+            expected_location: Some((1, "--concurrency", 0, 13)),
+        },
+        RefusedWordTestCase {
+            description: "a flag's value that repeats the refused selector is not the selector",
+            command: &["build", "--warehouse", "staging", "-s", "staging"],
+            expected_location: Some((4, "staging", 0, 7)),
         },
         RefusedWordTestCase {
             description: "a refusal of the whole selection names no word",

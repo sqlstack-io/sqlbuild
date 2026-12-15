@@ -12,7 +12,7 @@ use sqlbuild_orchestration::runs::models::{
     SelectionVocabulary, VocabularyEntry,
 };
 
-use crate::adhoc::_helpers::planner::resolve_with_tests;
+use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
 use crate::adhoc::constants::{
     ARGUMENT_ERROR, BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS,
@@ -21,6 +21,7 @@ use crate::adhoc::constants::{
 };
 use crate::adhoc::models::Refusal;
 use crate::argv::constants::OPTIONS_TERMINATOR;
+use crate::argv::main::option_value_words::option_value_words;
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(
@@ -38,7 +39,7 @@ pub(crate) fn refused_word(
     command: &[String],
     refusal: &str,
 ) -> Option<CommandLocation> {
-    let verb: &str = command.first()?;
+    command.first()?;
     let refusal: &str = refusal
         .split_once(MEMBER_REFUSAL_SEPARATOR)
         .filter(|(job, _)| publication.jobs.selections.contains_key(*job))
@@ -50,22 +51,57 @@ pub(crate) fn refused_word(
         .take_while(|(_, word)| word.as_str() != OPTIONS_TERMINATOR)
         .collect();
     let flags: Vec<&str> = named_flags(refusal);
-    if !flags.is_empty() {
-        let (index, word) = options
-            .iter()
-            .rev()
-            .find(|(_, word)| names_flag(word, &flags))
-            .or_else(|| {
-                options
-                    .iter()
-                    .rev()
-                    .find(|(_, word)| abbreviates_flag(word, &flags))
-            })?;
-        return Some(command_location(*index, word, (0, option_of(word).len())));
+    if flags.is_empty() {
+        refused_selector(publication, command, &options, refusal)
+    } else {
+        refused_flag(command, &options, &flags, refusal)
     }
+}
+
+/// The occurrence of a named flag the refusal comes from: the first whose command, cut after its value, is refused alike, else the last one typed.
+fn refused_flag(
+    command: &[String],
+    options: &[(usize, &String)],
+    flags: &[&str],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    let named: Vec<&(usize, &String)> = options
+        .iter()
+        .filter(|(_, word)| names_flag(word, flags) || abbreviates_flag(word, flags))
+        .collect();
+    let (index, word) = named
+        .iter()
+        .find(|(index, _)| refused_alike(command, *index, refusal))
+        .copied()
+        .or_else(|| {
+            named
+                .iter()
+                .rev()
+                .find(|(_, word)| names_flag(word, flags))
+                .copied()
+        })
+        .or_else(|| named.last().copied())?;
+    Some(command_location(*index, word, (0, option_of(word).len())))
+}
+
+/// Whether `command` cut after the word at `index` and the value it may take is refused with `refusal`, as the parser refuses the first bad occurrence.
+fn refused_alike(command: &[String], index: usize, refusal: &str) -> bool {
+    let end: usize = (index + 2).min(command.len());
+    command_parts(&command[..end]).err().as_deref() == Some(refusal)
+}
+
+/// The first selector word, never an option's own value, that is refused alone exactly as the command was.
+fn refused_selector(
+    publication: &IndexedPublication,
+    command: &[String],
+    options: &[(usize, &String)],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    let verb: &str = command.first()?;
+    let values: BTreeSet<usize> = option_value_words(command);
     options
         .iter()
-        .filter(|(_, word)| !word.starts_with('-'))
+        .filter(|(index, word)| !word.starts_with('-') && !values.contains(index))
         .find_map(|(index, word)| {
             let alone: Refusal =
                 resolve_with_tests((verb, true), publication, &[(*word).clone()], &[]).err()?;
