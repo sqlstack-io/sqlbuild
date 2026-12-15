@@ -249,6 +249,11 @@ for visible queries, converted from credits using the first available price:
 2. `SNOWFLAKE.ORGANIZATION_USAGE.RATE_SHEET_DAILY` (if readable by the role)
 3. Snowflake's public on-demand Enterprise list price for the account's region (shown as `"est."`)
 
+A rate-sheet price is kept for the UTC day and a list price for an hour, separately for each account
+and role. The first cost collection after that hour reads the rate sheet again, so a role granted it
+later gets its price from then on. Setting `[cost] usd_per_credit` skips the lookup and the kept
+prices.
+
 Cost records are stored in `_sqlbuild_resource_costs` in the target's schema (or `default_schema`
 when `schema = "preserve"`; missing `default_schema` fails with `S105`). Inspect them with
 `sqb cost`, `sqb cost latest`, `sqb cost <run_id>`, or `sqb cost history --since 7d` (all support
