@@ -279,8 +279,10 @@ function selectorAssist(text: string, caret: number, parts: CommandParts, data: 
 	if (!items.length && !unmatched(ctx.text, parts.verb, data.vocabulary)) return null;
 	// The plan leaves out only the comma part being typed, so `job:nightly,ord` still plans the job. A whole word
 	// stays in: without it the command could have no selector, and plan the whole project or an empty `--select`.
+	// A part that already names a node or value whole is finished, as a pasted command is: the plan keeps it.
 	const comma = ctx.text.lastIndexOf(',') + 1;
-	const from = comma ? ctx.start + comma - 1 : ctx.end;
+	const whole = items.some((i) => i.selector?.complete && i.insert === text.slice(ctx.start, ctx.end));
+	const from = comma && !whole ? ctx.start + comma - 1 : ctx.end;
 	const lead = items[0]?.selector?.label.toLowerCase() ?? '';
 	return { kind: 'selector', from, start: ctx.start, end: ctx.end, title: 'Selectors', typed, unsure: !!items.length && !!typed && !lead.startsWith(typed), items, miss: items.length ? null : `Nothing matches \`${ctx.text}\``, notes: [] };
 }

@@ -100,6 +100,10 @@ describe('the Plan command’s suggestions', () => {
 		expect(at('sqb build --select zzz')!.miss).toBe('Nothing matches `zzz`');
 		expect(at('sqb build --select tag:orders_team,cust')!.from, 'the plan keeps the parts before the comma').toBe('sqb build --select tag:orders_team'.length);
 		expect(at('sqb build ord')!.from, 'a whole word stays in the plan, so it never plans the whole project').toBe('sqb build ord'.length);
+		expect(at('sqb build --select job:core_build,orders')!.from, 'a part naming a node whole is planned').toBe('sqb build --select job:core_build,orders'.length);
+		expect(at('sqb build --select job:core_build,order')!.from, 'a part that names nothing whole is not').toBe('sqb build --select job:core_build'.length);
+		const midWord = 'sqb build --select job:core_build,orders_dai';
+		expect(assist(midWord, midWord.length - '_dai'.length, data())!.from, 'nor one with more after the caret').toBe('sqb build --select job:core_build'.length);
 	});
 
 	it('marks a loose warehouse or variable match as unsure, and puts matches from the start first', () => {
