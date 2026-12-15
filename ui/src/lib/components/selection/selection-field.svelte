@@ -8,7 +8,7 @@
 	import type { ChoiceOption } from '$lib/list/choice';
 	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
-	import { nothingMatches, suggest, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
+	import { marked, nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
 	import SelectorIcon from './selector-icon.svelte';
@@ -92,7 +92,7 @@
 	});
 	/** Nothing matches what is typed: one quiet row says so, and the text stays as typed. */
 	const unmatched = $derived(focused && nothingMatches(field.text, groups, vocabulary, names));
-	const typed = $derived(field.text.slice(Math.max(field.text.lastIndexOf('~'), field.text.lastIndexOf(',')) + 1).replace(/^\+/, '').replace(/\+$/, '').replace(/^[a-z_]+:/, '').toLowerCase());
+	const typed = $derived(typedFragment(field.text));
 
 	// The values each type takes, for the chips' pickers: built once per vocabulary, not per chip.
 	const nameOptions = $derived<ChoiceOption[]>(names.map((n) => ({ value: n.value, label: n.value, count: n.count })));
@@ -200,11 +200,6 @@
 		onleave?.();
 	}
 
-	/** `label` with the typed fragment marked. */
-	function marked(text: string): [string, string, string] {
-		const at = typed ? text.toLowerCase().indexOf(typed) : -1;
-		return at < 0 ? [text, '', ''] : [text.slice(0, at), text.slice(at, at + typed.length), text.slice(at + typed.length)];
-	}
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -254,7 +249,7 @@
 					<div class="sg-head"><span>{g.name}</span>{#if g.counts}<span>nodes</span>{/if}</div>
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
-						{@const [a, m, b] = marked(item.label)}
+						{@const [a, m, b] = marked(item.label, typed)}
 						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => (active = i)}>
 							<SelectorIcon type={item.type} folder={item.label.includes('/')} recent={g.name === 'Recent'} />
 							<span class="syntax">

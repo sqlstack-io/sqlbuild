@@ -51,6 +51,7 @@
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
+	import { marked, typedFragment } from '$lib/selection/suggest';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
@@ -503,6 +504,8 @@
 	const chosen = $derived<Suggestion | undefined>(suggestions[acIndex] ?? (suggestions.length === 1 ? suggestions[0] : undefined));
 	/** The word being typed, when there is one: with several rows matching it, the list says how many and how to choose. */
 	const typedWord = $derived(cmd.slice(0, caret).split(/\s/).pop() ?? '');
+	/** The part of that word a row's text is matched on, which the list marks, as the selection bar does. */
+	const acFragment = $derived(typedFragment(typedWord.slice(typedWord.lastIndexOf('=') + 1)));
 	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
 	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
 
@@ -729,10 +732,11 @@
 				<div class="ac" bind:this={acEl} {@attach withinWindow}>
 					{#if typedWord && suggestions.length > 1}<p class="ac-count" role="status">{suggestions.length} matches · ↑↓</p>{/if}
 					{#each suggestions as s, i (`${s.group ?? ''}|${s.value}`)}
+						{@const [a, m, b] = marked(s.label, acFragment)}
 						{#if s.group && s.group !== suggestions[i - 1]?.group}<p class="ac-head">{s.group}</p>{/if}
 						<!-- raw-button: an option in the command's autocomplete list -->
 						<button class:on={s === chosen} onmouseenter={() => (acIndex = i)} onmousedown={(e) => (e.preventDefault(), pick(s))}>
-							<code>{s.label}</code><span>{s.hint}</span>{#if s.tail}<em class="tail">{s.tail}</em>{/if}
+							<code>{a}{#if m}<mark>{m}</mark>{/if}{b}</code><span>{s.hint}</span>{#if s.tail}<em class="tail">{s.tail}</em>{/if}
 						</button>
 					{/each}
 				</div>
@@ -1094,6 +1098,10 @@
 	}
 	.ac code {
 		flex: none;
+	}
+	.ac mark {
+		background: color-mix(in srgb, var(--primary) 25%, transparent);
+		color: inherit;
 	}
 	.ac .ac-head {
 		padding: 6px 12px 2px;

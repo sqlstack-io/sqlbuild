@@ -54,6 +54,17 @@ export type SuggestionGroup = { name: string; items: SuggestionItem[]; counts?: 
 export const VALUE_LIMIT = 6;
 const MIXED_LIMIT = 4;
 
+/** The part of `text`, a selector being typed, that names are matched on: after a `~` or `,`, without `+` or a type, lower case. */
+export function typedFragment(text: string): string {
+	return text.slice(Math.max(text.lastIndexOf('~'), text.lastIndexOf(',')) + 1).replace(/^\+/, '').replace(/\+$/, '').replace(/^[a-z_]+:/, '').toLowerCase();
+}
+
+/** `label` split around the first place `fragment` appears in it, ignoring case, for a menu to mark what matched. */
+export function marked(label: string, fragment: string): [string, string, string] {
+	const at = fragment ? label.toLowerCase().indexOf(fragment) : -1;
+	return at < 0 ? [label, '', ''] : [label.slice(0, at), label.slice(at, at + fragment.length), label.slice(at + fragment.length)];
+}
+
 /** How well `text` matches `query`, both lower case: 0 the same, 1 starts with it, 2 contains it, null neither. */
 export function matchTier(text: string, query: string): 0 | 1 | 2 | null {
 	if (text === query) return 0;
