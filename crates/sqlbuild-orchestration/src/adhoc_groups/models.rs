@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::{Definitions, JobGroupDefinition};
@@ -74,6 +75,12 @@ impl RunRequest {
                     .as_ref()
                     .and_then(|name| definitions.groups.get(name))
             })
+    }
+
+    /// Whether a queued run may start at `now`: only a retry still waiting out its delay may not.
+    #[must_use]
+    pub fn due(&self, now: DateTime<Utc>) -> bool {
+        self.retry.is_none_or(|retry| retry.not_before <= now)
     }
 
     /// Whether a person's command froze this run: an ad-hoc run, or the run of a job a build naming it froze, which pins the job as an ad-hoc build does; a published job's run pins none.

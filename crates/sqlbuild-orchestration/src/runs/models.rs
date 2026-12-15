@@ -278,14 +278,6 @@ pub struct RunRetry {
     pub not_before: DateTime<Utc>,
 }
 
-impl RunRequest {
-    /// Whether a queued run may start at `now`: only a retry still waiting out its delay may not.
-    #[must_use]
-    pub fn due(&self, now: DateTime<Utc>) -> bool {
-        self.retry.is_none_or(|retry| retry.not_before <= now)
-    }
-}
-
 /// A trusted operator names a published job; execution inputs are never supplied by the caller.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
