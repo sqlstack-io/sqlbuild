@@ -8,7 +8,7 @@
 
 <div class="vars" data-testid={testid}>
 	{#each variables as v (v.name)}
-		<div>{#if 'value' in v}<code>{v.name} = {text(v.value)}</code>{:else}<code>{v.name}</code> <span class="hidden" title="Needs view.sql">Hidden</span>{/if}</div>
+		<div>{#if 'value' in v}<code>{v.name} = {text(v.value)}</code>{:else}<code>{v.name}</code> <span class="withheld" title="Needs view.sql">Hidden</span>{/if}</div>
 	{/each}
 </div>
 
@@ -24,7 +24,7 @@
 		font-family: var(--font-mono);
 		font-size: 12px;
 	}
-	.hidden {
+	.withheld {
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}

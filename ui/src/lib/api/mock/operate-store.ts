@@ -363,7 +363,7 @@ export class MockOperate {
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			invocations: ownRecords.flatMap((r) => invocations(r)),
+			invocations: ownRecords.flatMap((r) => invocations(this.#shownRecord(r))),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -374,7 +374,7 @@ export class MockOperate {
 				sqbVersion: rec.script.snapshotGeneration === SNAPSHOT_GENERATION ? '0.185.0' : '0.184.2',
 				selection: rec.script.select,
 				exclude: rec.script.exclude,
-				command: rec.script.nodes.length ? commandOf(rec) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
+				command: rec.script.nodes.length ? commandOf(this.#shownRecord(rec)) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
 			},
 			selection: rec.script.select,
 			waits: rec.run.status === 'queued' ? this.#queue().get(rec.run.id) ?? [] : [],
@@ -860,6 +860,13 @@ export class MockOperate {
 		return this.#ctx.reply({ ...check, variables: this.#shownVariables(check.variables) });
 	}
 
+	/** `rec` as a reader sees its command: its `--vars` value withheld without view.sql. */
+	#shownRecord(rec: RunRecord): RunRecord {
+		const vars = rec.script.flags['--vars'];
+		if (typeof vars !== 'string' || this.#ctx.can('view.sql')) return rec;
+		return { ...rec, script: { ...rec.script, flags: { ...rec.script.flags, '--vars': withheldVars(['--vars', vars])[1] } } };
+	}
+
 	/** Variables as a reader sees them, as on the server: their values only with view.sql. */
 	#shownVariables(variables: RunVariable[]): RunVariable[] {
 		return this.#ctx.can('view.sql') ? variables : variables.map(({ name }) => ({ name }));
@@ -896,7 +903,7 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: parts.flags,
+			flags: check.variables.length ? { ...parts.flags, '--vars': JSON.stringify(Object.fromEntries(check.variables.map((v) => [v.name, v.value]))) } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,

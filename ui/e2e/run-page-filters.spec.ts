@@ -171,6 +171,7 @@ test("a run lists its variables, and its rerun leaves them for sqb to take from 
 	await page.getByRole('button', { name: 'Confirm cancel' }).click();
 	await page.getByRole('button', { name: 'Details' }).click();
 	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
+	await expect(page.getByTestId('details-drawer')).toContainText(`--vars '{"amount":10,"region":"eu"}'`);
 	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
 	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
 	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
@@ -369,4 +370,5 @@ test('a job page shows its variables’ values only with view.sql', async ({ pag
 	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days = 7', { timeout: 20_000 });
 	await page.goto('/jobs/activity_microbatch?mock&as=viewer');
 	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days Hidden', { timeout: 20_000 });
+	await expect(page.getByTestId('job-variables').getByText('Hidden')).toBeVisible();
 });
