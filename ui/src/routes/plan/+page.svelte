@@ -547,6 +547,9 @@
 			e.preventDefault();
 			acIndex = nextRow(acIndex, suggestions.length, e.key === 'ArrowDown');
 			void tick().then(revealActive);
+		} else if (e.key === 'Tab' && !chosen) {
+			// Several matches and none chosen: the text stays as typed and focus moves on, as Tab always does.
+			acOpen = false;
 		} else if (e.key === 'Enter' || e.key === 'Tab') {
 			e.preventDefault();
 			if (chosen) pick(chosen);

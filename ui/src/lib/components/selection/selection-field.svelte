@@ -54,6 +54,8 @@
 	let focused = $state(false);
 	/** The row the arrows or the pointer highlighted; -1 for none, as a list starts. */
 	let active = $state(-1);
+	/** Whether the arrows, not the pointer, moved the highlight, so Enter takes a recent selection over running the field. */
+	let keyed = false;
 	let input = $state<HTMLInputElement | null>(null);
 
 	// A selection set from outside (a link, a recent selection, a fix) replaces what is drawn.
@@ -64,6 +66,9 @@
 
 	function update(next: FieldState) {
 		field = next;
+		// The list changes with the text, so no row of it starts highlighted.
+		active = -1;
+		keyed = false;
 		value = finished(next);
 	}
 	/** Whether the field holds anything to clear: finished tokens or text being typed. */
@@ -119,6 +124,7 @@
 			if (!items.length) return;
 			e.preventDefault();
 			active = nextRow(active, items.length, e.key === 'ArrowDown');
+			keyed = true;
 			void tick().then(revealActive);
 		} else if (e.key === 'Escape') {
 			// Esc clears the field and keeps focus; an empty field's Esc closes its suggestions.
@@ -143,15 +149,18 @@
 				fix();
 			} else if (isOperatorOnly(text)) {
 				// Operators alone wait for what they apply to; the key moves focus as usual.
-			} else if (text.trim()) {
+			} else if (chosen && text.trim() && text !== chosen.insert) {
 				e.preventDefault();
-				if (chosen && text !== chosen.insert) pick(chosen);
-				else if (!ambiguous || items.some((i) => i.insert === text)) update(commit(field));
+				pick(chosen);
+			} else if (text.trim() && (!ambiguous || items.some((i) => i.insert === text))) {
+				e.preventDefault();
+				update(commit(field));
 			}
+			// Several matches and none chosen: focus moves on, and leaving keeps the text as typed.
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			// A recent selection moved to with the arrows is chosen over the picks.
-			const moved = active >= 0 && groups[0]?.name === 'Recent';
+			const moved = keyed && active >= 0 && groups[0]?.name === 'Recent';
 			if (!text.trim() && !field.parts.length && !moved && onenter?.()) return;
 			if (isOperatorOnly(text)) return;
 			if (chosen && text.trim() && text !== chosen.insert) pick(chosen);
@@ -177,6 +186,7 @@
 
 	function oninput() {
 		active = -1;
+		keyed = false;
 		// A paste with spaces: every token but the last is finished.
 		if (/\s/.test(field.text)) {
 			const ends = /\s$/.test(field.text);
@@ -250,7 +260,7 @@
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
 						{@const [a, m, b] = marked(item.label, typed)}
-						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => (active = i)}>
+						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => ((active = i), (keyed = false))}>
 							<SelectorIcon type={item.type} folder={item.label.includes('/')} recent={g.name === 'Recent'} />
 							<span class="syntax">
 								{#if item.type && item.complete}<span class="t-sel">{item.insert.startsWith('+') ? '+' : ''}{item.type}:</span>{:else if item.insert.startsWith('+') && item.complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}
