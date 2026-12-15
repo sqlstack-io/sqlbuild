@@ -78,6 +78,7 @@ pub(crate) async fn persist_ticks(
                 stale_reads: Vec::new(),
                 adhoc_group: None,
                 member_audits: Default::default(),
+                load: false,
             };
             transaction = queue_run(transaction, &request).await?;
         }

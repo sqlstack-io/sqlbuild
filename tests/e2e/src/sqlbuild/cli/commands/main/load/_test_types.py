@@ -157,7 +157,7 @@ class SelfManagedCursorWindowE2ETestCase:
 
 @dataclass(frozen=True)
 class LoaderCursorWindowRefusalE2ETestCase:
-    """A window flag on a selection with a loader that declares no cursor_column."""
+    """A window flag on a selection with a loader without cursor_column, or with no cursor."""
 
     description: str
     repo_files: dict[str, str]

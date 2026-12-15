@@ -153,12 +153,14 @@ fn command_request<'py>(
         ));
     }
     let mut request = Invocation::new(&args)?.value(route.arguments[0].source)?;
+    let name: &str = frozen.command_name();
     request = match command {
         RunCommand::Build => replaced(
             &request,
             &[
                 ("discovered_inputs", discovered.clone()),
                 ("compiled_project", compiled.clone()),
+                ("command_name", PyString::new(py, name).into_any()),
             ],
         )?,
         RunCommand::Clone | RunCommand::Janitor => {

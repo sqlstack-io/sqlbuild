@@ -517,6 +517,46 @@ INVENTORY_TABLES: str = (
             expected_inventory_tables=1,
         ),
         AdhocLoadVarsTestCase(
+            description="an admin's load with a cursor window refuses a loader without a cursor",
+            person="admin",
+            command=[
+                "load",
+                "--select",
+                "raw_inventory",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "2",
+            ],
+            expected_permissions=[
+                ["run.adhoc", True],
+                ["run.rewrite_history", True],
+                ["run.load", True],
+            ],
+            expected_refusal=None,
+            expected_inventory_tables=0,
+            expected_status="failed",
+            expected_reason="loader 'raw_inventory' declares no cursor_column",
+        ),
+        AdhocLoadVarsTestCase(
+            description="a build with a cursor window that no selected node takes is refused",
+            person="admin",
+            command=[
+                "build",
+                "--select",
+                "raw_inventory",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "2",
+            ],
+            expected_permissions=[["run.adhoc", True], ["run.rewrite_history", True]],
+            expected_refusal=None,
+            expected_inventory_tables=0,
+            expected_status="failed",
+            expected_reason="no selected node uses a cursor",
+        ),
+        AdhocLoadVarsTestCase(
             description="a developer may not set variables",
             person="developer",
             command=["build", "--select", "daily_customers", "--vars", '{"day": 7}'],
@@ -618,7 +658,8 @@ def test_given_ad_hoc_loads_and_variables_when_launched_then_only_permitted_peop
             completed: dict[str, Any] = wait_for_run(
                 worker.api, worker.process, worker.log, run_id=run_id
             )
-            assert completed["status"] == "success", worker.log.read_text()
+            assert completed["status"] == test_case.expected_status, worker.log.read_text()
+            assert test_case.expected_reason in worker.log.read_text()
         except HTTPError as error:
             refusal = error.code
         assert refusal == test_case.expected_refusal

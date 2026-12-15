@@ -147,6 +147,7 @@ pub(crate) fn request(
         stale_reads: Vec::new(),
         adhoc_group: None,
         member_audits: Default::default(),
+        load: false,
     }
 }
 

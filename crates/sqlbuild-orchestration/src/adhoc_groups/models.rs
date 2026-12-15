@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::{Definitions, JobGroupDefinition};
+use crate::runs::constants::LOAD_VERB;
 use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunRequest};
 
 /// A build that names jobs, run as a group of them: the group as a declaration would give it, and what each member builds.
@@ -79,5 +80,15 @@ impl RunRequest {
     #[must_use]
     pub fn person_build(&self) -> bool {
         self.kind == RunKind::Adhoc || (self.kind == RunKind::Job && !self.jobs.is_empty())
+    }
+
+    /// The `sqb` command the run's worker plans as: `load` for a person's load, else the run's command.
+    #[must_use]
+    pub const fn command_name(&self) -> &'static str {
+        if self.load {
+            LOAD_VERB
+        } else {
+            self.command.as_str()
+        }
     }
 }

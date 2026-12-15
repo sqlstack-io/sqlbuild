@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::plan_output::_helpers::unbounded_loaders::unbounded_loaders;
+use crate::plan_output::_helpers::window_use::window_use;
 use crate::plan_output::main::cursor_bound_display::cursor_bound_display;
 use crate::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
 use crate::plan_output::main::items::items;
@@ -560,7 +560,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         }
     };
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
-    let unbounded: BTreeSet<String> = unbounded_loaders(&plan)?;
+    let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
     for entry in items(&native_field(&plan, "model_entries")?)? {

@@ -38,7 +38,7 @@ use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures:
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
-use sqlbuild_python_planner::plan_output::main::refuse_unbounded_loads::refuse_unbounded_loads;
+use sqlbuild_python_planner::plan_output::main::refuse_unusable_windows::refuse_unusable_windows;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// The command whose builds take the configured `build_functions`; load and review builds create the functions they need.
@@ -246,7 +246,7 @@ pub(crate) fn enforce_build_plan_policies(
     context: &BuildContext<'_>,
     pipeline: &Bound<'_, PyAny>,
 ) -> Result<(), PyErr> {
-    refuse_unbounded_loads(&context.request, pipeline)?;
+    refuse_unusable_windows(&context.request, pipeline)?;
     let gates: PlanSafetyGates = PlanSafetyGates {
         allow_missing_migration_origin: context.request_flag("allow_missing_migration_origin")?,
         allow_snapshot_full_refresh: context.request_flag("allow_snapshot_full_refresh")?,

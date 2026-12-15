@@ -1010,6 +1010,9 @@ class AdhocLoadVarsTestCase:
     expected_day_rows: list[tuple[int]] = field(default_factory=lambda: [(0,)])
     # One entry per recorded compile: whether its hash differs from the published one.
     expected_compiled: list[bool] = field(default_factory=list)
+    expected_status: str = "success"
+    # The error the worker reports when the run fails.
+    expected_reason: str = ""
 
 
 @dataclass(frozen=True)

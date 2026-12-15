@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 2
+reason = "A worker plans a person's load as sqb load, so its cursor window refuses loaders without a cursor."

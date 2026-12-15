@@ -170,7 +170,7 @@ Text cursor columns are rejected.
 
 | Loader without `cursor_column` | `sqb load` | `sqb build` |
 |--------------------------------|------------|-------------|
-| With `--start-cursor`/`--end-cursor` | Fails before loading, naming the loader | Loads everything with its `write_strategy`, shown as `unbounded` in the plan; the window still bounds models and loaders that have a cursor |
+| With `--start-cursor`/`--end-cursor` | Fails before loading, naming the loader | Loads everything with its `write_strategy`, shown as `unbounded` in the plan; the window still bounds models and loaders that have a cursor. Fails with `P001` when no selected node has a cursor |
 
 ## Loading from an HTTP API
 

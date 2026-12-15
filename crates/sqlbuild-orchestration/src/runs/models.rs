@@ -265,6 +265,9 @@ pub struct RunRequest {
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
+    /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub load: bool,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.

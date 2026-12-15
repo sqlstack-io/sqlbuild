@@ -1,0 +1,42 @@
+//! Which nodes a plan's cursor window bounds.
+
+use std::collections::BTreeSet;
+
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+
+use crate::plan_output::constants::{CURSOR_ENTRY_FIELDS, CURSOR_WINDOW_FIELDS, LOADER_ENTRIES};
+
+/// Whether the run `plan` belongs to sets a cursor window.
+fn windowed(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let overrides: Bound<'_, PyAny> = native_field(plan, "cursor_overrides")?;
+    if overrides.is_none() {
+        return Ok(false);
+    }
+    for name in CURSOR_WINDOW_FIELDS {
+        if !native_field(&overrides, name)?.is_none() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// How the cursor window of the run `plan` belongs to meets its nodes: each loader it loads without a cursor column, and whether a selected model or loader has one to take the window; `None` when the run sets no window.
+pub(crate) fn window_use(plan: &Bound<'_, PyAny>) -> PyResult<Option<(BTreeSet<String>, bool)>> {
+    if !windowed(plan)? {
+        return Ok(None);
+    }
+    let selected: Bound<'_, PyAny> = native_field(plan, "selected_keys")?;
+    let (mut unbounded, mut used): (BTreeSet<String>, bool) = (BTreeSet::new(), false);
+    for entries in CURSOR_ENTRY_FIELDS {
+        for entry in native_field(plan, entries)?.try_iter()? {
+            let entry: Bound<'_, PyAny> = entry?;
+            if !native_field(&entry, "cursor_column")?.is_none() {
+                used |= selected.contains(native_field(&entry, "key")?)?;
+            } else if entries == LOADER_ENTRIES {
+                unbounded.insert(native_field(&entry, "loader")?.extract()?);
+            }
+        }
+    }
+    Ok(Some((unbounded, used)))
+}

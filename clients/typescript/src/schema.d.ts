@@ -6088,6 +6088,8 @@ export interface components {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
             kind: components["schemas"]["RunKind"];
+            /** @description Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader. */
+            load?: boolean;
             /** Format: uuid */
             location_id: string;
             /**

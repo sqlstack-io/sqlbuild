@@ -172,6 +172,9 @@ applies one window across selected cursor models, clamped per model to `cursor_s
 - A window ending at or before `cursor_start` skips that model (`window_before_cursor_start`). If
   every selected cursor model is skipped—or the window crosses `cursor_end`—planning fails with
   `P001`.
+- A window that no selected node uses fails planning with `P001` before anything runs. A node uses
+  it when it is a cursor model or a loader with `cursor_column`. This holds for local runs, ad-hoc
+  runs on a server and backfills.
 
 ### Cursor inputs and empty inputs
 

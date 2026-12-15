@@ -122,6 +122,16 @@ def test_given_a_self_managed_cursor_loader_when_loading_twice_then_it_sees_its_
             expected_error_fragment="loader 'raw_codes' declares no cursor_column",
             expected_loaded_tables=(),
         ),
+        LoaderCursorWindowRefusalE2ETestCase(
+            description="a build whose selected nodes take no cursor refuses the window",
+            repo_files=build_self_managed_cursor_project_files(
+                cursor_column="load_seq", options=""
+            ),
+            command=("--no-color", "build", "--select", "raw_codes", "--start-cursor", "1"),
+            expected_return_code=1,
+            expected_error_fragment="no selected node uses a cursor, so the window would be ignored",
+            expected_loaded_tables=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
