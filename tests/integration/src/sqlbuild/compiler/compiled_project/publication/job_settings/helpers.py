@@ -571,14 +571,25 @@ def operator_check(
 def person_run(
     location: JobSettingsLocation, run_id: str, session: tuple[str, str]
 ) -> dict[str, Any]:
-    """Run `run_id` as its page reads it for the person signed in with `session`."""
+    """Run `run_id` as its page and the run list read it for the person signed in with `session`."""
     api: SnapshotApi = location.api
     family: dict[str, Any] = person_read(
         api,
         f"/api/control/locations/{api.location_id}/targets/development/runs/{run_id}/family",
         session=session,
     )
-    return next(run for run in family["runs"] if run["run_id"] == run_id)
+    listed: list[dict[str, Any]] = person_read(
+        api,
+        f"/api/control/locations/{api.location_id}/targets/development/runs",
+        session=session,
+    )["runs"]
+    from_family: dict[str, Any] = next(run for run in family["runs"] if run["run_id"] == run_id)
+    from_list: dict[str, Any] = next(run for run in listed if run["run_id"] == run_id)
+    assert (from_list["command"], from_list["variables"]) == (
+        from_family["command"],
+        from_family["variables"],
+    ), (from_list, from_family)
+    return from_family
 
 
 def rerun_nodes(
