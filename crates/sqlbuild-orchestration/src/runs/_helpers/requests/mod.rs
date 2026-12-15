@@ -13,6 +13,7 @@ pub(in crate::runs) mod permissions;
 pub(in crate::runs) mod plan;
 pub(in crate::runs) mod prepared_calls;
 pub(in crate::runs) mod publication;
+pub(in crate::runs) mod refused_check;
 pub(in crate::runs) mod rerun;
 pub(in crate::runs) mod rerun_bounds;
 pub(in crate::runs) mod run_id;

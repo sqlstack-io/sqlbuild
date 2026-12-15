@@ -8,17 +8,19 @@ use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
 use sqlbuild_core::text::main::close_matches::close_matches;
 use sqlbuild_orchestration::runs::models::{
-    SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal, SelectionVocabulary,
-    VocabularyEntry,
+    CommandLocation, SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal,
+    SelectionVocabulary, VocabularyEntry,
 };
 
 use crate::adhoc::_helpers::planner::resolve_with_tests;
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
 use crate::adhoc::constants::{
-    BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS, GLOB_SELECTOR, NAME_SELECTOR,
-    PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
+    ARGUMENT_ERROR, BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS,
+    GLOB_SELECTOR, MEMBER_REFUSAL_SEPARATOR, NAME_SELECTOR, OPTION_PREFIX, PARSER_ERROR,
+    PARSER_ERROR_END, PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, UNRECOGNIZED_ARGUMENTS,
 };
 use crate::adhoc::models::Refusal;
+use crate::argv::constants::OPTIONS_TERMINATOR;
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(
@@ -28,6 +30,113 @@ pub(crate) fn evaluate(
     built(publication, &tokens(select), &tokens(exclude))
         .map(|keys| keys.into_iter().collect())
         .map_err(|refusal| Box::new(problem(publication, (select, exclude), refusal)))
+}
+
+/// The word of `command` a plan refusal comes from, a named job's member refusal read without its job's name: the flag it names, or a selector refused alone exactly as the command was, narrowed to its refused comma part; `None` for any other refusal.
+pub(crate) fn refused_word(
+    publication: &IndexedPublication,
+    command: &[String],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    let verb: &str = command.first()?;
+    let refusal: &str = refusal
+        .split_once(MEMBER_REFUSAL_SEPARATOR)
+        .filter(|(job, _)| publication.jobs.selections.contains_key(*job))
+        .map_or(refusal, |(_, member)| member);
+    let options: Vec<(usize, &String)> = command
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take_while(|(_, word)| word.as_str() != OPTIONS_TERMINATOR)
+        .collect();
+    let flags: Vec<&str> = named_flags(refusal);
+    if !flags.is_empty() {
+        let (index, word) = options
+            .iter()
+            .rev()
+            .find(|(_, word)| names_flag(word, &flags))
+            .or_else(|| {
+                options
+                    .iter()
+                    .rev()
+                    .find(|(_, word)| abbreviates_flag(word, &flags))
+            })?;
+        return Some(command_location(*index, word, (0, option_of(word).len())));
+    }
+    options
+        .iter()
+        .filter(|(_, word)| !word.starts_with('-'))
+        .find_map(|(index, word)| {
+            let alone: Refusal =
+                resolve_with_tests((verb, true), publication, &[(*word).clone()], &[]).err()?;
+            let selector: bool = matches!(alone, Refusal::Selector(_));
+            (selector && String::from(alone) == refusal)
+                .then(|| command_location(*index, word, refused_range(publication, word)))
+        })
+}
+
+/// The flags a refusal names first, as in `--target is not available`, `argument -s/--select: ...` or `unrecognized arguments: --everything`.
+fn named_flags(refusal: &str) -> Vec<&str> {
+    let refusal: &str = refusal
+        .split_once(PARSER_ERROR)
+        .and_then(|(_, coded)| coded.split_once(PARSER_ERROR_END))
+        .map_or(refusal, |(_, message)| message);
+    let named: &str = refusal
+        .strip_prefix(UNRECOGNIZED_ARGUMENTS)
+        .or_else(|| refusal.strip_prefix(ARGUMENT_ERROR))
+        .unwrap_or(refusal);
+    named
+        .split([' ', ':', ','])
+        .next()
+        .unwrap_or_default()
+        .split('/')
+        .filter(|flag| flag.len() > 1 && flag.starts_with('-'))
+        .collect()
+}
+
+/// The option part of a command word, without a value attached with `=`.
+fn option_of(word: &str) -> &str {
+    word.split_once('=').map_or(word, |(option, _)| option)
+}
+
+/// Whether `word`'s option is one of `flags` as written.
+fn names_flag(word: &str, flags: &[&str]) -> bool {
+    flags.contains(&option_of(word))
+}
+
+/// Whether `word` abbreviates one of the long `flags`, as the command parser accepts.
+fn abbreviates_flag(word: &str, flags: &[&str]) -> bool {
+    flags.iter().any(|flag| abbreviates(word, flag))
+}
+
+/// Whether `word` is an abbreviation of the long `flag`, which the command parser accepts.
+fn abbreviates(word: &str, flag: &str) -> bool {
+    let option: &str = option_of(word);
+    flag.starts_with(OPTION_PREFIX)
+        && option.len() > OPTION_PREFIX.len()
+        && flag.starts_with(option)
+}
+
+/// The byte range of `token`'s first comma part refused on its own, or the whole token.
+fn refused_range(publication: &IndexedPublication, token: &str) -> (usize, usize) {
+    let Some((index, part)) = refused_part(publication, token) else {
+        return (0, token.len());
+    };
+    let start: usize = token
+        .split(',')
+        .take(index)
+        .map(|earlier| earlier.len() + 1)
+        .sum();
+    (start, start + part.len())
+}
+
+fn command_location(index: usize, word: &str, (start, end): (usize, usize)) -> CommandLocation {
+    CommandLocation {
+        word: u32::try_from(index).unwrap_or(u32::MAX),
+        token: word.to_owned(),
+        start: utf16_offset(word, start),
+        end: utf16_offset(word, end),
+    }
 }
 
 /// Tags, folders, jobs, job groups, sources, seeds and kinds, each with the number of nodes it selects.
