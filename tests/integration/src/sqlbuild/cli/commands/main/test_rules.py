@@ -561,7 +561,7 @@ FROM (SELECT 8 AS item_count) AS items
             query_sql=(
                 "WITH final AS (\n"
                 "  SELECT CAST(1 AS INTEGER) AS order_id, "
-                "ignored_count + 1, 'unused' AS ignored_label, "
+                "1 + 1, 'unused' AS ignored_label, "
                 "CAST(12.50 AS DECIMAL(18, 2)) AS amount\n"
                 ")\n"
                 "SELECT order_id AS id, amount AS total FROM final\n"
