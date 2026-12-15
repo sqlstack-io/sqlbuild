@@ -2377,6 +2377,7 @@ export interface components {
             note?: string | null;
             permissions: components["schemas"]["AdhocPermission"][];
             selection: string[];
+            /** @description The settings the launch would apply, each variable's value shown as `[REDACTED]`. */
             settings: {
                 [key: string]: unknown;
             };
