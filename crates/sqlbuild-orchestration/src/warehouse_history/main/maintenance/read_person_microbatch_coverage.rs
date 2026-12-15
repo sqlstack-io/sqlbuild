@@ -19,7 +19,7 @@ pub async fn read_person_microbatch_coverage(
         store,
         (credentials, default_role),
         (location_id, target),
-        |transaction| {
+        |transaction, _| {
             microbatch_coverage(
                 transaction,
                 (location_id, target),

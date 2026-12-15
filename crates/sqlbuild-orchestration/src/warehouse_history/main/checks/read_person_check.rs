@@ -19,7 +19,7 @@ pub async fn read_person_check(
         store,
         (credentials, default_role),
         (location_id, target),
-        |transaction| check_results(transaction, (location_id, target, binding_key), limit),
+        |transaction, _| check_results(transaction, (location_id, target, binding_key), limit),
     )
     .await?;
     Ok(rows

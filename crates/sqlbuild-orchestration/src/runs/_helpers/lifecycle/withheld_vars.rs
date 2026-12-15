@@ -1,6 +1,6 @@
 //! Runs as a reader sees them: `--vars` values withheld, in settings and command, from one who may not read them; stored runs keep the values.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 use uuid::Uuid;
@@ -17,24 +17,24 @@ const OPTIONS_TERMINATOR: &str = "--";
 /// `--v`, the shortest abbreviation the command parser can read as `--vars` (where no other option starts with it).
 const SHORTEST_VARS_ABBREVIATION: usize = 3;
 
-/// `runs` as the person sees them on the target: their variables' values only with view.sql on every current node.
+/// `runs` as the person sees them on the target: their variables' values only with view.sql on every one of `nodes`, its current nodes.
 pub(crate) async fn shown_runs(
     transaction: ControlTransaction,
     principal_id: Uuid,
-    (location_id, target): (Uuid, &str),
+    (location_id, target, nodes): (Uuid, &str, BTreeSet<String>),
     runs: Vec<RunRecord>,
 ) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
     let (transaction, values) =
-        reads_variable_values(transaction, principal_id, (location_id, target)).await?;
+        reads_variable_values(transaction, principal_id, (location_id, target, nodes)).await?;
     let shown: Vec<RunRecord> = runs.into_iter().map(|run| shown_run(run, values)).collect();
     Ok((transaction, shown))
 }
 
-/// `settings` without their variables, and the variables as the person sees them on the target.
+/// `settings` without their variables, and the variables as the person sees them on the target, whose current nodes are `nodes`.
 pub(crate) async fn shown_settings_variables(
     transaction: ControlTransaction,
     principal_id: Uuid,
-    (location_id, target): (Uuid, &str),
+    (location_id, target, nodes): (Uuid, &str, BTreeSet<String>),
     settings: BTreeMap<String, Value>,
 ) -> Result<
     (
@@ -44,7 +44,7 @@ pub(crate) async fn shown_settings_variables(
     ControlError,
 > {
     let (transaction, values) =
-        reads_variable_values(transaction, principal_id, (location_id, target)).await?;
+        reads_variable_values(transaction, principal_id, (location_id, target, nodes)).await?;
     Ok((transaction, shown_variables(settings, values)))
 }
 

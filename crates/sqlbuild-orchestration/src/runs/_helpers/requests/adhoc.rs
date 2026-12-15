@@ -34,6 +34,7 @@ use crate::runs::models::{
 };
 use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
+use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -515,4 +516,21 @@ pub(crate) fn refused_check(refusal: String) -> AdhocCheck {
         still_running: Vec::new(),
         note: None,
     }
+}
+
+/// Whether the person holds view on every one of `nodes`, the target's current nodes, decided without recording a denial; the nodes come back for the dry run's later checks.
+pub(crate) async fn viewed_nodes(
+    transaction: ControlTransaction,
+    principal_id: Uuid,
+    (location_id, target): (Uuid, &str),
+    nodes: BTreeSet<String>,
+) -> Result<(ControlTransaction, bool, BTreeSet<String>), ControlError> {
+    let (transaction, viewing) = holds_on_nodes(
+        transaction,
+        principal_id,
+        (Action::View, location_id, target),
+        nodes.clone(),
+    )
+    .await?;
+    Ok((transaction, viewing, nodes))
 }

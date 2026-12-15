@@ -19,7 +19,7 @@ pub async fn read_person_catalog(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| read_catalog_page(transaction, (location_id, target), options),
+        |transaction, _| read_catalog_page(transaction, (location_id, target), options),
     )
     .await?;
     Ok(page)

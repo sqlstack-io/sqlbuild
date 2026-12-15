@@ -5,11 +5,11 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::adhoc_groups::models::FrozenGroup;
-use crate::credentials::models::{Action, AuditContext};
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
 use crate::runs::_helpers::requests::adhoc::{
-    group_refusal, named_members, permission_decisions, refused_check,
+    group_refusal, named_members, permission_decisions, refused_check, viewed_nodes,
 };
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
@@ -17,7 +17,6 @@ use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
 };
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
-use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
@@ -36,10 +35,10 @@ pub async fn check_adhoc_run(
         .as_ref()
         .map(|(_, publication)| publication.node_keys.clone())
         .unwrap_or_default();
-    let (transaction, viewing) = holds_on_nodes(
+    let (transaction, viewing, nodes) = viewed_nodes(
         transaction,
         principal_id,
-        (Action::View, request.location_id, &request.target),
+        (request.location_id, &request.target),
         nodes,
     )
     .await?;
@@ -87,7 +86,7 @@ pub async fn check_adhoc_run(
     let (transaction, (settings, variables)) = shown_settings_variables(
         transaction,
         principal_id,
-        (request.location_id, &request.target),
+        (request.location_id, &request.target, nodes),
         frozen.settings,
     )
     .await?;

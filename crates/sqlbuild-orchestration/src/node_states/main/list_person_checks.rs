@@ -27,7 +27,7 @@ pub async fn list_person_checks(
         &cache.store,
         (credentials, default_role),
         scope,
-        |transaction| async {
+        |transaction, _| async {
             let (transaction, snapshot) = read_current_record(transaction, scope).await?;
             let snapshot_id = snapshot.map(|snapshot| snapshot.snapshot_id);
             if let Some(held) = held.filter(|held| held.snapshot_id == snapshot_id) {

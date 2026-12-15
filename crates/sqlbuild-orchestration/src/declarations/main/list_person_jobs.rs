@@ -20,7 +20,7 @@ pub async fn list_person_jobs(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| jobs_in(transaction, (location_id, target), &pool_caps),
+        |transaction, _| jobs_in(transaction, (location_id, target), &pool_caps),
     )
     .await?;
     Ok(jobs)

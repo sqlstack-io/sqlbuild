@@ -21,14 +21,19 @@ pub async fn list_person_run_family(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| async move {
+        |transaction, nodes| async move {
             let (transaction, family) =
                 run_family_in(transaction, (location_id, target), (run_id, since)).await?;
             let Some(mut family) = family else {
                 return Ok((transaction, None));
             };
-            let (transaction, shown) =
-                shown_runs(transaction, credentials, (location_id, target), family.runs).await?;
+            let (transaction, shown) = shown_runs(
+                transaction,
+                credentials,
+                (location_id, target, nodes),
+                family.runs,
+            )
+            .await?;
             family.runs = shown;
             Ok((transaction, Some(family)))
         },

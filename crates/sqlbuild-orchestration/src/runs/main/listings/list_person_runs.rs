@@ -21,11 +21,16 @@ pub async fn list_person_runs(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| async move {
+        |transaction, nodes| async move {
             let (transaction, mut runs) =
                 list_runs_in(transaction, (location_id, target), listing).await?;
-            let (transaction, shown) =
-                shown_runs(transaction, credentials, (location_id, target), runs.runs).await?;
+            let (transaction, shown) = shown_runs(
+                transaction,
+                credentials,
+                (location_id, target, nodes),
+                runs.runs,
+            )
+            .await?;
             runs.runs = shown;
             Ok((transaction, runs))
         },

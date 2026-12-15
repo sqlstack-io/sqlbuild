@@ -20,7 +20,7 @@ pub async fn read_person_target_lost_run_blocks(
         store,
         (credentials, default_role),
         (location_id, target),
-        |transaction| target_lost_run_blocks(transaction, (location_id, target, limit)),
+        |transaction, _| target_lost_run_blocks(transaction, (location_id, target, limit)),
     )
     .await
 }

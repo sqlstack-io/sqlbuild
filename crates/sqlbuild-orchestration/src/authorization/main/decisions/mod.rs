@@ -1,5 +1,6 @@
 //! Authorization decisions for one person, scope or row, and the security audit they write.
 
+pub(crate) mod authorize_listed_nodes;
 pub(crate) mod authorize_listing;
 pub(crate) mod authorize_person;
 pub(crate) mod begin_authorized;

@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
+use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::job_detail::{
     cursor_type, declared_job, declared_settings, snapshot_relations,
@@ -23,7 +23,7 @@ pub async fn read_person_job(
     (location_id, target, job_key): (Uuid, &str, &str),
     (default_role, caps): (DefaultRole, &ServerPoolCaps),
 ) -> Result<Option<JobDetailRecord>, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _, current) = authorize_listed_nodes(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
@@ -42,7 +42,7 @@ pub async fn read_person_job(
     let (member_of, pools, concurrency) =
         snapshot_relations(&definitions, (job_key, &job), (caps, (location_id, target)));
     let (transaction, values) =
-        reads_variable_values(transaction, credentials, (location_id, target)).await?;
+        reads_variable_values(transaction, credentials, (location_id, target, current)).await?;
     let (settings, variables, ignore_audit_failures) = declared_settings(&job, values);
     let (transaction, nodes) =
         read_snapshot_nodes(transaction, snapshot_id, &job.selection).await?;

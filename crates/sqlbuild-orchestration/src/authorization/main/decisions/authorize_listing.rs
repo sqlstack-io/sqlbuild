@@ -1,14 +1,11 @@
 //! A location-wide listing needs view coverage of every node in the current snapshot; it is never filtered.
 
-use std::collections::BTreeSet;
-
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
+use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::ControlTransaction;
 
 pub(crate) async fn authorize_listing(
     transaction: ControlTransaction,
@@ -16,19 +13,12 @@ pub(crate) async fn authorize_listing(
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let (transaction, rows) = query(transaction,
-        "SELECT n.node_key FROM sqb_snapshot_nodes n JOIN sqb_current_snapshots c ON c.snapshot_id=n.snapshot_id \
-         WHERE c.location_id=$1 AND c.target=$2",
-        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await?;
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for row in &rows {
-        nodes.insert(row["node_key"].as_str().unwrap_or_default().into());
-    }
-    let scope = PermissionScope {
-        action: Action::View,
-        location_id: Some(location_id),
-        target: Some(target.into()),
-        nodes,
-    };
-    authorize_person(transaction, credentials, &scope, default_role).await
+    let (transaction, context, _) = authorize_listed_nodes(
+        transaction,
+        credentials,
+        (location_id, target),
+        default_role,
+    )
+    .await?;
+    Ok((transaction, context))
 }
