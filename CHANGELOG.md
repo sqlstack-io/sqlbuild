@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.364.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.363.0...v0.364.0) (2026-12-15)
+
+
+### Features
+
+* an ad-hoc dry run locates the word it refuses ([#2390](https://github.com/sqlstack-io/sqlbuild/issues/2390)) ([8df2c85](https://github.com/sqlstack-io/sqlbuild/commit/8df2c853d47f058c1fcf5a8097faf11119e369e6))
+
+
+### Bug Fixes
+
+* **ui:** name a run's variables without their values, and leave withheld --vars out of its rerun ([#2389](https://github.com/sqlstack-io/sqlbuild/issues/2389)) ([31eef93](https://github.com/sqlstack-io/sqlbuild/commit/31eef93e9e36a31ddeb6ea8a23a82607eaabf089))
+
 ## [0.363.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.362.0...v0.363.0) (2026-12-15)
 
 
