@@ -12,6 +12,7 @@ import { awkward } from "./mock/awkward";
 import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
 import { lostRun } from "./mock/lost-run";
+import { stoppedRun } from "./mock/stopped-run";
 import { SYNC_SCENARIOS, syncScenario, type SyncScenario } from "./mock/sync-scenarios";
 import { replayFetch, type Recording } from "./replay";
 export { READ_ONLY_MESSAGE } from "./replay";
@@ -181,8 +182,10 @@ export function createClient(
   const quiet = search.has("calm") ? calm(stretched) : stretched;
   // `?lost`: a lost run still blocks nodes another run failed for, until someone confirms it stopped (lost-run.ts).
   const blocked = search.has("lost") ? lostRun(quiet) : quiet;
+  // `?stopped`: a run whose command failed before any node started, with its error and advice; `=code` or `=old` for older servers (stopped-run.ts).
+  const stopped = search.has("stopped") ? stoppedRun(blocked, search.get("stopped")) : blocked;
   // `?deepgroup`: a job group of twelve stages with long job names, planned member by member (deep-group.ts).
-  const deep = search.has("deepgroup") ? deepGroup(blocked, { clean: search.get("deepgroup") === "clean" }) : blocked;
+  const deep = search.has("deepgroup") ? deepGroup(stopped, { clean: search.get("deepgroup") === "clean" }) : stopped;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
   return countedReads(scenario ? syncScenario(deep, scenario) : deep);
