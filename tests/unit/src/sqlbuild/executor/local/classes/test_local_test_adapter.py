@@ -33,6 +33,24 @@ from tests.unit.src.sqlbuild.executor.local.classes._test_types import SessionQu
             ),
             expected_rows=(("day_0", 0), ("day_0", 0)),
         ),
+        SessionQueryTestCase(
+            description="duckdb 2.0.0: a CASE passing a hash join's dictionary through for some chunks only",
+            setup=(
+                "CREATE TABLE positions AS SELECT range AS k, range % 10 AS day,"
+                " CASE (range // 2048) % 3 WHEN 0 THEN 'EUR' WHEN 1 THEN 'USD'"
+                " ELSE ['USD', 'EUR'][1 + range % 2] END AS currency FROM range(500000)",
+                "CREATE TABLE rates AS SELECT range AS day, 1.0 + range / 100 AS fx_rate,"
+                " 'rate_' || range AS rate_name FROM range(10)",
+            ),
+            query=(
+                "SELECT count(*), round(sum(rate), 2), round(sum(fx_rate), 2),"
+                " count(*) FILTER (WHERE rate <> fx_rate), count(DISTINCT rate_name)"
+                " FROM (SELECT k, fx_rate, rate_name,"
+                " CASE WHEN currency = 'USD' THEN 1.0::DOUBLE ELSE fx_rate END AS rate"
+                " FROM positions JOIN rates USING (day)) WHERE (k * rate) % 997 < 20"
+            ),
+            expected_rows=((10034, 10268.95, 10485.31, 4325, 10),),
+        ),
     ],
     ids=lambda case: case.description,
 )
