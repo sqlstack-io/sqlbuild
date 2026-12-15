@@ -10,8 +10,8 @@ use crate::runs::constants::VARS_SETTING;
 
 const VARS_OPTION: &str = "--vars";
 const OPTIONS_TERMINATOR: &str = "--";
-/// `--va`, the shortest abbreviation the command parser can read as `--vars`.
-const SHORTEST_VARS_ABBREVIATION: usize = 4;
+/// `--v`, the shortest abbreviation the command parser can read as `--vars` (where no other option starts with it).
+const SHORTEST_VARS_ABBREVIATION: usize = 3;
 
 /// `settings` with each variable's value shown as `[REDACTED]` under its own name.
 pub(crate) fn withheld_settings(mut settings: BTreeMap<String, Value>) -> BTreeMap<String, Value> {

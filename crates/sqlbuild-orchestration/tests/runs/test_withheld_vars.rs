@@ -9,7 +9,7 @@ use crate::runs::tests::test_types::WithheldVarsTestCase;
 
 #[test]
 fn given_a_run_with_variables_when_a_person_reads_it_then_only_their_names_show() {
-    let test_cases: [WithheldVarsTestCase; 7] = [
+    let test_cases: [WithheldVarsTestCase; 8] = [
         WithheldVarsTestCase {
             description: "a JSON object keeps its names in order",
             command: &[
@@ -76,10 +76,17 @@ fn given_a_run_with_variables_when_a_person_reads_it_then_only_their_names_show(
             expected_settings: json!({"full_refresh": true}),
         },
         WithheldVarsTestCase {
-            description: "--v is not read as --vars and a missing value consumes nothing",
-            command: &["build", "--v", "x", "--vars", "--full-refresh"],
+            description: "--v is read as --vars, as the parser reads it where it is unique",
+            command: &["seed", "--v", "region=eu", "--v=token=abc"],
+            settings: json!({"vars": {"region": "eu", "token": "abc"}}),
+            expected_command: &["seed", "--v", "region=[REDACTED]", "--v=token=[REDACTED]"],
+            expected_settings: json!({"vars": {"region": "[REDACTED]", "token": "[REDACTED]"}}),
+        },
+        WithheldVarsTestCase {
+            description: "a missing value consumes nothing and other --v options stay as typed",
+            command: &["build", "--vars", "--full-refresh", "--verbose"],
             settings: json!({}),
-            expected_command: &["build", "--v", "x", "--vars", "--full-refresh"],
+            expected_command: &["build", "--vars", "--full-refresh", "--verbose"],
             expected_settings: json!({}),
         },
         WithheldVarsTestCase {
