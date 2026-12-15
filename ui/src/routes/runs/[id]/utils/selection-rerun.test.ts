@@ -23,12 +23,13 @@ describe('rerunning the selection', () => {
 
 	it('replays every run-time flag word for word, with only the selection changed', () => {
 		const ran = ['build', 'tag:marts', '--select=dim_x', '--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S', '-s', 'more'];
-		expect(carriedFlags(ran)).toEqual(['--vars', '{"day": 7, "note": "late run"}', '--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S']);
+		expect(carriedFlags(ran)).toEqual(['--full-refresh', '--start-cursor-int', '-5', '--end-cursor-int', '9', '--allow-snapshot-full-refresh', '--allow-retention-decrease', '--max-micro', '4', '--changed=definition', '--warehouse', 'WH_S']);
 	});
 
 	it('leaves out variables the run withholds, in any form, and keeps the flags around them', () => {
-		const ran = ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}', '--full-refresh', '--vars=region=[REDACTED]', '--va', 'day=[REDACTED]', '--warehouse', 'WH_S'];
-		expect(carriedFlags(ran)).toEqual(['--full-refresh', '--warehouse', 'WH_S']);
+		const ran = ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}', '--full-refresh', '--vars=region=[REDACTED]', '--va', 'day=[REDACTED]', '--v', '[REDACTED]', '--var={"a": "[REDACTED]"}', '--warehouse', 'WH_S', '--vars', '--max-micro', '4'];
+		expect(carriedFlags(ran)).toEqual(['--full-refresh', '--warehouse', 'WH_S', '--max-micro', '4']);
+		expect(carriedFlags(['build', '--verbose', '--ve'])).toEqual(['--verbose', '--ve']);
 		expect(repeatedFlags({ command: ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}'], settings: {}, window: null }, null), 'nothing left to review first').toEqual([]);
 	});
 
@@ -76,7 +77,7 @@ describe('rerun choices for picked nodes', () => {
 describe('what a rerun repeats', () => {
 	const job = { command: null, settings: {}, window: null };
 	it("names an ad-hoc build's flags, a job run's cursor window by the kind of cursor, and a full refresh the job doesn't set", () => {
-		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": 1}'] }, null)).toEqual(['--full-refresh', '--vars', '{"a": 1}']);
+		expect(repeatedFlags({ ...job, command: ['build', '--select', 'orders', '--full-refresh', '--vars', '{"a": "[REDACTED]"}'] }, null)).toEqual(['--full-refresh']);
 		expect(repeatedFlags({ ...job, window: { start: '100', end: '250' } }, {})).toEqual(['--start-cursor-int', '100', '--end-cursor-int', '250']);
 		expect(repeatedFlags({ ...job, window: { start: '2026-12-01T00:00:00Z', end: '2026-12-02T00:00:00Z' } }, {})).toEqual(['--start-cursor-ts', '2026-12-01T00:00:00Z', '--end-cursor-ts', '2026-12-02T00:00:00Z']);
 		expect(repeatedFlags({ ...job, settings: { full_refresh: true } }, {})).toEqual(['--full-refresh']);

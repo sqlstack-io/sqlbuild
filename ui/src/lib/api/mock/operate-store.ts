@@ -1760,7 +1760,6 @@ export class MockOperate {
 	}
 }
 
-/** A node as `sqb plan --changed` names it, such as `model:orders`. */
 /** `command` with its `--vars` words as one, `vars`, which holds each variable's name with its value withheld. */
 function withheldVars(command: readonly string[], vars: string): string[] {
 	const out: string[] = [];
@@ -1772,6 +1771,7 @@ function withheldVars(command: readonly string[], vars: string): string[] {
 	return out;
 }
 
+/** A node as `sqb plan --changed` names it, such as `model:orders`. */
 function changedKey(key: string): string {
 	const kind = snapshotNode(key)?.kind ?? 'table';
 	return `${['view', 'table', 'incremental'].includes(kind) ? 'model' : kind}:${key}`;
