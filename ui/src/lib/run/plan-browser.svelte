@@ -335,7 +335,7 @@
 				{#each warningGroups as w (w.offset)}
 					<div class="warning-group">
 						<div class="row">
-							<span class="template">{w.template}</span>
+							<span class="template">{w.summary}</span>
 							<span class="detail">{w.label}</span>
 							<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleWarnings(w)}>{openWarnings[w.offset] ? 'hide' : 'show'}</Button>
 						</div>
@@ -343,7 +343,7 @@
 							{@const all = allWarnings[w.offset]}
 							{@const listed = warningsOf(w)}
 							<ul class="warning-list">
-								{#each all ? listed : listed.slice(0, WARNINGS_SHOWN) as one, i (i)}<li class:err={one.severity === 'error'}>{#if one.code}<code>{one.code}</code> {/if}{one.message}</li>{/each}
+								{#each all ? listed : listed.slice(0, WARNINGS_SHOWN) as one, i (i)}<li class:err={one.severity === 'error'}>{#if one.code}<code>{one.code}</code> {/if}{#if one.model_name && !one.message.startsWith(`${one.model_name}:`)}<span class="model">{one.model_name}</span>{': '}{/if}{one.message}</li>{/each}
 							</ul>
 							{#if all && listed.length >= WARNINGS_READ && listed.length < w.count}
 								<p class="hint">The first {listed.length.toLocaleString()} of {w.count.toLocaleString()}.</p>
@@ -604,6 +604,10 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 		line-height: 1.5;
+	}
+	.warning-list .model {
+		color: var(--foreground);
+		font-family: var(--font-mono);
 	}
 	.warning-list li.err,
 	.row-warning.err {

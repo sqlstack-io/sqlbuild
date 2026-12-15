@@ -86,6 +86,14 @@ pub(super) struct NoteTestCase {
     pub(super) expected_note: serde_json::Value,
 }
 
+/// Warnings of one group and the summary their group shows.
+pub(super) struct WarningSummaryTestCase {
+    pub(super) description: &'static str,
+    /// Each warning's model and message.
+    pub(super) messages: Vec<(&'static str, String)>,
+    pub(super) expected_summary: &'static str,
+}
+
 /// A summary field and the value it carries in place of rows.
 pub(super) struct SummaryFieldTestCase {
     pub(super) description: &'static str,

@@ -1066,8 +1066,11 @@ export type PlanDiff = { model: string; query_diff?: string[]; config_diff?: str
 
 export type PlanWarning = { severity: string; message: string; model_name?: string; code?: string };
 
-/** One warning template and how many warnings fill it in; `subject` counts the named things it opens with, such as scenarios, when they repeat. */
-export type PlanWarningGroup = { template: string; count: number; subject: { noun: string; count: number } | null };
+/**
+ * One warning template and how many warnings fill it in; `summary` is the template with the values all of them share put
+ * back, and `subject` counts the named things it opens with, such as scenarios, when they repeat.
+ */
+export type PlanWarningGroup = { template: string; summary?: string; count: number; subject: { noun: string; count: number } | null };
 
 /** What a build does at a moved model's old name: keep a view there (`view`) reading the new one, until `expires_at`. */
 export type PlanOldName = { action: string; view?: string | null; reads?: string | null; expires_at?: string | null };
