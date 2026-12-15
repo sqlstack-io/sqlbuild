@@ -78,6 +78,16 @@ export function nextAttempt(children: readonly Run[], run: Run): Run | null {
 }
 
 /**
+ * The attempt before `run` in its job: the highest attempt number below its own, and of two with that number, one
+ * that started over one replaced before it did; null for a first attempt.
+ */
+export function previousAttempt(children: readonly Run[], run: Run): Run | null {
+	const k = run.memberAttempt ?? 1;
+	const earlier = children.filter((o) => o.jobKey === run.jobKey && (o.memberAttempt ?? 1) < k);
+	return earlier.sort((a, b) => (b.memberAttempt ?? 1) - (a.memberAttempt ?? 1) || Number(!!b.startedAt) - Number(!!a.startedAt) || b.queuedAt.localeCompare(a.queuedAt))[0] ?? null;
+}
+
+/**
  * Each queued job's latest attempt and what holds it back, by run ID, from the location's queue; null while the
  * queue is unread. A job the queue read doesn't list counts as waiting on upstream jobs, as nothing says it is ready.
  * A job is a retry when its last attempt that ended, other than one a retry replaced and cancelled, failed; a blocked

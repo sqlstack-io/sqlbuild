@@ -19,6 +19,7 @@
 	// pan change two CSS variables, not the rows.
 	import { nodeActionLabel, nodeWaitTechnical, shortRunId, waitText } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
+	import { runStatusLabel } from '$lib/status';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -67,6 +68,7 @@
 		marks = [],
 		blockers = new Map(),
 		queued = null,
+		previous = new Map(),
 		picked = false,
 		preparing: prep = null,
 		prepared = null,
@@ -115,6 +117,8 @@
 		blockers?: ReadonlyMap<string, string>;
 		/** What holds back each queued job, by run ID; null while unread. */
 		queued?: ReadonlyMap<string, QueuedJob> | null;
+		/** A retried job's attempt before its latest, by the latest's run ID, for its note to name and link to. */
+		previous?: ReadonlyMap<string, Run | null>;
 		/** The tree holds only the jobs a header figure picked: none of them fold away. */
 		picked?: boolean;
 		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
@@ -442,7 +446,8 @@
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
 		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
-		const need = words.label.length * CHAR_PX;
+		// Only a retried job's note starts with its attempt: the clock's redraw of every other row skips the call.
+		const need = ((r.kind === 'job' && r.run?.memberAttempt ? attemptWords(r.run) : '') + words.label).length * CHAR_PX;
 		const before = after < need && (ahead >= need || ahead > after);
 		// A job with no node work yet, such as one still preparing, keeps a plain bar from its worker's start.
 		let segments: [number, number][] | null = null;
@@ -452,6 +457,11 @@
 		}
 		return { s, e, label: words.label, title: words.title, before, room: Math.max(0, before ? ahead : after), segments };
 	}
+	/** What a retried job's note starts with, as its `attempt` snippet writes it, for the note's width. */
+	const attemptWords = (run: Run) => {
+		const before = previous.get(run.id);
+		return `attempt ${run.memberAttempt} of ${run.memberAttempt}${before ? ` · previous: ${runStatusLabel[before.status].toLowerCase()}` : ''} · `;
+	};
 	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
 	const markOf = (r: TreeRow) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
@@ -515,6 +525,12 @@
 {/snippet}
 
 <!-- A ready job's place and what holds it back, each run it names a link. -->
+<!-- A retried job's attempt, ahead of what its note says: the attempt before it links to its own run. -->
+{#snippet attempt(run: Run | null | undefined)}
+	{@const before = run && previous.get(run.id)}
+	{#if run?.memberAttempt}<span data-testid="job-attempt">attempt {run.memberAttempt} of {run.memberAttempt}{#if before}{' · '}<a href={to(`/runs/${before.id}`)} title="Open attempt {before.memberAttempt ?? 1}, run {shortRunId(before.id)}">previous: {runStatusLabel[before.status].toLowerCase()}</a>{/if}{' · '}</span>{/if}
+{/snippet}
+
 {#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span} style:--name={mode === 'timeline' ? `${nameW}px` : undefined} bind:contentRect={treeBox}>
@@ -693,7 +709,7 @@
 										{@const rb = retryBar(q, r.run!)}
 										{#if rb.from !== null}<span class="span attempt-failed" style:--s={rb.from} style:--e={rb.to} title={rb.failed}></span>{/if}
 										<span class="span queued-wait" style:--s={rb.queuedAt} style:--e={nowSec} title={rb.queued}></span>
-										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
+										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{@render attempt(r.run)}{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if bar}
 										{#if bar.segments}
 											<span class="gaps" style:--s={bar.s} style:--e={bar.e} title={bar.title}></span>
@@ -703,7 +719,7 @@
 										{/if}
 										<!-- After its last node, until its run ends: the worker finishing the run. -->
 										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the worker is finishing the run"></span>{/if}
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{@render attempt(r.kind === 'job' ? r.run : null)}{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const wait = claims.get(r.id)!}
 										{@const holder = wait.runId}
@@ -714,9 +730,9 @@
 									{:else if r.kind === 'node' && note}
 										<span class="note waiting">{note(r.node!)}</span>
 									{:else if q && !q.upstream}
-										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
+										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render attempt(r.kind === 'job' ? r.run : null)}{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
+										<span class="note waiting">{@render attempt(r.kind === 'job' ? r.run : null)}{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}

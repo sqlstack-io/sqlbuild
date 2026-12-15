@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
 import type { QueueEntry } from '$lib/api';
-import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, nextAttempt, queuedJobs, spanVersions, retriedMembers } from './members';
+import { attemptLabel, previousAttempt, baseVersion, currentNodes, groupNodeRows, memberVersionTag, nextAttempt, queuedJobs, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -21,6 +21,11 @@ describe('member attempts of a group run', () => {
 		expect(attemptLabel(first, siblings)).toBe('attempt 1 · retried');
 		expect(attemptLabel(second, siblings)).toBe('attempt 2');
 		expect(attemptLabel(orders, siblings)).toBeNull();
+		expect([previousAttempt(siblings, second)?.id, previousAttempt(siblings, first), previousAttempt(siblings, orders)]).toEqual([first.id, null, null]);
+		// Of two second attempts, the one that ran comes before the third, though the automatic one it replaced was queued later.
+		const auto = { ...member('auto', 'partner_export_job', 2, 'first'), queuedAt: '2026-11-28T14:05:00Z', startedAt: null } as Run;
+		const person = { ...member('person', 'partner_export_job', 2, 'auto'), queuedAt: '2026-11-28T14:04:00Z', startedAt: '2026-11-28T14:06:00Z' } as Run;
+		expect(previousAttempt([first, auto, person, member('third', 'partner_export_job', 3, 'person')], member('third', 'partner_export_job', 3, 'person'))?.id).toBe('person');
 	});
 });
 
