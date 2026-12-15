@@ -29,9 +29,7 @@ use crate::runs::constants::{
     SUPERSEDED_CHILD,
 };
 use crate::runs::main::listings::run_invocations::run_invocations;
-use crate::runs::models::{
-    RunErrorText, RunEventRecord, RunIgnoredAuditFailure, RunOutput, RunOutputLine,
-};
+use crate::runs::models::{RunEventRecord, RunIgnoredAuditFailure};
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
@@ -42,6 +40,7 @@ use crate::warehouse_history::_helpers::audit_repeats::{audit_due, record_audit}
 use crate::warehouse_history::_helpers::checks::evidence_table;
 use crate::warehouse_history::constants::{BUILTIN_CHECK_ROWS, CHECK_ROWS};
 use crate::warehouse_history::models::CheckEvidence;
+use crate::warehouse_history::models::{RunErrorText, RunOutput, RunOutputLine};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_history::types::RunEventPage;
 

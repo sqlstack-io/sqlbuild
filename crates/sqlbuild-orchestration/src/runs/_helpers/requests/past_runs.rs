@@ -14,7 +14,10 @@ use crate::runs::constants::{
     SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
 };
 use crate::runs::main::requests::place_member_audits::place_member_audits;
-use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
+use crate::runs::main::requests::window_settings::window_settings;
+use crate::runs::models::{
+    JobGroupContext, PastRunResults, RunKind, RunStatus, RunWindow, SelectionProblem,
+};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -148,7 +151,7 @@ async fn run_results(
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT kind, status, snapshot_id FROM sqb_runs WHERE run_id=$1",
+        "SELECT kind, status, snapshot_id, request_json FROM sqb_runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -167,8 +170,16 @@ async fn run_results(
         vec![Parameter::Id(run_id)],
     )
     .await?;
+    let stored = &run["request_json"];
     let mut results = PastRunResults {
         run_id,
+        settings: window_settings(
+            &serde_json::from_value(stored["settings"].clone())
+                .map_err(|error| ControlError::Schema(format!("stored run settings: {error}")))?,
+            serde_json::from_value::<Option<RunWindow>>(stored["window"].clone())
+                .map_err(|error| ControlError::Schema(format!("stored run window: {error}")))?
+                .as_ref(),
+        ),
         ..PastRunResults::default()
     };
     for (key, _) in counted(&rows) {

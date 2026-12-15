@@ -18,6 +18,7 @@ fn given_valid_sections_when_validated_then_settings_are_typed() {
                 ("diagnostics_min_severity", text("debug")),
                 ("max_output_bytes", ConfigValue::Integer(4_194_304)),
                 ("audit_evidence", text("error")),
+                ("record_settings", ConfigValue::Bool(false)),
             ]),
             expected_section: RecallSection {
                 enabled: Some(false),
@@ -28,6 +29,7 @@ fn given_valid_sections_when_validated_then_settings_are_typed() {
                 diagnostics_min_severity: Some("debug".to_owned()),
                 max_output_bytes: Some(4_194_304),
                 audit_evidence: Some("error".to_owned()),
+                record_settings: Some(false),
             },
         },
         ValidSectionTestCase {
