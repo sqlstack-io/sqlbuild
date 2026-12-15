@@ -5518,6 +5518,8 @@ export interface components {
         } | {
             /** Format: int64 */
             exit_code?: number | null;
+            /** @description What to do about a command that failed outside any node, as its error advised; redacted and bounded on the way in. */
+            help?: string | null;
             /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
@@ -5685,9 +5687,10 @@ export interface components {
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
         };
-        /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */
+        /** @description Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it. */
         RunFailureCause: {
             code?: string | null;
+            help?: string | null;
             message?: string | null;
             phase: components["schemas"]["RunFailurePhase"];
         };
