@@ -26,12 +26,20 @@ export type Part = {
 /** A whitespace-separated token: its comma parts and where it sits in the text. */
 export type Token = { raw: string; start: number; end: number; parts: Part[] };
 
+/**
+ * A part as written, so editing it keeps what the person typed, such as `staging/` or a half-typed `tag:`; sqb's
+ * parser decides only whether it is valid, its kind and its path's ends.
+ */
 function part(raw: string, parsed: ParsedPart | undefined): Part {
-	if (!parsed || 'error' in parsed) return { raw, up: false, down: false, type: null, kind: null, value: raw, between: null, error: parsed && 'error' in parsed ? parsed.error : null };
-	const { upstream: up, downstream: down } = parsed;
-	if ('path' in parsed) return { raw, up, down, type: null, kind: null, value: parsed.path.join('~'), between: parsed.path, error: null };
-	const type = raw.includes(`${parsed.kind}:`) ? parsed.kind : null;
-	return { raw, up, down, type, kind: parsed.kind, value: parsed.value, between: null, error: null };
+	const up = raw.startsWith('+');
+	const down = raw.length > 1 && raw.endsWith('+');
+	const core = raw.replace(/^\++/, '').replace(/\++$/, '');
+	const colon = core.indexOf(':');
+	const type = colon > 0 && !core.includes('~') ? core.slice(0, colon) : null;
+	const written = { raw, up, down, type, value: type ? core.slice(colon + 1) : core };
+	if (!parsed || 'error' in parsed) return { ...written, kind: null, between: null, error: parsed && 'error' in parsed ? parsed.error : null };
+	if ('path' in parsed) return { ...written, type: null, value: core, kind: null, between: parsed.path, error: null };
+	return { ...written, kind: parsed.kind, between: null, error: null };
 }
 
 function token(text: string, t: { start: number; end: number; parts: ParsedPart[] }): Token {

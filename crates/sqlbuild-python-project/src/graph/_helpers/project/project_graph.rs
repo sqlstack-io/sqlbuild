@@ -3,7 +3,7 @@
 use sqlbuild_python_base::positional_record;
 
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 type Edges = Vec<(ObjectKey, Vec<ObjectKey>)>;
 positional_record! {

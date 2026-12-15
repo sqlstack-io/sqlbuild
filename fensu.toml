@@ -2349,6 +2349,16 @@ reason = "NullabilityCallback implements Debug manually because it holds the ada
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/sqlbuild-selector-syntax/src/selector/main/selection_json.rs"
+reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/sqlbuild-selector-syntax/src/selector/main/selector_kinds_json.rs"
+reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/sqlbuild-core/src/screen_text/main/render_tree_group.rs"
 reason = "Tree groups are the shared layout the compile, plan and build screens adopt next; the `sqb dev` screen ships them first so those screens reuse one renderer. Remove this exception when the first of them imports it."
 
@@ -2494,6 +2504,7 @@ crate_names = [
     "sqlbuild-render",
     "sqlbuild-rules",
     "sqlbuild-scopes",
+    "sqlbuild-selector-syntax",
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]

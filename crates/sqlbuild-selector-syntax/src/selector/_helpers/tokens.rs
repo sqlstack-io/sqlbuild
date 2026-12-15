@@ -1,12 +1,9 @@
-//! A whole selection, split as `sqb` splits it.
-
 use crate::selector::constants::INTERSECTION_SEPARATOR;
 use crate::selector::main::parse_selector::parse_selector;
 use crate::selector::models::{SelectionPart, SelectionToken};
 
-/// The tokens of `text` as `sqb build -s` reads them: whitespace separates tokens and commas separate a token's
-/// parts, each parsed on its own.
-pub fn selection_tokens(text: &str) -> Vec<SelectionToken> {
+/// `text`'s whitespace-separated tokens and their comma parts, each parsed, as `sqb build -s` reads them.
+pub(crate) fn selection_tokens(text: &str) -> Vec<SelectionToken> {
     let mut tokens: Vec<SelectionToken> = Vec::new();
     let mut start: Option<usize> = None;
     for (index, character) in text.char_indices().chain([(text.len(), ' ')]) {

@@ -1,15 +1,5 @@
 //! Python's planner selector syntax, error codes and messages the graph reproduces.
 
-pub use sqlbuild_selector_syntax::selector::constants::{
-    AUDIT_KIND, FAILED_KIND, JOB_GROUP_KIND, JOBPATH_KIND, RUN_KIND, RUN_SELECTOR_KINDS,
-    SKIPPED_KIND,
-};
-pub(crate) use sqlbuild_selector_syntax::selector::constants::{
-    EMPTY_SELECTOR_CODE, EXPANSION_MARKER, FOLDER_SEPARATOR, INTERSECTION_SEPARATOR, JOB_KIND,
-    KIND_SEPARATOR, LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE,
-    PATH_SEPARATOR, SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
-};
-
 pub(crate) const MODEL_RESOURCE: &str = "model";
 pub(crate) const UDF_RESOURCE: &str = "udf";
 pub(crate) const TABLE_FUNCTION_RESOURCE: &str = "table_fn";

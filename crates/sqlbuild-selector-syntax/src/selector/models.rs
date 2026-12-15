@@ -40,8 +40,7 @@ impl ParsedSelector {
     }
 }
 
-/// One whitespace-separated token of a selection, which `sqb` unions with the others, and its comma parts, which it
-/// intersects. Offsets are bytes into the selection text.
+/// One whitespace-separated token of a selection and its comma parts, at byte offsets into the selection text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectionToken {
     pub start: usize,

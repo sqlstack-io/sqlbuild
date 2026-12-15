@@ -2,8 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
-use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
 use sqlbuild_core::text::main::close_matches::close_matches;
@@ -11,6 +9,8 @@ use sqlbuild_orchestration::runs::models::{
     CommandLocation, SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal,
     SelectionVocabulary, VocabularyEntry,
 };
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};

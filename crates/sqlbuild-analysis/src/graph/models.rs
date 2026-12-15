@@ -3,8 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::constants::{JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND};
-use crate::graph::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// Dependency lists indexed without losing project insertion order.
 #[derive(Debug, Default)]
@@ -92,8 +91,6 @@ pub enum JobSelection {
         reason: String,
     },
 }
-
-pub use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 /// Which resources `expand_required_build_resources` adds around a selected scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

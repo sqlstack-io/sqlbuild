@@ -1,5 +1,4 @@
-//! The selector syntax `sqb` reads, before any project resolves it. It has no dependencies, so the web UI builds the
-//! same parser to WebAssembly (`make ui-selector-wasm`).
+//! The selector syntax `sqb` reads, which the web UI also runs as WebAssembly (`make ui-selector-wasm`).
 
 #![forbid(unsafe_code)]
 

@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::job_settings::constants::JOB_SETTING_CONFLICT_CODE;
 use sqlbuild_analysis::job_settings::errors::NodeJobSettingsError;
 use sqlbuild_analysis::job_settings::main::resolve_job_settings::resolve_job_settings;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_orchestration::runs::models::PinnedJob;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::adhoc::_helpers::planner::{key_text, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;

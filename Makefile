@@ -820,7 +820,9 @@ ui-selector-wasm:
 	RUSTFLAGS="--remap-path-prefix=$(CURDIR)=." cargo build --release --locked --target wasm32-unknown-unknown \
 		--manifest-path ui/wasm/selector-syntax/Cargo.toml --target-dir target/selector-wasm
 	cp target/selector-wasm/wasm32-unknown-unknown/release/sqlbuild_selector_wasm.wasm ui/src/lib/selection/selector-syntax.wasm
-	SQB_UPDATE_SELECTOR_CORPUS=1 cargo test -q -p sqlbuild-selector-syntax
+	cargo test -q -p sqlbuild-selector-syntax >/dev/null 2>&1 || true
+	cp target/selector-corpus.json ui/src/lib/selection/selector-corpus.json
+	cargo test -q -p sqlbuild-selector-syntax
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering

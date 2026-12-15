@@ -1,6 +1,6 @@
-use crate::graph::errors::SelectorError;
 use crate::python_selection::_helpers::nodes::select_nodes;
 use crate::python_selection::models::{NodeIndex, PythonSelectionGraph};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// The Python node names `select` minus `exclude` resolve to, sorted; every node when unselected.
 pub fn resolve_python_node_selectors(

@@ -4,13 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::main::attach_jobs_with::attach_jobs_with;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::python_selection::_helpers::nodes::job_keys;
 use crate::python_selection::_helpers::unified::run_selection;
 use crate::python_selection::models::{PythonSelectionGraph, SelectionContext, SqlSelectionGraph};
 use crate::python_selection::types::JobResolutions;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// [`attach_python_jobs`](crate::python_selection::main::attach_python_jobs::attach_python_jobs), resolving each job selection not yet in `resolved` and adding it there, so planning several members on one graph resolves each selection once.
 pub fn attach_python_jobs_once(

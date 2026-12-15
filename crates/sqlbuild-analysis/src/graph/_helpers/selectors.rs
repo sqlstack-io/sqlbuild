@@ -6,23 +6,24 @@ use std::convert::Infallible;
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::_helpers::run_selectors::{audit, run_results};
 use crate::graph::constants::{
-    AUDIT_KIND, FUNCTION_KIND_ALIAS, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND,
-    JOBPATH_KIND, JOBS_ROOT, KIND_SEPARATOR, LOAD_RESOURCE, MODEL_RESOURCE, MODEL_ROOT,
-    MODEL_ROOT_PREFIX, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_ROOT_CODE, PATH_ROOT_ERROR,
-    PATH_SELECTOR_CODE, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, RUN_SELECTOR_KINDS,
-    SEED_RESOURCE, SELECTABLE_NODE_KINDS, SOURCE_RESOURCE, SQL_FILE_SUFFIX, SUGGESTION_CUTOFF,
-    SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, TAG_KIND, TEST_KIND, UDF_RESOURCE, UNIT_TEST_CODE,
-    UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE, UNKNOWN_TAG_CODE,
-    UNMAPPED_KIND_CODE, UNMAPPED_KINDS,
+    FUNCTION_KIND_ALIAS, JOBS_ROOT, MODEL_RESOURCE, MODEL_ROOT, MODEL_ROOT_PREFIX, PATH_ROOT_CODE,
+    PATH_ROOT_ERROR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, SELECTABLE_NODE_KINDS,
+    SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, UDF_RESOURCE,
+    UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE,
+    UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
 };
-use crate::graph::errors::SelectorError;
-use crate::graph::models::{
-    BuildResources, EdgeDirection as Direction, ParsedSelector, ProjectGraph,
-};
+use crate::graph::models::{BuildResources, EdgeDirection as Direction, ProjectGraph};
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_core::text::main::close_matches::close_matches;
 use sqlbuild_core::text::main::glob_match::glob_match;
-pub(crate) use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use sqlbuild_selector_syntax::selector::constants::{
+    AUDIT_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, KIND_SEPARATOR,
+    LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE, RUN_SELECTOR_KINDS,
+    SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
+};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 pub(crate) type Keys = BTreeSet<ObjectKey>;
 type Resolved = Result<Keys, SelectorError>;

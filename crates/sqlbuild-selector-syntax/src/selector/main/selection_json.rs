@@ -1,45 +1,35 @@
 //! A selection as the web UI reads it.
 
 use crate::selector::_helpers::json::quoted;
-use crate::selector::main::selection_tokens::selection_tokens;
-use crate::selector::models::{ParsedSelector, SelectionPart};
+use crate::selector::_helpers::tokens::selection_tokens;
+use crate::selector::models::{ParsedSelector, SelectionPart, SelectionToken};
 
-/// `text`'s tokens as JSON, with offsets in UTF-16 code units as JavaScript counts them. A token is
-/// `{"start","end","parts"}`; a part is `{"start","end"}` with `"kind","value"`, `"path":[start,end]` or
-/// `"error":{"code","message"}`, and `"upstream","downstream"` when it parsed.
+/// `text`'s tokens as JSON, with offsets in the UTF-16 code units JavaScript counts.
 pub fn selection_json(text: &str) -> String {
-    let at = |byte: usize| text[..byte].encode_utf16().count();
     let tokens: Vec<String> = selection_tokens(text)
         .iter()
-        .map(|token| {
-            let parts: Vec<String> = token
-                .parts
-                .iter()
-                .map(|part| {
-                    format!(
-                        "{{\"start\":{},\"end\":{},{}}}",
-                        at(part.start),
-                        at(part.end),
-                        fields(part)
-                    )
-                })
-                .collect();
-            format!(
-                "{{\"start\":{},\"end\":{},\"parts\":[{}]}}",
-                at(token.start),
-                at(token.end),
-                parts.join(",")
-            )
-        })
+        .map(|token| token_json(text, token))
         .collect();
     format!("[{}]", tokens.join(","))
 }
 
-fn fields(part: &SelectionPart) -> String {
-    let expansion = |upstream: &bool, downstream: &bool| {
-        format!("\"upstream\":{upstream},\"downstream\":{downstream}")
-    };
-    match &part.parsed {
+fn token_json(text: &str, token: &SelectionToken) -> String {
+    let parts: Vec<String> = token
+        .parts
+        .iter()
+        .map(|part| part_json(text, part))
+        .collect();
+    format!(
+        "{{\"start\":{},\"end\":{},\"parts\":[{}]}}",
+        utf16_offset(text, token.start),
+        utf16_offset(text, token.end),
+        parts.join(",")
+    )
+}
+
+/// A part's offsets, then `kind` and `value`, `path`, or `error`; `upstream` and `downstream` when it parsed.
+fn part_json(text: &str, part: &SelectionPart) -> String {
+    let fields: String = match &part.parsed {
         Ok(ParsedSelector::Kind {
             kind,
             value,
@@ -49,7 +39,7 @@ fn fields(part: &SelectionPart) -> String {
             "\"kind\":{},\"value\":{},{}",
             quoted(kind),
             quoted(value),
-            expansion(upstream, downstream)
+            expansion(*upstream, *downstream)
         ),
         Ok(ParsedSelector::Path {
             start,
@@ -60,12 +50,25 @@ fn fields(part: &SelectionPart) -> String {
             "\"path\":[{},{}],{}",
             quoted(start),
             quoted(end),
-            expansion(upstream, downstream)
+            expansion(*upstream, *downstream)
         ),
         Err(error) => format!(
             "\"error\":{{\"code\":{},\"message\":{}}}",
             quoted(error.code),
             quoted(&error.message)
         ),
-    }
+    };
+    format!(
+        "{{\"start\":{},\"end\":{},{fields}}}",
+        utf16_offset(text, part.start),
+        utf16_offset(text, part.end)
+    )
+}
+
+fn expansion(upstream: bool, downstream: bool) -> String {
+    format!("\"upstream\":{upstream},\"downstream\":{downstream}")
+}
+
+fn utf16_offset(text: &str, byte: usize) -> usize {
+    text[..byte].encode_utf16().count()
 }
