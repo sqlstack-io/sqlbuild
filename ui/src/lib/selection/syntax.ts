@@ -1,11 +1,9 @@
-// SQLBuild's selection syntax, read the way `sqb build -s` reads it: whitespace-separated tokens are
-// unioned; a token's comma parts are intersected; each part may carry `+` before (upstream) and
-// after (downstream), which expands that part alone before the intersection; `a~b` is the nodes on
-// the paths from `a` to `b`. Pure: it splits text and never decides what exists.
+// SQLBuild's selection syntax, read by sqb's own parser (`selector-syntax.ts`): whitespace-separated tokens are
+// unioned; a token's comma parts are intersected; each part may carry `+` before (upstream) and after (downstream),
+// which expands that part alone before the intersection; `a~b` is the nodes on the paths from `a` to `b`. Pure: it
+// reads text and never decides what exists.
 
-/** Selector types `sqb` accepts before a colon. */
-export const SELECTOR_TYPES = ['tag', 'path', 'job', 'job_group', 'jobpath', 'kind', 'source', 'seed', 'test', 'asset', 'loader', 'check', 'audit', 'run', 'failed', 'skipped'] as const;
-export type SelectorType = (typeof SELECTOR_TYPES)[number];
+import { readSelection, SELECTOR_KINDS, type ParsedPart } from './selector-syntax';
 
 /** One comma part of a token, such as `+tag:finance`. */
 export type Part = {
@@ -14,25 +12,34 @@ export type Part = {
 	up: boolean;
 	/** `+` after: everything downstream too. */
 	down: boolean;
-	/** The type before the colon; `null` for a bare name, which is a folder when it holds `/`. */
+	/** The kind written before the colon; `null` for a bare name or folder. */
 	type: string | null;
+	/** The kind sqb reads it as: `name` for a bare name, `path` for a bare folder; `null` when it refuses the part. */
+	kind: string | null;
 	value: string;
 	/** `a~b`: the two ends of a path. */
 	between: [string, string] | null;
+	/** Why sqb refuses the part, such as S002 for a `+` inside a name. */
+	error: { code: string; message: string } | null;
 };
 
 /** A whitespace-separated token: its comma parts and where it sits in the text. */
 export type Token = { raw: string; start: number; end: number; parts: Part[] };
 
+function part(raw: string, parsed: ParsedPart | undefined): Part {
+	if (!parsed || 'error' in parsed) return { raw, up: false, down: false, type: null, kind: null, value: raw, between: null, error: parsed && 'error' in parsed ? parsed.error : null };
+	const { upstream: up, downstream: down } = parsed;
+	if ('path' in parsed) return { raw, up, down, type: null, kind: null, value: parsed.path.join('~'), between: parsed.path, error: null };
+	const type = raw.includes(`${parsed.kind}:`) ? parsed.kind : null;
+	return { raw, up, down, type, kind: parsed.kind, value: parsed.value, between: null, error: null };
+}
+
+function token(text: string, t: { start: number; end: number; parts: ParsedPart[] }): Token {
+	return { raw: text.slice(t.start, t.end), start: t.start, end: t.end, parts: t.parts.map((p) => part(text.slice(p.start, p.end), p)) };
+}
+
 export function parsePart(raw: string): Part {
-	const up = raw.startsWith('+');
-	const down = raw.length > 1 && raw.endsWith('+');
-	const core = raw.replace(/^\+/, '').replace(/\+$/, '');
-	const tilde = core.indexOf('~');
-	if (tilde >= 0) return { raw, up, down, type: null, value: core, between: [core.slice(0, tilde), core.slice(tilde + 1)] };
-	const colon = core.indexOf(':');
-	if (colon > 0) return { raw, up, down, type: core.slice(0, colon), value: core.slice(colon + 1), between: null };
-	return { raw, up, down, type: null, value: core, between: null };
+	return part(raw, readSelection(raw)[0]?.parts[0]);
 }
 
 /** A part's text, as `sqb` takes it. */
@@ -41,18 +48,22 @@ export function partText(p: Pick<Part, 'up' | 'down' | 'type' | 'value'>): strin
 }
 
 export function parseToken(raw: string, start = 0): Token {
-	return { raw, start, end: start + raw.length, parts: raw.split(',').map(parsePart) };
+	const [read] = readSelection(raw);
+	if (!read) return { raw, start, end: start + raw.length, parts: [part(raw, undefined)] };
+	const t = token(raw, read);
+	return { ...t, start, end: start + raw.length };
 }
 
 /** The tokens of a selection text, with their positions in it. */
 export function parseSelection(text: string): Token[] {
-	return [...text.matchAll(/\S+/g)].map((m) => parseToken(m[0], m.index));
+	return readSelection(text).map((t) => token(text, t));
 }
 
 /** The token list as one selection text, single-spaced. */
 export const joinTokens = (tokens: readonly string[]) => tokens.filter(Boolean).join(' ');
 
-/** A bare name holding `/` is a folder, as `sqb` reads `models/staging`. */
-export const isFolder = (p: Part) => p.type === null && !p.between && p.value.includes('/');
+/** A bare name sqb reads as a folder, as it reads `models/staging`. */
+export const isFolder = (p: Part) => p.kind === 'path' && p.type === null;
 
-export const isKnownType = (type: string): type is SelectorType => (SELECTOR_TYPES as readonly string[]).includes(type);
+/** Whether sqb accepts `type` before a colon. */
+export const isKnownType = (type: string) => SELECTOR_KINDS.includes(type);

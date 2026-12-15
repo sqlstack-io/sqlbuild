@@ -6483,6 +6483,7 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-render",
  "sqlbuild-scopes",
+ "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "stacker",
 ]
@@ -7092,6 +7093,10 @@ dependencies = [
  "sqlbuild-render",
  "sqlbuild-sqltext",
 ]
+
+[[package]]
+name = "sqlbuild-selector-syntax"
+version = "0.0.0"
 
 [[package]]
 name = "sqlbuild-sqltext"

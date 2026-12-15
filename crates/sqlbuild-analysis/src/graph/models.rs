@@ -93,42 +93,7 @@ pub enum JobSelection {
     },
 }
 
-/// One parsed selector token: `kind:value` (kind `name` when bare) or `start~end`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ParsedSelector {
-    Kind {
-        kind: String,
-        value: String,
-        upstream: bool,
-        downstream: bool,
-    },
-    Path {
-        start: String,
-        end: String,
-        upstream: bool,
-        downstream: bool,
-    },
-}
-
-impl ParsedSelector {
-    /// Whether this selects whole jobs: `job:<name>`, `job_group:<name>`, `jobpath:<path>`, or a bare name that `only_a_job` says names only a job, without expansion.
-    pub fn selects_whole_job(&self, only_a_job: impl Fn(&str) -> bool) -> bool {
-        match self {
-            Self::Kind {
-                kind,
-                value,
-                upstream: false,
-                downstream: false,
-            } => {
-                kind == JOB_KIND
-                    || kind == JOB_GROUP_KIND
-                    || kind == JOBPATH_KIND
-                    || (kind == NAME_KIND && only_a_job(value))
-            }
-            _ => false,
-        }
-    }
-}
+pub use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 /// Which resources `expand_required_build_resources` adds around a selected scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

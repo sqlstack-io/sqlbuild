@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: accept-sqlbabel-snapshot fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot ui-selector-wasm fold-line-caps verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-diagnostic-codes check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -813,6 +813,14 @@ check-control-client:
 	uv run --no-sync npm --prefix clients/typescript run check
 	uv run --no-sync npm --prefix clients/typescript test
 
+
+# The UI's selector parser: crates/sqlbuild-selector-syntax built to WebAssembly, and the corpus the UI's unit test
+# checks it against. Rust 1.95 builds the committed file byte for byte; another release may differ only in its bytes.
+ui-selector-wasm:
+	RUSTFLAGS="--remap-path-prefix=$(CURDIR)=." cargo build --release --locked --target wasm32-unknown-unknown \
+		--manifest-path ui/wasm/selector-syntax/Cargo.toml --target-dir target/selector-wasm
+	cp target/selector-wasm/wasm32-unknown-unknown/release/sqlbuild_selector_wasm.wasm ui/src/lib/selection/selector-syntax.wasm
+	SQB_UPDATE_SELECTOR_CORPUS=1 cargo test -q -p sqlbuild-selector-syntax
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering
