@@ -427,6 +427,7 @@ pub(crate) fn started_session(
         (settings, project_dir),
         (sqlbuild_version, run_settings),
     )?;
+    let worker: bool = worker_invocation(args, facts)?;
     let session = start_recall_session(SessionConfig {
         store,
         maintenance_owner: format!(
@@ -446,8 +447,9 @@ pub(crate) fn started_session(
         max_output_bytes: settings.max_output_bytes,
         heartbeat_interval: heartbeat_interval(),
         setup_budget: Duration::ZERO,
-        maintenance: !worker_invocation(args, facts)?,
+        maintenance: !worker,
         defer_context: true,
+        heartbeats_after_context: worker,
         audit_evidence: settings.audit_evidence,
     });
     Ok(Some(Arc::new(session)))

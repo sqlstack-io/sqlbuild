@@ -371,10 +371,15 @@ pub(crate) fn deliver(shared: &Arc<Shared>, config: &SessionConfig) {
     };
     let mut next_heartbeat: SystemTime = SystemTime::now();
     let mut first_heartbeat: bool = true;
+    let mut context_sent: bool = !config.heartbeats_after_context;
     let mut materializer = Materializer::new(config.envelope.clone(), config.audit_evidence);
     let batching: Batching = batching(config);
     loop {
-        let (batch, closing) = next_batch(shared, next_heartbeat, batching);
+        let heartbeat_due: SystemTime = match context_sent {
+            true => next_heartbeat,
+            false => SystemTime::now() + config.heartbeat_interval,
+        };
+        let (batch, closing) = next_batch(shared, heartbeat_due, batching);
         let built: Built =
             materializer.build(batch, shared.output_replacement.get().map(Arc::as_ref));
         if !built.settled.is_empty()
@@ -391,8 +396,9 @@ pub(crate) fn deliver(shared: &Arc<Shared>, config: &SessionConfig) {
             state.account_filtered(&built.filtered);
         }
         let mut rows: Vec<RecallRow> = built.rows;
+        context_sent = context_sent || built.written.contains(&DeliveryStream::Invocation);
         let now: SystemTime = SystemTime::now();
-        if now >= next_heartbeat && !closing {
+        if context_sent && now >= next_heartbeat && !closing {
             rows.push(heartbeat(config, now, first_heartbeat));
             first_heartbeat = false;
             next_heartbeat = now + config.heartbeat_interval;

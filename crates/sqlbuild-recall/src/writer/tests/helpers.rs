@@ -103,6 +103,7 @@ pub(crate) fn config(path: PathBuf, invocation_id: &str) -> SessionConfig {
         maintenance: true,
         maintenance_owner: "test:42".to_owned(),
         defer_context: false,
+        heartbeats_after_context: false,
         audit_evidence: AuditEvidence::WarnAndError,
     }
 }
@@ -469,6 +470,39 @@ pub(crate) fn invocation_during_discovery(wait: Duration) -> Vec<Vec<RecallValue
     .expect("the query is valid");
     drop(session.close());
     shown.rows
+}
+
+/// Heartbeats, heartbeats naming the command, and headers stored `wait` into discovery and `wait` after the context row is published, for a session that sends heartbeats only after its context row when `after_context` is set.
+pub(crate) fn heartbeats_around_discovery(
+    after_context: bool,
+    wait: Duration,
+) -> [Vec<RecallValue>; 2] {
+    let directory = tempfile::tempdir().expect("a temporary directory can be created");
+    let path = directory.path().join("logs/recall.sqlite3");
+    let session = start_recall_session(SessionConfig {
+        defer_context: true,
+        heartbeats_after_context: after_context,
+        ..config(path.clone(), "held")
+    });
+    let stored = || {
+        let store = open_sqlite_store(&path, OpenMode::ReadOnly).expect("the store opens");
+        let counts = query_store(
+            &store,
+            "SELECT (SELECT COUNT(*) FROM recall_heartbeats), \
+             (SELECT COUNT(*) FROM recall_heartbeats WHERE command IS NOT NULL), \
+             (SELECT COUNT(*) FROM recall_invocations)",
+            None,
+        )
+        .expect("the query is valid");
+        counts.rows.into_iter().next().expect("one row")
+    };
+    std::thread::sleep(wait);
+    let discovering = stored();
+    session.publish_context(false);
+    std::thread::sleep(wait);
+    let published = stored();
+    drop(session.close());
+    [discovering, published]
 }
 
 /// `(accepted, delivered, filtered, failed)` of events whose replacements publish `copies` each.

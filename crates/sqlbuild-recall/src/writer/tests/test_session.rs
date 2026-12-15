@@ -9,18 +9,19 @@ use crate::writer::models::{Priority, SetupOutcome};
 use crate::writer::tests::helpers::unwritable_session;
 use crate::writer::tests::helpers::{
     artifact_counts, close_under_held_lock, close_with_slow_final_rows, creation_notices,
-    event_counts, insert_heartbeat, invocation_during_discovery, output_stored_while_running,
-    partially_inserted, pending_event_counts, record_run, recorded_session, replaced_session,
-    replacement_order, sent_before_the_window, session_on_corrupt_store,
-    written_to_core_release_store,
+    event_counts, heartbeats_around_discovery, insert_heartbeat, invocation_during_discovery,
+    output_stored_while_running, partially_inserted, pending_event_counts, record_run,
+    recorded_session, replaced_session, replacement_order, sent_before_the_window,
+    session_on_corrupt_store, written_to_core_release_store,
 };
 #[cfg(unix)]
 use crate::writer::tests::test_types::UnwritableTestCase;
 use crate::writer::tests::test_types::{
     ArtifactSizeTestCase, CoreReleaseStoreTestCase, CorruptStoreTestCase, CreationNoticeTestCase,
-    DiscoveryTestCase, EarlyBatchTestCase, EventBuildTestCase, HeldLockTestCase,
-    PartialInsertTestCase, PendingEventTestCase, RecordedSession, ReplacementOrderTestCase,
-    ReplacementTestCase, SessionTestCase, SlowFinalRowsTestCase, StoredWhileRunningTestCase,
+    DiscoveryTestCase, EarlyBatchTestCase, EventBuildTestCase, HeldHeartbeatTestCase,
+    HeldLockTestCase, PartialInsertTestCase, PendingEventTestCase, RecordedSession,
+    ReplacementOrderTestCase, ReplacementTestCase, SessionTestCase, SlowFinalRowsTestCase,
+    StoredWhileRunningTestCase,
 };
 
 const CLOSE_SLACK_SECONDS: f64 = 0.3;
@@ -345,6 +346,35 @@ fn given_a_held_context_row_when_discovery_runs_then_the_first_heartbeat_names_t
         assert_eq!(
             invocation_during_discovery(test_case.wait),
             test_case.expected_rows,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_worker_session_when_its_context_row_is_held_then_no_heartbeat_is_stored_without_it() {
+    let test_cases = [
+        HeldHeartbeatTestCase {
+            description: "a command-line session is listed by its first heartbeat during discovery",
+            after_context: false,
+            expected: [[1, 1, 0], [1, 1, 1]],
+        },
+        HeldHeartbeatTestCase {
+            description: "a worker session stores its first heartbeat with its header, never before",
+            after_context: true,
+            expected: [[0, 0, 0], [1, 1, 1]],
+        },
+    ];
+
+    for test_case in test_cases {
+        let stored =
+            heartbeats_around_discovery(test_case.after_context, Duration::from_millis(600));
+        assert_eq!(
+            stored,
+            test_case
+                .expected
+                .map(|counts| counts.map(RecallValue::Integer).to_vec()),
             "{}",
             test_case.description
         );

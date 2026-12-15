@@ -115,6 +115,8 @@ pub struct SessionConfig {
     pub maintenance: bool,
     /// Hold the context row until `RecallSession::publish_context` says whether a replacement filters history.
     pub defer_context: bool,
+    /// Send no heartbeat before the batch that carries the context row, so the store never holds an invocation's heartbeats without its header.
+    pub heartbeats_after_context: bool,
     pub maintenance_owner: String,
     /// Which audit outcomes keep their evidence rows as an artifact; the rest are left out of the stored event.
     pub audit_evidence: AuditEvidence,

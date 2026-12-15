@@ -252,6 +252,12 @@ pub(crate) struct DiscoveryTestCase {
     pub(crate) expected_rows: Vec<Vec<RecallValue>>,
 }
 
+pub(crate) struct HeldHeartbeatTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) after_context: bool,
+    pub(crate) expected: [[i64; 3]; 2],
+}
+
 pub(crate) struct PendingEventTestCase {
     pub(crate) description: &'static str,
     /// How many copies of the event each replacement publishes; `None` when it fails.
