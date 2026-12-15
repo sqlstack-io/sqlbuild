@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
 
@@ -41,6 +42,14 @@ describe('the plan page command line', () => {
 		expect(commandJob(parseCommand('sqb build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
 		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
+	});
+
+	it('offers --vars again once the command has one, on every verb that takes it, as the CLI merges each', () => {
+		const offered = (typed: string) => suggest(typed, typed.length, NODES).map((s) => s.value);
+		const verbs = VERBS.filter((v) => flagSpec(v.name, '--vars'));
+		expect(verbs.length).toBeGreaterThan(1);
+		for (const verb of verbs) expect(offered(`sqb ${verb.name} --vars day=7 --v`), verb.name).toContain('--vars');
+		expect(offered('sqb build --verbose --v'), 'a flag that takes one value is not offered twice').not.toContain('--verbose');
 	});
 
 	it('merges --vars values as the CLI does: key by key, a later value winning, VALUE read as JSON when it parses', () => {
@@ -177,9 +186,20 @@ describe('the plan page command line', () => {
 	});
 
 	it('opens a narrowed job run on the plan page as its command, each selector within the job', () => {
-		expect(planHref([], 'build', { job: 'nightly', exclude: ['model:customers', 'seed:countries'] })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly --exclude customers seed:countries')}`);
-		expect(planHref(['model:orders'], 'build', { job: 'nightly' })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly,orders')}`);
-		expect(planHref(['model:orders'])).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select orders')}`);
+		expect(planHref([], 'build', { job: 'nightly', exclude: ['customers', 'seed:countries'] })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly --exclude customers seed:countries')}`);
+		expect(planHref(['orders'], 'build', { job: 'nightly' })).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select job:nightly,orders')}`);
+		expect(planHref(['orders'])).toBe(`/plan?cmd=${encodeURIComponent('sqb build --select orders')}`);
+	});
+
+	it('plans a selection bar’s selection as typed: the run page’s, the job page’s and the selection bar’s links alike', () => {
+		const planned = (href: string) => commandTokens(new URLSearchParams(href.slice(href.indexOf('?'))).get('cmd') ?? '');
+		const selection = { select: 'tag:finance failed:run_123+ +tag:finance', exclude: 'path:sql/models/staging' };
+		expect(planned(selectionHref(selection))).toEqual(['build', '--select', 'tag:finance', 'failed:run_123+', '+tag:finance', '--exclude', 'path:sql/models/staging']);
+		expect(planned(selectionHref(selection, { job: 'nightly' }))).toEqual(['build', '--select', 'job:nightly,tag:finance', 'job:nightly,failed:run_123+', 'job:nightly,+tag:finance', '--exclude', 'path:sql/models/staging']);
+		expect(planned(selectionHref(selection, { job: 'nightly', jobGroup: true }))).toEqual(['build', '--select', 'job_group:nightly,tag:finance', 'job_group:nightly,failed:run_123+', 'job_group:nightly,+tag:finance', '--exclude', 'path:sql/models/staging']);
+		// The Plan page splits its command like a shell, so a word a shell would read is quoted and comes back as typed.
+		expect(planned(selectionHref({ select: "stg_* o'brien", exclude: '' }))).toEqual(['build', '--select', 'stg_*', "o'brien"]);
+		expect(selectionHref({ select: '  ', exclude: '' })).toBe(`/plan?cmd=${encodeURIComponent('sqb build')}`);
 	});
 
 	it('runs a filtered job group as a run of the group, its filter what each member narrows by', () => {

@@ -655,6 +655,8 @@ jobs:
           - name: core
             target: test-shard-core
             workers: "4"
+            # A test still running after 10 minutes prints every thread's stack; it keeps running.
+            pytest_options: "-o faulthandler_timeout=600"
           - name: publication
             target: test-shard-publication
             workers: "2"
@@ -687,6 +689,7 @@ jobs:
       - name: Run unit and integration tests
         env:
           SQLBUILD_REQUIRE_DOCKER_TESTS: "1"
+          PYTEST_ADDOPTS: ${{ matrix.pytest_options }}
         run: make ${{ matrix.target }}
 
   native_checks:

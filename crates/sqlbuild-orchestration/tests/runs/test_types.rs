@@ -1047,6 +1047,15 @@ pub(crate) struct PastRunLookupTestCase {
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
 }
 
+/// A finished run whose attached checks failed, some of them with errors its Recall marks as ignored.
+pub(crate) struct IgnoredAuditFailuresTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The audit results on `orders.order_id` the run's Recall holds: an ignored error, or else a warning.
+    pub(crate) audits: &'static [(&'static str, bool)],
+    pub(crate) expected_failed: &'static [&'static str],
+}
+
 /// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.
 pub(crate) struct MidRunRerunTestCase {
     pub(crate) description: &'static str,

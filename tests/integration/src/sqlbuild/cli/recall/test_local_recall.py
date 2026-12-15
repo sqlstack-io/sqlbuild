@@ -38,6 +38,7 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     build_while_store_locked,
     build_with_failing_recall_notices,
     build_with_read_only_logs,
+    byte_difference,
     compute_log_streams,
     concurrent_builds,
     killed_build,
@@ -763,7 +764,9 @@ def test_given_an_output_limit_when_recorded_then_kept_bytes_are_exact_around_on
     expected: bytes = built.stdout[:head] + built.stdout[len(built.stdout) - tail :]
 
     assert built.returncode == 0, built.stderr.decode(errors="replace")
-    assert bytes.fromhex(str(stdout_hex)) == expected
+    kept: bytes = bytes.fromhex(str(stdout_hex))
+    matches: bool = kept == expected
+    assert matches, byte_difference(kept, expected)
     assert [gap_reason, complete] == test_case.expected_gap
     assert truncated == len(built.stdout) - len(expected)
     assert warning_first == 1
@@ -799,12 +802,14 @@ def test_given_truncated_output_when_shown_then_a_note_marks_the_gap(
     ).encode()
 
     assert shown.returncode == 0, shown.stderr.decode(errors="replace")
-    assert shown.stdout == (
+    expected: bytes = (
         built.stdout[: test_case.expected_kept]
         + b"\n"
         + note
         + built.stdout[len(built.stdout) - test_case.expected_kept :]
     )
+    matches: bool = shown.stdout == expected
+    assert matches, byte_difference(shown.stdout, expected)
     assert shown.stderr == b""
 
 
