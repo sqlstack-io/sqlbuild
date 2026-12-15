@@ -18,6 +18,7 @@ use pyo3::types::PyString;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_orchestration::runs::main::requests::applied_build_settings::applied_build_settings;
 use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunOutcome, RunRequest};
 use sqlbuild_orchestration::snapshots::main::reads::node_hashes::node_hashes;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
@@ -267,16 +268,16 @@ fn run_cancellable<'py>(
     result
 }
 
-/// Compile the verified project again with a person's run's variables and record its nodes' hashes on the run.
+/// Compile the verified project again with the variables a person's run applies, its jobs' merged under its own, and record its nodes' hashes on the run.
 fn record_compiled_vars<'py>(
     py: Python<'py>,
     (owner, frozen): (&Bound<'py, NativeOrchestrationWorker>, &RunRequest),
     (arguments, input, project): (&KeywordArguments<'py>, &SnapshotInput, &ProjectAdapter<'py>),
 ) -> PyResult<()> {
-    let Some(vars) = frozen
-        .settings
+    let settings = applied_build_settings(frozen);
+    let Some(vars) = settings
         .get("vars")
-        .filter(|_| frozen.person_build())
+        .filter(|_| frozen.person_build() && frozen.settings.contains_key("vars"))
     else {
         return Ok(());
     };

@@ -12,9 +12,11 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     duckdb_rows,
     run_sqb,
+    sqlite_rows,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
     AdhocGroupRefusalTestCase,
+    CompiledVarsTestCase,
     FrozenJobSelectorsTestCase,
     GroupPreviewTestCase,
     JobPreviewRunTestCase,
@@ -162,6 +164,51 @@ def test_given_a_build_naming_a_job_when_a_person_previews_and_runs_it_then_both
         )
         == test_case.expected_amounts
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CompiledVarsTestCase(
+            description="the recorded compile takes the job's variables --vars leaves to it",
+            command=("build", "--select", "job:regional_job", "--vars", "region=south"),
+            typed_command=(
+                "build",
+                "--select",
+                "job:regional_job",
+                "--vars",
+                '{"amount": "5", "region": "south"}',
+            ),
+            expected_compiled=(True, True),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_leaving_variables_to_its_job_when_run_then_the_worker_records_the_compile_it_applied(
+    test_case: CompiledVarsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        runs: list[dict[str, Any]] = [
+            adhoc_run(location, list(command))
+            for command in (test_case.command, test_case.typed_command)
+        ]
+    hashes: list[tuple[Any, ...]] = []
+    for run in runs:
+        hashes.extend(
+            sqlite_rows(
+                tmp_path / "control/.sqlbuild/control.sqlite3",
+                "SELECT json_extract(payload, '$.change.change.node_hashes.\"model:orders\"'), "
+                "(SELECT node_hash FROM sqb_snapshot_nodes WHERE node_key='model:orders' LIMIT 1) "
+                f"FROM recall_events WHERE event_type='run_compiled' AND run_id='{run['run_id']}'",
+            )
+        )
+    assert [run["status"] for run in runs] == ["success", "success"], runs
+    assert len(hashes) == 2 and None not in hashes[0], hashes
+    assert (
+        hashes[0][0] == hashes[1][0],
+        hashes[0][0] != hashes[0][1],
+    ) == test_case.expected_compiled, hashes
 
 
 @pytest.mark.parametrize(
