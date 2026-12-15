@@ -5523,7 +5523,6 @@ export interface components {
         } | {
             /** Format: int64 */
             exit_code?: number | null;
-            /** @description What to do about a command that failed outside any node, as its error advised; redacted and bounded on the way in. */
             help?: string | null;
             /** @enum {string} */
             kind: "finished";

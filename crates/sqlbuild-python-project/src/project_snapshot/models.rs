@@ -1465,7 +1465,7 @@ impl WorkerBuild {
         Ok(outcome)
     }
 
-    /// Why a run failed and what to do about it, never empty: its first failed node with its message, else the command's own failure with its help, else what the node facts name, else the command's exit code. A command that exited nonzero never names a node that didn't start as the cause.
+    /// Why a run failed and what to do about it, never empty: its first failed node with its message, else the command's own failure with its help, else what the node facts name, else the command's exit code. A command that exited nonzero never names a node that didn't start as the cause: such a node stays in the verdict as a skip it never names, so what it held back still reads as held back by it.
     fn failure_reason(&self, exit_code: i32) -> PyResult<(String, Option<String>)> {
         if let Some(failure) = self.first_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok((failure, None));
@@ -1473,7 +1473,6 @@ impl WorkerBuild {
         if let Some(failure) = self.command_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok(failure);
         }
-        // A node that never ran under a command that exited nonzero is kept, so what it held back still reads as held back by it, but as a skip the verdict never names.
         let completed = self.completed.lock().map_err(|_| poisoned())?;
         let started: BTreeMap<String, (NodeOutcome, Option<String>)> = completed
             .iter()

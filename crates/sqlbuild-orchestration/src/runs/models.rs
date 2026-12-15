@@ -11,7 +11,7 @@ use crate::credentials::models::Action;
 use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
-use crate::runs::_helpers::lifecycle::narrowing;
+use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -949,7 +949,6 @@ pub struct RunFailureCause {
     pub phase: RunFailurePhase,
     pub code: Option<String>,
     pub message: Option<String>,
-    #[serde(default)]
     pub help: Option<String>,
 }
 
@@ -1219,12 +1218,7 @@ pub enum RunChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
-        /// What to do about a command that failed outside any node, as its error advised; redacted and bounded on the way in.
-        #[serde(
-            default,
-            skip_serializing_if = "Option::is_none",
-            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_error_text"
-        )]
+        #[serde(default, deserialize_with = "bounded_error_text")]
         help: Option<String>,
     },
     /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
