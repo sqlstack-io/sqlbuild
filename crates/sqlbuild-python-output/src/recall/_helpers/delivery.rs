@@ -44,12 +44,12 @@ pub(crate) fn connect_delivery(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| Box::new(stopped(((0, None), (0, 0)), &error.to_string())))?;
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?;
     let client = connect_location_work((server.url, server.bearer), server.location_id)
-        .map_err(|error| Box::new(stopped(((0, None), (0, 0)), &error.to_string())))?;
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?;
     let listed: Vec<RecallDeliveryInvocation> = py
         .detach(|| runtime.block_on(client.recall_deliveries(target, since)))
-        .map_err(|error| Box::new(stopped(((0, None), (0, 0)), &error.to_string())))?
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?
         .into_iter()
         .filter(|invocation| started_since(invocation, since))
         .collect();
@@ -111,7 +111,7 @@ pub(crate) fn open_delivery_store(
             "connection `{connection}` uses adapter `{adapter}`, which cannot store Recall history"
         )),
     };
-    opened.map_err(|error| Box::new(stopped((backlog(listed, &BTreeSet::new()), (0, 0)), &error)))
+    opened.map_err(|error| Box::new(stopped(backlog(listed, &BTreeSet::new()), (0, 0), &error)))
 }
 
 /// A ClickHouse store's sessions close at the end of the pass; a SQLite store closes when dropped.
@@ -147,10 +147,10 @@ pub(crate) fn copy_missing(
             }
         }
         (Ok(((copied, incomplete), Some(error))), Ok(held)) => {
-            stopped((backlog(listed, &held), (copied, incomplete)), &error)
+            stopped(backlog(listed, &held), (copied, incomplete), &error)
         }
         (Err(error), _) | (_, Err(error)) => {
-            stopped((backlog(listed, &BTreeSet::new()), (0, 0)), &error)
+            stopped(backlog(listed, &BTreeSet::new()), (0, 0), &error)
         }
     }
 }
@@ -296,10 +296,8 @@ fn backlog(
 
 /// A pass that stopped early with its backlog and what it copied, its error redacted and bounded.
 pub(crate) fn stopped(
-    ((missing, oldest_missing_at), (delivered, incomplete)): (
-        (u64, Option<DateTime<Utc>>),
-        (u64, u64),
-    ),
+    (missing, oldest_missing_at): (u64, Option<DateTime<Utc>>),
+    (delivered, incomplete): (u64, u64),
     error: &str,
 ) -> LocationHealth {
     LocationHealth::RecallDelivery {
