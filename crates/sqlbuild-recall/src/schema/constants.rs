@@ -3,7 +3,7 @@
 use crate::schema::models::{ColumnSpec, ColumnType, Table, TableSpec};
 
 /// The Recall schema version this build writes. Raise it when a column or view is added.
-pub const RECALL_SCHEMA_VERSION: i64 = 9;
+pub const RECALL_SCHEMA_VERSION: i64 = 10;
 /// Text that only older schema versions wrote into ClickHouse view definitions, with the last version that wrote it. Version 3 changed only view bodies, so view columns cannot tell version 2 views, which set `join_use_nulls`, from current ones.
 pub const SUPERSEDED_CLICKHOUSE_VIEW_MARKERS: [(&str, i64); 1] = [("join_use_nulls", 2)];
 /// The oldest SQLite library the store's views run on (ordered `group_concat`).
@@ -74,6 +74,9 @@ const INVOCATION_COLUMNS: [ColumnSpec; 24] = [
     ColumnSpec::optional("selection_truncated", ColumnType::Boolean),
     ColumnSpec::optional("selector_files", ColumnType::Json),
 ];
+/// The run settings a command gave, by name, so a later command naming its run starts from them.
+const INVOCATION_ADDED_COLUMNS: [ColumnSpec; 1] =
+    [ColumnSpec::optional("settings", ColumnType::Json)];
 
 const OUTPUT_COLUMNS: [ColumnSpec; 11] = [
     ColumnSpec::required("record_id", ColumnType::Text),
@@ -219,6 +222,7 @@ pub(crate) const INVOCATIONS_TABLE: TableSpec = TableSpec {
     name: "recall_invocations",
     clickhouse_version: None,
     columns: &INVOCATION_COLUMNS,
+    added_columns: &INVOCATION_ADDED_COLUMNS,
     key: &["invocation_id"],
     sqlite_indexes: &[("started", &["invocation_started_at"])],
     clickhouse_engine: REPLACING_ENGINE,
@@ -230,6 +234,7 @@ pub(crate) const OUTPUT_TABLE: TableSpec = TableSpec {
     name: "recall_output",
     clickhouse_version: None,
     columns: &OUTPUT_COLUMNS,
+    added_columns: &[],
     key: &["invocation_id", "sequence"],
     sqlite_indexes: &[("expiry", &["invocation_started_at"])],
     clickhouse_engine: REPLACING_ENGINE,
@@ -241,6 +246,7 @@ pub(crate) const EVENTS_TABLE: TableSpec = TableSpec {
     name: "recall_events",
     clickhouse_version: None,
     columns: &EVENT_COLUMNS,
+    added_columns: &[],
     key: &["event_id"],
     sqlite_indexes: &[
         ("invocation", &["invocation_id", "invocation_sequence"]),
@@ -257,6 +263,7 @@ pub(crate) const DIAGNOSTICS_TABLE: TableSpec = TableSpec {
     name: "recall_diagnostics",
     clickhouse_version: None,
     columns: &DIAGNOSTIC_COLUMNS,
+    added_columns: &[],
     key: &["invocation_id", "sequence"],
     sqlite_indexes: &[
         ("severity", &["severity"]),
@@ -271,6 +278,7 @@ pub(crate) const ARTIFACTS_TABLE: TableSpec = TableSpec {
     name: "recall_artifacts",
     clickhouse_version: Some("seen_at"),
     columns: &ARTIFACT_COLUMNS,
+    added_columns: &[],
     key: &["digest"],
     sqlite_indexes: &[("seen", &["seen_at"])],
     clickhouse_engine: REPLACING_ENGINE,
@@ -282,6 +290,7 @@ pub(crate) const ARTIFACT_REFS_TABLE: TableSpec = TableSpec {
     name: "recall_artifact_refs",
     clickhouse_version: None,
     columns: &ARTIFACT_REF_COLUMNS,
+    added_columns: &[],
     key: &["invocation_id", "digest", "ref_id"],
     sqlite_indexes: &[("digest", &["digest"])],
     clickhouse_engine: REPLACING_ENGINE,
@@ -293,6 +302,7 @@ pub(crate) const HEARTBEATS_TABLE: TableSpec = TableSpec {
     name: "recall_heartbeats",
     clickhouse_version: None,
     columns: &HEARTBEAT_COLUMNS,
+    added_columns: &[],
     key: &["invocation_id", "beat_at"],
     sqlite_indexes: &[],
     clickhouse_engine: REPLACING_ENGINE,
@@ -304,6 +314,7 @@ pub(crate) const DELIVERY_TABLE: TableSpec = TableSpec {
     name: "recall_delivery",
     clickhouse_version: None,
     columns: &DELIVERY_COLUMNS,
+    added_columns: &[],
     key: &["invocation_id", "stream"],
     sqlite_indexes: &[],
     clickhouse_engine: REPLACING_ENGINE,
@@ -315,6 +326,7 @@ pub(crate) const META_TABLE: TableSpec = TableSpec {
     name: "recall_meta",
     clickhouse_version: None,
     columns: &META_COLUMNS,
+    added_columns: &[],
     key: &["component", "key", "recorded_at"],
     sqlite_indexes: &[],
     clickhouse_engine: "MergeTree",
@@ -326,6 +338,7 @@ pub(crate) const CONFLICTS_TABLE: TableSpec = TableSpec {
     name: "recall_conflicts",
     clickhouse_version: None,
     columns: &CONFLICT_COLUMNS,
+    added_columns: &[],
     key: &["dataset", "record_key", "rejected_sha256"],
     sqlite_indexes: &[("invocation", &["invocation_id"])],
     clickhouse_engine: REPLACING_ENGINE,
@@ -338,6 +351,7 @@ pub(crate) const SERVER_REQUESTS_TABLE: TableSpec = TableSpec {
     name: "recall_server_requests",
     clickhouse_version: None,
     columns: &SERVER_REQUEST_COLUMNS,
+    added_columns: &[],
     key: &["request_id"],
     sqlite_indexes: &[("requested", &["requested_at"])],
     clickhouse_engine: REPLACING_ENGINE,

@@ -74,6 +74,8 @@ pub struct TableSpec {
     pub name: &'static str,
     /// Columns specific to this table; every table also has the common columns.
     pub columns: &'static [ColumnSpec],
+    /// Columns added after the table first shipped, in the order they were added. A store adds them after its existing columns, so a new table also places them after the common columns.
+    pub added_columns: &'static [ColumnSpec],
     /// The deterministic identity of a row; a second row with this key is a duplicate.
     pub key: &'static [&'static str],
     /// SQLite secondary indexes: name suffix and columns.

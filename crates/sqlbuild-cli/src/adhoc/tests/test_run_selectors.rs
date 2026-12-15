@@ -1,7 +1,15 @@
 use std::collections::BTreeSet;
 
-use crate::adhoc::tests::helpers::{audited_orders_publication, past_runs};
-use crate::adhoc::tests::test_types::{RunSelectorIdsTestCase, RunSelectorPlanTestCase};
+use crate::adhoc::tests::helpers::{
+    audited_orders_publication, past_runs, past_runs_with_settings,
+};
+use crate::adhoc::tests::test_types::{
+    InheritedArgvTestCase, InheritedCommandTestCase, InheritedSettingsTestCase,
+    RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+};
+use crate::run_selectors::main::inherited_argv::inherited_argv;
+use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::models::{PastRunSettings, PastRunSource};
 
 #[test]
 fn given_past_runs_and_audits_when_planned_then_run_and_audit_selectors_freeze_exact_keys() {
@@ -135,6 +143,274 @@ fn given_command_texts_when_scanned_then_the_run_ids_they_name_are_listed() {
                 .iter()
                 .map(|id| (*id).to_owned())
                 .collect::<BTreeSet<String>>(),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_that_runs_settings() {
+    let test_cases = [
+        InheritedSettingsTestCase {
+            description: "failed: takes every run-time setting the run was launched with",
+            command: &["build", "--select", "failed:01a1d3b9"],
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a typed --vars overrides one key and keeps the run's other vars",
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9+",
+                "--vars",
+                r#"{"day": 30}"#,
+            ],
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":30,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a typed flag wins over the run's",
+            command: &["build", "--select", "run:01a1d3b9", "--warehouse", "SMALL"],
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"SMALL"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "the same run named twice is one run",
+            command: &["build", "--select", "failed:01a1d3b9+,run:01a1d3b9"],
+            expected_settings: Ok(
+                r#"{"full_refresh":true,"vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a run's cursor window carries over as its cursor flags",
+            command: &["build", "--select", "failed:02b2e4c0"],
+            expected_settings: Ok(
+                r#"{"end_cursor_int":"9","ignore_audit_failures":true,"start_cursor_int":"1"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a typed flag the run's flag can't go with replaces it rather than refusing",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--no-ignore-audit-failures",
+            ],
+            expected_settings: Ok(
+                r#"{"end_cursor_int":"9","ignore_audit_failures":false,"start_cursor_int":"1"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "typed cursor bounds replace the run's whole window",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--start-cursor",
+                "3",
+                "--end-cursor",
+                "5",
+            ],
+            expected_settings: Ok(
+                r#"{"end_cursor":"5","ignore_audit_failures":true,"start_cursor":"3"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "selecting from two different runs is refused, naming both",
+            command: &["build", "--select", "failed:01a1d3b9", "failed:02b2e4c0"],
+            expected_settings: Err("selects from runs 01a1d3b9 and 02b2e4c0"),
+        },
+        InheritedSettingsTestCase {
+            description: "--no-inherit takes the run's nodes and only the command's own settings",
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "--no-inherit",
+                "--warehouse",
+                "SMALL",
+            ],
+            expected_settings: Ok(r#"{"warehouse":"SMALL"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "--no-inherit selects from two different runs, as it starts from neither",
+            command: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "failed:02b2e4c0",
+                "--no-inherit",
+            ],
+            expected_settings: Ok("{}"),
+        },
+        InheritedSettingsTestCase {
+            description: "excluding a run's nodes takes none of its settings",
+            command: &[
+                "build",
+                "--select",
+                "customers",
+                "--exclude",
+                "failed:01a1d3b9",
+            ],
+            expected_settings: Ok("{}"),
+        },
+        InheritedSettingsTestCase {
+            description: "a clone naming a past run takes none of its settings, as only plan, build, test and audit start from them",
+            command: &["clone", "--select", "run:01a1d3b9", "--from", "prod"],
+            expected_settings: Ok(r#"{"from_target":"prod"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a command naming no past run keeps only its own settings",
+            command: &["build", "--select", "orders", "--warehouse", "SMALL"],
+            expected_settings: Ok(r#"{"warehouse":"SMALL"}"#),
+        },
+    ];
+    let publication = audited_orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let actual: Result<serde_json::Value, String> = publication
+            .plan(&command, &past_runs_with_settings())
+            .map(|plan| serde_json::json!(plan.settings))
+            .map_err(|error| {
+                test_case
+                    .expected_settings
+                    .err()
+                    .filter(|fragment| error.contains(fragment))
+                    .unwrap_or(error.as_str())
+                    .to_owned()
+            });
+        assert_eq!(
+            actual,
+            test_case
+                .expected_settings
+                .map(|json| serde_json::from_str(json).expect("expected settings"))
+                .map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_local_command_line_when_inheriting_then_only_one_naming_a_run_is_read_or_refused() {
+    let test_cases = [
+        InheritedArgvTestCase {
+            description: "flags only the CLI's own grammar reads don't refuse a command naming no run",
+            argv: &["plan", "--vars", r#"{"x": NaN}"#, "--select", "orders"],
+            expected_argv: Ok(None),
+        },
+        InheritedArgvTestCase {
+            description: "the same flags refuse a command naming a run, whose settings can't be merged",
+            argv: &[
+                "plan",
+                "--vars",
+                r#"{"x": NaN}"#,
+                "--select",
+                "failed:01a1d3b9",
+            ],
+            expected_argv: Err("--vars"),
+        },
+        InheritedArgvTestCase {
+            description: "a run named in an attached --select= is still found, and refused the same way",
+            argv: &[
+                "build",
+                "--select=failed:01a1d3b9",
+                "--vars",
+                r#"{"x": NaN}"#,
+            ],
+            expected_argv: Err("--vars"),
+        },
+        InheritedArgvTestCase {
+            description: "a run named in an attached -s is still found, and refused the same way",
+            argv: &["build", "-sfailed:01a1d3b9", "--vars", r#"{"x": NaN}"#],
+            expected_argv: Err("--vars"),
+        },
+        InheritedArgvTestCase {
+            description: "the same flags with --no-inherit take the run's nodes only, so nothing is refused",
+            argv: &[
+                "build",
+                "--select",
+                "failed:01a1d3b9",
+                "--vars",
+                r#"{"x": NaN}"#,
+                "--no-inherit",
+            ],
+            expected_argv: Ok(None),
+        },
+    ];
+    for test_case in test_cases {
+        let argv: Vec<String> = test_case
+            .argv
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let actual = inherited_argv(&argv, || {
+            PastRunSource::Unavailable("no past run is read".to_owned())
+        })
+        .map_err(|error| {
+            test_case
+                .expected_argv
+                .err()
+                .filter(|fragment| error.contains(fragment))
+                .unwrap_or(error.as_str())
+                .to_owned()
+        });
+        assert_eq!(
+            actual,
+            test_case
+                .expected_argv
+                .map(|argv| argv
+                    .map(|tokens| tokens.iter().map(|token| (*token).to_owned()).collect()))
+                .map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_abbreviated_option_before_the_verb_when_inheriting_then_the_settings_follow_the_verb() {
+    let test_cases = [InheritedCommandTestCase {
+        description: "an abbreviated --project-dir is skipped to find the verb",
+        command: &["--project", "shop", "build", "--select", "failed:01a1d3b9"],
+        expected_command: &[
+            "--project",
+            "shop",
+            "build",
+            "--warehouse=BIG",
+            "--select",
+            "failed:01a1d3b9",
+        ],
+    }];
+    let run = PastRunSettings {
+        run_id: "01a1d3b9".to_owned(),
+        settings: std::collections::BTreeMap::from([(
+            "warehouse".to_owned(),
+            serde_json::json!("BIG"),
+        )]),
+    };
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        assert_eq!(
+            inherited_command(&command, &run),
+            Ok(test_case
+                .expected_command
+                .iter()
+                .map(|token| (*token).to_owned())
+                .collect::<Vec<String>>()),
             "{}",
             test_case.description
         );

@@ -1768,6 +1768,31 @@ class RunSelectorPlanTestCase:
 
 
 @dataclass(frozen=True)
+class InheritedRunSettingsTestCase:
+    description: str
+    # The rebuild's arguments after `build`; `{run}` is the first build's ID.
+    arguments: tuple[str, ...]
+    expected_day: int
+
+
+@dataclass(frozen=True)
+class RecordedSettingsTestCase:
+    description: str
+    # The command after `sqb --project-dir <project>`.
+    command: tuple[str, ...]
+    expected_settings: list[str | None]
+
+
+@dataclass(frozen=True)
+class UnrecordedRunSettingsTestCase:
+    description: str
+    # The project's Recall settings.
+    recall_toml: str
+    # The refusal, after the run's ID.
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class RunSelectorRefusalTestCase:
     description: str
     # The plan's selectors; `{short}` is the failed run's first 7 characters.

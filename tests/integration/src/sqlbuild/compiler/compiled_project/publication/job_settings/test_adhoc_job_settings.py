@@ -17,9 +17,13 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     AdhocGroupRefusalTestCase,
     FrozenJobSelectorsTestCase,
     GroupPreviewTestCase,
+    InheritedSettingsTestCase,
     JobPreviewRunTestCase,
+    LaunchedRerunTestCase,
     LoaderWarehouseTestCase,
     LocationWarehouseTestCase,
+    NarrowedJobRunTestCase,
+    OperatorRerunTestCase,
     PublishedJobRunTestCase,
     TypedWarehouseTestCase,
     WarehouseFailureTestCase,
@@ -47,6 +51,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     job_run,
     job_settings_location,
     loader_warehouses,
+    operator_check,
     planned_actions,
     planned_members,
     preview,
@@ -637,3 +642,142 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
             error or reason,
         ), f"{command}: {launched}"
     assert group["status"] == "success", group
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedSettingsTestCase(
+            description="a rerun naming a past run runs with that run's vars and full refresh",
+            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            rerun_flags=(),
+            expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_amounts=[(5,)],
+        ),
+        InheritedSettingsTestCase(
+            description="a typed var overrides the run's and its full refresh still applies",
+            first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
+            rerun_flags=("--vars", '{"amount": "9"}'),
+            expected_settings={"full_refresh": True, "vars": {"amount": "9"}},
+            expected_amounts=[(9,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_the_rerun_starts_from_them(
+    test_case: InheritedSettingsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        first: dict[str, Any] = adhoc_run(location, list(test_case.first))
+        command: list[str] = ["build", "--select", f"run:{first['run_id']}", *test_case.rerun_flags]
+        checked: dict[str, Any] = dry_run(location, command)
+        rerun: dict[str, Any] = adhoc_run(location, command)
+        amounts: list[tuple[Any, ...]] = duckdb_rows(
+            location.project / "warehouse.duckdb",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
+        )
+    assert (first["status"], rerun["status"]) == ("success", "success"), rerun
+    assert (checked["settings"], rerun["settings"]) == (
+        test_case.expected_settings,
+        test_case.expected_settings,
+    ), (checked, rerun)
+    assert amounts == test_case.expected_amounts
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OperatorRerunTestCase(
+            description="an Operator reruns a job run with the settings it ran with under run.rerun",
+            job="limited_job",
+            flags=(),
+            expected_settings={"concurrency": 1},
+            expected_permissions=[("run.rerun", True)],
+        ),
+        OperatorRerunTestCase(
+            description="an Operator reruns a job run with --no-inherit under run.rerun, and its job's own settings apply",
+            job="limited_job",
+            flags=("--no-inherit",),
+            expected_settings={"concurrency": 1},
+            expected_permissions=[("run.rerun", True)],
+        ),
+        OperatorRerunTestCase(
+            description="an Operator's rerun of a job that rewrites history still needs run.rewrite_history",
+            job="refresh_job",
+            flags=(),
+            expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_permissions=[("run.rerun", True), ("run.rewrite_history", False)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_run_with_settings_when_an_operator_reruns_it_then_run_rerun_decides(
+    test_case: OperatorRerunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        run: dict[str, Any] = job_run(location, test_case.job)
+        checked: dict[str, Any] = operator_check(
+            location, tmp_path / "control", run["run_id"], test_case.flags
+        )
+    decided: list[tuple[str, bool]] = [
+        (permission["action"], permission["allowed"]) for permission in checked["permissions"]
+    ]
+    assert (checked["error"], checked["settings"], decided) == (
+        None,
+        test_case.expected_settings,
+        test_case.expected_permissions,
+    ), checked
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LaunchedRerunTestCase(
+            description="vars a person added when launching the job need run.vars, as if typed now",
+            launch=("build", "--select", "job:limited_job", "--vars", '{"amount": "7"}'),
+            expected_settings={"vars": {"amount": "7"}},
+            expected_permissions=[("run.adhoc", False), ("run.vars", False)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_run_a_person_launched_with_extra_settings_when_an_operator_reruns_it_then_they_need_their_permissions(
+    test_case: LaunchedRerunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        run: dict[str, Any] = adhoc_run(location, list(test_case.launch))
+        checked: dict[str, Any] = operator_check(location, tmp_path / "control", run["run_id"], ())
+    decided: list[tuple[str, bool]] = [
+        (permission["action"], permission["allowed"]) for permission in checked["permissions"]
+    ]
+    assert (checked["settings"], decided) == (
+        test_case.expected_settings,
+        test_case.expected_permissions,
+    ), checked
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NarrowedJobRunTestCase(
+            description="a job run narrowed to two past runs' nodes takes neither run's settings",
+            job="limited_job",
+            expected_status="success",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_runs_of_a_job_when_a_run_of_it_is_narrowed_to_both_then_it_runs(
+    test_case: NarrowedJobRunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        first: dict[str, Any] = job_run(location, test_case.job)
+        second: dict[str, Any] = job_run(location, test_case.job)
+        narrowed: dict[str, Any] = job_run(
+            location, test_case.job, (f"run:{first['run_id']}", f"run:{second['run_id']}")
+        )
+    assert narrowed["status"] == test_case.expected_status, narrowed

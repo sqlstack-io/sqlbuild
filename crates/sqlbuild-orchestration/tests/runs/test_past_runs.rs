@@ -1,12 +1,19 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::json;
 
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
-use crate::runs::models::PastRunResults;
+use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::models::{PastRunResults, RunWindow};
+use crate::runs::tests::claim_helpers::{publish_audit_results, succeed};
 use crate::runs::tests::helpers::{insert_check, queue, request, set_node_status, snapshot};
-use crate::runs::tests::test_types::PastRunLookupTestCase;
+use crate::runs::tests::test_types::{
+    IgnoredAuditFailuresTestCase, PastRunLookupTestCase, PastRunSettingsTestCase,
+};
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -152,6 +159,181 @@ fn given_runs_when_run_selectors_name_them_then_full_ids_and_unique_prefixes_rea
                         ))
                         .collect())
                     .map_err(str::to_owned),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_run_with_cursor_flags_when_read_then_its_window_replaces_them_in_the_settings_it_carries()
+ {
+    let windowed = Some(RunWindow::Integer { start: 1, end: 9 });
+    let test_cases = [
+        PastRunSettingsTestCase {
+            description: "SQLite: the window's cursors replace the stale cursor flag",
+            backend: Backend::Sqlite,
+            window: windowed.clone(),
+            expected_settings: r#"{"end_cursor_int":"9","start_cursor_int":"1","warehouse":"BIG"}"#,
+        },
+        PastRunSettingsTestCase {
+            description: "SQLite: a run without a window keeps its cursor flags",
+            backend: Backend::Sqlite,
+            window: None,
+            expected_settings: r#"{"start_cursor_ts":"2026-01-01","warehouse":"BIG"}"#,
+        },
+        PastRunSettingsTestCase {
+            description: "PostgreSQL: the window's cursors replace the stale cursor flag",
+            backend: Backend::Postgres,
+            window: windowed,
+            expected_settings: r#"{"end_cursor_int":"9","start_cursor_int":"1","warehouse":"BIG"}"#,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let mut launched = request((location, published.snapshot_id), FIRST, 1, &["orders"]);
+            launched.settings = BTreeMap::from([
+                ("start_cursor_ts".into(), json!("2026-01-01")),
+                ("warehouse".into(), json!("BIG")),
+            ]);
+            launched.window = test_case.window.clone();
+            queue(store, &launched).await;
+            let ids = BTreeSet::from(["01a1d3b9-0000-7000-8000-000000000001".to_owned()]);
+            let transaction = begin(store, TransactionMode::Read).await.expect("read");
+            let (transaction, past) = read_past_runs(transaction, (location, "development"), &ids)
+                .await
+                .expect("read past runs");
+            commit(transaction).await.expect("commit");
+            let settings = past
+                .expect("the run is found")
+                .into_values()
+                .map(|run| serde_json::to_string(&run.settings).expect("settings JSON"))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                settings,
+                vec![test_case.expected_settings.to_owned()],
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_ignored_audit_failures_when_failed_names_the_run_then_only_failures_it_did_not_ignore_are_failed()
+ {
+    let test_cases = [
+        IgnoredAuditFailuresTestCase {
+            description: "SQLite: the ignored not_null check on orders is left out; the failed model, the unique check and not_null on customers stay",
+            backend: Backend::Sqlite,
+            audits: &[("not_null", true)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+        IgnoredAuditFailuresTestCase {
+            description: "SQLite: a warning is no ignored failure, so every failed check stays",
+            backend: Backend::Sqlite,
+            audits: &[("not_null", false)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:not_null:model:orders:order_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+        IgnoredAuditFailuresTestCase {
+            description: "PostgreSQL: the ignored not_null check on orders is left out; the failed model, the unique check and not_null on customers stay",
+            backend: Backend::Postgres,
+            audits: &[("not_null", true)],
+            expected_failed: &[
+                "audit:not_null:model:customers:customer_id",
+                "audit:unique:model:orders:order_id",
+                "customers",
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let run_id = Uuid::from_u128(FIRST);
+            queue(
+                store,
+                &request(
+                    (location, published.snapshot_id),
+                    FIRST,
+                    1,
+                    &["customers", "orders"],
+                ),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("claimable");
+            let audits: Vec<(String, bool)> = test_case
+                .audits
+                .iter()
+                .map(|(audit, ignored)| ((*audit).to_owned(), *ignored))
+                .collect();
+            publish_audit_results(store, &claim, &audits).await;
+            succeed(store, &claim).await;
+            set_node_status(store, (run_id, "customers"), "failed").await;
+            for check in [
+                "audit:not_null:model:orders:order_id",
+                "audit:unique:model:orders:order_id",
+                "audit:not_null:model:customers:customer_id",
+            ] {
+                insert_check(store, (run_id, check), "failed").await;
+            }
+            let transaction = begin(store, TransactionMode::Read).await.expect("read");
+            let ids = BTreeSet::from([run_id.to_string()]);
+            let (transaction, past) = read_past_runs(transaction, (location, "development"), &ids)
+                .await
+                .expect("read past runs");
+            commit(transaction).await.expect("commit");
+            let failed = past
+                .expect("the run")
+                .remove(&run_id.to_string())
+                .expect("its results")
+                .failed;
+            assert_eq!(
+                failed,
+                test_case
+                    .expected_failed
+                    .iter()
+                    .map(|key| (*key).to_owned())
+                    .collect(),
                 "{}",
                 test_case.description
             );
