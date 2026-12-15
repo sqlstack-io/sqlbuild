@@ -10,6 +10,7 @@ from scripts.build_features.constants import (
     BUILD_DEPENDENCIES_HEADING,
     HOST_SIDE,
     PROC_MACRO_MARKER,
+    REPEAT_MARKER,
     TARGET_SIDE,
     TREE_FIELD_SEPARATOR,
     TREE_FORMAT,
@@ -20,7 +21,7 @@ from scripts.build_features.models import ResolvedCrate
 
 
 def run_cargo_tree(*, root: Path, selection: tuple[str, ...], target: str) -> str:
-    """Return `cargo tree` output for the selected package on one target, without dedupe."""
+    """Return `cargo tree` output for one package and target; repeats end in `REPEAT_MARKER`."""
     completed: subprocess.CompletedProcess[str] = subprocess.run(
         (
             "cargo",
@@ -35,7 +36,6 @@ def run_cargo_tree(*, root: Path, selection: tuple[str, ...], target: str) -> st
             TREE_FORMAT,
             "--prefix",
             "indent",
-            "--no-dedupe",
             "--color",
             "never",
         ),
@@ -64,7 +64,7 @@ def parse_cargo_tree(output: str) -> dict[ResolvedCrate, frozenset[str]]:
         if TREE_FIELD_SEPARATOR not in body:
             continue
         open_ancestors = _enclosing(ancestors=open_ancestors, depth=depth)
-        package, features = body.split(TREE_FIELD_SEPARATOR, 1)
+        package, features = body.removesuffix(REPEAT_MARKER).split(TREE_FIELD_SEPARATOR, 1)
         host: bool = PROC_MACRO_MARKER in package or any(on_host for _, on_host in open_ancestors)
         name: str = " ".join(package.replace(PROC_MACRO_MARKER, "").split()[:2])
         crate: ResolvedCrate = ResolvedCrate(package=name, side=HOST_SIDE if host else TARGET_SIDE)
