@@ -17,8 +17,6 @@ export type CommandParts = {
 	vars?: string[];
 };
 
-const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
-
 /**
  * The words a POSIX shell splits `text` into, so a command pasted from a terminal reaches the server as the
  * terminal would pass it: whitespace separates words outside quotes, single quotes keep everything,
@@ -101,14 +99,16 @@ export function parseCommand(text: string): CommandParts {
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
 		if (token.startsWith('-')) {
-			if (SELECTOR_FLAGS.has(token)) {
-				mode = token === '--exclude' ? 'exclude' : 'select';
-				continue;
-			}
-			mode = 'select';
 			const equals = token.indexOf('=');
 			const name = equals > 0 ? token.slice(0, equals) : token;
 			const spec = flagSpec(verb, name);
+			// `--select` and `--exclude`, as the CLI's table types them: the words after one, or its `=` value, are selectors.
+			if (spec?.type === 'selector') {
+				mode = spec.dest === 'exclude' ? 'exclude' : 'select';
+				if (equals > 0) (mode === 'exclude' ? exclude : select).push(token.slice(equals + 1));
+				continue;
+			}
+			mode = 'select';
 			let value: string | true = true;
 			if (equals > 0) value = token.slice(equals + 1);
 			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];

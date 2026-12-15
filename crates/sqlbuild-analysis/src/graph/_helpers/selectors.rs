@@ -6,23 +6,24 @@ use std::convert::Infallible;
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::_helpers::run_selectors::{audit, run_results};
 use crate::graph::constants::{
-    AUDIT_KIND, EMPTY_SELECTOR_CODE, EMPTY_VALUE_CODE, EXPANSION_MARKER, FOLDER_SEPARATOR,
-    FUNCTION_KIND_ALIAS, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, JOBS_ROOT,
-    KIND_SEPARATOR, LOAD_RESOURCE, MISPLACED_MARKER_CODE, MISSING_NAME_CODE, MODEL_RESOURCE,
-    MODEL_ROOT, MODEL_ROOT_PREFIX, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_ROOT_CODE,
-    PATH_ROOT_ERROR, PATH_SELECTOR_CODE, PATH_SEPARATOR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE,
-    RUN_SELECTOR_KINDS, SEED_RESOURCE, SELECTABLE_NODE_KINDS, SOURCE_RESOURCE, SQL_FILE_SUFFIX,
-    SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, TAG_KIND, TEST_KIND,
-    UDF_RESOURCE, UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_KIND_CODE,
-    UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE, UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE, UNMAPPED_KINDS,
+    FUNCTION_KIND_ALIAS, JOBS_ROOT, MODEL_RESOURCE, MODEL_ROOT, MODEL_ROOT_PREFIX, PATH_ROOT_CODE,
+    PATH_ROOT_ERROR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, SELECTABLE_NODE_KINDS,
+    SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, UDF_RESOURCE,
+    UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE,
+    UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
 };
-use crate::graph::errors::SelectorError;
-use crate::graph::models::{
-    BuildResources, EdgeDirection as Direction, ParsedSelector, ProjectGraph,
-};
+use crate::graph::models::{BuildResources, EdgeDirection as Direction, ProjectGraph};
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_core::text::main::close_matches::close_matches;
 use sqlbuild_core::text::main::glob_match::glob_match;
+use sqlbuild_selector_syntax::selector::constants::{
+    AUDIT_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, KIND_SEPARATOR,
+    LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE, RUN_SELECTOR_KINDS,
+    SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
+};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 pub(crate) type Keys = BTreeSet<ObjectKey>;
 type Resolved = Result<Keys, SelectorError>;
@@ -245,92 +246,6 @@ pub(crate) fn needs_jobs(graph: &ProjectGraph, selectors: &[String], also_known:
             }
             _ => false,
         })
-}
-
-pub(crate) fn parse(raw: &str) -> Result<ParsedSelector, SelectorError> {
-    let stripped: &str = raw.trim_matches(char::is_whitespace);
-    if stripped.is_empty() {
-        return Err(error(EMPTY_SELECTOR_CODE, "empty selector".to_owned()));
-    }
-    let upstream: bool = stripped.starts_with(EXPANSION_MARKER);
-    let downstream: bool = stripped.ends_with(EXPANSION_MARKER);
-    let core: &str = stripped
-        .trim_start_matches(EXPANSION_MARKER)
-        .trim_end_matches(EXPANSION_MARKER);
-    if core.is_empty() {
-        return Err(error(
-            MISSING_NAME_CODE,
-            format!("selector '{stripped}' has no name after removing '+' markers"),
-        ));
-    }
-    if core.contains(EXPANSION_MARKER) {
-        return Err(error(
-            MISPLACED_MARKER_CODE,
-            format!("selector '{stripped}' contains '+' in an unsupported position"),
-        ));
-    }
-    if let Some((start, end)) = core.split_once(PATH_SEPARATOR) {
-        let (start, end) = (
-            start.trim_matches(char::is_whitespace),
-            end.trim_matches(char::is_whitespace),
-        );
-        if start.is_empty() || end.is_empty() {
-            return Err(error(
-                PATH_SELECTOR_CODE,
-                format!("path selector '{stripped}' requires names on both sides of '~'"),
-            ));
-        }
-        return Ok(ParsedSelector::Path {
-            start: start.to_owned(),
-            end: end.to_owned(),
-            upstream,
-            downstream,
-        });
-    }
-    let (kind, value): (&str, &str) = match core.split_once(KIND_SEPARATOR) {
-        Some((prefix, value)) => {
-            if !is_selector_kind(prefix) {
-                return Err(error(
-                    UNKNOWN_KIND_CODE,
-                    format!("unknown selector type '{prefix}' in '{stripped}'"),
-                ));
-            }
-            if value.is_empty() {
-                return Err(error(
-                    EMPTY_VALUE_CODE,
-                    format!("selector '{stripped}' has empty value after ':'"),
-                ));
-            }
-            (prefix, value)
-        }
-        None if core.contains(FOLDER_SEPARATOR) => (PATH_KIND, core.trim_matches(FOLDER_SEPARATOR)),
-        None => (NAME_KIND, core),
-    };
-    Ok(ParsedSelector::Kind {
-        kind: kind.to_owned(),
-        value: value.to_owned(),
-        upstream,
-        downstream,
-    })
-}
-
-fn is_selector_kind(prefix: &str) -> bool {
-    [
-        SEED_RESOURCE,
-        SOURCE_RESOURCE,
-        LOAD_RESOURCE,
-        TAG_KIND,
-        PATH_KIND,
-        TEST_KIND,
-        JOB_KIND,
-        JOB_GROUP_KIND,
-        JOBPATH_KIND,
-        NODE_KIND_KIND,
-        AUDIT_KIND,
-    ]
-    .contains(&prefix)
-        || RUN_SELECTOR_KINDS.contains(&prefix)
-        || UNMAPPED_KINDS.contains(&prefix)
 }
 
 /// Python's `match_selector_keys`: the keys one parsed selector names before `+` expansion.

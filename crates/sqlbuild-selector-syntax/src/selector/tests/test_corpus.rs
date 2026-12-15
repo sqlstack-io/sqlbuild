@@ -1,0 +1,72 @@
+use crate::selector::tests::helpers::{committed_corpus, written_corpus};
+use crate::selector::tests::test_types::CorpusTestCase;
+
+#[test]
+fn given_ui_selector_corpus_when_parsing_each_input_then_tokens_match_the_committed_fixture() {
+    let test_cases = [CorpusTestCase {
+        description: "every kind and S-code, + on either side, paths, comma parts, whitespace and UTF-16 offsets; run `make ui-selector-wasm` to update",
+        inputs: &[
+            "",
+            "  \t ",
+            "stg_orders",
+            "stg_orders+",
+            "+stg_orders",
+            "+stg_orders+",
+            "++stg_orders++",
+            "models/staging",
+            "/models/staging/",
+            "sql/models/staging+",
+            "seed:countries",
+            "source:raw.orders",
+            "load:raw_orders",
+            "tag:finance",
+            "+tag:finance+",
+            "path:sql/models/staging",
+            "test:test_orders",
+            "job:daily",
+            "job_group:nightly",
+            "jobpath:finance/",
+            "kind:model",
+            "audit:orders_not_null",
+            "run:9d21",
+            "failed:9d21",
+            "skipped:9d21",
+            "asset:refund_feed",
+            "loader:raw_orders",
+            "check:fresh_orders",
+            "tag:a:b",
+            "stg_orders~fct_orders",
+            "+stg_orders~fct_orders+",
+            "stg_orders~",
+            "~fct_orders",
+            " ~ ",
+            "a,,b",
+            ",",
+            "a,",
+            "a+b",
+            "+a+b+",
+            "+",
+            "++",
+            "foo:bar",
+            ":orders",
+            "tag:",
+            "+tag:+",
+            "tag:finance,models/staging",
+            "tag:a,+b+,c~d",
+            "a  b\tc\nd",
+            "  stg_orders+  fct_orders ",
+            "tag:café+ fct_orders",
+            "tag:\u{1f986},b",
+            "say\"hi\\",
+        ],
+        expected_corpus: committed_corpus(),
+    }];
+    for test_case in test_cases {
+        assert_eq!(
+            written_corpus(test_case.inputs),
+            test_case.expected_corpus,
+            "{}",
+            test_case.description,
+        );
+    }
+}

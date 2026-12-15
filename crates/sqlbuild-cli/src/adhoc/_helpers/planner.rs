@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 use sqlbuild_analysis::graph::main::selectors_need_jobs::selectors_need_jobs;
 use sqlbuild_analysis::planner_selection::main::split_unit_test_selectors::split_unit_test_selectors;
@@ -24,6 +22,8 @@ use sqlbuild_orchestration::runs::types::{
     CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
 use sqlbuild_orchestration::snapshots::models::PublicationCache;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::adhoc::_helpers::evaluation::{evaluate, refused_word, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;

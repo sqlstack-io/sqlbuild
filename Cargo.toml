@@ -3,6 +3,7 @@ members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
     "crates/sqlbuild-core",
+    "crates/sqlbuild-selector-syntax",
     "crates/sqlbuild-cursor",
     "crates/sqlbuild-process-ownership",
     "crates/sqlbuild-state",
@@ -43,6 +44,7 @@ order = [
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
+    "sqlbuild-selector-syntax",
     "sqlbuild-cursor",
     "sqlbuild-process-ownership",
     "sqlbuild-state",
@@ -204,6 +206,7 @@ sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
+sqlbuild-selector-syntax = { path = "crates/sqlbuild-selector-syntax" }
 sqlbuild-cursor = { path = "crates/sqlbuild-cursor" }
 sqlbuild-discovery = { path = "crates/sqlbuild-discovery" }
 sqlbuild-load = { path = "crates/sqlbuild-load" }

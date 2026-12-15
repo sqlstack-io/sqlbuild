@@ -16,7 +16,6 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -46,6 +45,7 @@ use sqlbuild_python_project::planner_selection::main::select_project_graph::sele
 use sqlbuild_python_project::project_snapshot::main::job_group_members::job_group_members;
 use sqlbuild_python_project::project_snapshot::main::orchestration_selectors::orchestration_selectors;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use std::time::Instant;
 
 const RICH_LINEAGE: &str = "rich";

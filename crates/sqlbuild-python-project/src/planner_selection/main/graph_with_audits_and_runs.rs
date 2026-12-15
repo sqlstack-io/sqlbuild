@@ -3,8 +3,8 @@
 use std::borrow::Cow;
 
 use pyo3::prelude::{Bound, PyAny, PyResult};
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::planner_selection::_helpers::past_runs::with_audits_and_runs;
 
