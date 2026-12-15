@@ -107,6 +107,8 @@ pub(crate) const POLYGLOT_NESTED_TYPE_NAMES: &[(&str, &str)] = &[
 pub(crate) const POLYGLOT_MAX_DROPPED: &[&str] = &["BIGDECIMAL", "BIGNUMERIC", "STRING"];
 /// The query a type spelling completes, with `)`, so Databricks' parser reads it as a cast target.
 pub(crate) const DATABRICKS_CAST_TYPE_PREFIX: &str = "SELECT CAST(NULL AS ";
+/// The table a type spelling completes, with `)`, so Databricks' parser reads it as a column's type.
+pub(crate) const DATABRICKS_COLUMN_TYPE_PREFIX: &str = "CREATE TABLE t (c ";
 /// DECIMAL's precision and scale where Databricks' spelling leaves them out.
 pub(crate) const DATABRICKS_DEFAULT_DECIMAL: (u32, u32) = (10, 0);
 /// The type Databricks gives every string expression, a cast to CHAR(n) or VARCHAR(n) included.

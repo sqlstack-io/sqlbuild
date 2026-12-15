@@ -185,6 +185,42 @@ fn given_a_databricks_type_spelling_when_normalising_then_its_parser_decides_and
             expected_as_polyglot: false,
         },
         DatabricksTypeTestCase {
+            description: "a collation keeps another length",
+            spelling: "CHAR(3) COLLATE UTF8_LCASE",
+            expected_type: Some(("CHAR(3)", TypeFamily::String)),
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a collated STRING has no length",
+            spelling: "STRING COLLATE UTF8_LCASE",
+            expected_type: Some(("STRING", TypeFamily::String)),
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a collation without its name is not a type",
+            spelling: "VARCHAR(10) COLLATE",
+            expected_type: None,
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a column option after a collation is not a type",
+            spelling: "VARCHAR(10) COLLATE UTF8_BINARY NOT NULL",
+            expected_type: None,
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a number takes no collation",
+            spelling: "INT COLLATE UTF8_BINARY",
+            expected_type: None,
+            expected_as_polyglot: false,
+        },
+        DatabricksTypeTestCase {
+            description: "a custom type without a collation stays custom",
+            spelling: "VARIANT",
+            expected_type: Some(("VARIANT", TypeFamily::Other)),
+            expected_as_polyglot: true,
+        },
+        DatabricksTypeTestCase {
             description: "an interval keeps its fields",
             spelling: "INTERVAL YEAR TO MONTH",
             expected_type: Some(("INTERVALYEARTOMONTH", TypeFamily::Other)),

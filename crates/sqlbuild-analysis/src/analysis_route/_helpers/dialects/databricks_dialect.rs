@@ -2,14 +2,15 @@
 
 use sqlbabel_semantics::dialects::constants::DATABRICKS;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::expressions::columns::models::{ColumnConstraint, ColumnDef};
 use sqlbabel_syntax::{DataType, Expression};
 use sqlbabel_syntax_databricks::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::type_spelling::family_session_type;
 use crate::analysis_route::constants::{
-    DATABRICKS_BOOLEAN_TYPE, DATABRICKS_CAST_TYPE_PREFIX, DATABRICKS_DATE_TYPE,
-    DATABRICKS_DEFAULT_DECIMAL, DATABRICKS_DIALECT, DATABRICKS_STRING_TYPE, UNQUOTED_STUB_PREFIX,
-    UNSCANNED_CONSTRUCT,
+    DATABRICKS_BOOLEAN_TYPE, DATABRICKS_CAST_TYPE_PREFIX, DATABRICKS_COLUMN_TYPE_PREFIX,
+    DATABRICKS_DATE_TYPE, DATABRICKS_DEFAULT_DECIMAL, DATABRICKS_DIALECT, DATABRICKS_STRING_TYPE,
+    UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
 };
 use crate::analysis_route::models::{DatabricksDialect, ParserGap};
 use crate::analysis_route::types::NativeDialect;
@@ -95,9 +96,47 @@ fn cast_target(spelling: &str) -> Option<DataType> {
         return None;
     };
     match (select.expressions.as_slice(), &select.from) {
-        ([Expression::Cast(cast)], None) => Some(cast.to.clone()),
+        ([Expression::Cast(cast)], None) => match &cast.to {
+            DataType::Custom { .. } => {
+                collated_string_type(spelling).or_else(|| Some(cast.to.clone()))
+            }
+            to => Some(to.clone()),
+        },
         _ => None,
     }
+}
+
+/// A collated string column's type, which keeps the length a cast's custom type drops.
+fn collated_string_type(spelling: &str) -> Option<DataType> {
+    let parsed: Parsed = match parse_strict(&format!("{DATABRICKS_COLUMN_TYPE_PREFIX}{spelling})"))
+    {
+        Ok(parsed) => parsed,
+        Err(StrictFailure::Parse(_) | StrictFailure::Uncovered { .. }) => return None,
+    };
+    let ([Expression::CreateTable(table)], []) =
+        (parsed.statements.as_slice(), parsed.gaps.as_slice())
+    else {
+        return None;
+    };
+    let ([column], []) = (table.columns.as_slice(), table.constraints.as_slice()) else {
+        return None;
+    };
+    let collated: bool = matches!(
+        column.constraints.as_slice(),
+        [ColumnConstraint::Collate(_)]
+    );
+    let string: bool = matches!(
+        column.data_type,
+        DataType::String { .. } | DataType::Char { .. } | DataType::VarChar { .. }
+    );
+    let mut bare: ColumnDef = column.clone();
+    bare.constraints.clear();
+    bare.constraint_order.clear();
+    let plain: ColumnDef = ColumnDef {
+        name: column.name.clone(),
+        ..ColumnDef::new(String::new(), column.data_type.clone())
+    };
+    (collated && string && bare == plain).then(|| column.data_type.clone())
 }
 
 /// One spelling for every way of writing a Databricks type, in Polyglot's names where they agree.
