@@ -10,17 +10,22 @@ from sqlbuild.compiler.compile.types import FunctionLanguage
 
 _PYTHON_LANGUAGE: str = "python"
 
+type _Column = list[str] | dict[str, str | bool]
+
 
 def project_schema(project: Any) -> dict[str, Any]:
     """Sources, seeds, models with typed columns, and scalar Python functions, by resolved name."""
 
-    relations: dict[str, list[list[str]]] = {}
+    relations: dict[str, list[_Column]] = {}
     for source in getattr(project, "sources", ()):
         entry: Any = source.source_entry
         relations.update(
             _typed_relation(
                 parts=(entry.database, entry.schema, entry.table or entry.name),
-                columns=((column.name, getattr(column, "type", None)) for column in entry.columns),
+                columns=(
+                    (column.name, getattr(column, "type", None), getattr(column, "nullable", None))
+                    for column in entry.columns
+                ),
             )
         )
     for seed in getattr(project, "seeds", ()):
@@ -28,7 +33,10 @@ def project_schema(project: Any) -> dict[str, Any]:
         relations.update(
             _typed_relation(
                 parts=(destination.database, destination.schema, destination.name),
-                columns=((column.name, column.type) for column in seed.schema_entry.columns),
+                columns=(
+                    (column.name, column.type, column.nullable)
+                    for column in seed.schema_entry.columns
+                ),
             )
         )
     for model in getattr(project, "models", ()):
@@ -39,7 +47,9 @@ def project_schema(project: Any) -> dict[str, Any]:
         relations.update(
             _typed_relation(
                 parts=(destination.database, destination.schema, destination.name),
-                columns=((column.name, column.type) for column in schema_entry.columns),
+                columns=(
+                    (column.name, column.type, column.nullable) for column in schema_entry.columns
+                ),
             )
         )
     return {
@@ -99,15 +109,23 @@ def _function_name(function: Any) -> str:
 
 
 def _typed_relation(
-    *, parts: tuple[str | None, ...], columns: Iterable[tuple[str, str | None]]
-) -> dict[str, list[list[str]]]:
-    """One relation keyed by its resolved name when every column has a declared type, else none."""
+    *, parts: tuple[str | None, ...], columns: Iterable[tuple[str, str | None, bool | None]]
+) -> dict[str, list[_Column]]:
+    """One relation keyed by its resolved name when every column has a declared type, else none.
 
-    typed: list[list[str]] = []
-    for name, column_type in columns:
+    A column declared NOT NULL says so as a declaration only: nothing checked the rows a local
+    test reads, so SQLBabel still refuses a NOT IN over it unless `not_in_nullable` is allowed.
+    """
+
+    typed: list[_Column] = []
+    for name, column_type, nullable in columns:
         if not column_type:
             return {}
-        typed.append([resolved_name(name), column_type])
+        typed.append(
+            [resolved_name(name), column_type]
+            if nullable is not False
+            else {"name": resolved_name(name), "type": column_type, "declared_not_null": True}
+        )
     if not typed:
         return {}
     return {".".join(resolved_name(part) for part in parts if part): typed}

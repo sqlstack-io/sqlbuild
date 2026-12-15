@@ -65,6 +65,60 @@ _NO_CONNECTION: tuple[tuple[str, str], ...] = (
 )
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
+# A scenario's NOT IN over a seed column declared NOT NULL: the declaration is no proof that the
+# loaded rows hold no NULL, so the scenario needs `not_in_nullable` allowed to run locally.
+_NOT_IN_DECLARED: dict[str, str] = {
+    "sql/seeds/cancelled_orders.csv": "order_id\n2\n",
+    "sql/seeds/cancelled_orders.yml": (
+        "seeds:\n  - name: cancelled_orders\n    description: Cancelled orders.\n    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n        nullable: false\n"
+    ),
+    "sql/models/marts/order_openness.sql": (
+        "MODEL (description 'Whether each order is still open.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        '  order_id NOT IN (SELECT order_id FROM __seed("cancelled_orders")) AS is_open\n'
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/scenarios/order_openness__cancelled.sql": (
+        "SCENARIO (description 'A cancelled order is not open.');\n\nWITH\n"
+        "__source__raw_orders AS (\n"
+        "  SELECT 1 AS order_id, 'completed' AS status\n"
+        "  UNION ALL SELECT 2 AS order_id, 'cancelled' AS status\n"
+        "),\n"
+        "__expected__order_openness AS (\n"
+        "  SELECT 1 AS order_id, TRUE AS is_open\n"
+        "  UNION ALL SELECT 2 AS order_id, FALSE AS is_open\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+}
+# CHECK_XML runs in DuckDB through SQLBabel's own Python function, not a project function.
+_XML_CHECK: dict[str, str] = {
+    "sql/sources/raw_notes.yml": (
+        "sources:\n  - name: raw_notes\n    description: Raw order notes.\n"
+        "    database: RAW\n    schema: shop\n    table: notes\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+        "      - name: note\n        type: VARCHAR\n"
+    ),
+    "sql/models/marts/note_checks.sql": (
+        "MODEL (description 'Whether each order note is well-formed XML.');\n\n"
+        'SELECT order_id, CHECK_XML(note) IS NULL AS is_xml\nFROM __source("raw_notes")\n'
+    ),
+    "tests/unit/test_note_checks.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_notes AS (\n"
+        "  SELECT 1 AS order_id, '<note>gift</note>' AS note\n"
+        "  UNION ALL SELECT 2 AS order_id, '<note>gift' AS note\n"
+        "),\n"
+        "__expected__note_checks AS (\n"
+        "  SELECT 1 AS order_id, TRUE AS is_xml\n"
+        "  UNION ALL SELECT 2 AS order_id, FALSE AS is_xml\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+}
 _HASH_OVERRIDE: str = (
     "FUNCTION (\n  arguments (x VARCHAR),\n  returns NUMBER(19,0),\n  replaces HASH,\n"
     "  dialect duckdb\n);\nhash(x)\n"
@@ -906,6 +960,30 @@ if __name__ == "__main__":
             command=("test", "--sql", "--run-on", "local", "--select", "test_stg_orders"),
             expected_exit_code=0,
             expected_text="relied on: HASH (override)  1 real model",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="a scenario's NOT IN over a column only declared NOT NULL can't run locally",
+            project_toml_suffix="",
+            extra_files=_NOT_IN_DECLARED,
+            command=("scenario", "test", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="SBL0003  SQLBabel can't convert IN for these types",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="allowing not_in_nullable runs that scenario locally",
+            project_toml_suffix="\n[testing.local]\nallow = { not_in_nullable = true }\n",
+            extra_files=_NOT_IN_DECLARED,
+            command=("scenario", "test", "--run-on", "local"),
+            expected_exit_code=0,
+            expected_text="order_openness__cancelled  PASS     local",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="SQLBabel's own Python functions, such as CHECK_XML, run locally",
+            project_toml_suffix="",
+            extra_files=_XML_CHECK,
+            command=("test", "--sql", "--run-on", "local", "--select", "test_note_checks"),
+            expected_exit_code=0,
+            expected_text="test_note_checks      PASS     local",
         ),
         LocalTestInputsE2ETestCase(
             description="warehouse runs ignore the allowance",

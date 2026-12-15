@@ -155,12 +155,15 @@ class LocalTestAdapter(DuckDbAdapter):
             connection.complete()
         for function in missing:
             name: str = function["name"]
-            handler: Callable[..., Any] = self._handler(name)
+            # SQLBabel brings the handlers of its own runtime functions, such as XML parsing.
+            handlers: dict[str, Callable[..., Any]] = (
+                {name: self._handler(name)} if name in self._function_sources else {}
+            )
             try:
                 sqlbabel.register_functions(
                     connection=connection.raw_connection,
                     functions=[function],
-                    handlers={name: handler},
+                    handlers=handlers,
                 )
             except Exception as error:
                 raise LocalRunRefusedError(
