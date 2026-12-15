@@ -18,29 +18,47 @@ pub(crate) fn folder_problems(
     checked: &Checked<'_>,
     (ignored, extra): (&IgnoreRules, &[String]),
 ) -> Vec<LayoutProblem> {
-    let directory: PathBuf = checked
-        .folder
-        .map_or(root.to_path_buf(), |name| root.join(name));
-    let Ok(entries) = fs::read_dir(&directory) else {
-        return Vec::new();
-    };
     let mut problems: Vec<LayoutProblem> = Vec::new();
+    entry_problems(
+        root,
+        (checked, checked.folder),
+        (ignored, extra),
+        &mut problems,
+    );
+    problems
+}
+
+/// The entries of `folder`, the checked folder or a folder on the way to an extra path, that the layout does not allow; inside the latter only that path is exempt.
+fn entry_problems(
+    root: &Path,
+    (checked, folder): (&Checked<'_>, Option<&str>),
+    (ignored, extra): (&IgnoreRules, &[String]),
+    problems: &mut Vec<LayoutProblem>,
+) {
+    let directory: PathBuf = folder.map_or(root.to_path_buf(), |name| root.join(name));
+    let Ok(entries) = fs::read_dir(&directory) else {
+        return;
+    };
+    let within_checked: bool = folder == checked.folder;
     for entry in entries.flatten() {
         let name: String = entry.file_name().to_string_lossy().into_owned();
         let is_dir: bool = fs::metadata(entry.path()).is_ok_and(|meta| meta.is_dir());
-        let relative: String = checked
-            .folder
-            .map_or(name.clone(), |folder| format!("{folder}/{name}"));
-        let expected: bool = if is_dir {
-            checked.directories.contains(&name.as_str())
-        } else {
-            checked.files.contains(&name.as_str())
-        };
+        let relative: String = folder.map_or(name.clone(), |folder| format!("{folder}/{name}"));
+        let expected: bool = within_checked
+            && if is_dir {
+                checked.directories.contains(&name.as_str())
+            } else {
+                checked.files.contains(&name.as_str())
+            };
         if expected
-            || always_allowed(checked.folder, &name, is_dir)
+            || always_allowed(folder, &name, is_dir)
             || extra.contains(&relative)
             || ignored.is_ignored(&entry.path(), is_dir)
         {
+            continue;
+        }
+        if is_dir && leads_to_extra(&relative, extra) {
+            entry_problems(root, (checked, Some(&relative)), (ignored, extra), problems);
             continue;
         }
         problems.push(LayoutProblem {
@@ -53,7 +71,17 @@ pub(crate) fn folder_problems(
             allowed: allowed(checked),
         });
     }
-    problems
+}
+
+/// Whether an extra path lies inside the folder `relative`, each of its parts a plain name.
+fn leads_to_extra(relative: &str, extra: &[String]) -> bool {
+    extra.iter().any(|path| {
+        path.strip_prefix(relative)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| {
+                path.split('/').all(|part| !matches!(part, "" | "." | "..")) && !rest.is_empty()
+            })
+    })
 }
 
 /// Hidden entries, bytecode caches, top-level output folders, database and Python dependency files.

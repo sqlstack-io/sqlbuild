@@ -18,9 +18,21 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     deadline_group_project,
     orders_job_project,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
+    prepare_inline_project,
+    query_duckdb,
+    run_sqb,
+)
 
 _LAYOUT_CONFIG: str = 'name = "python_layout"\nadapter = "duckdb"\n'
+
+_NESTED_EXTRA_PATHS: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/nested_extra_paths"
+_NESTED_EXTRA_FILES: dict[str, str] = {
+    path.relative_to(_NESTED_EXTRA_PATHS).as_posix(): path.read_text(encoding="utf-8")
+    for path in sorted(_NESTED_EXTRA_PATHS.rglob("*"))
+    if path.is_file()
+}
 
 _ASSET_MODULE: str = (
     "from sqlbuild.assets import asset\n\n\n"
@@ -865,3 +877,49 @@ def test_given_provider_imported_by_path_when_building_then_its_type_check_holds
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        PythonProjectLayoutCompileTestCase(
+            description="the database folder an extra path names is reached through its parent",
+            repo_files=_NESTED_EXTRA_FILES,
+            expected_exit_code=0,
+            expected_stderr_fragments=(),
+        ),
+        PythonProjectLayoutCompileTestCase(
+            description="a file beside the named folder is still outside the project",
+            repo_files={**_NESTED_EXTRA_FILES, "storage/unrelated.py": ""},
+            expected_exit_code=1,
+            expected_stderr_fragments=(
+                "error[D018]: 'storage/unrelated.py' is not part of a SQLBuild project",
+                "or list it in extra_paths in sqlbuild_project.toml",
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_nested_extra_path_when_building_then_only_that_path_is_exempt(
+    test_case: PythonProjectLayoutCompileTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="nested_extra_paths",
+        repo_files=test_case.repo_files,
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "dev"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert all(fragment in result.stderr for fragment in test_case.expected_stderr_fragments), (
+        result.stderr
+    )
+    if test_case.expected_exit_code == 0:
+        assert query_duckdb(
+            db_path=project_dir / "storage/exact/orders.db", sql="SELECT order_id FROM main.orders"
+        ) == [(1,)]

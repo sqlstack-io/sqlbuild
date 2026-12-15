@@ -72,6 +72,46 @@ fn given_project_entries_when_checking_layout_then_only_unexpected_entries_are_r
             expected_paths: &[],
         },
         LayoutTestCase {
+            description: "a nested extra path exempts its own path through its parent and nothing beside it",
+            files: &[
+                "sqlbuild_project.toml",
+                "data/exact/orders.db",
+                "data/exact/deeper/notes.txt",
+                "data/unrelated.py",
+                "data/sibling/extra.sql",
+                "data/.keep",
+                "sql/staging/deep/model.sql",
+                "sql/staging/other.sql",
+            ],
+            folders: &[],
+            gitignore: "",
+            extra_paths: &["data/exact", "sql/staging/deep/"],
+            expected_paths: &[
+                "data/sibling/",
+                "data/unrelated.py",
+                "sql/staging/other.sql",
+            ],
+        },
+        LayoutTestCase {
+            description: "an extra path that escapes or isn't plain exempts nothing",
+            files: &[
+                "sqlbuild_project.toml",
+                "data/exact/orders.db",
+                "data/x.csv",
+                "logs2/a.txt",
+            ],
+            folders: &[],
+            gitignore: "",
+            extra_paths: &[
+                "data/../data/exact",
+                "./data/exact",
+                "data//exact",
+                "/data/exact",
+                "../logs2/a.txt",
+            ],
+            expected_paths: &["data/", "logs2/"],
+        },
+        LayoutTestCase {
             description: "Python dependency manifests and lock files are allowed at the top level",
             files: &[
                 "sqlbuild_project.toml",
