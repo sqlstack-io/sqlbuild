@@ -697,6 +697,13 @@ EDGE_ORCHESTRATION: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
             rebuild_options=["--concurrency", "2"],
             expected_flag=1,
         ),
+        AdhocInheritedWindowTestCase(
+            description="failed: with the build's own window typed back, as a rerun from the UI "
+            "types it, rebuilds the failed model without a cursor",
+            window=["--start-cursor-int", "3", "--end-cursor-int", "6"],
+            rebuild_options=["--start-cursor-int", "3", "--end-cursor-int", "6"],
+            expected_flag=2,
+        ),
     ],
     ids=lambda case: case.description,
 )

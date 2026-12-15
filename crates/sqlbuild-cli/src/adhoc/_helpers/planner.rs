@@ -46,6 +46,7 @@ use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
 use crate::run_selectors::main::inherited_command::inherited_command;
 use crate::run_selectors::main::inherited_window::inherited_window;
+use crate::run_selectors::main::repeats_window::repeats_window;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::PastRunSettings;
 
@@ -80,7 +81,7 @@ impl PreparedPublication for IndexedPublication {
     }
 
     fn plan(&self, command: &[String], past: &PastRuns) -> Result<CommandPlan, String> {
-        let (_, mut selectors, _) = command_parts(command)?;
+        let (_, mut selectors, typed) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
         let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
@@ -99,7 +100,8 @@ impl PreparedPublication for IndexedPublication {
         };
         let plan: CommandPlan = with_past_runs(past, || self.planned(&inherited))?;
         Ok(CommandPlan {
-            inherited_window: inherited_window(command, &inherited),
+            inherited_window: inherited_window(command, &inherited)
+                || run.is_some_and(|run| repeats_window(&typed, &run.settings)),
             ..plan
         })
     }

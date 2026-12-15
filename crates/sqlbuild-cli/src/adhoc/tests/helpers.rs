@@ -313,6 +313,25 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
             ..Default::default()
         },
     );
+    past.insert(
+        "03c3f5d1".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::from_u128(3),
+            selected: BTreeSet::from(["model:customers".to_owned()]),
+            failed: BTreeSet::from(["model:customers".to_owned()]),
+            settings: std::collections::BTreeMap::from([
+                (
+                    "start_cursor_ts".to_owned(),
+                    serde_json::json!("2026-01-01T00:00:00+00:00"),
+                ),
+                (
+                    "end_cursor_ts".to_owned(),
+                    serde_json::json!("2026-01-08T00:00:00+00:00"),
+                ),
+            ]),
+            ..Default::default()
+        },
+    );
     past
 }
 
