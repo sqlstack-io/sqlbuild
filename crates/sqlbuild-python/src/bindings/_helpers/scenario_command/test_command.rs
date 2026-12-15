@@ -139,6 +139,8 @@ fn prepare<'py>(
         let memory: Bound<'py, PyDict> = PyDict::new(py);
         memory.set_item("database", ":memory:")?;
         memory.into_any()
+    } else if flag(request, "inspect")? {
+        offline_project_connection_config(&project)?
     } else {
         project_connection_config(&project)?
     };
@@ -676,7 +678,7 @@ fn inspect(
             ..TestInspectionEntry::default()
         })
         .collect();
-    let (payload, code) = render_test_inspection_json("scenario test", &entries, &[]);
+    let (payload, code) = render_test_inspection_json("scenario test", &entries, &[], mode);
     write_json(request, &payload)?;
     if !flag(request, "json_output")? {
         let header: RunHeader =

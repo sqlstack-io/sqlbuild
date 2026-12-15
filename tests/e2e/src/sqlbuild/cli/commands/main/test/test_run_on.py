@@ -55,6 +55,14 @@ _UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
 _WITHOUT_NUMPY: tuple[tuple[str, str], ...] = (
     ("sitecustomize.py", 'import sys\n\nsys.modules["numpy"] = None\n'),
 )
+# A project with no warehouse connection, as on a CI runner without credentials.
+_NO_CONNECTION: tuple[tuple[str, str], ...] = (
+    (
+        "sqlbuild_project.toml",
+        'name = "orders"\nadapter = "snowflake"\ndefault_target = "dev"\n\n'
+        '[defaults]\ndatabase = "ANALYTICS"\n\n[targets.dev]\nschema = "dev"\n',
+    ),
+)
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
 _HASH_OVERRIDE: str = (
@@ -396,6 +404,45 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             site_files=_WITHOUT_NUMPY,
         ),
         LocalPythonUdfE2ETestCase(
+            description="--run-on local inspect --json never asks for warehouse setup",
+            packages='["duckdb"]',
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--inspect",
+                "--json",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "local",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": false,\n    "functions": []\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario --run-on local inspect --json never asks for warehouse setup",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--inspect",
+                "--json",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "local",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": false,\n    "functions": []\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
             description="inspect --json reports an empty selection",
             packages='["duckdb"]',
             command=(
@@ -427,6 +474,22 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
                 '  "warehouse_setup": {\n    "needed": true,\n    "functions": [\n      "shout"\n'
             ),
             site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json plans warehouse routing with no connection",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "warehouse",
+                "--inspect",
+                "--json",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=0,
+            expected_text='"routing": "warehouse",\n  "selected": 1,',
+            project_files=_NO_CONNECTION,
         ),
         LocalPythonUdfE2ETestCase(
             description="scenario inspect --json reports an empty selection",
@@ -535,11 +598,14 @@ def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_
     project: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="run_on_python_udf",
-        repo_files=python_udf_files(
-            packages=test_case.packages,
-            imports=test_case.imports,
-            runtime_version=test_case.runtime_version or LOCAL_PYTHON,
-        ),
+        repo_files={
+            **python_udf_files(
+                packages=test_case.packages,
+                imports=test_case.imports,
+                runtime_version=test_case.runtime_version or LOCAL_PYTHON,
+            ),
+            **dict(test_case.project_files),
+        },
     )
 
     site: Path = tmp_path / "site"

@@ -1,17 +1,21 @@
 //! `sqb test --inspect --json` and `sqb scenario test --inspect --json`: the plan's routing as JSON.
 
-use crate::run_on::models::RunOnDecision;
+use crate::run_on::constants::LOCAL;
+use crate::run_on::models::{RunOn, RunOnDecision};
 use crate::test_command::constants::ERROR_SEVERITY;
 use crate::test_command::models::{TestInspectionEntry, TestPlanWarning};
 use serde_json::{Value, json};
 
 /// Each case's routing, the plan's: `empty`, `unresolved`, `warehouse` or `local`, and the exit code.
+/// `--run-on local` never uses the warehouse: a refused case is reported local with its refusals.
 #[must_use]
 pub fn render_test_inspection_json(
     command: &str,
     entries: &[TestInspectionEntry],
     warnings: &[TestPlanWarning],
+    mode: RunOn,
 ) -> (String, i32) {
+    let on_warehouse = |decision: &RunOnDecision| mode != RunOn::Local && !decision.local();
     let errors: usize = warnings
         .iter()
         .filter(|warning| warning.severity == ERROR_SEVERITY)
@@ -22,18 +26,18 @@ pub fn render_test_inspection_json(
         "empty"
     } else if errors > 0 || decided.iter().any(Option::is_none) {
         "unresolved"
-    } else if decided.iter().flatten().any(|decision| !decision.local()) {
+    } else if decided
+        .iter()
+        .flatten()
+        .any(|decision| on_warehouse(decision))
+    {
         "warehouse"
     } else {
         "local"
     };
     let mut warehouse_functions: Vec<&str> = Vec::new();
     for entry in entries {
-        let on_warehouse: bool = entry
-            .run_on
-            .as_ref()
-            .is_some_and(|decision| !decision.local());
-        if !on_warehouse {
+        if !entry.run_on.as_ref().is_some_and(on_warehouse) {
             continue;
         }
         for function in &entry.functions {
@@ -42,7 +46,7 @@ pub fn render_test_inspection_json(
             }
         }
     }
-    let cases: Vec<Value> = entries.iter().map(case_json).collect();
+    let cases: Vec<Value> = entries.iter().map(|entry| case_json(entry, mode)).collect();
     let document: Value = json!({
         "command": command,
         "routing": routing,
@@ -62,11 +66,11 @@ pub fn render_test_inspection_json(
 }
 
 /// One case's routing: where it runs, why, what kept it off the local engine, and its functions.
-fn case_json(entry: &TestInspectionEntry) -> Value {
+fn case_json(entry: &TestInspectionEntry, mode: RunOn) -> Value {
     let decision: Option<&RunOnDecision> = entry.run_on.as_ref();
     json!({
         "name": entry.label,
-        "run_on": decision.map(|decision| decision.run_on.as_str()),
+        "run_on": decision.map(|decision| if mode == RunOn::Local { LOCAL } else { decision.run_on.as_str() }),
         "reason": decision.and_then(RunOnDecision::reason),
         "refusals": decision.map_or_else(Vec::new, refusals_json),
         "functions": entry.functions,

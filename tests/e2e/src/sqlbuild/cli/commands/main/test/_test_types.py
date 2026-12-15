@@ -737,6 +737,7 @@ class LocalPythonUdfE2ETestCase:
     imports: str = ""
     runtime_version: str | None = None
     site_files: tuple[tuple[str, str], ...] = ()
+    project_files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

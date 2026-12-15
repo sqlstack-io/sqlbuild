@@ -667,7 +667,7 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
 fn inspect(
     stream: &Bound<'_, PyAny>,
     plan_output: &Bound<'_, PyAny>,
-    (reasons, decisions): (&HashMap<String, Vec<String>>, &[RunOnDecision]),
+    (reasons, decisions, mode): (&HashMap<String, Vec<String>>, &[RunOnDecision], RunOn),
     (request, to_stdout): (&Bound<'_, PyAny>, bool),
 ) -> PyResult<i32> {
     let by_name: HashMap<&str, &RunOnDecision> = decisions
@@ -697,7 +697,7 @@ fn inspect(
         .collect::<PyResult<_>>()?;
     write_json(
         request,
-        Some(render_test_inspection_json("test", &entries, &warnings).0),
+        Some(render_test_inspection_json("test", &entries, &warnings, mode).0),
     )?;
     let (rendered, code) = render_test_inspection(&entries, &warnings);
     if to_stdout {
@@ -1539,7 +1539,7 @@ fn run_sql_tests<'py>(
         let code: i32 = inspect(
             &stream,
             &pipeline.getattr("plan_output")?,
-            (&reasons, &decisions),
+            (&reasons, &decisions, mode),
             (request, json),
         )?;
         if mode != RunOn::Warehouse && !json {
