@@ -193,7 +193,6 @@ test("a seed run's rerun names the variables it can't repeat, and starts nothing
 	const rows = page.getByRole('menuitem');
 	await expect(rows.first()).toContainText("sqb seed doesn't take variables from the run. Start it from the Plan page with region.");
 	await expect(rows.first()).toBeDisabled();
-	await page.screenshot({ path: '/home/user/workspace/repo/.amp/in/artifacts/chi2597-seed-rerun.png' });
 });
 
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
