@@ -428,6 +428,42 @@ fn given_a_local_test_refused_while_running_when_applied_then_auto_moves_it_and_
 }
 
 #[test]
+fn given_a_test_refused_before_running_when_its_run_also_refuses_then_the_first_reason_stays() {
+    let before: RunOnDecision = RunOnDecision {
+        run_on: "local".to_owned(),
+        ..refused("test_orders", "fn:HASH", 26)
+    };
+    let mut decisions = vec![before.clone(), local("test_customers")];
+    let during_run = LocalRefusal {
+        category: "project function".to_owned(),
+        construct: "HASH".to_owned(),
+        reason: "DuckDB could not register HASH".to_owned(),
+        width: 1,
+        ..LocalRefusal::default()
+    };
+
+    apply_local_refusals(
+        &mut decisions,
+        vec![
+            ("test_orders".to_owned(), during_run.clone()),
+            ("test_customers".to_owned(), during_run.clone()),
+        ],
+        RunOn::Local,
+    );
+
+    assert_eq!(
+        decisions,
+        vec![
+            before,
+            RunOnDecision {
+                refusals: vec![during_run],
+                ..local("test_customers")
+            },
+        ]
+    );
+}
+
+#[test]
 fn given_decisions_when_building_header_then_counts_where_tests_run_by_mode() {
     let decisions: Vec<RunOnDecision> = vec![
         local("a"),

@@ -4,6 +4,7 @@ use crate::run_on::constants::WAREHOUSE;
 use crate::run_on::models::{LocalRefusal, RunOn, RunOnDecision};
 
 /// Each named test's refusal from its local run; in `auto` the test ran again on the warehouse.
+/// A test refused before it ran keeps that reason: its run only met the same cause later.
 pub fn apply_local_refusals(
     decisions: &mut [RunOnDecision],
     refused: Vec<(String, LocalRefusal)>,
@@ -14,7 +15,9 @@ pub fn apply_local_refusals(
             if mode == RunOn::Auto {
                 WAREHOUSE.clone_into(&mut decision.run_on);
             }
-            decision.refusals = vec![refusal];
+            if decision.refusals.is_empty() {
+                decision.refusals = vec![refusal];
+            }
         }
     }
 }
