@@ -126,9 +126,13 @@ describe('plan text, as sqb plan prints it', () => {
 		]);
 	});
 
-	it('collapses a plan that is all full refresh into counts by materialization', () => {
-		const full = plan([model('a', { reason: 'full_refresh' }), model('b', { reason: 'full_refresh' }), model('v', { reason: 'full_refresh', materialization_type: 'view' })]);
-		expect(planSections(full)).toEqual([{ title: 'Full refresh', changed: true, entries: [{ name: 'table', value: '2 models', detail: [] }, { name: 'view', value: '1 model', detail: [] }] }]);
+	it('lists each model of a full refresh by name, in its own paged section', () => {
+		const full = { reason: 'full_refresh', backfill: { action: 'full', duration: null } } as const;
+		const plan_ = plan([model('orders', full), model('payments', full), model('regions', { ...full, action: 'create_view', materialization_type: 'view' })]);
+		const sections = planSections(plan_);
+		expect(sections.map((s) => [s.title, s.section, s.entries.map((e) => [e.name, e.value])])).toEqual([
+			['Full refresh', 'full_refresh', [['orders', 'full rebuild'], ['payments', 'full rebuild'], ['regions', 'recreate view']]]
+		]);
 	});
 });
 

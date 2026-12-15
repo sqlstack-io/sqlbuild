@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 4
+reason = "Registering the native local scenario relation mapping and local table naming, which replace their Python copies."
