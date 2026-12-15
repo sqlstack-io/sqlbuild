@@ -44,6 +44,8 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 			if (equals < 0 && i + 1 < command.length && !command[i + 1].startsWith('-')) i++;
 			continue;
 		}
+		// The rerun takes the run's settings, its variables among them, so it never turns that off, by any abbreviation.
+		if (name.length >= '--no-in'.length && NO_INHERIT.startsWith(name)) continue;
 		const spec = option(name);
 		if (spec?.type === 'selector') continue;
 		const takesValue = equals < 0 && spec && spec.type !== 'bool' && spec.type !== 'attached' && i + 1 < command.length && !isOption(command[i + 1]);
@@ -54,6 +56,20 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 }
 
 const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
+
+const NO_INHERIT = '--no-inherit';
+/** The verbs whose run of a past run's selection takes that run's settings, its variables among them. */
+const INHERITING: readonly string[] = ['build', 'test', 'audit'];
+
+/**
+ * The variables a rerun of `run` can't repeat: those an ad-hoc run of a verb that doesn't take a past run's settings
+ * set, whose values the run withholds. Empty for every other run.
+ */
+export function unrepeatableVars(run: { command: readonly string[] | null; settings: Record<string, unknown> }): string[] {
+	const vars = run.settings.vars;
+	if (!run.command || INHERITING.includes(run.command[0] ?? 'build') || !vars || typeof vars !== 'object') return [];
+	return Object.keys(vars);
+}
 
 /**
  * What a rerun of `run` repeats beyond its job's own settings, sqb's words: an ad-hoc run's flags, or a job run's cursor

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun } from './selection-rerun';
+import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun, unrepeatableVars } from './selection-rerun';
 
 describe('rerunning the selection', () => {
 	it('keeps every word within the run, so the new run is linked as its rerun, and keeps the excludes as written', () => {
@@ -30,6 +30,17 @@ describe('rerunning the selection', () => {
 		const ran = ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}', '--full-refresh', '--vars=region=[REDACTED]', '--va', 'day=[REDACTED]', '--v', '[REDACTED]', '--var={"a": "[REDACTED]"}', '--warehouse', 'WH_S', '--vars', '--max-micro', '4'];
 		expect(carriedFlags(ran)).toEqual(['--full-refresh', '--warehouse', 'WH_S', '--max-micro', '4']);
 		expect(carriedFlags(['build', '--verbose', '--ve'])).toEqual(['--verbose', '--ve']);
+		// The rerun takes the run's settings, so a --no-inherit, which would lose them, is left out too.
+		expect(carriedFlags(['build', '-s', 'orders', '--vars', 'a=[REDACTED]', '--no-inherit', '--full-refresh'])).toEqual(['--full-refresh']);
+		expect(carriedFlags(['build', '-s', 'orders', '--no-inh', '--no-ignore-audit-failures'])).toEqual(['--no-ignore-audit-failures']);
+	});
+
+	it('names the variables a verb that doesn’t take a past run’s settings can’t repeat', () => {
+		const vars = { vars: { amount: '[REDACTED]', region: '[REDACTED]' } };
+		expect(unrepeatableVars({ command: ['seed', '-s', 'countries', '--vars', '{"amount": "[REDACTED]", "region": "[REDACTED]"}'], settings: vars })).toEqual(['amount', 'region']);
+		for (const verb of ['build', 'test', 'audit']) expect(unrepeatableVars({ command: [verb, '--vars', 'a=[REDACTED]'], settings: vars }), verb).toEqual([]);
+		expect(unrepeatableVars({ command: ['seed', '-s', 'countries'], settings: {} })).toEqual([]);
+		expect(unrepeatableVars({ command: null, settings: vars }), 'a job’s run reruns with the job’s settings').toEqual([]);
 		expect(repeatedFlags({ command: ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}'], settings: {}, window: null }, null), 'nothing left to review first').toEqual([]);
 	});
 

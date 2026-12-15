@@ -179,6 +179,23 @@ test("a run names its variables without their values, and its rerun leaves them 
 	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
 });
 
+// sqb seed doesn't take a past run's settings, so its rerun couldn't repeat the variables the run withholds: the
+// menu says so, naming them, instead of starting a rerun without them.
+test("a seed run's rerun names the variables it can't repeat, and starts nothing", async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb seed -s country_codes --vars region=eu`)}`);
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const rows = page.getByRole('menuitem');
+	await expect(rows.first()).toContainText("sqb seed doesn't take variables from the run. Start it from the Plan page with region.");
+	await expect(rows.first()).toBeDisabled();
+	await page.screenshot({ path: '/home/user/workspace/repo/.amp/in/artifacts/chi2597-seed-rerun.png' });
+});
+
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
 // core_build build what depends on it: the menu's default rerun stays within the run, so it starts, and
 // the same failure with all its downstream is refused, naming the nodes outside the run.

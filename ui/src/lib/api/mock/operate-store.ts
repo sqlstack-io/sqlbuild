@@ -1764,9 +1764,11 @@ export class MockOperate {
 function withheldVars(command: readonly string[], vars: string): string[] {
 	const out: string[] = [];
 	for (let i = 0; i < command.length; i++) {
-		if (command[i] !== '--vars' && !command[i].startsWith('--vars=')) out.push(command[i]);
+		// `--v` to `--vars`, as the server reads them; a value is the next word unless that starts with `-`.
+		const name = command[i].split('=')[0];
+		if (name.length < 3 || !'--vars'.startsWith(name)) out.push(command[i]);
 		else if (!out.includes('--vars')) out.push('--vars', vars);
-		if (command[i] === '--vars') i++;
+		if (name === command[i] && name.length >= 3 && '--vars'.startsWith(name) && i + 1 < command.length && !command[i + 1].startsWith('-')) i++;
 	}
 	return out;
 }
