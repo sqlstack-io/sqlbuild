@@ -537,7 +537,7 @@ pub struct JobDetailRecord {
     /// Command settings other than `vars`, which `variables` shows; a `defer_*` value that is not a target name shows as `[REDACTED]`, and text values pass through secret redaction.
     pub settings: BTreeMap<String, serde_json::Value>,
     /// The variables a run of the job sets, by name.
-    pub variables: Vec<crate::runs::models::ShownVariable>,
+    pub variables: Vec<ShownVariable>,
     /// A group's member jobs in run order; empty for a job.
     pub members: Vec<JobMember>,
     /// The groups this job belongs to.
@@ -847,4 +847,13 @@ impl FrozenDefinitions {
             })
         })
     }
+}
+
+/// A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShownVariable {
+    pub name: String,
+    /// Absent for a reader without view.sql on every current node of the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
 }

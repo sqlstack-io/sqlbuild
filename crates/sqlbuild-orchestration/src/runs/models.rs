@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credentials::models::Action;
-use crate::declarations::models::PoolSlots;
+use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::narrowing;
@@ -1688,15 +1688,6 @@ pub struct AdhocPermission {
     pub allowed: bool,
     /// Why it is refused, as the launch would report it.
     pub reason: Option<String>,
-}
-
-/// A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ShownVariable {
-    pub name: String,
-    /// Absent for a reader without view.sql on every current node of the target.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<serde_json::Value>,
 }
 
 /// What launching the command would run and whether this person may launch it.

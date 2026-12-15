@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+use crate::declarations::models::ShownVariable;
 use crate::runs::constants::VARS_SETTING;
-use crate::runs::models::ShownVariable;
 
 /// `settings` without their variables, and those variables by name, each with its value when `values` is set; a job may declare them as JSON text.
 pub(crate) fn shown_variables(

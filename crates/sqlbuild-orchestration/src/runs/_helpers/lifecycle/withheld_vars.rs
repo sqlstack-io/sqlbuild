@@ -6,9 +6,10 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::declarations::constants::WITHHELD_SETTING;
+use crate::declarations::models::ShownVariable;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::runs::main::listings::shown_variables::shown_variables;
-use crate::runs::models::{RunRecord, ShownVariable};
+use crate::runs::models::RunRecord;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 

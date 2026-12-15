@@ -10,11 +10,12 @@ use uuid::Uuid;
 use crate::declarations::constants::{
     CONCURRENCY_SETTING, DEFER_SETTING_PREFIX, IGNORE_AUDIT_FAILURES_SETTING, WITHHELD_SETTING,
 };
+use crate::declarations::models::ShownVariable;
 use crate::declarations::models::{
     Definitions, JobDefinition, JobGroupDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
 };
 use crate::runs::main::listings::shown_variables::shown_variables;
-use crate::runs::models::{RunKind, ShownVariable};
+use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
 
