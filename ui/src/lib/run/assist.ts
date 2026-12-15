@@ -51,6 +51,8 @@ export type Assist = {
 	end: number;
 	/** Where the option being typed starts, its flag included, so the page can plan without it until it is finished. */
 	from: number;
+	/** The selector at the caret already names a node or value whole, so the plan takes it as it stands. */
+	finished?: boolean;
 	title: string;
 	/** What was typed to narrow the list, marked in each row. */
 	typed: string;
@@ -284,7 +286,7 @@ function selectorAssist(text: string, caret: number, parts: CommandParts, data: 
 	const whole = items.some((i) => i.selector?.complete && i.insert === text.slice(ctx.start, ctx.end));
 	const from = comma && !whole ? ctx.start + comma - 1 : ctx.end;
 	const lead = items[0]?.selector?.label.toLowerCase() ?? '';
-	return { kind: 'selector', from, start: ctx.start, end: ctx.end, title: 'Selectors', typed, unsure: !!items.length && !!typed && !lead.startsWith(typed), items, miss: items.length ? null : `Nothing matches \`${ctx.text}\``, notes: [] };
+	return { kind: 'selector', from, finished: whole, start: ctx.start, end: ctx.end, title: 'Selectors', typed, unsure: !!items.length && !!typed && !lead.startsWith(typed), items, miss: items.length ? null : `Nothing matches \`${ctx.text}\``, notes: [] };
 }
 
 /** A flag's own choices, such as `--reach`'s, or today for a timestamp. */

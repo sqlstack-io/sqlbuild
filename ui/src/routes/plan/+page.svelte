@@ -109,7 +109,7 @@
 		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action) }) : null
 	);
 	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value: until a value is picked or the suggestions close. */
-	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && (assisted.items.length || assisted.kind === 'var-value') ? { from: assisted.from, end: assisted.end } : null);
+	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value') ? { from: assisted.from, end: assisted.end } : null);
 	const planText = $derived(held ? `${cmd.slice(0, held.from)}${cmd.slice(held.end)}` : cmd);
 	const typed = $derived(parseCommand(planText));
 	/** For a job run, an option still being typed is left out until it is finished. */
@@ -155,7 +155,8 @@
 	);
 	$effect(() => {
 		// Only the build spelling is rewritten: once it reads as a clone or a janitor, what the reader types stays as typed.
-		if (jobCommand && jobWork && settled.parts.verb === 'build' && !typing && cmd.trim() !== jobCommand) cmd = jobCommand;
+		// Not while the typed list is open, even on a finished name: the reader may still be typing a longer one.
+		if (jobCommand && jobWork && settled.parts.verb === 'build' && !typing && !(acOpen && acTyping) && cmd.trim() !== jobCommand) cmd = jobCommand;
 	});
 	/** A job command waits for its job's kind before it is checked as a build. */
 	const kindPending = $derived(!!namedJob && jobDetail.data?.key !== namedJob.job && !jobDetail.error);

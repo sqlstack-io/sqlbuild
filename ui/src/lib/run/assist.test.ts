@@ -100,7 +100,9 @@ describe('the Plan command’s suggestions', () => {
 		expect(at('sqb build --select zzz')!.miss).toBe('Nothing matches `zzz`');
 		expect(at('sqb build --select tag:orders_team,cust')!.from, 'the plan keeps the parts before the comma').toBe('sqb build --select tag:orders_team'.length);
 		expect(at('sqb build ord')!.from, 'a whole word stays in the plan, so it never plans the whole project').toBe('sqb build ord'.length);
-		expect(at('sqb build --select job:core_build,orders')!.from, 'a part naming a node whole is planned').toBe('sqb build --select job:core_build,orders'.length);
+		expect(at('sqb build --select job:core_build,orders'), 'a part naming a node whole is planned').toMatchObject({ from: 'sqb build --select job:core_build,orders'.length, finished: true });
+		expect(at('sqb build --select orders')!.finished, 'as is a whole word').toBe(true);
+		expect(at('sqb build --select order')!.finished, 'but not one still being typed').toBe(false);
 		expect(at('sqb build --select job:core_build,order')!.from, 'a part that names nothing whole is not').toBe('sqb build --select job:core_build'.length);
 		const midWord = 'sqb build --select job:core_build,orders_dai';
 		expect(assist(midWord, midWord.length - '_dai'.length, data())!.from, 'nor one with more after the caret').toBe('sqb build --select job:core_build'.length);
