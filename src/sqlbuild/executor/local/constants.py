@@ -10,6 +10,7 @@ CONVERTED_DIALECT: str = "snowflake"
 
 DIALECT_REASON_CATEGORY: str = "dialect"
 FUNCTION_REASON_CATEGORY: str = "project function"
+SQLBABEL_FUNCTION_CATEGORY: str = "SQLBabel function"
 RELATION_REASON_CATEGORY: str = "warehouse relation"
 SEED_TYPE_REASON_CATEGORY: str = "seed type"
 SEED_FILE_REASON_CATEGORY: str = "seed file"
@@ -64,3 +65,4 @@ GENERATED_SQL_NOTE: str = (
     "SQLBuild wrote this construct in the comparison it generates for the test, not in the "
     "project's SQL"
 )
+SQLBABEL_PREFIX: str = "__SQLBABEL_"

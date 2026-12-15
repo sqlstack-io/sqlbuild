@@ -118,6 +118,12 @@ _XML_CHECK: dict[str, str] = {
         ")\n"
         "SELECT 1\n"
     ),
+    "tests/scenarios/note_checks__xml.sql": (
+        "SCENARIO (description 'Only well-formed notes are XML.');\n\nWITH\n"
+        "__source__raw_notes AS (SELECT 1 AS order_id, '<note>gift</note>' AS note),\n"
+        "__expected__note_checks AS (SELECT 1 AS order_id, TRUE AS is_xml)\n"
+        "SELECT 1\n"
+    ),
 }
 _HASH_OVERRIDE: str = (
     "FUNCTION (\n  arguments (x VARCHAR),\n  returns NUMBER(19,0),\n  replaces HASH,\n"
@@ -431,6 +437,32 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             expected_exit_code=2,
             expected_text="which DuckDB registers only with numpy, not installed where the tests run",
             site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a test calling CHECK_XML can't run locally and says why",
+            packages="[]",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_note_checks",
+            ),
+            expected_exit_code=2,
+            expected_text="the test calls SQLBabel function CHECK_XML, which DuckDB could not register",
+            site_files=_WITHOUT_NUMPY,
+            project_files=tuple(_XML_CHECK.items()),
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a scenario calling CHECK_XML can't run locally and says why",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "--verbose", "note_checks__xml"),
+            expected_exit_code=2,
+            expected_text="the test calls SQLBabel function CHECK_XML, which DuckDB could not register",
+            site_files=_WITHOUT_NUMPY,
+            project_files=tuple(_XML_CHECK.items()),
         ),
         LocalPythonUdfE2ETestCase(
             description="a UDF whose packages are installed locally runs in DuckDB",

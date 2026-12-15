@@ -228,7 +228,7 @@ sqlbuild-scopes = { path = "crates/sqlbuild-scopes" }
 sqlbuild-sqltext = { path = "crates/sqlbuild-sqltext" }
 sqlbuild-state = { path = "crates/sqlbuild-state" }
 # SQL lint Rules, quality Rules and the formatter.
-sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "6a549c7c227697e091fcc185ef900752f6862213" }
+sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "b5dad1a42abc7f1e599111be8c823719f75f34ed" }
 # SQL change fingerprints over SQLBabel's tokenizers.
 sqlbabel-fingerprint = { git = "https://github.com/sqlstack-io/sqlbabel.git", rev = "4e0b10ea547937a21348b34f4a17a6367c325846", features = ["bigquery", "databricks", "duckdb", "postgres", "snowflake", "sqlite", "sqlserver"] }
 # Scopes, name resolution, types and lineage for the native analysis route.

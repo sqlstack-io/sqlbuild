@@ -19,39 +19,13 @@ def project_schema(project: Any) -> dict[str, Any]:
     relations: dict[str, list[_Column]] = {}
     for source in getattr(project, "sources", ()):
         entry: Any = source.source_entry
-        relations.update(
-            _typed_relation(
-                parts=(entry.database, entry.schema, entry.table or entry.name),
-                columns=(
-                    (column.name, getattr(column, "type", None), getattr(column, "nullable", None))
-                    for column in entry.columns
-                ),
-            )
-        )
-    for seed in getattr(project, "seeds", ()):
-        destination: Any = seed.destination
-        relations.update(
-            _typed_relation(
-                parts=(destination.database, destination.schema, destination.name),
-                columns=(
-                    (column.name, column.type, column.nullable)
-                    for column in seed.schema_entry.columns
-                ),
-            )
-        )
-    for model in getattr(project, "models", ()):
-        schema_entry: Any = model.schema_entry
-        if schema_entry is None:
-            continue
-        destination = model.destination
-        relations.update(
-            _typed_relation(
-                parts=(destination.database, destination.schema, destination.name),
-                columns=(
-                    (column.name, column.type, column.nullable) for column in schema_entry.columns
-                ),
-            )
-        )
+        parts: tuple[str | None, ...] = (entry.database, entry.schema, entry.table or entry.name)
+        relations.update(_typed_relation(parts=parts, columns=entry.columns))
+    for resource in (*getattr(project, "seeds", ()), *getattr(project, "models", ())):
+        place: Any = resource.destination
+        if resource.schema_entry is not None:
+            parts = (place.database, place.schema, place.name)
+            relations.update(_typed_relation(parts=parts, columns=resource.schema_entry.columns))
     return {
         "relations": relations,
         "functions": python_function_schema(python_functions(getattr(project, "functions", ()))),
@@ -109,22 +83,20 @@ def _function_name(function: Any) -> str:
 
 
 def _typed_relation(
-    *, parts: tuple[str | None, ...], columns: Iterable[tuple[str, str | None, bool | None]]
+    *, parts: tuple[str | None, ...], columns: Iterable[Any]
 ) -> dict[str, list[_Column]]:
-    """One relation keyed by its resolved name when every column has a declared type, else none.
-
-    A column declared NOT NULL says so as a declaration only: nothing checked the rows a local
-    test reads, so SQLBabel still refuses a NOT IN over it unless `not_in_nullable` is allowed.
-    """
+    """One relation by resolved name when every column has a type; NOT NULL only as declared."""
 
     typed: list[_Column] = []
-    for name, column_type, nullable in columns:
+    for column in columns:
+        name: str = resolved_name(column.name)
+        column_type: str | None = getattr(column, "type", None)
         if not column_type:
             return {}
         typed.append(
-            [resolved_name(name), column_type]
-            if nullable is not False
-            else {"name": resolved_name(name), "type": column_type, "declared_not_null": True}
+            [name, column_type]
+            if getattr(column, "nullable", None) is not False
+            else {"name": name, "type": column_type, "declared_not_null": True}
         )
     if not typed:
         return {}
