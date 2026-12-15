@@ -6,6 +6,7 @@ pub mod read_run_on_decisions;
 pub mod refusal_causes;
 pub mod relied_on_text;
 pub mod render_refusal_report;
+pub mod render_run_on_inspection;
 pub mod resolve_run_on;
 pub mod run_on_header;
 pub mod run_on_inspection_line;

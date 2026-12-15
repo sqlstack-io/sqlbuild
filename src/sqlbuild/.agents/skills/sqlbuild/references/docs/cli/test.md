@@ -12,6 +12,7 @@ Online: https://sqlbuild.com/docs/cli/test/
 - Flags
 - Output
 - Local and warehouse runs
+- Inspect the plan
 - Statement summary
 - Python tests
 - Run only affected tests
@@ -36,6 +37,7 @@ sqb test [SELECTOR ...] [flags]
 | `--run-on auto\|local\|warehouse` | Override `test_run_on` ([Local and warehouse runs](#local-and-warehouse-runs)) |
 | `--since <ref>` | Run only tests affected since `<ref>` (`@base` reads `[git] base_ref`; see [Run only affected tests](#run-only-affected-tests)) |
 | `--explain` | Show where each test runs and why (and selection reasons with `--since`) |
+| `--inspect` | Show each selected test's plan and where it would run, without connecting or running it ([Inspect the plan](#inspect-the-plan)) |
 | `--sql`, `--python` | Run only SQL tests or only [Python tests](#python-tests) (`--python` is incompatible with `--inspect` and `--since`) |
 | `--test-timeout <duration>` | Per-test timeout (`30s`, `2m`, or `disabled`) |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
@@ -95,6 +97,30 @@ Each SQL test runs locally in DuckDB or on the warehouse ([Running tests locally
   SQLBuild generates, and **DuckDB defects** for internal errors DuckDB raises on converted SQL).
 - **`--json`:** Adds `run_on`, `run_on_reason`, `summary.local_count`, `summary.warehouse_count`,
   and a deduplicated `refusals` list.
+
+## Inspect the plan
+
+`--inspect` compiles offline and shows what each selected test mocks, which real models it runs,
+and where it would run and why. It never connects to the warehouse:
+
+```bash
+sqb test --select fct_orders --inspect --run-on local --json
+```
+
+- `--json` prints one JSON document on stdout instead of the text. `--json-output PATH` writes the
+  document to `PATH` and still prints the text.
+- With `--run-on local`, the JSON document reports every test as local, with what keeps it off
+  DuckDB listed under `refusals`, and `warehouse_setup.needed` is `false`.
+- The command exits `1` when the plan has errors, otherwise `0`.
+
+| Field | Meaning |
+| --- | --- |
+| `command` | `test`, or `scenario test` for [`sqb scenario test --inspect`](scenario.md#flags) |
+| `routing` | `local` when every test runs in DuckDB, `warehouse` when one needs the warehouse, `unresolved` when the plan has errors, `empty` when nothing is selected |
+| `selected`, `errors` | Number of selected tests and of plan errors |
+| `warehouse_setup` | `needed`, and the project `functions` the warehouse tests call |
+| `cases` | Per test: `name`, `run_on`, `reason`, `refusals` (`code`, `category`, `construct`, `reason`, `help`), `functions` and `selected_because` |
+| `warnings` | Each plan warning's `severity` and `message` |
 
 ## Statement summary
 

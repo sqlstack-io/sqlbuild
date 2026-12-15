@@ -42,19 +42,24 @@ def project_schema(project: Any) -> dict[str, Any]:
                 columns=((column.name, column.type) for column in schema_entry.columns),
             )
         )
-    functions: dict[str, dict[str, Any]] = {
-        _function_name(function): _function_entry(function)
-        for function in python_functions(project)
+    return {
+        "relations": relations,
+        "functions": python_function_schema(python_functions(getattr(project, "functions", ()))),
     }
-    return {"relations": relations, "functions": functions}
 
 
-def python_functions(project: Any) -> tuple[Any, ...]:
-    """The project's scalar Python functions: the ones SQLBabel converts calls to."""
+def python_function_schema(functions: Iterable[Any]) -> dict[str, dict[str, Any]]:
+    """Python functions as SQLBabel's schema declares them, by the name converted SQL calls."""
+
+    return {_function_name(function): _function_entry(function) for function in functions}
+
+
+def python_functions(functions: Iterable[Any]) -> tuple[Any, ...]:
+    """The scalar Python functions among `functions`: the ones SQLBabel converts calls to."""
 
     return tuple(
         function
-        for function in getattr(project, "functions", ())
+        for function in functions
         if function.language == FunctionLanguage.PYTHON
         and not function.return_columns
         and function.source_file_path is not None
@@ -62,12 +67,12 @@ def python_functions(project: Any) -> tuple[Any, ...]:
     )
 
 
-def python_function_sources(project: Any) -> dict[str, tuple[Path, str]]:
+def python_function_sources(functions: Iterable[Any]) -> dict[str, tuple[Path, str]]:
     """Each scalar Python function's file and entry point, by the name converted SQL calls it."""
 
     return {
         _function_name(function): (function.source_file_path, function.entry_point)
-        for function in python_functions(project)
+        for function in python_functions(functions)
     }
 
 

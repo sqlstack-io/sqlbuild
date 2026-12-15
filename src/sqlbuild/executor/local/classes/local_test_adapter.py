@@ -128,7 +128,7 @@ class LocalTestAdapter(DuckDbAdapter):
                 help=CANNOT_RUN_LOCALLY_HELP,
             )
         self._install_macros(connection=connection, macros=conversion.macros)
-        self._register_functions(connection=connection, functions=conversion.python_functions)
+        self.register_functions(connection=connection, functions=conversion.python_functions)
         return super().execute(connection=connection, sql=conversion.sql)
 
     def _install_macros(self, *, connection: Any, macros: tuple[str, ...]) -> None:
@@ -141,7 +141,7 @@ class LocalTestAdapter(DuckDbAdapter):
         for macro in missing:
             _ = super().execute(connection=connection, sql=macro)
 
-    def _register_functions(
+    def register_functions(
         self, *, connection: Any, functions: tuple[Mapping[str, Any], ...]
     ) -> None:
         """Register the project Python functions converted SQL calls, once per connection."""

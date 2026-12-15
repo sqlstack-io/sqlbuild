@@ -616,24 +616,25 @@ const CALLS_PER_ADDED_NODE: Record<string, number> = {
 // the bundler's preload links, one per file the page loads, so splitting the app into more files shows here.
 // Each head budget is the page's count on main plus 4, except where noted.
 const BUDGETS: Record<string, Budget> = {
-	// The job page's head (every large group gesture) allows 147, main's count plus 3: BreakableName is a file
-	// of its own now that pages outside the job page use it too, and so is the list icon, which the navigation
-	// and a run's node menu share, and the selector row, which the selection bar and the Plan command share.
+	// The job page's head (every large group gesture) allows 150, its measured count: BreakableName is a file
+	// of its own now that pages outside the job page use it too, and so are the list icon, which the navigation
+	// and a run's node menu share, the selector row, which the selection bar and the Plan command share, and a
+	// run's variable list, which the run, the plan and the job pages share.
 	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
 	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
 	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,692 nodes, 42 cards.
-	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 147, drawn: 45, reads: 0 },
+	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 150, drawn: 45, reads: 0 },
 	// 40 pointer moves across denser cards: one transform write each, plus the cards panned into view.
 	// Measured restyles 110, relayouts 22, forced 1, widest 419, animations 4, animated 1, mutations 105.
-	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 147, drawn: 45, reads: 0 },
+	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 150, drawn: 45, reads: 0 },
 	// 60 wheel steps: the viewport transform is written once per step that moves (35; the rest stop at
 	// the zoom limit), the zoom buttons toggle 3 times, and the settle restyles 7 edge paths, redraws the
 	// grid, sets the canvas classes and starts the cards' 36 fades (the widest recalculation, 223
 	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,380 nodes, 9 cards.
-	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 147, drawn: 12, reads: 0 },
+	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 150, drawn: 12, reads: 0 },
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
-	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 147, drawn: 12, reads: 0 },
+	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 150, drawn: 12, reads: 0 },
 	// The lineage page's head (every Lineage gesture) allows 145, main's count plus 2: the selector row the Plan
 	// command shares with the selection bar is a file of its own, and the list icon is a file of
 	// its own now that the navigation and a run's node menu share it.

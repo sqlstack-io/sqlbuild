@@ -22,7 +22,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import (
     SqlAnalysisChainSqlTestE2ETestCase,
     SqlTestE2ETestCase,
     SqlTestFixtureValidationE2ETestCase,
-    SqlTestInspectConflictE2ETestCase,
+    SqlTestInspectJsonFileE2ETestCase,
     SqlTestPlanInspectionE2ETestCase,
     TableFunctionFixtureE2ETestCase,
     UnknownTableFunctionFixtureE2ETestCase,
@@ -298,33 +298,38 @@ def test_given_required_typed_column_omitted_when_testing_then_completes_fixture
 @pytest.mark.parametrize(
     "test_case",
     [
-        SqlTestInspectConflictE2ETestCase(
-            description="inspect rejects structured output file",
-            expected_exit_code=2,
-            expected_stderr_fragment=(
-                "test --inspect cannot be combined with --json or --json-output"
-            ),
+        SqlTestInspectJsonFileE2ETestCase(
+            description="inspect writes the plan as JSON to the file and prints it as text",
+            expected_command="test",
+            expected_stdout_fragment="Test plan inspection",
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_inspection_when_requesting_json_file_then_parser_rejects_conflict(
-    test_case: SqlTestInspectConflictE2ETestCase,
+def test_given_inspection_when_requesting_json_file_then_the_file_holds_the_plan(
+    test_case: SqlTestInspectJsonFileE2ETestCase,
     tmp_path: Path,
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
-        project_name="inspect_output_conflict_project",
+        project_name="inspect_output_file_project",
         repo_files=build_parameterized_test_project_files(),
     )
+    output: Path = tmp_path / "result.json"
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("test", "--inspect", "--json-output", str(tmp_path / "result.json")),
+        command=("test", "--inspect", "--json-output", str(output)),
         project_dir=project_dir,
     )
 
-    assert result.returncode == test_case.expected_exit_code
-    assert test_case.expected_stderr_fragment in result.stderr
+    assert result.returncode == 0, result.stderr
+    document: dict[str, Any] = json.loads(output.read_text(encoding="utf-8"))
+    assert (document["command"], document["selected"] > 0, document["errors"]) == (
+        test_case.expected_command,
+        True,
+        0,
+    ), document
+    assert test_case.expected_stdout_fragment in result.stdout
 
 
 @pytest.mark.parametrize(

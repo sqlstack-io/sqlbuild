@@ -8,6 +8,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_safety::horizon;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_duration;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_error;
+use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_grain;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::timestamp_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::references::values::string;
@@ -20,6 +21,7 @@ use pyo3::prelude::Python;
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_cursor::algebra::main::compare::compare;
+use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use sqlbuild_cursor::planner::main::eligible_start::eligible_start;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -94,14 +96,13 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         ));
     }
     let session = CursorSession::new(py)?;
-    let horizon = horizon(
-        &session,
-        &physical,
-        (&clock, &args.value("cursor_grain")?),
-        &duration,
-    )?;
-    let physical_typed = session.scalar(&physical)?;
-    if session.checked(compare(&physical_typed, &horizon, &session))? != Ordering::Greater {
+    let grain = args.value("cursor_grain")?;
+    let horizon = horizon(&session, &physical, (&clock, &grain), &duration)?;
+    let bucket = floor_to_grain(
+        &session.scalar(&physical)?,
+        Some(safety_grain(&session, &grain)?),
+    );
+    if session.checked(compare(&bucket, &horizon, &session))? != Ordering::Greater {
         return Ok(bounds);
     }
     let target = optional_scalar(&session, &native_field(&snapshot, "target_eligible_max")?)?;

@@ -748,13 +748,14 @@ def _query_eligible_target_max(
         or spec.start_cursor_override is not None
     ):
         return None
+    grain: CursorGrain = cursor_grain or CursorGrain.SECOND
     horizon: CursorScalar = _maximum_allowed_start(
         discovered_value=target_max,
-        cursor_grain=cursor_grain,
+        cursor_grain=grain,
         invocation_time=spec.invocation_time,
         max_ahead=config.max_ahead,
     )
-    if compare(left=target_max, right=horizon) <= 0:
+    if compare(left=floor_to_grain(value=target_max, grain=grain), right=horizon) <= 0:
         return None
     eligible_sql: str = adapter.render_max_cursor_at_or_before(
         relation=target_relation,

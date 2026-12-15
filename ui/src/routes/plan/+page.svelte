@@ -723,20 +723,11 @@
 		void refusalShown;
 		if (cmdEl) textBox = { left: cmdEl.offsetLeft, top: cmdEl.offsetTop, width: cmdEl.clientWidth };
 	});
-	/** The options the plan was made with, a chip per variable; all but the first four are counted. */
+	/** The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but the first four are counted. */
 	const optionChips = $derived.by(() => {
-		const all = Object.entries(shown?.settings ?? {}).flatMap(([name, value]): { lead?: string; text: string }[] => {
-			if (value === true) return [{ text: name }];
-			if (name === 'vars') {
-				try {
-					const vars: unknown = typeof value === 'string' ? JSON.parse(value) : value;
-					if (vars && typeof vars === 'object' && !Array.isArray(vars)) return Object.entries(vars).map(([key, set]) => ({ lead: 'vars', text: `${key}=${typeof set === 'string' ? set : JSON.stringify(set)}` }));
-				} catch {
-					// Not an object: shown as it came.
-				}
-			}
-			return [{ text: `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }];
-		});
+		const options = Object.entries(shown?.settings ?? {}).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
+		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
+		const all: { lead?: string; text: string; withheld?: boolean }[] = [...options, ...variables];
 		return { shown: all.slice(0, 4), more: all.slice(4) };
 	});
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
@@ -934,7 +925,7 @@
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
-					{#each optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? 'Variable' : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
+					{#each optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? 'Variable, its value needs view.sql' : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
 					{#if optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={optionChips.more.map((chip) => chip.text).join('\n')}>+{optionChips.more.length}</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.synced_copy && !p.plan.synced_copy.synced_at)}<span class="audits-note" data-testid="plan-partly-synced" title="Not every table this plan reads had synced from the warehouse when it was made, so it can show a change as new or miss one. The run plans again, live, when it starts.">Planned from a copy not fully synced yet</span>{/if}

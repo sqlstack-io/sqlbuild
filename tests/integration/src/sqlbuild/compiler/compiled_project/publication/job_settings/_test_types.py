@@ -165,3 +165,11 @@ class AdhocGroupRerunTestCase:
     expected_status: str
     # Each member run of the rerun's job and outcome, in the order they started.
     expected_members: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class RefusedWordTestCase:
+    description: str
+    command: tuple[str, ...]
+    # The refused word's index in the command, the word, and its UTF-16 range; None when no word.
+    expected_location: dict[str, Any] | None
