@@ -280,6 +280,7 @@ const BUILD_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("discovered_inputs", FieldDefault::None),
         FieldSpec::new("compiled_project", FieldDefault::None),
         FieldSpec::new("command_name", FieldDefault::Text("build")),
+        FieldSpec::new("inherited_window", FieldDefault::False),
     ],
 };
 const BUILD_INVOCATION: RecordSpec = RecordSpec {

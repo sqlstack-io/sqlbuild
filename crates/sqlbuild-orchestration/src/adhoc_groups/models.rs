@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::declarations::models::{Definitions, JobGroupDefinition};
 use crate::runs::constants::LOAD_VERB;
-use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunRequest};
+use crate::runs::models::{PinnedJob, RunKind, RunNarrowing, RunOrigin, RunRequest};
 
 /// A build that names jobs, run as a group of them: the group as a declaration would give it, and what each member builds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -97,5 +97,11 @@ impl RunRequest {
         } else {
             self.command.as_str()
         }
+    }
+
+    /// Whether the run took its cursor window from another run: a group member, a retry or a rerun, whose narrowed selection need not use it.
+    #[must_use]
+    pub fn inherits_window(&self) -> bool {
+        self.parent_run_id.is_some() || self.origin == RunOrigin::Rerun
     }
 }

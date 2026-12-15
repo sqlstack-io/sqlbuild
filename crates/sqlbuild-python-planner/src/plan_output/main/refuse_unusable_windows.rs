@@ -10,13 +10,14 @@ use crate::plan_output::constants::{
     LOAD_COMMAND, UNBOUNDED_LOAD_CODE, UNBOUNDED_LOAD_HELP, UNUSED_WINDOW_HELP,
 };
 
-/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that no selected node takes (P001, as a window that leaves nothing to build).
+/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that the nodes its own selection chose do not take (P001, as a window that leaves nothing to build).
 pub fn refuse_unusable_windows(
     request: &Bound<'_, PyAny>,
     pipeline: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let py: Python<'_> = request.py();
-    let Some((loaders, used)) = window_use(&native_field(pipeline, "plan_output")?)? else {
+    let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
+    let Some((loaders, used)) = window_use(&plan)? else {
         return Ok(());
     };
     if native_field(request, "command_name")?.extract::<String>()? == LOAD_COMMAND
@@ -31,7 +32,8 @@ pub fn refuse_unusable_windows(
         let help = (Some(UNBOUNDED_LOAD_CODE), Some(UNBOUNDED_LOAD_HELP));
         return Err(new_error(py, ErrorId::PlannerInput, &message, help));
     }
-    if !used {
+    let inherited: bool = native_field(request, "inherited_window")?.extract()?;
+    if !used && !inherited && !native_field(&plan, "selected_keys")?.is_empty()? {
         let message: &str = "--start-cursor/--end-cursor set a cursor window, but no selected \
              node uses a cursor, so the window would be ignored";
         let help = (None, Some(UNUSED_WINDOW_HELP));

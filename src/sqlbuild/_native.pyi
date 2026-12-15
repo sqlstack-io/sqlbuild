@@ -6799,6 +6799,7 @@ class BuildCommandRequest(NativeRecord):
     discovered_inputs: DiscoveredProjectInputs | None
     compiled_project: object | None
     command_name: str
+    inherited_window: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -6848,6 +6849,7 @@ class BuildCommandRequest(NativeRecord):
         discovered_inputs: DiscoveredProjectInputs | None = None,
         compiled_project: object | None = None,
         command_name: str = "build",
+        inherited_window: bool = False,
     ) -> None: ...
 
 class CloneCommandRequest(NativeRecord):

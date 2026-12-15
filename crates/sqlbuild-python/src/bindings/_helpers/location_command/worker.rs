@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::PyString;
+use pyo3::types::{PyBool, PyString};
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -153,7 +153,7 @@ fn command_request<'py>(
         ));
     }
     let mut request = Invocation::new(&args)?.value(route.arguments[0].source)?;
-    let name: &str = frozen.command_name();
+    let (name, inherited): (&str, bool) = (frozen.command_name(), frozen.inherits_window());
     request = match command {
         RunCommand::Build => replaced(
             &request,
@@ -161,6 +161,10 @@ fn command_request<'py>(
                 ("discovered_inputs", discovered.clone()),
                 ("compiled_project", compiled.clone()),
                 ("command_name", PyString::new(py, name).into_any()),
+                (
+                    "inherited_window",
+                    PyBool::new(py, inherited).to_owned().into_any(),
+                ),
             ],
         )?,
         RunCommand::Clone | RunCommand::Janitor => {
