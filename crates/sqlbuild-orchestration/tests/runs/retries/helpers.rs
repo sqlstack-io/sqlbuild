@@ -288,6 +288,7 @@ pub(crate) async fn finish_as_executed(
             reason: "worker finished".into(),
             reason_code: None,
             exit_code: None,
+            help: None,
         },
     )
     .await;
@@ -504,6 +505,7 @@ pub(crate) async fn report_member(
         reason: "worker finished".into(),
         reason_code: None,
         exit_code: Some(0),
+        help: None,
     };
     report(store, claim, finished).await;
 }
@@ -557,6 +559,7 @@ pub(crate) async fn retry_while_stopping(store: &ControlStore, retries: usize) -
             reason: "synthetic child completed".into(),
             reason_code: None,
             exit_code: Some(0),
+            help: None,
         },
     )
     .await;
@@ -576,6 +579,7 @@ pub(crate) async fn end_stopped_attempt(store: &ControlStore, started: &MemberRe
             reason: "cancelled".into(),
             reason_code: Some(RunReasonCode::Cancelled),
             exit_code: None,
+            help: None,
         },
     )
     .await;

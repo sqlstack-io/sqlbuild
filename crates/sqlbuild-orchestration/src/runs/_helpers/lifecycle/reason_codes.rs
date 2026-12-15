@@ -10,7 +10,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Set `reason_code` on each run that ended without succeeding; a terminal event this release can't read leaves that run without one, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
+/// Set `reason_code` on each run that ended without succeeding, and the help its worker sent on the failure `failure_causes` set; a terminal event this release can't read leaves that run without either, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
 pub(crate) async fn reason_codes(
     mut transaction: ControlTransaction,
     runs: &mut [RunRecord],
@@ -25,7 +25,7 @@ pub(crate) async fn reason_codes(
         })
         .map(|run| format!("scheduler/{}", run.run_id))
         .collect();
-    let mut found: BTreeMap<Uuid, RunReasonCode> = BTreeMap::new();
+    let mut found: BTreeMap<Uuid, (Option<RunReasonCode>, Option<String>)> = BTreeMap::new();
     for chunk in ended.chunks(NODES_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(
@@ -54,20 +54,23 @@ pub(crate) async fn reason_codes(
                 continue;
             };
             if let RunChange::Finished {
-                reason_code: Some(code),
-                ..
+                reason_code, help, ..
             } = request.change
             {
-                found.insert(request.run_id, code);
+                found.insert(request.run_id, (reason_code, help));
             }
         }
     }
     for run in runs.iter_mut() {
+        let (reason_code, help) = found.remove(&run.run_id).unwrap_or_default();
         run.reason_code = if run.status == RunStatus::Blocked {
             Some(RunReasonCode::UpstreamNotSucceeded)
         } else {
-            found.remove(&run.run_id)
+            reason_code
         };
+        if let Some(failure) = run.failure.as_mut() {
+            failure.help = help;
+        }
     }
     Ok(transaction)
 }

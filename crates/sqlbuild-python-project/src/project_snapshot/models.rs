@@ -249,6 +249,8 @@ pub struct WorkerBuild {
     returned: Mutex<Option<i32>>,
     /// Why the worker refused the run before executing anything, reported as the run's status reason.
     refusal: Mutex<Option<String>>,
+    /// Why the command failed outside any node and what its error advised, once it returned a failing exit code instead of raising.
+    command_failure: Mutex<Option<(String, Option<String>)>>,
     /// Error-severity audit failures the build let through, reported before the run finishes.
     ignored_audit_failures: AtomicU32,
     /// The build's cost finalization, collected once the run has reported its outcome.
@@ -293,6 +295,7 @@ impl WorkerBuild {
             returned: Mutex::default(),
             ignored_audit_failures: AtomicU32::new(0),
             refusal: Mutex::default(),
+            command_failure: Mutex::default(),
             deferred_cost: DeferredCost::default(),
             progress: Mutex::default(),
             released: Mutex::default(),
@@ -474,6 +477,13 @@ impl WorkerBuild {
             .lock()
             .map_err(|_| poisoned())?
             .get_or_insert_with(|| reason.to_owned());
+        Ok(())
+    }
+
+    /// Record why the command failed outside any node and what its error advised; a failed run with no failed node reports them as its status reason and help.
+    pub fn command_failed(&self, message: &str, help: Option<&str>) -> PyResult<()> {
+        *self.command_failure.lock().map_err(|_| poisoned())? =
+            Some((message.to_owned(), help.map(str::to_owned)));
         Ok(())
     }
 
@@ -1451,16 +1461,26 @@ impl WorkerBuild {
         Ok(outcome)
     }
 
-    /// Why a run failed, never empty: its first failed node with its message, else what the node facts name, else the command's exit code.
-    fn failure_reason(&self, exit_code: i32) -> PyResult<String> {
+    /// Why a run failed and what to do about it, never empty: its first failed node with its message, else the command's own failure with its help, else what the node facts name, else the command's exit code. A command that exited nonzero never names a node that didn't start as the cause.
+    fn failure_reason(&self, exit_code: i32) -> PyResult<(String, Option<String>)> {
         if let Some(failure) = self.first_failure.lock().map_err(|_| poisoned())?.clone() {
+            return Ok((failure, None));
+        }
+        if let Some(failure) = self.command_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok(failure);
         }
+        let completed = self.completed.lock().map_err(|_| poisoned())?;
+        let started: BTreeMap<String, (NodeOutcome, Option<String>)> = completed
+            .iter()
+            .filter(|(_, (outcome, _))| exit_code == 0 || *outcome != NodeOutcome::NotRun)
+            .map(|(key, fact)| (key.clone(), fact.clone()))
+            .collect();
         let (_, reason) = run_verdict(
-            &*self.completed.lock().map_err(|_| poisoned())?,
+            &started,
             &intended_roots(&self.execution.upstream_outcomes),
         );
-        Ok(reason.unwrap_or_else(|| format!("the command exited with code {exit_code}")))
+        let reason = reason.unwrap_or_else(|| format!("the command exited with code {exit_code}"));
+        Ok((reason, None))
     }
 
     /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the worker has lost its control server, after saying why on stderr: that is the run's failure.
@@ -1524,10 +1544,13 @@ impl WorkerBuild {
             RunOutcome::Failed => Some(RunReasonCode::CommandFailed),
             _ => None,
         };
-        let reason: String = match (refusal.or(lost), outcome) {
-            (Some(reason), _) => reason,
+        let (reason, help): (String, Option<String>) = match (refusal.or(lost), outcome) {
+            (Some(reason), _) => (reason, None),
             (None, RunOutcome::Failed) => self.failure_reason(exit_code)?,
-            (None, _) => "worker executor completed and closed its connections".into(),
+            (None, _) => (
+                "worker executor completed and closed its connections".into(),
+                None,
+            ),
         };
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
@@ -1565,6 +1588,7 @@ impl WorkerBuild {
                 reason,
                 reason_code,
                 exit_code: Some(i64::from(returned.unwrap_or(exit_code))),
+                help,
             },
         )?;
         Ok(outcome)
@@ -1730,6 +1754,7 @@ impl NativeOrchestrationWorker {
             ),
             reason_code: Some(RunReasonCode::ReportsRefused),
             exit_code: Some(exit_code),
+            help: None,
         };
         let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-refused");
         owner

@@ -940,12 +940,14 @@ pub enum RunFailurePhase {
     Build,
 }
 
-/// Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text.
+/// Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunFailureCause {
     pub phase: RunFailurePhase,
     pub code: Option<String>,
     pub message: Option<String>,
+    #[serde(default)]
+    pub help: Option<String>,
 }
 
 /// One build attempt of a node by a run in this target; the same metadata as the run's node list.
@@ -1214,6 +1216,13 @@ pub enum RunChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
+        /// What to do about a command that failed outside any node, as its error advised; redacted and bounded on the way in.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_error_text"
+        )]
+        help: Option<String>,
     },
     /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
     ClaimsReleased {

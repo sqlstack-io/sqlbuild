@@ -479,6 +479,7 @@ fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_p
                         reason: "worker finished".into(),
                         reason_code: None,
                         exit_code: Some(0),
+                        help: None,
                     },
                 )
                 .await;

@@ -186,6 +186,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     reason: "synthetic source outcome".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 });
                 for change in changes {
                     change_run(
@@ -587,6 +588,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                     reason: "synthetic worker exit".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 };
                 change_run(store, worker(), &change(claimed, ended))
                     .await
@@ -694,6 +696,7 @@ fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again()
                     reason: "synthetic worker exit".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 change_run(
