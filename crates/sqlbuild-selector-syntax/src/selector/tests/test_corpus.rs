@@ -1,4 +1,4 @@
-use crate::selector::tests::helpers::written_corpus;
+use crate::selector::tests::helpers::{committed_corpus, written_corpus};
 use crate::selector::tests::test_types::CorpusTestCase;
 
 #[test]
@@ -59,7 +59,7 @@ fn given_ui_selector_corpus_when_parsing_each_input_then_tokens_match_the_commit
             "tag:\u{1f986},b",
             "say\"hi\\",
         ],
-        expected_corpus: include_str!("../../../../../ui/src/lib/selection/selector-corpus.json"),
+        expected_corpus: committed_corpus(),
     }];
     for test_case in test_cases {
         assert_eq!(

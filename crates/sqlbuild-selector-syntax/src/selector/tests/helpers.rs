@@ -1,6 +1,11 @@
 use crate::selector::_helpers::json::quoted;
 use crate::selector::main::selection_json::selection_json;
 
+/// The UI fixture the corpus is checked against.
+const COMMITTED_CORPUS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ui/src/lib/selection/selector-corpus.json"
+);
 /// Where the corpus this parser reads is written, for `make ui-selector-wasm` to copy into the UI.
 const WRITTEN_CORPUS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -25,4 +30,9 @@ pub(super) fn written_corpus(inputs: &[&str]) -> String {
         .expect("target/ is writable");
     std::fs::write(target, &corpus).expect("target/ is writable");
     corpus
+}
+
+/// The corpus committed for the UI's unit test.
+pub(super) fn committed_corpus() -> String {
+    std::fs::read_to_string(COMMITTED_CORPUS).expect("the UI corpus is committed")
 }
