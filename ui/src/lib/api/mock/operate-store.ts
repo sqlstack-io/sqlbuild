@@ -8,9 +8,11 @@ import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
+import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	RunVariable,
 	GroupRootFailure,
 	MemberRetryScope,
 	Acknowledgement,
@@ -361,7 +363,7 @@ export class MockOperate {
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			invocations: ownRecords.flatMap((r) => invocations(r)),
+			invocations: ownRecords.flatMap((r) => invocations(this.#shownRecord(r))),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -372,7 +374,7 @@ export class MockOperate {
 				sqbVersion: rec.script.snapshotGeneration === SNAPSHOT_GENERATION ? '0.185.0' : '0.184.2',
 				selection: rec.script.select,
 				exclude: rec.script.exclude,
-				command: rec.script.nodes.length ? commandOf(rec) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
+				command: rec.script.nodes.length ? commandOf(this.#shownRecord(rec)) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
 			},
 			selection: rec.script.select,
 			waits: rec.run.status === 'queued' ? this.#queue().get(rec.run.id) ?? [] : [],
@@ -391,7 +393,7 @@ export class MockOperate {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
+		const all = execution(this.#shownRecord(rec), this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
 			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
@@ -623,7 +625,7 @@ export class MockOperate {
 	listRunOutput(scope: Scope, runId: string): Promise<RunOutputLine[]> {
 		const rec = this.#require(runId);
 		const now = Date.now();
-		return this.#ctx.reply(execution(rec, this.#nodesOf(rec, now)).output);
+		return this.#ctx.reply(execution(this.#shownRecord(rec), this.#nodesOf(rec, now)).output);
 	}
 
 	listQueue(scope: Scope): Promise<QueueEntry[]> {
@@ -854,7 +856,20 @@ export class MockOperate {
 	}
 
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
-		return this.#ctx.reply(this.#check(scope, request));
+		const check = this.#check(scope, request);
+		return this.#ctx.reply({ ...check, variables: this.#shownVariables(check.variables) });
+	}
+
+	/** `rec` as a reader sees its command: its `--vars` value withheld without view.sql. */
+	#shownRecord(rec: RunRecord): RunRecord {
+		const vars = rec.script.flags['--vars'];
+		if (typeof vars !== 'string' || this.#ctx.can('view.sql')) return rec;
+		return { ...rec, script: { ...rec.script, flags: { ...rec.script.flags, '--vars': withheldVars(['--vars', vars])[1] } } };
+	}
+
+	/** Variables as a reader sees them, as on the server: their values only with view.sql. */
+	#shownVariables(variables: RunVariable[]): RunVariable[] {
+		return this.#ctx.can('view.sql') ? variables : variables.map(({ name }) => ({ name }));
 	}
 
 	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
@@ -873,6 +888,7 @@ export class MockOperate {
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
 			parent.run.kind = 'job_group';
 			parent.run.adhocJobs = jobs;
+			parent.run.variables = check.variables;
 			jobs.forEach((j, i) => {
 				const job = jobDef(j)!;
 				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: j, parent: id, by, select: selectorTerms(job), exclude: job.exclude, flags: parts.flags, nodes: jobNodes(j), priority: request.priority });
@@ -888,12 +904,13 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
+			flags: check.variables.length ? { ...parts.flags, '--vars': JSON.stringify(Object.fromEntries(check.variables.map((v) => [v.name, v.value]))) } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
 			command: request.command
 		});
+		rec.run.variables = check.variables;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
@@ -1110,6 +1127,11 @@ export class MockOperate {
 	#view(rec: RunRecord, scope: Scope): Run {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
+		// As on the server: a reader without view.sql gets each variable's name, and its value withheld in the command.
+		if (!this.#ctx.can('view.sql')) {
+			run.variables = this.#shownVariables(run.variables);
+			run.command = run.command && withheldVars(run.command);
+		}
 		run.nodeCounts = countNodes(nodes);
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
@@ -1354,6 +1376,7 @@ export class MockOperate {
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
 				settings: {},
+				variables: [],
 				command: spec.command ?? null,
 				adhocJobs: [],
 				work: { command: 'build', cloneFrom: null },
@@ -1449,7 +1472,7 @@ export class MockOperate {
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
+		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, variables: [], permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
@@ -1498,13 +1521,18 @@ export class MockOperate {
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
 		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
-		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
-		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
+		// The variables go apart from the settings, by name, as the server sends them. As on the server, a build, test or
+		// audit of past runs starts from their stored variables, whoever starts it, and what was typed goes on top.
+		const inherits = ['build', 'test', 'audit'].includes(parts.verb) && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));
+		const stored = inherits ? this.#namedRuns(parts.select).flatMap(({ id }) => this.#require(id).run.variables) : [];
+		const variables = Object.entries({ ...Object.fromEntries(stored.map((v) => [v.name, v.value])), ...merged.vars })
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([name, value]) => ({ name, value }));
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
 		const flagGates = Object.keys(parts.flags).flatMap((f) => flagSpec(parts.verb, f)?.requires ?? []).filter((a) => a !== 'run.vars' && a !== 'run.load');
-		const gates = [...new Set([...flagGates, ...('vars' in settings ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
+		const gates = [...new Set([...flagGates, ...(Object.keys(merged.vars).length ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
 		const fit = this.#rerunFit(parts, selection);
 		const launch =
 			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)
@@ -1520,6 +1548,7 @@ export class MockOperate {
 			selection: [...selection, ...audits],
 			writeSet,
 			settings,
+			variables,
 			permissions,
 			error: null,
 			launchable: permissions.every((p) => p.allowed),
@@ -1593,6 +1622,7 @@ export class MockOperate {
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),
 			cursorType: resolved.map((n) => snapshotNode(n)?.cursor).find((c) => c) ?? null,
 			groupMembers: this.#groupMembers(key),
+			variables: this.#shownVariables(job.variables ?? []),
 			declaration: { ...job.declaration, code: this.#fillCrons(job.declaration.code) }
 		});
 	}
@@ -1754,6 +1784,27 @@ export class MockOperate {
 			stateHistory: structuredClone(rt.history)
 		};
 	}
+}
+
+/**
+ * `command` with each `--vars` value withheld in the form it was typed, as the server sends it to a reader without
+ * view.sql: `{"region": "[REDACTED]"}` for an object, `region=[REDACTED]` for a pair. `--v` to `--vars` all count.
+ */
+function withheldVars(command: readonly string[]): string[] {
+	const hide = (value: string) => {
+		if (!value.trimStart().startsWith('{')) return `${value.split('=')[0]}=${WITHHELD}`;
+		try {
+			return JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(value)).map((k) => [k, WITHHELD])));
+		} catch {
+			return WITHHELD;
+		}
+	};
+	const isVars = (name: string) => name.length >= 3 && '--vars'.startsWith(name);
+	return command.map((word, i) => {
+		const equals = word.indexOf('=');
+		if (word.startsWith('--') && equals > 0 && isVars(word.slice(0, equals))) return `${word.slice(0, equals)}=${hide(word.slice(equals + 1))}`;
+		return i > 0 && isVars(command[i - 1]) && !word.startsWith('-') ? hide(word) : word;
+	});
 }
 
 /** A node as `sqb plan --changed` names it, such as `model:orders`. */

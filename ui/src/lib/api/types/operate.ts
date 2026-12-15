@@ -27,6 +27,15 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
+/** What a run's command shows in place of a variable's value to someone who may not read the project's SQL. */
+export const WITHHELD = '[REDACTED]';
+
+/** A variable a run, a plan or a job sets, by name: its value comes only to those who may read the project's SQL. */
+export type RunVariable = { name: string; value?: unknown };
+
+/** A run's, a dry run's or a job's variables as the server sends them; none from a server that doesn't yet. */
+export const variablesOf = (wire: object): RunVariable[] => ('variables' in wire && Array.isArray(wire.variables) ? (wire.variables as RunVariable[]) : []);
+
 /** Why the run was requested. Group children inherit their parent's origin. */
 export const RUN_ORIGINS = ['manual', 'schedule', 'sensor', 'rerun', 'backfill'] as const;
 export type RunOrigin = (typeof RUN_ORIGINS)[number];
@@ -88,9 +97,11 @@ export type Run = {
 	memberAttempt: number | null;
 	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
 	narrowing: { select: string[]; exclude: string[] } | null;
-	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. */
+	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. Never its variables. */
 	settings: Record<string, unknown>;
-	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
+	/** The variables the run sets, by name. */
+	variables: RunVariable[];
+	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`, its `--vars` values WITHHELD where `variables` has none; null for every other run. */
 	command: string[] | null;
 	/** The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
 	adhocJobs: string[];
@@ -950,8 +961,10 @@ export type AdhocRunCheck = {
 	selection: string[];
 	/** Nodes the run would write and reserve; empty for read-only verbs. */
 	writeSet: string[];
-	/** Accepted flags as the worker receives them, by setting name. */
+	/** Accepted flags as the worker receives them, by setting name, without the variables. */
 	settings: Record<string, unknown>;
+	/** The variables the command sets, by name. */
+	variables: RunVariable[];
 	permissions: AdhocPermission[];
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
@@ -1348,8 +1361,10 @@ export type JobDetail = Job & {
 	/** Null where the server doesn't report it, as for `declaration`, `poolHolders` and `targets`. */
 	declaration: { sourceFile: string; line: number; code: string } | null;
 	exclude: string[];
-	/** Settings are CLI flags validated against the command table. */
+	/** Settings are CLI flags validated against the command table, without the variables. */
 	settings: Record<string, string | boolean> | null;
+	/** The variables the job sets, by name. */
+	variables: RunVariable[];
 	resolvedNodes: string[];
 	poolHolders: PoolHolders[] | null;
 	/** Null when the job applies to every target. */
