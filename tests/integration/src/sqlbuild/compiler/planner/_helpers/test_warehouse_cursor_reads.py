@@ -13,6 +13,7 @@ from sqlbuild._native import (
     ModelCursorSnapshot,
     PlannerInputError,
     WarehouseSnapshot,
+    cursor_parse,
     gather_warehouse_snapshot,
     live_reads,
 )
@@ -22,6 +23,7 @@ from sqlbuild.compiler.compile.types import CompiledProjectView
 from tests.integration.src.sqlbuild.compiler.planner._helpers._test_types import (
     ConcurrentCursorReadsTestCase,
     EligibleMaxFailureTestCase,
+    EligibleMaxReadTestCase,
     FailedCursorReadTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.planner._helpers.helpers import (
@@ -219,6 +221,63 @@ def test_given_failing_eligible_max_read_when_reading_in_parallel_then_plan_fail
         )
 
     assert isinstance(raised.value.__cause__, RuntimeError)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EligibleMaxReadTestCase(
+            description="a MAX later today is in today's bucket, so no eligible MAX is read",
+            target_rows=("2026-12-05 08:00:00", "2026-12-06 00:34:56"),
+            expected_eligible_reads=0,
+            expected_eligible_max=None,
+        ),
+        EligibleMaxReadTestCase(
+            description="tomorrow is ahead; a later row today but none at its start leaves yesterday eligible",
+            target_rows=("2026-12-05 08:00:00", "2026-12-06 00:34:56", "2026-12-07 01:00:00"),
+            expected_eligible_reads=1,
+            expected_eligible_max=cursor_parse(raw="2026-12-05T00:00:00", cursor_type="timestamp"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_day_grain_start_horizon_when_inspecting_then_reads_eligible_max_only_for_a_later_day(
+    test_case: EligibleMaxReadTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+) -> None:
+    create_events(connection, 1)
+    connection.execute("CREATE TABLE marts.daily_0 (event_time TIMESTAMP)")
+    row: str
+    for row in test_case.target_rows:
+        connection.execute(f"INSERT INTO marts.daily_0 VALUES ('{row}')")
+    key: CompiledObjectKey = CompiledObjectKey(
+        resource_type=CompiledResourceType.MODEL, name="daily_0"
+    )
+    execute: TrackingCursorExecute = TrackingCursorExecute()
+
+    with open_inspection_catalog(adapter=adapter, connection=connection):
+        snapshot: WarehouseSnapshot = gather_warehouse_snapshot(
+            project=build_fanned_cursor_project(
+                1,
+                extra_config={
+                    "cursor_type": "timestamp",
+                    "cursor_grain": "day",
+                    "cursor_start_max_ahead": "0d",
+                },
+            ),
+            dialect=Dialect(adapter),
+            reads=live_reads(adapter=adapter, connection=connection, execute=execute),
+            cursor_scope=CursorSnapshotScope(
+                model_keys=frozenset({key}),
+                runtime_producer_keys=frozenset({key}),
+                invocation_time=datetime(2026, 12, 6, 9, tzinfo=UTC),
+            ),
+        )
+
+    eligible: ModelCursorSnapshot = snapshot.cursor_snapshots["daily_0"]
+    assert sum("<=" in sql for sql in execute.cursor_sql) == test_case.expected_eligible_reads
+    assert eligible.target_eligible_max == test_case.expected_eligible_max
 
 
 if __name__ == "__main__":
