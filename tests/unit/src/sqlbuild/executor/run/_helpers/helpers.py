@@ -3,12 +3,17 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
+import duckdb
+
 from sqlbuild._native import (
     AuditPlanEntry,
     CompiledObjectKey,
     CompiledRelationLocation,
     CompiledResourceType,
+    CursorBounds,
+    CursorType,
     DiscoveredHookFunction,
+    FutureCursorAction,
     MaterializationType,
     ModelPlanEntry,
     OnSchemaChange,
@@ -17,6 +22,7 @@ from sqlbuild._native import (
     PythonHookEntry,
     SchemaDynamicColumnFamily,
     SourceEntry,
+    StartCursorsConfig,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -36,10 +42,20 @@ from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run._helpers.materializations.incremental import _apply_schema_change
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
-from sqlbuild.executor.run.models import HookContext, HookRelationLookup, HookRunContext
+from sqlbuild.executor.run._helpers.validation.cursor_bounds import resolve_runtime_cursor_bounds
+from sqlbuild.executor.run.models import (
+    HookContext,
+    HookRelationLookup,
+    HookRunContext,
+    RuntimeCursorInputRelation,
+    RuntimeCursorSpec,
+)
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.python_nodes.models import SqlResourceRef
-from tests.unit.src.sqlbuild.executor.run._helpers._test_types import UntypedSchemaChangeTestCase
+from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
+    RuntimeStartGrainTestCase,
+    UntypedSchemaChangeTestCase,
+)
 
 
 def insert_snapshot_hook_log(ctx: HookContext, phase: str) -> None:
@@ -464,3 +480,38 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
     )
     adapter.add_columns.assert_not_called()
     return statements
+
+
+def resolve_start_grain_bounds(test_case: RuntimeStartGrainTestCase) -> CursorBounds | None:
+    """Resolve a DuckDB target and input holding the case's rows under a zero-day start horizon."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(":memory:")
+    table: str
+    row: str
+    for table in ("target_data", "upstream_data"):
+        connection.execute(f"CREATE TABLE {table} (cursor_value {test_case.column_type})")
+        for row in test_case.target_rows:
+            connection.execute(f"INSERT INTO {table} VALUES ('{row}')")
+    return resolve_runtime_cursor_bounds(
+        adapter=DuckDbAdapter(),
+        connection=connection,
+        target_relation="target_data",
+        target_database=None,
+        target_schema=None,
+        target_name="target_data",
+        spec=RuntimeCursorSpec(
+            cursor_column="cursor_value",
+            cursor_type=CursorType.TIMESTAMP,
+            cursor_grain=test_case.cursor_grain,
+            cursor_start=None,
+            cursor_input_relations=(
+                RuntimeCursorInputRelation(relation="upstream_data", cursor_column="cursor_value"),
+            ),
+            incremental_strategy="delete_insert",
+            lookback=test_case.lookback,
+            start_cursor_config=StartCursorsConfig(
+                max_ahead="0d", action=FutureCursorAction(test_case.action)
+            ),
+            invocation_time=test_case.invocation_time,
+        ),
+    )
