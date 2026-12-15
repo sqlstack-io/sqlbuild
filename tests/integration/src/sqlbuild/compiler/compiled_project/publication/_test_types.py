@@ -246,6 +246,10 @@ class RecallDeliveryTestCase(WorkerExecutionTestCase):
     blocked_mode: int = 0o444
     # The group's member jobs, each of whose runs the store receives.
     expected_members: tuple[str, ...] = ()
+    # Seconds between the worker's Recall heartbeats; a heartbeat declares it abandoned after three.
+    heartbeat_seconds: str = "30"
+    # Invocations the store holds with a header written from their first heartbeat.
+    expected_incomplete: int = 0
 
 
 @dataclass(frozen=True)

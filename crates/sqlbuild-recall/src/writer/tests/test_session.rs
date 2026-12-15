@@ -358,12 +358,12 @@ fn given_a_worker_session_when_its_context_row_is_held_then_no_heartbeat_is_stor
         HeldHeartbeatTestCase {
             description: "a command-line session is listed by its first heartbeat during discovery",
             after_context: false,
-            expected: [[1, 1, 0], [1, 1, 1]],
+            expected_heartbeats: [[1, 1, 0], [1, 1, 1]],
         },
         HeldHeartbeatTestCase {
             description: "a worker session stores its first heartbeat with its header, never before",
             after_context: true,
-            expected: [[0, 0, 0], [1, 1, 1]],
+            expected_heartbeats: [[0, 0, 0], [1, 1, 1]],
         },
     ];
 
@@ -373,7 +373,7 @@ fn given_a_worker_session_when_its_context_row_is_held_then_no_heartbeat_is_stor
         assert_eq!(
             stored,
             test_case
-                .expected
+                .expected_heartbeats
                 .map(|counts| counts.map(RecallValue::Integer).to_vec()),
             "{}",
             test_case.description

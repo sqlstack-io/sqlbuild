@@ -255,7 +255,8 @@ pub(crate) struct DiscoveryTestCase {
 pub(crate) struct HeldHeartbeatTestCase {
     pub(crate) description: &'static str,
     pub(crate) after_context: bool,
-    pub(crate) expected: [[i64; 3]; 2],
+    /// Stored heartbeat counts before and after discovery ends.
+    pub(crate) expected_heartbeats: [[i64; 3]; 2],
 }
 
 pub(crate) struct PendingEventTestCase {

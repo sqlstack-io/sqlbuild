@@ -259,6 +259,7 @@ fn invocation_facts(
         settings: run_settings
             .filter(|_| settings.record_settings)
             .map(str::to_owned),
+        history_incomplete: false,
     })
 }
 
