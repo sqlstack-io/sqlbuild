@@ -318,9 +318,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -416,9 +416,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -474,9 +474,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -532,9 +532,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -610,9 +610,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -738,9 +738,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",
@@ -828,9 +828,9 @@
 					"aliases": [],
 					"type": "string",
 					"choices": null,
-					"repeatable": false,
+					"repeatable": true,
 					"requires": "run.vars",
-					"description": "Project variables as a JSON object, e.g. {\"day\": \"7\"}"
+					"description": "Project variables as KEY=VALUE or JSON; repeatable"
 				},
 				{
 					"flag": "--warehouse",

@@ -1060,7 +1060,11 @@
 	.ac button.on {
 		background: var(--sb-hover);
 	}
+	.ac code {
+		flex: none;
+	}
 	.ac span {
+		min-width: 0;
 		overflow: hidden;
 		color: var(--sb-text-faint);
 		font-size: 11px;

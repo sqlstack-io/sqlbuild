@@ -44,6 +44,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | `--timings` | Print per-step planning durations ([Timings](#timings)) |
 | `--json` | Emit structured JSON plan |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Output

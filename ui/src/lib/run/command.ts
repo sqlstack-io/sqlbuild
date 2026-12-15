@@ -168,21 +168,22 @@ export function tokenAt(text: string, caret: number): TokenContext {
 }
 
 /**
- * The plan page for a command, opened by every Run button before anything runs. With `job`, the command
- * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
- * from the command alone.
+ * The plan page for a command, opened by every Run button before anything runs. `selection` and `exclude` are
+ * selectors as `sqb` reads them, kept as written; a caller holding node keys passes them through `selectorOf`.
+ * With `job`, the command selects within that job (`job:<name>,<selector>`), which makes it a run of the job:
+ * the page reads that from the command alone.
  */
 export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
-	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
+	const parts: CommandParts = { verb, select: selection, exclude: narrowing.exclude ?? [], flags: narrowing.flags ?? {} };
 	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
 	const command = job ? `sqb ${job.map(shellQuote).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
-/** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
-export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
+/** The plan of `sqb build` over a selection bar's selection, its selectors as typed; with `job`, within that job's or job group's run. */
+export function selectionHref(selection: { select: string; exclude: string }, narrowing: { job?: string; jobGroup?: boolean } = {}): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).map(shellQuote).join(' ')}`)}`;
+	return planHref(words(selection.select), 'build', { ...narrowing, exclude: words(selection.exclude) });
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */

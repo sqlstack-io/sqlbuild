@@ -14,7 +14,10 @@ use crate::runs::constants::{
     SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
 };
 use crate::runs::main::requests::place_member_audits::place_member_audits;
-use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
+use crate::runs::main::requests::window_settings::window_settings;
+use crate::runs::models::{
+    JobGroupContext, PastRunResults, RunKind, RunStatus, RunWindow, SelectionProblem,
+};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -26,6 +29,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
+use crate::warehouse_history::main::runs::read_ignored_audit_checks::read_ignored_audit_checks;
 use crate::warehouse_history::main::runs::read_run_failure_recalls::read_run_failure_recalls;
 
 /// Each run `ids` names in `(location_id, target)`, or why one can't be read: too short, unknown or ambiguous.
@@ -140,14 +144,14 @@ async fn matching_run(
     Ok((transaction, Err(refusal)))
 }
 
-/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` (a group's include its members that were not run again, and its selection holds them too, since only its members record audit rows); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building. For a group run, a singular audit that failed attached to a node is left out of `failed`: its build built that model, which its error fails, so it reruns with the model rather than alone in a member. An audit its definition attaches stays failed, as in any run.
+/// What one run selected, didn't finish and skipped, with its failed audits as `audit:<name>` and none it ignored, as Recall reads them (a group's include its members that were not run again, and its selection holds them too, since only its members record audit rows); for a run still under way, what had ended so far, a group's in its members because its own node rows stay pending until it ends, and as skipped also what its failures keep it from building. For a group run, a singular audit that failed attached to a node is left out of `failed`: its build built that model, which its error fails, so it reruns with the model rather than alone in a member. An audit its definition attaches stays failed, as in any run.
 async fn run_results(
     transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
-        "SELECT kind, status, snapshot_id FROM sqb_runs WHERE run_id=$1",
+        "SELECT kind, status, snapshot_id, request_json FROM sqb_runs WHERE run_id=$1",
         vec![Parameter::Id(run_id)],
     )
     .await?;
@@ -166,8 +170,16 @@ async fn run_results(
         vec![Parameter::Id(run_id)],
     )
     .await?;
+    let stored = &run["request_json"];
     let mut results = PastRunResults {
         run_id,
+        settings: window_settings(
+            &serde_json::from_value(stored["settings"].clone())
+                .map_err(|error| ControlError::Schema(format!("stored run settings: {error}")))?,
+            serde_json::from_value::<Option<RunWindow>>(stored["window"].clone())
+                .map_err(|error| ControlError::Schema(format!("stored run window: {error}")))?
+                .as_ref(),
+        ),
         ..PastRunResults::default()
     };
     for (key, _) in counted(&rows) {
@@ -199,6 +211,17 @@ async fn run_results(
             open.remove(key);
         }
     }
+    let transaction = if results
+        .failed
+        .iter()
+        .any(|key| key.starts_with(AUDIT_KEY_PREFIX))
+    {
+        let (transaction, ignored) = read_ignored_audit_checks(transaction, run_id).await?;
+        results.failed.retain(|key| !ignored.contains(key));
+        transaction
+    } else {
+        transaction
+    };
     let (transaction, mut recalls) =
         read_run_failure_recalls(transaction, (&[run_id], PAST_RUN_AUDIT_LIMIT)).await?;
     let recall = recalls.remove(&run_id).unwrap_or_default();
