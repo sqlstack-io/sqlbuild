@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+
+@dataclass(frozen=True)
+class LocalPythonFunctions:
+    """A local run's scalar Python functions: schema, why any can't run, and registration."""
+
+    schema: dict[str, dict[str, Any]]
+    mismatches: dict[str, str]
+    register: Callable[..., None]
 
 
 @dataclass(frozen=True)

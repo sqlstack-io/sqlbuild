@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.363.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.362.0...v0.363.0) (2026-12-15)
+
+
+### Features
+
+* **test:** run scenarios' Python functions locally and inspect test routing as JSON ([#2383](https://github.com/sqlstack-io/sqlbuild/issues/2383)) ([0c3d3bc](https://github.com/sqlstack-io/sqlbuild/commit/0c3d3bcb83198debe1e730e8a4c2cd5689d0f1ed))
+
+
+### Bug Fixes
+
+* **cursors:** compare an automatic start with its horizon at the cursor's grain ([#2386](https://github.com/sqlstack-io/sqlbuild/issues/2386)) ([e250675](https://github.com/sqlstack-io/sqlbuild/commit/e250675dc26bd00a3900e323ce05dc78a6404836))
+
 ## [0.362.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.361.5...v0.362.0) (2026-12-15)
 
 
