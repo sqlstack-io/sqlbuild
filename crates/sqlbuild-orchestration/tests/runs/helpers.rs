@@ -148,6 +148,7 @@ pub(crate) fn request(
         adhoc_group: None,
         member_audits: Default::default(),
         load: false,
+        inherited_window: false,
     }
 }
 

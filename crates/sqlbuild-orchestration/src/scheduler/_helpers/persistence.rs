@@ -79,6 +79,7 @@ pub(crate) async fn persist_ticks(
                 adhoc_group: None,
                 member_audits: Default::default(),
                 load: false,
+                inherited_window: false,
             };
             transaction = queue_run(transaction, &request).await?;
         }

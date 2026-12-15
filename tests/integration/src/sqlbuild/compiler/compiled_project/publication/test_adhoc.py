@@ -10,6 +10,7 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    AdhocInheritedWindowTestCase,
     AdhocLoadVarsTestCase,
     AdhocRunTestCase,
     AdhocVerbTestCase,
@@ -23,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     selected_nodes,
     sqlite_rows,
     wait_for_run,
+    windowed_totals_warehouse,
     worker_statements,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
@@ -680,3 +682,88 @@ def test_given_ad_hoc_loads_and_variables_when_launched_then_only_permitted_peop
         assert [hashes[0] != hashes[1] for hashes in compiled] == test_case.expected_compiled, (
             "the worker records the hash its variables compiled, not the published one"
         )
+
+
+EDGE_ORCHESTRATION: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdhocInheritedWindowTestCase(
+            description="failed: rebuilds a windowed build's failed model without a cursor, "
+            "with an option that keeps it from being an exact rerun",
+            window=["--start-cursor-int", "3", "--end-cursor-int", "6"],
+            rebuild_options=["--concurrency", "2"],
+            expected_flag=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_windowed_build_whose_model_without_cursor_failed_when_rebuilding_its_failures_then_it_runs(
+    test_case: AdhocInheritedWindowTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT total, flag FROM order_totals",
+        expected_status="success",
+        expected_rows=[],
+        default_job_files={},
+        files={
+            "sql/sources/raw.yml": (
+                EDGE_ORCHESTRATION / "backfill_checked_sources.yml"
+            ).read_text(),
+            "sql/models/orders.sql": (EDGE_ORCHESTRATION / "backfill_integer.sql").read_text(),
+            "sql/models/order_totals.sql": (
+                EDGE_ORCHESTRATION / "backfill_checked_totals.sql"
+            ).read_text(),
+        },
+        warehouse_setup=windowed_totals_warehouse,
+    )
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        worker_case,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
+        scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
+
+        def launched(command: list[str]) -> tuple[str, dict[str, Any]]:
+            run_id: str = str(uuid4())
+            body: dict[str, Any] = scope | {
+                "run_id": run_id,
+                "command": command,
+                "reason": "Backfill orders, then rebuild what failed",
+                "priority": 0,
+            }
+            assert person_request(
+                worker.api, "/api/control/runs/adhoc", body=body, session=session
+            ) == {"applied": True}
+            return run_id, wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+
+        backfill_id, backfill = launched(["build", *test_case.window])
+        with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
+            _ = warehouse.execute(f"UPDATE order_flags SET flag = '{test_case.expected_flag}'")
+        rebuild_id, rebuild = launched(
+            ["build", "--select", f"failed:{backfill_id}", *test_case.rebuild_options]
+        )
+
+        assert (backfill["status"], rebuild["status"]) == ("failed", "success"), (
+            worker.log.read_text()
+        )
+        orders_total: list[tuple[Any, ...]] = duckdb_rows(
+            worker.project / "warehouse.duckdb", "SELECT sum(amount) FROM orders"
+        )
+        assert duckdb_rows(worker.project / "warehouse.duckdb", worker_case.warehouse_query) == [
+            (orders_total[0][0], test_case.expected_flag)
+        ]
+        [origin] = sqlite_rows(
+            worker.control_store,
+            f"SELECT json_extract(request_json, '$.origin') FROM sqb_runs WHERE run_id='{rebuild_id}'",
+        )
+        assert origin == ("manual",), "the rebuild runs as a person's build, not a rerun"

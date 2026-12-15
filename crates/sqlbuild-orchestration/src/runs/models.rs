@@ -268,6 +268,9 @@ pub struct RunRequest {
     /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub load: bool,
+    /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherited_window: bool,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -1649,6 +1652,8 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+    /// Whether the cursor window in `settings` came from the past run the command selects from.
+    pub inherited_window: bool,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.

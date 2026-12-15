@@ -2391,6 +2391,16 @@ LOADED_ORDER_FILES: dict[str, str] = {
 }
 
 
+def windowed_totals_warehouse(database: Path) -> None:
+    """Orders in four batches, and an order flag that doesn't read as a number yet."""
+    with duckdb.connect(str(database)) as warehouse:
+        _ = warehouse.execute(
+            "CREATE TABLE raw_orders AS SELECT * FROM (VALUES (11, 2), (23, 3), (37, 6), (41, 7)) "
+            "t(amount, batch_id)"
+        )
+        _ = warehouse.execute("CREATE TABLE order_flags AS SELECT 'x' AS flag")
+
+
 INTERMEDIATE_LOADER_FILES: dict[str, str] = {
     "sql/sources/shipments.yml": Path(
         "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"

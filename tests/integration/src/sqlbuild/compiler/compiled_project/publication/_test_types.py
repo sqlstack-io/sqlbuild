@@ -1016,6 +1016,17 @@ class AdhocLoadVarsTestCase:
 
 
 @dataclass(frozen=True)
+class AdhocInheritedWindowTestCase:
+    """A person's windowed build whose model without a cursor failed, and their rebuild of it."""
+
+    description: str
+    window: list[str]
+    # Options that keep the rebuild from fitting an exact rerun, so it runs as a person's build.
+    rebuild_options: list[str]
+    expected_flag: int
+
+
+@dataclass(frozen=True)
 class ChangedPlanPreviewTestCase:
     description: str
     edited_model: str

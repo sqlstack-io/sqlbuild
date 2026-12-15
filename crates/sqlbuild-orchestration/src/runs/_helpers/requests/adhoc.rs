@@ -202,6 +202,7 @@ pub(crate) async fn frozen_publication_request(
         adhoc_group: None,
         member_audits: Default::default(),
         load: plan.verb == LOAD_VERB,
+        inherited_window: plan.inherited_window,
     };
     let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {

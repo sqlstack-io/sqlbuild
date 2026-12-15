@@ -14,6 +14,7 @@ use crate::plan_output::constants::{
 pub fn refuse_unusable_windows(
     request: &Bound<'_, PyAny>,
     pipeline: &Bound<'_, PyAny>,
+    inherited: bool,
 ) -> PyResult<()> {
     let py: Python<'_> = request.py();
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
@@ -32,7 +33,6 @@ pub fn refuse_unusable_windows(
         let help = (Some(UNBOUNDED_LOAD_CODE), Some(UNBOUNDED_LOAD_HELP));
         return Err(new_error(py, ErrorId::PlannerInput, &message, help));
     }
-    let inherited: bool = native_field(request, "inherited_window")?.extract()?;
     if !used && !inherited && !native_field(&plan, "selected_keys")?.is_empty()? {
         let message: &str = "--start-cursor/--end-cursor set a cursor window, but no selected \
              node uses a cursor, so the window would be ignored";

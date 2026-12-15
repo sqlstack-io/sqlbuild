@@ -45,6 +45,7 @@ use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
 use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::main::inherited_window::inherited_window;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::PastRunSettings;
 
@@ -92,11 +93,15 @@ impl PreparedPublication for IndexedPublication {
         } else {
             None
         };
-        let command = match run {
+        let inherited: Vec<String> = match run {
             Some(run) => inherited_command(command, run)?,
             None => command.to_vec(),
         };
-        with_past_runs(past, || self.planned(&command))
+        let plan: CommandPlan = with_past_runs(past, || self.planned(&inherited))?;
+        Ok(CommandPlan {
+            inherited_window: inherited_window(command, &inherited),
+            ..plan
+        })
     }
 
     fn evaluate(
@@ -175,6 +180,7 @@ impl IndexedPublication {
             settings,
             jobs,
             job_settings,
+            inherited_window: false,
         })
     }
 }

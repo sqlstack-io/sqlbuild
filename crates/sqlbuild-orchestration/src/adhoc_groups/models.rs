@@ -99,9 +99,9 @@ impl RunRequest {
         }
     }
 
-    /// Whether the run took its cursor window from another run: a group member, a retry or a rerun, whose narrowed selection need not use it.
+    /// Whether the run took its cursor window from another run: a group member, a retry, a rerun or a run selecting from a past run, whose selection need not use it.
     #[must_use]
     pub fn inherits_window(&self) -> bool {
-        self.parent_run_id.is_some() || self.origin == RunOrigin::Rerun
+        self.parent_run_id.is_some() || self.origin == RunOrigin::Rerun || self.inherited_window
     }
 }

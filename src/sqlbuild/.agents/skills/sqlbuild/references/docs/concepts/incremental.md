@@ -174,7 +174,9 @@ applies one window across selected cursor models, clamped per model to `cursor_s
   `P001`.
 - A window that no selected node uses fails planning with `P001` before anything runs. A node uses
   it when it is a cursor model or a loader with `cursor_column`. This holds for local runs, ad-hoc
-  runs on a server and backfills.
+  runs on a server and backfills. A run that takes its window from another run runs in it whatever
+  it selects: a job group's member, a retry or rerun, and a build that selects from a past run
+  with `failed:`, `run:` or `skipped:`.
 
 ### Cursor inputs and empty inputs
 
