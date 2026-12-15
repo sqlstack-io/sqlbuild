@@ -33,3 +33,55 @@ test('the command line offers --vars again after one, as each sets more variable
 	await command.pressSequentially(' --v');
 	await expect(page.locator('.ac button code')).toContainText(['--vars']);
 });
+
+/** The command line's suggestion rows, as `value` and the right edge's count or mark. */
+const offered = (page: Page) => page.locator('.ac button').evaluateAll((rows) => rows.map((r) => [r.querySelector('code')?.textContent, r.querySelector('.tail')?.textContent ?? null]));
+
+test('after --select the command line offers jobs and job groups with their node counts, as the selection bar does', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select')}`);
+	const command = field(page, 'Command');
+	await expect(command).toHaveValue('sqb build --select', { timeout: 20_000 });
+	await command.click();
+	await command.press('End');
+	await command.pressSequentially(' job_group:n');
+	await expect(page.locator('.ac .ac-head')).toHaveText(['Job groups']);
+	expect(await offered(page)).toEqual([
+		['job_group:nightly_all', '16'],
+		['job_group:close_of_business', '7'],
+		['job_group:warehouse_nightly', '8']
+	]);
+	await command.press('ArrowDown');
+	await command.press('Enter');
+	await expect(command).toHaveValue('sqb build --select job_group:close_of_business ');
+});
+
+test('after --warehouse the command line lists the target’s warehouses by name, and a keyboard pick inserts the name', async ({ page }) => {
+	const command = field(page, 'Command');
+	const pickSecond = async (cmd: string) => {
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent(cmd)}`);
+		await expect(command).toHaveValue(cmd, { timeout: 20_000 });
+		await command.click();
+		await command.press('End');
+		await command.pressSequentially(' --warehouse ');
+		await expect(page.locator('.ac button').first()).toBeVisible();
+		const rows = await offered(page);
+		await command.press('ArrowDown');
+		await command.press('Enter');
+		return rows;
+	};
+	// An ad hoc build runs on the build warehouse unless the flag names another.
+	expect(await pickSecond('sqb build --select orders')).toEqual([
+		['transform', 'default'],
+		['adhoc', null],
+		['large', null]
+	]);
+	await expect(command).toHaveValue('sqb build --select orders --warehouse adhoc ');
+	await expect(page.locator('.ac button code').first()).not.toBeVisible();
+	// A job's run builds on the job's own.
+	expect(await pickSecond('sqb build --select job:core_build')).toEqual([
+		['large', 'default'],
+		['adhoc', null],
+		['transform', null]
+	]);
+	await expect(command).toHaveValue('sqb build --select job:core_build --warehouse adhoc ');
+});

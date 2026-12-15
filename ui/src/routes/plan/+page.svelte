@@ -488,11 +488,15 @@
 	let caret = $state(0);
 	let acOpen = $state(false);
 	let acIndex = $state(0);
-	const suggestions = $derived<Suggestion[]>(acOpen ? suggest(cmd, caret, snapshotNodes.data ?? []) : []);
-	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
-	/** The location's jobs, read from the shared selection vocabulary: a bare word naming one selects its nodes. */
+	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
 	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
+	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
+	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
+	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
+	const suggestions = $derived<Suggestion[]>(acOpen ? suggest(cmd, caret, { vocabulary: vocabulary.data ?? null, nodes: snapshotNodes.data ?? [], warehouses }) : []);
+	/** The vocabulary's jobs: a bare word naming one selects its nodes. */
 	const jobNames = $derived(vocabulary.data ? [...vocabulary.data.jobs, ...vocabulary.data.jobGroups].map((j) => j.value) : null);
+	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
 	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
 
 	function track() {
@@ -502,13 +506,16 @@
 	}
 
 	function pick(s: Suggestion) {
-		const next = applySuggestion(cmd, caret, s.value);
+		const complete = s.complete !== false;
+		const next = applySuggestion(cmd, caret, s.value, complete);
 		cmd = next.text;
 		acOpen = false;
 		queueMicrotask(() => {
 			cmdEl?.focus();
 			cmdEl?.setSelectionRange(next.caret, next.caret);
 			caret = next.caret;
+			// A selector type such as `tag:` goes on to list its values.
+			if (!complete) track();
 		});
 	}
 
@@ -707,10 +714,11 @@
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
 				<div class="ac">
-					{#each suggestions as s, i (s.value)}
+					{#each suggestions as s, i (`${s.group ?? ''}|${s.value}`)}
+						{#if s.group && s.group !== suggestions[i - 1]?.group}<p class="ac-head">{s.group}</p>{/if}
 						<!-- raw-button: an option in the command's autocomplete list -->
 						<button class:on={i === acIndex} onmouseenter={() => (acIndex = i)} onmousedown={(e) => (e.preventDefault(), pick(s))}>
-							<code>{s.label}</code><span>{s.hint}</span>
+							<code>{s.label}</code><span>{s.hint}</span>{#if s.tail}<em class="tail">{s.tail}</em>{/if}
 						</button>
 					{/each}
 				</div>
@@ -1071,6 +1079,22 @@
 	}
 	.ac code {
 		flex: none;
+	}
+	.ac .ac-head {
+		padding: 6px 12px 2px;
+		color: var(--sb-text-faint);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.03em;
+		text-transform: uppercase;
+	}
+	.ac .tail {
+		flex: none;
+		margin-left: auto;
+		color: var(--muted-foreground);
+		font-size: 11.5px;
+		font-style: normal;
+		font-variant-numeric: tabular-nums;
 	}
 	.ac .none {
 		padding: 5px 12px;
