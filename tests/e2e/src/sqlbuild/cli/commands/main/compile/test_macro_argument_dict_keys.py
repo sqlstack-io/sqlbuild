@@ -14,8 +14,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
 
 _MACROS: str = (
     "def show(value):\n"
-    '    """Show a value."""\n'
-    "    return repr(str(value))\n\n\n"
+    '    """Show a value as a SQL string literal."""\n'
+    '    return "\'" + str(value).replace("\'", "\'\'") + "\'"\n\n\n'
     "def items():\n"
     '    """A list of items."""\n'
     "    return [1]\n\n\n"
