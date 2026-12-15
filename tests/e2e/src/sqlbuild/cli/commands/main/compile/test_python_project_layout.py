@@ -884,6 +884,33 @@ def test_given_provider_imported_by_path_when_building_then_its_type_check_holds
             expected_exit_code=0,
             expected_stderr_fragments=(),
         ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_nested_extra_path_when_building_then_the_database_folder_is_reached(
+    test_case: PythonProjectLayoutCompileTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="nested_extra_paths",
+        repo_files=test_case.repo_files,
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "dev"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert query_duckdb(
+        db_path=project_dir / "storage/exact/orders.db", sql="SELECT order_id FROM main.orders"
+    ) == [(1,)]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
         PythonProjectLayoutCompileTestCase(
             description="a file beside the named folder is still outside the project",
             repo_files={**_NESTED_EXTRA_FILES, "storage/unrelated.py": ""},
@@ -896,7 +923,7 @@ def test_given_provider_imported_by_path_when_building_then_its_type_check_holds
     ),
     ids=lambda case: case.description,
 )
-def test_given_a_nested_extra_path_when_building_then_only_that_path_is_exempt(
+def test_given_a_nested_extra_path_when_a_file_sits_beside_it_then_the_build_refuses(
     test_case: PythonProjectLayoutCompileTestCase,
     tmp_path: Path,
 ) -> None:
@@ -915,10 +942,6 @@ def test_given_a_nested_extra_path_when_building_then_only_that_path_is_exempt(
     assert all(fragment in result.stderr for fragment in test_case.expected_stderr_fragments), (
         result.stderr
     )
-    if test_case.expected_exit_code == 0:
-        assert query_duckdb(
-            db_path=project_dir / "storage/exact/orders.db", sql="SELECT order_id FROM main.orders"
-        ) == [(1,)]
 
 
 if __name__ == "__main__":
