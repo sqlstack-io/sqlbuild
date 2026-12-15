@@ -31,7 +31,7 @@
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
-	import { jobSelectionHref, planHref } from '$lib/run/command';
+	import { planHref, selectionHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
@@ -170,7 +170,7 @@
 
 <AppTopbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection, def?.kind === 'job_group')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(selectionHref(selection, { job: name, jobGroup: def?.kind === 'job_group' })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"

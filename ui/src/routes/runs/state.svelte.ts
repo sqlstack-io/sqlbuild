@@ -4,7 +4,7 @@ import { untrack } from 'svelte';
 import { channelMatches, isRefusal, type RunRow, type RunTabCounts } from '$lib/api';
 import type { UnreadableRun } from '$lib/api/types/operate';
 import { to } from '$lib/paths';
-import { buildHref } from '$lib/selection/command';
+import { selectionHref } from '$lib/run/command';
 import { withinRun } from './[id]/utils/rerun-rows';
 import { app } from '$lib/state/app.svelte';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
@@ -256,7 +256,7 @@ export function createRunsState() {
 		if (action !== 'cancel') {
 			// Several runs rerun as one selection: each whole run, or what didn't succeed in each.
 			const select = eligibleFor[action].map((id) => (action === 'rerun' ? `run:${id}` : withinRun(id))).join(' ');
-			void goto(to(buildHref({ select, exclude: '' })));
+			void goto(to(selectionHref({ select, exclude: '' })));
 			return;
 		}
 		if (armed !== action) {

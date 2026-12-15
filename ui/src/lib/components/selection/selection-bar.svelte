@@ -18,7 +18,8 @@
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { groupedCount, noun } from '$lib/format/plural';
-	import { buildHref, copyCommand, problemParts, problemText, problemToken } from '$lib/selection/command';
+	import { copyCommand, problemParts, problemText, problemToken } from '$lib/selection/command';
+	import { selectionHref } from '$lib/run/command';
 	import { parseSelection } from '$lib/selection/syntax';
 	import type { NameEntry, SuggestionItem } from '$lib/selection/suggest';
 	import type { SelectionState } from '$lib/state/selection.svelte';
@@ -102,7 +103,7 @@
 	}
 	function buildThese() {
 		selection.remember();
-		void goto(to(buildHref({ select: selection.select, exclude: selection.exclude })));
+		void goto(to(selectionHref({ select: selection.select, exclude: selection.exclude })));
 	}
 	function applyFix() {
 		const fix = problem?.suggestions[0];
