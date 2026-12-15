@@ -131,3 +131,10 @@ pub(crate) struct NamedJobsTestCase {
     /// `None` when the build stays one ad hoc build.
     pub(crate) expected_grouping: Option<JobGroupBuild>,
 }
+
+/// A refused command and the word its refusal comes from: index, word, and UTF-16 range in it.
+pub(super) struct RefusedWordTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_location: Option<(u32, &'static str, u32, u32)>,
+}
