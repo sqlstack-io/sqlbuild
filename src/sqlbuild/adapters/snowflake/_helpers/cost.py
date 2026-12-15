@@ -51,17 +51,14 @@ def resolve_credit_price(
 ) -> CreditPrice:
     """The rate-sheet price, else the list price; kept per account and role."""
 
-    row: tuple[Any, ...] = (*(_account(connection=connection) or ()), None, None, None, None)
+    row: tuple[Any, ...] = (*(_fetchone(connection=connection, sql=ACCOUNT_SQL) or ()), *[None] * 4)
     account, region, role, secondary = row[:4]
-    if not account:
+    if not account or cache_dir is None:
         return _rate_sheet(connection=connection) or list_price(region=region)
     moment: datetime = now or datetime.now(UTC)
     key: str = f"{account}|{role}|{secondary}"
-    held: dict[str, Any] = {
-        k: v for k, v in _read_cache(cache_dir).items() if _kept_price(entry=v, now=moment)
-    }
-    kept: CreditPrice | None = _kept_price(entry=held.get(key), now=moment)
-    if kept is not None:
+    held: dict[str, Any] = _read_cache(cache_dir=cache_dir, now=moment)
+    if (kept := _kept_price(entry=held.get(key), now=moment)) is not None:
         return kept
     price: CreditPrice = _rate_sheet(connection=connection) or list_price(region=region)
     held[key] = [str(price.usd_per_credit), price.source, moment.isoformat()]
@@ -70,22 +67,17 @@ def resolve_credit_price(
 
 
 def _fetchone(*, connection: Any, sql: str) -> tuple[Any, ...] | None:
-    cursor: Any = connection.cursor()
-    try:
-        cursor.execute(sql)
-        row: tuple[Any, ...] | None = cursor.fetchone()
-        return row
-    finally:
-        cursor.close()
-
-
-def _account(*, connection: Any) -> tuple[Any, ...] | None:
-    """The account locator and region; none when Snowflake refuses the read."""
+    """The query's first row; none when Snowflake refuses the read."""
 
     from snowflake.connector.errors import DatabaseError
 
     try:
-        return _fetchone(connection=connection, sql=ACCOUNT_SQL)
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(sql)
+            return cursor.fetchone()
+        finally:
+            cursor.close()
     except DatabaseError:
         return None
 
@@ -93,12 +85,7 @@ def _account(*, connection: Any) -> tuple[Any, ...] | None:
 def _rate_sheet(*, connection: Any) -> CreditPrice | None:
     """The rate sheet's newest USD compute price; none without an organisation role to read it."""
 
-    from snowflake.connector.errors import DatabaseError
-
-    try:
-        row: tuple[Any, ...] | None = _fetchone(connection=connection, sql=RATE_SHEET_SQL)
-    except DatabaseError:
-        return None
+    row: tuple[Any, ...] | None = _fetchone(connection=connection, sql=RATE_SHEET_SQL)
     if not row or row[0] is None or str(row[1] or "").upper() != RATE_SHEET_CURRENCY:
         return None
     try:
@@ -123,19 +110,17 @@ def _kept_price(*, entry: Any, now: datetime) -> CreditPrice | None:
     return price if age < LIST_PRICE_RETRY_SECONDS else None
 
 
-def _read_cache(cache_dir: Path | None) -> dict[str, Any]:
-    if cache_dir is None:
-        return {}
+def _read_cache(*, cache_dir: Path, now: datetime) -> dict[str, Any]:
+    """The cached entries whose price is still kept at `now`."""
+
     try:
         held: Any = json.loads((cache_dir / CREDIT_PRICE_CACHE_FILE).read_text())
-    except (OSError, ValueError):
+        return {k: v for k, v in held.items() if _kept_price(entry=v, now=now)}
+    except (OSError, ValueError, AttributeError):
         return {}
-    return held if isinstance(held, dict) else {}
 
 
-def _write_cache(*, cache_dir: Path | None, entries: dict[str, Any]) -> None:
-    if cache_dir is None:
-        return
+def _write_cache(*, cache_dir: Path, entries: dict[str, Any]) -> None:
     try:
         cache_dir.mkdir(parents=True, exist_ok=True)
         (cache_dir / CREDIT_PRICE_CACHE_FILE).write_text(json.dumps(entries))
