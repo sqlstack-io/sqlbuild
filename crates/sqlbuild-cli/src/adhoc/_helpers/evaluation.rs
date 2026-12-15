@@ -23,6 +23,7 @@ use crate::adhoc::models::Refusal;
 use crate::argv::constants::{LONG_OPTION_PREFIX, OPTIONS_TERMINATOR};
 use crate::argv::main::option_value_words::option_value_words;
 use crate::argv::main::reads_no_next_word::reads_no_next_word;
+use sqlbuild_selector_syntax::selector::main::token_spans::token_spans;
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(
@@ -317,7 +318,7 @@ fn locate(
         (SelectionField::Select, select),
         (SelectionField::Exclude, exclude),
     ] {
-        for (start, end, token) in spans(text) {
+        for (start, end, token) in token_spans(text) {
             let alone: Option<Refusal> = built(publication, &[token.to_owned()], &[]).err();
             if alone.as_ref() == Some(refusal) {
                 return Some(SelectionLocation {
@@ -330,23 +331,6 @@ fn locate(
         }
     }
     None
-}
-
-/// Each whitespace-separated token with its byte range.
-fn spans(text: &str) -> Vec<(usize, usize, &str)> {
-    let mut spans: Vec<(usize, usize, &str)> = Vec::new();
-    let mut start: Option<usize> = None;
-    for (index, character) in text.char_indices().chain([(text.len(), ' ')]) {
-        match (start, character.is_whitespace()) {
-            (None, false) => start = Some(index),
-            (Some(begin), true) => {
-                spans.push((begin, index, &text[begin..index]));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    spans
 }
 
 fn utf16_offset(text: &str, byte: usize) -> u32 {

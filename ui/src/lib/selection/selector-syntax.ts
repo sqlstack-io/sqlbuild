@@ -22,7 +22,10 @@ export type ParsedPart = { start: number; end: number } & (
 export type ParsedToken = { start: number; end: number; parts: ParsedPart[] };
 
 const exports = (() => {
-	const bytes = Uint8Array.from(atob(wasm.slice(wasm.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+	// A loop, not `Uint8Array.from` with a mapping function, which would call it once for each of the tens of thousands of bytes.
+	const text = atob(wasm.slice(wasm.indexOf(',') + 1));
+	const bytes = new Uint8Array(text.length);
+	for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
 	return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports as unknown as Exports;
 })();
 

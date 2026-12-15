@@ -1412,6 +1412,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-selector-syntax/src/selector/_helpers/json.rs", "crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
+reason = "Each escapes a string for its own target: JSON for the web UI, a Python literal and a ClickHouse literal. The selector crate has no dependencies so it builds to WebAssembly, and cannot use sqlbuild-core's JSON emitter."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_metadata/main/location_reads/preview_state_parts.rs"]
 reason = "state_migration and state_old_name_view each move one mirrored record type into its own state type field by field; the two tables share only the state location fields."
 

@@ -1,22 +1,14 @@
 use crate::selector::constants::INTERSECTION_SEPARATOR;
 use crate::selector::main::parse_selector::parse_selector;
+use crate::selector::main::token_spans::token_spans;
 use crate::selector::models::{SelectionPart, SelectionToken};
 
 /// `text`'s whitespace-separated tokens and their comma parts, each parsed, as `sqb build -s` reads them.
 pub(crate) fn selection_tokens(text: &str) -> Vec<SelectionToken> {
-    let mut tokens: Vec<SelectionToken> = Vec::new();
-    let mut start: Option<usize> = None;
-    for (index, character) in text.char_indices().chain([(text.len(), ' ')]) {
-        match (start, character.is_whitespace()) {
-            (None, false) => start = Some(index),
-            (Some(from), true) => {
-                tokens.push(token(text, from, index));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    tokens
+    token_spans(text)
+        .into_iter()
+        .map(|(start, end, _)| token(text, start, end))
+        .collect()
 }
 
 fn token(text: &str, start: usize, end: usize) -> SelectionToken {
