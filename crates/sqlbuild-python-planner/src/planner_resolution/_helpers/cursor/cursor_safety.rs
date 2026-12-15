@@ -72,17 +72,24 @@ pub(crate) fn horizon<'py>(
         )?;
     }
     let clock = new_record_with(py, RecordId::TimestampValue, &[("value", clock)])?;
-    let grain = if grain.is_truthy()? {
-        session.grain(grain)?.unwrap_or(Grain::Second)
-    } else {
-        Grain::Second
-    };
     session.checked(safety_horizon(
         &session.scalar(&clock)?,
         span,
-        grain,
+        safety_grain(session, grain)?,
         date_only,
     ))
+}
+
+/// The grain both safety policies compare at: the model's cursor grain, or seconds without one.
+pub(crate) fn safety_grain<'py>(
+    session: &CursorSession<'py>,
+    grain: &Bound<'py, PyAny>,
+) -> PyResult<Grain> {
+    Ok(if grain.is_truthy()? {
+        session.grain(grain)?.unwrap_or(Grain::Second)
+    } else {
+        Grain::Second
+    })
 }
 
 pub(crate) fn replace<'py>(
