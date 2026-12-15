@@ -108,8 +108,8 @@ sqb test --select fct_orders --inspect --run-on local --json
 
 - `--json` prints one JSON document on stdout instead of the text. `--json-output PATH` writes the
   document to `PATH` and still prints the text.
-- With `--run-on local`, every test is reported as local, with what keeps it off DuckDB listed
-  under `refusals`, and no warehouse setup is needed.
+- With `--run-on local`, the JSON document reports every test as local, with what keeps it off
+  DuckDB listed under `refusals`, and `warehouse_setup.needed` is `false`.
 - The command exits `1` when the plan has errors, otherwise `0`.
 
 | Field | Meaning |
