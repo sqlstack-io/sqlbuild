@@ -220,6 +220,7 @@ async fn ended_before_start(
                 reason: "cancelled before its worker started".into(),
                 reason_code: Some(RunReasonCode::Cancelled),
                 exit_code: Some(1),
+                help: None,
             },
         },
     )

@@ -216,6 +216,7 @@ async fn finish_reporting(
         reason: "synthetic child completed".into(),
         reason_code: None,
         exit_code: Some(0),
+        help: None,
     });
     for change in changes {
         change_run(

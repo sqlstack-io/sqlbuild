@@ -117,6 +117,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                         reason: "worker failed".into(),
                         reason_code: None,
                         exit_code: Some(1),
+                        help: None,
                     },
                 },
             )
@@ -307,6 +308,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                                 reason: "worker lost".into(),
                                 reason_code: Some(RunReasonCode::WorkerLost),
                                 exit_code: None,
+                                help: None,
                             },
                         ),
                     ],

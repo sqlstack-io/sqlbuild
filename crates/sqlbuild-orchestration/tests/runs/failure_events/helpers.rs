@@ -132,6 +132,9 @@ pub(crate) async fn end_run(
             reason: "project could not be loaded".into(),
             reason_code: None,
             exit_code: Some(2),
+            help: Some(
+                "Check the target's URL postgres://orders:pw@warehouse.example.test/orders".into(),
+            ),
         },
     )
     .await;
@@ -166,6 +169,6 @@ pub(crate) fn summarize(failure: &RunFailureEvent) -> RunFailureSummary {
         error: failure
             .error
             .as_ref()
-            .map(|error| (error.phase, error.message.clone())),
+            .map(|error| (error.phase, error.message.clone(), error.help.clone())),
     }
 }

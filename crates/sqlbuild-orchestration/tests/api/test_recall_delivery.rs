@@ -366,6 +366,7 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
                     reason: "built".into(),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 },
             )
             .await;

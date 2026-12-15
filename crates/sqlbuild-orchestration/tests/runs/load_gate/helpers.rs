@@ -513,12 +513,14 @@ async fn work(
         reason: "cancelled before its next slice".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: Some(1),
+        help: None,
     });
     let finished = cancelled.unwrap_or_else(|| RunChange::Finished {
         outcome: RunOutcome::Success,
         reason: "every slice built".into(),
         reason_code: None,
         exit_code: Some(0),
+        help: None,
     });
     outbox
         .push(change(finished))

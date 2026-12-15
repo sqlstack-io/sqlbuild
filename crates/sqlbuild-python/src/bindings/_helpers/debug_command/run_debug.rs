@@ -517,6 +517,7 @@ pub(crate) fn run_debug_command(
             error_type: failure.error_type,
             error_code: failure.error_code,
             message: failure.message,
+            help: None,
         });
     }
     Ok(if report.success() { 0 } else { 1 })

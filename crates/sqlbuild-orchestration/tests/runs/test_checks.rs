@@ -275,6 +275,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     reason: "Attached check failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 change_run(store, worker, &report(change))

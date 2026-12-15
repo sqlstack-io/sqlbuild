@@ -194,6 +194,7 @@ pub(crate) async fn publish_change(
                 reason: "cancelled before launch".into(),
                 reason_code: Some(RunReasonCode::Cancelled),
                 exit_code: None,
+                help: None,
             },
         };
         (transaction, cursor) = append_run_event(

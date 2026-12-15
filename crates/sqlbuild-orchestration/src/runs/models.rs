@@ -11,7 +11,7 @@ use crate::credentials::models::Action;
 use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
-use crate::runs::_helpers::lifecycle::narrowing;
+use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -943,12 +943,13 @@ pub enum RunFailurePhase {
     Build,
 }
 
-/// Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text.
+/// Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunFailureCause {
     pub phase: RunFailurePhase,
     pub code: Option<String>,
     pub message: Option<String>,
+    pub help: Option<String>,
 }
 
 /// One build attempt of a node by a run in this target; the same metadata as the run's node list.
@@ -1217,6 +1218,8 @@ pub enum RunChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
+        #[serde(default, deserialize_with = "bounded_error_text")]
+        help: Option<String>,
     },
     /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
     ClaimsReleased {
