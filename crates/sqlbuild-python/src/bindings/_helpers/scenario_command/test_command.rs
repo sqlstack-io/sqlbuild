@@ -16,6 +16,7 @@ use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::render_refusal_report::render_refusal_report;
+use sqlbuild_core::run_on::main::render_run_on_inspection::render_run_on_inspection;
 use sqlbuild_core::run_on::main::run_on_header::run_on_header;
 use sqlbuild_core::run_on::main::with_run_on_json::with_run_on_json;
 use sqlbuild_core::run_on::models::{RunOn, RunOnDecision};
@@ -32,12 +33,11 @@ use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validat
 use sqlbuild_core::scenario_command::models::{
     CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags,
 };
-use sqlbuild_core::test_command::main::render_test_inspection_json::render_test_inspection_json;
+use sqlbuild_core::test_command::main::render_scenario_inspection_json::render_scenario_inspection_json;
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_name_width::test_name_width;
 use sqlbuild_core::test_command::models::TestFailureFacts;
-use sqlbuild_core::test_command::models::TestInspectionEntry;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::ScenarioRunResult;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
@@ -668,39 +668,17 @@ fn inspect(
     decisions: &[RunOnDecision],
     mode: RunOn,
 ) -> PyResult<i32> {
-    let py: Python<'_> = request.py();
-    let entries: Vec<TestInspectionEntry> = decisions
-        .iter()
-        .map(|decision| TestInspectionEntry {
-            label: decision.name.clone(),
-            functions: decision.functions.clone(),
-            run_on: Some(decision.clone()),
-            ..TestInspectionEntry::default()
-        })
-        .collect();
-    let (payload, code) = render_test_inspection_json("scenario test", &entries, &[], mode);
+    let (payload, code) = render_scenario_inspection_json(decisions, mode);
     write_json(request, &payload)?;
     if !flag(request, "json_output")? {
-        let header: RunHeader =
-            run_on_header(decisions, (mode, true), ("Scenarios", SCENARIO_NOUNS));
-        let columns: usize = terminal_columns(py)?;
-        let refusals: String = if mode == RunOn::Warehouse {
-            String::new()
-        } else {
-            render_refusal_report(
-                decisions,
-                (mode == RunOn::Local, true),
-                SCENARIO_NOUNS,
-                (Some(columns), run.style),
-            )
-        };
-        write(
-            &run.stream,
-            &format!(
-                "\n{}{refusals}",
-                render_run_header(&header, columns, run.style)
-            ),
-        )?;
+        let columns: usize = terminal_columns(request.py())?;
+        let text: String = render_run_on_inspection(
+            decisions,
+            mode,
+            ("Scenarios", SCENARIO_NOUNS),
+            (columns, run.style),
+        );
+        write(&run.stream, &text)?;
     }
     Ok(code)
 }

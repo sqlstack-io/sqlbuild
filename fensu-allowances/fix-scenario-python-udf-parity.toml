@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 69
-reason = "A scenario's Python functions run in local tests, and test routing can be inspected as JSON."
+lines = 47
+reason = "Wiring `sqb test --inspect --json` and `sqb scenario test --inspect` to their flags, the offline connection and the JSON output; the rendering is in sqlbuild-core."
