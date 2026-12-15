@@ -159,12 +159,12 @@
 			// Several matches and none chosen: focus moves on, and leaving keeps the text as typed.
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			// A recent selection moved to with the arrows is chosen over the picks.
-			const moved = keyed && active >= 0 && groups[0]?.name === 'Recent';
-			if (!text.trim() && !field.parts.length && !moved && onenter?.()) return;
+			// A recent selection moved to with the arrows is chosen over the picks; one under the pointer only when they have none.
+			const recent = active >= 0 && groups[0]?.name === 'Recent';
+			if (!text.trim() && !field.parts.length && !(keyed && recent) && onenter?.()) return;
 			if (isOperatorOnly(text)) return;
 			if (chosen && text.trim() && text !== chosen.insert) pick(chosen);
-			else if (moved && !text.trim() && !field.parts.length) pick(items[active]);
+			else if (recent && !text.trim() && !field.parts.length) pick(items[active]);
 			// Text that is one of several matches stays as typed until a row is chosen; text that is one of them is taken as typed.
 			else if (!ambiguous || items.some((i) => i.insert === text)) update(commit(field));
 		} else if (e.key === ' ') {
