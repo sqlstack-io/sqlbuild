@@ -9,7 +9,7 @@ use crate::runs::tests::test_types::WithheldVarsTestCase;
 
 #[test]
 fn given_a_run_with_variables_when_a_person_reads_it_then_only_their_names_show() {
-    let cases: [WithheldVarsTestCase; 7] = [
+    let test_cases: [WithheldVarsTestCase; 7] = [
         WithheldVarsTestCase {
             description: "a JSON object keeps its names in order",
             command: &[
@@ -90,10 +90,14 @@ fn given_a_run_with_variables_when_a_person_reads_it_then_only_their_names_show(
             expected_settings: json!({"vars": {"amount": "[REDACTED]"}, "concurrency": 2}),
         },
     ];
-    for case in cases {
-        let command: Vec<String> = case.command.iter().map(|word| (*word).to_owned()).collect();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect();
         let settings: BTreeMap<String, Value> =
-            serde_json::from_value(case.settings.clone()).expect("settings object");
+            serde_json::from_value(test_case.settings.clone()).expect("settings object");
         let shown: (Vec<String>, Value) = (
             withheld_command(command),
             serde_json::to_value(withheld_settings(settings)).expect("settings json"),
@@ -101,14 +105,15 @@ fn given_a_run_with_variables_when_a_person_reads_it_then_only_their_names_show(
         assert_eq!(
             shown,
             (
-                case.expected_command
+                test_case
+                    .expected_command
                     .iter()
                     .map(|word| (*word).to_owned())
                     .collect(),
-                case.expected_settings
+                test_case.expected_settings
             ),
             "{}",
-            case.description
+            test_case.description
         );
     }
 }

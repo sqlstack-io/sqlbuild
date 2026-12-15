@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serializer;
 use serde_json::{Map, Value};
 
 use crate::declarations::constants::WITHHELD_SETTING;
@@ -21,6 +22,14 @@ pub(crate) fn withheld_settings(mut settings: BTreeMap<String, Value>) -> BTreeM
         };
     }
     settings
+}
+
+/// Serializes `settings` as [`withheld_settings`] shows them, for a response that must not carry variable values.
+pub(crate) fn serialize_withheld_settings<S: Serializer>(
+    settings: &BTreeMap<String, Value>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&withheld_settings(settings.clone()), serializer)
 }
 
 /// `command` with each `--vars` value withheld in the form it was typed: `{"name":"[REDACTED]"}` or `name=[REDACTED]`, after `--vars` or `--vars=`.

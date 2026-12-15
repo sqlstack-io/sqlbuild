@@ -12,6 +12,7 @@ use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::narrowing;
+use crate::runs::_helpers::lifecycle::withheld_vars;
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -1694,6 +1695,8 @@ pub struct AdhocCheck {
     pub verb: Option<String>,
     pub selection: Vec<String>,
     pub write_set: Vec<String>,
+    /// The settings the launch would apply, each variable's value shown as `[REDACTED]`.
+    #[serde(serialize_with = "withheld_vars::serialize_withheld_settings")]
     pub settings: BTreeMap<String, serde_json::Value>,
     pub permissions: Vec<AdhocPermission>,
     /// Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector.
