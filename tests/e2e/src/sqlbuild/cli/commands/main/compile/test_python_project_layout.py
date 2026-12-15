@@ -875,10 +875,6 @@ def test_given_provider_imported_by_path_when_building_then_its_type_check_holds
     assert all(fragment in output for fragment in test_case.expected_build_fragments)
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-vv"])
-
-
 @pytest.mark.parametrize(
     "test_case",
     (
@@ -923,3 +919,7 @@ def test_given_a_nested_extra_path_when_building_then_only_that_path_is_exempt(
         assert query_duckdb(
             db_path=project_dir / "storage/exact/orders.db", sql="SELECT order_id FROM main.orders"
         ) == [(1,)]
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-vv"])
