@@ -2,27 +2,32 @@
 // when that runs to several lines. The word comes from the server's location of it (`AdhocRunCheck.errorLocation`).
 
 export type Refusal = {
-	/** One line; backticks mark code. */
+	/** One line, `sqb`'s own words without its code; backticks mark code. */
 	text: string;
+	/** The refusal's stable code, such as `S007` from the selector or `C900` from the command parser; null when it has none. */
+	code: string | null;
 	/** The word of the command the refusal is about, by position in its text. */
 	word: { start: number; end: number } | null;
 	/** `sqb`'s own text, when it says more than the line does. */
 	full: string | null;
 };
 
-/** The refusals worded here; any other keeps `sqb`'s first line. */
-const KNOWN: { test: RegExp; text: (found: string, verb: string) => string }[] = [
-	{ test: /^no nodes match selector '(.+)'$/, text: (found) => `Nothing matches \`${found}\`` },
-	{ test: /^(--?[\w-]+) is not available for ad-hoc runs$/, text: (found, verb) => `\`sqb ${verb}\` doesn't take \`${found}\` here` },
-	{ test: /^sqb (\S*) is not available for ad-hoc runs$/, text: (found) => (found ? `No command \`sqb ${found}\` here` : 'Add a command, such as `build`') }
-];
+/**
+ * How `sqb` starts a coded refusal: the selector's `S007: …`, and the command parser's `sqb build: error[C900]: …`, either
+ * after the job a group member's refusal names, as `limited_job: S007: …`.
+ * Refusals are read by their code, never by their words, which `sqb` may reword; one with no code is shown as `sqb` says it.
+ */
+const CODED = /^(?:([^\s:]+): (?=[A-Z]\d{3}: |sqb[ :]))?(?:([A-Z]\d{3}): |sqb(?: [\w-]+)?: error\[([A-Z]\d{3})\]: )/;
 
-export function refusalOf(error: string, verb: string, word: Refusal['word']): Refusal {
-	const [first, ...rest] = error.trim().split('\n');
-	const full = rest.some((line) => line.trim()) ? error.trim() : null;
-	for (const known of KNOWN) {
-		const found = known.test.exec(first.trim())?.[1];
-		if (found !== undefined) return { text: known.text(found, verb), word, full };
-	}
-	return { text: first.trim(), word, full };
+export function refusalOf(error: string, word: Refusal['word']): Refusal {
+	const said = error.trim();
+	const coded = CODED.exec(said);
+	const message = coded ? said.slice(coded[0].length) : said;
+	const [first, ...rest] = message.split('\n');
+	const full = rest.some((line) => line.trim()) ? said : null;
+	// After its code a message starts in lower case, as `unknown selector name 'zzz'`; on its own it starts a sentence.
+	const line = coded && /^[a-z]+ /.test(first) ? `${first[0].toUpperCase()}${first.slice(1)}` : first;
+	// A job group member's refusal keeps the job it is about in front, as `limited_job: Unknown selector name 'zzz'`.
+	const text = coded?.[1] ? `${coded[1]}: ${line}` : line;
+	return { text: text.trim(), code: coded ? (coded[2] ?? coded[3]) : null, word, full };
 }
