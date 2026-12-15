@@ -27,6 +27,7 @@ describe('selection syntax', () => {
 		expect(toggled('staging/', 'down')).toBe('staging/+');
 		expect(parseSelection('tag:')[0].parts[0]).toMatchObject({ type: 'tag', value: '', kind: null, error: { code: 'S006' } });
 		expect(parseSelection('staging/')[0].parts[0]).toMatchObject({ type: null, value: 'staging/', kind: 'path' });
+		expect(parseSelection('a~')[0].parts[0]).toMatchObject({ between: ['a', ''], error: { code: 'S003' } });
 	});
 });
 

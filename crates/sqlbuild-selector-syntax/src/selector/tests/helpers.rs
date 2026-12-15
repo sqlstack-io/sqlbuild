@@ -32,7 +32,7 @@ pub(super) fn written_corpus(inputs: &[&str]) -> String {
     corpus
 }
 
-/// The corpus committed for the UI's unit test.
+/// The corpus committed for the UI's unit test, empty until `make ui-selector-wasm` first writes it.
 pub(super) fn committed_corpus() -> String {
-    std::fs::read_to_string(COMMITTED_CORPUS).expect("the UI corpus is committed")
+    std::fs::read_to_string(COMMITTED_CORPUS).unwrap_or_default()
 }

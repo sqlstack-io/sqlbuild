@@ -37,7 +37,9 @@ function part(raw: string, parsed: ParsedPart | undefined): Part {
 	const colon = core.indexOf(':');
 	const type = colon > 0 && !core.includes('~') ? core.slice(0, colon) : null;
 	const written = { raw, up, down, type, value: type ? core.slice(colon + 1) : core };
-	if (!parsed || 'error' in parsed) return { ...written, kind: null, between: null, error: parsed && 'error' in parsed ? parsed.error : null };
+	const tilde = core.indexOf('~');
+	const between: [string, string] | null = tilde >= 0 ? [core.slice(0, tilde), core.slice(tilde + 1)] : null;
+	if (!parsed || 'error' in parsed) return { ...written, kind: null, between, error: parsed && 'error' in parsed ? parsed.error : null };
 	if ('path' in parsed) return { ...written, type: null, value: core, kind: null, between: parsed.path, error: null };
 	return { ...written, kind: parsed.kind, between: null, error: null };
 }
