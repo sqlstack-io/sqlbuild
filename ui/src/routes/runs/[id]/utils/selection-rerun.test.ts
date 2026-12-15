@@ -36,11 +36,12 @@ describe('rerunning the selection', () => {
 	});
 
 	it('names the variables a verb that doesn’t take a past run’s settings can’t repeat', () => {
-		const vars = { vars: { amount: '[REDACTED]', region: '[REDACTED]' } };
-		expect(unrepeatableVars({ command: ['seed', '-s', 'countries', '--vars', '{"amount": "[REDACTED]", "region": "[REDACTED]"}'], settings: vars })).toEqual(['amount', 'region']);
-		for (const verb of ['build', 'test', 'audit']) expect(unrepeatableVars({ command: [verb, '--vars', 'a=[REDACTED]'], settings: vars }), verb).toEqual([]);
-		expect(unrepeatableVars({ command: ['seed', '-s', 'countries'], settings: {} })).toEqual([]);
-		expect(unrepeatableVars({ command: null, settings: vars }), 'a job’s run reruns with the job’s settings').toEqual([]);
+		// Names only, as a reader without view.sql gets them, or with values: either way they can't be repeated.
+		const variables = [{ name: 'amount' }, { name: 'region', value: 'eu' }];
+		expect(unrepeatableVars({ command: ['seed', '-s', 'countries', '--vars', '{"amount": "[REDACTED]", "region": "eu"}'], variables })).toEqual(['amount', 'region']);
+		for (const verb of ['build', 'test', 'audit']) expect(unrepeatableVars({ command: [verb, '--vars', 'a=[REDACTED]'], variables }), verb).toEqual([]);
+		expect(unrepeatableVars({ command: ['seed', '-s', 'countries'], variables: [] })).toEqual([]);
+		expect(unrepeatableVars({ command: null, variables }), 'a job’s run reruns with the job’s settings').toEqual([]);
 		expect(repeatedFlags({ command: ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}'], settings: {}, window: null }, null), 'nothing left to review first').toEqual([]);
 	});
 

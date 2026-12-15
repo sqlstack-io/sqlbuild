@@ -157,9 +157,9 @@ test('a rerun of a run with --full-refresh opens the Plan page with the flag kep
 	expect(visited.filter((p) => p.startsWith('/runs/')), 'no new run opened').toEqual([]);
 });
 
-// A run withholds its variables' values from everyone. Its details name the variables, and its rerun leaves them out
-// of the command: the rerun selects from the run, so sqb takes them from the run itself.
-test("a run names its variables without their values, and its rerun leaves them for sqb to take from the run", async ({ page }) => {
+// A run's details list its variables with their values for someone who may read the project's SQL. Its rerun leaves
+// them out of the command: the rerun selects from the run, so sqb takes the stored values from the run itself.
+test("a run lists its variables, and its rerun leaves them for sqb to take from the run", async ({ page }) => {
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb build -s dim_customers --full-refresh --vars '{"amount": 10, "region": "eu"}'`)}`);
 	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 20_000 });
 	const run = page.getByRole('button', { name: 'Run', exact: true });
@@ -170,8 +170,7 @@ test("a run names its variables without their values, and its rerun leaves them 
 	await page.getByRole('button', { name: 'Cancel run' }).click();
 	await page.getByRole('button', { name: 'Confirm cancel' }).click();
 	await page.getByRole('button', { name: 'Details' }).click();
-	await expect(page.getByTestId('run-settings')).toHaveText('vars: amount, region · values hidden');
-	await expect(page.getByTestId('details-drawer')).not.toContainText('"eu"');
+	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
 	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
 	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
 	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
@@ -179,7 +178,7 @@ test("a run names its variables without their values, and its rerun leaves them 
 	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
 });
 
-// sqb seed doesn't take a past run's settings, so its rerun couldn't repeat the variables the run withholds: the
+// sqb seed doesn't take a past run's settings, so its rerun couldn't repeat the variables the run stored: the
 // menu says so, naming them, instead of starting a rerun without them.
 test("a seed run's rerun names the variables it can't repeat, and starts nothing", async ({ page }) => {
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb seed -s country_codes --vars region=eu`)}`);
@@ -362,4 +361,12 @@ test('the log filter offers the run’s states and tags for a word, and tag: fil
 	await expect.poll(() => logNodes(page)).toEqual(['dim_customers']);
 	await logFilter(page).fill('tag:finance ');
 	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+});
+
+// A job's variables show with their values to someone who may read the project's SQL, and by name to anyone else.
+test('a job page shows its variables’ values only with view.sql', async ({ page }) => {
+	await page.goto('/jobs/activity_microbatch?mock');
+	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days = 7', { timeout: 20_000 });
+	await page.goto('/jobs/activity_microbatch?mock&as=viewer');
+	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days Hidden', { timeout: 20_000 });
 });

@@ -4,7 +4,8 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import { WITHHELD, type Run } from '$lib/api';
+	import type { Run } from '$lib/api';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
@@ -35,8 +36,6 @@
 	const selection = $derived(p?.selection.length ? p.selection : (d?.selection ?? []));
 	/** The settings the run applied, its job's included, in name order. */
 	const settings = $derived(Object.entries(d?.run.settings ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-	/** The names of variables whose values the run withholds, as runs show them to everyone; null for any other setting. */
-	const withheldNames = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length && Object.values(value).every((v) => v === WITHHELD) ? Object.keys(value) : null);
 	const invocationColumns: TableColumn[] = [
 		{ id: 'invocation', label: 'Invocation', minWidth: 160 },
 		{ id: 'attempt', label: 'Attempt', width: '70px' },
@@ -69,11 +68,12 @@
 				{#if settings.length}
 					<dt>Settings</dt>
 					<dd data-testid="run-settings">
-						{#each settings as [name, value] (name)}
-							{@const names = withheldNames(value)}
-							<div>{#if names}<code>{name}: {names.join(', ')}</code> <span class="muted">· values hidden</span>{:else}<code>{name} = {typeof value === 'string' ? value : JSON.stringify(value)}</code>{/if}</div>
-						{/each}
+						{#each settings as [name, value] (name)}<div><code>{name} = {typeof value === 'string' ? value : JSON.stringify(value)}</code></div>{/each}
 					</dd>
+				{/if}
+				{#if d?.run.variables.length}
+					<dt>Variables</dt>
+					<dd><VariableValues variables={d.run.variables} testid="run-variables" /></dd>
 				{/if}
 				{#if p}
 					<dt>Project</dt>

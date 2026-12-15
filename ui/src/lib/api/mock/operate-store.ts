@@ -12,6 +12,7 @@ import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	RunVariable,
 	GroupRootFailure,
 	MemberRetryScope,
 	Acknowledgement,
@@ -855,7 +856,13 @@ export class MockOperate {
 	}
 
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
-		return this.#ctx.reply(this.#check(scope, request));
+		const check = this.#check(scope, request);
+		return this.#ctx.reply({ ...check, variables: this.#shownVariables(check.variables) });
+	}
+
+	/** Variables as a reader sees them, as on the server: their values only with view.sql. */
+	#shownVariables(variables: RunVariable[]): RunVariable[] {
+		return this.#ctx.can('view.sql') ? variables : variables.map(({ name }) => ({ name }));
 	}
 
 	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
@@ -882,8 +889,6 @@ export class MockOperate {
 			this.#ctx.changes.emit('runs');
 			return this.#ctx.reply(this.#view(parent, scope));
 		}
-		// As on the server: the run keeps its variables' names and withholds their values.
-		const vars = typeof check.settings.vars === 'string' ? Object.fromEntries(Object.keys(JSON.parse(check.settings.vars)).map((k) => [k, WITHHELD])) : null;
 		const rec = this.#create(scope, {
 			id: runId ?? this.#newId(),
 			origin: fit && !fit.beyond ? 'rerun' : 'manual',
@@ -891,13 +896,13 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: vars ? { ...parts.flags, '--vars': JSON.stringify(vars) } : parts.flags,
+			flags: parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
-			command: vars ? withheldVars(request.command, JSON.stringify(vars)) : request.command
+			command: request.command
 		});
-		if (vars) rec.run.settings = { vars };
+		rec.run.variables = check.variables;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
@@ -1114,6 +1119,11 @@ export class MockOperate {
 	#view(rec: RunRecord, scope: Scope): Run {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
+		// As on the server: a reader without view.sql gets each variable's name, and its value withheld in the command.
+		if (!this.#ctx.can('view.sql') && run.variables.some((v) => 'value' in v)) {
+			run.variables = this.#shownVariables(run.variables);
+			run.command = run.command && withheldVars(run.command);
+		}
 		run.nodeCounts = countNodes(nodes);
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
@@ -1358,6 +1368,7 @@ export class MockOperate {
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
 				settings: {},
+				variables: [],
 				command: spec.command ?? null,
 				adhocJobs: [],
 				work: { command: 'build', cloneFrom: null },
@@ -1453,7 +1464,7 @@ export class MockOperate {
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
+		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, variables: [], permissions: [], error, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
 		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
@@ -1502,13 +1513,15 @@ export class MockOperate {
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
 		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
-		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
-		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
+		// The variables go apart from the settings, by name, as the server sends them.
+		const variables = Object.entries(merged.vars)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([name, value]) => ({ name, value }));
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
 		const flagGates = Object.keys(parts.flags).flatMap((f) => flagSpec(parts.verb, f)?.requires ?? []).filter((a) => a !== 'run.vars' && a !== 'run.load');
-		const gates = [...new Set([...flagGates, ...('vars' in settings ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
+		const gates = [...new Set([...flagGates, ...(variables.length ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
 		const fit = this.#rerunFit(parts, selection);
 		const launch =
 			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)
@@ -1524,6 +1537,7 @@ export class MockOperate {
 			selection: [...selection, ...audits],
 			writeSet,
 			settings,
+			variables,
 			permissions,
 			error: null,
 			launchable: permissions.every((p) => p.allowed),
@@ -1597,6 +1611,7 @@ export class MockOperate {
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),
 			cursorType: resolved.map((n) => snapshotNode(n)?.cursor).find((c) => c) ?? null,
 			groupMembers: this.#groupMembers(key),
+			variables: this.#shownVariables(job.variables ?? []),
 			declaration: { ...job.declaration, code: this.#fillCrons(job.declaration.code) }
 		});
 	}
@@ -1760,17 +1775,25 @@ export class MockOperate {
 	}
 }
 
-/** `command` with its `--vars` words as one, `vars`, which holds each variable's name with its value withheld. */
-function withheldVars(command: readonly string[], vars: string): string[] {
-	const out: string[] = [];
-	for (let i = 0; i < command.length; i++) {
-		// `--v` to `--vars`, as the server reads them; a value is the next word unless that starts with `-`.
-		const name = command[i].split('=')[0];
-		if (name.length < 3 || !'--vars'.startsWith(name)) out.push(command[i]);
-		else if (!out.includes('--vars')) out.push('--vars', vars);
-		if (name === command[i] && name.length >= 3 && '--vars'.startsWith(name) && i + 1 < command.length && !command[i + 1].startsWith('-')) i++;
-	}
-	return out;
+/**
+ * `command` with each `--vars` value withheld in the form it was typed, as the server sends it to a reader without
+ * view.sql: `{"region": "[REDACTED]"}` for an object, `region=[REDACTED]` for a pair. `--v` to `--vars` all count.
+ */
+function withheldVars(command: readonly string[]): string[] {
+	const hide = (value: string) => {
+		if (!value.trimStart().startsWith('{')) return `${value.split('=')[0]}=${WITHHELD}`;
+		try {
+			return JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(value)).map((k) => [k, WITHHELD])));
+		} catch {
+			return WITHHELD;
+		}
+	};
+	const isVars = (name: string) => name.length >= 3 && '--vars'.startsWith(name);
+	return command.map((word, i) => {
+		const equals = word.indexOf('=');
+		if (word.startsWith('--') && equals > 0 && isVars(word.slice(0, equals))) return `${word.slice(0, equals)}=${hide(word.slice(equals + 1))}`;
+		return i > 0 && isVars(command[i - 1]) && !word.startsWith('-') ? hide(word) : word;
+	});
 }
 
 /** A node as `sqb plan --changed` names it, such as `model:orders`. */

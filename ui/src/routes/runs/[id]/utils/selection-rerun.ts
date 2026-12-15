@@ -21,7 +21,7 @@ export function selectionRerun(selection: { select: string; exclude: string }, r
  * The flags of an ad-hoc build other than its selection, word for word, such as `--full-refresh`: a rerun replays the
  * run with only its selection changed. `command` is the run's words after `sqb`, read as they are, never re-split, so a
  * value holding a space stays one word. A job's run has none, and takes the job's settings. `--vars` is left out with
- * its value: a run withholds every variable's value, and the rerun selects from the run, so sqb takes them from the run.
+ * its value: the rerun selects from the run, so sqb takes the run's stored variables, whoever starts it.
  */
 export function carriedFlags(command: readonly string[] | null): string[] {
 	if (!command) return [];
@@ -63,12 +63,11 @@ const INHERITING: readonly string[] = ['build', 'test', 'audit'];
 
 /**
  * The variables a rerun of `run` can't repeat: those an ad-hoc run of a verb that doesn't take a past run's settings
- * set, whose values the run withholds. Empty for every other run.
+ * set, since its rerun can't take the run's stored values. Empty for every other run.
  */
-export function unrepeatableVars(run: { command: readonly string[] | null; settings: Record<string, unknown> }): string[] {
-	const vars = run.settings.vars;
-	if (!run.command || INHERITING.includes(run.command[0] ?? 'build') || !vars || typeof vars !== 'object') return [];
-	return Object.keys(vars);
+export function unrepeatableVars(run: { command: readonly string[] | null; variables: readonly { name: string }[] }): string[] {
+	if (!run.command || INHERITING.includes(run.command[0] ?? 'build')) return [];
+	return run.variables.map((v) => v.name);
 }
 
 /**
