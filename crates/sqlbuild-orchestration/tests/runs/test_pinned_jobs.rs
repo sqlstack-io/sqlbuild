@@ -274,6 +274,62 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"], ["run.vars", true, null]]"#,
             expected_launch: Err(JOB_DENIED),
         },
+        PinnedPermissionTestCase {
+            description: "a job's variables --vars leaves apply with job.run and run.vars",
+            generation: 12,
+            permissions: &["run.adhoc", "run.vars", "job.run"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
+        },
+        PinnedPermissionTestCase {
+            description: "job.run does not stand in for run.vars when --vars keeps a job's other variables",
+            generation: 13,
+            permissions: &["run.adhoc", "job.run"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null], ["run.vars", false, "missing run.vars permission for this target"]]"#,
+            expected_launch: Err("missing run.vars permission for this target"),
+        },
+        PinnedPermissionTestCase {
+            description: "--vars giving every variable a job without nodes sets needs run.vars and no job.run",
+            generation: 14,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: "{}",
+            settings: r#"{"vars": {"amount": "3", "region": "south"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
+        },
+        PinnedPermissionTestCase {
+            description: "--vars giving every variable a job with nodes sets leaves it applying nothing",
+            generation: 15,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &["orders"],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: "{}",
+            settings: r#"{"vars": {"amount": "3", "region": "south"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
+        },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
         run(async {
