@@ -631,6 +631,7 @@ const SCENARIO_TEST_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("since", FieldDefault::None),
         FieldSpec::new("explain", FieldDefault::False),
+        FieldSpec::new("inspect", FieldDefault::False),
     ],
 };
 const SEED_COMMAND_REQUEST: RecordSpec = RecordSpec {

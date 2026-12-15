@@ -25,6 +25,7 @@ sqb scenario test [flags]
 | `--scenario-namespace NAMESPACE` | Isolate warehouse artifacts for parallel CI runs (overrides env/config) |
 | `--since <ref>` | Run only scenarios affected since `<ref>` (`@base` reads `[git] base_ref`) |
 | `--explain` | Show where each scenario runs and why (plus `--since` reasons) |
+| `--inspect` | Show where each selected scenario would run and why, without connecting or running it; with `--json` or `--json-output`, as the document [`sqb test --inspect`](test.md#inspect-the-plan) writes |
 | `--concurrency N` | Run up to `N` scenarios concurrently (default: project `concurrency`) |
 | `--scenario-timeout <duration>` | Per-scenario warehouse timeout (e.g. `10m`, or `disabled`; not applied to local runs) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |

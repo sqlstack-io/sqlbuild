@@ -63,7 +63,6 @@ pub(crate) const CONCURRENCY_COMMANDS: [&str; 6] =
 pub(crate) const CURSOR_COMMANDS: [&str; 3] = ["build", "load", "plan"];
 pub(crate) const RENAME_COMMAND: &str = "rename";
 pub(crate) const SCOPE_COMMAND: &str = "scope";
-pub(crate) const TEST_COMMAND: &str = "test";
 pub(crate) const JANITOR_COMMAND: &str = "janitor";
 pub(crate) const CONCURRENCY_ENV_VAR: &str = "SQLBUILD_CONCURRENCY";
 pub(crate) const SCOPE_GLOBAL_SUMMARY: &str = "summary";
