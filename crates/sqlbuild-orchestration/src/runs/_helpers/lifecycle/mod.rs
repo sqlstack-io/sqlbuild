@@ -26,3 +26,4 @@ pub(in crate::runs) mod takeovers;
 pub(in crate::runs) mod unreadable;
 pub(in crate::runs) mod waits;
 pub(crate) mod warehouses;
+pub(crate) mod withheld_vars;

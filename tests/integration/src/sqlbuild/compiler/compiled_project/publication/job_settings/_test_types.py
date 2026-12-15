@@ -142,6 +142,7 @@ class InheritedSettingsTestCase:
     rerun_flags: tuple[str, ...]
     expected_settings: dict[str, Any]
     expected_amounts: list[tuple[int]]
+    expected_first_command: tuple[str, ...]
 
 
 @dataclass(frozen=True)

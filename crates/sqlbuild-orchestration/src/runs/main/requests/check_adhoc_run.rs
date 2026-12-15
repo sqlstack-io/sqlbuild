@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
+use crate::runs::_helpers::lifecycle::withheld_vars::withheld_settings;
 use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permission_decisions};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::CLONE_CHECK_NOTE;
@@ -99,7 +100,7 @@ pub async fn check_adhoc_run(
         verb: Some(verb),
         selection: frozen.selection.into_iter().collect(),
         write_set: frozen.write_set.into_iter().collect(),
-        settings: frozen.settings,
+        settings: withheld_settings(frozen.settings),
         permissions,
         error: None,
         still_running,

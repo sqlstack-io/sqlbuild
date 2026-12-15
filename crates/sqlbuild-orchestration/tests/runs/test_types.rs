@@ -1853,3 +1853,13 @@ pub(crate) struct LoadCancelTestCase {
     /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
     pub(crate) expected_settled_ms_at_most: u64,
 }
+
+/// A recorded command and its settings, and how a run read shows them.
+#[derive(Debug)]
+pub(crate) struct WithheldVarsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    pub(crate) settings: serde_json::Value,
+    pub(crate) expected_command: &'static [&'static str],
+    pub(crate) expected_settings: serde_json::Value,
+}

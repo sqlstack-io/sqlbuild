@@ -644,6 +644,17 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
     assert group["status"] == "success", group
 
 
+# A run read names the variables a run set and withholds their values; the warehouse still gets them.
+WITHHELD_FIRST_COMMAND: tuple[str, ...] = (
+    "build",
+    "--select",
+    "orders",
+    "--vars",
+    '{"amount":"[REDACTED]"}',
+    "--full-refresh",
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -651,15 +662,17 @@ def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_
             description="a rerun naming a past run runs with that run's vars and full refresh",
             first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
             rerun_flags=(),
-            expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
             expected_amounts=[(5,)],
+            expected_first_command=WITHHELD_FIRST_COMMAND,
         ),
         InheritedSettingsTestCase(
             description="a typed var overrides the run's and its full refresh still applies",
             first=("build", "--select", "orders", "--vars", '{"amount": "5"}', "--full-refresh"),
             rerun_flags=("--vars", '{"amount": "9"}'),
-            expected_settings={"full_refresh": True, "vars": {"amount": "9"}},
+            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
             expected_amounts=[(9,)],
+            expected_first_command=WITHHELD_FIRST_COMMAND,
         ),
     ],
     ids=lambda case: case.description,
@@ -678,10 +691,11 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
             "SELECT DISTINCT amount FROM orders ORDER BY amount",
         )
     assert (first["status"], rerun["status"]) == ("success", "success"), rerun
-    assert (checked["settings"], rerun["settings"]) == (
+    assert (checked["settings"], rerun["settings"], tuple(first["command"])) == (
         test_case.expected_settings,
         test_case.expected_settings,
-    ), (checked, rerun)
+        test_case.expected_first_command,
+    ), (checked, rerun, first)
     assert amounts == test_case.expected_amounts
 
 
@@ -706,7 +720,7 @@ def test_given_a_past_run_launched_with_settings_when_a_person_reruns_it_then_th
             description="an Operator's rerun of a job that rewrites history still needs run.rewrite_history",
             job="refresh_job",
             flags=(),
-            expected_settings={"full_refresh": True, "vars": {"amount": "5"}},
+            expected_settings={"full_refresh": True, "vars": {"amount": "[REDACTED]"}},
             expected_permissions=[("run.rerun", True), ("run.rewrite_history", False)],
         ),
     ],
@@ -737,7 +751,7 @@ def test_given_a_job_run_with_settings_when_an_operator_reruns_it_then_run_rerun
         LaunchedRerunTestCase(
             description="vars a person added when launching the job need run.vars, as if typed now",
             launch=("build", "--select", "job:limited_job", "--vars", '{"amount": "7"}'),
-            expected_settings={"vars": {"amount": "7"}},
+            expected_settings={"vars": {"amount": "[REDACTED]"}},
             expected_permissions=[("run.adhoc", False), ("run.vars", False)],
         ),
     ],
