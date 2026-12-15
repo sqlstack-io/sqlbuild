@@ -16,12 +16,12 @@ use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
 use crate::adhoc::constants::{
     ARGUMENT_ERROR, BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS,
-    GLOB_SELECTOR, MEMBER_REFUSAL_SEPARATOR, NAME_SELECTOR, OPTION_PREFIX, PARSER_ERROR,
-    PARSER_ERROR_END, PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, UNRECOGNIZED_ARGUMENTS,
+    GLOB_SELECTOR, MEMBER_REFUSAL_SEPARATOR, NAME_SELECTOR, PARSER_ERROR, PARSER_ERROR_END,
+    PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, UNRECOGNIZED_ARGUMENTS,
 };
 use crate::adhoc::models::Refusal;
-use crate::argv::constants::OPTIONS_TERMINATOR;
-use crate::argv::main::option_value_words::option_value_words;
+use crate::argv::constants::{LONG_OPTION_PREFIX, OPTIONS_TERMINATOR};
+use crate::argv::main::option_value_words::{option_value_words, reads_no_next_word};
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(
@@ -84,9 +84,14 @@ fn refused_flag(
     Some(command_location(*index, word, (0, option_of(word).len())))
 }
 
-/// Whether `command` cut after the word at `index` and the value it may take is refused with `refusal`, as the parser refuses the first bad occurrence.
+/// Whether `command` cut after the word at `index` and any value it reads from the next word is refused with `refusal`, as the parser refuses the first bad occurrence.
 fn refused_alike(command: &[String], index: usize, refusal: &str) -> bool {
-    let end: usize = (index + 2).min(command.len());
+    let read: usize = if reads_no_next_word(command, index) {
+        1
+    } else {
+        2
+    };
+    let end: usize = (index + read).min(command.len());
     command_parts(&command[..end]).err().as_deref() == Some(refusal)
 }
 
@@ -148,8 +153,8 @@ fn abbreviates_flag(word: &str, flags: &[&str]) -> bool {
 /// Whether `word` is an abbreviation of the long `flag`, which the command parser accepts.
 fn abbreviates(word: &str, flag: &str) -> bool {
     let option: &str = option_of(word);
-    flag.starts_with(OPTION_PREFIX)
-        && option.len() > OPTION_PREFIX.len()
+    flag.starts_with(LONG_OPTION_PREFIX)
+        && option.len() > LONG_OPTION_PREFIX.len()
         && flag.starts_with(option)
 }
 

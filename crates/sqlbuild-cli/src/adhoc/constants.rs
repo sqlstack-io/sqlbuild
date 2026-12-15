@@ -272,7 +272,5 @@ pub(crate) const PARSER_ERROR_END: &str = "]: ";
 pub(crate) const UNRECOGNIZED_ARGUMENTS: &str = "unrecognized arguments: ";
 /// How the command parser starts a refusal of one option's value, as in `argument --vars: expected one argument`.
 pub(crate) const ARGUMENT_ERROR: &str = "argument ";
-/// What a long option starts with.
-pub(crate) const OPTION_PREFIX: &str = "--";
 /// What separates a named job from its member's refusal, as in `limited_job: S007: unknown selector name 'zzz'`.
 pub(crate) const MEMBER_REFUSAL_SEPARATOR: &str = ": ";

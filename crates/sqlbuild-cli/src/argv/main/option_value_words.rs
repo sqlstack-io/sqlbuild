@@ -17,13 +17,35 @@ pub fn option_value_words(command: &[String]) -> BTreeSet<usize> {
         .enumerate()
         .skip(1)
         .take_while(|(_, word)| word.as_str() != OPTIONS_TERMINATOR)
-        .filter(|(_, word)| !word.contains('=') && takes_one_value(parser, word))
+        .filter(|(_, word)| {
+            !word.contains('=')
+                && matches!(
+                    option_nargs(parser, word),
+                    Some(Nargs::Single | Nargs::Optional)
+                )
+        })
         .map(|(index, _)| index + 1)
         .collect()
 }
 
-/// Whether `word` names, exactly or by an abbreviation only one option shares, an option that takes exactly one value.
-fn takes_one_value(parser: &ParserSpec, word: &str) -> bool {
+/// Whether the option at `command[index]` reads nothing after itself: its value is attached with `=`, or it takes no value or only an attached one.
+#[must_use]
+pub fn reads_no_next_word(command: &[String], index: usize) -> bool {
+    let Some(word) = command.get(index) else {
+        return false;
+    };
+    let Some(Ok(parser)) = command.first().map(|verb| command_parser(verb)) else {
+        return false;
+    };
+    word.contains('=')
+        || matches!(
+            option_nargs(parser, word),
+            Some(Nargs::Zero | Nargs::Attached)
+        )
+}
+
+/// How many values the option `word` names takes, exactly or by an abbreviation only one option shares.
+fn option_nargs(parser: &ParserSpec, word: &str) -> Option<Nargs> {
     let actions: BTreeSet<usize> = match parser.option_index.get(word) {
         Some(action) => BTreeSet::from([*action]),
         None if word.len() > LONG_OPTION_PREFIX.len() && word.starts_with(LONG_OPTION_PREFIX) => {
@@ -37,10 +59,7 @@ fn takes_one_value(parser: &ParserSpec, word: &str) -> bool {
         None => BTreeSet::new(),
     };
     let [action] = actions.into_iter().collect::<Vec<usize>>()[..] else {
-        return false;
+        return None;
     };
-    parser
-        .actions
-        .get(action)
-        .is_some_and(|action| matches!(action.nargs, Nargs::Single | Nargs::Optional))
+    parser.actions.get(action).map(|action| action.nargs)
 }

@@ -345,6 +345,16 @@ fn given_a_refused_command_when_checked_then_the_word_it_comes_from_is_located()
             expected_location: Some((1, "--concurrency", 0, 13)),
         },
         RefusedWordTestCase {
+            description: "a bad attached value of a repeated flag is the occurrence that has it",
+            command: &["build", "--concurrency=4", "--concurrency=x"],
+            expected_location: Some((2, "--concurrency=x", 0, 13)),
+        },
+        RefusedWordTestCase {
+            description: "a value given to a flag that takes none is the occurrence that has it",
+            command: &["build", "--full-refresh", "--full-refresh=x"],
+            expected_location: Some((2, "--full-refresh=x", 0, 14)),
+        },
+        RefusedWordTestCase {
             description: "a flag's value that repeats the refused selector is not the selector",
             command: &["build", "--warehouse", "staging", "-s", "staging"],
             expected_location: Some((4, "staging", 0, 7)),
