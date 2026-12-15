@@ -18,14 +18,7 @@ pub(crate) fn folder_problems(
     checked: &Checked<'_>,
     (ignored, extra): (&IgnoreRules, &[String]),
 ) -> Vec<LayoutProblem> {
-    let mut problems: Vec<LayoutProblem> = Vec::new();
-    entry_problems(
-        root,
-        (checked, checked.folder),
-        (ignored, extra),
-        &mut problems,
-    );
-    problems
+    entry_problems(root, (checked, checked.folder), (ignored, extra))
 }
 
 /// The entries of `folder`, the checked folder or a folder on the way to an extra path, that the layout does not allow; inside the latter only that path is exempt.
@@ -33,12 +26,12 @@ fn entry_problems(
     root: &Path,
     (checked, folder): (&Checked<'_>, Option<&str>),
     (ignored, extra): (&IgnoreRules, &[String]),
-    problems: &mut Vec<LayoutProblem>,
-) {
+) -> Vec<LayoutProblem> {
     let directory: PathBuf = folder.map_or(root.to_path_buf(), |name| root.join(name));
     let Ok(entries) = fs::read_dir(&directory) else {
-        return;
+        return Vec::new();
     };
+    let mut problems: Vec<LayoutProblem> = Vec::new();
     let within_checked: bool = folder == checked.folder;
     for entry in entries.flatten() {
         let name: String = entry.file_name().to_string_lossy().into_owned();
@@ -58,7 +51,11 @@ fn entry_problems(
             continue;
         }
         if is_dir && leads_to_extra(&relative, extra) {
-            entry_problems(root, (checked, Some(&relative)), (ignored, extra), problems);
+            problems.extend(entry_problems(
+                root,
+                (checked, Some(&relative)),
+                (ignored, extra),
+            ));
             continue;
         }
         problems.push(LayoutProblem {
@@ -71,17 +68,23 @@ fn entry_problems(
             allowed: allowed(checked),
         });
     }
+    problems
 }
 
 /// Whether an extra path lies inside the folder `relative`, each of its parts a plain name.
 fn leads_to_extra(relative: &str, extra: &[String]) -> bool {
     extra.iter().any(|path| {
-        path.strip_prefix(relative)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|rest| {
-                path.split('/').all(|part| !matches!(part, "" | "." | "..")) && !rest.is_empty()
-            })
+        is_plain_path(path)
+            && path
+                .strip_prefix(relative)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|rest| !rest.is_empty())
     })
+}
+
+/// Whether every part of `path` is a plain name, with no empty, `.` or `..` part.
+fn is_plain_path(path: &str) -> bool {
+    path.split('/').all(|part| !matches!(part, "" | "." | ".."))
 }
 
 /// Hidden entries, bytecode caches, top-level output folders, database and Python dependency files.
