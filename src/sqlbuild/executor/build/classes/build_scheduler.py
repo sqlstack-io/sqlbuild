@@ -1850,7 +1850,7 @@ class BuildScheduler:
             self._release_claims(newly_held)
 
     def _run_seed_audits(
-        self, overrides: dict[str, str] | None, *, key: CompiledObjectKey, connection: Any
+        self, *, overrides: dict[str, str] | None, key: CompiledObjectKey, connection: Any
     ) -> tuple[AuditExecutionResult, ...]:
         """Run a seed's audits within its attempt, reading `overrides` in place of their names."""
 

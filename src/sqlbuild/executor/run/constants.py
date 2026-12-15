@@ -26,7 +26,6 @@ RUNTIME_CONTRACT_TYPE_MISMATCH_CODE: str = "K010"
 
 SNAPSHOT_ALL_CHECK_COLUMNS: tuple[str, ...] = ("*",)
 HOOK_IDENTITY_CACHE_SIZE: int = 256
-# What an error-severity audit failure did to a table built aside, and to one written in place.
 TABLE_NOT_REPLACED: str = "target table not replaced"
 TABLE_ALREADY_REPLACED: str = "target table already replaced"
 STAGING_KEPT: str = "staging relation kept for inspection"
