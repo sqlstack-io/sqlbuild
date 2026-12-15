@@ -51,6 +51,7 @@ test('after --select the command line offers jobs and job groups with their node
 		['job_group:warehouse_nightly', '8']
 	]);
 	await command.press('ArrowDown');
+	await command.press('ArrowDown');
 	await command.press('Enter');
 	await expect(command).toHaveValue('sqb build --select job_group:close_of_business ');
 });
@@ -65,6 +66,7 @@ test('after --warehouse the command line lists the target’s warehouses by name
 		await command.pressSequentially(' --warehouse ');
 		await expect(page.locator('.ac button').first()).toBeVisible();
 		const rows = await offered(page);
+		await command.press('ArrowDown');
 		await command.press('ArrowDown');
 		await command.press('Enter');
 		return rows;

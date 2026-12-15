@@ -4,7 +4,7 @@
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import ClearInputButton from '$lib/components/clear-input-button.svelte';
 	import type { SelectionVocabulary } from '$lib/api';
-	import { revealRow, withinWindow } from '$lib/browser/menu';
+	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
 	import type { ChoiceOption } from '$lib/list/choice';
 	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
@@ -52,7 +52,8 @@
 
 	let field = $state<FieldState>(fieldOf(value));
 	let focused = $state(false);
-	let active = $state(0);
+	/** The row the arrows or the pointer highlighted; -1 for none, as a list starts. */
+	let active = $state(-1);
 	let input = $state<HTMLInputElement | null>(null);
 
 	// A selection set from outside (a link, a recent selection, a fix) replaces what is drawn.
@@ -78,10 +79,14 @@
 	const draftParts = $derived(field.parts.map(parsePart));
 	const groups = $derived<SuggestionGroup[]>(focused ? suggest(field.text, vocabulary, names, field.tokens.length || field.parts.length || tone === 'except' ? [] : recent.map((r) => ({ select: r.exclude ? `${r.select} --exclude ${r.exclude}` : r.select, count: r.count })), tone === 'except' ? [] : runs) : []);
 	const items = $derived(groups.flatMap((g) => g.items));
+	/** What Enter and Tab take: the highlighted row, or the only one; with several and none highlighted, nothing. */
+	const chosen = $derived<SuggestionItem | undefined>(items[active] ?? (items.length === 1 ? items[0] : undefined));
+	/** Several rows match what is typed: the list says how many, and Enter and Tab wait for a row unless the text is one of them. */
+	const ambiguous = $derived(!!field.text.trim() && items.length > 1);
 	let menu = $state<HTMLElement | null>(null);
 	/** Scrolls the list, not the page, to the highlighted row. */
 	const revealActive = () => revealRow(menu, menu?.querySelector('.sg-row.active'), '.sg-head');
-	// A new list starts at its top, where its highlight is.
+	// A new list starts at its top.
 	$effect(() => {
 		if (items.length) untrack(revealActive);
 	});
@@ -105,7 +110,7 @@
 			return;
 		}
 		update(choose(field, item.insert, item.complete));
-		active = 0;
+		active = -1;
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -113,7 +118,7 @@
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			if (!items.length) return;
 			e.preventDefault();
-			active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+			active = nextRow(active, items.length, e.key === 'ArrowDown');
 			void tick().then(revealActive);
 		} else if (e.key === 'Escape') {
 			// Esc clears the field and keeps focus; an empty field's Esc closes its suggestions.
@@ -140,19 +145,19 @@
 				// Operators alone wait for what they apply to; the key moves focus as usual.
 			} else if (text.trim()) {
 				e.preventDefault();
-				const item = items[active];
-				if (item && text !== item.insert) pick(item);
-				else update(commit(field));
+				if (chosen && text !== chosen.insert) pick(chosen);
+				else if (!ambiguous || items.some((i) => i.insert === text)) update(commit(field));
 			}
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			// A recent selection moved to with the arrows is chosen over the picks.
-			if (!text.trim() && !field.parts.length && !(active > 0 && groups[0]?.name === 'Recent') && onenter?.()) return;
-			const item = items[active];
+			const moved = active >= 0 && groups[0]?.name === 'Recent';
+			if (!text.trim() && !field.parts.length && !moved && onenter?.()) return;
 			if (isOperatorOnly(text)) return;
-			if (item && text.trim() && text !== item.insert) pick(item);
-			else if (item && !text.trim() && !field.parts.length && groups[0]?.name === 'Recent') pick(item);
-			else update(commit(field));
+			if (chosen && text.trim() && text !== chosen.insert) pick(chosen);
+			else if (moved && !text.trim() && !field.parts.length) pick(items[active]);
+			// Text that is one of several matches stays as typed until a row is chosen; text that is one of them is taken as typed.
+			else if (!ambiguous || items.some((i) => i.insert === text)) update(commit(field));
 		} else if (e.key === ' ') {
 			e.preventDefault();
 			if (text.trim() || field.parts.length) update(commit(field));
@@ -171,7 +176,7 @@
 	}
 
 	function oninput() {
-		active = 0;
+		active = -1;
 		// A paste with spaces: every token but the last is finished.
 		if (/\s/.test(field.text)) {
 			const ends = /\s$/.test(field.text);
@@ -243,20 +248,21 @@
 		</div>
 	{:else if focused && groups.length}
 		<div class="sel-suggest" role="listbox" aria-label="{label} suggestions" tabindex="-1" onmousedown={(e) => e.preventDefault()} bind:this={menu} {@attach withinWindow}>
+			{#if ambiguous}<div class="sg-count">{items.length} matches · ↑↓</div>{/if}
 			{#each groups as g (g.name)}
 				<div class="sg-group">
 					<div class="sg-head"><span>{g.name}</span>{#if g.counts}<span>nodes</span>{/if}</div>
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
 						{@const [a, m, b] = marked(item.label)}
-						<div class="sg-row" class:active={i === active} role="option" aria-selected={i === active} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => (active = i)}>
+						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => (active = i)}>
 							<SelectorIcon type={item.type} folder={item.label.includes('/')} recent={g.name === 'Recent'} />
 							<span class="syntax">
 								{#if item.type && item.complete}<span class="t-sel">{item.insert.startsWith('+') ? '+' : ''}{item.type}:</span>{:else if item.insert.startsWith('+') && item.complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}
 							</span>
 							{#if item.hint}<span class="hint">{item.hint}</span>{/if}
 							{#if item.count != null}<span class="tail">{groupedCount(item.count)}</span>{/if}
-							{#if i === active && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}
+							{#if item === chosen && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}
 						</div>
 					{/each}
 				</div>
@@ -363,6 +369,11 @@
 		background: var(--popover);
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 		cursor: default;
+	}
+	.sg-count {
+		padding: 6px 10px 0;
+		color: var(--sb-text-faint);
+		font-size: 11px;
 	}
 	.sg-none {
 		padding: 8px 10px;

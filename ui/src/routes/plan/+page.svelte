@@ -50,7 +50,7 @@
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
-	import { revealRow, withinWindow } from '$lib/browser/menu';
+	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
@@ -489,7 +489,8 @@
 	// ---- autocomplete ----
 	let caret = $state(0);
 	let acOpen = $state(false);
-	let acIndex = $state(0);
+	/** The row the arrows or the pointer highlighted; -1 for none, as a list starts. */
+	let acIndex = $state(-1);
 	/** The location's selection vocabulary, as the selection bar suggests from it: selector types, values and counts. */
 	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
 	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
@@ -498,13 +499,17 @@
 	const suggestions = $derived<Suggestion[]>(acOpen ? suggest(cmd, caret, { vocabulary: vocabulary.data ?? null, nodes: snapshotNodes.data ?? [], warehouses }) : []);
 	/** The vocabulary's jobs: a bare word naming one selects its nodes. */
 	const jobNames = $derived(vocabulary.data ? [...vocabulary.data.jobs, ...vocabulary.data.jobGroups].map((j) => j.value) : null);
+	/** What Enter and Tab take: the highlighted row, or the only one; with several and none highlighted, nothing, and the text stays as typed. */
+	const chosen = $derived<Suggestion | undefined>(suggestions[acIndex] ?? (suggestions.length === 1 ? suggestions[0] : undefined));
+	/** The word being typed, when there is one: with several rows matching it, the list says how many and how to choose. */
+	const typedWord = $derived(cmd.slice(0, caret).split(/\s/).pop() ?? '');
 	/** The selector being typed when nothing matches it, said in one quiet row; it stays as typed. */
 	const unmatched = $derived(acOpen && snapshotNodes.data ? unmatchedSelector(cmd, caret, suggestions, jobNames) : null);
 
 	let acEl = $state<HTMLElement | null>(null);
 	/** Scrolls the list, not the page, to the highlighted row. */
 	const revealActive = () => revealRow(acEl, acEl?.querySelector('button.on'), '.ac-head');
-	// A new list starts at its top, where its highlight is.
+	// A new list starts at its top.
 	$effect(() => {
 		if (suggestions.length) untrack(revealActive);
 	});
@@ -512,7 +517,7 @@
 	function track() {
 		caret = cmdEl?.selectionStart ?? cmd.length;
 		acOpen = true;
-		acIndex = 0;
+		acIndex = -1;
 	}
 
 	function pick(s: Suggestion) {
@@ -536,11 +541,11 @@
 		if (!acOpen || !suggestions.length) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			acIndex = (acIndex + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length;
+			acIndex = nextRow(acIndex, suggestions.length, e.key === 'ArrowDown');
 			void tick().then(revealActive);
 		} else if (e.key === 'Enter' || e.key === 'Tab') {
 			e.preventDefault();
-			pick(suggestions[acIndex]);
+			if (chosen) pick(chosen);
 		} else if (e.key === 'Escape') {
 			acOpen = false;
 		}
@@ -722,10 +727,11 @@
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
 				<div class="ac" bind:this={acEl} {@attach withinWindow}>
+					{#if typedWord && suggestions.length > 1}<p class="ac-count" role="status">{suggestions.length} matches · ↑↓</p>{/if}
 					{#each suggestions as s, i (`${s.group ?? ''}|${s.value}`)}
 						{#if s.group && s.group !== suggestions[i - 1]?.group}<p class="ac-head">{s.group}</p>{/if}
 						<!-- raw-button: an option in the command's autocomplete list -->
-						<button class:on={i === acIndex} onmouseenter={() => (acIndex = i)} onmousedown={(e) => (e.preventDefault(), pick(s))}>
+						<button class:on={s === chosen} onmouseenter={() => (acIndex = i)} onmousedown={(e) => (e.preventDefault(), pick(s))}>
 							<code>{s.label}</code><span>{s.hint}</span>{#if s.tail}<em class="tail">{s.tail}</em>{/if}
 						</button>
 					{/each}
@@ -1104,6 +1110,11 @@
 		font-size: 11.5px;
 		font-style: normal;
 		font-variant-numeric: tabular-nums;
+	}
+	.ac .ac-count {
+		padding: 5px 12px 1px;
+		color: var(--sb-text-faint);
+		font-size: 11px;
 	}
 	.ac .none {
 		padding: 5px 12px;

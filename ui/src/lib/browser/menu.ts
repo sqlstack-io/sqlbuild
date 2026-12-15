@@ -16,6 +16,12 @@ export function revealRow(list: HTMLElement | null | undefined, row: Element | n
 	else if (bottom > list.clientHeight) list.scrollTop += bottom - list.clientHeight;
 }
 
+/** The row an arrow moves to among `length`, wrapping; from none highlighted (-1), down is the first row and up the last. */
+export function nextRow(index: number, length: number, down: boolean): number {
+	if (index < 0) return down ? 0 : length - 1;
+	return (index + (down ? 1 : -1) + length) % length;
+}
+
 /** The gap a menu keeps from the window's edge. */
 const EDGE = 8;
 

@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // Suggestions in the selection bar and the Plan page's command: after `~` and `,`, the one match a word
-// has, and a quiet row when nothing matches. What Enter and Tab do with a prefix several names share is
-// not covered here.
+// has, a prefix several names share, and a quiet row when nothing matches.
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -42,8 +41,61 @@ test('the one match a word has is picked by Enter', async ({ page }) => {
 	await openLineage(page);
 	await field(page).pressSequentially('stg_or');
 	await expect(options(page)).toHaveCount(1);
+	await expect(options(page).first()).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator('.sg-count')).toHaveCount(0);
 	await page.keyboard.press('Enter');
 	await expect(chips(page)).toHaveText([/stg_orders/]);
+});
+
+test('in the selection bar, a prefix several names share waits for a row: Enter and Tab keep it as typed until the arrows choose', async ({ page }) => {
+	await openLineage(page);
+	await field(page).pressSequentially('ord');
+	const n = await options(page).count();
+	expect(n).toBeGreaterThan(1);
+	await expect(page.locator('.sg-count')).toHaveText(`${n} matches · ↑↓`);
+	await expect(page.locator('.sg-row[aria-selected="true"]')).toHaveCount(0);
+	for (const key of ['Enter', 'Tab']) {
+		await page.keyboard.press(key);
+		await expect(field(page)).toHaveValue('ord');
+		await expect(field(page)).toBeFocused();
+		await expect(chips(page)).toHaveCount(0);
+	}
+	await page.keyboard.press('ArrowDown');
+	await expect(options(page).first()).toHaveAttribute('aria-selected', 'true');
+	const first = (await options(page).first().locator('.syntax').innerText()).trim();
+	await page.keyboard.press('Enter');
+	await expect(chips(page)).toHaveText([new RegExp(first)]);
+});
+
+test('in the Plan page’s command, a prefix several names share waits for a row, and the one match a word has is taken', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select ')}`);
+	const command = page.getByRole('textbox', { name: 'Command', exact: true });
+	await expect(command).toHaveValue(/^sqb build --select/, { timeout: 20_000 });
+	await command.click();
+	await command.press('End');
+	await command.pressSequentially('ord');
+	const rows = page.locator('.ac button');
+	const n = await rows.count();
+	expect(n).toBeGreaterThan(1);
+	await expect(page.locator('.ac-count')).toHaveText(`${n} matches · ↑↓`);
+	await expect(page.locator('.ac button.on')).toHaveCount(0);
+	for (const key of ['Enter', 'Tab']) {
+		await command.press(key);
+		await expect(command).toHaveValue('sqb build --select ord');
+		await expect(command).toBeFocused();
+	}
+	await command.press('ArrowDown');
+	await expect(rows.first()).toHaveClass(/\bon\b/);
+	const first = await rows.first().locator('code').innerText();
+	await command.press('Enter');
+	await expect(command).toHaveValue(`sqb build --select ${first} `);
+	// One match is highlighted already, and Enter takes it.
+	await command.pressSequentially('stg_or');
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toHaveClass(/\bon\b/);
+	await expect(page.locator('.ac-count')).toHaveCount(0);
+	await command.press('Enter');
+	await expect(command).toHaveValue(`sqb build --select ${first} stg_orders `);
 });
 
 test('the Plan page’s command says nothing matches a selector, and completes after ~ and a comma', async ({ page }) => {
@@ -83,6 +135,8 @@ test.describe('a narrow window', () => {
 		}, row);
 
 	async function traverse(page: Page, key: (k: string) => Promise<void>, menu: string, row: string, heading: string, steps: number) {
+		// A list opens with no row highlighted; the first arrow down highlights its first row.
+		await key('ArrowDown');
 		const start = await state(page, menu, row);
 		expect(start.overflows, 'the list is longer than its menu').toBe(true);
 		for (const k of ['ArrowDown', 'ArrowUp']) {
