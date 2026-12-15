@@ -188,6 +188,8 @@ describe('job mapping', () => {
 
 	it("steps a group's members by what they wait for, in the server's run order rather than by name", () => {
 		const wire: W['JobDetailRecord'] = {
+			// Spread, so the record fits the client before and after it carries a job's variables.
+			...{ variables: [] },
 			job_key: 'nightly',
 			kind: 'job_group',
 			work: { command: 'build', clone_from: null },
