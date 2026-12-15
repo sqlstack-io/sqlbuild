@@ -36,7 +36,7 @@
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { blockedBy, JOB_OUTCOMES, memberOutcomes, rootCauses } from './utils/job-outcomes';
+	import { blockedBy, JOB_OUTCOMES, memberOutcomes, resumedBy, resumesLine, rootCauses } from './utils/job-outcomes';
 	import { restartableJobs, unstartedAttempts } from './utils/group-retry-rows';
 	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, narrowedKeys, nodeNote, runTree, type NodelessJobs } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -473,7 +473,7 @@
 	{/if}
 </PageBody>
 <NodeDrawer {view} />
-{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
+{#if jobRow && !view.drawer && !view.showDetails}<JobDrawer {view} job={jobRow} outcome={jobRow.finishing === undefined ? (outcomes.get(jobRow.runId) ?? jobRow.run?.status ?? '') : 'finishing'} failures={jobFailures} blocker={jobBlocker} nodes={jobNodes} retriable={retryAlone.has(jobRow.runId)} resumes={jobRow.run?.jobKey ? resumesLine(resumedBy([jobRow.run.jobKey], view.detail?.rootFailures ?? [], view.detail?.children ?? [])) : null} restartable={restartable.has(jobRow.runId)} onretry={() => (restartable.has(jobRow!.runId) ? restartJob : retryJob)(jobRow!.runId)} onclose={() => openJob(jobRow.runId, false)} onrerun={DEMO ? undefined : (el) => jobRow?.run?.jobKey && nodeMenu?.openJob(jobRow.run.jobKey, el)} />{/if}
 <DetailsDrawer {view} />
 {#if detail}<NodeMenu bind:this={nodeMenu} {view} tree={shownTree} />{/if}
 </div>
