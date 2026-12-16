@@ -37,7 +37,7 @@
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
 	import AssistDates from '$lib/run/assist/dates.svelte';
-	import { dayOf, windowText, type CursorKind } from '$lib/run/dates';
+	import { dayOf, numberText, windowText, type CursorKind } from '$lib/run/dates';
 	import Said from '$lib/run/assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';
@@ -797,12 +797,12 @@
 	});
 	/**
 	 * The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but
-	 * the first four are counted. A date range is one chip in words, first; hovering it gives the options as typed.
+	 * the first four are counted. A date or cursor range is one chip in words, first; hovering it gives the options as typed.
 	 */
 	const optionChips = $derived.by(() => {
 		const settings: Record<string, unknown> = shown?.settings ?? {};
-		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
-		const said = pair ? windowText(settings[pair[0]], settings[pair[1]], today) : null;
+		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor_int', 'end_cursor_int'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
+		const said = pair ? (windowText(settings[pair[0]], settings[pair[1]], today) ?? numberText(settings[pair[0]], settings[pair[1]])) : null;
 		const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
 		const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
 		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
