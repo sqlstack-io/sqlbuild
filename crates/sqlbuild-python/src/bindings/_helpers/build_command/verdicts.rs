@@ -530,7 +530,7 @@ fn python_parts(
     Ok((python_ids, parts))
 }
 
-/// `parts` with each gating audit between the relations it reads and the models it holds back until it passes.
+/// `parts` with each gating audit whose failure counts between the relations it reads and the models it holds back until it passes.
 fn audit_gate_parts(plan: &Bound<'_, PyAny>, mut parts: GraphParts) -> PyResult<GraphParts> {
     let gates: Bound<'_, PyDict> = native_field(plan, "audit_gates")?.cast_into()?;
     if gates.is_empty() {
@@ -542,6 +542,9 @@ fn audit_gate_parts(plan: &Bound<'_, PyAny>, mut parts: GraphParts) -> PyResult<
         let Some(gated) = gates.get_item(&name)? else {
             continue;
         };
+        if native_field(&entry, "ignore_failure")?.is_truthy()? {
+            continue;
+        }
         let audit: String = format!("audit:{name}");
         for read in native_field(&entry, "scope_deps")?.try_iter()? {
             parts.edges.push((sql_id(&read?)?, audit.clone()));

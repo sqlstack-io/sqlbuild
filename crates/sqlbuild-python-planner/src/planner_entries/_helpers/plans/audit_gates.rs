@@ -1,9 +1,11 @@
 //! The planned models an end-of-build audit holds back until it passes.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::convert::Infallible;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods, PyTuple};
+use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
 
@@ -74,16 +76,14 @@ pub(crate) fn audit_gates<'py>(
 
 /// Every node built from `id`, not counting `id` itself.
 fn descendants(readers: &HashMap<String, Vec<String>>, id: &str) -> HashSet<String> {
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut stack: Vec<&str> = vec![id];
-    while let Some(node) = stack.pop() {
-        for reader in readers.get(node).into_iter().flatten() {
-            if seen.insert(reader.clone()) {
-                stack.push(reader);
-            }
-        }
-    }
-    seen
+    let Some((start, _)) = readers.get_key_value(id) else {
+        return HashSet::new();
+    };
+    let mut seen: HashSet<&String> = HashSet::new();
+    let Ok(()) = breadth_first_reach([start], None, &mut seen, |node| {
+        Ok::<_, Infallible>(readers.get(*node).into_iter().flatten())
+    });
+    seen.into_iter().cloned().collect()
 }
 
 /// A plan key's graph id, `resource_type:name`.

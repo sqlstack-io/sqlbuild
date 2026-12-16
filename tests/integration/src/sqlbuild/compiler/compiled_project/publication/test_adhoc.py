@@ -868,10 +868,9 @@ def test_given_a_build_whose_cross_table_audit_failed_when_rerunning_it_then_the
             return run_id, (status, rows, audited)
 
         build_id, build = launched(["build"])
-        reruns: list[tuple[str, list[tuple[Any, ...]], int]] = [
-            launched([part.format(build=build_id) for part in command])[1]
-            for command in test_case.reruns
-        ]
+        reruns: list[tuple[str, list[tuple[Any, ...]], int]] = []
+        for command in test_case.reruns:
+            reruns.append(launched([part.format(build=build_id) for part in command])[1])
 
         assert build == test_case.expected_build, worker.log.read_text()
         assert reruns == test_case.expected_reruns, worker.log.read_text()

@@ -474,7 +474,7 @@ class BuildScheduler:
             if key in self._completed_keys:
                 continue
             upstream: tuple[CompiledObjectKey, ...] = self._end_audits.before(
-                key, self._plan.upstream_deps
+                key=key, deps=self._plan.upstream_deps
             )
             count: int = 0
             dep: CompiledObjectKey
@@ -1856,7 +1856,7 @@ class BuildScheduler:
         self._completed_keys.add(key)
         self._release_claims((key,))
         downstream: tuple[CompiledObjectKey, ...] = self._end_audits.after(
-            key, self._plan.downstream_deps
+            key=key, deps=self._plan.downstream_deps
         )
         neighbor: CompiledObjectKey
         for neighbor in downstream:

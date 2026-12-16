@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import (
@@ -13,12 +13,11 @@ from sqlbuild._native import (
     PlanOutput,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.compiler.auditing.types import AuditRunScope
-from sqlbuild.executor.auditing._helpers.execution import failed_audit_result
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.auditing.main._failed_audit_result import stopped_audit_result
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits, skipped_end_audit
-
-type NodeDeps = Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]]
+from sqlbuild.executor.build.types import NodeDeps
 
 
 class EndAudits:
@@ -58,12 +57,12 @@ class EndAudits:
                 self._upstream.setdefault(node, []).append(key)
         self._at_end = tuple(audit for audit in audits if audit not in self.gates.values())
 
-    def before(self, key: CompiledObjectKey, deps: NodeDeps) -> tuple[CompiledObjectKey, ...]:
+    def before(self, *, key: CompiledObjectKey, deps: NodeDeps) -> tuple[CompiledObjectKey, ...]:
         """What `key` waits for: its upstream nodes in `deps`, and the audits that gate it."""
 
         return (*deps.get(key, ()), *self._upstream.get(key, ()))
 
-    def after(self, key: CompiledObjectKey, deps: NodeDeps) -> tuple[CompiledObjectKey, ...]:
+    def after(self, *, key: CompiledObjectKey, deps: NodeDeps) -> tuple[CompiledObjectKey, ...]:
         """What waits for `key`: its downstream nodes in `deps`, and the models an audit gates."""
 
         return (*deps.get(key, ()), *self._downstream.get(key, ()))
@@ -74,10 +73,8 @@ class EndAudits:
         """Run the gating audit `key` on `connection`, failing it when the warehouse switch did."""
 
         if warehouse_failure is not None:
-            return failed_audit_result(
-                audit=self.gates[key],
-                error=RuntimeError(warehouse_failure),
-                run_scope_phase=AuditRunScope.FINAL,
+            return stopped_audit_result(
+                audit=self.gates[key], error=RuntimeError(warehouse_failure)
             )
         plan, adapter = self._planned()
         return run_end_audits(
@@ -96,7 +93,7 @@ class EndAudits:
         audit: AuditPlanEntry | None = self.gates.get(key)
         if audit is None:
             return None
-        return failed_audit_result(audit=audit, error=error, run_scope_phase=AuditRunScope.FINAL)
+        return stopped_audit_result(audit=audit, error=error)
 
     def record(self, result: AuditExecutionResult) -> NodeOutcome:
         """Keep a gating audit's result; one that blocks holds back the models it gates."""
@@ -153,7 +150,7 @@ class EndAudits:
 
     def _planned(self) -> tuple[PlanOutput, BaseAdapter]:
         if self._plan is None or self._adapter is None:
-            raise RuntimeError("end audits run only within a planned build")
+            raise ExecutorInputError("end audits run only within a planned build")
         return self._plan, self._adapter
 
 

@@ -6,7 +6,9 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from sqlbuild._native import ModelPlanEntry, SeedPlanEntry
+    from collections.abc import Mapping
+
+    from sqlbuild._native import CompiledObjectKey, ModelPlanEntry, SeedPlanEntry
     from sqlbuild.executor.auditing.models import AuditExecutionResult
     from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
     from sqlbuild.executor.load.models import LoadExecutionResult
@@ -28,6 +30,8 @@ type BuildNodeResult = (
     | LoadExecutionResult
     | PythonNodeExecutionResult
 )
+
+type NodeDeps = Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]]
 
 type ScheduledResult = BuildNodeResult | AuditExecutionResult
 
