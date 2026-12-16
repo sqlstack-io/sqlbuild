@@ -671,6 +671,7 @@ jobs:
       PYTEST_XDIST_AUTO_NUM_WORKERS: ${{ matrix.workers }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1414,6 +1415,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1451,6 +1453,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1510,6 +1513,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1653,6 +1657,9 @@ jobs:
       DOCKER_BUILDKIT: "0"
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
+        with:
+          engine: podman
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
