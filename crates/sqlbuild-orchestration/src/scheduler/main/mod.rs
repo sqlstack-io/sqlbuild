@@ -9,7 +9,7 @@ pub(crate) mod check_lease;
 pub mod list_person_target_ticks;
 pub mod list_person_ticks;
 pub mod list_ticks;
-pub(crate) mod next_schedule_time;
+pub mod next_schedule_time;
 pub mod parse_cron;
 pub mod renew_lease;
 pub mod run_scheduler;

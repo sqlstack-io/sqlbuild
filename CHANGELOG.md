@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.370.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.369.0...v0.370.0) (2026-12-16)
+
+
+### Features
+
+* every run command starts from the past run it selects from ([#2419](https://github.com/sqlstack-io/sqlbuild/issues/2419)) ([c0a8c37](https://github.com/sqlstack-io/sqlbuild/commit/c0a8c3738e5d39f7640288fee62aa3da64c83e3d))
+* hold a group member until a time and let it skip waiting for chosen members ([#2415](https://github.com/sqlstack-io/sqlbuild/issues/2415)) ([babd637](https://github.com/sqlstack-io/sqlbuild/commit/babd63723f19073d7a1b21696037151f7d8d34ed))
+
+
+### Bug Fixes
+
+* **ui:** a refused command's log line gives its words and fix, not its error's code ([#2421](https://github.com/sqlstack-io/sqlbuild/issues/2421)) ([27a9e42](https://github.com/sqlstack-io/sqlbuild/commit/27a9e424c5c030f5499b117c768f450d21cf351d))
+
 ## [0.369.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.2...v0.369.0) (2026-12-16)
 
 

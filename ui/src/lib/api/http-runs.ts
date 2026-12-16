@@ -289,6 +289,8 @@ function toQueueWait(wait: Wire['QueueWait']): QueueWait {
 			return { kind: wait.kind, runId: wait.run_id };
 		case 'retry_delay':
 			return { kind: wait.kind, attempt: wait.attempt, dueAt: wait.due_at };
+		case 'not_before':
+			return { kind: wait.kind, time: wait.time, timezone: wait.timezone, dueAt: wait.due_at };
 	}
 }
 

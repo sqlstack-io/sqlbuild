@@ -73,6 +73,9 @@ pub(crate) const INHERIT_DEST: &str = "inherit";
 /// The flag that clears [`INHERIT_DEST`], found by a raw scan when the ad-hoc grammar can't read a command.
 pub(crate) const NO_INHERIT_FLAG: &str = "--no-inherit";
 
+/// Commands whose run selectors read past runs and select audits though they take no `--no-inherit`: they check what they select rather than run it.
+pub(crate) const PAST_RUN_ONLY_COMMANDS: [&str; 1] = ["check"];
+
 /// The destination holding the kinds `--changed=` counts; the job setting carries them as `changed`.
 pub(crate) const CHANGED_COUNTS_DEST: &str = "changed_counts";
 

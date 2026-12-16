@@ -46,6 +46,8 @@ mod test_group_dependencies;
 mod test_group_filters;
 #[path = "test_group_finish.rs"]
 mod test_group_finish;
+#[path = "test_group_member_waits.rs"]
+mod test_group_member_waits;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
 #[path = "test_group_root_failures.rs"]
