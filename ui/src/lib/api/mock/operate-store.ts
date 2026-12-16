@@ -1433,7 +1433,8 @@ export class MockOperate {
 				ignoredAuditFailures: 0,
 				versionPolicy: null,
 				skippedVersions: [],
-				staleReads: []
+				staleReads: [],
+				notWaitedFor: []
 			},
 			script: {
 				verb: spec.verb ?? 'build',
