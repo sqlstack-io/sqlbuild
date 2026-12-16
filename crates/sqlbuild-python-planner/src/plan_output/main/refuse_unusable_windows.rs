@@ -8,10 +8,10 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 
-use crate::plan_output::_helpers::window_use::window_use;
+use crate::plan_output::_helpers::window_use::{python_window_use, window_use};
 use crate::plan_output::constants::{LOAD_COMMAND, UNBOUNDED_LOAD_HELP, UNUSED_WINDOW_HELP};
 
-/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that the nodes its own selection chose do not take (P001, as a window that leaves nothing to build).
+/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that the nodes its own selection chose do not take (P001, as a window that leaves nothing to build); a planned Python asset that runs on its target takes it.
 pub fn refuse_unusable_windows(
     request: &Bound<'_, PyAny>,
     pipeline: &Bound<'_, PyAny>,
@@ -38,7 +38,11 @@ pub fn refuse_unusable_windows(
             (None, Some(UNBOUNDED_LOAD_HELP)),
         ));
     }
-    if !used && !inherited && !native_field(&plan, "selected_keys")?.is_empty()? {
+    if !used
+        && !inherited
+        && !native_field(&plan, "selected_keys")?.is_empty()?
+        && !python_window_use(pipeline)?
+    {
         let message: &str = "--start-cursor/--end-cursor set a cursor window, but no selected \
              node uses a cursor, so the window would be ignored";
         let help = (None, Some(UNUSED_WINDOW_HELP));

@@ -1,0 +1,3 @@
+name = "order_counts_job"
+description = "Count the loaded orders."
+select = "order_counts"
