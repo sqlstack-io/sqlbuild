@@ -4,6 +4,7 @@ pub mod clamp;
 pub mod compare;
 pub mod cursor_sort_key;
 pub mod exclusive_end_from_observed_max;
+pub mod exclusive_end_override;
 pub mod exclusive_to_inclusive;
 pub mod extreme_position;
 pub mod floor_to_grain;

@@ -1,5 +1,6 @@
 pub mod as_scalar;
 pub mod compare_values;
+pub mod end_override;
 pub mod parse;
 pub mod parse_value;
 pub mod register_scalars;

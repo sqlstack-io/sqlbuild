@@ -7,8 +7,8 @@ use crate::planner_resolution::_helpers::safety::maximum_safety::apply_maximum_s
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction};
-use sqlbuild_cursor::algebra::main::inclusive_to_exclusive::inclusive_to_exclusive;
-use sqlbuild_cursor::algebra::models::{DurationSpan, Grain, Scalar};
+use sqlbuild_cursor::algebra::main::exclusive_end_override::exclusive_end_override;
+use sqlbuild_cursor::algebra::models::{DurationSpan, Scalar};
 use sqlbuild_cursor::planner::main::raw_bounds::raw_bounds;
 use sqlbuild_cursor::planner::main::replay_start::replay_start;
 use sqlbuild_cursor::planner::models::{CursorKind, CursorSnapshot, ReplayPolicy};
@@ -235,14 +235,7 @@ pub(crate) fn compute_cursor_bounds<'py>(
     }
     if !end_override.is_none() {
         let value = required_scalar(&session, &end_override, &parse_type)?;
-        end = session.checked(inclusive_to_exclusive(
-            &value,
-            if cursor_type.as_deref() == Some("integer") {
-                None
-            } else {
-                Some(grain.unwrap_or(Grain::Second))
-            },
-        ))?;
+        end = session.checked(exclusive_end_override(&value))?;
     }
     let mut replay_args: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
     for key in [
