@@ -398,7 +398,9 @@ export class FakeControl {
 		if (part === 'nodes') {
 			if (!('nodes' in run)) return [];
 			const at = run.nodesAt ?? this.clock();
-			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+			// As a build records it, a node skipped beside a failure in its own run names that failure.
+			const failure = Object.entries(run.nodes).find(([, status]) => status === 'failed')?.[0] ?? null;
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, skipped_because_of: status === 'skipped' ? failure : null, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
 		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;

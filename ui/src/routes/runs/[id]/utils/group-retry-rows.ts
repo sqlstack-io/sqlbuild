@@ -76,7 +76,10 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 	// can't build it before that job's does.
 	const ownKeys = new Map<string, Set<string>>();
 	for (const n of ofJobs) (ownKeys.get(n.runId) ?? ownKeys.set(n.runId, new Set()).get(n.runId)!).add(n.nodeKey);
-	const ownCause = (n: RunNode) => !n.skippedBecauseOf || ownKeys.get(n.runId)!.has(n.skippedBecauseOf.nodeKey);
+	// A node that skipped itself finished, and so did what it held back: only a failure's skips are left to do.
+	const selfSkipped = new Set(ofJobs.filter((n) => n.status === 'skipped' && !n.skippedBecauseOf).map((n) => `${n.runId} ${n.nodeKey}`));
+	const ownCause = (n: RunNode) =>
+		n.skippedBecauseOf ? ownKeys.get(n.runId)!.has(n.skippedBecauseOf.nodeKey) && !selfSkipped.has(`${n.runId} ${n.skippedBecauseOf.nodeKey}`) : n.status !== 'skipped';
 	const held = ofJobs.filter((n) => (n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run') && ownCause(n));
 	const jobs = failedJobs.map((j) => j.jobKey ?? j.id);
 	// A whole-job retry builds every node of the job's first attempt, which a narrower retry may not have had.
@@ -108,12 +111,16 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 }
 
 /**
- * The version line of a stop-first rerun's confirmation, only when the version may change: a newest-version group
- * whose attempts all run one version older than the newest published. The server picks the newest version that can
- * still serve the job as the retry starts, so the newest is named only as a candidate.
+ * The version line of a job's retry: the version its attempts last ran on, and the one the retry uses when that is
+ * known. A pinned group's retry keeps its version. A newest-version group's moves to the newest version that can
+ * still serve it, which the server picks as the retry starts, so a newer one is named only as a candidate.
  */
-export function restartVersion(attempts: readonly Run[], policy: 'newest' | 'pinned' | null, newest: number | null): string | null {
-	const on = [...new Set(attempts.map((a) => a.snapshotGeneration))];
-	if (policy !== 'newest' || on.length !== 1 || on[0] === null || newest === null || newest <= on[0]) return null;
-	return `Current: v${on[0]}. Uses v${newest} if compatible.`;
+export function retryVersion(attempts: readonly Run[], policy: 'newest' | 'pinned' | null, newest: number | null): string | null {
+	const on = [...new Set(attempts.flatMap((a) => (a.snapshotGeneration === null ? [] : [a.snapshotGeneration])))].sort((a, b) => a - b);
+	if (!on.length) return null;
+	const current = `Current: ${on.map((v) => `v${v}`).join(' and ')}.`;
+	if (policy === 'newest' && newest !== null && newest > on.at(-1)!) return `${current} Uses v${newest} if compatible.`;
+	if (policy === 'pinned' && on.length === 1) return `${current} Stays on v${on[0]} (pinned).`;
+	if (policy === 'newest' && on.length === 1 && newest === on[0]) return `Current: v${on[0]}, the newest version.`;
+	return current;
 }

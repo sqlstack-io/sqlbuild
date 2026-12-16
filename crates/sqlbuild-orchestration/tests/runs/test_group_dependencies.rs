@@ -554,12 +554,14 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
     ];

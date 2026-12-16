@@ -741,7 +741,7 @@ async fn queue_member_retry(
     Ok((transaction, QueuedRetry::Member))
 }
 
-/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member.
+/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member. A node that skipped itself finished, as did those it held back.
 pub(crate) async fn member_unfinished(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -755,13 +755,23 @@ pub(crate) async fn member_unfinished(
         vec![Parameter::Id(source.run_id)],
     )
     .await?;
+    let self_skipped: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| {
+            row["status"] == SKIPPED_RUN_NODE_STATUS && row["skipped_because_of"].is_null()
+        })
+        .filter_map(|row| row["node_key"].as_str())
+        .collect();
     let selection: BTreeSet<String> = rows
         .iter()
         .filter(|row| {
             row["status"] == NODE_FAILED
-                || row["skipped_because_of"]
-                    .as_str()
-                    .is_none_or(|cause| source.selection.contains(cause))
+                || match row["skipped_because_of"].as_str() {
+                    None => row["status"] != SKIPPED_RUN_NODE_STATUS,
+                    Some(cause) => {
+                        source.selection.contains(cause) && !self_skipped.contains(cause)
+                    }
+                }
         })
         .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
         .collect();
