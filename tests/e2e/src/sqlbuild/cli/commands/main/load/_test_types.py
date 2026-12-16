@@ -255,3 +255,14 @@ class LoaderTableNamingE2ETestCase:
     expected_return_code: int
     expected_fragment: str
     expected_tables: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RerunLoadE2ETestCase:
+    """A load over cursor window 2..5 with `--vars '{"batch": "b7"}'` that fails, then `sqb load`
+    with `arguments`, `{run}` standing for the failed run: the loader's calls and the rows."""
+
+    description: str
+    arguments: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
