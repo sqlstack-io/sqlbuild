@@ -2372,11 +2372,13 @@ export interface components {
         AdhocCheck: {
             /** @description Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector. */
             error?: string | null;
+            error_location?: null | components["schemas"]["CommandLocation"];
             launchable: boolean;
             /** @description What a clone or janitor check could not know offline, in one line. */
             note?: string | null;
             permissions: components["schemas"]["AdhocPermission"][];
             selection: string[];
+            /** @description The settings the launch would apply other than its variables, which `variables` shows. */
             settings: {
                 [key: string]: unknown;
             };
@@ -2384,6 +2386,8 @@ export interface components {
             snapshot_id?: string | null;
             /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
             still_running?: components["schemas"]["RunSoFar"][];
+            /** @description The variables the launch would set, by name. */
+            variables?: components["schemas"]["ShownVariable"][];
             verb?: string | null;
             write_set: string[];
         };
@@ -2515,6 +2519,10 @@ export interface components {
                 run_id: string;
                 /** @description Every node the run selected. */
                 selected: string[];
+                /** @description The settings the run was launched with, by name, as its request froze them with its cursor window in place of any cursor flags; a command selecting from the run starts from them. */
+                settings?: {
+                    [key: string]: unknown;
+                };
                 /** @description The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building. */
                 skipped: string[];
             };
@@ -2784,6 +2792,20 @@ export interface components {
             nodes: components["schemas"]["LineageNodeColumns"][];
             /** Format: uuid */
             snapshot_id?: string | null;
+        };
+        /** @description The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it. */
+        CommandLocation: {
+            /** Format: int32 */
+            end: number;
+            /**
+             * Format: int32
+             * @description Where the refused part starts and ends in the word, in UTF-16 code units, as JavaScript indexes strings.
+             */
+            start: number;
+            /** @description The word as sent. */
+            token: string;
+            /** Format: int32 */
+            word: number;
         };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
@@ -3409,7 +3431,7 @@ export interface components {
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             select?: string | null;
             selection: string[];
-            /** @description Command settings; `vars` and a `defer_*` value that is not a target name show as `[REDACTED]`, and text values pass through secret redaction. */
+            /** @description Command settings other than `vars`, which `variables` shows; a `defer_*` value that is not a target name shows as `[REDACTED]`, and text values pass through secret redaction. */
             settings: {
                 [key: string]: unknown;
             };
@@ -3417,6 +3439,8 @@ export interface components {
             snapshot_id: string;
             /** @description Empty when the declaration applies to every target. */
             targets: string[];
+            /** @description The variables a run of the job sets, by name. */
+            variables: components["schemas"]["ShownVariable"][];
             /** @description What a run of the job does, as on `JobRecord`. */
             work: components["schemas"]["RunWork"];
         };
@@ -3581,6 +3605,11 @@ export interface components {
             delivered: number;
             /** @description Why the pass stopped early, redacted and bounded; absent when it finished. */
             error?: string | null;
+            /**
+             * Format: int64
+             * @description Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+             */
+            incomplete?: number;
             /** @enum {string} */
             kind: "recall_delivery";
             /**
@@ -5499,6 +5528,7 @@ export interface components {
         } | {
             /** Format: int64 */
             exit_code?: number | null;
+            help?: string | null;
             /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
@@ -5666,9 +5696,10 @@ export interface components {
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
         };
-        /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */
+        /** @description Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it. */
         RunFailureCause: {
             code?: string | null;
+            help?: string | null;
             message?: string | null;
             phase: components["schemas"]["RunFailurePhase"];
         };
@@ -6034,6 +6065,8 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            /** @description The variables the run sets, by name; `settings` leaves them out, and reads that may not show their values withhold them from `command` too. */
+            variables?: components["schemas"]["ShownVariable"][];
             version_policy?: null | components["schemas"]["VersionPolicy"];
             /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
             waiting_for?: components["schemas"]["NodeWait"][];
@@ -6052,6 +6085,8 @@ export interface components {
             chain_run_id?: string | null;
             command?: components["schemas"]["RunCommand"];
             image_id?: string | null;
+            /** @description Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags. */
+            inherited_window?: boolean;
             job_key?: string | null;
             /** @description The build-wide settings those jobs give where `settings` is silent; they decide its gates and write set. */
             job_settings?: {
@@ -6062,6 +6097,8 @@ export interface components {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
             kind: components["schemas"]["RunKind"];
+            /** @description Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader. */
+            load?: boolean;
             /** Format: uuid */
             location_id: string;
             /**
@@ -6677,6 +6714,12 @@ export interface components {
             principal_id: string;
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target. */
+        ShownVariable: {
+            name: string;
+            /** @description Absent for a reader without view.sql on every current node of the target. */
+            value?: unknown;
         };
         /** @description One lifecycle event sink's deliveries in a run. */
         SinkDelivery: {

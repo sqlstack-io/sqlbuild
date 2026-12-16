@@ -58,6 +58,8 @@ pub struct RecallSettings {
     pub destination_schema: Option<String>,
     /// Which audit outcomes keep their evidence rows as an artifact.
     pub audit_evidence: AuditEvidence,
+    /// Whether each command records its run settings, as `recall.record_settings` sets it; on by default.
+    pub record_settings: bool,
 }
 
 /// Which audit outcomes keep their evidence rows in Recall, as `recall.audit_evidence` sets it; evidence holds data values from the audited relation.

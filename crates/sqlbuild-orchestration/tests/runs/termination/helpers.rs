@@ -19,6 +19,7 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
             reason: "synthetic worker exit".into(),
             reason_code: Some(RunReasonCode::WorkerLost),
             exit_code: Some(1),
+            help: None,
         },
     };
     let uncoded = RunChangeRequest {
@@ -28,6 +29,7 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
             reason: "synthetic worker exit".into(),
             reason_code: None,
             exit_code: Some(1),
+            help: None,
         },
         ..request.clone()
     };

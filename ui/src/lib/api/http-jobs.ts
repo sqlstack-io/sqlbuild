@@ -1,6 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
 import type { Iso } from './types';
+import { variablesOf } from './types/operate';
 import type { CursorWindow, Job, JobDetail, JobGroupMember, Run, RunRef, SensorEvaluation, SensorEvaluationOutcome, SensorFailing, Tick, Trigger, TriggerDetail, TriggerKind, TriggerStateEvent, TriggerStateEventKind } from './types/operate';
 import { plural } from '$lib/format/plural';
 
@@ -274,6 +275,7 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		declaration: null,
 		exclude: wire.exclude?.split(/\s+/).filter(Boolean) ?? [],
 		settings: Object.fromEntries(Object.entries(wire.settings).map(([name, value]) => [name, shownSetting(value)])),
+		variables: variablesOf(wire),
 		resolvedNodes: wire.selection,
 		poolHolders: null,
 		targets: wire.targets.length ? wire.targets : null,

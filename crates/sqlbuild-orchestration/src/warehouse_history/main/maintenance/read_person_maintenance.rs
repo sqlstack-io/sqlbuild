@@ -19,7 +19,7 @@ pub async fn read_person_maintenance(
         store,
         (credentials, default_role),
         (location_id, target),
-        |transaction| {
+        |transaction, _| {
             maintenance_history(
                 transaction,
                 (location_id, target),

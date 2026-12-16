@@ -179,6 +179,25 @@ pub(crate) struct AnonymousRepublishTestCase {
     pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>),
 }
 
+pub(crate) struct AnonymousRunReadsTestCase {
+    pub(crate) description: &'static str,
+    /// `[server.anonymous_run_reads]`.
+    pub(crate) settings: crate::credentials::models::AnonymousRunReads,
+    /// The headers the reader sends, given an administrator's session.
+    pub(crate) credentials:
+        fn(&crate::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
+    /// The statuses of the run list, the run's family, its output lines and a node's error, whether the list holds the run, and the output lines read.
+    pub(crate) expected_reads: ((u16, u16, u16, u16), bool, &'static [&'static str]),
+}
+
+pub(crate) struct AnonymousRunReadsCredentialsTestCase {
+    pub(crate) description: &'static str,
+    /// A header the request carries instead of no credentials.
+    pub(crate) header: (&'static str, &'static str),
+    /// The statuses of the run list without credentials and with `header`.
+    pub(crate) expected_statuses: (u16, u16),
+}
+
 pub(crate) struct AnonymousRepublishCredentialsTestCase {
     pub(crate) description: &'static str,
     /// A header the request carries instead of no credentials.

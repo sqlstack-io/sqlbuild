@@ -19,7 +19,7 @@ pub async fn read_person_statistics(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| {
+        |transaction, _| {
             read_statistics_page(transaction, (location_id, target), (options, retention))
         },
     )

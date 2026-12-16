@@ -118,6 +118,9 @@ within their nodes requires only `run.rerun` (granted to Operator) instead of `r
   project nodes, so rerun the whole janitor instead.
 - You can target a run that is still executing; the server snapshots the currently failed or blocked
   nodes and queues the rerun until write claims release.
+- A rerun [starts from the run's settings](../selectors.md#starting-from-the-runs-settings),
+  and those don't count as added options. Each still needs its own permission, such as
+  `run.rewrite_history` for a job's `full_refresh`.
 - Adding options such as `--full-refresh`, selecting nodes outside the named runs, targeting an
   ad-hoc, `clone`, or `janitor` run, or using a verb other than `build` requires `run.adhoc`.
 

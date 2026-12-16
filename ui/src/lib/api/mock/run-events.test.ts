@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import type { components } from '$control/schema.d.ts';
+import type { RunEvent } from '$lib/api';
+import { eventSummary } from '../../../routes/runs/[id]/utils/events';
+import { statusLine } from '../../../routes/runs/utils/status-line';
+import { toRunEvent, toRuns } from '../http-runs';
+import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from '../types/operate';
+import { LOCATION_SHOP } from './fixtures';
+import { MockApiClient } from './mock-client';
+import RECORDED from './run-events.json';
+
+// The run log reads runs as a real server sends them (run-events.json, recorded by e2e/real/run-events.spec.ts), and
+// the mock sends no more than that, so a mocked run page shows what a real one does. When the server changes what it
+// sends and it is recorded again, this fails until the run log and the mock follow.
+
+type W = components['schemas'];
+type Recorded = { status: W['RunStatus']; status_reason: string | null; cancelled_by: string | null; canceller_name: string | null; cancel_reason: string | null; events: Partial<W['RunEventRecord']>[] };
+const runs = Object.entries(RECORDED as Record<string, Recorded>);
+
+/** A recorded event as the run log receives it. */
+const received = (e: Partial<W['RunEventRecord']>, i: number) =>
+	toRunEvent({ storage_id: i, event_id: `e${i}`, invocation_id: 'i', occurred_at: '2026-12-15T10:00:00Z', event_type: '', ...e } as W['RunEventRecord'], 'run')!;
+
+/** The messages the server's events of each kind the run log words for itself arrive with. */
+const SENT: Partial<Record<RunEvent['type'], RegExp>> = {
+	terminated: /^$/,
+	audit_completed: /^$/,
+	resource_attempt_failed: /^ExecutionFailed(: [A-Z]\d{3,4})?$/,
+	invocation_completed: /^(\d+ ms|\d+\.\d s|[A-Za-z]+)$/,
+	invocation_failed: /^(\d+ ms|\d+\.\d s|[A-Za-z]+)$/
+};
+
+/** Why a job's run failed or was blocked, as the server words it. */
+const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/];
+
+describe('runs as the server sends them', () => {
+	const events = runs.flatMap(([, r]) => r.events).map(received);
+
+	it('arrive with the messages the run log and the mock expect', () => {
+		for (const e of events) expect(e.message, e.type).toMatch(SENT[e.type] ?? /[\s\S]*/);
+		for (const [job, r] of runs) if (!job.endsWith('_group') && (r.status === 'failed' || r.status === 'blocked')) expect(REASONS.some((re) => re.test(r.status_reason ?? '')), r.status_reason ?? job).toBe(true);
+	});
+
+	it('read in the run log from their fields', () => {
+		expect([...new Set(events.map((e) => eventSummary(e)))].sort()).toEqual([
+			'Audit orders_have_payments failed · 1 failing row',
+			'Failed',
+			'Failed · N001',
+			'Finished',
+			'Skipped',
+			'sqb finished with failures · 1.5 s',
+			'sqb finished with failures · KeyboardInterrupt'
+		]);
+	});
+
+	it('say who cancelled them, the person or the group, with the reason on hover', () => {
+		const lines = runs
+			.filter(([, r]) => r.status === 'cancelled')
+			.map(([job, r]) => {
+				const [run] = toRuns([{ run_id: job, root_run_id: job, kind: 'job', origin: 'manual', job_key: job, last_event_storage_id: 1, location_id: 'l', node_counts_json: {}, priority: 0, queued_at: '2026-12-15T10:00:00Z', requested_by: r.cancelled_by ?? 'system:scheduler', rewrite_history: false, snapshot_id: 's', target: 'dev', ...r } as W['RunRecord']], LOCATION_SHOP);
+				const { text, title } = statusLine({ run, progress: { done: 0, total: 0 }, waits: [], cancelRequestedAt: null, rerunFromFailureCount: 0 }, 0);
+				return [job, text, title];
+			});
+		expect(lines).toEqual([
+			['hold_job', 'Cancelled with its group', 'parent group cancellation requested'],
+			['nightly_job_group', 'Cancelled by tester', 'Cancelled from the web UI']
+		]);
+	});
+});
+
+describe("the mock's runs", () => {
+	it('send what the server sends of their ends, failures and audits', async () => {
+		const client = new MockApiClient({ latencyMs: 0 });
+		const scope = { locationId: LOCATION_SHOP };
+		const listed = await client.listRuns(scope);
+		const types = [...RECALL_EVENT_TYPES, ...SCHEDULER_FACTS];
+		let checked = 0;
+		for (const run of listed) {
+			const { events: { events } } = await client.followRun(scope, run.id, { eventsAfter: null, eventLimit: 5000, eventTypes: types, statementsAfter: null, output: false, outputAfter: null });
+			for (const e of events) {
+				// An audit that couldn't run says why, as the server's does.
+				if (e.type === 'audit_completed' && e.check?.outcome === 'not-run') continue;
+				const sent = SENT[e.type];
+				if (sent) (expect(e.message, `${run.id} ${e.type}`).toMatch(sent), checked++);
+			}
+			if (!run.parentRunId || run.kind === 'job_group' || !['failed', 'blocked'].includes(run.status) || run.failure || !run.statusReason) continue;
+			expect(REASONS.some((re) => re.test(run.statusReason!)), `${run.id}: ${run.statusReason}`).toBe(true);
+		}
+		expect(checked).toBeGreaterThan(20);
+	});
+});

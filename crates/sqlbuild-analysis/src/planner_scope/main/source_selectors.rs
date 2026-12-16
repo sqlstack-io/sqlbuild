@@ -1,10 +1,10 @@
 //! Explicit upstream source selector eligibility.
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
-use crate::graph::main::parse_selector::parse_selector;
-use crate::graph::models::ParsedSelector;
 use crate::planner_scope::constants::{NAME, SOURCE};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 use std::collections::HashSet;
 
 /// Selected sources named by a `name` or `source` selector, only `+`-prefixed ones if `upstream_only`.

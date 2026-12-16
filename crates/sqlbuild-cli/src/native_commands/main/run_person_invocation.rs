@@ -1,12 +1,16 @@
-//! Person control commands use the saved HTTPS session, never privileged database access.
+//! Person commands read and ask through the control server's HTTPS API, never privileged database access: `sqb control`, `sqb runs` and `sqb logs`.
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::text;
 use crate::native_commands::_helpers::command::terminal::write_output;
+use crate::native_commands::_helpers::run_reads::invocation::run_reads_invocation;
 use crate::native_commands::main::_run_warehouse_sync::run_warehouse_sync;
 use crate::person_login::main::read_node_sql::read_node_sql;
 
 pub(crate) fn run_person_invocation(namespace: &Namespace) -> Option<i32> {
+    if let Some(code) = run_reads_invocation(namespace) {
+        return Some(code);
+    }
     if text(namespace, "command").as_deref() != Some("control") {
         return None;
     }

@@ -29,11 +29,13 @@
 #   release_freeze.sh attempt             succeed while a release attempt is under way; exit 1
 #                                         when none is, 2 when GitHub cannot tell, and 3 while
 #                                         the release checks wait for queued merges
-#   release_freeze.sh hold BASE HEAD      for a merge group: fail, label its pull requests, take
+#   release_freeze.sh hold BASE HEAD TARGET
+#                                         for a merge group: fail, label its pull requests, take
 #                                         them out of the queue and cancel its other runs, when it
 #                                         would change the release under an attempt; for the release
 #                                         pull request's own group, hold the releasable pull
-#                                         requests queued ahead of it
+#                                         requests queued ahead of it and not yet on TARGET, the
+#                                         target branch's tip
 #   release_freeze.sh requeue             once no attempt is under way, put held pull requests
 #                                         back in the merge queue
 #   release_freeze.sh dequeue HEAD        for Release Please on main at HEAD: take the release pull
@@ -265,7 +267,7 @@ group_pull_requests() {
 }
 
 hold() {
-  local base="$1" head="$2" current changes number waited own status=0
+  local base="$1" head="$2" target="$3" current changes number waited own status=0
   current="$(attempt)" || status=$?
   if (( status == 2 )); then
     echo "::warning::Could not tell whether a release attempt is under way; not holding"
@@ -279,7 +281,7 @@ hold() {
     return 0
   fi
   if group_pull_requests "${base}" "${head}" | grep -x "${number}" > /dev/null; then
-    hold_ahead "${number}" "${base}" "${head}"
+    hold_ahead "${number}" "${base}" "${head}" "${target}"
     return 0
   fi
   if ! changes="$(relevant "${base}" "${head}")"; then
@@ -331,17 +333,23 @@ hold() {
 # For the release pull request's own merge group: each releasable pull request still queued ahead of
 # it would land first and make it stale, so the release could not merge until all of them had. Holds
 # them as hold does a group, labelled for requeue and out of the queue, so the release merges first.
+# The group's own range only finds the release: GitHub can give the commit queued just ahead of it,
+# the release's parent, as the group's base, so the pull requests ahead are those from the target
+# branch's tip, which holds only what has merged, to the release's parent.
 hold_ahead() {
-  local number="$1" base="$2" head="$3" release changes pr
+  local number="$1" base="$2" head="$3" target="$4" release changes pr
   release="$(git log --format='%H %s' "${base}..${head}" \
     | grep -E " .*\(#${number}\)$" | head -n 1 | cut -d' ' -f1)" || true
-  if [[ -z "${release}" ]] || ! changes="$(relevant "${base}" "${release}^")"; then
+  if [[ -z "${release}" || -z "${target}" ]] || ! changes="$(relevant "${target}" "${release}^")"; then
     echo "::warning::Could not list the releasable commits queued ahead of release pull request" \
       "#${number}; they stay queued"
     return 0
   fi
   while read -r pr; do
     [[ -n "${pr}" ]] || continue
+    # A run that outlived its group can list one that has since left the queue; labelled, requeue
+    # would put it back.
+    [[ "$(queued "${pr}")" == "true" ]] || continue
     if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
       -f "labels[]=${LABEL}" > /dev/null; then
       echo "::warning::Could not label #${pr} ${LABEL}; it stays queued ahead of the release"
@@ -511,13 +519,13 @@ requeue() {
 case "${1:-}" in
   relevant) relevant "$2" "$3" ;;
   attempt) attempt ;;
-  hold) hold "$2" "$3" ;;
+  hold) hold "$2" "$3" "${4:-}" ;;
   requeue) requeue ;;
   dequeue) dequeue "$2" ;;
   wait) wait_for_queue ;;
   restart) restart ;;
   *)
-    echo "usage: $0 relevant BASE HEAD | attempt | hold BASE HEAD | requeue | dequeue HEAD" \
+    echo "usage: $0 relevant BASE HEAD | attempt | hold BASE HEAD TARGET | requeue | dequeue HEAD" \
       "| wait | restart" >&2
     exit 2
     ;;

@@ -369,15 +369,17 @@ def decide_scenario_run_on(
     for scenario in scenarios:
         refusals: tuple[dict[str, object], ...] = ()
         seeds_from_files: list[str] = []
-        if run_on != RUN_ON_WAREHOUSE:
-            try:
-                scenario_plan: ScenarioExecutionPlan = build_scenario_plan(
-                    scenario=scenario,
-                    pipeline_result=pipeline_result,
-                    dialect=Dialect(adapter),
-                    project_name=project_name,
-                    source_lexical_syntax=replay_source.lexical_syntax,
-                )
+        functions: list[str] = []
+        try:
+            scenario_plan: ScenarioExecutionPlan = build_scenario_plan(
+                scenario=scenario,
+                pipeline_result=pipeline_result,
+                dialect=Dialect(adapter),
+                project_name=project_name,
+                source_lexical_syntax=replay_source.lexical_syntax,
+            )
+            functions = [entry.name for entry in scenario_plan.function_entries]
+            if run_on != RUN_ON_WAREHOUSE:
                 seeds_from_files = [
                     f"seed {entry.name} from "
                     f"{conversion.seed_files.get(entry.name, entry.file_path)}"
@@ -389,14 +391,14 @@ def decide_scenario_run_on(
                     source_dialect=replay_source.dialect,
                     conversion=conversion,
                 )
-            except Exception as error:
-                refusals = (
-                    {
-                        "category": "plan",
-                        "construct": f"scenario:{scenario.name}",
-                        "reason": error_message(error),
-                    },
-                )
+        except Exception as error:
+            refusals = (
+                {
+                    "category": "plan",
+                    "construct": f"scenario:{scenario.name}",
+                    "reason": error_message(error),
+                },
+            )
         decisions.append(
             {
                 "name": scenario.name,
@@ -411,6 +413,7 @@ def decide_scenario_run_on(
                     for refusal in refusals
                 ],
                 "relied_on": [] if refusals else seeds_from_files,
+                "functions": functions,
             }
         )
     return json.dumps({"decisions": decisions}, default=str)

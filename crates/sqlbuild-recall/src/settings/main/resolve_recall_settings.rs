@@ -74,5 +74,6 @@ pub fn resolve_recall_settings(request: &SettingsRequest) -> Result<RecallSettin
         destination_database: target_field("database"),
         destination_schema: target_field("schema"),
         audit_evidence: AuditEvidence::from_setting(effective.audit_evidence.as_deref()),
+        record_settings: effective.record_settings.unwrap_or(true),
     })
 }

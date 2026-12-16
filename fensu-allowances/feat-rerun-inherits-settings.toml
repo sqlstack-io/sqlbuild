@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 53
+reason = "A local command that names a past run starts from the settings Recall recorded for it, and records its own."

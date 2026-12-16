@@ -6,14 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::{AUDIT_KIND, PLANNER_DEFAULT_CODE};
-use sqlbuild_analysis::graph::errors::SelectorError;
+use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_analysis::graph::main::attach_audits_and_runs::attach_audits_and_runs;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 use sqlbuild_analysis::graph::models::{ProjectGraph, RunResults};
 use sqlbuild_cli::run_selectors::main::read_past_run_keys::read_past_run_keys;
 use sqlbuild_cli::run_selectors::models::{PastRunKeys, PastRunSource};
 use sqlbuild_cli::run_selectors::types::PastRunKeysById;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::compiled_views::main::project::audits::audits;
 use crate::resource_views::main::audit_reads::name::name;

@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
+use crate::runs::_helpers::lifecycle::withheld_vars::shown_runs;
 use crate::runs::models::RunListing;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
@@ -20,7 +21,19 @@ pub async fn list_person_runs(
         store,
         ((context, credentials), default_role),
         (location_id, target),
-        |transaction| list_runs_in(transaction, (location_id, target), listing),
+        |transaction, nodes| async move {
+            let (transaction, mut runs) =
+                list_runs_in(transaction, (location_id, target), listing).await?;
+            let (transaction, shown) = shown_runs(
+                transaction,
+                credentials,
+                (location_id, target, nodes),
+                runs.runs,
+            )
+            .await?;
+            runs.runs = shown;
+            Ok((transaction, runs))
+        },
     )
     .await?;
     Ok(runs)

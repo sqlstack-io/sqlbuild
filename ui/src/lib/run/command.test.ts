@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import type { SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, suggest, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import type { SelectionVocabulary, SnapshotNode } from '$lib/api';
+import { changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { applyItem, assist } from './assist';
+import { groupedCount } from '$lib/format/plural';
 import { flagSpec, VERBS } from './command-table';
 
 const node = (key: string, kind: SnapshotNode['kind'], path: string, tags: string[] = []): SnapshotNode => ({ key, kind, group: '', tags, path, cursor: null, upstream: [] });
@@ -11,6 +13,16 @@ const NODES: SnapshotNode[] = [
 	node('seed:countries', 'seed', 'sql/seeds/countries.csv'),
 	node('source:shop.orders', 'source', 'sources.yml')
 ];
+
+/** The command line's suggestions at the caret, as rows: what picking each inserts, its group and its node count. */
+function suggest(text: string, caret: number, data: { vocabulary: SelectionVocabulary | null; nodes: SnapshotNode[] }) {
+	return (assist(text, caret, { ...data, target: 'prod', can: () => true })?.items ?? []).map((i) => ({ value: i.insert, group: i.group, tail: i.count == null ? undefined : groupedCount(i.count), complete: !i.next }));
+}
+/** The selector the command line says nothing matches at the end of `typed`, or null. */
+function unmatched(typed: string, vocabulary: SelectionVocabulary | null): string | null {
+	const miss = assist(typed, typed.length, { vocabulary, nodes: NODES, target: 'prod', can: () => true })?.miss;
+	return miss ? miss.split('`')[1] : null;
+}
 
 describe('the plan page command line', () => {
 	it('sends the tokens after sqb exactly as typed, for the server to resolve', () => {
@@ -45,7 +57,7 @@ describe('the plan page command line', () => {
 	});
 
 	it('offers --vars again once the command has one, on every verb that takes it, as the CLI merges each', () => {
-		const offered = (typed: string) => suggest(typed, typed.length, NODES).map((s) => s.value);
+		const offered = (typed: string) => suggest(typed, typed.length, { vocabulary: null, nodes: NODES }).map((s) => s.value);
 		const verbs = VERBS.filter((v) => flagSpec(v.name, '--vars'));
 		expect(verbs.length).toBeGreaterThan(1);
 		for (const verb of verbs) expect(offered(`sqb ${verb.name} --vars day=7 --v`), verb.name).toContain('--vars');
@@ -58,13 +70,91 @@ describe('the plan page command line', () => {
 		expect(mergeVars(['{day: 1}'])).toEqual({ error: expect.stringContaining('--vars must be valid JSON') });
 	});
 
-	it('suggests selectors in the CLI grammar: bare model names, seed: and source: keys, tags and folders', () => {
-		const values = (typed: string) => suggest(typed, typed.length, NODES).map((s) => s.value);
+	it('suggests seeds and sources by kind and models by bare name before the vocabulary is known', () => {
+		const values = (typed: string) => suggest(typed, typed.length, { vocabulary: null, nodes: NODES }).map((s) => s.value);
 		expect(values('sqb build --select +cust')).toEqual(['+customers']);
 		expect(values('sqb build --select countr')).toEqual(['seed:countries']);
 		expect(values('sqb build --select shop.ord')).toEqual(['source:shop.orders']);
+	});
+
+	// The selection bar's vocabulary: each selector type's values with node counts.
+	const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
+	const VOCABULARY: SelectionVocabulary = {
+		snapshotId: 'snap-1',
+		tags: entries(['finance', 7]),
+		paths: entries(['sql/models/marts', 1]),
+		jobs: entries(['core_build', 9], ['shop_daily', 4]),
+		jobGroups: entries(['close_of_business', 7], ['nightly_all', 16], ['warehouse_nightly', 8]),
+		jobPaths: [],
+		sources: entries(['shop.orders', 1]),
+		seeds: entries(['countries', 1]),
+		kinds: entries(['model', 1], ['seed', 1], ['source', 1]),
+		audits: entries(['orders_match_payments', 2])
+	};
+	const rows = (typed: string) => suggest(typed, typed.length, { vocabulary: VOCABULARY, nodes: NODES });
+	const values = (typed: string) => rows(typed).map((s) => s.value);
+
+	it('suggests jobs, job groups and every selector type from the vocabulary, grouped and counted as the selection bar does', () => {
+		expect(rows('sqb build --select job_group:n').map((s) => [s.value, s.group, s.tail])).toEqual([
+			['job_group:nightly_all', 'Job groups', '16'],
+			['job_group:close_of_business', 'Job groups', '7'],
+			['job_group:warehouse_nightly', 'Job groups', '8']
+		]);
+		expect(values('sqb build --select job')).toEqual(expect.arrayContaining(['job:', 'job_group:', 'job:core_build', 'job:shop_daily', 'job_group:nightly_all']));
+		for (const typed of ['sqb build -s job', 'sqb build --exclude job', 'sqb build job']) expect(values(typed), typed).toEqual(values('sqb build --select job'));
+		expect(values('sqb build --select clos')).toEqual(['job_group:close_of_business']);
+		expect(values('sqb build --select kind:s')).toEqual(['kind:seed', 'kind:source']);
 		expect(values('sqb build --select fin')).toEqual(['tag:finance']);
 		expect(values('sqb build --select marts')).toEqual(['path:sql/models/marts']);
+		// Seeds and sources come once, by kind, from their own groups.
+		expect(values('sqb build --select countr')).toEqual(['seed:countries']);
+		expect(values('sqb build --select tag:finance,job:co')).toEqual(['tag:finance,job:core_build']);
+		expect(values('sqb build --select +job:core')).toEqual(['+job:core_build']);
+		const empty = rows('sqb build --select ');
+		expect(empty.filter((s) => s.group === 'Selectors').map((s) => [s.value, s.complete])).toContainEqual(['job_group:', false]);
+		expect(empty.map((s) => s.value)).toContain('tag:finance');
+		expect(values('sqb build '), 'nothing typed after the verb').toEqual([]);
+	});
+
+	it('offers only the selector types each verb takes, as the CLI accepts them', () => {
+		const types = (verb: string, typed: string) => values(`sqb ${verb} --select ${typed}`).filter((v) => /^(test|audit):/.test(v));
+		expect(types('build', 'te')).toEqual(['test:']);
+		expect(types('test', 'te')).toEqual(['test:']);
+		expect(types('audit', 'te'), 'S013').toEqual([]);
+		expect(types('build', 'audit')).toEqual(['audit:', 'audit:orders_match_payments']);
+		expect(types('audit', 'audit')).toEqual(['audit:', 'audit:orders_match_payments']);
+		for (const verb of ['test', 'seed', 'freshness', 'load', 'clone']) expect(types(verb, 'audit'), verb).toEqual([]);
+		expect(values('sqb janitor core'), 'janitor takes no selectors').toEqual([]);
+		expect(unmatched('sqb seed --select audit:zzz', VOCABULARY), 'a type the verb refuses').toBeNull();
+		expect(unmatched('sqb build --select job:zzz', VOCABULARY)).toBe('job:zzz');
+	});
+
+	it('inserts a selector type without a space, to go on typing its value', () => {
+		const pick = (text: string, insert: string) => {
+			const result = assist(text, 21, { vocabulary: VOCABULARY, nodes: NODES, target: 'prod', can: () => true })!;
+			return applyItem(text, result, result.items.find((i) => i.insert === insert)!);
+		};
+		expect(pick('sqb build --select jo', 'job_group:')).toEqual({ text: 'sqb build --select job_group:', caret: 29 });
+		expect(pick('sqb build --select jo --full-refresh', 'job:core_build')).toEqual({ text: 'sqb build --select job:core_build --full-refresh', caret: 34 });
+	});
+
+	it('suggests after ~ and a comma, a path between ending in a node, and says when a selector matches nothing', () => {
+		const values = (typed: string) => suggest(typed, typed.length, { vocabulary: null, nodes: NODES }).map((s) => s.value);
+		expect(values('sqb build --select countries~cust')).toEqual(['countries~customers']);
+		expect(values('sqb build --select countries~fin'), 'no tag after ~').toEqual([]);
+		expect(values('sqb build --select tag:finance,cust+')).toEqual(['tag:finance,customers+']);
+		const jobs = (...names: string[]): SelectionVocabulary => ({ ...VOCABULARY, jobs: names.map((value) => ({ value, count: 1 })), jobGroups: [] });
+		const none = (typed: string, vocabulary: SelectionVocabulary | null = jobs('nightly')) => unmatched(typed, vocabulary);
+		expect(none('sqb build --select zzz')).toBe('zzz');
+		expect(none('sqb build zzz'), 'a bare selector').toBe('zzz');
+		expect(none('sqb build --select tag:zzz')).toBe('tag:zzz');
+		expect(values('sqb build --select customers~ord'), 'a source by kind, as sqb reads it').toEqual(['customers~source:shop.orders']);
+		// A word that starts a type's values lists them, as written.
+		expect(values('sqb build --select source')).toEqual(['source:', 'source:shop.orders']);
+		expect(values('sqb build --select tag')[0], 'the type, to go on typing its value').toBe('tag:');
+		expect(none('sqb build --select night'), 'a job, which sqb reads as its nodes').toBeNull();
+		expect(none('sqb build --select zzz', null), 'jobs not known yet').toBeNull();
+		for (const typed of [`sqb build --select 'zz`, 'sqb build --select source', 'sqb bui', 'sqb build --select cust', 'sqb build --select stg_*', 'sqb build --select failed:run-1+', 'sqb build --warehouse zzz', 'sqb build --zz', 'sqb build --select a~']) expect(none(typed), typed).toBeNull();
 	});
 
 	it('reads --changed as the CLI does: its counts only after =, never the next token', () => {
@@ -264,5 +354,22 @@ describe('changed build counts', () => {
 		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], loads: [], pythonAssets: [], changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' });
 		expect(counts).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: 'Model orders cannot plan a full rebuild' });
 		expect(changedBuildLabel(counts, 'bar')).toEqual({ label: 'Build 4 changed', extra: null, tooltip: 'Plan failing: Model orders cannot plan a full rebuild' });
+	});
+});
+
+describe('the pieces a shown command wraps between', () => {
+	it('keeps an option with its value and a quoted value whole, and leaves a switch and its next word apart', () => {
+		expect(commandUnits(`sqb build -s a b --full-refresh dim_x --vars '{"day": 7}' --warehouse WH_LARGE --changed=definition --start-cursor-int -5`)).toEqual([
+			'sqb',
+			'build',
+			'-s a',
+			'b',
+			'--full-refresh',
+			'dim_x',
+			`--vars '{"day": 7}'`,
+			'--warehouse WH_LARGE',
+			'--changed=definition',
+			'--start-cursor-int -5'
+		]);
 	});
 });

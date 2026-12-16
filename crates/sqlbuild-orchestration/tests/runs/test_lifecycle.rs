@@ -224,6 +224,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     reason: "worker complete".into(),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 },
                 ..started.clone()
             };
@@ -320,6 +321,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     reason: "independent customer work completed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
                 ..started.clone()
             };
@@ -433,6 +435,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 reason: "changed retry".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             assert!(
                 change_run(store, worker, &changed).await.is_err(),
@@ -991,6 +994,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     reason: reason.clone().unwrap_or_else(|| "completed".into()),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 })
             };
             assert!(

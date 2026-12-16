@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 use sqlbuild_analysis::graph::main::selectors_need_jobs::selectors_need_jobs;
 use sqlbuild_analysis::planner_selection::main::split_unit_test_selectors::split_unit_test_selectors;
@@ -16,15 +14,18 @@ use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection:
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
 use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_orchestration::runs::models::{
-    CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem, SelectionVocabulary,
+    CommandLocation, CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem,
+    SelectionVocabulary,
 };
 use sqlbuild_orchestration::runs::types::PastRuns;
 use sqlbuild_orchestration::runs::types::{
     CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
 use sqlbuild_orchestration::snapshots::models::PublicationCache;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
-use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
+use crate::adhoc::_helpers::evaluation::{evaluate, refused_word, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;
 use crate::adhoc::_helpers::job_pins::{named_job_settings, pinned_jobs};
 use crate::adhoc::_helpers::past_runs::{with_audits_and_runs, with_past_runs};
@@ -34,15 +35,20 @@ use crate::adhoc::models::Refusal;
 use crate::adhoc::constants::{
     ADHOC_VERBS, ALLOWED_DESTS, AUTO_APPROVE_DEST, BUILD_VERB, CHANGED_COUNTS_DEST, CHANGED_DEST,
     CLONE_KINDS, CLONE_ORIGIN_DEST, CLONE_ORIGIN_FLAG, CLONE_VERB, COMMAND_DEST, FRESHNESS_VERB,
-    INCLUDE_PYTHON_DEST, INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS, LOAD_SOURCES_DEST,
-    LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST, SEED_VERB, SELECTOR_DESTS,
-    SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
+    INCLUDE_PYTHON_DEST, INHERIT_DEST, INTEGER_CONVERTERS, JANITOR_VERB, LOAD_BUILD_SETTINGS,
+    LOAD_SOURCES_DEST, LOAD_VERB, POSITIVE_INTEGER_CONVERTER, REFUSED_DESTS, RELOAD_DEST,
+    SEED_VERB, SELECTOR_DESTS, SQL_TEST_KIND, UNIT_TEST_VERBS, VARS_CONVERTER, VARS_DEST,
 };
 use crate::argv::main::command_settings_arguments::command_settings_arguments;
 use crate::argv::main::job_settings_arguments::job_settings_arguments;
 use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
+use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::main::inherited_window::inherited_window;
+use crate::run_selectors::main::repeats_window::repeats_window;
+use crate::run_selectors::main::selected_past_run::selected_past_run;
+use crate::run_selectors::models::PastRunSettings;
 
 /// The planner `sqb server` is built with; it keeps the publications it indexed.
 pub(crate) struct CliPlanner {
@@ -75,7 +81,29 @@ impl PreparedPublication for IndexedPublication {
     }
 
     fn plan(&self, command: &[String], past: &PastRuns) -> Result<CommandPlan, String> {
-        with_past_runs(past, || self.planned(command))
+        let (_, mut selectors, typed) = command_parts(command)?;
+        let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
+        select.extend(selectors.remove("positional_select").unwrap_or_default());
+        let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
+        let recorded: BTreeMap<String, PastRunSettings> = past
+            .iter()
+            .map(|(id, run)| (id.clone(), PastRunSettings::from(run)))
+            .collect();
+        let run = if inherits {
+            selected_past_run(&self.run_selector_ids(&select), &recorded)?
+        } else {
+            None
+        };
+        let inherited: Vec<String> = match run {
+            Some(run) => inherited_command(command, run)?,
+            None => command.to_vec(),
+        };
+        let plan: CommandPlan = with_past_runs(past, || self.planned(&inherited))?;
+        Ok(CommandPlan {
+            inherited_window: inherited_window(command, &inherited)
+                || run.is_some_and(|run| repeats_window(&typed, &run.settings)),
+            ..plan
+        })
     }
 
     fn evaluate(
@@ -84,6 +112,15 @@ impl PreparedPublication for IndexedPublication {
         past: &PastRuns,
     ) -> Result<Vec<String>, Box<SelectionProblem>> {
         with_past_runs(past, || evaluate(self, (select, exclude)))
+    }
+
+    fn refused_word(
+        &self,
+        command: &[String],
+        past: &PastRuns,
+        refusal: &str,
+    ) -> Option<CommandLocation> {
+        with_past_runs(past, || refused_word(self, command, refusal))
     }
 
     fn vocabulary(&self) -> SelectionVocabulary {
@@ -145,6 +182,7 @@ impl IndexedPublication {
             settings,
             jobs,
             job_settings,
+            inherited_window: false,
         })
     }
 }
@@ -178,12 +216,38 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
             "sqb {verb} is not available as an ad-hoc run; use build, test, seed, audit, freshness, load, clone or janitor"
         ));
     }
-    let parsed = parse(command)?;
+    let (selectors, settings) = parsed_parts(verb, &parse(command)?, false)?;
+    if verb == CLONE_VERB && !settings.contains_key(CLONE_ORIGIN_DEST) {
+        return Err("--from must name the target to copy from".into());
+    }
+    if verb == BUILD_VERB || verb == LOAD_VERB {
+        job_settings_arguments(&settings)?;
+    } else {
+        command_settings_arguments(verb, &settings)?;
+    }
+    Ok((verb.clone(), selectors, settings))
+}
+
+type ParsedParts = (BTreeMap<&'static str, Vec<String>>, BTreeMap<String, Json>);
+
+/// A parsed command's selectors and the settings a run of it records: its flags that differ from the verb's defaults, and the settings its verb implies. Flags that are not run settings refuse the command, or are left out with `drop_others`.
+pub(crate) fn parsed_parts(
+    verb: &str,
+    parsed: &Namespace,
+    drop_others: bool,
+) -> Result<ParsedParts, String> {
     let bare = parse(&bare_command(verb))?;
     let mut selectors: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
     let mut settings: BTreeMap<String, Json> = BTreeMap::new();
     for (dest, value) in &parsed.entries {
-        if bare.value(dest) == *value || dest == COMMAND_DEST {
+        if bare.value(dest) == *value || dest == COMMAND_DEST || dest == INHERIT_DEST {
+            continue;
+        }
+        if drop_others
+            && !ALLOWED_DESTS.contains(&dest.as_str())
+            && !SELECTOR_DESTS.contains(&dest.as_str())
+            && dest != CHANGED_COUNTS_DEST
+        {
             continue;
         }
         if let Some(selector) = SELECTOR_DESTS.iter().find(|name| **name == dest) {
@@ -211,18 +275,10 @@ pub(crate) fn command_parts(command: &[String]) -> Result<CommandParts, String> 
             settings.remove(LOAD_SOURCES_DEST);
         }
     }
-    if verb == CLONE_VERB && !settings.contains_key(CLONE_ORIGIN_DEST) {
-        return Err("--from must name the target to copy from".into());
-    }
     if verb == JANITOR_VERB {
         settings.insert(AUTO_APPROVE_DEST.to_owned(), json!(true));
     }
-    if verb == BUILD_VERB || verb == LOAD_VERB {
-        job_settings_arguments(&settings)?;
-    } else {
-        command_settings_arguments(verb, &settings)?;
-    }
-    Ok((verb.clone(), selectors, settings))
+    Ok((selectors, settings))
 }
 
 /// The verb alone, with an empty `--from` for a clone, which the parser requires; its values are the defaults a flag must differ from.
@@ -271,7 +327,7 @@ impl ArgvHost for PlannerHost {
     }
 }
 
-fn parse(command: &[String]) -> Result<Namespace, String> {
+pub(crate) fn parse(command: &[String]) -> Result<Namespace, String> {
     let settings = ArgvSettings {
         columns: 100,
         use_color: false,
@@ -290,7 +346,7 @@ fn parse(command: &[String]) -> Result<Namespace, String> {
     })
 }
 
-fn texts(value: &Value) -> Vec<String> {
+pub(crate) fn texts(value: &Value) -> Vec<String> {
     match value {
         Value::List(items) => items
             .iter()

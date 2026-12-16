@@ -40,6 +40,7 @@ fn failed_with(reason: String, reason_code: RunReasonCode) -> RunChange {
         reason,
         reason_code: Some(reason_code),
         exit_code: None,
+        help: None,
     }
 }
 

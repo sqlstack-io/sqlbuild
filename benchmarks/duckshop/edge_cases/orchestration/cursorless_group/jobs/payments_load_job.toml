@@ -1,0 +1,3 @@
+name = "payments_load_job"
+description = "Load the payments in the window."
+select = "raw_payments"

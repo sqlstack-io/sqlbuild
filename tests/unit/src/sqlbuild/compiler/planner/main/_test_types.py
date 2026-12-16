@@ -56,6 +56,21 @@ class MaximumStartCapTestCase:
 
 
 @dataclass(frozen=True)
+class MaximumStartGrainTestCase:
+    """A planner cursor snapshot, as read, against the automatic-start horizon at its grain."""
+
+    description: str
+    target_max: str
+    target_eligible_max: str | None
+    upstream: tuple[str, str]
+    cursor_grain: str
+    lookback: str | None
+    invocation_time: datetime
+    expected_start: str
+    expected_capped: bool
+
+
+@dataclass(frozen=True)
 class MaximumStartErrorTestCase:
     description: str
     action: str

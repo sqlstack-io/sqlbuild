@@ -8,6 +8,7 @@ use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    RunWindow,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -436,6 +437,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             settings: Default::default(),
             jobs: Default::default(),
             job_settings: Default::default(),
+            inherited_window: false,
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;
@@ -495,6 +497,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     excluding = token == "--exclude";
                     continue;
                 }
+                "--no-inherit" => continue,
                 term => {
                     let mut parts = term.split(',').map(|part| self.part_keys(part, past));
                     let mut keys = parts.next().unwrap_or_else(|| Ok(Default::default()))?;
@@ -1032,7 +1035,12 @@ pub(crate) struct RunFailureSummary {
     pub(crate) first_audit: Option<(String, Option<String>, Option<String>)>,
     pub(crate) failed_audit_count: i64,
     pub(crate) succeeded_node_count: i64,
-    pub(crate) error: Option<(crate::runs::models::RunFailurePhase, Option<String>)>,
+    /// Why the run failed outside any node: where, its message and the help its worker sent.
+    pub(crate) error: Option<(
+        crate::runs::models::RunFailurePhase,
+        Option<String>,
+        Option<String>,
+    )>,
 }
 
 /// A typed run ID's run, and the keys it selected, failed and skipped.
@@ -1045,6 +1053,15 @@ pub(crate) struct PastRunLookupTestCase {
     pub(crate) ids: &'static [&'static str],
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
+}
+
+/// A past run launched with cursor flags, and with or without a cursor window.
+pub(crate) struct PastRunSettingsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) window: Option<RunWindow>,
+    /// The settings a command selecting from the run starts from, as JSON.
+    pub(crate) expected_settings: &'static str,
 }
 
 /// A finished run whose attached checks failed, some of them with errors its Recall marks as ignored.
@@ -1843,4 +1860,17 @@ pub(crate) struct LoadCancelTestCase {
     pub(crate) expected_slowest_health_ms_at_most: u64,
     /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
     pub(crate) expected_settled_ms_at_most: u64,
+}
+
+/// A recorded command and its settings, and how a run read shows them to a reader with or without view.sql.
+#[derive(Debug)]
+pub(crate) struct WithheldVarsTestCase {
+    pub(crate) description: &'static str,
+    /// Whether the reader holds view.sql on every current node of the target.
+    pub(crate) values: bool,
+    pub(crate) command: &'static [&'static str],
+    pub(crate) settings: serde_json::Value,
+    pub(crate) expected_command: &'static [&'static str],
+    pub(crate) expected_settings: serde_json::Value,
+    pub(crate) expected_variables: serde_json::Value,
 }

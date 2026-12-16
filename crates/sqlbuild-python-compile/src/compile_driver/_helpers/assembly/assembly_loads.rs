@@ -6,7 +6,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::node_set_dependencies::models::{GraphNode, NodeSetDependency};
 use sqlbuild_discovery::constants::LOAD_DEPENDS_ON_KEY;
 use sqlbuild_load::loads::main::load_fingerprint::load_fingerprint;
@@ -25,6 +24,7 @@ use sqlbuild_python_front::compile_driver::main::discovered_loads::discovered_lo
 use sqlbuild_python_front::compile_driver::main::project_load_warehouse::project_load_warehouse;
 use sqlbuild_python_front::compile_driver::models::ProjectConfiguration;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_load_sets::resolve_load_sets;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use sqlload::column_types::models::Warehouse;
 
 /// The `depends_on` kind naming a source, whose existence a compile with filtered sources can't check.

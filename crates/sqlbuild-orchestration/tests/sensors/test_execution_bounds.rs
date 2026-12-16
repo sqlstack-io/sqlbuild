@@ -146,6 +146,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                         reason: "All logical nodes succeed".into(),
                         reason_code: None,
                         exit_code: None,
+                        help: None,
                     }))
                     .collect::<Vec<_>>();
                 for change in &changes {

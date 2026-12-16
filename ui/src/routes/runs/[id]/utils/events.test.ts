@@ -119,8 +119,8 @@ describe('run log', () => {
 				event('w', '2026-11-23T10:00:01Z', { type: 'node_waits', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
 				event('g', '2026-11-23T10:00:01Z', { type: 'node_waits_cleared', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'fct_orders', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
 				event('r', '2026-11-23T10:00:02Z', { type: 'invocation_started', nodeKey: null }),
-				event('f', '2026-11-23T10:00:03Z', { type: 'invocation_failed', nodeKey: null, level: 'error', message: '1 failed' }),
-				event('t', '2026-11-23T10:00:04Z', { type: 'terminated', nodeKey: null, message: 'Terminated: failed' })
+				event('f', '2026-11-23T10:00:03Z', { type: 'invocation_failed', nodeKey: null, level: 'error', message: '1.0 s' }),
+				event('t', '2026-11-23T10:00:04Z', { type: 'terminated', nodeKey: null, message: '' })
 			],
 			[]
 		);
@@ -130,14 +130,14 @@ describe('run log', () => {
 			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
 			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
 			['Worker ready', 'ready', true],
-			['sqb finished with failures: 1 failed', 'failed', true],
-			['Finished: failed', 'finished', true]
+			['sqb finished with failures · 1.0 s', 'failed', false],
+			['Finished', 'finished', true]
 		]);
 	});
 
 	it("interleaves a group's events and printed lines by time and keeps each line's run", () => {
 		const entries = logEntries(
-			[event('e2', '2026-11-09T08:17:38Z', { type: 'resource_attempt_failed', level: 'error', message: 'ConversionError: no', runId: 'staging' }), event('e1', '2026-11-09T08:17:35Z', { nodeKey: 'model:orders' })],
+			[event('e2', '2026-11-09T08:17:38Z', { type: 'resource_attempt_failed', level: 'error', message: 'ExecutionFailed: N001', errorCode: 'N001', runId: 'staging' }), event('e1', '2026-11-09T08:17:35Z', { nodeKey: 'model:orders' })],
 			[{ runId: 'orders', invocationId: 'i', stream: 'stderr', at: '2026-11-09T08:17:36Z', text: 'Compiling project...', error: false }]
 		);
 		expect(entries.map((e) => [e.id, e.runId, e.category, e.level])).toEqual([
@@ -145,7 +145,7 @@ describe('run log', () => {
 			['out-orders-0', 'orders', 'output', 'info'],
 			['e2', 'staging', 'nodes', 'error']
 		]);
-		expect(entries[2].text).toBe('Failed: no');
+		expect(entries[2].text).toBe('Failed · N001');
 	});
 
 	it("drops a node's start row once it has an outcome, and leaves query progress to the statements read", () => {

@@ -344,6 +344,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     reason: "orders failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             )
             .await;
@@ -421,6 +422,7 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     reason: "cancelled".into(),
                     reason_code: None,
                     exit_code: None,
+                    help: None,
                 },
             )
             .await;
@@ -651,6 +653,7 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                     reason: "orders and customers failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             )
             .await;
@@ -738,6 +741,7 @@ fn given_a_claimed_retry_a_failed_input_or_a_group_retry_when_more_fails_or_a_pe
                     reason: "products and customers failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             )
             .await;

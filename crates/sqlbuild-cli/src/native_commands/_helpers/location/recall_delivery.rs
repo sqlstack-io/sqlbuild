@@ -50,6 +50,7 @@ pub(crate) async fn location_recall_deliveries(
                 missing: 0,
                 oldest_missing_at: None,
                 delivered: 0,
+                incomplete: 0,
                 error: Some(reason),
             },
         };

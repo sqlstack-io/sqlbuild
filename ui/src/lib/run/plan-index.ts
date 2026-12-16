@@ -129,9 +129,10 @@ export type PlanGroup = {
 
 /**
  * A warnings group: one message template, how many warnings fill it in and those read so far. A server
- * summary's group starts empty; its warnings are rows `offset` onwards of the warnings section.
+ * summary's group starts empty; its warnings are rows `offset` onwards of the warnings section. `summary` is
+ * the template with the values every warning shares put back, such as the dates of a window they all start.
  */
-export type WarningGroup = { template: string; count: number; offset: number; warnings: PlanWarning[]; label: string };
+export type WarningGroup = { template: string; summary: string; count: number; offset: number; warnings: PlanWarning[]; label: string };
 
 const DIFF_HEAD = /^(---|\+\+\+|@@)/;
 const lineClass = (line: string): DiffLine['cls'] => (DIFF_HEAD.test(line) ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : '');
@@ -266,13 +267,38 @@ export function sectionNote(count: PlanSectionCount): { row: string; text: strin
  * generated (with a double underscore or a digit) taken out, so one message about many names reads once.
  */
 export function warningTemplate(w: PlanWarning): string {
+	// A sentence ending on an elided name ends on the ellipsis, not "…." as well.
+	return elided(w).template.replace(/…\.$/, '…');
+}
+
+/** A warning's message without its leading model name and with names elided, and the text of each elision in order. */
+function elided(w: PlanWarning): { template: string; values: string[] } {
 	let message = w.message;
 	if (w.model_name && message.startsWith(`${w.model_name}:`)) message = message.slice(w.model_name.length + 1).trim();
-	// A sentence ending on an elided name ends on the ellipsis, not "…." as well.
-	return message
-		.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, '…')
-		.replace(/\b\w*(?:__|\d)\w*\b/g, '…')
-		.replace(/…\.$/, '…');
+	const quoted: string[] = [];
+	const values: string[] = [];
+	const template = message
+		.replace(/'[^']*'|`[^`]*`|"[^"]*"|…/g, (span) => (quoted.push(span), '…'))
+		.replace(/…|\b\w*(?:__|\d)\w*\b/g, (word) => (values.push(word === '…' ? quoted.shift() ?? '…' : word), '…'));
+	return { template, values };
+}
+
+/**
+ * A group's template with each elided word all its warnings share put back. Elisions joined with no space
+ * between them, as a date's `…-…-…` is, make one word, so a date that differs in its month stays one `…`.
+ */
+function warningSummary(template: string, warnings: PlanWarning[]): string {
+	const pieces = template.split('…');
+	const values = warnings.map((w) => elided(w).values);
+	let out = pieces[0];
+	for (let slot = 0; slot + 1 < pieces.length; ) {
+		let end = slot + 1;
+		while (end + 1 < pieces.length && !/\s/.test(pieces[end])) end++;
+		const words = new Set(values.map((v) => v.slice(slot, end).map((value, i) => (i ? pieces[slot + i] : '') + value).join('')));
+		out += (words.size === 1 ? [...words][0] : '…') + pieces[end];
+		slot = end;
+	}
+	return out;
 }
 
 /**
@@ -291,7 +317,7 @@ export function groupWarnings(warnings: PlanWarning[]): WarningGroup[] {
 		const noun = /^(\w+) …/.exec(template)?.[1];
 		const firsts = new Set(list.map((w) => /'([^']*)'|`([^`]*)`|"([^"]*)"/.exec(w.message)?.slice(1).find(Boolean) ?? ''));
 		const subject = noun && list.length > 1 && firsts.size < list.length ? { noun: noun.toLowerCase(), count: firsts.size } : null;
-		const group = { template, count: list.length, offset, warnings: list, label: warningGroupLabel(list.length, subject) };
+		const group = { template, summary: warningSummary(template, list), count: list.length, offset, warnings: list, label: warningGroupLabel(list.length, subject) };
 		offset += list.length;
 		return group;
 	});
@@ -306,13 +332,14 @@ function warningGroupLabel(count: number, subject: PlanWarningGroup['subject']):
 function serverWarningGroups(groups: PlanWarningGroup[], total: number): WarningGroup[] {
 	let offset = 0;
 	const listed: WarningGroup[] = groups.map((g) => {
-		const group = { template: g.template, count: g.count, offset, warnings: [], label: warningGroupLabel(g.count, g.subject) };
+		// A server older than the summary sends only the template.
+		const group = { template: g.template, summary: g.summary ?? g.template, count: g.count, offset, warnings: [], label: warningGroupLabel(g.count, g.subject) };
 		offset += g.count;
 		return group;
 	});
 	// The summary lists only the largest groups; the warnings past them page as one rest.
 	const rest = total - offset;
-	return rest > 0 ? [...listed, { template: REST_TEMPLATE, count: rest, offset, warnings: [], label: `${plural(rest, 'warning')} of smaller kinds` }] : listed;
+	return rest > 0 ? [...listed, { template: REST_TEMPLATE, summary: REST_TEMPLATE, count: rest, offset, warnings: [], label: `${plural(rest, 'warning')} of smaller kinds` }] : listed;
 }
 
 /** The group holding the warnings past a server summary's largest groups. */

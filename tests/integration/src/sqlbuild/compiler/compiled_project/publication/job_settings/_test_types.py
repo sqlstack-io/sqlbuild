@@ -118,6 +118,50 @@ class AdhocGroupRefusalTestCase:
 
 
 @dataclass(frozen=True)
+class NarrowedJobRunTestCase:
+    description: str
+    job: str
+    expected_status: str
+
+
+@dataclass(frozen=True)
+class LaunchedRerunTestCase:
+    description: str
+    # The person's build naming a job whose run the Operator reruns.
+    launch: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    # The dry run's variables, as an Operator without view.sql reads them.
+    expected_variables: list[dict[str, Any]]
+    # Each permission the check decides, as (action, allowed).
+    expected_permissions: list[tuple[str, bool]]
+
+
+@dataclass(frozen=True)
+class OperatorRerunTestCase:
+    description: str
+    # The published job whose run the Operator reruns.
+    job: str
+    # The options after `build --select run:<id>`.
+    flags: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    # The dry run's variables, as an Operator without view.sql reads them.
+    expected_variables: list[dict[str, Any]]
+    # Each permission the check decides, as (action, allowed).
+    expected_permissions: list[tuple[str, bool]]
+
+
+@dataclass(frozen=True)
+class InheritedSettingsTestCase:
+    description: str
+    first: tuple[str, ...]
+    rerun_flags: tuple[str, ...]
+    expected_settings: dict[str, Any]
+    # The rerun's dry run's variables, as an administrator with view.sql reads them.
+    expected_variables: list[dict[str, Any]]
+    expected_amounts: list[tuple[int]]
+
+
+@dataclass(frozen=True)
 class AdhocJobGroupTestCase:
     description: str
     command: tuple[str, ...]
@@ -138,3 +182,11 @@ class AdhocGroupRerunTestCase:
     expected_status: str
     # Each member run of the rerun's job and outcome, in the order they started.
     expected_members: list[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class RefusedWordTestCase:
+    description: str
+    command: tuple[str, ...]
+    # The refused word's index in the command, the word, and its UTF-16 range; None when no word.
+    expected_location: dict[str, Any] | None

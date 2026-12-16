@@ -16,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.load._test_types import (
     SourceOnlyIngressDependencyE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
@@ -664,3 +665,37 @@ def build_intermediate_cursor_bounds_project_files(
         ),
         "python/nodes/loaders/raw_sales/loader.py": _FROM_INTERMEDIATE_LOADER,
     }
+
+
+MIXED_CURSOR_EDGE_CASE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/loaders/mixed_cursor"
+
+
+def build_mixed_cursor_project_files() -> dict[str, str]:
+    """DuckShop's mixed cursor edge case: a `replace` loader without a cursor, a cursor
+    `delete_insert` loader, and a daily `delete_insert` model over the first."""
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "mixed_cursor"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "mixed_cursor.duckdb"\n'
+        ),
+        "sql/sources/raw.yml": (MIXED_CURSOR_EDGE_CASE / "sources.yml").read_text(),
+        "sql/models/daily_orders.sql": (MIXED_CURSOR_EDGE_CASE / "daily_orders.sql").read_text(),
+        **node_module_files(
+            "python/nodes/loaders/raw_orders.py",
+            (MIXED_CURSOR_EDGE_CASE / "raw_orders.py").read_text(),
+        ),
+        **node_module_files(
+            "python/nodes/loaders/raw_payments.py",
+            (MIXED_CURSOR_EDGE_CASE / "raw_payments.py").read_text(),
+        ),
+    }
+
+
+def write_mixed_cursor_orders(*, orders_file: Path, order_ids: tuple[int, int, int]) -> None:
+    """Export one order a day from 2026-01-01 to 2026-01-03 with `order_ids`, in day order."""
+
+    orders: list[tuple[int, str]] = [
+        (order_id, f"2026-01-0{day} 10:00:00") for day, order_id in enumerate(order_ids, start=1)
+    ]
+    orders_file.write_text(json.dumps(orders))

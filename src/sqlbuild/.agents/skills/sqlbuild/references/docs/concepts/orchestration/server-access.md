@@ -114,6 +114,12 @@ permissions = ["view.evidence"]
 - `job.run`, `run.rerun`, `run.rewrite_history`, and ad-hoc commands require the permission on every
   affected node (or every node of the target for `janitor`). Catalog, statistics, provider, and
   run-list pages require `view` on every node of the publication.
+- Variable values in run history, on a job's page and on the Plan page show only to people with
+  `view.sql` on every node of the publication. Everyone else sees variable names only, and so do
+  run reads made with a location's installation token. A rerun still uses the values its run
+  started with. The exception is the past-run read that `sqb` uses with `--server` to
+  [start from a run's settings](../selectors.md#starting-from-the-runs-settings): it
+  returns the run's variable values to anyone with `view`, so a local rerun can repeat them.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
   writes (or every node of the target for sensors). `location.republish` covers republishing.
 - Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.

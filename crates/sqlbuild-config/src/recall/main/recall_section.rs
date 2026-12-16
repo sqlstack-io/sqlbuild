@@ -23,6 +23,10 @@ pub fn recall_section(value: &ConfigValue, label: &str) -> Result<RecallSection,
                 ConfigValue::Bool(flag) => section.enabled = Some(*flag),
                 _ => return Err(format!("{label}.enabled must be true or false")),
             },
+            "record_settings" => match value {
+                ConfigValue::Bool(flag) => section.record_settings = Some(*flag),
+                _ => return Err(format!("{label}.record_settings must be true or false")),
+            },
             "write_connection" => {
                 section.write_connection = Some(non_empty(value, label, key)?.to_owned());
             }

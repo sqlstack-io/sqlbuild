@@ -6799,6 +6799,7 @@ class BuildCommandRequest(NativeRecord):
     discovered_inputs: DiscoveredProjectInputs | None
     compiled_project: object | None
     command_name: str
+    inherited_window: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -6848,6 +6849,7 @@ class BuildCommandRequest(NativeRecord):
         discovered_inputs: DiscoveredProjectInputs | None = None,
         compiled_project: object | None = None,
         command_name: str = "build",
+        inherited_window: bool = False,
     ) -> None: ...
 
 class CloneCommandRequest(NativeRecord):
@@ -7269,6 +7271,7 @@ class ScenarioTestCommandRequest(NativeRecord):
     scenario_timeout: str | None
     since: str | None
     explain: bool
+    inspect: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -7286,6 +7289,7 @@ class ScenarioTestCommandRequest(NativeRecord):
         scenario_timeout: str | None = None,
         since: str | None = None,
         explain: bool = False,
+        inspect: bool = False,
     ) -> None: ...
 
 class TestCommandRequest(NativeRecord):

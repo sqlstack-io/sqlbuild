@@ -27,6 +27,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--select-file` | Read selectors from a file |
 | `--exclude` | Exclude audits attached to specific models |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](login.md) session, instead of the local Recall history |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 | `--concurrency` | Maximum number of audits to run concurrently (default: `1`) |
 | `--json` | Print structured audit results |
 | `--json-output` | Write structured audit results to a file |

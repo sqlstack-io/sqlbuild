@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlbuild._native import PlanReason, SchemaDynamicColumnFamily
 from sqlbuild.adapter.contract.models import ColumnInfo, LifeCycleEvent
@@ -223,6 +224,22 @@ class RuntimeCursorPolicyTestCase:
     backfill_duration: str | None = None
     read_destination_cursor: bool = True
     slow_input_setup_sql: str = "INSERT INTO slow_input VALUES (20), (100)"
+
+
+@dataclass(frozen=True)
+class RuntimeStartGrainTestCase:
+    """A target cursor MAX against the automatic-start horizon at the cursor's grain."""
+
+    description: str
+    column_type: str
+    cursor_grain: str
+    target_rows: tuple[str, ...]
+    invocation_time: datetime
+    lookback: str | None
+    expected_start: str | None
+    expected_capped: bool
+    action: str = "cap"
+    expected_error_fragment: str | None = None
 
 
 @dataclass(frozen=True)

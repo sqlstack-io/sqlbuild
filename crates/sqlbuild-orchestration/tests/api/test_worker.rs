@@ -354,6 +354,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                         reason: "warehouse work completed".into(),
                         reason_code: None,
                         exit_code: Some(0),
+                        help: None,
                     },
                 })?;
                 let unreported = refused.drain();
@@ -369,6 +370,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                         reason: "warehouse work completed".into(),
                         reason_code: None,
                         exit_code: Some(0),
+                        help: None,
                     },
                 })?;
                 outbox.drain()?;

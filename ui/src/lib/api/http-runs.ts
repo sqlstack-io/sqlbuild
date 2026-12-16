@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
 import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
-import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
+import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 type Wire = components['schemas'];
 
@@ -167,6 +167,9 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	return { ...next, [list]: [...(next[list] as unknown[]), ...page.rows] };
 }
 
+/** The refused word, which servers before it was added don't send. */
+type WithErrorLocation = { error_location?: AdhocRunCheck['errorLocation'] };
+
 /** The server's dry run of an ad-hoc command. */
 export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	return {
@@ -174,8 +177,10 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		selection: wire.selection,
 		writeSet: wire.write_set,
 		settings: wire.settings,
+		variables: variablesOf(wire),
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
+		errorLocation: (wire as WithErrorLocation).error_location ?? null,
 		launchable: wire.launchable,
 		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
 	};
@@ -216,7 +221,9 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		statusReason: wire.status_reason ?? null,
 		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
 		cancelForced: wire.cancel_forced ?? false,
-		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
+		// A group's cancel stops each running member as the group, not as the person.
+		...(wire.cancelled_by ? { cancelledBy: { name: wire.canceller_name ?? null, group: wire.cancelled_by === 'system:group', reason: wire.cancel_reason ?? null } } : {}),
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null, help: (wire.failure as { help?: string | null }).help ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
@@ -231,6 +238,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
 		settings: wire.settings ?? {},
+		variables: variablesOf(wire),
 		command: wire.command ?? null,
 		adhocJobs: wire.adhoc_jobs ?? [],
 		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },
@@ -578,7 +586,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');
 	const facts = [durationText(wire.duration_ms), rows === null || rows === undefined ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}`].filter(Boolean).join(' · ');
-	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
+	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? '' : facts;
 	return {
 		id: wire.event_id,
 		storageId: wire.storage_id,
@@ -595,6 +603,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		statementId: wire.statement_id ?? null,
 		attempt: null,
 		message,
+		...(wire.error_code ? { errorCode: wire.error_code } : {}),
 		check: type === 'audit_completed' ? checkOf(wire) : null,
 		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null,
 		...(wire.node_waits ? { nodeWaits: wire.node_waits.map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })) } : {})

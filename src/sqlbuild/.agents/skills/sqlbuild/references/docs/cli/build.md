@@ -63,11 +63,12 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--concurrency N` | Set how many nodes run at once (default `1`). Discovered items in the SQL build share it, so a `max_parallel` above it adds nothing; items a loader needs run before the build, up to their `max_parallel` ([Concurrency](../concepts/concurrency.md#python-assets-in-a-run)) |
 | `--test-timeout <duration>` | Per-unit-test timeout or `disabled` ([Time limits](../concepts/testing-reference.md#time-limits)) |
 | `--ignore-dynamic-grace` | Take over paused [dynamic models](../concepts/models/dynamic.md#when-a-build-dies) early (needs `allow_ignore_grace = true`, else `A719`) |
-| `--start-cursor`, `--end-cursor` | Cursor bounds typed from selected models (fails `S303` on mixed types; also sets loader `ctx.cursor_value`/`ctx.cursor_end`) |
+| `--start-cursor`, `--end-cursor` | Cursor bounds typed from selected models (fails `S303` on mixed types; also sets loader `ctx.cursor_value`/`ctx.cursor_end`; a loader without `cursor_column` loads everything; fails `P001` when no selected node uses a cursor and no selected Python asset, which can read the window, runs on the target) |
 | `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int` | Typed timestamp (ISO) or integer cursor overrides ([Explicit cursor windows](../concepts/incremental.md#explicit-cursor-windows)) |
 | `--selection-diagnostics` | Warn when selected models depend on unselected changed upstreams ([Selection and staleness](../concepts/planning/selection-and-staleness.md)) |
 | `--manifest`, `--verbose`, `-v`, `--json` | Write `target/manifest.json`; show inline SQL; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server via [`sqb login`](login.md) |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run this build on; overrides model, job, and `build_warehouse` warehouses and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 | `--query-tag <text>` | Your own text in the tag of every statement this build's SQL nodes send; overrides model and job `query_tag` ([Adding your own text to a build's tags](../concepts/observability.md#adding-your-own-text-to-a-builds-tags)) |
 
