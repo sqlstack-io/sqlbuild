@@ -138,9 +138,9 @@ test('a refused word is underlined where it was typed, with why on the word and 
 	// One the list can't finish is judged once typing pauses: only its refused comma part is underlined.
 	await command.pressSequentially('ance,zzz');
 	await expect(page.getByTestId('assist-list')).toContainText('Nothing matches tag:finance,zzz');
-	// An unknown name is said as what nothing matches, read by its code, which shows beside it.
-	await expect(page.getByTestId('adhoc-error')).toContainText('Nothing matches zzz', { timeout: 20_000 });
-	await expect(page.getByTestId('adhoc-error-code')).toHaveText('S007');
+	// An unknown name is said as what nothing matches, read by its code, which is on hover and not in the line.
+	await expect(page.getByTestId('adhoc-error')).toHaveText('Nothing matches zzz', { timeout: 20_000 });
+	await expect(page.getByTestId('adhoc-error')).toHaveAttribute('title', 'S007');
 	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('zzz');
 	await expect(page.locator('.plan-main.stale')).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();

@@ -1186,7 +1186,8 @@
 							view = 'plan';
 						}}>{name}</button>{/each}{failedMembers.rest} couldn't be planned. {failedMembers.fix}</span>
 			{:else if refusalShown}
-				<span class="run-why" role="alert" data-testid="adhoc-error"><TriangleAlertIcon size={12} /><span><Said text={refusalShown.text} />{#if refusalShown.code}<span class="code faint" data-testid="adhoc-error-code">{refusalShown.code}</span>{/if}</span></span>
+				<!-- The refusal's code, for looking it up, is on hover; the line says only what is wrong. -->
+				<span class="run-why" role="alert" data-testid="adhoc-error" title={refusalShown.code ?? undefined}><TriangleAlertIcon size={12} /><span><Said text={refusalShown.text} /></span></span>
 			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{shownError(blockedReason)}</span>{/if}
 		</div>
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
@@ -1346,10 +1347,6 @@
 		gap: 6px;
 		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
 		font-size: 12px;
-	}
-	/* The refusal's code, for looking it up, after its words. */
-	.run-why .code {
-		margin-left: 8px;
 	}
 	.no-plan {
 		display: flex;
