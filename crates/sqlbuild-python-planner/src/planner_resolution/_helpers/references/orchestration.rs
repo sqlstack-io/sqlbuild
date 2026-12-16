@@ -2,7 +2,7 @@
 
 use crate::planner_phases::constants::UNBOUNDED_CURSOR_MARK;
 use crate::planner_resolution::_helpers::cursor::cursor_model::{
-    compute_model_cursor_bounds, unbounded,
+    compute_model_cursor_bounds, destination_exists, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
 use crate::planner_resolution::constants::CURSOR_START;
@@ -108,6 +108,7 @@ pub(crate) fn resolve_model_sql<'py>(
         cursor_type: cursor_type.clone(),
         lower_bound_inclusive: append_cursor_inclusive(model)?
             || !starts_at_target_watermark(request)?,
+        keep_null_cursor: creates_table(request)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -158,6 +159,15 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     }
     let cursor_snapshot = model_cursor_snapshot(&request.model, &request.snapshot)?;
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
+}
+
+/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches and leave them out.
+fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+    let model = &request.model;
+    if config_text_is(model.py(), &model_values(model)?, "incremental_mode", "microbatch")? {
+        return Ok(false);
+    }
+    Ok(request.replaces_relation || !destination_exists(model, &request.snapshot)?)
 }
 
 /// `__cursor_start()` / `__cursor_end()` replaced with the adapter's typed bound literals.
