@@ -263,6 +263,9 @@ describe('the plan page command line', () => {
 		// A job without one cursor type gives the pair no type, so the run says which flags name it.
 		expect(windowOf(plain, null)).toBeNull();
 		expect(jobRunProblem(plain, null)).toMatch(/--start-cursor-ts and --end-cursor-ts, or --start-cursor-int/);
+		// Mixed with a typed pair, which sqb refuses, rather than dropping the plain range.
+		const mixed = parseCommand('sqb build --select job:orders_daily --start-cursor-ts 2026-12-01T00:00:00Z --end-cursor-ts 2026-12-15T00:00:00Z --start-cursor 1 --end-cursor 2');
+		expect(jobRunProblem(mixed, 'timestamp')).toMatch(/cannot be combined with the -ts or -int cursor flags/);
 		const integer = parseCommand('sqb build --select job:events --start-cursor 100 --end-cursor 2026-12-15');
 		expect(jobRunProblem(integer, 'integer')).toBe('Range bounds are whole numbers.');
 		// Picking a range in the Data control writes the typed pair in place of the plain one.

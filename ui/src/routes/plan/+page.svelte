@@ -29,7 +29,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, windowOf, withFullRefresh, withVerb, withWindow } from '$lib/run/command';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, settledJobCommand, shellQuote, windowOf, withFullRefresh, withVerb, withWindow } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
@@ -136,8 +136,9 @@
 	const verb = $derived(parts.verb);
 	/** The cursor type the job's detail gives, which types a plain `--start-cursor`/`--end-cursor` pair. */
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
-	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type. */
-	const jobProblem = $derived(jobRun && (namedDetail || jobDetail.error) ? jobRunProblem(parts, cursorType) : null);
+	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
+	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
+	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : plainWindow ? jobDetail.error : null) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
@@ -230,7 +231,7 @@
 	const workCapability = $derived(jobWork === 'clone' ? ('run.clone' as const) : jobWork === 'janitor' ? ('run.janitor' as const) : null);
 	const workMissing = $derived(workCapability && !app.can(workCapability) ? workCapability : null);
 	/** Options only a build job takes, typed on a clone or janitor job. */
-	const workProblem = $derived(jobWork && (fullRefresh || runWindow) ? `A ${jobWork} job has nothing to rebuild or reprocess.` : null);
+	const workProblem = $derived(jobWork && (fullRefresh || runWindow || plainWindow) ? `A ${jobWork} job has nothing to rebuild or reprocess.` : null);
 	/** The command and the publication the job is from: launching freezes the job as published, so a republish plans it again. */
 	const workKey = $derived(
 		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
@@ -642,7 +643,7 @@
 	const cancelled = $derived(jobWork ? workError?.key === workKey && !!workError.cancelled : planError?.key === requestKey && !!planError.cancelled);
 	const problem = $derived(
 		jobWork
-			? (jobProblem ?? workProblem ?? (workError?.key === workKey && !workError.replacedBy && !workError.cancelled ? workError.message : null))
+			? (workProblem ?? jobProblem ?? (workError?.key === workKey && !workError.replacedBy && !workError.cancelled ? workError.message : null))
 			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey && !planError.replacedBy && !planError.cancelled ? planError.message : null))
 	);
 	/** A plan error as shown: an ad hoc plan's leaves out the hints it can't use. */

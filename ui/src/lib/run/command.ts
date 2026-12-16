@@ -251,7 +251,7 @@ export const WINDOW_FLAGS = {
 } as const;
 
 /** The cursor-window flags typed by the selected models' cursor, as `sqb build` names them. */
-const PLAIN_WINDOW_FLAGS = ['--start-cursor', '--end-cursor'] as const;
+export const PLAIN_WINDOW_FLAGS: readonly string[] = ['--start-cursor', '--end-cursor'];
 
 /** The options a job run adds to the job's own settings: a rebuild from scratch, or a cursor window. */
 export const JOB_RUN_FLAGS: readonly string[] = ['--full-refresh', ...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer, ...PLAIN_WINDOW_FLAGS];
@@ -292,7 +292,7 @@ export function withFullRefresh(text: string, on: boolean): string {
 /** Options a job run takes, for telling an option still being typed from one it can't take. */
 const JOB_OPTIONS = ['--select', '--exclude', ...JOB_RUN_FLAGS];
 
-const unfinished = (flag: string) => !JOB_RUN_FLAGS.includes(flag) && !flagSpec('build', flag) && JOB_OPTIONS.some((o) => o.startsWith(flag) && o !== flag);
+const unfinished = (flag: string) => !JOB_RUN_FLAGS.includes(flag) && JOB_OPTIONS.some((o) => o.startsWith(flag) && o !== flag);
 
 /**
  * A job run's command without options still being typed, such as `--` or `--sel`, so typing one neither
@@ -380,7 +380,11 @@ const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
 export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['type'] | null = null): string | null {
 	const window = windowOf(parts, cursorType);
-	if (!window && PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags)) {
+	const plain = PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags);
+	if (plain && [...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer].some((f) => f in parts.flags)) {
+		return '--start-cursor/--end-cursor cannot be combined with the -ts or -int cursor flags.';
+	}
+	if (!window && plain) {
 		return 'This job has no single cursor type, so give the range with --start-cursor-ts and --end-cursor-ts, or --start-cursor-int and --end-cursor-int.';
 	}
 	if (window && parts.flags['--full-refresh']) return 'A run rebuilds from scratch or reprocesses a date range, not both.';
