@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.373.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.372.0...v0.373.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* a date end cursor includes that whole day for loaders and models ([#2433](https://github.com/sqlstack-io/sqlbuild/issues/2433))
+
+### Features
+
+* **ui:** open the Plan page with no command and starting points to pick from ([#2432](https://github.com/sqlstack-io/sqlbuild/issues/2432)) ([5faf54d](https://github.com/sqlstack-io/sqlbuild/commit/5faf54d72f7c81e625cb938f6b90fee7262c18d6))
+
+
+### Bug Fixes
+
+* a date end cursor includes that whole day for loaders and models ([#2433](https://github.com/sqlstack-io/sqlbuild/issues/2433)) ([207a8a6](https://github.com/sqlstack-io/sqlbuild/commit/207a8a6aaa828b18058bd81602ebc2d21fe863dc))
+* audit a seed in staging before it replaces its table, as a table model is ([#2437](https://github.com/sqlstack-io/sqlbuild/issues/2437)) ([af4b430](https://github.com/sqlstack-io/sqlbuild/commit/af4b430f6bda66259133cb84213d31bb95bdb025))
+
 ## [0.372.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.1...v0.372.0) (2026-12-16)
 
 
