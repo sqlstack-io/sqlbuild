@@ -45,6 +45,27 @@ from tests.unit.src.sqlbuild.compiler.planner.main._test_types import InclusiveC
             expected_end="2014-12-30T23:00:00",
         ),
         InclusiveCursorEndTestCase(
+            description="day grain midnight timestamp steps back one day",
+            end="2026-01-02T00:00:00",
+            cursor_type=CursorType.TIMESTAMP,
+            cursor_grain=CursorGrain.DAY,
+            expected_end="2026-01-01T00:00:00",
+        ),
+        InclusiveCursorEndTestCase(
+            description="day grain time inside the day reports its last included second",
+            end="2026-01-02T12:00:00",
+            cursor_type=CursorType.TIMESTAMP,
+            cursor_grain=CursorGrain.DAY,
+            expected_end="2026-01-02T11:59:59",
+        ),
+        InclusiveCursorEndTestCase(
+            description="hour grain time inside the hour reports its last included second",
+            end="2014-12-31T12:30:00",
+            cursor_type=CursorType.TIMESTAMP,
+            cursor_grain=CursorGrain.HOUR,
+            expected_end="2014-12-31T12:29:59",
+        ),
+        InclusiveCursorEndTestCase(
             description="month grain date bound reports the final included date",
             end="2015-01-01",
             cursor_type=CursorType.TIMESTAMP,

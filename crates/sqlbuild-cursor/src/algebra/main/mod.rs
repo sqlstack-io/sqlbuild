@@ -9,6 +9,7 @@ pub mod exclusive_to_inclusive;
 pub mod extreme_position;
 pub mod floor_to_grain;
 pub mod inclusive_to_exclusive;
+pub mod last_included;
 pub mod merge;
 pub mod next_boundary;
 pub mod normalize_timestamp_text;
