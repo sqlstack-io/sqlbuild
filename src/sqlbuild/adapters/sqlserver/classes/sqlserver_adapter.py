@@ -64,7 +64,9 @@ from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
+from sqlbuild.adapter.contract.main.layout_items import layout_items
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -1359,6 +1361,25 @@ class SqlServerAdapter(
             statements=self.render_create_table_as(destination=destination, sql=sql),
             statement_recorder=statement_recorder,
         )
+        index_statements: tuple[str, ...] = self.render_table_index(
+            destination=destination, layout=physical_layout(config)
+        )
+        statement_recorder.record_many(index_statements)
+        for statement in index_statements:
+            self.execute(connection=connection, sql=statement)
+
+    def render_table_index(self, *, destination: str, layout: dict[str, Any]) -> tuple[str, ...]:
+        """The statement giving a new table its `sqlserver (index ...)`; a heap needs none."""
+
+        index: object = layout.get("index", "heap")
+        if index == "heap":
+            return ()
+        if index == "clustered_columnstore":
+            return (f"CREATE CLUSTERED COLUMNSTORE INDEX sqb_columnstore ON {destination}",)
+        columns: str = ", ".join(
+            self.render_identifier(column.strip("`")) for column in layout_items(index)
+        )
+        return (f"CREATE CLUSTERED INDEX sqb_clustered ON {destination} ({columns})",)
 
     def create_view_as(
         self,

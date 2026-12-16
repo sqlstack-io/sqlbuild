@@ -19,7 +19,10 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_model_config::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
-use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
+use sqlbuild_model_config::model_validation::constants::{
+    INDEX_KEY, LAYOUT_BLOCK_KEYS, SQLSERVER_DEFAULT_INDEX, SQLSERVER_LAYOUT_BLOCK,
+};
+use sqlbuild_model_config::model_validation::main::layout_block_for_dialect::layout_block_for_dialect;
 
 use crate::planner_strategy::_helpers::cursor_types::cursor_type_warning_record;
 use crate::planner_strategy::_helpers::cursor_types::warehouse_column_types;
@@ -330,7 +333,7 @@ fn expected_output_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     Ok(PyTuple::new(py, names)?.into_any())
 }
 
-/// The model's physical table layout: the fields of the layout block named after the adapter's dialect.
+/// The model's physical table layout: the fields of the layout block its adapter applies, and SQL Server's default index.
 fn storage_fields<'py>(
     request: &ModelEntryDecisions<'py>,
     values: &ConfigValues<'py>,
@@ -342,14 +345,16 @@ fn storage_fields<'py>(
         .dialect
         .syntax("sql_analysis_dialect_name")?
         .extract()?;
-    if let Some(block) = dialect
-        .as_deref()
-        .filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect))
+    let block: Option<&str> = dialect.as_deref().and_then(layout_block_for_dialect);
+    if let Some(block) = block
         && let Ok(fields) = config_value(py, values, block)?.cast_into::<PyDict>()
     {
         for (field, value) in fields.iter() {
             storage.set_item(field, value)?;
         }
+    }
+    if block == Some(SQLSERVER_LAYOUT_BLOCK) && !storage.contains(INDEX_KEY)? {
+        storage.set_item(INDEX_KEY, SQLSERVER_DEFAULT_INDEX)?;
     }
     entry.set_item("physical_storage", storage)
 }
@@ -439,17 +444,18 @@ fn layout_rows<'py>(
             present.push(block);
         }
     }
-    let applied_block: Option<String> = request
+    let dialect: Option<String> = request
         .dialect
         .syntax("sql_analysis_dialect_name")?
         .extract()?;
+    let applied_block: Option<&str> = dialect.as_deref().and_then(layout_block_for_dialect);
     table_layout_rows(
         &text(name)?,
         (
             materialization_type(Some(&text(&request.materialization_type)?)),
             TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
         ),
-        (applied_block.as_deref(), &present),
+        (applied_block, &present),
         (previous.as_deref(), current.as_deref()),
     )
     .into_iter()

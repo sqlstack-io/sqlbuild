@@ -317,12 +317,17 @@ pub const BIGQUERY_LAYOUT_BLOCK: &str = "bigquery";
 pub const SNOWFLAKE_LAYOUT_BLOCK: &str = "snowflake";
 /// The MODEL header block of a Databricks table's layout.
 pub const DATABRICKS_LAYOUT_BLOCK: &str = "databricks";
-/// Table layout blocks, each named after the SQL dialect whose targets apply it.
-pub const LAYOUT_BLOCK_KEYS: [&str; 4] = [
+/// The MODEL header block of a SQL Server table's layout.
+pub const SQLSERVER_LAYOUT_BLOCK: &str = "sqlserver";
+/// SQL Server's SQL dialect, whose targets apply the `sqlserver` block.
+pub const SQLSERVER_DIALECT: &str = "tsql";
+/// Table layout blocks, each named after the warehouse whose targets apply it.
+pub const LAYOUT_BLOCK_KEYS: [&str; 5] = [
     BIGQUERY_LAYOUT_BLOCK,
     CLICKHOUSE_LAYOUT_BLOCK,
     DATABRICKS_LAYOUT_BLOCK,
     SNOWFLAKE_LAYOUT_BLOCK,
+    SQLSERVER_LAYOUT_BLOCK,
 ];
 /// The table engine field.
 pub const ENGINE_KEY: &str = "engine";
@@ -340,6 +345,14 @@ pub const CLUSTER_BY_KEY: &str = "cluster_by";
 pub const OPTIONS_KEY: &str = "options";
 /// The Databricks table properties field.
 pub const TABLE_PROPERTIES_KEY: &str = "table_properties";
+/// The SQL Server table index field.
+pub const INDEX_KEY: &str = "index";
+/// The fields of a `sqlserver (...)` block.
+pub const SQLSERVER_LAYOUT_FIELDS: [&str; 1] = [INDEX_KEY];
+/// The named SQL Server table indexes; a list of columns names a clustered rowstore index instead.
+pub const SQLSERVER_INDEX_KINDS: [&str; 2] = ["clustered_columnstore", "heap"];
+/// The index a SQL Server model table gets when its block sets none.
+pub const SQLSERVER_DEFAULT_INDEX: &str = "clustered_columnstore";
 /// The fields of a `clickhouse (...)` block.
 pub const CLICKHOUSE_LAYOUT_FIELDS: [&str; 5] = [
     ENGINE_KEY,
