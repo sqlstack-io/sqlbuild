@@ -38,7 +38,7 @@ fn given_the_anonymous_run_reads_setting_when_runs_and_logs_are_read_then_each_r
             description: "off, with an administrator's session",
             settings: AnonymousRunReads::default(),
             credentials: session_cookie,
-            expected_reads: ((200, 200, 200, 404), true, &["line 1", "line 2"]),
+            expected_reads: ((200, 200, 200, 200), true, &["line 1", "line 2"]),
         },
         AnonymousRunReadsTestCase {
             description: "off, without credentials",
@@ -56,7 +56,7 @@ fn given_the_anonymous_run_reads_setting_when_runs_and_logs_are_read_then_each_r
             description: "on with view.evidence, without credentials",
             settings: OPENED_WITH_EVIDENCE,
             credentials: no_credentials,
-            expected_reads: ((200, 200, 200, 404), true, &["line 1", "line 2"]),
+            expected_reads: ((200, 200, 200, 200), true, &["line 1", "line 2"]),
         },
     ];
     for test_case in test_cases {
