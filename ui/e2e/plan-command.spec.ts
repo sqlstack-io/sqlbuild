@@ -159,7 +159,7 @@ test('a range that ends before it starts is refused on its end flag, and Run sta
 	const command = field(page, 'Command');
 	await command.fill('sqb build --select customer_status --start-cursor-int 1300 --end-cursor-int 1200');
 	await command.press('Escape');
-	await expect(page.getByTestId('adhoc-error')).toHaveText('The end cursor 1200 comes before the start cursor 1300, so nothing would build', { timeout: 20_000 });
+	await expect(page.getByTestId('adhoc-error')).toHaveText('The end cursor 1200 comes before the start cursor 1300, so nothing would build. Pass an end cursor at or after the start cursor', { timeout: 20_000 });
 	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('--end-cursor-int');
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 });

@@ -285,7 +285,7 @@ describe('the plan page command line', () => {
 
 	it('refuses a range that builds nothing, as sqb does, on its end flag', () => {
 		const range = (flags: string) => rangeProblem(parseCommand(`sqb build --select orders ${flags}`));
-		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09T00:00:00Z')).toEqual({ text: 'The end cursor 2026-12-09T00:00:00Z comes before the start cursor 2026-12-10T00:00:00Z, so nothing would build', flag: '--end-cursor-ts' });
+		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09T00:00:00Z')).toEqual({ text: 'The end cursor 2026-12-09T00:00:00Z comes before the start cursor 2026-12-10T00:00:00Z, so nothing would build. Pass an end cursor at or after the start cursor', flag: '--end-cursor-ts' });
 		// A time end is the cutoff, so one at the start builds nothing; the day as a date includes it whole (P001).
 		expect(range('--start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10T06:00:00Z')).toEqual({ text: 'The end cursor 2026-12-10T06:00:00Z equals the start, so nothing would build. For the whole day, use `--end-cursor 2026-12-10` (or `--end-cursor-ts 2026-12-10`)', flag: '--end-cursor-ts' });
 		expect(range('--start-cursor 2026-12-10t00:00:00z --end-cursor 2026-12-10T00:00:00Z')?.flag).toBe('--end-cursor');
@@ -293,14 +293,14 @@ describe('the plan page command line', () => {
 		// A date end includes its whole day: the start's own day is a range of one, the day before is before it.
 		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-10')).toBeNull();
 		expect(range('--start-cursor-ts 2026-12-10T12:00:00Z --end-cursor-ts 2026-12-10')).toBeNull();
-		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09')?.text).toBe('The end cursor 2026-12-09 comes before the start cursor 2026-12-10T00:00:00Z, so nothing would build');
+		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09')?.text).toBe('The end cursor 2026-12-09 comes before the start cursor 2026-12-10T00:00:00Z, so nothing would build. Pass an end cursor at or after the start cursor');
 		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-15')).toBeNull();
 		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-20')).toBeNull();
 		// An end in a day not over yet plans as sqb plans it: only an empty range is refused.
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-16T00:00:01Z')).toBeNull();
 		// Numbers compare as numbers, not text: 900 is before 1200.
-		expect(range('--start-cursor-int 1200 --end-cursor-int 900')).toEqual({ text: 'The end cursor 900 comes before the start cursor 1200, so nothing would build', flag: '--end-cursor-int' });
-		expect(range('--start-cursor-int 1200 --end-cursor-int 0900')?.text).toBe('The end cursor 900 comes before the start cursor 1200, so nothing would build');
+		expect(range('--start-cursor-int 1200 --end-cursor-int 900')).toEqual({ text: 'The end cursor 900 comes before the start cursor 1200, so nothing would build. Pass an end cursor at or after the start cursor', flag: '--end-cursor-int' });
+		expect(range('--start-cursor-int 1200 --end-cursor-int 0900')?.text).toBe('The end cursor 900 comes before the start cursor 1200, so nothing would build. Pass an end cursor at or after the start cursor');
 		expect(range('--start-cursor-int 1200 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor-int 900 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor 1300 --end-cursor 1200')?.flag).toBe('--end-cursor');

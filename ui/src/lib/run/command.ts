@@ -395,7 +395,7 @@ function instant(value: string): number {
 const P001 = {
 	equal: (end: string) => `The end cursor ${end} equals the start, so nothing would build`,
 	wholeDay: (day: string) => `For the whole day, use \`--end-cursor ${day}\` (or \`--end-cursor-ts ${day}\`)`,
-	before: (start: string, end: string) => `The end cursor ${end} comes before the start cursor ${start}, so nothing would build`
+	before: (start: string, end: string) => `The end cursor ${end} comes before the start cursor ${start}, so nothing would build. Pass an end cursor at or after the start cursor`
 };
 
 /**
