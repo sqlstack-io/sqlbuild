@@ -17,9 +17,11 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_front::compile_attachment::constants::UNCHECKED_DECLARATION;
 
 /// The extension of the file beside the snapshot that holds notes for the run's output.
 pub(crate) const NOTES_EXTENSION: &str = "notes";
@@ -45,6 +47,24 @@ fn target_defined(discovered: &Bound<'_, PyAny>, target: &Bound<'_, PyAny>) -> P
     Ok(false)
 }
 
+/// `discovered` with each declaration unchecked: typed as the head's values, refused only by the head.
+fn unchecked_declarations<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = discovered.py();
+    let project: Bound<'py, PyAny> = native_field(discovered, "project_config")?;
+    let unchecked: Bound<'py, PyDict> = PyDict::new(py);
+    for (name, declaration) in native_field(&project, "var_declarations")?
+        .cast_into::<PyDict>()?
+        .iter()
+    {
+        let copy: Bound<'py, PyDict> = declaration.cast_into::<PyDict>()?.copy()?;
+        copy.set_item(UNCHECKED_DECLARATION, true)?;
+        unchecked.set_item(name, copy)?;
+    }
+    let project: Bound<'py, PyAny> =
+        replaced(&project, &[("var_declarations", unchecked.into_any())])?;
+    replaced(discovered, &[("project_config", project)])
+}
+
 /// Compile an exported base tree without SQL analysis and write its definition snapshot.
 #[pyfunction]
 #[pyo3(signature = (**options))]
@@ -67,10 +87,10 @@ fn write_base_definition_snapshot(
     let directory: Bound<'_, PyAny> = project_dir.clone().into_pyobject(py)?.into_any();
     let target: Bound<'_, PyAny> = arguments.value("selected_target")?;
     let vars: Bound<'_, PyAny> = arguments.value("cli_vars")?;
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
+    let discovered: Bound<'_, PyAny> = unchecked_declarations(&discover_project_inputs(
         py,
         Some(keywords(py, &[("project_dir", directory.clone())])?),
-    )?;
+    )?)?;
     let target: Bound<'_, PyAny> = if target_defined(&discovered, &target)? {
         target
     } else {

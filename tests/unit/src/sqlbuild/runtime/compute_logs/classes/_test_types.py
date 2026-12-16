@@ -1,4 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 
 
 @dataclass(frozen=True)
@@ -118,3 +121,12 @@ class DetachedTeeTestCase:
     text: str
     binary: bytes
     expected_append_count: int
+
+
+@dataclass(frozen=True)
+class ConcurrentWriterTestCase:
+    description: str
+    write_first: Callable[[TextComputeLogTee, str], object]
+    first: str
+    second: str
+    expected_bytes: bytes

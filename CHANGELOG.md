@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.372.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.1...v0.372.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* failed:<run> now selects the nodes a stopped build never reached, and skipped:<run> no longer does. A node skipped because of a failure stays in skipped:<run>.
+
+### Features
+
+* build on SQLBabel 0.93.0 and sqlclean 0.21.0 ([#2435](https://github.com/sqlstack-io/sqlbuild/issues/2435)) ([e140c02](https://github.com/sqlstack-io/sqlbuild/commit/e140c028eeecb1707a0a430b7411ef775ac930dc))
+
+
+### Bug Fixes
+
+* **check:** select a past run's checks with run:, failed: and skipped: ([#2434](https://github.com/sqlstack-io/sqlbuild/issues/2434)) ([171c9dc](https://github.com/sqlstack-io/sqlbuild/commit/171c9dcccb78bce94466840c6984d1cf8b854032))
+* record the nodes a stopped build never reached as not run ([#2431](https://github.com/sqlstack-io/sqlbuild/issues/2431)) ([a624d28](https://github.com/sqlstack-io/sqlbuild/commit/a624d28e43d24ba2d9319704c3410dc40a2352ec))
+
+## [0.371.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.0...v0.371.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ui:** a job run takes the plain --start-cursor and --end-cursor pair ([#2430](https://github.com/sqlstack-io/sqlbuild/issues/2430)) ([9b3a402](https://github.com/sqlstack-io/sqlbuild/commit/9b3a40222c5476cced87a669540770a2269b0e88))
+
+## [0.371.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.370.0...v0.371.0) (2026-12-16)
+
+
+### Features
+
+* type project, target and local variables, with the default fixing the type ([#2424](https://github.com/sqlstack-io/sqlbuild/issues/2424)) ([6d7c339](https://github.com/sqlstack-io/sqlbuild/commit/6d7c339762a8cb4d999435188ede1aea219b511a))
+* **ui:** show job group members held until a set time and upstreams they don't wait for ([#2427](https://github.com/sqlstack-io/sqlbuild/issues/2427)) ([75db974](https://github.com/sqlstack-io/sqlbuild/commit/75db974e797a6d85229604f93a798fd8032a50fe))
+
+
+### Bug Fixes
+
+* a member retry of failed nodes leaves a node that skipped itself, and says which version it runs ([#2423](https://github.com/sqlstack-io/sqlbuild/issues/2423)) ([c9d9acf](https://github.com/sqlstack-io/sqlbuild/commit/c9d9acfb2dc501bb73fa9f1915a5b2282f4d9818))
+* **location:** count Python identity diffs in location plans so shared helpers fit ([#2425](https://github.com/sqlstack-io/sqlbuild/issues/2425)) ([0520d28](https://github.com/sqlstack-io/sqlbuild/commit/0520d28319dcf6a98f25573d9c5a51a28b7a6cf4))
+* **recall:** keep recorded output in the order the terminal showed it ([#2428](https://github.com/sqlstack-io/sqlbuild/issues/2428)) ([1128d7c](https://github.com/sqlstack-io/sqlbuild/commit/1128d7ccabe8152cf599f0bb6eb6d7ae12221b16))
+
 ## [0.370.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.369.0...v0.370.0) (2026-12-16)
 
 

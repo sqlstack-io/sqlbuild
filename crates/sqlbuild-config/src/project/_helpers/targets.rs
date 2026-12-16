@@ -7,7 +7,7 @@ use crate::project::_helpers::defaults::{
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, key_name, keyed, object, optional_choice,
     optional_nullable_bool, optional_str, optional_strict_int, optional_text_allowing_empty,
-    optional_text_field, string_mapping, string_sequence, text_or_none, value_or_none,
+    optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
 };
 use crate::project::_helpers::keys::{
     Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
@@ -491,7 +491,7 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
     let mut fields: Fields = vec![
         ("connection", connection),
         ("connection_name", connection_name),
-        ("vars", string_mapping(get(mapping, "vars"), target.file)?),
+        ("vars", variable_values(get(mapping, "vars"), target.file)?),
         (
             "connections",
             load_connections(

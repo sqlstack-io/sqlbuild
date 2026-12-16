@@ -8,7 +8,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet};
+use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::lineage_command::constants::{
     BOTH_DIRECTIONS, COLUMN_TARGET_SEPARATOR, DOWNSTREAM_DIRECTION, MODEL_RESOURCE_TYPE,
@@ -31,17 +31,20 @@ use sqlbuild_analysis::lineage_command::models::{
     LineageKey, LineageRendering, LineageRequestShape, SemanticUse,
 };
 use sqlbuild_core::cli_text::models::CliStyle;
+use sqlbuild_selector_syntax::selector::constants::{
+    JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
+};
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use sqlbuild_python_base::build_progress::main::transient_status::maybe_status::maybe_status;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
-use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
-use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_compile::lineage::main::build_direct_semantic_uses::build_direct_semantic_uses;
@@ -53,7 +56,6 @@ use sqlbuild_python_compile::lineage::main::read_lineage_cache::read_lineage_cac
 use sqlbuild_python_compile::lineage::main::write_lineage_cache::write_lineage_cache;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::planner_selection::main::match_project_selector::match_project_selector;
-use sqlbuild_python_project::planner_selection::main::parse_project_selector::parse_project_selector;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::resolve_project_selector_tokens::resolve_project_selector_tokens;
 use sqlbuild_python_project::planner_selection::main::resolve_project_selectors::resolve_project_selectors;
@@ -71,7 +73,14 @@ const GRAPH_VIEW_NAMES: [&str; 5] = [
     "path_index",
 ];
 /// Selector kinds that match a set of resources rather than a named anchor.
-const SET_SELECTOR_KINDS: [&str; 4] = ["tag", "path", "job", "kind"];
+const SET_SELECTOR_KINDS: [&str; 6] = [
+    TAG_KIND,
+    PATH_KIND,
+    JOB_KIND,
+    JOB_GROUP_KIND,
+    JOBPATH_KIND,
+    NODE_KIND_KIND,
+];
 
 /// The relation graph lineage reads: a cached index, or a compiled graph with its adapter.
 enum LineageSource<'py> {
@@ -474,7 +483,6 @@ fn selector_anchors(
     select: &[String],
     require_clear_anchors: bool,
 ) -> PyResult<LineageAnchors> {
-    let path_class: Bound<'_, PyAny> = record_class(py, RecordId::PathSelector)?;
     let names: HashMap<&str, &LineageKey> = name_lookup(index);
     let named = |name: String| -> PyResult<LineageKey> {
         names
@@ -495,19 +503,30 @@ fn selector_anchors(
                 ));
             }
             for part in token.split(SELECTOR_INTERSECTION_MARKER) {
-                let parsed: Bound<'_, PyAny> =
-                    parse_project_selector(&pyo3::types::PyString::new(py, part))?;
-                if parsed.is_instance(&path_class)? {
-                    let start: LineageKey = named(native_field(&parsed, "start_name")?.extract()?)?;
-                    let end: LineageKey = named(native_field(&parsed, "end_name")?.extract()?)?;
-                    anchors
-                        .retained
-                        .extend(lineage_path_nodes(index, &start, &end));
-                    anchors.upstream.push(start);
-                    anchors.downstream.push(end);
-                    continue;
-                }
-                let kind: String = native_field(&parsed, "kind")?.str()?.extract()?;
+                let (kind, value, upstream, downstream) = match parse_selector(part) {
+                    Ok(ParsedSelector::Path { start, end, .. }) => {
+                        let start: LineageKey = named(start)?;
+                        let end: LineageKey = named(end)?;
+                        anchors
+                            .retained
+                            .extend(lineage_path_nodes(index, &start, &end));
+                        anchors.upstream.push(start);
+                        anchors.downstream.push(end);
+                        continue;
+                    }
+                    Ok(ParsedSelector::Kind {
+                        kind,
+                        value,
+                        upstream,
+                        downstream,
+                    }) => (kind, value, upstream, downstream),
+                    Err(error) => {
+                        return Err(user_error(
+                            py,
+                            LineageError::new(error.code, &error.message),
+                        ));
+                    }
+                };
                 let set_kind: bool = SET_SELECTOR_KINDS.contains(&kind.as_str());
                 if set_kind && require_clear_anchors {
                     return Err(user_error(
@@ -522,15 +541,13 @@ fn selector_anchors(
                     view_options(views, &["all_keys", "tag_index", "path_index"])?;
                 let matched: Vec<LineageKey> = lineage_keys(
                     match_project_selector(
-                        &parsed,
+                        (&kind, &PyString::new(py, &value)),
                         &options.as_any().get_item("all_keys")?,
                         &options.as_any().get_item("tag_index")?,
                         &options.as_any().get_item("path_index")?,
                     )?
                     .as_any(),
                 )?;
-                let upstream: bool = native_field(&parsed, "upstream")?.extract()?;
-                let downstream: bool = native_field(&parsed, "downstream")?.extract()?;
                 if set_kind || upstream {
                     anchors.upstream.extend(matched.iter().cloned());
                 }
