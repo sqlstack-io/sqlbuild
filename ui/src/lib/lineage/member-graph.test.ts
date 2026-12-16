@@ -17,6 +17,7 @@ import {
 	memberGraph,
 	memberLinks,
 	memberNodeId,
+	notWaitedLinks,
 	waitLinks,
 	memberReach,
 	needsBuilding,
@@ -88,6 +89,22 @@ describe('published wait reasons', () => {
 		const derived = waitLinks(members, info, catalog);
 		expect(derived).toEqual(links);
 		expect(derived.get(pairKey('customers', 'orders'))?.length).toBeGreaterThan(0);
+	});
+});
+
+describe('upstreams a member does not wait for', () => {
+	it("keeps the server's reasons for an excluded upstream apart from those for the jobs it waits for", () => {
+		const ratings: JobGroupMember = {
+			jobKey: 'ratings',
+			stage: 1,
+			upstream: [{ jobKey: 'orders', source: 'lineage' }],
+			notWaitedFor: ['monitoring'],
+			reasons: [
+				{ upstreamJob: 'orders', fromNode: 'model:orders', toNode: 'model:ratings' },
+				{ upstreamJob: 'monitoring', fromNode: 'model:alerts', toNode: 'model:ratings' }
+			]
+		};
+		expect([...notWaitedLinks([ratings])]).toEqual([[pairKey('monitoring', 'ratings'), [{ from: 'model:alerts', to: 'model:ratings' }]]]);
 	});
 });
 

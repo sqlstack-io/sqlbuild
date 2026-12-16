@@ -1,8 +1,8 @@
 <script lang="ts">
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import type { RunNode } from '$lib/api';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { nodeLabel, outcomeCounts, shortRunId } from '$lib/operate/labels';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { nodeLabel, outcomeCounts, shortRunId, waitTechnical } from '$lib/operate/labels';
 	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
@@ -271,6 +271,19 @@
 				</ul>
 			</div>
 		{/if}
+		{#if run && view.queued?.get(run.id)?.notBefore}
+			{@const held = view.queued.get(run.id)!.notBefore!}
+			<!-- Held on purpose, not stuck: the time it starts at, and how soon. -->
+			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} (not_before) · {formatIn(held.dueAt, app.now)}</p>
+		{/if}
+		{#if run?.notWaitedFor.length}
+			<!-- Chosen on purpose, so no warning: each upstream it reads without waiting for, as it stood when this one started.
+			     One the viewer can't see, or that had no attempt, is named alone. -->
+			<p class="aside muted" data-testid="job-not-waited">
+				Not waited for (by design):
+				{#each run.notWaitedFor as n, i (n.jobKey)}{#if i}{', '}{/if}<span class="mono">{n.jobKey}</span>{#if n.status && n.runId}{' '}<a class="link" href={to(`/runs/${n.runId}`)}>▸ {runStatusLabel[n.status].toLowerCase()} at start</a>{/if}{/each}
+			</p>
+		{/if}
 		<div class="bar" title={countsText(job.counts, view.active)} aria-hidden="true">
 			{#each BAR as [k, colour] (k)}{#if job.counts[k]}<i style:flex-grow={job.counts[k]} style:background={colour}></i>{/if}{/each}
 		</div>
@@ -401,6 +414,17 @@
 		padding: 8px 10px;
 		border-left: 2px solid var(--sb-warning);
 		font-size: 12.5px;
+	}
+	.aside {
+		margin: 0 0 10px;
+		font-size: 12.5px;
+	}
+	.aside.muted {
+		color: var(--muted-foreground);
+	}
+	.mono {
+		font-family: var(--font-mono);
+		font-size: 12px;
 	}
 	.stale ul {
 		margin-top: 4px;

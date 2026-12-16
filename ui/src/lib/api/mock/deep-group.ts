@@ -30,7 +30,9 @@ function deepShape(): Shape {
 			const ups = before.length ? [...new Set([before[i % before.length], before[(i + 1) % before.length]])] : [];
 			const node = NODES[s % NODES.length];
 			const reasons: WaitReason[] = ups.map((up) => ({ upstreamJob: up, fromNode: `model:${NODES[(s - 1) % NODES.length]}`, toNode: `model:${node}` }));
-			return { jobKey, stage: s, upstream: ups.map((u) => ({ jobKey: u, source: 'lineage' as const })), reasons };
+			// The last stage's member is held until a time of day in scheduled runs.
+			const notBefore = s === stages.length - 1 ? { time: '23:00', timezone: 'Europe/London' } : null;
+			return { jobKey, stage: s, upstream: ups.map((u) => ({ jobKey: u, source: 'lineage' as const })), reasons, notBefore };
 		})
 	);
 	return { stages, members };
