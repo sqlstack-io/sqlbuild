@@ -823,7 +823,9 @@ export type QueueWait =
 	/** A child run waits for its group run to start. */
 	| { kind: 'group_parent'; runId: string }
 	/** A retry of a failed run waits out the job's `[retry]` delay. */
-	| { kind: 'retry_delay'; attempt: number; dueAt: Iso };
+	| { kind: 'retry_delay'; attempt: number; dueAt: Iso }
+	/** A group member waits for its `not_before` time of day after the run fell due at `dueAt`. */
+	| { kind: 'not_before'; time: string; timezone: string; dueAt: Iso };
 
 export type QueueEntry = {
 	run: Run;
