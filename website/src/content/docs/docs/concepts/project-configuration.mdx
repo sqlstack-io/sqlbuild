@@ -414,19 +414,14 @@ project relation names in Python SQL fail (`P008` at compile time, warning at ru
 ```toml
 [vars]
 schema_prefix = "analytics"
-
-[vars.lookback_days]
-default = 7
-description = "Days of orders to reload."
-allowed = [7, 14, 30]
+lookback_days = { default = 7, allowed = [7, 14, 30] }
 
 [targets.prod.vars]
 schema_prefix = "prod_analytics"
 ```
 
-Substituted in SQL via `@@name`; target vars override project vars. A `[vars.<name>]` table declares
-a variable with an optional `default`, which also fixes its type, `description` and `allowed` values. See
-[Variables and placeholders](/docs/concepts/interpolation#declaring-a-variable).
+Substituted in SQL via `@@name`; target vars override project vars. A table declares a variable: its
+`default` fixes its type. See [Declaring a variable](/docs/concepts/interpolation#declaring-a-variable).
 
 ## Janitor
 
@@ -602,5 +597,4 @@ concurrency = 4
 debug_mode = "true"
 ```
 
-Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]`, and
-`[vars]`.
+Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]` and `[vars]`.
