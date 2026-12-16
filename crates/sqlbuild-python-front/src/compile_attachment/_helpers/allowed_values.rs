@@ -47,7 +47,7 @@ pub(crate) fn typed_values<'py>(
         if allowed.is_none() || allows(&allowed, &value)? {
             continue;
         }
-        return Err(disallowed(py, &name, &allowed)?);
+        return Err(disallowed(py, &name, &allowed, &value)?);
     }
     Ok(())
 }
@@ -155,11 +155,12 @@ fn mistyped<'py>(
     ))
 }
 
-/// The error naming the variable and its allowed values, never the value, which may be a secret.
+/// The error naming the variable, the value it was given and its allowed values.
 fn disallowed<'py>(
     py: Python<'py>,
     name: &Bound<'py, PyAny>,
     allowed: &Bound<'py, PyAny>,
+    value: &Bound<'py, PyAny>,
 ) -> PyResult<PyErr> {
     let listed: Vec<String> = allowed
         .try_iter()?
@@ -173,7 +174,8 @@ fn disallowed<'py>(
         py,
         ErrorId::CompileInput,
         &format!(
-            "variable '{name}' is set to a value that is not one of its allowed values: {}",
+            "variable '{name}' is set to {}, which is not one of its allowed values: {}",
+            value.repr()?,
             listed.join(", ")
         ),
         (None, Some(&help)),

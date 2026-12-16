@@ -103,7 +103,7 @@ that doesn't match the default's type, or isn't in `allowed`, fails compilation 
 
 ```text
 error[P001]: variable 'lookback_days' must be an integer, as its default is, but is set to 'seven'
-error[P001]: variable 'lookback_days' is set to a value that is not one of its allowed values: 7, 14, 30
+error[P001]: variable 'lookback_days' is set to 10, which is not one of its allowed values: 7, 14, 30
 ```
 
 Details:
@@ -116,8 +116,9 @@ Details:
   `--vars 'batch="1"'`.
 - Text a `${...}` template gives, such as `"${ENV:LOOKBACK_DAYS}"`, is read as JSON for a default
   that isn't text, so `LOOKBACK_DAYS=7` gives the integer `7` and `seven` fails with `P001`.
-- The allowed-values error never shows the rejected value, because it can come from an environment
-  variable.
+- Variables aren't for secrets, and their errors show the value. Keep passwords and tokens in
+  [provider secrets](python-nodes/providers.md#secrets), or in `${ENV:NAME}` in
+  [connection settings](../project-setup.md).
 - Without `default`, a declared variable takes any type and has no value until another layer sets
   one. Without `allowed`, it takes any value of its type.
 - In `sqlbuild_project.toml`, a table under `[vars]` declares a variable, so a table value goes in

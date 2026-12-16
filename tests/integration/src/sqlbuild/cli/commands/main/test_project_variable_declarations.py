@@ -1,7 +1,7 @@
 """A project file declares a variable in `[vars.<name>]`; every other layer only sets its value.
 
 A declaration's `default` is the project's value, and a value outside its `allowed` values fails
-the compile whichever layer sets it, without printing the value. A default also fixes the type every
+the compile whichever layer sets it, naming the value. A default also fixes the type every
 layer must set, and an integer satisfies a decimal default. Text an environment variable expands to
 is read as the default's type.
 """
@@ -60,10 +60,7 @@ _FILES: dict[str, str] = {
 }
 _FROM_ENVIRONMENT: str = '[vars]\nlookback_days = "${ENV:SQB_TEST_LOOKBACK_DAYS}"\n'
 _INTEGER_ALLOWED: str = "[vars.lookback_days]\ndefault = 7\nallowed = [7, 14, 30]\n"
-_DISALLOWED: str = (
-    "variable 'lookback_days' is set to a value that is not one of its allowed values: "
-    "'7', '14', '30'"
-)
+_DISALLOWED: str = "which is not one of its allowed values: '7', '14', '30'"
 
 
 @pytest.mark.parametrize(
@@ -173,32 +170,48 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
     "test_case",
     [
         RejectedDeclaredVariableCliTestCase(
-            description="a local value outside allowed fails without printing it",
+            description="a local value outside allowed fails and names the value",
             declaration=_ALLOWED,
             local_toml='[vars]\nlookback_days = "6000017"\n',
             argv=("build",),
-            expected_fragments=("error[P001]", _DISALLOWED),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to '6000017'",
+                _DISALLOWED,
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
             description="a local target value outside allowed fails",
             declaration=_ALLOWED,
             local_toml='[targets.prod.vars]\nlookback_days = "21"\n',
             argv=("build", "--target", "prod"),
-            expected_fragments=("error[P001]", _DISALLOWED),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to '21'",
+                _DISALLOWED,
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
             description="a job value outside allowed fails",
             declaration=_ALLOWED,
             local_toml="",
             argv=("build", "--select", "job:wide_job"),
-            expected_fragments=("error[P001]", _DISALLOWED),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to '90'",
+                _DISALLOWED,
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
             description="a command-line value outside allowed fails",
             declaration=_ALLOWED,
             local_toml="",
             argv=("build", "--vars", '{"lookback_days": "365"}'),
-            expected_fragments=("error[P001]", _DISALLOWED),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to '365'",
+                _DISALLOWED,
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
             description="a structured command-line value for a text default fails",
@@ -268,8 +281,7 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
             argv=("build",),
             expected_fragments=(
                 "error[P001]",
-                "variable 'lookback_days' is set to a value that is not one of its allowed values: "
-                "7, 14",
+                "variable 'lookback_days' is set to '7', which is not one of its allowed values: 7, 14",
             ),
         ),
         RejectedDeclaredVariableCliTestCase(
@@ -377,12 +389,12 @@ def test_given_an_environment_value_when_building_then_it_is_read_as_the_default
             ),
         ),
         RejectedEnvironmentVariableCliTestCase(
-            description="an integer outside allowed fails without printing it",
+            description="an integer outside allowed fails and names the value",
             declaration=_INTEGER_ALLOWED,
             environment_value="6000017",
             expected_fragments=(
                 "error[P001]",
-                "variable 'lookback_days' is set to a value that is not one of its allowed values: "
+                "variable 'lookback_days' is set to 6000017, which is not one of its allowed values: "
                 "7, 14, 30",
             ),
         ),
