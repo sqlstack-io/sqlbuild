@@ -109,10 +109,10 @@
 	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
 	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
 	const assisted = $derived(
-		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action) }) : null
+		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO }) : null
 	);
-	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value: until a value is picked or the suggestions close. */
-	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value') ? { from: assisted.from, end: assisted.end } : null);
+	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
+	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value' || assisted.kind === 'verb') ? { from: assisted.from, end: assisted.end } : null);
 	const planText = $derived(held ? `${cmd.slice(0, held.from)}${cmd.slice(held.end)}` : cmd);
 	const typed = $derived(parseCommand(planText));
 	/** The command without the selector word still being picked from the list, which the plan keeps but no starting point is yet. */
@@ -142,6 +142,8 @@
 		});
 	});
 	const jobList = createResource((client, scope) => client.listJobs(scope), ['jobs']);
+	/** The jobs and nodes the starting points are written from have arrived, so they are drawn together, all at once. */
+	const startersReady = $derived((jobList.data !== undefined || !!jobList.error) && (snapshotNodes.data !== undefined || !!snapshotNodes.error));
 	/** A job with a timestamp cursor, for the date range starting point: the first whose nodes have one. */
 	const datesJob = $derived.by(() => {
 		const timestamps = new Set((snapshotNodes.data ?? []).filter((n) => n.cursor === 'timestamp').map((n) => n.key));
@@ -962,7 +964,7 @@
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if blank}
-				<PlanEmpty jobCount={jobList.data?.length ?? 0} whole={wholeAsk} {datesJob} onstart={startFrom} onwhole={() => (wholeOk = true)} />
+				<PlanEmpty ready={startersReady} jobCount={jobList.data?.length ?? 0} whole={wholeAsk} {datesJob} onstart={startFrom} onwhole={() => (wholeOk = true)} />
 			{:else if refusalShown?.full}
 				<!-- `sqb` said more than a line: what it said, in place of the last plan. -->
 				<div class="no-plan" data-testid="plan-refused-body">

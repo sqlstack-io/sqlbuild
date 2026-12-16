@@ -33,12 +33,26 @@ test('a starting point left open puts the caret at its end with the suggestions 
 
 test('a command that is only its verb asks before planning the whole project, and Enter plans it', async ({ page }) => {
 	await page.goto('/plan?mock');
-	await command(page).fill('sqb build');
+	await command(page).fill('sqb build ');
 	await expect(page.getByTestId('plan-whole')).toBeVisible();
 	await expect(page.getByText('Press Enter to plan the whole project')).toBeVisible();
 	await command(page).press('Enter');
 	await expect(empty(page)).toHaveCount(0);
 	await expect(page.locator('.summary')).toBeVisible({ timeout: 30_000 });
+});
+
+test('the command’s first words keep the page empty and list the commands, and picking one writes it', async ({ page }) => {
+	await page.goto('/plan?mock');
+	await expect(page.getByTestId('plan-starter')).toHaveCount(5, { timeout: 30_000 });
+	await command(page).click();
+	await expect(page.getByRole('listbox')).toContainText('Commands');
+	await command(page).pressSequentially('sqb bu');
+	await expect(page.getByRole('option')).toHaveText([/build/]);
+	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
+	await expect(page.getByText('Enter a command to plan').last()).toBeVisible();
+	await command(page).press('Enter');
+	await expect(command(page)).toHaveValue('sqb build ');
+	await expect(page.getByTestId('plan-whole')).toBeVisible();
 });
 
 test('a link carrying the command plans it at once', async ({ page }) => {

@@ -11,12 +11,15 @@
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';
 
 	let {
+		ready,
 		jobCount,
 		whole,
 		datesJob,
 		onstart,
 		onwhole
 	}: {
+		/** What the starting points are written from has arrived; until then none is drawn, so they don't arrive one by one. */
+		ready: boolean;
 		jobCount: number;
 		/** The verb of a command that has nothing but its verb, which plans the whole project once asked. */
 		whole: string | null;
@@ -50,7 +53,7 @@
 		{/if}
 	</div>
 	<div class="col">
-		{#each starters as s (s.label)}
+		{#each ready ? starters : [] as s (s.label)}
 			<!-- raw-button: a starting point, which fills the command box -->
 			<button class="row" onclick={() => onstart(s.command, s.open)} data-testid="plan-starter">
 				<s.icon size={15} />

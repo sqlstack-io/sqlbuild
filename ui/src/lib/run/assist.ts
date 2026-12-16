@@ -5,7 +5,7 @@
 
 import { WITHHELD, type Capability, type EffectiveWarehouse, type LaunchVerb, type SelectionVariable, type SelectionVariables, type SelectionVocabulary, type SnapshotNode } from '$lib/api';
 import { commandJob, mergeVars, parseCommand, selectorOf, settledJobCommand, shellQuote, tokenAt, tokenize, type CommandParts } from './command';
-import { flagSpec, verbSpec, type FlagSpec } from './command-table';
+import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { suggest as suggestSelection, typedFragment, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
 
 /** Who set a value, which its colour shows: the project, the target, a job, or this command. */
@@ -46,7 +46,7 @@ export type Item = {
 export type Note = { tone: 'warn' | 'lock' | 'info'; text: string };
 
 export type Assist = {
-	kind: 'warehouse' | 'var-name' | 'var-value' | 'flag' | 'selector' | 'other';
+	kind: 'verb' | 'warehouse' | 'var-name' | 'var-value' | 'flag' | 'selector' | 'other';
 	start: number;
 	end: number;
 	/** Where the option being typed starts, its flag included, so the page can plan without it until it is finished. */
@@ -77,6 +77,8 @@ export type AssistData = {
 	variables?: SelectionVariables | null;
 	target: string;
 	can: (action: Capability) => boolean;
+	/** The page starts with no command, so the commands are suggested while the command's own word is typed or missing. */
+	commands?: boolean;
 };
 
 type Span = { start: number; end: number; value: string };
@@ -295,8 +297,24 @@ function choiceItems(spec: FlagSpec, typed: string): Item[] {
 	return spec.type === 'timestamp' && !typed ? [{ key: today, label: today, insert: today, facts: [{ text: 'Today 00:00 UTC' }], tags: [], detail: [] }] : [];
 }
 
+/** The commands, while the command's own word is typed or still missing: `sqb`, `sqb te`, `bu`, or nothing yet. */
+function verbAssist(text: string, caret: number): Assist | null {
+	const all = spans(text);
+	const lead = all[0]?.value === 'sqb' || (all.length === 1 && 'sqb'.startsWith(all[0].value)) ? 1 : 0;
+	const word = all[lead];
+	if (all.length > lead + 1 || (word && (caret < word.start || caret > word.end)) || (!word && lead === 1 && caret < all[0].start)) return null;
+	const typed = word ? text.slice(word.start, caret) : '';
+	const start = word ? word.start : lead && caret <= all[0].end ? all[0].start : caret;
+	const end = word ? word.end : lead && caret <= all[0].end ? all[0].end : caret;
+	const prefix = start === 0 || !lead || start === all[0].start ? 'sqb ' : '';
+	const items: Item[] = VERBS.filter((v) => v.name.startsWith(typed)).map((v) => ({ key: v.name, label: v.name, insert: `${prefix}${v.name}`, facts: [{ text: v.description }], tags: [], detail: [] }));
+	return { kind: 'verb', from: start, start, end, title: 'Commands', typed, items, miss: items.length ? null : `No command \`sqb ${typed}\``, notes: [] };
+}
+
 /** The suggestions at the caret, or null when there is nothing to offer. */
 export function assist(text: string, caret: number, data: AssistData): Assist | null {
+	const verbs = data.commands ? verbAssist(text, caret) : null;
+	if (verbs) return verbs;
 	const parts = parseCommand(text);
 	const flags = verbSpec(parts.verb).flags;
 	const takes = (flag: string) => flags.some((f) => f.flag === flag);
