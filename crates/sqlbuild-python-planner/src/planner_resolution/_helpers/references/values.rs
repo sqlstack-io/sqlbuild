@@ -69,6 +69,7 @@ pub(crate) fn cursor_wrap(
             end: &end,
             lower_inclusive: filtering.lower_bound_inclusive,
             typed: !cursor_type.is_none(),
+            keep_nulls: filtering.keep_null_cursor,
         },
         alias,
     ))
@@ -104,5 +105,6 @@ pub(crate) fn filtering_of<'py>(
         filter_inputs: arguments.value("cursor_filter_inputs")?,
         cursor_type: arguments.value("cursor_type")?,
         lower_bound_inclusive: arguments.value("lower_bound_inclusive")?.is_truthy()?,
+        keep_null_cursor: false,
     })
 }
