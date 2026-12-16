@@ -171,8 +171,9 @@ sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05
 Bounds arrive on `ctx.cursor_value` and `ctx.cursor_end` typed to match the source's declared
 cursor column (`DATE` -> `datetime.date`, timestamp -> `datetime.datetime`, integer -> `int`).
 `ctx.cursor_end` is not included: for a date end it is the next day, and for an integer end one
-more than it. An end before the start, or a time end equal to it, fails with `P001` before anything
-runs; an integer end equal to the start loads that value. Text cursor columns are rejected.
+more than it, so a decimal cursor loads every value below that next integer. An end before the
+start, or a time end equal to it, fails with `P001` before anything runs; an integer end equal to
+the start loads that value. Text cursor columns are rejected.
 
 | Loader without `cursor_column` | `sqb load` | `sqb build` |
 |--------------------------------|------------|-------------|
