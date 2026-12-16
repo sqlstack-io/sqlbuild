@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.368.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.0...v0.368.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* load loaders without a cursor in full in a windowed build ([#2408](https://github.com/sqlstack-io/sqlbuild/issues/2408)) ([f008fcd](https://github.com/sqlstack-io/sqlbuild/commit/f008fcd9a291b39ef02a1be193b056663f8c9328))
+
 ## [0.368.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.367.0...v0.368.0) (2026-12-16)
 
 
