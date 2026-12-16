@@ -41,7 +41,17 @@ export type TargetState = {
 };
 
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. With `models`, the job builds that many models of its own, named after it. */
-export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number; waitsFor?: string[]; models?: number };
+export type FakeJob = {
+	key: string;
+	kind: 'job' | 'job_group';
+	concurrency: number | null;
+	limit: number;
+	waitsFor?: string[];
+	models?: number;
+	/** As a group member: the upstream members it doesn't wait for, and the time of day it doesn't start before. */
+	notWaitedFor?: string[];
+	notBefore?: { time: string; timezone: string };
+};
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
 export type FakeMemberRun = {
@@ -76,6 +86,8 @@ export type FakeMemberRun = {
 	waitingFor?: { node_key: string; run_id: string | null; job_key?: string | null }[];
 	/** While queued: what it waits on in the location's queue read, as the server sends it; nothing when unset. */
 	waits?: Record<string, unknown>[];
+	/** Its excluded upstream members as they stood when it started, as the server sends them. */
+	notWaitedFor?: { job_key: string; run_id?: string | null; status?: string | null }[];
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -323,7 +335,7 @@ export class FakeControl {
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
-		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: [] })) : [];
+		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: (j.notWaitedFor ?? []).map((up) => ({ upstream_job: up, from_node: `model:${MODELS[0]}`, to_node: `model:${MODELS[1]}` })), not_waited_for: j.notWaitedFor ?? [], not_before: j.notBefore ?? null })) : [];
 		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
@@ -398,7 +410,9 @@ export class FakeControl {
 		if (part === 'nodes') {
 			if (!('nodes' in run)) return [];
 			const at = run.nodesAt ?? this.clock();
-			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+			// As a build records it, a node skipped beside a failure in its own run names that failure.
+			const failure = Object.entries(run.nodes).find(([, status]) => status === 'failed')?.[0] ?? null;
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, skipped_because_of: status === 'skipped' ? failure : null, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
 		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
@@ -472,7 +486,8 @@ export class FakeControl {
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: run.failed || (member && (run.blockedBy || run.cancelled)) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],
-			waiting_for: (member && run.waitingFor) || []
+			waiting_for: (member && run.waitingFor) || [],
+			not_waited_for: (member && run.notWaitedFor) || []
 		};
 	}
 

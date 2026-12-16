@@ -198,6 +198,9 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	// Fixed words: no job named, so the menu reads the same for one failed job or forty.
 	await expect(page.getByRole('menu')).not.toContainText('stage_orders');
 	await expect(page.getByRole('menuitem', { name: /^Rerun failed job\b/ })).toContainText('3 nodes');
+	// The version the job ran on and the one its retry takes, here the same.
+	await expect(page.getByTestId('retry-version')).toHaveText('Current: v1, the newest version.');
+	await page.screenshot({ path: test.info().outputPath('retry-menu.png') });
 	await nodes.click();
 
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([

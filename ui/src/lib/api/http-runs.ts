@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 type Wire = components['schemas'];
@@ -23,7 +23,7 @@ const planFailureText = ({ code, message, help }: PlanFailure) => [code, message
 export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
 	if (outcome.kind === 'superseded') return { plan: null, error: 'A new version was published or the project files changed. Please plan again.' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
-	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
+	const document = outcome.document as { error?: PlanFailure; command?: string; members?: ({ job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure } & WirePlanWaits)[] };
 	const failure = document.error;
 	if (failure?.replaced_by) {
 		const replaced = failure.replaced_by;
@@ -36,7 +36,8 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 	if (!document.members) return planOf(document as Partial<PlanDocument>);
 	const members: GroupPlanMember[] = [];
 	for (const member of document.members) {
-		const at = { job: member.job, stage: member.stage };
+		const waits = planWaitsOf(member);
+		const at = { job: member.job, stage: member.stage, ...(waits ? { waits } : {}) };
 		if (member.error) {
 			members.push({ ...at, plan: null, error: planFailureText(member.error) });
 			continue;
@@ -46,6 +47,21 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 		members.push({ ...at, plan: planned.plan, error: null });
 	}
 	return { plan: null, members, error: null };
+}
+
+/** What a group plan's member waits for, as `PlanMember` names it. */
+type WirePlanWaits = Pick<Wire['PlanMember'], 'waits_for' | 'not_waited_for' | 'reasons' | 'not_before' | 'start_by'>;
+
+/** A planned member's waits; null from a server that doesn't report them. */
+function planWaitsOf(member: WirePlanWaits): GroupPlanWaits | null {
+	if (!member.waits_for) return null;
+	return {
+		waitsFor: member.waits_for,
+		notWaitedFor: member.not_waited_for ?? [],
+		reasons: (member.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node })),
+		startBy: member.start_by ?? null,
+		notBefore: member.not_before ?? null
+	};
 }
 
 /** A clone or janitor plan as the location answers it: a clone's targets, or `sqb janitor --json`'s report, with the nodes the run would touch. */
@@ -261,7 +277,8 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
-		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id }))
+		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id })),
+		notWaitedFor: (wire.not_waited_for ?? []).map((n) => ({ jobKey: n.job_key, runId: n.run_id ?? null, status: n.status ?? null }))
 	};
 }
 

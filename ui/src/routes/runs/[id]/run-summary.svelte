@@ -28,11 +28,12 @@
 
 	const outcomes = $derived(memberOutcomes(members, view.queued));
 	/** Ready jobs that retry a failed attempt, beside the ready count. */
-	const readyRetries = $derived([...(view.queued?.values() ?? [])].filter((q) => !q.upstream && q.retry).length);
+	const readyRetries = $derived([...(view.queued?.values() ?? [])].filter((q) => !q.upstream && !q.notBefore && q.retry).length);
 	const JOB_TITLES: Record<string, string> = {
 		blocked: 'Show only the jobs held back by a node in another job, with no failure of their own',
 		ready: 'Show only the jobs no upstream job holds back, next to start',
-		'waiting on upstream': 'Show only the jobs waiting for the jobs they read from to finish'
+		'waiting on upstream': 'Show only the jobs waiting for the jobs they read from to finish',
+		'waiting until a set time': 'Show only the jobs held on purpose until their not_before time'
 	};
 	/** Jobs holding a worker now, told on the running figure's hover; the location's worker limit isn't reported. */
 	const workers = $derived(live ? latestAttempts(members).filter((r) => r.status === 'running' || r.status === 'launched' || r.status === 'unresponsive').length : null);
@@ -46,7 +47,7 @@
 				n: counts.get(o.text) ?? 0,
 				word: o.text,
 				tone: o.tone,
-				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' || o.text === 'ready' || o.text === 'waiting on upstream' ? COLOUR.none : COLOUR.muted,
+				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' || o.text === 'ready' || o.text === 'waiting on upstream' || o.text === 'waiting until a set time' ? COLOUR.none : COLOUR.muted,
 				note: o.text === 'ready' && readyRetries ? `${readyRetries} retry` : undefined,
 				on,
 				toggle: () => (view.jobFilter = on ? null : o.text),
@@ -54,7 +55,7 @@
 			};
 		});
 	});
-	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'ready', 'waiting on upstream', 'skipped', 'cancelled'], 'succeeded'));
+	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'ready', 'waiting until a set time', 'waiting on upstream', 'skipped', 'cancelled'], 'succeeded'));
 
 	/** The tree state each node figure narrows the run's tree to as well. */
 	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'not_run', waiting: 'waiting', built: 'built' };

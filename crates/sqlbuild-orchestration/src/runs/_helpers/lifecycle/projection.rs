@@ -277,7 +277,7 @@ pub(in crate::runs) async fn count_nodes(
     Ok((transaction, counts))
 }
 
-/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed.
+/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed. A node skipped without a cause keeps the member failed, even when a retry counts it as finished.
 async fn blocked_member(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -285,7 +285,8 @@ async fn blocked_member(
     let (transaction, rows) = query(
         transaction,
         "SELECT r.request_json FROM sqb_runs r WHERE r.run_id=$1 AND r.parent_run_id IS NOT NULL \
-         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes c WHERE c.run_id=r.run_id AND c.kind<>'node' AND c.status IN ('failed','running'))",
+         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes c WHERE c.run_id=r.run_id AND c.kind<>'node' AND c.status IN ('failed','running')) \
+         AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes s WHERE s.run_id=r.run_id AND s.kind='node' AND s.status='skipped' AND s.skipped_because_of IS NULL)",
         vec![Parameter::Id(run_id)],
     )
     .await?;

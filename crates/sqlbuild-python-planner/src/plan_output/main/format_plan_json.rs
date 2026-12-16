@@ -61,9 +61,11 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
         Vec::new()
     };
     let length = |field: &str| -> PyResult<usize> { native_field(&plan, field)?.len() };
+    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
+    let location_plan: bool = !synced_copy.is_none();
     let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
         .iter()
-        .map(python_entry_json)
+        .map(|entry| python_entry_json(entry, location_plan))
         .collect::<PyResult<_>>()?;
     let result: Bound<'_, PyDict> = dict(
         py,
@@ -140,8 +142,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
     if metadata.is_truthy()? {
         result.set_item("metadata", &metadata)?;
     }
-    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
-    if !synced_copy.is_none() {
+    if location_plan {
         result.set_item(SYNCED_COPY_KEY, synced_copy)?;
     }
     if arguments.passed(CHANGED_KEY)? {

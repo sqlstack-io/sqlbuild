@@ -17,10 +17,11 @@ export type EdgeState = 'neutral' | 'on' | 'dim';
 export const edgeWidth = (count: number) => (count <= 1 ? 1.5 : Math.min(4.5, 1.5 + Math.log2(count) * 0.75));
 
 /** An edge's style for its count, highlighted with the hovered or selected card, or dimmed with another. */
-export function edgeStyle(count: number, state: EdgeState = 'neutral', dashed = false): string {
+export function edgeStyle(count: number, state: EdgeState = 'neutral', dashed: boolean | 'dotted' = false): string {
 	const width = edgeWidth(count) + (state === 'on' ? 0.5 : 0);
 	const colour = state === 'on' ? 'var(--primary)' : state === 'dim' ? 'var(--sb-edge-dim)' : 'var(--sb-edge)';
-	return `stroke: ${colour}; stroke-width: ${width};${dashed ? ' stroke-dasharray: 5 4;' : ''}`;
+	const dash = dashed === 'dotted' ? ' stroke-dasharray: 1 5; stroke-linecap: round;' : dashed ? ' stroke-dasharray: 5 4;' : '';
+	return `stroke: ${colour}; stroke-width: ${width};${dash}`;
 }
 
 /** "3 lineage links from orders to marts". */
