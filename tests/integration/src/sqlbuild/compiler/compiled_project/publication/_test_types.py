@@ -539,6 +539,45 @@ class BackfillExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class GroupLaunch:
+    """One request to run a group: its window, and what the request and the run count show."""
+
+    description: str
+    window: tuple[str, ...]
+    expected_refused: bool
+    # A fragment of the refusal; empty when the request applies.
+    expected_stderr: str
+    # The runs recorded once the request returns: the group and each of its members.
+    expected_runs: int
+
+
+@dataclass(frozen=True)
+class GroupBackfillWindowTestCase:
+    """Requests to run a group under one run ID, and the table its last member builds."""
+
+    description: str
+    group: str
+    launches: list[GroupLaunch]
+    table_query: str
+    expected_rows: list[tuple[int]]
+    # The windows a Python asset of the group noted, one `start|end` line per run of it.
+    expected_windows: str = ""
+
+
+@dataclass(frozen=True)
+class WindowedBuildTestCase:
+    """A local build with a cursor window of `select`: the cursorless group's nodes, a model
+    without a cursor, and an asset declared only for another target."""
+
+    description: str
+    select: tuple[str, ...]
+    expected_return_code: int
+    expected_output: str
+    # The windows the Python asset noted, one `start|end` line per run of it.
+    expected_windows: str
+
+
+@dataclass(frozen=True)
 class CalendarRejectionTestCase:
     description: str
     expression: str

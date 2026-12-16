@@ -1,0 +1,5 @@
+# Its loader fills no declared source, so its published definition holds no cursor column; a
+# backfill of this group is not refused, as the loader may take the window.
+name = "refunds_job_group"
+description = "Stage refunds."
+jobs = ["refunds_load_job"]

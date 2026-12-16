@@ -1,0 +1,7 @@
+sources:
+  - name: raw_orders
+    description: Orders from an export with no cursor, so every load reads all of them.
+    managed: true
+  - name: raw_payments
+    description: Payments loaded by the cursor window each load reads.
+    managed: true
