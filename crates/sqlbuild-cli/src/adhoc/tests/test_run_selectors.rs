@@ -5,7 +5,7 @@ use crate::adhoc::tests::helpers::{
 };
 use crate::adhoc::tests::test_types::{
     InheritedArgvTestCase, InheritedCommandTestCase, InheritedSettingsTestCase,
-    RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+    InheritedWindowTestCase, RunSelectorIdsTestCase, RunSelectorPlanTestCase,
 };
 use crate::run_selectors::main::inherited_argv::inherited_argv;
 use crate::run_selectors::main::inherited_command::inherited_command;
@@ -294,6 +294,102 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
                 .expected_settings
                 .map(|json| serde_json::from_str(json).expect("expected settings"))
                 .map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_windowed_past_run_when_planned_then_only_its_window_counts_as_inherited() {
+    let test_cases = [
+        InheritedWindowTestCase {
+            description: "a window the command doesn't type comes from the run",
+            command: &["build", "--select", "failed:02b2e4c0"],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "the run's own window typed back, as a rerun from the UI does, is still the run's",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "the run's timestamps typed back in another offset are its window",
+            command: &[
+                "build",
+                "--select",
+                "failed:03c3f5d1",
+                "--start-cursor-ts",
+                "2026-01-01T00:00:00Z",
+                "--end-cursor-ts",
+                "2026-01-08T00:00:00Z",
+            ],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "a window that moves one bound is the command's own",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--start-cursor-int",
+                "3",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "one of the run's bounds typed alone is the command's own window",
+            command: &[
+                "build",
+                "--select",
+                "failed:03c3f5d1",
+                "--start-cursor-ts",
+                "2026-01-01T00:00:00Z",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "with --no-inherit the typed window is the command's own, even the run's",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--no-inherit",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "a run without a window lends none",
+            command: &["build", "--select", "failed:01a1d3b9"],
+            expected_inherited: false,
+        },
+    ];
+    let publication = audited_orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let plan = publication
+            .plan(&command, &past_runs_with_settings())
+            .unwrap_or_else(|error| panic!("{}: {error}", test_case.description));
+        assert_eq!(
+            plan.inherited_window, test_case.expected_inherited,
             "{}",
             test_case.description
         );

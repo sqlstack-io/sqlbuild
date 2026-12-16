@@ -85,6 +85,13 @@ pub(super) struct InheritedSettingsTestCase {
     pub(super) expected_settings: Result<&'static str, &'static str>,
 }
 
+/// A command selecting from a windowed past run, and whether its plan counts the window as taken from that run.
+pub(super) struct InheritedWindowTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_inherited: bool,
+}
+
 /// A local command line, and what inheritance makes of it: the command it runs, none when it starts from no past run, or a fragment of the refusal.
 pub(super) struct InheritedArgvTestCase {
     pub(super) description: &'static str,

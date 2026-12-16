@@ -357,8 +357,7 @@ fn executed_clone<'py>(
 }
 
 fn failed_items(result: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
-    let py: Python<'_> = result.py();
-    let status: Bound<'_, PyAny> = host_entry(py, ExecutorHost::CloneStatus)?;
+    let status: Bound<'_, PyAny> = host_entry(result.py(), ExecutorHost::CloneStatus)?;
     let (failed, warning) = (
         native_field(&status, "FAILED")?,
         native_field(&status, "WARNING")?,

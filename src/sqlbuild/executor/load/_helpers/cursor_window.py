@@ -26,8 +26,10 @@ def self_managed_cursor_read(
     connection: Any,
     statement_recorder: StatementRecorder,
 ) -> dict[str, object]:
-    """The read's `cursor`: the flags, else the target's maximum, as text and SQLLoad's type."""
+    """The read's `cursor`: the flags, else the target's maximum; unbounded without a column."""
 
+    if source_entry.cursor_column is None:
+        return {"column": None, "start": None, "end": None, "column_type": None}
     start: object | None = (
         runtime.start_cursor_ts if runtime.start_cursor_ts is not None else runtime.start_cursor_int
     )

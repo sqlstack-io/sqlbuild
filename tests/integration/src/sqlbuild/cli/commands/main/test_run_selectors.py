@@ -12,17 +12,20 @@ from _pytest.capture import CaptureResult
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InheritedRunSettingsTestCase,
+    InheritedWindowRebuildTestCase,
     RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
     UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    backfill_totals,
     built_day,
     recalled_run_ids,
     recorded_build_settings,
     write_run_selector_project,
     write_run_settings_project,
+    write_windowed_totals_project,
 )
 
 
@@ -162,6 +165,40 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
         test_case.expected_day,
         {"vars": {"day": 7}},
     ), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedWindowRebuildTestCase(
+            description="failed: rebuilds a backfill's failed model without a cursor in its window",
+            window=("--start-cursor-int", "3", "--end-cursor-int", "6"),
+            expected_flag=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_backfill_whose_model_without_cursor_failed_when_rebuilding_its_failures_then_it_runs(
+    test_case: InheritedWindowRebuildTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_windowed_totals_project(tmp_path, flag="x")
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    backfill: int = main([*project, "build", *test_case.window])
+    [run_id] = recalled_run_ids(tmp_path)
+    write_windowed_totals_project(tmp_path, flag=str(test_case.expected_flag))
+    capsys.readouterr()
+
+    exit_code: int = main([*project, "build", "--select", f"failed:{run_id}"])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    orders_total, totals = backfill_totals(tmp_path)
+    assert (backfill, exit_code, totals) == (
+        1,
+        0,
+        [(orders_total, test_case.expected_flag)],
+    ), captured.out + captured.err
 
 
 @pytest.mark.parametrize(
