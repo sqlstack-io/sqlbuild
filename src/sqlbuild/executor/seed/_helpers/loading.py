@@ -138,11 +138,8 @@ def write_seed_metadata(
             query_change_tracking=query_change_tracking,
             fingerprint_writes=fingerprint_writes,
         )
+    except FingerprintWriteError as exc:
+        return {"error": exc, "code": exc.code, "error_help": exc.help}, ()
     except Exception as exc:
-        written: bool = isinstance(exc, FingerprintWriteError)
-        return {
-            "error": exc,
-            "code": exc.code if written else SEED_LOAD_FAILED_CODE,
-            "error_help": exc.help if written else None,
-        }, ()
+        return {"error": exc, "code": SEED_LOAD_FAILED_CODE, "error_help": None}, ()
     return None, warnings

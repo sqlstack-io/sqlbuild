@@ -141,6 +141,16 @@ def test_given_documented_seed_yaml_audits_when_building_then_audits_run_on_the_
             expected_rows=((1, 450), (3, -1)),
             expected_output_fragments=("expression_is_true        WARN",),
         ),
+        SeedAuditPromotionE2ETestCase(
+            description="immediate promotion replaces the rows before an error-severity audit fails",
+            expression_severity="error",
+            second_csv="waffle_type_id,price_cents\n1,450\n1,610\n",
+            expected_exit_code=1,
+            expected_rows=((1, 450), (1, 610)),
+            expected_output_fragments=("target table already replaced",),
+            settings_config='[settings]\ntable_promotion_mode = "immediate"\n',
+            expected_next_build_fragment="waffle_types  (seed_changed)",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -154,7 +164,7 @@ def test_given_a_changed_seed_when_its_audits_run_then_only_passing_rows_are_pro
         repo_files={
             "sqlbuild_project.toml": (
                 'name = "waffle_seed_audits"\nadapter = "duckdb"\n'
-                '[connection]\ndatabase = "waffles.duckdb"\n'
+                '[connection]\ndatabase = "waffles.duckdb"\n' + test_case.settings_config
             ),
             **{name: (_PROMOTION_FIXTURE / name).read_text() for name in _PROMOTION_FILES},
         },
@@ -179,3 +189,8 @@ def test_given_a_changed_seed_when_its_audits_run_then_only_passing_rows_are_pro
         sql="SELECT waffle_type_id, price_cents FROM waffle_types ORDER BY 1, 2",
     )
     assert tuple(rows) == test_case.expected_rows
+    if test_case.expected_next_build_fragment:
+        following: subprocess.CompletedProcess[str] = run_sqb(
+            command=("build",), project_dir=project_dir
+        )
+        assert test_case.expected_next_build_fragment in following.stdout + following.stderr

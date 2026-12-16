@@ -47,6 +47,8 @@ def execute_seed(
         schema_prepared=schema_prepared,
         staged_audits=audits if staged else None,
     )
+    if failure is None and not staged and audits is not None:
+        failure = audit_failure(results=audits(overrides=None), consequence=TABLE_ALREADY_REPLACED)
     warnings: tuple[str, ...] = ()
     if failure is None:
         failure, warnings = write_seed_metadata(
@@ -56,8 +58,6 @@ def execute_seed(
             statement_recorder=statement_recorder,
             fingerprint=(run_id, query_change_tracking, fingerprint_writes),
         )
-    if failure is None and not staged and audits is not None:
-        failure = audit_failure(results=audits(overrides=None), consequence=TABLE_ALREADY_REPLACED)
     fields: dict[str, Any] = {
         "seed_name": seed_entry.name,
         "duration_ms": int((time.monotonic() - start) * 1000),

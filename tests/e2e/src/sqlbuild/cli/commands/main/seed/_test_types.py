@@ -57,3 +57,5 @@ class SeedAuditPromotionE2ETestCase:
     expected_exit_code: int
     expected_rows: tuple[tuple[object, ...], ...]
     expected_output_fragments: tuple[str, ...]
+    settings_config: str = ""
+    expected_next_build_fragment: str = ""
