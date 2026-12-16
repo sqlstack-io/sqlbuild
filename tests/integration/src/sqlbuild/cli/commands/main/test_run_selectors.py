@@ -21,6 +21,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    FAIL_FAST_SELECTOR_PROJECT_FILES,
     backfill_totals,
     built_day,
     recalled_run_ids,
@@ -67,6 +68,59 @@ def test_given_a_failed_local_build_when_planning_with_run_selectors_then_its_re
     selectors: list[str] = [
         selector.format(run=run_id, prefix=run_id[:8]) for selector in test_case.selectors
     ]
+
+    exit_code: int = main(
+        ["--project-dir", str(tmp_path), "--no-color", "plan", "--json", *selectors]
+    )
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert exit_code == 0, captured.err
+    plan: dict[str, Any] = json.loads(captured.out)
+    assert (
+        sorted(model["name"] for model in plan["models"]),
+        plan["audits"],
+    ) == (test_case.expected_models, test_case.expected_audits), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunSelectorPlanTestCase(
+            description="failed: plans a fail-fast build's failure and the node it never reached",
+            selectors=("failed:{run}",),
+            expected_models=["aaa_broken", "zzz_healthy"],
+            expected_audits=[],
+        ),
+        RunSelectorPlanTestCase(
+            description="skipped: holds back the reader of the failure, not the node never reached",
+            selectors=("+skipped:{run}",),
+            expected_models=["aaa_broken", "mmm_reads_broken"],
+            expected_audits=[],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_fail_fast_local_build_when_planning_with_run_selectors_then_unreached_nodes_are_failed(
+    test_case: RunSelectorPlanTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_selector_project(tmp_path, files=FAIL_FAST_SELECTOR_PROJECT_FILES)
+    main(
+        [
+            "--project-dir",
+            str(tmp_path),
+            "--no-color",
+            "build",
+            "--no-tests",
+            "--fail-fast",
+            "--concurrency",
+            "1",
+        ]
+    )
+    capsys.readouterr()
+    [run_id] = recalled_run_ids(tmp_path)
+    selectors: list[str] = [selector.format(run=run_id) for selector in test_case.selectors]
 
     exit_code: int = main(
         ["--project-dir", str(tmp_path), "--no-color", "plan", "--json", *selectors]
