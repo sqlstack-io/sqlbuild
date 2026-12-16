@@ -287,14 +287,15 @@ describe('the plan page command line', () => {
 		const now = Date.parse('2026-12-16T15:00:00Z');
 		const range = (flags: string) => rangeProblem(parseCommand(`sqb build --select orders ${flags}`), now);
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09T00:00:00Z')).toEqual({ text: '`--end-cursor-ts` is before the start', flag: '--end-cursor-ts' });
-		// The end is exclusive, so an end at the start holds nothing.
-		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-10T00:00:00Z')?.text).toBe('`--end-cursor-ts` is before the start');
+		// Both ends are included, so an end at the start is a range of one.
+		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-10T00:00:00Z')).toBeNull();
+		expect(range('--start-cursor-ts 2026-12-10t00:00:00z --end-cursor-ts 2026-12-09t00:00:00z')?.flag).toBe('--end-cursor-ts');
 		// Up to today's midnight is whole days; one second past it reaches into today.
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-16T00:00:00Z')).toBeNull();
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-16T00:00:01Z')?.text).toBe('`--end-cursor-ts` is past yesterday, the last whole day');
 		// Numbers compare as numbers, not text: 900 is before 1200.
 		expect(range('--start-cursor-int 1200 --end-cursor-int 900')).toEqual({ text: '`--end-cursor-int` is before the start', flag: '--end-cursor-int' });
-		expect(range('--start-cursor-int 1200 --end-cursor-int 1200')?.text).toBe('`--end-cursor-int` is the start, so the range is empty');
+		expect(range('--start-cursor-int 1200 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor-int 900 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor 1300 --end-cursor 1200')?.flag).toBe('--end-cursor');
 		expect(range('--start-cursor 2026-12-10T00:00:00Z --end-cursor 2026-12-17T00:00:00Z')?.flag).toBe('--end-cursor');

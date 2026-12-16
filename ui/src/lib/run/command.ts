@@ -242,7 +242,7 @@ export function changedBuildLabel({ changed, neverBuilt, downstream, failing }: 
 }
 
 /** An RFC 3339 timestamp with a zone, the form the server reads a job run's window in. */
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
 
 /** The cursor-window flags of each cursor type, as `sqb build` names them. */
 export const WINDOW_FLAGS = {
@@ -380,18 +380,20 @@ const DAY = 86_400_000;
 const WHOLE = /^-?\d+$/;
 
 /**
- * Why a range written in the right form still can't run: it ends where or before it starts, or a timestamp range
- * reaches into today, which isn't over. Each end is exclusive. `flag` is the end it is about, to underline.
+ * Why a range written in the right form still can't run: it ends before it starts, or a timestamp range reaches
+ * into today, which isn't over. Both ends are included, so an end at the start is a range of one. `flag` is the end
+ * it is about, to underline.
  */
 export function rangeProblem(parts: CommandParts, now: number): { text: string; flag: string } | null {
 	for (const [startFlag, endFlag] of [WINDOW_FLAGS.timestamp, WINDOW_FLAGS.integer, PLAIN_WINDOW_FLAGS]) {
 		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
 		if (typeof start !== 'string' || typeof end !== 'string') continue;
 		if (TIMESTAMP.test(start) && TIMESTAMP.test(end)) {
-			if (Date.parse(end) <= Date.parse(start)) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
-			if (Date.parse(end) > Math.floor(now / DAY) * DAY) return { text: `\`${endFlag}\` is past yesterday, the last whole day`, flag: endFlag };
-		} else if (WHOLE.test(start) && WHOLE.test(end) && BigInt(end) <= BigInt(start)) {
-			return { text: BigInt(end) < BigInt(start) ? `\`${endFlag}\` is before the start` : `\`${endFlag}\` is the start, so the range is empty`, flag: endFlag };
+			const [from, to] = [Date.parse(start.toUpperCase()), Date.parse(end.toUpperCase())];
+			if (to < from) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
+			if (to > Math.floor(now / DAY) * DAY) return { text: `\`${endFlag}\` is past yesterday, the last whole day`, flag: endFlag };
+		} else if (WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
+			return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
 		}
 	}
 	return null;

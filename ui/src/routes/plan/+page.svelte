@@ -190,7 +190,8 @@
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
 	/** A range that ends before it starts, or in a day not over yet: refused here, on its end flag, before anything is planned. */
-	const rangeRefused = $derived(rangeProblem(parts, app.now));
+	// By the day, not the clock: the refusal changes only when the day does.
+	const rangeRefused = $derived(rangeProblem(parts, Date.parse(today)));
 	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
@@ -613,7 +614,8 @@
 	}
 	/** The focus left the date list's calendar for somewhere other than the command box, as a blur of the box would. */
 	function calendarLeft(to: EventTarget | null) {
-		if (to === cmdEl) return;
+		// Leaving the window keeps the list, as leaving it from the command box does.
+		if (to === cmdEl || !document.hasFocus()) return;
 		cmdFocused = false;
 		overWord = false;
 		settle();
