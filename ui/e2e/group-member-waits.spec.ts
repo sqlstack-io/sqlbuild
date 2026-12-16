@@ -48,7 +48,7 @@ test('a member held until its not_before time reads apart from one waiting on up
 	await expect(tree.locator('[data-row="fold:held"]')).toContainText('Waiting until a set time (1)');
 	await expect(tree.locator('[data-row="fold:held"]')).toHaveAttribute('aria-expanded', 'true');
 	const held = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'partner_export_job', exact: true }) }).locator('.note');
-	await expect(held).toHaveText(/^waiting until 23:00 Europe\/London \(not_before\) · in 2h · #\d+ · queued /);
+	await expect(held).toHaveText(/^not before 23:00 Europe\/London · in 2h · #\d+ · queued /);
 	await expect(tree.locator('[data-row="fold:upstream"]')).toContainText('Waiting on upstream jobs (1)');
 	const summary = page.getByTestId('run-summary');
 	await expect(summary).toContainText('1 waiting until a set time');
