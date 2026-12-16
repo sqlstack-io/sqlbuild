@@ -182,10 +182,12 @@ test('a time end at its start is refused as sqb refuses it, and no check or plan
 	await page.waitForTimeout(1_000);
 	expect(await checks()).toBe(0);
 	// The same range a day long is checked and planned.
-	await command.fill('sqb build --select customer_status --start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10');
+	await command.fill('sqb build --select customer_status --start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-10');
 	await command.press('Escape');
 	await expect.poll(checks, { timeout: 20_000 }).toBeGreaterThan(0);
 	await expect(page.getByTestId('adhoc-error')).toHaveCount(0);
+	// A range typed as dates is said in words; a date end includes its day.
+	await expect(page.getByTestId('plan-range-chip')).toHaveText('Thu 10 Dec · 1 day', { timeout: 20_000 });
 });
 
 test('when the date list closes under the calendar, the focus goes back to the command box', async ({ page }) => {
@@ -238,6 +240,12 @@ test('the date list’s calendar takes the keys: Down from the last row, arrows,
 	// A day already typed is where the keys start; a month alone starts on its first day.
 	await toCalendar('2026-11-20');
 	await expect(focused).toHaveAttribute('data-day', '2026-11-20');
+	// A month still to come keeps the list, with no row lit, and opens the calendar on yesterday.
+	await command.fill('sqb build --select customer_status --start-cursor-ts 2027-01');
+	await expect(list.getByRole('option').first()).toBeVisible();
+	await expect(list.locator('[role=option].on')).toHaveCount(0);
+	for (let i = 0; i <= (await list.getByRole('option').count()); i++) await command.press('ArrowDown');
+	await expect(focused).toHaveAttribute('data-day', yesterday);
 	await toCalendar('2026-11');
 	await expect(focused).toHaveAttribute('data-day', '2026-11-01');
 	// Up from the first week goes to the heading, and Up again back to the command with its list open.

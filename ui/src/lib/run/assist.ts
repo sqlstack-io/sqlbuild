@@ -372,7 +372,7 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const today = dayOf(data.now ?? Date.now());
 	const other = side === 'start' ? dayIn('end', parts.flags[endFlag]) : dayIn('start', parts.flags[startFlag]);
 	const query = text.slice(at.start, caret);
-	const { rows, miss } = dateRows({ side, query, other, today });
+	const { rows, miss, later } = dateRows({ side, query, other, today });
 	// The day the value there already means: a whole day, or a time within one. A month, with or without part of a
 	// day after it, means yesterday when yesterday is in it, else its first day.
 	const dated = /^(\d{4}-\d{2}-\d{2})(t|$)/i.exec(at.value)?.[1];
@@ -390,7 +390,7 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 		...(data.can('run.rewrite_history') ? [] : [{ tone: 'lock' as const, text: 'No access (`run.rewrite_history`)' }]),
 		{ tone: 'info', text: side === 'end' ? 'Whole UTC days, this one included' : 'Whole UTC days' }
 	];
-	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole, start: at.start, end: at.end, title, typed: miss || whole ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
+	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole || later, start: at.start, end: at.end, title, typed: miss || whole || later ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
 }
 
 /** The suggestions at the caret, or null when there is nothing to offer. */

@@ -54,20 +54,23 @@ export const monthShort = (day: string) => fmt(day, { month: 'short' });
 
 /**
  * A range's two flag values in words: `9 Dec – 15 Dec · 7 days`, `from 9 Dec` or `up to 15 Dec`. Null unless each
- * value given is a whole UTC day, and the end isn't before the start.
+ * value given is a whole UTC day, as a midnight or a date, and the end isn't before the start. A date end includes
+ * its day; a midnight end is the cutoff, so it ends the day before.
  */
 export function windowText(start: unknown, end: unknown, today: string): string | null {
-	const [first, last] = [typeof start === 'string' ? dayIn('start', start) : null, typeof end === 'string' ? dayIn('end', end) : null];
+	const day = (side: Side, value: unknown) => (typeof value !== 'string' ? null : (dayIn(side, value) ?? (isDay(value) ? value : null)));
+	const [first, last] = [day('start', start), day('end', end)];
 	if ((start != null && !first) || (end != null && !last) || (!first && !last)) return null;
 	if (first && last) return last < first ? null : first === last ? `${longDay(first, today)} · 1 day` : `${shortDay(first, today)} – ${shortDay(last, today)} · ${plural(daysIn(first, last), 'day')}`;
 	return first ? `from ${shortDay(first, today)}` : `up to ${shortDay(last!, today)}`;
 }
 
-/** A whole-number cursor range in words: `1200 – 1300`, `from 1200` or `up to 1300`. Null unless each value given is a whole number. */
+/** A whole-number cursor range in words: `1200 – 1300`, `1200` alone for one value, `from 1200` or `up to 1300`. Null unless each value given is a whole number. */
 export function numberText(start: unknown, end: unknown): string | null {
 	const whole = (value: unknown) => (typeof value === 'number' && Number.isInteger(value)) || (typeof value === 'string' && /^-?\d+$/.test(value));
 	if ((start != null && !whole(start)) || (end != null && !whole(end)) || (start == null && end == null)) return null;
-	return start != null && end != null ? `${start} – ${end}` : start != null ? `from ${start}` : `up to ${end}`;
+	if (start != null && end != null) return BigInt(start as string) === BigInt(end as string) ? `${start}` : `${start} – ${end}`;
+	return start != null ? `from ${start}` : `up to ${end}`;
 }
 
 /** One suggested day: the word that means it, and a few words about it. */
@@ -122,9 +125,10 @@ function typedDays(query: string, today: string): DateRow[] {
 /**
  * The days to offer for what was typed: the words, a count of days such as `-14d`, and whole days completed from
  * part of a date. Only days the range can take: none after yesterday, none on the wrong side of the other end.
- * `miss` says why the typed text gives none.
+ * `miss` says why the typed text gives none. `later`: the typed text names a day not over yet, which plans as `sqb`
+ * plans it, so the usual days are listed with none suggested.
  */
-export function dateRows(ask: DateAsk): { rows: DateRow[]; miss: string | null } {
+export function dateRows(ask: DateAsk): { rows: DateRow[]; miss: string | null; later?: boolean } {
 	const { side, other, today } = ask;
 	const yesterday = addDays(today, -1);
 	const q = ask.query.toLowerCase();
@@ -143,8 +147,8 @@ export function dateRows(ask: DateAsk): { rows: DateRow[]; miss: string | null }
 	if (rows.length) return { rows, miss: null };
 	const day = found[0]?.day;
 	const said = '`' + ask.query + '`';
-	// A day not over yet is left as typed, with nothing to suggest: it plans as `sqb` plans it.
-	if (day && day > yesterday) return { rows: [], miss: null };
+	// A day not over yet is left as typed: it plans as `sqb` plans it.
+	if (day && day > yesterday) return { rows: unique(all.filter((r) => fits(r.day))), miss: null, later: true };
 	const miss = !day
 		? `Not a date: ${said}. Try \`yesterday\`, \`-7d\` or \`${yesterday}\``
 		: side === 'end'
