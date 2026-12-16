@@ -106,7 +106,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         "@loader(write_strategy='replace')\n"
@@ -122,7 +122,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         "@loader(write_strategy='replace')\n"
@@ -138,7 +138,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         '@loader(write_strategy="replace")\n'
@@ -225,7 +225,7 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.supports_session_warehouse = True\n"
     "def use_session_warehouse(self, *, connection, warehouse):\n"
     '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-    '        log.write(f"USE {warehouse}\\n")\n'
+    '        log.write(f"{os.getpid()} USE {warehouse}\\n")\n'
     "    self._session_warehouse = warehouse\n"
     "def current_session_warehouse(self, *, connection):\n"
     '    return getattr(self, "_session_warehouse", "HOME_WH")\n'
@@ -235,7 +235,7 @@ WAREHOUSE_HOOK: str = (
     "_connect = DuckDbAdapter.connect\n"
     "def connect(self, config):\n"
     '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-    "        log.write(f\"CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
+    "        log.write(f\"{os.getpid()} CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
     "    return _connect(self, config)\n"
     "DuckDbAdapter.connect = connect\n"
 )
@@ -715,26 +715,35 @@ def error_code(document: dict[str, Any]) -> str | None:
 
 
 def warehouse_switches(log: str) -> list[str]:
-    """Each warehouse the warehouse log records a switch to, in order."""
-    used: Iterable[str] = filter(lambda line: line.startswith("USE "), log.splitlines())
-    return [line.removeprefix("USE ") for line in used]
+    """Each warehouse the warehouse log records a switch to, in order. Each line is the writing
+    process's id, then USE, CONNECT or LOAD, then a warehouse or loader name."""
+    lines: Iterable[list[str]] = (line.split(" ", 2) for line in log.splitlines())
+    return [line[2] for line in filter(lambda line: line[1] == "USE", lines)]
 
 
 def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:
     """Each of `loaders` with the warehouse current when the warehouse log records it ran: the last
-    switch or connection opened before it."""
-    lines: list[list[str]] = [line.split(" ", 1) for line in log.splitlines()]
-    current: list[str] = list(
+    switch or connection its own process opened before it. Other processes, such as the served
+    location's warehouse sync, write to the same log at the same time."""
+    lines: list[list[str]] = [line.split(" ", 2) for line in log.splitlines()]
+    current: list[dict[str, str]] = list(
         accumulate(
             lines,
-            lambda warehouse, line: {"USE": line[1], "CONNECT": line[1]}.get(line[0], warehouse),
-            initial="HOME_WH",
+            lambda by_process, line: (
+                by_process
+                | {
+                    line[0]: {"USE": line[2], "CONNECT": line[2]}.get(
+                        line[1], by_process.get(line[0], "HOME_WH")
+                    )
+                }
+            ),
+            initial={},
         )
     )
     ran: dict[str, str] = dict(
-        (line[1], warehouse)
-        for line, warehouse in filter(
-            lambda pair: pair[0][0] == "LOAD", zip(lines, current[1:], strict=True)
+        (line[2], by_process.get(line[0], "HOME_WH"))
+        for line, by_process in filter(
+            lambda pair: pair[0][1] == "LOAD", zip(lines, current[1:], strict=True)
         )
     )
     return {loader: ran.get(loader, "did not run") for loader in loaders}
