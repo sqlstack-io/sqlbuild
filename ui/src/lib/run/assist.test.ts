@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
-import { applyItem, assist, refusedRange, type AssistData } from './assist';
+import { applyItem, assist, dayItem, refusedRange, type AssistData } from './assist';
+import { dateRows } from './dates';
 
 const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
 const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
@@ -150,6 +151,57 @@ describe('the commands, on a page that starts with no command', () => {
 		expect(commands('sqb build ')?.kind).not.toBe('verb');
 		expect(commands('sqb build', 3)?.kind).not.toBe('verb');
 		expect(at('sqb bu')?.kind).not.toBe('verb');
+	});
+});
+
+describe('the days for a date range', () => {
+	// Noon on 16 Dec 2026, so yesterday is the 15th and the newest whole day.
+	const NOW = Date.parse('2026-12-16T12:00:00Z');
+	const days = (text: string, over?: Partial<AssistData>) => at(text, { now: NOW, ...over });
+
+	it('writes a first day as its midnight and a last day as the midnight after it, each end on its own', () => {
+		const start = days('sqb build --select orders --start-cursor-ts ')!;
+		expect(start.kind).toBe('date');
+		expect(start.items[0]).toMatchObject({ label: 'yesterday', insert: '2026-12-15T00:00:00Z', day: '2026-12-15', next: false });
+		const end = days('sqb build --select orders --start-cursor-ts 2026-12-01T00:00:00Z --end-cursor-ts ')!;
+		expect(end.items[0]).toMatchObject({ label: 'yesterday', insert: '2026-12-16T00:00:00Z' });
+		expect(end.items[0].facts.map((f) => f.text)).toEqual(['Tue 15 Dec', '15 days from 1 Dec', 'Latest whole day']);
+		expect(end.notes.at(-1)!.text).toBe('Whole UTC days, this one included');
+		// The end being typed is held with the start before it, so the plan never sees half a range.
+		expect(end.from).toBe('sqb build --select orders '.length);
+	});
+
+	it('goes on from the first day to the last only for a job run, which sqb refuses with one end', () => {
+		const job = days('sqb build --select job:core_build --start-cursor-ts ')!;
+		expect(job.items[0]).toMatchObject({ insert: '2026-12-15T00:00:00Z --end-cursor-ts', next: true });
+		expect(days('sqb build --select job:core_build --end-cursor-ts ')!.notes[0].text).toBe('Add `--start-cursor-ts` too');
+		// The plain flag a job run doesn't take is rewritten as the timestamp one.
+		const plain = days('sqb build --select job:core_build --start-cursor ')!;
+		expect(applyItem('sqb build --select job:core_build --start-cursor ', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor-ts 2026-12-15T00:00:00Z --end-cursor-ts ');
+	});
+
+	it('offers days after the plain cursor flags unless what is selected has integer cursors', () => {
+		expect(days('sqb build --select orders --start-cursor ', { cursors: 'timestamp' })!.items[0].insert).toBe('2026-12-15T00:00:00Z');
+		expect(days('sqb build --select orders --start-cursor ', { cursors: 'integer' })?.kind).not.toBe('date');
+		expect(days('sqb build --select orders --end-cursor ', { cursors: 'mixed' })!.miss).toMatch(/mixes timestamp and integer cursors\. Use `--end-cursor-ts`/);
+	});
+
+	it('keeps the range the right way round and over by yesterday', () => {
+		const end = days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-1')!;
+		expect(end.items.map((i) => i.day)).toEqual(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
+		expect(days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-0')!.miss).toBe('`2026-12-0` is before the start, 10 Dec');
+		expect(days('sqb build --end-cursor-ts 2026-12-16')!.miss).toBe("`2026-12-16` isn't over yet. A range ends with yesterday");
+		const picked = dayItem(end, '2026-12-12');
+		expect(picked.insert).toBe('2026-12-13T00:00:00Z');
+		expect(picked.facts[1].text).toBe('3 days from 10 Dec');
+	});
+
+	it('counts days from the other end, and back from today for a first day', () => {
+		const today = '2026-12-16';
+		expect(dateRows({ side: 'end', query: '14d', other: '2026-11-20', today }).rows.map((r) => r.day)).toEqual(['2026-12-03']);
+		expect(dateRows({ side: 'start', query: '-14', other: null, today }).rows.map((r) => r.day)).toEqual(['2026-12-02']);
+		expect(dateRows({ side: 'start', query: '2026-12-20', other: null, today }).miss).toBe('`2026-12-20` is in the future. A range ends with yesterday');
+		expect(dateRows({ side: 'start', query: '2026-12-12', other: '2026-12-08', today }).miss).toBe('`2026-12-12` is after the end, 8 Dec');
 	});
 });
 

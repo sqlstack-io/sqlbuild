@@ -31,15 +31,16 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, windowOf, withFullRefresh, withVerb, withWindow } from '$lib/run/command';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
+	import AssistDates from '$lib/run/assist/dates.svelte';
+	import { dayOf, windowText, type CursorKind } from '$lib/run/dates';
 	import Said from '$lib/run/assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';
-	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
@@ -108,8 +109,19 @@
 	/** The project's variables on the target, for `--vars`. */
 	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
 	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
+	/**
+	 * The cursors of what the last checked command selects, which say what the plain `--start-cursor` takes. Read from
+	 * the plan on screen alone: the suggestions decide what the plan leaves out, so this can't in turn depend on it.
+	 */
+	const cursorKind = $derived.by((): CursorKind => {
+		const byKey = new Map((snapshotNodes.data ?? []).map((n) => [n.key, n.cursor]));
+		const kinds = new Set((shown?.selection ?? []).flatMap((key) => byKey.get(key) ?? []));
+		return kinds.size > 1 ? 'mixed' : ([...kinds][0] ?? null);
+	});
 	const assisted = $derived(
-		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO }) : null
+		acOpen
+			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: app.now, cursors: cursorKind })
+			: null
 	);
 	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
 	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value' || assisted.kind === 'verb') ? { from: assisted.from, end: assisted.end } : null);
@@ -772,12 +784,19 @@
 		void refusalShown;
 		if (cmdEl) textBox = { left: cmdEl.offsetLeft, top: cmdEl.offsetTop, width: cmdEl.clientWidth };
 	});
-	/** The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but the first four are counted. */
+	/**
+	 * The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but
+	 * the first four are counted. A date range is one chip in words, first; hovering it gives the options as typed.
+	 */
 	const optionChips = $derived.by(() => {
-		const options = Object.entries(shown?.settings ?? {}).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
+		const settings: Record<string, unknown> = shown?.settings ?? {};
+		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
+		const said = pair ? windowText(settings[pair[0]], settings[pair[1]], dayOf(app.now)) : null;
+		const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
+		const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
 		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
 		const all: { lead?: string; text: string; withheld?: boolean }[] = [...options, ...variables];
-		return { shown: all.slice(0, 4), more: all.slice(4) };
+		return { range, shown: all.slice(0, range ? 3 : 4), more: all.slice(range ? 3 : 4) };
 	});
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -916,6 +935,8 @@
 			{#if assisted && listShowing}
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
 					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
+				{:else if assisted.kind === 'date'}
+					<AssistDates result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} />
 				{:else}
 					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{/if}
@@ -934,10 +955,6 @@
 			Run {shortRunId(run.run)} is still running: failed so far ({run.failed}) and what they block ({run.skipped}). What fails after you start this isn't included.
 		</p>
 	{/each}
-
-	{#if job && jobDetail.data && !jobWork}
-		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>
-	{/if}
 
 	{#if notInDemo}
 		<div class="not-in-demo" data-testid="plan-not-in-demo">
@@ -983,6 +1000,7 @@
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
+					{#if optionChips.range}<span class="sb-tag chip range" title={optionChips.range.title} data-testid="plan-range-chip">{optionChips.range.text}</span>{/if}
 					{#each optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? 'Variable, its value needs view.sql' : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
 					{#if optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={optionChips.more.map((chip) => chip.text).join('\n')}>+{optionChips.more.length}</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
@@ -1460,6 +1478,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* A range in words is short and never cut. */
+	.summary .chip.range {
+		max-width: none;
+		font-variant-numeric: tabular-nums;
+	}
 	.summary .chip span {
 		margin-right: 6px;
 	}
@@ -1471,16 +1494,6 @@
 	}
 	.within code {
 		font-family: var(--font-mono);
-	}
-	.data {
-		display: flex;
-		align-items: flex-start;
-		gap: 14px;
-		padding: 8px 24px;
-		border-bottom: 1px solid var(--border);
-	}
-	.data > .faint {
-		padding-top: 3px;
 	}
 	.tabs {
 		margin-left: 12px;

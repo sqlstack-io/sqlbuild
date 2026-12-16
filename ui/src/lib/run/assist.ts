@@ -1,12 +1,14 @@
 // What the Plan page's command line suggests at the caret: the target's warehouses after `--warehouse`, the project's
 // variables and their values after `--vars`, the verb's options after `-`, selectors from the selection bar's
-// vocabulary, and a flag's own choices. Each value says who set it: the project, the target, a job or this command.
+// vocabulary, whole UTC days after the cursor flags, and a flag's own choices. Each value says who set it: the project, the target, a job or this command.
 // Pure: the page draws the result and applies a pick with `applyItem`.
 
 import { WITHHELD, type Capability, type EffectiveWarehouse, type LaunchVerb, type SelectionVariable, type SelectionVariables, type SelectionVocabulary, type SnapshotNode } from '$lib/api';
 import { commandJob, mergeVars, parseCommand, selectorOf, settledJobCommand, shellQuote, tokenAt, tokenize, type CommandParts } from './command';
 import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { suggest as suggestSelection, typedFragment, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
+import { plural } from '$lib/format/plural';
+import { dateRows, dayIn, dayOf, daysIn, END_FLAG, longDay, PLAIN_FLAGS, shortDay, stampOf, START_FLAG, type CursorKind, type DateRow, type Side } from './dates';
 
 /** Who set a value, which its colour shows: the project, the target, a job, or this command. */
 export type From = 'project' | 'target' | 'job' | 'run';
@@ -38,6 +40,8 @@ export type Item = {
 	count?: number;
 	/** One line saying what it is for. */
 	about?: string;
+	/** The UTC day a date means, for the calendar to show. */
+	day?: string;
 	/** A selector, drawn as the selection bar draws it. */
 	selector?: { type: string | null; label: string; plus: boolean; complete: boolean };
 };
@@ -46,7 +50,7 @@ export type Item = {
 export type Note = { tone: 'warn' | 'lock' | 'info'; text: string };
 
 export type Assist = {
-	kind: 'verb' | 'warehouse' | 'var-name' | 'var-value' | 'flag' | 'selector' | 'other';
+	kind: 'verb' | 'warehouse' | 'var-name' | 'var-value' | 'flag' | 'selector' | 'date' | 'other';
 	start: number;
 	end: number;
 	/** Where the option being typed starts, its flag included, so the page can plan without it until it is finished. */
@@ -64,6 +68,11 @@ export type Assist = {
 	notes: Note[];
 	/** The variable whose value is being typed. */
 	subject?: Item;
+	/**
+	 * The day being typed: which end, the other end when the command holds it, and whether picking a start goes on
+	 * to the end, which only a job run needs. `rewrite`: the plain flag typed is written as the timestamp one.
+	 */
+	dates?: { side: Side; other: string | null; today: string; chain: boolean; endFlag: string; rewrite: boolean; job: boolean };
 };
 
 /** What the suggestions are drawn from besides the command table. */
@@ -79,6 +88,10 @@ export type AssistData = {
 	can: (action: Capability) => boolean;
 	/** The page starts with no command, so the commands are suggested while the command's own word is typed. */
 	commands?: boolean;
+	/** The clock, which says what yesterday is. */
+	now?: number;
+	/** The cursors of what the command selects, which decide what the plain `--start-cursor` and `--end-cursor` take. */
+	cursors?: CursorKind;
 };
 
 type Span = { start: number; end: number; value: string };
@@ -90,8 +103,11 @@ export function spans(text: string): Span[] {
 	return out;
 }
 
-/** Flags offered first among those the typed text matches: `--v` means `--vars` before `--verbose`. */
-const LEAD_FLAGS = ['--select', '--exclude', '--warehouse', '--vars'];
+/**
+ * Flags offered first among those the typed text matches: `--v` means `--vars` before `--verbose`, and the
+ * timestamp flags, which suggest days, come before the plain pair.
+ */
+const LEAD_FLAGS = ['--select', '--exclude', '--warehouse', '--vars', START_FLAG, END_FLAG];
 /** Verbs whose warehouse is the target's query warehouse; every other verb builds on its build warehouse. */
 const QUERY_WAREHOUSE_VERBS: ReadonlySet<LaunchVerb> = new Set(['test', 'freshness', 'janitor']);
 const GROUP_TAG: Record<string, string> = { build: 'Build default', query: 'Query default', sync: 'Sync default' };
@@ -290,12 +306,8 @@ function selectorAssist(text: string, caret: number, parts: CommandParts, data: 
 	return { kind: 'selector', from, finished: whole, start: ctx.start, end: ctx.end, title: 'Selectors', typed, unsure: !!items.length && !!typed && !lead.startsWith(typed), items, miss: items.length ? null : `Nothing matches \`${ctx.text}\``, notes: [] };
 }
 
-/** A flag's own choices, such as `--reach`'s, or today for a timestamp. */
-function choiceItems(spec: FlagSpec, typed: string): Item[] {
-	if (spec.choices) return spec.choices.filter((c) => c.startsWith(typed)).map((c) => ({ key: c, label: c, insert: c, facts: [], tags: [], detail: [] }));
-	const today = `${new Date().toISOString().slice(0, 10)}T00:00:00Z`;
-	return spec.type === 'timestamp' && !typed ? [{ key: today, label: today, insert: today, facts: [{ text: 'Today 00:00 UTC' }], tags: [], detail: [] }] : [];
-}
+/** A flag's own choices, such as `--reach`'s. */
+const choiceItems = (spec: FlagSpec, typed: string): Item[] => (spec.choices ?? []).filter((c) => c.startsWith(typed)).map((c) => ({ key: c, label: c, insert: c, facts: [], tags: [], detail: [] }));
 
 /** The commands, while the command's own word is typed or still missing: `sqb`, `sqb te` or `bu`; none on an empty box, which shows the starting points. */
 function verbAssist(text: string, caret: number): Assist | null {
@@ -310,6 +322,68 @@ function verbAssist(text: string, caret: number): Assist | null {
 	const prefix = start === 0 || !lead || start === all[0].start ? 'sqb ' : '';
 	const items: Item[] = VERBS.filter((v) => v.name.startsWith(typed)).map((v) => ({ key: v.name, label: v.name, insert: `${prefix}${v.name}`, facts: [{ text: v.description }], tags: [], detail: [] }));
 	return { kind: 'verb', from: start, start, end, title: 'Commands', typed, items, miss: items.length ? null : `No command \`sqb ${typed}\``, notes: [] };
+}
+
+/** A day as a suggestion: what it writes, the day it is, and the range it makes with the command's other end. */
+function dateItem(row: DateRow, dates: NonNullable<Assist['dates']>): Item {
+	const { side, other, today, chain, endFlag, rewrite } = dates;
+	const [first, last] = side === 'start' ? [row.day, other] : [other, row.day];
+	const span = !first || !last ? null : first === last ? '1 day' : side === 'start' ? `${plural(daysIn(first, last), 'day')} to ${shortDay(last, today)}` : `${plural(daysIn(first, last), 'day')} from ${shortDay(first, today)}`;
+	return {
+		key: row.label,
+		label: row.label,
+		// A job run's range is written with the timestamp flags, so the plain flag typed there is replaced with its own.
+		insert: `${rewrite ? `${side === 'start' ? START_FLAG : END_FLAG} ` : ''}${stampOf(side, row.day)}${chain ? ` ${endFlag}` : ''}`,
+		next: chain,
+		day: row.day,
+		facts: [{ text: longDay(row.day, today) }, ...(span ? [{ text: span }] : []), ...(row.about ? [{ text: row.about }] : [])],
+		tags: [],
+		detail: []
+	};
+}
+
+/** A day picked on the calendar, as the suggestion that writes it. */
+export const dayItem = (result: Assist, day: string): Item => dateItem({ label: day, day }, result.dates!);
+
+/**
+ * The days for the value after `--start-cursor-ts` or `--end-cursor-ts`: words such as `yesterday` and `-7d`, and
+ * whole UTC days completed from part of a date. Each end is set on its own, but a job run, which `sqb` refuses with
+ * one end, goes on from the start to the end. Null where the caret isn't in one of those values.
+ *
+ * The plain `--start-cursor` and `--end-cursor` get the same days unless what is selected has integer cursors:
+ * `sqb` types that pair from the selection's cursors, and reads anything but a whole number as a timestamp when
+ * nothing selected has one. A selection that mixes both is refused by `sqb` (S303), which the list says.
+ */
+function dateAssist(text: string, caret: number, parts: CommandParts, data: AssistData): Assist | null {
+	const all = spans(text);
+	// A word the caret is in or just after; a flag that only starts at the caret is what follows, not what is typed.
+	const at = all.find((s) => s.start < caret && caret <= s.end) ?? all.find((s) => s.start === caret && !s.value.startsWith('--')) ?? { start: caret, end: caret, value: '' };
+	const before = all.filter((s) => s.end <= at.start && s !== at).at(-1);
+	const plain = (PLAIN_FLAGS as readonly string[]).includes(before?.value ?? '');
+	const side: Side | null = before?.value === START_FLAG || before?.value === PLAIN_FLAGS[0] ? 'start' : before?.value === END_FLAG || before?.value === PLAIN_FLAGS[1] ? 'end' : null;
+	if (!side || !before || at.value.startsWith('--') || !verbSpec(parts.verb).flags.some((f) => f.flag === before.value)) return null;
+	if (plain && data.cursors === 'integer') return null;
+	// A job run takes its range in the timestamp flags only, so a day picked after the plain flag there writes those.
+	const job = !!commandJob(settledJobCommand(parts).parts);
+	const rewrite = plain && job;
+	const [startFlag, endFlag] = plain && !rewrite ? PLAIN_FLAGS : [START_FLAG, END_FLAG];
+	const title = side === 'start' ? 'First day' : 'Last day';
+	if (plain && data.cursors === 'mixed') return { kind: 'date', from: before.start, start: at.start, end: at.end, title, typed: '', items: [], miss: `The selection mixes timestamp and integer cursors. Use \`${side === 'start' ? START_FLAG : END_FLAG}\``, notes: [] };
+	const today = dayOf(data.now ?? Date.now());
+	const other = side === 'start' ? dayIn('end', parts.flags[endFlag]) : dayIn('start', parts.flags[startFlag]);
+	const query = text.slice(at.start, caret);
+	const { rows, miss } = dateRows({ side, query, other, today });
+	const dates = { side, other, today, chain: job && side === 'start' && !(endFlag in parts.flags), endFlag, rewrite, job };
+	// With the start just before it, the end being typed is held with it, so the plan doesn't see half a range.
+	const flagAt = all.indexOf(before);
+	const paired = side === 'end' && all[flagAt - 2]?.value === startFlag;
+	const notes: Note[] = [
+		...(job && side === 'end' && !(startFlag in parts.flags) ? [{ tone: 'warn' as const, text: `Add \`${startFlag}\` too` }] : []),
+		...(rewrite ? [{ tone: 'info' as const, text: `Written as \`${side === 'start' ? START_FLAG : END_FLAG}\`, which a job run takes` }] : []),
+		...(data.can('run.rewrite_history') ? [] : [{ tone: 'lock' as const, text: 'No access (`run.rewrite_history`)' }]),
+		{ tone: 'info', text: side === 'end' ? 'Whole UTC days, this one included' : 'Whole UTC days' }
+	];
+	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, start: rewrite ? before.start : at.start, end: at.end, title, typed: miss ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
 }
 
 /** The suggestions at the caret, or null when there is nothing to offer. */
@@ -360,6 +434,8 @@ export function assist(text: string, caret: number, data: AssistData): Assist | 
 		const said: Note[] = variable ? [] : [{ tone: 'warn', text: `No variable named \`${place.name}\`` }];
 		return { kind: 'var-value', from: place.from, start: place.start, end: place.end, title: place.name, typed: place.query, items: outside ? all : [...typed, ...hits], miss: outside ? `\`${place.name}\` takes one of these, not \`${place.query}\`` : null, notes: [...said, ...notesFor('vars', parts, data, variable)], subject };
 	}
+	const days = dateAssist(text, caret, parts, data);
+	if (days) return days;
 	const ctx = tokenAt(text, caret);
 	if (ctx.text.startsWith('-')) {
 		const typedFlags = new Set(tokenize(text));
@@ -370,7 +446,7 @@ export function assist(text: string, caret: number, data: AssistData): Assist | 
 			...(warehouseCount ? { '--warehouse': { text: `${warehouseCount} on ${data.target}`, from: 'target' as const } } : {}),
 			...(variables ? { '--vars': { text: `${variables.length} ${variables.length === 1 ? 'variable' : 'variables'}`, from: 'project' as const } } : {})
 		};
-		const items = ordered.map((f) => ({ key: f.flag, label: f.flag, insert: f.flag, next: f.flag in count, facts: [...(count[f.flag] ? [count[f.flag]] : []), { text: f.description }], tags: f.requires ? [{ text: f.requires, code: true, title: 'Needs this permission' }] : [], detail: [] }));
+		const items = ordered.map((f) => ({ key: f.flag, label: f.flag, insert: f.flag, next: f.flag in count || f.flag === START_FLAG || f.flag === END_FLAG || (data.cursors !== 'integer' && (PLAIN_FLAGS as readonly string[]).includes(f.flag)), facts: [...(count[f.flag] ? [count[f.flag]] : []), { text: f.description }], tags: f.requires ? [{ text: f.requires, code: true, title: 'Needs this permission' }] : [], detail: [] }));
 		return items.length ? { kind: 'flag', from: ctx.start, start: ctx.start, end: ctx.end, title: 'Options', typed: ctx.text.replace(/^-+/, ''), miss: null, notes: [], items } : null;
 	}
 	const spec = ctx.previousFlag ? flagSpec(parts.verb, ctx.previousFlag) : undefined;
