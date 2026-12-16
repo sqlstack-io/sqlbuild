@@ -13,6 +13,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # The runner image stores a Docker Hub login that Docker Hub rejects as an incorrect password and that the
+    # daemon also sends to the mirror, which rejects it too. Signed out, pulls go out anonymously.
+    - name: Sign out of Docker Hub
+      shell: bash
+      run: docker logout
     - name: Mirror docker.io for the Docker daemon
       if: inputs.engine == 'docker'
       shell: bash
