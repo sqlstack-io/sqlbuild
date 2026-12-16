@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from sqlbuild._native import AuditPlanEntry, PlanOutput
+from sqlbuild._native import (
+    AuditPlanEntry,
+    CompiledObjectKey,
+    CompiledResourceType,
+    PlanOutput,
+    SqlTestPlanEntry,
+    sql_test_resource_id,
+)
 from sqlbuild.compiler.auditing.types import AuditAttachmentKind
 from sqlbuild.executor.build.models import BuildIndexes
 
@@ -45,4 +52,20 @@ def build_execution_indexes(plan: PlanOutput) -> BuildIndexes:
         seed_audits_by_seed={k: tuple(v) for k, v in seed_audits.items()},
         model_audits_by_model={k: tuple(v) for k, v in model_audits.items()},
         end_audits=tuple(end_audits),
+    )
+
+
+def canonical_resource_id(*, indexes: BuildIndexes, key: CompiledObjectKey) -> str:
+    """The id the lifecycle and the build verdicts know `key` by; a SQL test's is from its entry."""
+
+    if key.resource_type != CompiledResourceType.SQL_TEST:
+        return f"{key.resource_type}:{key.name}"
+    entry: SqlTestPlanEntry | None = indexes.test_entries_by_key.get(key)
+    if entry is None:
+        return f"sql_test:{key.name}"
+    return sql_test_resource_id(
+        test_name=entry.name,
+        source_path=entry.source_path,
+        block_index=entry.block_index,
+        case_name=entry.case_name,
     )

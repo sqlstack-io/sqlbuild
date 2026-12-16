@@ -103,8 +103,9 @@ seeds:
 ```
 
 Generic audits on seeds read the attached relation through `@relation` (and receive `@seed`, not
-`@model`). During `sqb build`, seed audits run right after the seed loads; an `error` failure
-blocks dependent models. See [Seed audits](audits.md#seed-audits).
+`@model`). During `sqb build`, seed audits check the loaded rows before they replace the seed's
+table, as they do for a table model; an `error` failure keeps the previous rows and blocks
+dependent models. See [Seed audits](audits.md#seed-audits).
 
 ## Target overrides
 

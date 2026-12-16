@@ -63,10 +63,12 @@ describe('the Rerun rows of a group run under way', () => {
 			['unfinished_nodes', '2 nodes'],
 			['whole_job', '4 nodes']
 		]);
-		// A fail-fast build records the nodes its stop never reached the same way, so there sync and feed are left to do.
-		expect(groupRetryRows([job('a1', 'core', 'failed', null, { settings: { fail_fast: true } })], nodes).map((r) => [r.scope, r.count])).toEqual([
-			['unfinished_nodes', '4 nodes'],
-			['whole_job', '4 nodes']
+		// A fail-fast build that stopped at ledger records refunds, which it never reached, as not run: that is left to do,
+		// while sync's own skip stays finished.
+		const stopped = [...nodes, node('a1', 'refunds', 'not_run')];
+		expect(groupRetryRows([job('a1', 'core', 'failed', null, { settings: { fail_fast: true } })], stopped).map((r) => [r.scope, r.count])).toEqual([
+			['unfinished_nodes', '3 nodes'],
+			['whole_job', '5 nodes']
 		]);
 	});
 

@@ -175,8 +175,9 @@ is in the selection: when the build doesn't build the target, the audit runs aft
 against the target as it is. `sqb plan` lists audits selected by name under `Audits`, and its
 `--json` output under `audits`.
 
-`plan`, `check`, `build`, `test`, `audit`, `seed` and `load` accept `audit:`. Other commands, such
-as `compile`, reject it with `S010`, as local `freshness` and `clone` do.
+`plan`, `build`, `test`, `audit`, `seed` and `load` accept `audit:`. `check` rejects it with `C682`
+and points to `sqb audit`. Other commands, such as `compile`, reject it with `S010`, as local
+`freshness` and `clone` do.
 
 ## Graph expansion
 
@@ -262,8 +263,8 @@ Three selectors select from a run that already happened:
 | Selector | Selects |
 | --- | --- |
 | `run:<id>` | Every node the run selected |
-| `failed:<id>` | The nodes that failed, were cancelled or never ran, and the audits that failed, not counting ignored audit failures |
-| `skipped:<id>` | The nodes the run skipped |
+| `failed:<id>` | The nodes that failed, were cancelled or never ran, and the audits that failed, not counting ignored audit failures. When a failure stops a build early, such as with `--fail-fast`, the first nodes it didn't reach never ran, and `failed:<id>+` adds what reads them |
+| `skipped:<id>` | The nodes the run skipped, such as those reading a failed node |
 
 They compose like any other selector, so `failed:<id>+` reruns what didn't succeed and everything
 downstream of it, and `run:<id> --exclude skipped:<id>` repeats what the run didn't skip:
@@ -322,7 +323,8 @@ sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uu
 
 `plan`, `check` and the commands that run nodes (`build`, `test`, `audit`, `seed`, `load`,
 `freshness` and `clone`) read past runs; other commands, such as `compile`, reject run selectors
-with `S010`. `check` reads only the run's nodes, never its settings.
+with `S010`. `check` reads only the run's checks, never its settings, and rejects a run with no
+checks with `C682`.
 
 ### Details
 

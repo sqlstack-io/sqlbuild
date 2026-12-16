@@ -131,7 +131,10 @@ fn planned_check_functions<'py>(
     relevant_check_functions(
         &discovered,
         &python_node_graph(&discovered)?,
-        native_field(&context.request, "exclude")?,
+        (
+            native_field(&context.request, "exclude")?,
+            &native_field(pipeline, "project")?,
+        ),
         (&frozenset(py, &dependencies)?, &frozenset(py, &completed)?),
     )
 }

@@ -304,16 +304,32 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
             fixture: "member_retry_fail_fast.json",
-            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            outcomes: (NodeOutcome::NotRun, NodeOutcome::Failed),
             expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "SQLite unfinished nodes after a self-skip in a fail-fast build",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_fail_fast.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL unfinished nodes after a fail-fast stop",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
             fixture: "member_retry_fail_fast.json",
-            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            outcomes: (NodeOutcome::NotRun, NodeOutcome::Failed),
             expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL unfinished nodes after a self-skip in a fail-fast build",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_fail_fast.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["products"],
         },
     ];
     let mut completed = 0;
@@ -383,7 +399,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
             close_test_store(fixture).await;
         });
     }
-    assert_eq!(completed, 10, "both backends run");
+    assert_eq!(completed, 12, "both backends run");
 }
 
 #[test]

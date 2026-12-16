@@ -821,7 +821,10 @@ pub(crate) fn run_post_build_python_checks<'py>(
     let checks: Vec<Bound<'py, PyAny>> = relevant_check_functions(
         &discovered,
         &graph,
-        native_field(&context.request, "exclude")?,
+        (
+            native_field(&context.request, "exclude")?,
+            &native_field(pipeline, "project")?,
+        ),
         (&frozenset(py, &dependencies)?, &frozenset(py, &completed)?),
     )?;
     if checks.is_empty() {

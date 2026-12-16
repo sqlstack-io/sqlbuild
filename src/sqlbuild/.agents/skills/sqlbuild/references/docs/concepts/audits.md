@@ -22,8 +22,8 @@ rows; **measurement audits** return one metric (and optional sample count) evalu
 thresholds (`pass`, `warn`, `fail`, or `insufficient`).
 
 For `error`-severity audits:
-- **Table builds:** Run against the staging table before promotion; any failure preserves staging
-  and leaves production untouched.
+- **Table builds and seeds:** Run against the staging table before promotion; any failure
+  preserves staging and leaves production untouched.
 - **Incremental models:** Delta-phase audits validate each batch before DML is applied.
 
 `warn`-severity failures are reported without blocking the build.
@@ -210,8 +210,11 @@ sources:
   Unreferenced sources are audited only when selected by name or when loading is disabled.
 ### Seed audits
 
-Seed audits use the same YAML syntax (`seeds:` instead of `sources:`) and run after the seed loads
-and before dependent models build; `error` failures block downstream models.
+Seed audits use the same YAML syntax (`seeds:` instead of `sources:`). During `sqb build` a seed
+loads into a staging table and is audited there before it replaces its table, as a table model is,
+so an `error` failure keeps the previous rows and blocks downstream models. With
+`table_promotion_mode = "immediate"`, the seed loads into its table and is audited afterwards.
+`sqb seed` loads seeds without auditing them.
 
 ## Severity and run scope
 
