@@ -3458,6 +3458,9 @@ export interface components {
         };
         JobMember: {
             job_key: string;
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream by lineage that `wait_for = { exclude }` leaves out of `waits_for`. */
+            not_waited_for?: string[];
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
             start_by?: null | components["schemas"]["StartBy"];
@@ -4145,6 +4148,13 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
         };
+        /** @description An upstream member a group member doesn't wait for, as it stood when the member started; no run or status when the viewer can't see it or it had none. */
+        NotWaitedFor: {
+            job_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
+            status?: null | components["schemas"]["RunStatus"];
+        };
         /** @description Output of one stream that was not recorded because it exceeded `max_output_bytes`. */
         OmittedOutput: {
             /** Format: int64 */
@@ -4613,6 +4623,11 @@ export interface components {
         /** @description One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin. */
         PlanMember: {
             job: string;
+            not_before?: null | components["schemas"]["StartBy"];
+            not_waited_for?: string[];
+            reasons?: components["schemas"]["WaitReason"][];
+            start_by?: null | components["schemas"]["StartBy"];
+            waits_for?: string[];
             jobs?: {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
@@ -5134,6 +5149,13 @@ export interface components {
             due_at: string;
             /** @enum {string} */
             kind: "retry_delay";
+        } | {
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            kind: "not_before";
+            time: string;
+            timezone: string;
         };
         /** @description A target whose Recall delivery needs attention: its finished server runs have waited too long for its store, or its location's passes keep failing. */
         RecallBacklog: {
@@ -6018,6 +6040,8 @@ export interface components {
             node_counts_json: {
                 [key: string]: number;
             };
+            /** @description A group member's excluded upstream members, each as it stood when the member started; empty for every other run. */
+            not_waited_for?: components["schemas"]["NotWaitedFor"][];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
             parent_run_id?: string | null;

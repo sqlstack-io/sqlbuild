@@ -61,11 +61,11 @@ describe("a group run's queued jobs", () => {
 
 	it('tells jobs next to start from those waiting on upstream jobs, keeps what else the scheduler says holds each back, and names what a retry retries', () => {
 		expect(Object.fromEntries(queuedJobs(children, nodes, queue)!)).toEqual({
-			ex3: { upstream: false, position: 4, retry: { prior: children[1], failed: 2 }, waits: [] },
-			load: { upstream: true, position: 1, retry: null, waits: [] },
-			stage: { upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }] },
-			publish: { upstream: true, position: 3, retry: null, waits: [] },
-			late: { upstream: true, position: null, retry: null, waits: [] }
+			ex3: { upstream: false, notBefore: null, position: 4, retry: { prior: children[1], failed: 2 }, waits: [] },
+			load: { upstream: true, notBefore: null, position: 1, retry: null, waits: [] },
+			stage: { upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }] },
+			publish: { upstream: true, notBefore: null, position: 3, retry: null, waits: [] },
+			late: { upstream: true, notBefore: null, position: null, retry: null, waits: [] }
 		});
 	});
 
