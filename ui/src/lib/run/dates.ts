@@ -37,7 +37,8 @@ export const stampOf = (side: Side, day: string) => `${side === 'end' ? addDays(
 
 /** The day a flag's value means; null unless it is a whole UTC day. */
 export function dayIn(side: Side, value: string | true | null | undefined): string | null {
-	const found = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})T00:00(:00(\.0+)?)?(Z|\+00:00)$/.exec(value)?.[1] : undefined;
+	// RFC 3339 allows a lower-case `t` and `z`, and `sqb` takes them.
+	const found = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})T00:00(:00(\.0+)?)?(Z|\+00:00)$/i.exec(value)?.[1] : undefined;
 	if (!found || !isDay(found)) return null;
 	return side === 'end' ? addDays(found, -1) : found;
 }

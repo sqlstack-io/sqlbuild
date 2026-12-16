@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
 import { applyItem, assist, dayItem, refusedRange, type AssistData } from './assist';
-import { dateRows, numberText } from './dates';
+import { dateRows, numberText, windowText } from './dates';
 
 const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
 const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
@@ -219,6 +219,8 @@ describe('the days for a date range', () => {
 	it('says a whole-number cursor range in words, and nothing for a value that isn\'t one', () => {
 		expect([numberText('1200', 1300), numberText(1200, undefined), numberText(undefined, '1300')]).toEqual(['1200 – 1300', 'from 1200', 'up to 1300']);
 		expect([numberText('12x', '1300'), numberText(undefined, undefined), numberText('2026-12-01T00:00:00Z', null)]).toEqual([null, null, null]);
+		// RFC 3339 takes a lower-case `t` and `z`, and so does the chip.
+		expect(windowText('2026-12-01t00:00:00z', undefined, '2026-12-16')).toBe('from 1 Dec');
 	});
 
 	it('counts days from the other end, and back from today for a first day', () => {
