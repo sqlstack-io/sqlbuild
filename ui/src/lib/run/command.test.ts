@@ -249,6 +249,29 @@ describe('the plan page command line', () => {
 		expect(refused.typing).toBe(false);
 		expect(commandJob(refused.parts)).toBeNull();
 		expect(settledJobCommand(parseCommand('sqb build --full-refresh')).typing).toBe(false);
+		// A whole option is never the start of a longer one: plain --start-cursor isn't a half-typed --start-cursor-ts.
+		const plain = settledJobCommand(parseCommand('sqb build --select job:orders_daily --start-cursor 2026-12-01 --end-cursor 2026-12-15'));
+		expect(plain.typing).toBe(false);
+		expect(plain.parts.flags).toEqual({ '--start-cursor': '2026-12-01', '--end-cursor': '2026-12-15' });
+	});
+
+	it("keeps a plain cursor pair a job run's window, typed by the job's cursor", () => {
+		const plain = parseCommand('sqb build --select job:orders_daily --start-cursor 2026-12-01T00:00:00Z --end-cursor 2026-12-15T00:00:00Z');
+		expect(commandJob(plain)?.job).toBe('orders_daily');
+		expect(windowOf(plain, 'timestamp')).toEqual({ type: 'timestamp', start: '2026-12-01T00:00:00Z', end: '2026-12-15T00:00:00Z' });
+		expect(jobRunProblem(plain, 'timestamp')).toBeNull();
+		// A job without one cursor type gives the pair no type, so the run says which flags name it.
+		expect(windowOf(plain, null)).toBeNull();
+		expect(jobRunProblem(plain, null)).toMatch(/--start-cursor-ts and --end-cursor-ts, or --start-cursor-int/);
+		// Mixed with a typed pair, which sqb refuses, rather than dropping the plain range.
+		const mixed = parseCommand('sqb build --select job:orders_daily --start-cursor-ts 2026-12-01T00:00:00Z --end-cursor-ts 2026-12-15T00:00:00Z --start-cursor 1 --end-cursor 2');
+		expect(jobRunProblem(mixed, 'timestamp')).toMatch(/cannot be combined with the -ts or -int cursor flags/);
+		const integer = parseCommand('sqb build --select job:events --start-cursor 100 --end-cursor 2026-12-15');
+		expect(jobRunProblem(integer, 'integer')).toBe('Range bounds are whole numbers.');
+		// Picking a range in the Data control writes the typed pair in place of the plain one.
+		expect(withWindow('sqb build --select job:orders_daily --start-cursor 1 --end-cursor 2', { type: 'integer', start: '5', end: '9' })).toBe(
+			'sqb build --select job:orders_daily --start-cursor-int 5 --end-cursor-int 9'
+		);
 	});
 
 	it('switches a job run between the latest data, a date range and a full refresh in the command', () => {

@@ -1,4 +1,4 @@
-//! `read_run_results`: what one recorded run attempted, didn't finish and skipped, the audits that failed it, and the settings it recorded.
+//! `read_run_results`: what one recorded run attempted, didn't finish (a stopped build's unreached nodes included) and skipped, the audits that failed it, and the settings it recorded.
 
 use std::collections::BTreeSet;
 
@@ -27,7 +27,8 @@ pub fn read_run_results(store: &SqliteStore, run_id: &str) -> Result<RecallRunRe
         )?,
         failed: keys(
             "SELECT DISTINCT resource_id FROM recall_events WHERE run_id = ?1 \
-             AND event_type = 'resource_attempt_failed' AND resource_id NOT IN \
+             AND (event_type = 'resource_attempt_failed' OR (event_type = 'resource_attempt_skipped' \
+             AND json_extract(payload, '$.skip_code') = 'stopped')) AND resource_id NOT IN \
              (SELECT resource_id FROM recall_events WHERE run_id = ?1 \
               AND event_type = 'resource_attempt_completed' AND resource_id IS NOT NULL) \
              UNION SELECT DISTINCT 'audit:' || audit_name FROM audit_results \
@@ -35,7 +36,8 @@ pub fn read_run_results(store: &SqliteStore, run_id: &str) -> Result<RecallRunRe
         )?,
         skipped: keys(
             "SELECT DISTINCT resource_id FROM recall_events WHERE run_id = ?1 \
-             AND event_type = 'resource_attempt_skipped' AND resource_id IS NOT NULL",
+             AND event_type = 'resource_attempt_skipped' AND resource_id IS NOT NULL \
+             AND coalesce(json_extract(payload, '$.skip_code'), '') <> 'stopped'",
         )?,
         settings: run_settings(store, run_id)?,
     })

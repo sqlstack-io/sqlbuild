@@ -1,5 +1,5 @@
 {
-  "description": "The member-retry group with fail-fast staging: a stopped build records the nodes it never reached as skipped without a cause, like a node that skipped itself, so a person's retry of its unfinished nodes builds them too.",
+  "description": "The member-retry group with fail-fast staging: a stopped build records the nodes it never reached as not run, so a person's retry of its unfinished nodes builds them and leaves a node that skipped itself alone.",
   "jobs": {
     "staging_job": {
       "description": "Stage customers, inventory and products",
