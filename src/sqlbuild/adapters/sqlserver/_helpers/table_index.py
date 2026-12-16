@@ -21,7 +21,7 @@ def table_index(config: dict[str, Any]) -> str:
     """The connection's `table_index`: the index of model tables whose block sets none."""
 
     configured: object = config.get(TABLE_INDEX_KEY)
-    if configured is None or configured == "":
+    if not configured:
         return COLUMNSTORE_INDEX
     if configured in (COLUMNSTORE_INDEX, HEAP_INDEX):
         return str(configured)
@@ -56,24 +56,19 @@ def columnstore_refusal(*, error: BaseException, sql: str) -> AdapterUserError |
 
     if COLUMNSTORE_INDEX_NAME not in sql:
         return None
-    links: tuple[object, ...] = (error, error.__cause__, getattr(error, "original_error", None))
-    refused: tuple[object, ...] | None = next(
-        (
-            args
-            for args in (tuple(getattr(link, "args", ())) for link in links)
-            if args[:1] and args[0] in COLUMNSTORE_REFUSAL_ERRORS
-        ),
-        None,
-    )
-    if refused is None:
-        return None
-    return AdapterUserError(
-        message="SQL Server refused the clustered columnstore index: "
-        + _text(refused[1] if len(refused) > 1 else ""),
-        code=COLUMNSTORE_REFUSAL_CODE,
-        help="set sqlserver (index 'heap') on the model, table_index = 'heap' on its connection, "
-        "or a clustered index on its columns such as sqlserver (index [order_id])",
-    )
+    link: object
+    for link in (error, error.__cause__, getattr(error, "original_error", None)):
+        args: tuple[object, ...] = tuple(getattr(link, "args", ()))
+        if args[:1] and args[0] in COLUMNSTORE_REFUSAL_ERRORS:
+            return AdapterUserError(
+                message="SQL Server refused the clustered columnstore index: "
+                + _text(args[1] if len(args) > 1 else ""),
+                code=COLUMNSTORE_REFUSAL_CODE,
+                help="set sqlserver (index 'heap') on the model, table_index = 'heap' on its "
+                "connection, or a clustered index on its columns such as "
+                "sqlserver (index [order_id])",
+            )
+    return None
 
 
 def _text(value: object) -> str:

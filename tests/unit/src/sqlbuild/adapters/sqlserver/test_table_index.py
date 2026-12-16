@@ -29,7 +29,8 @@ _TIER_MESSAGE: bytes = (
             description="an Azure SQL tier below S3 refuses SQLBuild's columnstore index",
             sql=_COLUMNSTORE_SQL,
             error_args=(40536, _TIER_MESSAGE),
-            expected_message="A720: SQL Server refused the clustered columnstore index: "
+            expected_code="A720",
+            expected_message="SQL Server refused the clustered columnstore index: "
             "'COLUMNSTORE' is not supported in this service tier of the database. See Books "
             "Online for more details on feature support in different service tiers of Windows "
             "Azure SQL Database.",
@@ -39,12 +40,14 @@ _TIER_MESSAGE: bytes = (
             sql="CREATE TABLE [sales].[order_cache] (order_id INT PRIMARY KEY NONCLUSTERED) "
             "WITH (MEMORY_OPTIMIZED = ON)",
             error_args=(40536, _TIER_MESSAGE),
+            expected_code=None,
             expected_message=None,
         ),
         SqlServerColumnstoreRefusalTestCase(
             description="another failure of SQLBuild's index keeps its message",
             sql=_COLUMNSTORE_SQL,
             error_args=(1105, b"Could not allocate space for object 'sales.orders'."),
+            expected_code=None,
             expected_message=None,
         ),
     ],
@@ -57,8 +60,8 @@ def test_given_a_failed_statement_when_classifying_then_columnstore_refusals_nam
         error=RuntimeError(*test_case.error_args), sql=test_case.sql
     )
 
-    outcome: str | None = None if refusal is None else f"{refusal.code}: {refusal.message}"
-    assert outcome == test_case.expected_message
+    assert getattr(refusal, "code", None) == test_case.expected_code
+    assert getattr(refusal, "message", None) == test_case.expected_message
 
 
 @pytest.mark.parametrize(
