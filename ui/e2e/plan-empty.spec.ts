@@ -41,7 +41,7 @@ test('a command that is only its verb asks before planning the whole project, an
 	await expect(page.locator('.summary')).toBeVisible({ timeout: 30_000 });
 });
 
-test('the command’s first words keep the page empty and list the commands, and picking one writes it', async ({ page }) => {
+test('the command’s first words keep the page empty and list the commands, picking one writes it, and an empty box lists none', async ({ page }) => {
 	await page.goto('/plan?mock');
 	await expect(page.getByTestId('plan-starter')).toHaveCount(5, { timeout: 30_000 });
 	await command(page).click();
@@ -55,7 +55,7 @@ test('the command’s first words keep the page empty and list the commands, and
 	await expect(page.getByTestId('plan-whole')).toBeVisible();
 
 	await command(page).fill('');
-	await expect(page.getByRole('option')).toHaveCount(8);
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
 });
 

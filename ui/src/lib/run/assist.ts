@@ -77,7 +77,7 @@ export type AssistData = {
 	variables?: SelectionVariables | null;
 	target: string;
 	can: (action: Capability) => boolean;
-	/** The page starts with no command, so the commands are suggested while the command's own word is typed, or once a command is cleared. */
+	/** The page starts with no command, so the commands are suggested while the command's own word is typed. */
 	commands?: boolean;
 };
 
@@ -297,9 +297,10 @@ function choiceItems(spec: FlagSpec, typed: string): Item[] {
 	return spec.type === 'timestamp' && !typed ? [{ key: today, label: today, insert: today, facts: [{ text: 'Today 00:00 UTC' }], tags: [], detail: [] }] : [];
 }
 
-/** The commands, while the command's own word is typed or still missing: `sqb`, `sqb te`, `bu`, or nothing yet. */
+/** The commands, while the command's own word is typed or still missing: `sqb`, `sqb te` or `bu`; none on an empty box, which shows the starting points. */
 function verbAssist(text: string, caret: number): Assist | null {
 	const all = spans(text);
+	if (!all.length) return null;
 	const lead = all[0]?.value === 'sqb' || (all.length === 1 && 'sqb'.startsWith(all[0].value)) ? 1 : 0;
 	const word = all[lead];
 	if (all.length > lead + 1 || (word && (caret < word.start || caret > word.end)) || (!word && lead === 1 && caret < all[0].start)) return null;

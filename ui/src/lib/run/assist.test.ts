@@ -133,9 +133,8 @@ describe('the commands, on a page that starts with no command', () => {
 	const commands = (text: string, caret = text.length) => assist(text, caret, data({ commands: true }));
 
 	it('lists the commands while the command’s own word is missing or typed, and writes `sqb` with the one picked', () => {
-		expect(commands('')!.items.map((i) => i.label)).toEqual(['build', 'test', 'seed', 'audit', 'freshness', 'load', 'clone', 'janitor']);
 		const sq = commands('sq')!;
-		expect([sq.title, sq.items.length]).toEqual(['Commands', 8]);
+		expect([sq.title, sq.items.map((i) => i.label)]).toEqual(['Commands', ['build', 'test', 'seed', 'audit', 'freshness', 'load', 'clone', 'janitor']]);
 		expect(applyItem('sq', sq, sq.items[0]).text).toBe('sqb build ');
 		const bu = commands('sqb bu')!;
 		expect(bu.items.map((i) => i.label)).toEqual(['build']);
@@ -144,7 +143,9 @@ describe('the commands, on a page that starts with no command', () => {
 		expect(commands('sqb xyz')!.miss).toBe('No command `sqb xyz`');
 	});
 
-	it('leaves the commands out once the command goes on, the caret is past its word, or the page started with one', () => {
+	it('leaves the commands out of an empty box, once the command goes on, with the caret past its word, or where the page started with one', () => {
+		expect(commands('')).toBeNull();
+		expect(commands('  ')).toBeNull();
 		expect(commands('sqb build --sel')!.kind).toBe('flag');
 		expect(commands('sqb build ')?.kind).not.toBe('verb');
 		expect(commands('sqb build', 3)?.kind).not.toBe('verb');
