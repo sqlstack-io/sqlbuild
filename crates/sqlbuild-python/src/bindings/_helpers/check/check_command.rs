@@ -12,7 +12,6 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
-use sqlbuild_analysis::python_selection::models::RunSelection;
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
 use sqlbuild_core::check_command::main::audit_selector_error::audit_selector_error;
@@ -166,15 +165,9 @@ fn past_run_check_names<'py>(
         .map(str::to_owned)
         .collect();
     if !named.is_empty() {
-        let RunSelection {
-            sql_keys,
-            python_node_names,
-        } = python_sql_nodes(&project_graph, graph, (&named, &[]))?;
-        let mut non_checks: Vec<String> = sql_keys
-            .iter()
-            .map(|(kind, name)| format!("{kind}:{name}"))
-            .collect();
-        for name in python_node_names {
+        let mut non_checks: Vec<String> = Vec::new();
+        for name in python_node_names(graph, (named, Vec::new()))?.try_iter()? {
+            let name: String = name?.extract()?;
             if !is_check(&name)? {
                 non_checks.push(name);
             }

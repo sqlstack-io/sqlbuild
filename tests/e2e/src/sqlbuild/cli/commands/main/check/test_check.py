@@ -419,6 +419,18 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
             expected_absent_fragments=("check_orders_export", "check_orders_asset", "E001"),
         ),
         PastRunCheckCommandTestCase(
+            description="a tag that also names a model selects its checks alongside failed:",
+            build_command=("--no-color", "build"),
+            check_command=("--no-color", "check", "tag:failure", "failed:{run}"),
+            expected_returncode=1,
+            expected_fragments=(
+                "fail_orders_export",
+                "false_orders_export",
+                "exception_orders_export",
+            ),
+            expected_absent_fragments=("C682", "E001"),
+        ),
+        PastRunCheckCommandTestCase(
             description="build --exclude failed: leaves out the checks that failed in the run",
             build_command=("--no-color", "build"),
             check_command=("--no-color", "build", "--exclude", "failed:{run}"),
@@ -456,7 +468,7 @@ def test_given_past_build_when_checking_with_run_or_audit_selectors_then_selects
     project_dir: Path = prepare_python_check_project(tmp_path=tmp_path)
     (project_dir / "sql" / "models").mkdir(parents=True, exist_ok=True)
     (project_dir / "sql" / "models" / "totals.sql").write_text(
-        "MODEL (description 'Totals.', materialized table, "
+        "MODEL (description 'Totals.', materialized table, tags [failure], "
         "columns (id (type INTEGER, audits [not_null])));\n"
         "SELECT 1 AS id\n"
     )
