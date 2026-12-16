@@ -34,7 +34,10 @@ pub async fn serve_api(
     let address = listener.local_addr()?;
     let (development_scope, authentication_routes, group_roles) = configure(
         &store,
-        (authentication, facts.anonymous_republish.clone()),
+        (
+            authentication,
+            (facts.anonymous_republish.clone(), facts.anonymous_run_reads),
+        ),
         address,
     )
     .await?;

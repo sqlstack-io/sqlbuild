@@ -13,7 +13,7 @@ use crate::store::models::ControlTransaction;
 /// Each scope's granting role, or its audited and shown refusal; `None` overall for an inactive person.
 pub(crate) async fn decide_person_grants(
     transaction: ControlTransaction,
-    principal_id: Uuid,
+    (principal_id, default_role): (Uuid, DefaultRole),
     (target, scopes): (&str, &[PermissionScope]),
 ) -> Result<
     (
@@ -29,7 +29,7 @@ pub(crate) async fn decide_person_grants(
     };
     let mut grants: Vec<Result<String, (String, String)>> = Vec::with_capacity(scopes.len());
     for scope in scopes {
-        grants.push(match decide_grant(&rows, scope, DefaultRole::None) {
+        grants.push(match decide_grant(&rows, scope, default_role) {
             GrantDecision::Granted(role) => Ok(role),
             GrantDecision::Denied(missing) => Err(denial_reason(scope.action, &missing)?),
         });
