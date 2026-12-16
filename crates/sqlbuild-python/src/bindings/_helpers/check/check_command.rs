@@ -158,15 +158,18 @@ fn past_run_check_names<'py>(
     let is_check = |name: &str| -> PyResult<bool> {
         node_kind(graph, &PyString::new(py, name).into_any())?.eq(&check_kind)
     };
-    let named: Vec<String> = select
-        .iter()
-        .flat_map(|selector| selector.split_whitespace())
-        .filter(|token| !names_audits_or_runs(&[(*token).to_owned()]))
-        .map(str::to_owned)
-        .collect();
-    if !named.is_empty() {
+    let named = |selectors: &[String]| -> Vec<String> {
+        selectors
+            .iter()
+            .flat_map(|selector| selector.split_whitespace())
+            .filter(|token| !names_audits_or_runs(&[(*token).to_owned()]))
+            .map(str::to_owned)
+            .collect()
+    };
+    let named_select: Vec<String> = named(select);
+    if !named_select.is_empty() {
         let mut non_checks: Vec<String> = Vec::new();
-        for name in python_node_names(graph, (named, Vec::new()))?.try_iter()? {
+        for name in python_node_names(graph, (named_select, named(exclude)))?.try_iter()? {
             let name: String = name?.extract()?;
             if !is_check(&name)? {
                 non_checks.push(name);

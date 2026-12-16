@@ -431,6 +431,26 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
             expected_absent_fragments=("C682", "E001"),
         ),
         PastRunCheckCommandTestCase(
+            description="an excluded non-check is left out before the selection is checked",
+            build_command=("--no-color", "build"),
+            check_command=(
+                "--no-color",
+                "check",
+                "tag:failure",
+                "export_orders",
+                "failed:{run}",
+                "--exclude",
+                "export_orders",
+            ),
+            expected_returncode=1,
+            expected_fragments=(
+                "fail_orders_export",
+                "false_orders_export",
+                "exception_orders_export",
+            ),
+            expected_absent_fragments=("C682", "E001"),
+        ),
+        PastRunCheckCommandTestCase(
             description="build --exclude failed: leaves out the checks that failed in the run",
             build_command=("--no-color", "build"),
             check_command=("--no-color", "build", "--exclude", "failed:{run}"),
