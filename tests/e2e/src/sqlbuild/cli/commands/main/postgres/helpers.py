@@ -564,6 +564,7 @@ def write_migration_project(
     raw_schema_name: str,
     config: dict[str, object],
     models: dict[str, str],
+    extra_config: str = "",
 ) -> Path:
     """Write a Postgres project whose sources live outside the managed schema."""
 
@@ -571,7 +572,8 @@ def write_migration_project(
         "sqlbuild_project.toml": build_postgres_project_toml(
             project_name="postgres_model_migrations", schema_name=schema_name, config=config
         )
-        + _JANITOR_CONFIG,
+        + _JANITOR_CONFIG
+        + extra_config,
         "sql/sources/raw.yml": (
             "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
             f"    schema: {raw_schema_name}\n"

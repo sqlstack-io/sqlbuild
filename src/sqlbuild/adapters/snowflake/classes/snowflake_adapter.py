@@ -52,6 +52,7 @@ from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
 from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -1227,9 +1228,7 @@ class SnowflakeAdapter(
         table_kind: str = "TABLE" if table_type == TableType.PERMANENT else "TRANSIENT TABLE"
         tracking: str = " CHANGE_TRACKING = TRUE" if change_tracking else ""
         clauses: str = self._render_table_layout(layout or {})
-        return (
-            f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} COPY GRANTS AS {sql}",
-        )
+        return (f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} AS {sql}",)
 
     def _render_table_layout(self, layout: dict[str, Any]) -> str:
         """The snowflake (...) block's CLUSTER BY clause and table options, each after a space."""
@@ -1513,16 +1512,10 @@ class SnowflakeAdapter(
     def create_table_as_replaces(self) -> bool:
         return True
 
-    def kept_table_grant_statements(
-        self,
-        *,
-        connection: Any,
-        database: str | None,
-        schema: str | None,
-        name: str,
-        destination: str,
-    ) -> tuple[str, ...]:
-        """Every grant on the live table, then its owner when that is not the build's role."""
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Every grant on the live table; its OWNERSHIP only when that is not the build's role."""
 
         relation: str | None = self.render_qualified_name(
             database=database, schema=schema, name=name
@@ -1535,15 +1528,24 @@ class SnowflakeAdapter(
             if is_missing_object_error(error):
                 return ()
             raise
-        grants: tuple[RelationGrant, ...]
-        owner: RelationGrant | None
-        grants, owner = snowflake_table_grants(rows)
-        if owner is not None and owner.grantee_kind == ROLE_GRANTEE_TYPE:
-            role: str = str(
-                self.execute(connection=connection, sql="SELECT CURRENT_ROLE()").fetchone()[0]
-            )
-            owner = None if owner.grantee == role else owner
-        return render_snowflake_table_grants(grants=grants, owner=owner, destination=destination)
+        grants: tuple[RelationGrant, ...] = snowflake_table_grants(rows)
+        role_owners: tuple[RelationGrant, ...] = tuple(
+            grant
+            for grant in grants
+            if grant.privilege == OWNER_PRIVILEGE and grant.grantee_kind == ROLE_GRANTEE_TYPE
+        )
+        if not role_owners:
+            return grants
+        role: str = str(
+            self.execute(connection=connection, sql="SELECT CURRENT_ROLE()").fetchone()[0]
+        )
+        return tuple(grant for grant in grants if grant not in role_owners or grant.grantee != role)
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        del connection
+        return render_snowflake_table_grants(grants=grants, destination=destination)
 
     def list_relations_with_prefix(
         self, *, connection: Any, database: str | None, schemas: tuple[str, ...], prefix: str
@@ -3708,7 +3710,7 @@ class SnowflakeAdapter(
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
     ) -> tuple[str, ...] | None:
-        return (f"CREATE OR REPLACE VIEW {destination} COPY GRANTS AS {sql}",)
+        return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
 
     def read_view_definition(
         self, *, connection: Any, database: str | None, schema: str, name: str

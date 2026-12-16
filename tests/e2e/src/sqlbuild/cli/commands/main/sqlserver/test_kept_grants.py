@@ -66,6 +66,20 @@ _MODEL: str = (
             expected_owner="{owner}",
             expected_grants=("GRANT|SELECT|{reader}|",),
         ),
+        SqlServerKeptGrantsE2ETestCase(
+            description=(
+                "an immediately promoted table keeps its owner and grants, less a removed column's"
+            ),
+            grant_sql=(
+                "ALTER AUTHORIZATION ON OBJECT::{table} TO [{owner}]",
+                "GRANT UPDATE ([region]) ON OBJECT::{table} TO [{reader}]",
+                "GRANT SELECT ON OBJECT::{table} TO [{reader}]",
+            ),
+            rebuild_command=("build",),
+            extra_config='\n[settings]\ntable_promotion_mode = "immediate"\n',
+            expected_owner="{owner}",
+            expected_grants=("GRANT|SELECT|{reader}|",),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -89,7 +103,8 @@ def test_given_granted_table_when_rebuilding_on_sqlserver_then_grants_and_owner_
         repo_files={
             "sqlbuild_project.toml": build_sqlserver_project_toml(
                 project_name="sqlserver_kept_grants", schema_name=schema_name, config=config
-            ),
+            )
+            + test_case.extra_config,
             "sql/models/orders.sql": _MODEL.format(
                 columns="order_id, amount_cents, status, 'north' AS region"
             ),

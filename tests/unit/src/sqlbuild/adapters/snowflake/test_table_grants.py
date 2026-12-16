@@ -103,8 +103,12 @@ def test_given_live_table_grants_when_keeping_them_then_rebuild_gets_each_one(
         }
     )
 
-    statements: tuple[str, ...] = adapter.kept_table_grant_statements(
-        connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS", destination=_STAGE
+    statements: tuple[str, ...] = adapter.render_kept_table_grants(
+        connection=None,
+        grants=adapter.read_kept_table_grants(
+            connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS"
+        ),
+        destination=_STAGE,
     )
 
     assert statements == test_case.expected_statements
@@ -132,8 +136,8 @@ def test_given_grant_to_non_role_when_keeping_grants_then_it_is_refused(
     )
 
     with pytest.raises(AdapterUserError, match=test_case.expected_error):
-        _ = adapter.kept_table_grant_statements(
-            connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS", destination=_STAGE
+        _ = adapter.read_kept_table_grants(
+            connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS"
         )
 
 
@@ -167,8 +171,12 @@ def test_given_no_table_at_the_destination_when_keeping_grants_then_none_are_car
         error=ProgrammingError(msg=test_case.error_message, errno=test_case.errno)
     )
 
-    statements: tuple[str, ...] = adapter.kept_table_grant_statements(
-        connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS", destination=_STAGE
+    statements: tuple[str, ...] = adapter.render_kept_table_grants(
+        connection=None,
+        grants=adapter.read_kept_table_grants(
+            connection=None, database="ANALYTICS", schema="MARTS", name="ORDERS"
+        ),
+        destination=_STAGE,
     )
 
     assert statements == test_case.expected_statements

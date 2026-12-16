@@ -70,3 +70,4 @@ class SqlServerKeptGrantsE2ETestCase:
     expected_owner: str
     expected_grants: tuple[str, ...]
     rebuilt_columns: str = "order_id, amount_cents, status"
+    extra_config: str = ""

@@ -7,6 +7,7 @@ from typing import Any
 from sqlbuild._native import OPERATION_STRATEGIES
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapter.contract.types import PromotionStrategy, RelationType
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.cached_relation_type import cached_relation_type
@@ -239,22 +240,14 @@ def _dropped_replaced_view(
 
 
 def kept_table_grants(
-    *,
-    adapter: BaseAdapter,
-    connection: Any,
-    live: tuple[str | None, str | None, str],
-    replacement: str,
-) -> tuple[str, ...]:
-    """Statements giving ``replacement`` the access of the live table, from the adapter."""
+    *, adapter: BaseAdapter, connection: Any, live: tuple[str | None, str | None, str]
+) -> tuple[RelationGrant, ...]:
+    """The live table's grants and owner, read before anything replaces it."""
 
     database, schema, name = live
     try:
-        return adapter.kept_table_grant_statements(
-            connection=connection,
-            database=database,
-            schema=schema,
-            name=name,
-            destination=replacement,
+        return adapter.read_kept_table_grants(
+            connection=connection, database=database, schema=schema, name=name
         )
     except Exception as error:
         raise _refusal(name=name, error=error, outcome=_NOT_REPLACED) from error
@@ -264,15 +257,21 @@ def apply_kept_grants(
     *,
     adapter: BaseAdapter,
     connection: Any,
-    statements: tuple[str, ...],
+    grants: tuple[RelationGrant, ...],
+    replacement: str,
     name: str,
     outcome: str = _NOT_REPLACED,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Run the statements from `kept_table_grants`, failing the build loudly if one is refused."""
+    """Give the existing ``replacement`` the grants from `kept_table_grants`, or fail loudly."""
 
-    statement_recorder.record_many(statements)
+    if not grants:
+        return
     try:
+        statements: tuple[str, ...] = adapter.render_kept_table_grants(
+            connection=connection, grants=grants, destination=replacement
+        )
+        statement_recorder.record_many(statements)
         for statement in statements:
             adapter.execute(connection=connection, sql=statement)
     except Exception as error:
@@ -292,9 +291,8 @@ def carry_table_grants(
     apply_kept_grants(
         adapter=adapter,
         connection=connection,
-        statements=kept_table_grants(
-            adapter=adapter, connection=connection, live=live, replacement=replacement
-        ),
+        grants=kept_table_grants(adapter=adapter, connection=connection, live=live),
+        replacement=replacement,
         name=live[2],
         statement_recorder=statement_recorder,
     )

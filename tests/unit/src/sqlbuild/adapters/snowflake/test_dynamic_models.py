@@ -188,14 +188,14 @@ def test_given_operation_when_rendering_then_one_alter_dynamic_table_statement(
             config={"table_type": "transient", "change_tracking": True},
             expected_sql=(
                 "CREATE OR REPLACE TRANSIENT TABLE ANALYTICS.STAGING.ORDERS "
-                "CHANGE_TRACKING = TRUE COPY GRANTS AS SELECT 1 AS order_id"
+                "CHANGE_TRACKING = TRUE AS SELECT 1 AS order_id"
             ),
         ),
         SnowflakeChangeTrackingTestCase(
             description="a permanent table read by none keeps the plain form",
             config={"table_type": "permanent", "change_tracking": False},
             expected_sql=(
-                "CREATE OR REPLACE TABLE ANALYTICS.STAGING.ORDERS COPY GRANTS AS SELECT 1 AS order_id"
+                "CREATE OR REPLACE TABLE ANALYTICS.STAGING.ORDERS AS SELECT 1 AS order_id"
             ),
         ),
     ],

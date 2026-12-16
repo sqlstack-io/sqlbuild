@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
@@ -2115,16 +2116,10 @@ class SqlServerAdapter(
             rows=self._permission_rows(connection=connection, relation=relation)
         )
 
-    def kept_table_grant_statements(
-        self,
-        *,
-        connection: Any,
-        database: str | None,
-        schema: str | None,
-        name: str,
-        destination: str,
-    ) -> tuple[str, ...]:
-        """The live table's explicit owner, which drops permissions, then every permission."""
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's explicit owner, then every grant and deny on it."""
 
         relation: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part
@@ -2136,10 +2131,24 @@ class SqlServerAdapter(
         ).fetchall()
         if not live:
             return ()
-        grants: tuple[RelationGrant, ...] = sqlserver_relation_grants(
-            rows=self._permission_rows(connection=connection, relation=relation),
-            every_permission=True,
+        owners: tuple[RelationGrant, ...] = tuple(
+            RelationGrant(privilege=OWNER_PRIVILEGE, grantee=str(row[0]))
+            for row in live
+            if row[0] is not None
         )
+        return (
+            *owners,
+            *sqlserver_relation_grants(
+                rows=self._permission_rows(connection=connection, relation=relation),
+                every_permission=True,
+            ),
+        )
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """The owner first, because changing it drops permissions, then grants on kept columns."""
+
         columns: tuple[str, ...] = tuple(
             str(row[0])
             for row in self.execute(
@@ -2147,18 +2156,19 @@ class SqlServerAdapter(
                 sql="SELECT name FROM sys.columns "
                 f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
             ).fetchall()
-        ) or tuple(grant.column for grant in grants if grant.column is not None)
-        owner: str | None = None if live[0][0] is None else str(live[0][0])
+        )
         return (
             *(
-                ()
-                if owner is None
-                else (
-                    f"ALTER AUTHORIZATION ON OBJECT::{destination} "
-                    f"TO {self.render_identifier(owner)}",
-                )
+                f"ALTER AUTHORIZATION ON OBJECT::{destination} "
+                f"TO {self.render_identifier(grant.grantee or '')}"
+                for grant in grants
+                if grant.privilege == OWNER_PRIVILEGE
             ),
-            *render_sqlserver_grants(grants=grants, destination=destination, columns=columns),
+            *render_sqlserver_grants(
+                grants=tuple(grant for grant in grants if grant.privilege != OWNER_PRIVILEGE),
+                destination=destination,
+                columns=columns,
+            ),
         )
 
     def _permission_rows(self, *, connection: Any, relation: str) -> list[tuple[Any, ...]]:

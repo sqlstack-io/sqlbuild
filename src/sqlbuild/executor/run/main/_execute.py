@@ -16,7 +16,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.models import ColumnInfo, RelationGrant
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -434,11 +434,10 @@ def _immediate_lifecycle(
 
     try:
         with diagnostics_context(sqlbuild_phase="materialize", sqlbuild_action_name="create_table"):
-            kept_grants: tuple[str, ...] = kept_table_grants(
+            kept_grants: tuple[RelationGrant, ...] = kept_table_grants(
                 adapter=adapter,
                 connection=connection,
                 live=(targets.target_database, targets.target_schema, targets.target_table),
-                replacement=target_qualified,
             )
             adapter.create_table_as(
                 connection=connection,
@@ -450,7 +449,8 @@ def _immediate_lifecycle(
             _ = apply_kept_grants(
                 adapter=adapter,
                 connection=connection,
-                statements=kept_grants,
+                grants=kept_grants,
+                replacement=target_qualified,
                 name=targets.target_table,
                 outcome="The table was rebuilt in place and may now belong to the build's role.",
                 statement_recorder=statement_recorder,

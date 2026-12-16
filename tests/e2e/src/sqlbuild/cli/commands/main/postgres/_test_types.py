@@ -353,3 +353,4 @@ class PostgresKeptGrantsE2ETestCase:
     expected_owner: str
     expected_grants: tuple[str, ...]
     rebuilt_columns: str = "order_id, order_date, amount_cents"
+    extra_config: str = ""

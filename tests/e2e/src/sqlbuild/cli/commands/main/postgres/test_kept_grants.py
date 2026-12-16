@@ -70,6 +70,22 @@ _TABLE_PRIVILEGES: tuple[str, ...] = (
             expected_owner="{owner}",
             expected_grants=("SELECT|{reader}|",),
         ),
+        PostgresKeptGrantsE2ETestCase(
+            description=(
+                "an immediately promoted table drops the grant on a removed column, keeping the rest"
+            ),
+            materialized="table",
+            grant_sql=(
+                "GRANT SELECT ON {table} TO {reader}",
+                "GRANT SELECT (order_date) ON {table} TO {reader}",
+                "ALTER TABLE {table} OWNER TO {owner}",
+            ),
+            rebuild_command=("build",),
+            rebuilt_columns="order_id, amount_cents",
+            extra_config='\n[settings]\ntable_promotion_mode = "immediate"\n',
+            expected_owner="{owner}",
+            expected_grants=("SELECT|{reader}|",),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -98,6 +114,7 @@ def test_given_granted_table_when_rebuilding_on_postgres_then_grants_and_owner_a
             raw_schema_name=raw_schema_name,
             config=postgres_e2e_config,
             models={"orders": old_name_model_sql(materialized=test_case.materialized)},
+            extra_config=test_case.extra_config,
         )
         _ = build_ok(project_dir)
         for statement in (
@@ -115,6 +132,7 @@ def test_given_granted_table_when_rebuilding_on_postgres_then_grants_and_owner_a
                     materialized=test_case.materialized, columns=test_case.rebuilt_columns
                 )
             },
+            extra_config=test_case.extra_config,
         )
 
         rebuild: subprocess.CompletedProcess[str] = run_sqb(
