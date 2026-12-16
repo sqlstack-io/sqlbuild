@@ -58,7 +58,10 @@ pub(crate) fn unbounded(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
     )
 }
 
-pub(crate) fn destination_exists(model: &Bound<'_, PyAny>, snapshot: &Bound<'_, PyAny>) -> PyResult<bool> {
+pub(crate) fn destination_exists(
+    model: &Bound<'_, PyAny>,
+    snapshot: &Bound<'_, PyAny>,
+) -> PyResult<bool> {
     let relation = native_field(snapshot, "existing_relations")?
         .call_method1("get", (name_object(model)?,))?;
     if relation.is_none() {

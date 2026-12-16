@@ -163,6 +163,13 @@ half-open interval `[start, end)`:
 | `cursor_start` | Lower-bound floor; never replays before this value |
 | `cursor_inputs` | Map of upstream refs/sources to their cursor columns (required with multiple inputs; uses the minimum of their maxima so faster inputs do not outrun slower ones) |
 
+### Rows with a NULL cursor
+
+A build that creates the table, such as a first build or `--full-refresh`, loads every row,
+including rows whose cursor is NULL. Later runs, and builds given an explicit cursor window or a
+bounded backfill, compare each input's cursor column with their window and never pick up a row
+whose cursor is NULL; rebuild with `--full-refresh` to load them.
+
 ### Explicit cursor windows
 
 Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` / `--end-cursor`)

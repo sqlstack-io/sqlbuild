@@ -5,7 +5,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, destination_exists, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
-use crate::planner_resolution::constants::CURSOR_START;
+use crate::planner_resolution::constants::{BOUNDED_BACKFILL, CURSOR_START};
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
 use crate::planner_resolution::models::{CursorFiltering, ModelSqlRequest};
@@ -161,10 +161,22 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
 }
 
-/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches and leave them out.
+/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches, and an explicit cursor window or bounded backfill loads only its window.
 fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     let model = &request.model;
-    if config_text_is(model.py(), &model_values(model)?, "incremental_mode", "microbatch")? {
+    if config_text_is(
+        model.py(),
+        &model_values(model)?,
+        "incremental_mode",
+        "microbatch",
+    )? {
+        return Ok(false);
+    }
+    let (start_override, end_override) = &request.cursor_overrides;
+    if !start_override.is_none()
+        || !end_override.is_none()
+        || native_field(&request.backfill, "action")?.eq(BOUNDED_BACKFILL)?
+    {
         return Ok(false);
     }
     Ok(request.replaces_relation || !destination_exists(model, &request.snapshot)?)
