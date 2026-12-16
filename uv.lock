@@ -1,9 +1,9 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
-    "(python_full_version >= '3.14' and platform_python_implementation == 'PyPy') or (python_full_version >= '3.14' and sys_platform == 'emscripten')",
+    "python_full_version >= '3.14' and (platform_python_implementation == 'PyPy' or sys_platform == 'emscripten')",
     "python_full_version == '3.13.*'",
     "python_full_version < '3.13'",
 ]
@@ -3835,7 +3835,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.93.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.98.0" },
+    { name = "sqlload-api", specifier = "==0.99.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -3868,11 +3868,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.98.0"
+version = "0.99.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/82/7a/c362c2e37cc94cf23fbba2d0e5b762db6b8bd14e8440c7c1a8768ddfeaa4/sqlload_api-0.98.0.tar.gz", hash = "sha256:e5342b2c446c5c48333350ad6c95b4a1e6456d65e3eb50edd4da04ce42e624ee", size = 32002, upload-time = "2026-12-12T09:58:02.397Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/eb/2c/4ef55aa62d3b9d4b1a7b26883aee9af7ad8d13bc107b33f99b0f12902c29/sqlload_api-0.99.0.tar.gz", hash = "sha256:aedda55d412ddec021759aa3191fad7886a6d30933bce88b6c7558ad15f6c995", size = 32003, upload-time = "2026-12-16T22:11:03.742Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a9/67/6df321c1548d52f69b7e31234fd077e1dc593f1c596acf8e83ae2eaf98ef/sqlload_api-0.98.0-py3-none-any.whl", hash = "sha256:08304382c71a68cc9351e780cab7d8ee0f4075a7a2c41b1dfec63d250fabb7a1", size = 38348, upload-time = "2026-12-12T09:58:01.355Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/6d/fe2dd675be1aefe146059ae00567d37868c0854dc08596e6680f948e7122/sqlload_api-0.99.0-py3-none-any.whl", hash = "sha256:bb94ab403bc878b232e74cd8d1163ad7d5c4b74cdb85cf57891cf2a3debd9d86", size = 38348, upload-time = "2026-12-16T22:11:02.532Z" },
 ]
 
 [[package]]
