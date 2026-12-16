@@ -391,6 +391,13 @@ function instant(value: string): number {
 	return Date.parse(value.toUpperCase());
 }
 
+/** `sqb`'s P001 refusal of a range that builds nothing, word for word as the page shows `sqb`'s refusals: values as typed. */
+const P001 = {
+	equal: (end: string) => `The end cursor ${end} equals the start, so nothing would build`,
+	wholeDay: (day: string) => `For the whole day, use \`--end-cursor ${day}\` (or \`--end-cursor-ts ${day}\`)`,
+	before: (start: string, end: string) => `The end cursor ${end} comes before the start cursor ${start}, so nothing would build`
+};
+
 /**
  * Why a range written in the right form builds nothing, as `sqb` refuses it (P001) and nothing more. A time end is
  * the cutoff and isn't included; a date end includes its whole day, and an integer end its value. The `-ts` pair is
@@ -410,10 +417,10 @@ export function rangeProblem(parts: CommandParts): { text: string; flag: string 
 		if (!Number.isNaN(from) && !Number.isNaN(to)) {
 			const stop = DATE.test(end) ? to + DAY : to;
 			// A time end at the start: the start's day as a date includes it whole, as P001's hint says.
-			if (stop === from && stop === to) return { text: `\`${endFlag}\` equals the start, so nothing would build. For the whole day, use \`${endFlag} ${start.slice(0, 10)}\``, flag: endFlag };
-			if (stop <= from) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
+			if (stop === from && stop === to) return { text: `${P001.equal(end)}. ${P001.wholeDay(start.slice(0, 10))}`, flag: endFlag };
+			if (stop <= from) return { text: P001.before(start, end), flag: endFlag };
 		} else if (numbers && WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
-			return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
+			return { text: P001.before(BigInt(start).toString(), BigInt(end).toString()), flag: endFlag };
 		}
 	}
 	return null;

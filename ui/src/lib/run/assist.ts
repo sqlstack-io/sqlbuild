@@ -8,7 +8,7 @@ import { commandJob, mergeVars, parseCommand, selectorOf, settledJobCommand, she
 import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { suggest as suggestSelection, typedFragment, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
 import { plural } from '$lib/format/plural';
-import { dateRows, dayIn, dayOf, daysIn, END_FLAG, isDay, longDay, PLAIN_FLAGS, shortDay, stampOf, START_FLAG, type CursorKind, type DateRow, type Side } from './dates';
+import { addDays, dateRows, dayIn, dayOf, daysIn, END_FLAG, isDay, longDay, PLAIN_FLAGS, shortDay, stampOf, START_FLAG, type CursorKind, type DateRow, type Side } from './dates';
 
 /** Who set a value, which its colour shows: the project, the target, a job, or this command. */
 export type From = 'project' | 'target' | 'job' | 'run';
@@ -72,7 +72,7 @@ export type Assist = {
 	 * The day being typed: which end, the other end when the command holds it, and whether picking a start goes on
 	 * to the end, which only a job run needs.
 	 */
-	/** `typedDay`: the day the value already typed means, where the calendar's keys start; a month's first day for part of a date. */
+	/** `typedDay`: the day the value already typed means, where the calendar's keys start. */
 	dates?: { side: Side; other: string | null; today: string; chain: boolean; endFlag: string; typedDay: string | null; job: boolean };
 };
 
@@ -373,10 +373,12 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const other = side === 'start' ? dayIn('end', parts.flags[endFlag]) : dayIn('start', parts.flags[startFlag]);
 	const query = text.slice(at.start, caret);
 	const { rows, miss } = dateRows({ side, query, other, today });
-	// The day the value there already means: a whole day, or a time within one; for a month alone, its first day.
+	// The day the value there already means: a whole day, or a time within one. A month, with or without part of a
+	// day after it, means yesterday when yesterday is in it, else its first day.
 	const dated = /^(\d{4}-\d{2}-\d{2})(t|$)/i.exec(at.value)?.[1];
-	const month = /^(\d{4}-\d{2})-?$/.exec(at.value)?.[1];
-	const typedDay = dayIn(side, at.value) ?? (dated && isDay(dated) ? dated : month && isDay(`${month}-01`) ? `${month}-01` : null);
+	const month = /^(\d{4}-\d{2})(-\d?)?$/.exec(at.value)?.[1];
+	const yesterday = addDays(today, -1);
+	const typedDay = dayIn(side, at.value) ?? (dated && isDay(dated) ? dated : month && isDay(`${month}-01`) ? (yesterday.startsWith(month) ? yesterday : `${month}-01`) : null);
 	const dates = { side, other, today, chain: job && side === 'start' && !(END_FLAG in parts.flags) && !(PLAIN_FLAGS[1] in parts.flags), endFlag, typedDay, job };
 	// A full timestamp is finished as typed: the plan takes it, and Enter keeps it rather than picking a row.
 	const whole = /^\d{4}-\d{2}-\d{2}T\S+$/i.test(query) && !Number.isNaN(Date.parse(query));

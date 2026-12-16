@@ -143,11 +143,11 @@ export function dateRows(ask: DateAsk): { rows: DateRow[]; miss: string | null }
 	if (rows.length) return { rows, miss: null };
 	const day = found[0]?.day;
 	const said = '`' + ask.query + '`';
+	// A day not over yet is left as typed, with nothing to suggest: it plans as `sqb` plans it.
+	if (day && day > yesterday) return { rows: [], miss: null };
 	const miss = !day
 		? `Not a date: ${said}. Try \`yesterday\`, \`-7d\` or \`${yesterday}\``
-		: day > yesterday
-			? `${said} ${day === today ? "isn't over yet" : 'is in the future'}. A range ends with yesterday`
-			: side === 'end'
+		: side === 'end'
 				? `${said} is before the start, ${shortDay(other!, today)}`
 				: `${said} is after the end, ${shortDay(other!, today)}`;
 	return { rows: unique(all.filter((r) => fits(r.day))), miss };

@@ -194,7 +194,8 @@ describe('the days for a date range', () => {
 		const end = days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-1')!;
 		expect(end.items.map((i) => i.day)).toEqual(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
 		expect(days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-0')!.miss).toBe('`2026-12-0` is before the start, 10 Dec');
-		expect(days('sqb build --end-cursor-ts 2026-12-16')!.miss).toBe("`2026-12-16` isn't over yet. A range ends with yesterday");
+		// A day not over yet is left as typed, to plan as sqb plans it.
+		expect(days('sqb build --end-cursor-ts 2026-12-16')).toMatchObject({ items: [], miss: null });
 		const picked = dayItem(end, '2026-12-12');
 		expect(picked.insert).toBe('2026-12-13T00:00:00Z');
 		expect(picked.facts[1].text).toBe('3 days from 10 Dec');
@@ -230,7 +231,10 @@ describe('the days for a date range', () => {
 		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T00:00:00Z')).toBe('2026-11-21');
 		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T06:30:00Z')).toBe('2026-11-21');
 		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-20')).toBe('2026-11-20');
+		// A month means yesterday when yesterday is in it, else its first day, with part of a day after it too.
 		expect(typed('sqb build --select orders --start-cursor-ts 2026-11')).toBe('2026-11-01');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-2')).toBe('2026-11-01');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-12')).toBe('2026-12-15');
 		expect(typed('sqb build --select orders --start-cursor-ts ')).toBeNull();
 	});
 
@@ -238,7 +242,7 @@ describe('the days for a date range', () => {
 		const today = '2026-12-16';
 		expect(dateRows({ side: 'end', query: '14d', other: '2026-11-20', today }).rows.map((r) => r.day)).toEqual(['2026-12-03']);
 		expect(dateRows({ side: 'start', query: '-14', other: null, today }).rows.map((r) => r.day)).toEqual(['2026-12-02']);
-		expect(dateRows({ side: 'start', query: '2026-12-20', other: null, today }).miss).toBe('`2026-12-20` is in the future. A range ends with yesterday');
+		expect(dateRows({ side: 'start', query: '2026-12-20', other: null, today })).toEqual({ rows: [], miss: null });
 		expect(dateRows({ side: 'start', query: '2026-12-12', other: '2026-12-08', today }).miss).toBe('`2026-12-12` is after the end, 8 Dec');
 	});
 });

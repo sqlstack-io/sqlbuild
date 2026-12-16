@@ -159,7 +159,7 @@ test('a range that ends before it starts is refused on its end flag, and Run sta
 	const command = field(page, 'Command');
 	await command.fill('sqb build --select customer_status --start-cursor-int 1300 --end-cursor-int 1200');
 	await command.press('Escape');
-	await expect(page.getByTestId('adhoc-error')).toHaveText('--end-cursor-int is before the start', { timeout: 20_000 });
+	await expect(page.getByTestId('adhoc-error')).toHaveText('The end cursor 1200 comes before the start cursor 1300, so nothing would build', { timeout: 20_000 });
 	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('--end-cursor-int');
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 });
@@ -176,7 +176,7 @@ test('a time end at its start is refused as sqb refuses it, and no check or plan
 	const checks = () => page.evaluate(() => (window as unknown as { __checks: number }).__checks);
 	await command.fill('sqb build --select customer_status --start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10T06:00:00Z');
 	await command.press('Escape');
-	await expect(page.getByTestId('adhoc-error')).toHaveText('--end-cursor-ts equals the start, so nothing would build. For the whole day, use --end-cursor-ts 2026-12-10', { timeout: 20_000 });
+	await expect(page.getByTestId('adhoc-error')).toHaveText('The end cursor 2026-12-10T06:00:00Z equals the start, so nothing would build. For the whole day, use --end-cursor 2026-12-10 (or --end-cursor-ts 2026-12-10)', { timeout: 20_000 });
 	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('--end-cursor-ts');
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 	await page.waitForTimeout(1_000);
