@@ -43,9 +43,9 @@ from sqlbuild._native import cursor_compare as compare
 from sqlbuild._native import (
     cursor_exclusive_end_from_observed_max as exclusive_end_from_observed_max,
 )
+from sqlbuild._native import cursor_exclusive_end_override as exclusive_end_override
 from sqlbuild._native import cursor_exclusive_to_inclusive as exclusive_to_inclusive
 from sqlbuild._native import cursor_floor_to_grain as floor_to_grain
-from sqlbuild._native import cursor_inclusive_to_exclusive as inclusive_to_exclusive
 from sqlbuild._native import cursor_max_bound as max_bound
 from sqlbuild._native import cursor_min_bound as min_bound
 from sqlbuild._native import cursor_parse as parse
@@ -311,7 +311,6 @@ def resolve_runtime_cursor_bounds(
             current_end=end,
             end_cursor_override=spec.end_cursor_override,
             cursor_type=cursor_type,
-            effective_grain=effective_grain,
         )
     if spec.start_cursor_override is not None:
         start = spec.start_cursor_override
@@ -805,26 +804,21 @@ def _apply_cursor_end_ceiling(
     current_end: CursorScalar,
     end_cursor_override: CursorScalar,
     cursor_type: CursorType | None,
-    effective_grain: CursorGrain | None,
 ) -> CursorScalar:
-    """Clamp the discovered exclusive end down to the inclusive `--end-cursor-ts` override."""
+    """Clamp the discovered exclusive end down to where the end cursor override stops."""
 
     if cursor_type == CursorType.TIMESTAMP:
-        grain: CursorGrain = effective_grain or CursorGrain.SECOND
-        exclusive_override: CursorScalar = inclusive_to_exclusive(
-            value=floor_to_grain(value=end_cursor_override, grain=grain), grain=grain
+        return min_bound(
+            values=(current_end, exclusive_end_override(value=end_cursor_override)),
+            cursor_type=CursorType.TIMESTAMP,
         )
-        return min_bound(values=(current_end, exclusive_override), cursor_type=CursorType.TIMESTAMP)
     if cursor_type == CursorType.INTEGER:
         if not isinstance(current_end, IntegerValue) or not isinstance(
             end_cursor_override, IntegerValue
         ):
             return current_end
         return min_bound(
-            values=(
-                current_end,
-                inclusive_to_exclusive(value=end_cursor_override, grain=None),
-            ),
+            values=(current_end, exclusive_end_override(value=end_cursor_override)),
             cursor_type=CursorType.INTEGER,
         )
     return current_end
@@ -845,10 +839,7 @@ def _exclusive_end_from_observed(
 def _resolve_typed_bounded_override(*, spec: RuntimeCursorSpec) -> CursorBounds | None:
     if spec.start_cursor_override is None or spec.end_cursor_override is None:
         return None
-    grain: CursorGrain | None = (
-        None if spec.cursor_type == CursorType.INTEGER else spec.cursor_grain or CursorGrain.SECOND
-    )
     return CursorBounds(
         start=spec.start_cursor_override,
-        end=inclusive_to_exclusive(value=spec.end_cursor_override, grain=grain),
+        end=exclusive_end_override(value=spec.end_cursor_override),
     )

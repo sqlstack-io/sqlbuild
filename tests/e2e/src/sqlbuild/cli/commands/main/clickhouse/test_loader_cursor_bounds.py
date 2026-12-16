@@ -30,8 +30,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     "test_case",
     [
         ClickHouseLoaderCursorBoundsE2ETestCase(
-            description="a TIMESTAMP cursor reads its DateTime maximum, then its window",
-            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-05"),
+            description="a TIMESTAMP cursor reads its DateTime maximum, then its window through the end date",
+            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-04"),
             expected_calls=(
                 "None None",
                 "datetime.datetime(2026, 1, 6, 0, 0) None",

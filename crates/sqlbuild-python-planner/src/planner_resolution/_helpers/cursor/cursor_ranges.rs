@@ -28,6 +28,7 @@ use pyo3::{IntoPyObject, PyErr, pyfunction};
 use sqlbuild_cursor::algebra::main::compare::compare;
 use sqlbuild_cursor::algebra::models::{Scalar, ScalarValue, Timestamp, ZoneOffset};
 use sqlbuild_cursor::planner::main::cursor_end_clamp::cursor_end_clamp;
+use sqlbuild_cursor::planner::main::exclusive_end_override::exclusive_end_override;
 use sqlbuild_cursor::planner::main::rolling_window::rolling_window;
 use sqlbuild_cursor::planner::models::CursorEndClamp;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -109,6 +110,21 @@ pub(crate) fn order<'py>(
 ) -> PyResult<Ordering> {
     let left = order_scalar(session, tokens.0, cursor_type)?;
     let right = order_scalar(session, tokens.1, cursor_type)?;
+    session.checked(compare(&left, &right, session))
+}
+
+/// How an operator's end cursor orders against `bound`, compared as the exclusive bound it names.
+pub(crate) fn order_end<'py>(
+    session: &CursorSession<'py>,
+    (end, bound): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    cursor_type: &Bound<'py, PyAny>,
+) -> PyResult<Ordering> {
+    let left = session.checked(exclusive_end_override(&order_scalar(
+        session,
+        end,
+        cursor_type,
+    )?))?;
+    let right = order_scalar(session, bound, cursor_type)?;
     session.checked(compare(&left, &right, session))
 }
 

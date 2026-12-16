@@ -122,7 +122,7 @@ _ORDER_CODES_QUERY: str = "SELECT code FROM main.order_codes"
             expected_target_rows=(("A",),),
         ),
         AttachedAuditGateBuildE2ETestCase(
-            description="failing seed audit reading a model blocks dependants",
+            description="failing seed audit keeps the previous rows and blocks dependants",
             target_kind="seed",
             target_name="order_codes",
             audit_name="code_check",
@@ -132,7 +132,7 @@ _ORDER_CODES_QUERY: str = "SELECT code FROM main.order_codes"
             expected_status="error",
             expected_dependant_built=False,
             target_query=_ORDER_CODES_QUERY,
-            expected_target_rows=(("Z",),),
+            expected_target_rows=(("previous",),),
         ),
     ],
     ids=lambda case: case.description,

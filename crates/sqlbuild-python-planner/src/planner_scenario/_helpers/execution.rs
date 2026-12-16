@@ -19,6 +19,7 @@ use crate::planner_scenario::constants::CURSOR_TYPE_KEY;
 use crate::planner_scenario::constants::INCREMENTAL_MODE_KEY;
 use crate::planner_scenario::constants::INTEGER_CURSOR_TYPE;
 use crate::planner_scenario::constants::MICROBATCH_INCREMENTAL_MODE;
+use crate::planner_scenario::constants::OPEN_TIMESTAMP_END_DAY;
 use crate::planner_scenario::constants::SCENARIO_EXPECTED_COLUMNS_HELP;
 use crate::planner_scenario::constants::SCENARIO_PLAN_EXPECTED_COLUMNS;
 use crate::planner_scenario::constants::SCENARIO_PLAN_INVALID_FIXTURE;
@@ -56,7 +57,6 @@ use sqlbuild_python_project::planner_strategy::main::complete_fixtures::complete
 use sqlbuild_python_project::planner_strategy::main::planning_context::planning_context;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
-use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
 #[pyfunction]
@@ -467,7 +467,7 @@ fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py,
     let (start, end) = if integer {
         (DEFAULT_INTEGER_START, DEFAULT_INTEGER_END)
     } else {
-        (DEFAULT_TIMESTAMP_START, DEFAULT_TIMESTAMP_END)
+        (DEFAULT_TIMESTAMP_START, OPEN_TIMESTAMP_END_DAY)
     };
     new_record_with(
         py,

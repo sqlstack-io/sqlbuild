@@ -39,8 +39,9 @@ def run_end_audits(
     source_map: dict[str, SourceEntry],
     run_id: str,
     quality_scope: str = "end",
+    relation_overrides: dict[str, str] | None = None,
 ) -> tuple[AuditExecutionResult, ...]:
-    """Execute audits in order and return results; seed audits pass quality_scope="seed"."""
+    """Execute audits in order, reading `relation_overrides` relations in place of their names."""
 
     results: list[AuditExecutionResult] = []
     audit: AuditPlanEntry
@@ -66,6 +67,7 @@ def run_end_audits(
                 source_map=source_map,
                 run_scope_phase=AuditRunScope.FINAL,
                 quality_scope=quality_scope,
+                relation_overrides=relation_overrides,
             )
             record_audit_progress_outcome(
                 resource_attempt_id=lifecycle.resource_attempt_id, result=result

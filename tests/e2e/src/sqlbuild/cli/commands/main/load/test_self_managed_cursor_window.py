@@ -210,9 +210,31 @@ def test_given_a_window_setting_on_a_self_managed_loader_when_compiling_then_it_
             expected_plan_fragment="raw_orders           table (unbounded: no cursor_column)",
             expected_orders=((11,), (12,), (13,)),
             expected_daily_orders=((1, "2026-01-01"), (12, "2026-01-02"), (3, "2026-01-03")),
-            expected_windows=("None|None", "2026-01-02 00:00:00|2026-01-02 00:00:00"),
+            expected_windows=(
+                "None|None",
+                "2026-01-02 00:00:00|2026-01-03 00:00:00",
+                "2026-01-02 00:00:00|2026-01-03 00:00:00",
+            ),
             expected_load_error_fragment="loader 'raw_orders' declares no cursor_column",
-        )
+        ),
+        MixedCursorBuildE2ETestCase(
+            description=(
+                "an end with a time stops the cursor loader and the daily model at that time, "
+                "leaving the next day alone"
+            ),
+            first_order_ids=(1, 2, 3),
+            second_order_ids=(11, 12, 13),
+            window=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-02T12:00:00"),
+            expected_plan_fragment="raw_orders           table (unbounded: no cursor_column)",
+            expected_orders=((11,), (12,), (13,)),
+            expected_daily_orders=((1, "2026-01-01"), (12, "2026-01-02"), (3, "2026-01-03")),
+            expected_windows=(
+                "None|None",
+                "2026-01-02 00:00:00|2026-01-02 12:00:00",
+                "2026-01-02 00:00:00|2026-01-02 12:00:00",
+            ),
+            expected_load_error_fragment="loader 'raw_orders' declares no cursor_column",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -240,6 +262,11 @@ def test_given_a_window_and_a_loader_without_cursor_when_building_then_it_loads_
     refused: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "load", *test_case.window), project_dir=project_dir, env=env
     )
+    loaded: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "load", "--select", "raw_payments", *test_case.window),
+        project_dir=project_dir,
+        env=env,
+    )
 
     assert second.returncode == 0, second.stdout + second.stderr
     assert test_case.expected_plan_fragment in second.stdout, second.stdout
@@ -255,6 +282,7 @@ def test_given_a_window_and_a_loader_without_cursor_when_building_then_it_loads_
     assert tuple(daily_orders) == test_case.expected_daily_orders
     assert refused.returncode == 1, refused.stdout + refused.stderr
     assert test_case.expected_load_error_fragment in refused.stdout + refused.stderr
+    assert loaded.returncode == 0, loaded.stdout + loaded.stderr
     assert tuple(windows_file.read_text().splitlines()) == test_case.expected_windows
 
 
