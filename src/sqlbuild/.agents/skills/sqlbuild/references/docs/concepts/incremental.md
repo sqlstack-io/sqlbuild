@@ -167,9 +167,11 @@ half-open interval `[start, end)`:
 
 A build that creates the table, such as a first build or `--full-refresh`, loads the rows in its
 window and also each filtered input's rows whose cursor is NULL. Later runs never pick up a row
-whose cursor is NULL, and neither do microbatch models, builds given an explicit cursor window or a
-bounded backfill, or a model that filters with `__cursor_start()` and `__cursor_end()` itself.
-Rebuild with `--full-refresh` to load rows a later run left out.
+whose cursor is NULL, and neither do microbatch models, `delete_insert` models without a
+`unique_key` or `replace_key` (they replace rows by window), builds given an explicit cursor window
+or a bounded backfill, or a model that filters with `__cursor_start()` and `__cursor_end()` itself.
+Rebuild with `--full-refresh` to load rows a later run left out, unless the model sets
+`full_refresh false`.
 
 ### Explicit cursor windows
 
