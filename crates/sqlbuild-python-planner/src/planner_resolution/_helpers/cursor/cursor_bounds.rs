@@ -7,8 +7,8 @@ use crate::planner_resolution::_helpers::safety::maximum_safety::apply_maximum_s
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction};
-use sqlbuild_cursor::algebra::main::exclusive_end_override::exclusive_end_override;
 use sqlbuild_cursor::algebra::models::{DurationSpan, Scalar};
+use sqlbuild_cursor::planner::main::exclusive_end_override::exclusive_end_override;
 use sqlbuild_cursor::planner::main::raw_bounds::raw_bounds;
 use sqlbuild_cursor::planner::main::replay_start::replay_start;
 use sqlbuild_cursor::planner::models::{CursorKind, CursorSnapshot, ReplayPolicy};

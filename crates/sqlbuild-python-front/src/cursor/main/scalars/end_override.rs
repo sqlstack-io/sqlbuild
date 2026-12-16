@@ -3,7 +3,7 @@
 use crate::cursor::_helpers::scalars::stepped;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::pyfunction;
-use sqlbuild_cursor::algebra::main::exclusive_end_override::exclusive_end_override;
+use sqlbuild_cursor::planner::main::exclusive_end_override::exclusive_end_override;
 
 /// Where an end cursor stops: the next day's start for a date, the time itself, or one past an integer.
 #[pyfunction(name = "cursor_exclusive_end_override")]
