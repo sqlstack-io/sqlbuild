@@ -1882,6 +1882,7 @@ class BuildScheduler:
         self._gate_audit_results.append(result)
         if result.blocks and self._fail_fast:
             self._stop = True
+            self._failure_stopped = True
         newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(
             key, NodeOutcome.FAILED if result.blocks else NodeOutcome.SUCCEEDED
         )
