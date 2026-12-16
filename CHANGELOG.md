@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.373.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.373.0...v0.373.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* run a cross-table audit as soon as its reads are built and hold back only what it gates ([#2441](https://github.com/sqlstack-io/sqlbuild/issues/2441)) ([ce5474a](https://github.com/sqlstack-io/sqlbuild/commit/ce5474a029731d9bb271f0dd1e6b1303eb4467cb))
+
 ## [0.373.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.372.0...v0.373.0) (2026-12-16)
 
 
