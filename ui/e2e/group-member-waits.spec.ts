@@ -85,7 +85,7 @@ for (const width of [1440, 390]) {
 	});
 }
 
-test("the group's graph draws an upstream a member doesn't wait for as a dashed line, and the member's panel says why", async ({ page }) => {
+test("the group's graph draws an upstream a member doesn't wait for as a dotted line, and the member's panel says why", async ({ page }) => {
 	const job = (key: string, extra: Record<string, unknown> = {}) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, ...extra });
 	const fake = new FakeControl({
 		shop: {
@@ -102,7 +102,8 @@ test("the group's graph draws an upstream a member doesn't wait for as a dashed 
 	await page.goto('/jobs/nightly');
 	const dashed = page.locator('.svelte-flow__edge[data-id^="nowait:"]');
 	await expect(dashed).toHaveCount(1, { timeout: 20_000 });
-	await expect(page.locator('.svelte-flow__edge[data-id^="nowait:"] path').first()).toHaveAttribute('style', /stroke-dasharray/);
+	await expect(page.locator('.svelte-flow__edge[data-id^="nowait:"] path').first()).toHaveAttribute('style', /stroke-dasharray: 1,? 5/);
+	await expect(page.locator('.svelte-flow__node[data-id="member:ratings_job"]')).toBeVisible();
 	if (shots) await page.screenshot({ path: `${shots}/job-graph-not-waited-1440.png` });
 
 	await page.locator('.svelte-flow__node[data-id="member:ratings_job"]').click();

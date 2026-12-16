@@ -379,7 +379,6 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	};
 	const at = (jobKey: string, key: string) => (folderStandIn(jobKey) === null ? (standIns.get(jobKey)?.(key) ?? memberNodeId(jobKey)) : memberAt(jobKey));
 	const crossing: Edge[] = [];
-	const notWaited: Edge[] = [];
 	for (const m of members) {
 		for (const upstream of waits.get(m.jobKey)!) {
 			const found = links.get(pairKey(upstream, m.jobKey)) ?? [];
@@ -394,16 +393,6 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			const title = (count: number) => edgeTitle({ count, from: upstream, to: m.jobKey, title: '' });
 			for (const e of visibleEdges(found, (k, end) => at(end === 'from' ? upstream : m.jobKey, k), { title })) crossing.push({ ...e, data: { ...e.data, from: upstream, to: m.jobKey } satisfies MemberEdgeData });
 		}
-	}
-	// A member's excluded upstreams, dashed between what stands for each member: the lineage is drawn, but no wait.
-	const known = new Set(members.map((m) => m.jobKey));
-	for (const [key, found] of notWaitedLinks(members)) {
-		const [upstream, member] = key.split('>');
-		if (!known.has(upstream) || !known.has(member)) continue;
-		const [source, target] = [memberAt(upstream), memberAt(member)];
-		if (source === target) continue;
-		const data: MemberEdgeData = { count: found.length, from: upstream, to: member, title: '', notWaited: true };
-		notWaited.push({ id: `nowait:${source}-${target}`, source, target, type: 'count', style: edgeStyle(1, 'neutral', true), data: { ...data, title: edgeTitle(data) } });
 	}
 	// Waits whose ends a closed folder stands in for are one edge per pair of what is drawn, as Lineage's
 	// folders are; a wait inside one closed folder isn't drawn.
@@ -424,6 +413,23 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 		merged.set(key, { ...had, id: `${had.source}-${had.target}`, style: edgeStyle(Math.max(1, count), 'neutral', count === 0), data });
 	}
 	const visible = [...merged.values()];
+	// A member's excluded upstreams, dotted between what stands for each member: the lineage is drawn, but no
+	// wait. One edge per pair of what is drawn, and none where a real wait already joins the same two.
+	const known = new Set(members.map((m) => m.jobKey));
+	const notWaited = new Map<string, Edge>();
+	for (const [key, found] of notWaitedLinks(members)) {
+		const [upstream, member] = key.split('>');
+		if (!known.has(upstream) || !known.has(member)) continue;
+		const [source, target] = [memberAt(upstream), memberAt(member)];
+		const drawnKey = `${source}>${target}`;
+		if (source === target || merged.has(drawnKey)) continue;
+		const had = notWaited.get(drawnKey)?.data as MemberEdgeData | undefined;
+		const pairs = [...(had?.pairs ?? []), { from: upstream, to: member }];
+		const count = (had?.count ?? 0) + found.length;
+		const data: MemberEdgeData = { count, from: had?.from ?? upstream, to: had?.to ?? member, pairs, title: '', notWaited: true };
+		data.title = pairs.length > 1 ? `${plural(pairs.length, 'upstream')} read without waiting for them (not waited for)` : edgeTitle(data);
+		notWaited.set(drawnKey, { id: `nowait:${source}-${target}`, source, target, type: 'count', style: edgeStyle(1, 'neutral', 'dotted'), data });
+	}
 	// A wait implied by a path of other drawn edges isn't drawn either, now that hidden nodes stand
 	// in for their member or folder; lineage between two open members' nodes always is.
 	const collapsed = (id: string) => standsFor.has(id);
@@ -435,7 +441,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	const label = (id: string) => standsFor.get(id) ?? id;
-	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...notWaited, ...internal], fits };
+	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...notWaited.values(), ...internal], fits };
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */

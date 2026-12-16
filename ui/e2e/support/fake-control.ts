@@ -335,7 +335,7 @@ export class FakeControl {
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
-		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: [], not_waited_for: j.notWaitedFor ?? [], not_before: j.notBefore ?? null })) : [];
+		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: (j.notWaitedFor ?? []).map((up) => ({ upstream_job: up, from_node: `model:${MODELS[0]}`, to_node: `model:${MODELS[1]}` })), not_waited_for: j.notWaitedFor ?? [], not_before: j.notBefore ?? null })) : [];
 		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
