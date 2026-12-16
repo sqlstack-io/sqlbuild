@@ -70,9 +70,9 @@ export type Assist = {
 	subject?: Item;
 	/**
 	 * The day being typed: which end, the other end when the command holds it, and whether picking a start goes on
-	 * to the end, which only a job run needs. `rewrite`: the plain flag typed is written as the timestamp one.
+	 * to the end, which only a job run needs.
 	 */
-	dates?: { side: Side; other: string | null; today: string; chain: boolean; endFlag: string; rewrite: boolean; job: boolean };
+	dates?: { side: Side; other: string | null; today: string; chain: boolean; endFlag: string; job: boolean };
 };
 
 /** What the suggestions are drawn from besides the command table. */
@@ -326,14 +326,13 @@ function verbAssist(text: string, caret: number): Assist | null {
 
 /** A day as a suggestion: what it writes, the day it is, and the range it makes with the command's other end. */
 function dateItem(row: DateRow, dates: NonNullable<Assist['dates']>): Item {
-	const { side, other, today, chain, endFlag, rewrite } = dates;
+	const { side, other, today, chain, endFlag } = dates;
 	const [first, last] = side === 'start' ? [row.day, other] : [other, row.day];
 	const span = !first || !last ? null : first === last ? '1 day' : side === 'start' ? `${plural(daysIn(first, last), 'day')} to ${shortDay(last, today)}` : `${plural(daysIn(first, last), 'day')} from ${shortDay(first, today)}`;
 	return {
 		key: row.label,
 		label: row.label,
-		// A job run's range is written with the timestamp flags, so the plain flag typed there is replaced with its own.
-		insert: `${rewrite ? `${side === 'start' ? START_FLAG : END_FLAG} ` : ''}${stampOf(side, row.day)}${chain ? ` ${endFlag}` : ''}`,
+		insert: `${stampOf(side, row.day)}${chain ? ` ${endFlag}` : ''}`,
 		next: chain,
 		day: row.day,
 		facts: [{ text: longDay(row.day, today) }, ...(span ? [{ text: span }] : []), ...(row.about ? [{ text: row.about }] : [])],
@@ -363,18 +362,17 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const side: Side | null = before?.value === START_FLAG || before?.value === PLAIN_FLAGS[0] ? 'start' : before?.value === END_FLAG || before?.value === PLAIN_FLAGS[1] ? 'end' : null;
 	if (!side || !before || at.value.startsWith('--') || !verbSpec(parts.verb).flags.some((f) => f.flag === before.value)) return null;
 	if (plain && data.cursors === 'integer') return null;
-	// A job run takes its range in the timestamp flags only, so a day picked after the plain flag there writes those.
-	// Judged without the value being typed: `-7` there reads as an option a job run doesn't take.
+	// A job run goes on from its first day to its last. Judged without the value being typed: `-7` there reads as an
+	// option a job run doesn't take.
 	const job = !!commandJob(settledJobCommand(parseCommand(`${text.slice(0, at.start)}${text.slice(at.end)}`)).parts);
-	const rewrite = plain && job;
-	const [startFlag, endFlag] = plain && !rewrite ? PLAIN_FLAGS : [START_FLAG, END_FLAG];
+	const [startFlag, endFlag] = plain ? PLAIN_FLAGS : [START_FLAG, END_FLAG];
 	const title = side === 'start' ? 'First day' : 'Last day';
 	if (plain && data.cursors === 'mixed') return { kind: 'date', from: before.start, start: at.start, end: at.end, title, typed: '', items: [], miss: `The selection mixes timestamp and integer cursors. Use \`${side === 'start' ? START_FLAG : END_FLAG}\``, notes: [] };
 	const today = dayOf(data.now ?? Date.now());
 	const other = side === 'start' ? dayIn('end', parts.flags[endFlag]) : dayIn('start', parts.flags[startFlag]);
 	const query = text.slice(at.start, caret);
 	const { rows, miss } = dateRows({ side, query, other, today });
-	const dates = { side, other, today, chain: job && side === 'start' && !(endFlag in parts.flags) && !(PLAIN_FLAGS[1] in parts.flags), endFlag, rewrite, job };
+	const dates = { side, other, today, chain: job && side === 'start' && !(END_FLAG in parts.flags) && !(PLAIN_FLAGS[1] in parts.flags), endFlag, job };
 	// A full timestamp is finished as typed: the plan takes it, and Enter keeps it rather than picking a row.
 	const whole = /^\d{4}-\d{2}-\d{2}T\S+$/i.test(query) && !Number.isNaN(Date.parse(query));
 	// With the start just before it, the end being typed is held with it, so the plan doesn't see half a range.
@@ -382,11 +380,10 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const paired = side === 'end' && all[flagAt - 2]?.value === startFlag;
 	const notes: Note[] = [
 		...(job && side === 'end' && !(startFlag in parts.flags) ? [{ tone: 'warn' as const, text: `Add \`${startFlag}\` too` }] : []),
-		...(rewrite ? [{ tone: 'info' as const, text: `Written as \`${side === 'start' ? START_FLAG : END_FLAG}\`, which a job run takes` }] : []),
 		...(data.can('run.rewrite_history') ? [] : [{ tone: 'lock' as const, text: 'No access (`run.rewrite_history`)' }]),
 		{ tone: 'info', text: side === 'end' ? 'Whole UTC days, this one included' : 'Whole UTC days' }
 	];
-	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole, start: rewrite ? before.start : at.start, end: at.end, title, typed: miss || whole ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
+	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole, start: at.start, end: at.end, title, typed: miss || whole ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
 }
 
 /** The suggestions at the caret, or null when there is nothing to offer. */
