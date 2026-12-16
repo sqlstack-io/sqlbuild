@@ -36,10 +36,5 @@ pub fn group_dependencies(
     if let Some(message) = waits.cycle_message(group) {
         return Err(ControlError::Invalid(message));
     }
-    let (edges, not_waited_for) = excluded_waits(group, waits.edges.clone(), exclusions)?;
-    Ok(GroupWaits {
-        lineage: waits.edges,
-        waits: edges,
-        not_waited_for,
-    })
+    excluded_waits(group, waits.edges, exclusions)
 }

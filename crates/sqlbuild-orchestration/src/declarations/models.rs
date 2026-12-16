@@ -318,24 +318,29 @@ impl JobGroupDefinition {
     /// The first member whose `start_by` can't be honoured: it names no member, its member doesn't run regardless of failures, or its time or zone is not valid.
     #[must_use]
     pub fn unusable_start_by(&self) -> Option<&str> {
-        self.start_by
-            .iter()
-            .find(|(member, start_by)| {
-                !self.jobs.contains_key(*member)
-                    || self.member_dependency_failure(member) != DependencyFailure::Run
-                    || start_by.first_after(DateTime::UNIX_EPOCH).is_err()
-            })
-            .map(|(member, _)| member.as_str())
+        self.first_unusable(&self.start_by, |member| {
+            self.member_dependency_failure(member) == DependencyFailure::Run
+        })
     }
 
     /// The first member whose `not_before` can't be honoured: it names no member, or its time or zone is not valid.
     #[must_use]
     pub fn unusable_not_before(&self) -> Option<&str> {
-        self.not_before
+        self.first_unusable(&self.not_before, |_| true)
+    }
+
+    /// The first member in `times` that names no member, that `allowed` refuses, or whose time or zone is not valid.
+    fn first_unusable<'a>(
+        &self,
+        times: &'a BTreeMap<String, StartBy>,
+        allowed: impl Fn(&str) -> bool,
+    ) -> Option<&'a str> {
+        times
             .iter()
-            .find(|(member, not_before)| {
+            .find(|(member, time)| {
                 !self.jobs.contains_key(*member)
-                    || not_before.first_after(DateTime::UNIX_EPOCH).is_err()
+                    || !allowed(member)
+                    || time.first_after(DateTime::UNIX_EPOCH).is_err()
             })
             .map(|(member, _)| member.as_str())
     }

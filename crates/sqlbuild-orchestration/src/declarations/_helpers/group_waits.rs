@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::constants::SEED_KEY_PREFIX;
-use crate::declarations::models::JobGroupCycle;
+use crate::declarations::models::{GroupWaits, JobGroupCycle};
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 
@@ -157,18 +157,13 @@ pub(crate) fn selected_upstream(
     found
 }
 
-/// `waits` without each member's `excluded` upstream members, and those members by member; an error names a member that excludes one it doesn't wait for, or one it would still wait for through another member.
+/// The group's waits by `lineage` without each member's `excluded` upstream members; an error names a member that excludes one it doesn't wait for, or one it would still wait for through another member.
 pub(crate) fn excluded_waits(
     group: &str,
-    mut waits: BTreeMap<String, BTreeSet<String>>,
+    lineage: BTreeMap<String, BTreeSet<String>>,
     excluded: &BTreeMap<String, BTreeSet<String>>,
-) -> Result<
-    (
-        BTreeMap<String, BTreeSet<String>>,
-        BTreeMap<String, BTreeSet<String>>,
-    ),
-    ControlError,
-> {
+) -> Result<GroupWaits, ControlError> {
+    let mut waits: BTreeMap<String, BTreeSet<String>> = lineage.clone();
     let mut not_waited_for: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (member, names) in excluded {
         let Some(member_waits) = waits.get_mut(member) else {
@@ -199,5 +194,9 @@ pub(crate) fn excluded_waits(
             )));
         }
     }
-    Ok((waits, not_waited_for))
+    Ok(GroupWaits {
+        lineage,
+        waits,
+        not_waited_for,
+    })
 }
