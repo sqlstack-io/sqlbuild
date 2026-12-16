@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanModel } from '$lib/api';
+import CURSOR_WARNINGS from '$lib/api/mock/cursor-warnings.json';
 import { cursorWords, diffPreview, diffStats, sectionNote, groupWarnings, planGroups, selectedGroup, sharedNote, whitespaceOnly, type PlanRow } from './plan-index';
 
 const empty: PlanDocument = {
@@ -87,6 +88,43 @@ describe('warnings grouped by message', () => {
 			['Scenario … requires source …, but no fixture was provided. Add a CTE named … AS (...).', '2 warnings', 2],
 			['schema change detected but on_schema_change is set to ignore', '1 warning', 1]
 		]);
+	});
+});
+
+describe('warning summaries', () => {
+	// A real server's warnings for a window starting before the models' cursor_start (cursor-warnings.json).
+	const { sharedBounds, differingBounds } = CURSOR_WARNINGS;
+	const clamp = 'explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01';
+
+	it('spell out the dates a group shares, and elide those that differ, as one word each', () => {
+		expect(groupWarnings(sharedBounds.warnings).map((g) => [g.summary, g.label])).toEqual([[clamp, '2 warnings']]);
+		expect(groupWarnings(differingBounds.warnings).map((g) => [g.summary, g.label])).toEqual([['explicit start 2026-01-01 is before cursor_start …; the window starts at …', '3 warnings']]);
+		expect(groupWarnings(sharedBounds.warnings.slice(0, 1)).map((g) => g.summary)).toEqual([clamp]);
+	});
+
+	it('keep grouping by the template, whatever the values', () => {
+		const templates = groupWarnings(differingBounds.warnings).map((g) => g.template);
+		expect(templates).toEqual(['explicit start …-…-… is before cursor_start …-…-…; the window starts at …-…-…']);
+		expect(groupWarnings(sharedBounds.warnings).map((g) => g.template)).toEqual(templates);
+	});
+
+	it('put back a shared name wherever it sits among the elisions', () => {
+		const warnings = ['pay', 'ship'].map((step) => ({ severity: 'warning', message: `stg__orders_2 runs scenario 'checkout' step '${step}' late` }));
+		expect(groupWarnings(warnings).map((g) => g.summary)).toEqual(["stg__orders_2 runs scenario 'checkout' step … late"]);
+	});
+
+	it("show a server-paged group's summary, or its template from a server without one", () => {
+		const paged = (warning_groups: NonNullable<PlanDocument['warning_groups']>): PlanDocument => {
+			const total = warning_groups.reduce((sum, g) => sum + g.count, 0);
+			return { ...empty, sections: [{ section: 'warnings', total, notes: [] }], migration_steps: 0, pages: { warnings: total }, warning_groups };
+		};
+		const groups = (doc: PlanDocument) => planGroups(doc).find((g) => g.key === 'warnings')!.warningGroups!.map((g) => [g.summary, g.count, g.warnings.length]);
+		const [shared, differing] = [sharedBounds, differingBounds].map((r) => r.warning_groups[0]);
+		expect(groups(paged([shared, differing]))).toEqual([
+			[clamp, 2, 0],
+			[differing.summary, 3, 0]
+		]);
+		expect(groups(paged([{ ...differing, summary: undefined }]))).toEqual([[differing.template, 3, 0]]);
 	});
 });
 

@@ -34,13 +34,50 @@ pub(crate) fn warning_groups<'document>(
     groups
 }
 
-/// A group as the summary lists it: its template, size, and the things it names when they repeat.
+/// A group as the summary lists it: its template, its summary, size, and the things it names when they repeat.
 pub(crate) fn group_json(group: &WarningGroup<'_>) -> Value {
     json!({
         "template": group.template,
+        "summary": summary(group),
         "count": group.warnings.len(),
         "subject": subject(group),
     })
+}
+
+/// The template with each elided word all its warnings share put back; elisions joined without a space are one word.
+fn summary(group: &WarningGroup<'_>) -> String {
+    let pieces: Vec<&str> = group.template.split(ELIDED_NAME).collect();
+    let elided: Vec<Vec<String>> = group
+        .warnings
+        .iter()
+        .map(|warning| elided_message(warning).1)
+        .collect();
+    let mut out = pieces[0].to_owned();
+    let mut slot = 0;
+    while slot + 1 < pieces.len() {
+        let mut end = slot + 1;
+        while end + 1 < pieces.len() && !pieces[end].contains(char::is_whitespace) {
+            end += 1;
+        }
+        let word = |values: &Vec<String>| -> Option<String> {
+            let mut word = values.get(slot)?.clone();
+            for (piece, value) in pieces[slot + 1..end].iter().zip(values.get(slot + 1..end)?) {
+                word.push_str(piece);
+                word.push_str(value);
+            }
+            Some(word)
+        };
+        let mut words = elided.iter().map(&word);
+        match words.next().flatten() {
+            Some(shared) if words.all(|other| other.as_deref() == Some(shared.as_str())) => {
+                out.push_str(&shared);
+            }
+            _ => out.push_str(ELIDED_NAME),
+        }
+        out.push_str(pieces[end]);
+        slot = end;
+    }
+    out
 }
 
 /// A template opening with a noun, such as `scenario …`, whose warnings name fewer of those than they number.
@@ -67,6 +104,15 @@ fn subject(group: &WarningGroup<'_>) -> Value {
 
 /// The message without its leading model name, with quoted names and generated-looking names elided.
 fn warning_template(warning: &Value) -> String {
+    let template = elided_message(warning).0;
+    match template.strip_suffix('.') {
+        Some(rest) if rest.ends_with(ELIDED_NAME) => rest.to_owned(),
+        _ => template,
+    }
+}
+
+/// The message without its leading model name and with names elided, and the text of each elision in order.
+fn elided_message(warning: &Value) -> (String, Vec<String>) {
     let message = text(warning, "message");
     let model = text(warning, "model_name");
     let message = message
@@ -74,35 +120,40 @@ fn warning_template(warning: &Value) -> String {
         .and_then(|rest| rest.strip_prefix(':'))
         .filter(|_| !model.is_empty())
         .map_or(message, str::trim);
-    let template = elide_generated(&elide_quoted(message));
-    match template.strip_suffix('.') {
-        Some(rest) if rest.ends_with(ELIDED_NAME) => rest.to_owned(),
-        _ => template,
-    }
+    let (message, quoted) = elide_quoted(message);
+    elide_generated(&message, quoted)
 }
 
-/// Each `'…'`, `` `…` `` or `"…"` span as one elision; an unclosed quote stays.
-fn elide_quoted(message: &str) -> String {
+/// Each `'…'`, `` `…` `` or `"…"` span or `…` as one elision, with its text; an unclosed quote stays.
+fn elide_quoted(message: &str) -> (String, Vec<String>) {
     let mut out = String::with_capacity(message.len());
+    let mut spans: Vec<String> = Vec::new();
     let mut rest = message;
     while let Some(character) = rest.chars().next() {
         let after = &rest[character.len_utf8()..];
         if QUOTE_CHARACTERS.contains(&character)
             && let Some(end) = after.find(character)
         {
+            let span_end = character.len_utf8() + end + character.len_utf8();
             out.push_str(ELIDED_NAME);
-            rest = &after[end + character.len_utf8()..];
+            spans.push(rest[..span_end].to_owned());
+            rest = &rest[span_end..];
         } else {
+            if rest.starts_with(ELIDED_NAME) {
+                spans.push(ELIDED_NAME.to_owned());
+            }
             out.push(character);
             rest = after;
         }
     }
-    out
+    (out, spans)
 }
 
-/// Each word with a digit or a double underscore, as generated names have, as one elision.
-fn elide_generated(message: &str) -> String {
+/// Each word with a digit or a double underscore as one elision, with every elision's text in order, `quoted` included.
+fn elide_generated(message: &str, quoted: Vec<String>) -> (String, Vec<String>) {
     let mut out = String::with_capacity(message.len());
+    let mut elided: Vec<String> = Vec::new();
+    let mut quoted = quoted.into_iter();
     let mut word = String::new();
     for character in message.chars().chain(std::iter::once(' ')) {
         if is_word(character) {
@@ -111,14 +162,18 @@ fn elide_generated(message: &str) -> String {
         }
         if word.contains("__") || word.chars().any(|letter| letter.is_ascii_digit()) {
             out.push_str(ELIDED_NAME);
+            elided.push(std::mem::take(&mut word));
         } else {
             out.push_str(&word);
         }
         word.clear();
+        if ELIDED_NAME.starts_with(character) {
+            elided.extend(quoted.next());
+        }
         out.push(character);
     }
     out.pop();
-    out
+    (out, elided)
 }
 
 /// The nonempty name a warning's message quotes first.
