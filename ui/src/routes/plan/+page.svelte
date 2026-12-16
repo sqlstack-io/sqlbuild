@@ -138,7 +138,7 @@
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
-	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : plainWindow ? jobDetail.error : null) : null);
+	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
