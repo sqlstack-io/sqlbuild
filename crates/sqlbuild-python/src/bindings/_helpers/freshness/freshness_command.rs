@@ -32,9 +32,9 @@ use sqlbuild_python_planner::freshness::main::read_latest::read_latest;
 use sqlbuild_python_planner::freshness::models::Observer;
 use sqlbuild_python_planner::freshness::models::PreviousState;
 use sqlbuild_python_planner::freshness::models::StateRead;
+use sqlbuild_python_project::graph::models::CompiledProjectGraph;
 use sqlbuild_python_project::planner_selection::main::expand_project_upstream_keys::expand_project_upstream_keys;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
-use sqlbuild_python_project::graph::models::CompiledProjectGraph;
 use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::project_snapshot::types::VerifiedRun;
 
