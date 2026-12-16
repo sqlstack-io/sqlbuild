@@ -7,7 +7,6 @@ use crate::plan_output::_helpers::plan_json::function_json;
 use crate::plan_output::_helpers::plan_json::migrations_json;
 use crate::plan_output::_helpers::plan_json::model_json;
 use crate::plan_output::_helpers::plan_json::old_name_json;
-use crate::plan_output::_helpers::plan_json::plan_findings;
 use crate::plan_output::_helpers::plan_json::providers_json;
 use crate::plan_output::_helpers::plan_json::python_entry_json;
 use crate::plan_output::_helpers::plan_json::retention_json;
@@ -15,6 +14,7 @@ use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
+use crate::plan_output::_helpers::plan_json::{plan_findings, plan_has_errors};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
@@ -24,7 +24,6 @@ use crate::plan_output::constants::{
 use crate::plan_output::main::any::any;
 use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
-use crate::plan_output::main::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods};
