@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupPlanMember, JobGroupMember, PlanDocument } from '$lib/api';
-import { memberFailureReason, memberRelations, planStages } from './group-plan';
+import { memberFailureReason, memberRelations, planStages, plannedWaits } from './group-plan';
 
 const planned = (job: string, stage: number): GroupPlanMember => ({ job, stage, plan: {} as PlanDocument, error: null });
 const failed = (job: string, stage: number): GroupPlanMember => ({ job, stage, plan: null, error: 'S027: two warehouses' });
@@ -38,5 +38,13 @@ describe('a group plan', () => {
 			exports: { side: 'down', why: null }
 		});
 	});
-});
 
+	it("reads the group's waits from the plan only when every member reports them", () => {
+		const waits = { waitsFor: ['load'], notWaitedFor: ['audit'], reasons: [], notBefore: { time: '23:00', timezone: 'Europe/London' }, startBy: null };
+		expect(plannedWaits([{ ...planned('load', 0) }, { ...planned('marts', 1), waits }])).toBeNull();
+		expect(plannedWaits([{ ...planned('load', 0), waits: { ...waits, waitsFor: [], notWaitedFor: [], notBefore: null } }, { ...planned('marts', 1), waits }])).toEqual([
+			{ jobKey: 'load', stage: 0, upstream: [], waitsFor: [], notWaitedFor: [], reasons: [], notBefore: null, startBy: null },
+			{ jobKey: 'marts', stage: 1, upstream: [{ jobKey: 'load', source: null }], ...waits }
+		]);
+	});
+});

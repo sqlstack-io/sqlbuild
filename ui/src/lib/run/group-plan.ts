@@ -69,5 +69,25 @@ export function memberTitle(job: string, members: readonly JobGroupMember[] | nu
 		return `Waits for ${up}${reason ? `: ${shortKey(reason.toNode)} reads ${shortKey(reason.fromNode)}` : ''}`;
 	});
 	if (waits.length > 4) lines.push(`and ${waits.length - 4} more`);
+	const excluded = members.find((m) => m.jobKey === job)?.notWaitedFor ?? [];
+	if (excluded.length) lines.push(`Not waited for (by design): ${excluded.join(', ')}`);
 	return [job, ...lines].join('\n');
+}
+
+/**
+ * What a run started here does with a member's `not_before`: a run a person starts ignores it, so the member starts
+ * once the jobs it waits for are done; null for a member without one.
+ */
+export function memberTimeNote(job: string, members: readonly JobGroupMember[] | null): string | null {
+	const notBefore = members?.find((m) => m.jobKey === job)?.notBefore;
+	return notBefore ? `Normally waits until ${notBefore.time} ${notBefore.timezone}; running now` : null;
+}
+
+/**
+ * A group plan's members as the group's waits read them, from the plan when it reports them (as an ad-hoc group's
+ * does), else null: the page then reads them from the group's job.
+ */
+export function plannedWaits(members: readonly GroupPlanMember[]): JobGroupMember[] | null {
+	if (!members.length || !members.every((m) => m.waits)) return null;
+	return members.map((m) => ({ jobKey: m.job, stage: m.stage, upstream: m.waits!.waitsFor.map((jobKey) => ({ jobKey, source: null })), ...m.waits! }));
 }

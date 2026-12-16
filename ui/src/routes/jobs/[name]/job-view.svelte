@@ -36,7 +36,7 @@
 	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -116,7 +116,14 @@
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
 	/** The time of day the selected member stops waiting in a run a schedule or sensor starts, as `start_by` sets it; null when it always waits. */
-	const memberStartBy = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember)?.startBy ?? null);
+	const memberDef = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember) ?? null);
+	const memberStartBy = $derived(memberDef?.startBy ?? null);
+	/** The time of day the selected member doesn't start before in a run a schedule or sensor starts, as `not_before` sets it. */
+	const memberNotBefore = $derived(memberDef?.notBefore ?? null);
+	/** Upstream members the selected member reads without waiting for, each with the node links it reads through. */
+	const memberNotWaited = $derived(
+		memberDef ? (memberDef.notWaitedFor ?? []).map((upstream) => ({ upstream, reasons: (notWaitedLinks([memberDef]).get(`${upstream}>${memberDef.jobKey}`) ?? []).slice(0, 5) })) : []
+	);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
 	const latest = $derived(runs[0] ?? null);
@@ -296,10 +303,30 @@
 							{:else}
 								<p class="faint">Doesn't wait for another job in this group.</p>
 							{/if}
+							{#if memberNotBefore !== null}
+								<p class="start-by" data-testid="member-not-before">Doesn't start before {memberNotBefore.time} {memberNotBefore.timezone} in runs a schedule or sensor starts.</p>
+							{/if}
 							{#if memberStartBy !== null}
 								<p class="start-by">Starts by {memberStartBy.time} {memberStartBy.timezone} in runs a schedule or sensor starts, even if these jobs are still running.</p>
 							{/if}
 						</InspectorSection>
+						{#if memberNotWaited.length}
+							<InspectorSection title="Not waited for">
+								<p class="faint">Reads their last output; they never hold it back.</p>
+								{#each memberNotWaited as w (w.upstream)}
+									<div class="wait" data-testid="member-not-waited">
+										<a class="mono" href={to(`/jobs/${w.upstream}`)}>{w.upstream}</a>
+										{#if w.reasons.length}
+											<ul class="reasons">
+												{#each w.reasons as r (`${r.from}>${r.to}`)}
+													<li><a class="mono" href={to(`/catalog/${r.to}`)} title={r.to}>{shortName(r.to)}</a> reads <a class="mono" href={to(`/catalog/${r.from}`)} title={r.from}>{shortName(r.from)}</a></li>
+												{/each}
+											</ul>
+										{/if}
+									</div>
+								{/each}
+							</InspectorSection>
+						{/if}
 						<InspectorSection title="Last run">
 							{#if memberFacts?.lastRun}
 								{@const r = memberFacts.lastRun}
@@ -568,7 +595,8 @@
 		font-size: 13px;
 		line-height: 1.5;
 	}
-	.wait + .wait {
+	.wait + .wait,
+	.start-by {
 		margin-top: 10px;
 	}
 	.wait.implied + .wait.implied {

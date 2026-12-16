@@ -50,6 +50,8 @@ export { edgeWidth };
 export type MemberEdgeData = {
 	/** How many node-level links the edge stands for; 0 for a wait with no lineage between drawn nodes. */
 	count: number;
+	/** The member reads the upstream one's last output without waiting for it (`wait_for = { exclude }`). */
+	notWaited?: boolean;
 	/** The members it joins, upstream first. */
 	from: string;
 	to: string;
@@ -187,6 +189,20 @@ function publishedLinks(members: readonly JobGroupMember[]): Map<string, NodeLin
 			if (!links.has(key)) continue;
 			links.get(key)!.push({ from: r.fromNode, to: r.toNode });
 		}
+	}
+	return links;
+}
+
+/**
+ * The links of each member to the upstream members it doesn't wait for (`wait_for = { exclude }`), node by node,
+ * keyed by `pairKey`: the lineage is real, so it is drawn, but the member reads their last output.
+ */
+export function notWaitedLinks(members: readonly JobGroupMember[]): Map<string, NodeLink[]> {
+	const links = new Map<string, NodeLink[]>();
+	for (const m of members) {
+		const excluded = new Set(m.notWaitedFor ?? []);
+		for (const upstream of excluded) links.set(pairKey(upstream, m.jobKey), []);
+		for (const r of m.reasons) if (excluded.has(r.upstreamJob)) links.get(pairKey(r.upstreamJob, m.jobKey))!.push({ from: r.fromNode, to: r.toNode });
 	}
 	return links;
 }
@@ -363,6 +379,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	};
 	const at = (jobKey: string, key: string) => (folderStandIn(jobKey) === null ? (standIns.get(jobKey)?.(key) ?? memberNodeId(jobKey)) : memberAt(jobKey));
 	const crossing: Edge[] = [];
+	const notWaited: Edge[] = [];
 	for (const m of members) {
 		for (const upstream of waits.get(m.jobKey)!) {
 			const found = links.get(pairKey(upstream, m.jobKey)) ?? [];
@@ -377,6 +394,16 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 			const title = (count: number) => edgeTitle({ count, from: upstream, to: m.jobKey, title: '' });
 			for (const e of visibleEdges(found, (k, end) => at(end === 'from' ? upstream : m.jobKey, k), { title })) crossing.push({ ...e, data: { ...e.data, from: upstream, to: m.jobKey } satisfies MemberEdgeData });
 		}
+	}
+	// A member's excluded upstreams, dashed between what stands for each member: the lineage is drawn, but no wait.
+	const known = new Set(members.map((m) => m.jobKey));
+	for (const [key, found] of notWaitedLinks(members)) {
+		const [upstream, member] = key.split('>');
+		if (!known.has(upstream) || !known.has(member)) continue;
+		const [source, target] = [memberAt(upstream), memberAt(member)];
+		if (source === target) continue;
+		const data: MemberEdgeData = { count: found.length, from: upstream, to: member, title: '', notWaited: true };
+		notWaited.push({ id: `nowait:${source}-${target}`, source, target, type: 'count', style: edgeStyle(1, 'neutral', true), data: { ...data, title: edgeTitle(data) } });
 	}
 	// Waits whose ends a closed folder stands in for are one edge per pair of what is drawn, as Lineage's
 	// folders are; a wait inside one closed folder isn't drawn.
@@ -408,7 +435,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	const label = (id: string) => standsFor.get(id) ?? id;
-	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal], fits };
+	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...notWaited, ...internal], fits };
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */
@@ -441,6 +468,7 @@ export function layoutMemberGraph(nodes: Node[], edges: Edge[]): Node[] {
 
 /** "orders waits for customers: 12 node links", for an edge's tooltip. */
 export function edgeTitle(data: MemberEdgeData): string {
+	if (data.notWaited) return `${data.to} reads ${data.from}'s last output without waiting for it (not waited for)`;
 	if (!data.count) return `${data.to} waits for ${data.from}, not through lineage between their nodes`;
 	return `${data.to} waits for ${data.from}: ${plural(data.count, 'node link')}`;
 }

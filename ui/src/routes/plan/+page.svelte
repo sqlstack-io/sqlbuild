@@ -42,7 +42,7 @@
 	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
 	import PlanTimings from '$lib/run/plan-timings.svelte';
-	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTitle, memberWillRun, planStages, stageTotals } from '$lib/run/group-plan';
+	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTimeNote, memberTitle, memberWillRun, plannedWaits, planStages, stageTotals } from '$lib/run/group-plan';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
@@ -299,7 +299,7 @@
 	let answeredSeconds = $state<number | null>(null);
 	const memberShown = $derived(members?.find((m) => m.job === member) ?? null);
 	/** The waits between the members a group's plan holds, as the group's jobs read at the current version declare them. */
-	const groupWaits = $derived(members && jobDetail.data?.groupMembers ? jobDetail.data.groupMembers.filter((g) => members!.some((m) => m.job === g.jobKey)) : null);
+	const groupWaits = $derived(members ? (plannedWaits(members) ?? (jobDetail.data?.groupMembers ? jobDetail.data.groupMembers.filter((g) => members!.some((m) => m.job === g.jobKey)) : null)) : null);
 	/** The members the hovered or selected member waits for, and those waiting for it. */
 	const relations = $derived.by(() => {
 		const focus = hovered ?? member;
@@ -1018,6 +1018,7 @@
 										>
 											<span class="name mono">{m.job}</span>
 											<span class="count">{m.error ? "Couldn't plan" : `${(runs ?? 0).toLocaleString()} to run`}</span>
+											{#if memberTimeNote(m.job, groupWaits)}<span class="time-note" data-testid="plan-member-time">{memberTimeNote(m.job, groupWaits)}</span>{/if}
 										</button>
 									{/each}
 								</div>
@@ -1526,6 +1527,18 @@
 		flex: none;
 		color: var(--muted-foreground);
 		font-variant-numeric: tabular-nums;
+	}
+	.member:has(.time-note) {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+	.member:has(.time-note) .name {
+		flex: 1 1 0;
+	}
+	.member .time-note {
+		flex: 1 0 100%;
+		color: var(--muted-foreground);
+		font-size: 11.5px;
 	}
 	.failed-name {
 		padding: 0;
