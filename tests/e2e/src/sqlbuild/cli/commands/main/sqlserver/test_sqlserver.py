@@ -579,22 +579,22 @@ def test_given_existing_snapshot_targets_when_building_on_sqlserver_then_apply_s
         collation=test_case.database_collation, config=server_config
     )
     schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_apply")
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="sqlserver_snapshot_apply_project",
-        repo_files=adapt_sqlserver_project_files(
-            build_real_warehouse_existing_snapshot_project_files(
-                project_toml=build_sqlserver_project_toml(
-                    project_name="sqlserver_snapshot_apply_project",
-                    schema_name=schema_name,
-                    config=config,
-                ),
-            )
-        ),
-    )
-    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
 
     try:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="sqlserver_snapshot_apply_project",
+            repo_files=adapt_sqlserver_project_files(
+                build_real_warehouse_existing_snapshot_project_files(
+                    project_toml=build_sqlserver_project_toml(
+                        project_name="sqlserver_snapshot_apply_project",
+                        schema_name=schema_name,
+                        config=config,
+                    ),
+                )
+            ),
+        )
+        ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
         initial_result: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build", "--concurrency", "4"),
             project_dir=project_dir,
@@ -631,7 +631,6 @@ def test_given_existing_snapshot_targets_when_building_on_sqlserver_then_apply_s
             expected_historical_check_rows=test_case.expected_historical_check_rows,
         )
     finally:
-        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
         drop_sqlserver_database(database=str(config["database"]), config=server_config)
 
 
