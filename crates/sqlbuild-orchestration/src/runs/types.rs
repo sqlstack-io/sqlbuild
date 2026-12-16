@@ -150,5 +150,5 @@ pub(crate) enum GroupVerdict {
     Success,
 }
 
-/// One scheduler event of a listed run, read once for the listing: its type, its invocation, its run and its payload.
-pub(crate) type SchedulerEvent = (String, String, uuid::Uuid, serde_json::Value);
+/// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
+pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);

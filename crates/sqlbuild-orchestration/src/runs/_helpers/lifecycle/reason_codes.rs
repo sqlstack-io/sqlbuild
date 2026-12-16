@@ -40,7 +40,7 @@ pub(crate) async fn scheduler_events(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT event_type, invocation_id, run_id, payload FROM recall_events \
+                "SELECT event_type, run_id, payload FROM recall_events \
                  WHERE event_type IN ($1, $2, $3) AND invocation_id IN ({})",
                 Parameter::placeholders(4..=chunk.len() + 3)
             ),
@@ -68,8 +68,7 @@ pub(crate) async fn scheduler_events(
                 other => other.clone(),
             };
             let event_type = row["event_type"].as_str().unwrap_or_default().to_owned();
-            let invocation = row["invocation_id"].as_str().unwrap_or_default().to_owned();
-            events.push((event_type, invocation, run_id, payload));
+            events.push((event_type, run_id, payload));
         }
     }
     Ok((transaction, events))
@@ -78,9 +77,9 @@ pub(crate) async fn scheduler_events(
 /// Set `reason_code` on each run that ended without succeeding, and the help its worker sent on the failure `failure_causes` set, from its terminal event among `events`; one this release can't read leaves that run without either, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
 pub(crate) fn reason_codes(runs: &mut [RunRecord], events: &[SchedulerEvent]) {
     let mut found: BTreeMap<Uuid, (Option<RunReasonCode>, Option<String>)> = BTreeMap::new();
-    for (_, _, _, payload) in events
+    for (_, _, payload) in events
         .iter()
-        .filter(|(event_type, _, _, _)| event_type == RUN_TERMINATED_EVENT)
+        .filter(|(event_type, _, _)| event_type == RUN_TERMINATED_EVENT)
     {
         let Ok(request) = serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
         else {

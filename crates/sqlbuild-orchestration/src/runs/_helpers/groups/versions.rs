@@ -420,19 +420,19 @@ pub(crate) fn skipped_versions(
     runs: &mut [RunRecord],
     events: &[SchedulerEvent],
 ) -> Result<(), ControlError> {
-    let mut skipped: BTreeMap<&str, BTreeSet<SkippedVersion>> = BTreeMap::new();
-    for (_, invocation, _, payload) in events
+    let mut skipped: BTreeMap<Uuid, BTreeSet<SkippedVersion>> = BTreeMap::new();
+    for (_, run_id, payload) in events
         .iter()
-        .filter(|(event_type, _, _, _)| event_type == VERSION_SKIPPED_EVENT_TYPE)
+        .filter(|(event_type, _, _)| event_type == VERSION_SKIPPED_EVENT_TYPE)
     {
         skipped
-            .entry(invocation.as_str())
+            .entry(*run_id)
             .or_default()
             .insert(recorded_skip(payload)?);
     }
     for run in runs.iter_mut().filter(|run| run.kind == RunKind::JobGroup) {
         run.skipped_versions = skipped
-            .remove(format!("scheduler/{}", run.run_id).as_str())
+            .remove(&run.run_id)
             .map(|skips| skips.into_iter().collect())
             .unwrap_or_default();
     }

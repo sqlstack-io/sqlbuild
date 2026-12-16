@@ -13,8 +13,8 @@ use crate::runs::types::SchedulerEvent;
 pub(crate) fn started_exclusions(runs: &mut [RunRecord], events: &[SchedulerEvent]) {
     let claims: BTreeMap<Uuid, &serde_json::Value> = events
         .iter()
-        .filter(|(event_type, _, _, _)| event_type == RUN_CLAIMED_EVENT)
-        .map(|(_, _, run_id, payload)| (*run_id, payload))
+        .filter(|(event_type, _, _)| event_type == RUN_CLAIMED_EVENT)
+        .map(|(_, run_id, payload)| (*run_id, payload))
         .collect();
     for run in runs.iter_mut().filter(|run| run.parent_run_id.is_some()) {
         let Some(payload) = claims.get(&run.run_id) else {
