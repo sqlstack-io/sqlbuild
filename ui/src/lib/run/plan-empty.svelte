@@ -39,7 +39,6 @@
 	]);
 </script>
 
-<!-- copy-allow: the product owner's approved wording for the empty Plan page -->
 <div class="empty" data-testid="plan-empty">
 	<!-- The lead keeps its height when it turns into the whole-project question, so nothing under it moves. -->
 	<div class="lead">
@@ -49,7 +48,7 @@
 			<p><Button variant="outline" size="sm" onclick={onwhole} data-testid="plan-whole"><CornerDownLeftIcon />Plan whole project</Button><span>or add a selection</span></p>
 		{:else}
 			<h2>Enter a command to plan</h2>
-			<p><span>Nothing runs until Run is pressed.</span></p>
+			<p aria-hidden="true"></p>
 		{/if}
 	</div>
 	<div class="col">

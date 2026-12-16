@@ -77,7 +77,7 @@ export type AssistData = {
 	variables?: SelectionVariables | null;
 	target: string;
 	can: (action: Capability) => boolean;
-	/** The page starts with no command, so the commands are suggested while the command's own word is typed or missing. */
+	/** The page starts with no command, so the commands are suggested while the command's own word is typed, or once a command is cleared. */
 	commands?: boolean;
 };
 

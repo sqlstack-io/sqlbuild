@@ -45,7 +45,7 @@ test('the command’s first words keep the page empty and list the commands, and
 	await page.goto('/plan?mock');
 	await expect(page.getByTestId('plan-starter')).toHaveCount(5, { timeout: 30_000 });
 	await command(page).click();
-	await expect(page.getByRole('listbox')).toContainText('Commands');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	await command(page).pressSequentially('sqb bu');
 	await expect(page.getByRole('option')).toHaveText([/build/]);
 	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
@@ -53,6 +53,10 @@ test('the command’s first words keep the page empty and list the commands, and
 	await command(page).press('Enter');
 	await expect(command(page)).toHaveValue('sqb build ');
 	await expect(page.getByTestId('plan-whole')).toBeVisible();
+
+	await command(page).fill('');
+	await expect(page.getByRole('option')).toHaveCount(8);
+	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
 });
 
 test('a link carrying the command plans it at once', async ({ page }) => {
