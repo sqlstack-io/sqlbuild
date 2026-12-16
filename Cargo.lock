@@ -6483,6 +6483,7 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-render",
  "sqlbuild-scopes",
+ "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "stacker",
 ]
@@ -6621,6 +6622,7 @@ dependencies = [
  "sqlbuild-process-ownership",
  "sqlbuild-recall",
  "sqlbuild-rules",
+ "sqlbuild-selector-syntax",
  "tempfile",
  "tokio",
  "toml",
@@ -6838,6 +6840,7 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
  "sqlbuild-rules",
+ "sqlbuild-selector-syntax",
  "sqlbuild-state",
 ]
 
@@ -6868,6 +6871,7 @@ dependencies = [
  "sqlbuild-render",
  "sqlbuild-rules",
  "sqlbuild-scopes",
+ "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlclean",
  "sqlload",
@@ -6899,6 +6903,7 @@ dependencies = [
  "sqlbuild-refactor",
  "sqlbuild-render",
  "sqlbuild-scopes",
+ "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlbuild-state",
  "sqlload",
@@ -6997,6 +7002,7 @@ dependencies = [
  "sqlbuild-python-front",
  "sqlbuild-recall",
  "sqlbuild-rules",
+ "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlbuild-state",
  "tokio",
@@ -7092,6 +7098,10 @@ dependencies = [
  "sqlbuild-render",
  "sqlbuild-sqltext",
 ]
+
+[[package]]
+name = "sqlbuild-selector-syntax"
+version = "0.0.0"
 
 [[package]]
 name = "sqlbuild-sqltext"

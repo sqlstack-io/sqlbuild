@@ -6,7 +6,6 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use pyo3::prelude::Python;
 use serde_json::Value;
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::job_settings::main::group_setting_mismatch::group_setting_mismatch;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_discovery::models::{DiscoveryFailure, FailureKind};
@@ -16,6 +15,7 @@ use sqlbuild_discovery::orchestration_files::models::{
 use sqlbuild_orchestration::declarations::models::StartBy;
 use sqlbuild_orchestration::scheduler::main::parse_cron::parse_cron;
 use sqlbuild_orchestration::store::errors::ControlError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 

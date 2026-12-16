@@ -19,6 +19,16 @@ describe('selection syntax', () => {
 		expect(parseSelection('a  b+').map((t) => [t.raw, t.start])).toEqual([['a', 0], ['b+', 3]]);
 		expect(parseSelection('+a~b+')[0].parts[0]).toMatchObject({ between: ['a', 'b'], up: true, down: true });
 	});
+
+	// sqb's parser trims a folder's slashes and refuses half-typed parts, but editing a part keeps what was typed.
+	it('keeps a part as typed when sqb refuses it or reads it differently', () => {
+		const toggled = (text: string, side: 'up' | 'down') => fieldText(toggleExpansion(fieldOf(text), 0, 0, side));
+		expect(toggled('+tags:finance', 'up')).toBe('tags:finance');
+		expect(toggled('staging/', 'down')).toBe('staging/+');
+		expect(parseSelection('tag:')[0].parts[0]).toMatchObject({ type: 'tag', value: '', kind: null, error: { code: 'S006' } });
+		expect(parseSelection('staging/')[0].parts[0]).toMatchObject({ type: null, value: 'staging/', kind: 'path' });
+		expect(parseSelection('a~')[0].parts[0]).toMatchObject({ between: ['a', ''], error: { code: 'S003' } });
+	});
 });
 
 // Each row is how `sqb` resolves the selection: spaces union, commas intersect, `+` widens the part it

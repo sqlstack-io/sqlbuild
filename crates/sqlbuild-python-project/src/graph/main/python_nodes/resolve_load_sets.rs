@@ -12,12 +12,12 @@ use crate::graph::models::{NativeProjectGraph, ResourceRow};
 use crate::graph::types::SourceLoader;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyDict;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::models::JobSelection;
 use sqlbuild_analysis::node_set_dependencies::main::resolve_load_sets::resolve_load_sets as resolve_sets;
 use sqlbuild_analysis::node_set_dependencies::models::{GraphNode, NodeSetDependency};
 use sqlbuild_analysis::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// Each load's sets as end nodes, in the order of `loads`, over the models, sources, seeds and functions in `fields`.
 pub fn resolve_load_sets(

@@ -9,9 +9,10 @@ use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyString;
 use pyo3::types::{PyBool, PyFrozenSet};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::main::resolve_selectors::resolve_selectors;
-use sqlbuild_analysis::graph::models::{ParsedSelector, ProjectGraph};
+use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::graph::main::project::graph_from_view_mappings::graph_from_view_mappings;
 use crate::graph::models::GraphViewMappings;

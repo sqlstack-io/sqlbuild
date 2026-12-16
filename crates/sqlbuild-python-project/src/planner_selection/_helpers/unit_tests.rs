@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyFrozenSet, PyString, PyTuple};
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
-use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_analysis::planner_selection::main::split_unit_test_selectors::split_unit_test_selectors as split;
 use sqlbuild_analysis::planner_selection::models::{
     SelectorGroups, UnitTestSelectorNames, UnitTestSelectorSplit,
 };
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::job_settings::main::job_names::job_names;
 use crate::planner_selection::models::Carrier;

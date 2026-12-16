@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
 	const user = env.SQB_SERVER_USER;
 	return {
 		plugins: [tailwindcss(), sveltekit()],
+		// The selector parser's WebAssembly, which `$lib/selection/selector-syntax.ts` inlines with `?inline`.
+		assetsInclude: ['**/*.wasm'],
 		// Kept in one file, a page that uses only some of the shared layers, such as a modal, doesn't split them into
 		// another file every page then loads. Only these modules: a wider match pulls what they reach onto every page.
 		build: { rollupOptions: { output: { manualChunks: (id: string) => (BITS_CORE.test(id) ? 'bits-ui' : undefined) } } },
