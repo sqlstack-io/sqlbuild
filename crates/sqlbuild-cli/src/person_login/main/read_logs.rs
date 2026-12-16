@@ -40,8 +40,11 @@ pub(crate) fn read_logs(
         for row in page.rows.iter().skip(page.rows.len().saturating_sub(shown)) {
             emit(row)?;
         }
+        if !request.follow {
+            return Ok(());
+        }
         let mut from = page.to;
-        while request.follow {
+        loop {
             let family: RunFamily = reader
                 .get((scope, &["runs", id, "family"]), &[], "Reading the run")
                 .await?;
