@@ -674,7 +674,8 @@ const BUDGETS: Record<string, Budget> = {
 	// into files of their own.
 	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 133, drawn: 50, reads: 1 },
 	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 133, drawn: 50, reads: 1 },
-	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2732, head: 133, drawn: 50, reads: 0 },
+	// Changed's node count includes the sidebar's Plan entry.
+	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2733, head: 133, drawn: 50, reads: 0 },
 	// Show more reads the next page once and adds its 50 rows. Measured restyles 68, relayouts 366,
 	// forced 0, widest 251, mutations 54.
 	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 133, drawn: 100, reads: 1 },
