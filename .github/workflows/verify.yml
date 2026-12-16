@@ -2107,10 +2107,15 @@ jobs:
           WORKFLOW_GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          TARGET_REF: ${{ github.event.merge_group.base_ref }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
           # Holding a group under checks left waiting past the cap starts the build.
           RELEASE_WAIT_MINUTES: ${{ vars.RELEASE_WAIT_MINUTES }}
-        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
+        # The group's base can be the commit queued just ahead of it, so the pull requests queued
+        # ahead of a release are read from the target branch's tip. Without it, they stay queued.
+        run: |
+          target="$(git fetch --quiet --no-tags origin "${TARGET_REF}" && git rev-parse FETCH_HEAD)" || target=""
+          scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}" "${target}"
 
   report_nightly:
     name: Report nightly failure
