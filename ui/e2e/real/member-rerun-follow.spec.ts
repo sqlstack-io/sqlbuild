@@ -81,6 +81,11 @@ test("a job's rerun shows on its row within seconds of each step, whether it fai
 	await expect(row(page, fixed).getByTestId('job-attempt')).toContainText('attempt 3 of 3');
 	expect(await server.status(groupRunId), 'the group is still under way').toBe('running');
 
+	// Waits for any end, then names every attempt, so a group that ends failed or keeps a job queued says which.
 	server.release();
-	await server.until('the group run to end', async () => (await server.status(groupRunId)) === 'success');
+	const jobs = async () => (await server.members(groupRunId)).map((m) => `${m.job_key} ${m.status}`).join(', ');
+	await server.until('the group run to end', async () => !['queued', 'launched', 'running', 'unresponsive'].includes((await server.status(groupRunId)) ?? 'queued')).catch(async (error: Error) => {
+		throw new Error(`${error.message}\njobs: ${await jobs()}`);
+	});
+	expect(await server.status(groupRunId), `the group run succeeds; jobs: ${await jobs()}`).toBe('success');
 });
