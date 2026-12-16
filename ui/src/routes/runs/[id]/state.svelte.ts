@@ -151,7 +151,9 @@ export function createRunDetailState(runId: string) {
 	/** Each run's log as read so far, the run first and then its job runs, for the log's parts. */
 	/** What this run does to its nodes; a group's job runs are builds. */
 	const work = $derived(detailRes.data?.run.work.command ?? 'build');
-	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : 'build' })));
+	/** Why each run failed outside any node, from the run and its job runs the page reads, for its log's failed command line. */
+	const failureById = $derived(new Map([...(detailRes.data?.children ?? []), ...(detailRes.data ? [detailRes.data.run] : [])].map((r) => [r.id, r.failure])));
+	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : 'build', failure: failureById.get(r.id) ?? null })));
 	/** The runs' check results, tallied as their events are read on. */
 	const tallyChecks = checkTally();
 	const checks = $derived(tallyChecks(runLogs));
