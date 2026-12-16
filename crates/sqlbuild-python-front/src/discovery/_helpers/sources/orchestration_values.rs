@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use chrono_tz::Tz;
 use pyo3::prelude::Python;
 use serde_json::Value;
@@ -21,8 +21,8 @@ use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 
-/// How many of a cron group's due times `floors_before_deadlines` reads, a week of a daily schedule.
-const FLOOR_CHECKED_DUE_TIMES: usize = 7;
+/// The days whose runs `floors_before_deadlines` checks, a winter and a summer day of a fixed year, so both of a zone's clock seasons count and compile doesn't depend on when it runs.
+const FLOOR_CHECKED_DAYS: [(i32, u32); 2] = [(2026, 1), (2026, 7)];
 
 /// The job setting that takes over held dynamic models, which `[dynamic]` must allow.
 const IGNORE_DYNAMIC_GRACE: &str = "ignore_dynamic_grace";
@@ -99,7 +99,48 @@ pub(crate) fn check_orchestration_values(
     Ok(())
 }
 
-/// Refuses a member whose `not_before` comes after its `start_by` in a run the group's cron schedule starts, counted from each of its next due times; other groups' runs start when a sensor or a person asks, and their deadline wins over the floor.
+/// Each moment from `from` to `until` that the clock reads `time`.
+fn instants(time: &StartBy, (from, until): (DateTime<Utc>, DateTime<Utc>)) -> Vec<DateTime<Utc>> {
+    let mut found: Vec<DateTime<Utc>> = Vec::new();
+    let mut after: DateTime<Utc> = from;
+    while let Ok(next) = time.first_after(after) {
+        if next > until {
+            break;
+        }
+        found.push(next);
+        after = next;
+    }
+    found
+}
+
+/// The first run of `daily` on the checked days that `floor` would hold past `deadline`. A run due at `d` waits for the first floor at or after `d` and stops waiting at the first deadline after `d`, so it is held past its deadline exactly when `d` falls after one floor and before a deadline that comes ahead of the next floor; each such window is checked with one lookup of the schedule.
+fn held_past_deadline(
+    daily: &Schedule,
+    (floor, deadline): (&StartBy, &StartBy),
+) -> Option<DateTime<Utc>> {
+    for (year, month) in FLOOR_CHECKED_DAYS {
+        let start: DateTime<Utc> = Utc.with_ymd_and_hms(year, month, 1, 0, 0, 0).single()?;
+        let range = (start - TimeDelta::days(1), start + TimeDelta::days(2));
+        let deadlines: Vec<DateTime<Utc>> = instants(deadline, range);
+        for pair in instants(floor, range).windows(2) {
+            let Some(latest) = deadlines
+                .iter()
+                .filter(|at| pair[0] < **at && **at < pair[1])
+                .max()
+            else {
+                continue;
+            };
+            if let Ok(Some(due)) = next_schedule_time(daily, pair[0])
+                && due < *latest
+            {
+                return Some(due);
+            }
+        }
+    }
+    None
+}
+
+/// Refuses a member whose `not_before` comes after its `start_by` in a run the group's cron schedule starts, as the scheduler reads them: the floor is the first `not_before` at or after the due time, the deadline the first `start_by` after it. Other groups' runs start when a sensor or a person asks, and their deadline wins over the floor.
 fn floors_before_deadlines(
     group: &JobGroupFile,
     (floors, deadlines): (&BTreeMap<String, StartBy>, &BTreeMap<String, StartBy>),
@@ -121,28 +162,18 @@ fn floors_before_deadlines(
         ) else {
             continue;
         };
-        let mut due: DateTime<Utc> = DateTime::UNIX_EPOCH;
-        for _ in 0..FLOOR_CHECKED_DUE_TIMES {
-            let Ok(Some(next)) = next_schedule_time(&daily, due) else {
-                break;
-            };
-            due = next;
-            if let (Ok(floor_at), Ok(deadline_at)) =
-                (floor.first_after(due), deadline.first_after(due))
-                && floor_at > deadline_at
-            {
-                let position = settings
-                    .not_before
-                    .as_ref()
-                    .map_or(group.run.name.position, |written| written.position);
-                return Err((
-                    position,
-                    format!(
-                        "dependencies.{member}.not_before = \"{}\" comes after its start_by = \"{}\" in the run due at {due}; {member} must be able to start between them",
-                        floor.time, deadline.time
-                    ),
-                ));
-            }
+        if let Some(due) = held_past_deadline(&daily, (floor, deadline)) {
+            let position = settings
+                .not_before
+                .as_ref()
+                .map_or(group.run.name.position, |written| written.position);
+            return Err((
+                position,
+                format!(
+                    "dependencies.{member}.not_before = \"{}\" comes after its start_by = \"{}\" in the run due at {due}; {member} must be able to start between them",
+                    floor.time, deadline.time
+                ),
+            ));
         }
     }
     Ok(())
@@ -224,14 +255,14 @@ pub(crate) fn member_floors(
     )
 }
 
+/// Reads one member's written time of day from its settings.
+type PickTime = fn(&DependencySettings) -> Option<&Positioned<DeclaredTime>>;
+
 /// Each member's time of day `key`, picked from its settings by `pick`, with the zone it is read in.
 fn member_times(
     dependencies: &JobGroupDependencies,
     schedule_zone: Option<&str>,
-    (key, pick): (
-        &str,
-        fn(&DependencySettings) -> Option<&Positioned<DeclaredTime>>,
-    ),
+    (key, pick): (&str, PickTime),
 ) -> Result<BTreeMap<String, StartBy>, ValueError> {
     let mut deadlines: BTreeMap<String, StartBy> = BTreeMap::new();
     for (member, settings) in &dependencies.members {

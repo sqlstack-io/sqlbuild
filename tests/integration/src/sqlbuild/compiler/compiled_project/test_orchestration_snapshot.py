@@ -47,11 +47,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     FUNCTION_PROJECT_FILES,
     GROUP_CYCLE_MESSAGE,
     GROUP_CYCLE_NODES,
+    HELD_GROUP,
+    HELD_MEMBER_MODELS,
     METADATA,
     PARITY_FILES,
     TYPE_PROOF_FILES,
     duckshop_orchestration,
     edited_duckshop_orchestration,
+    held_group,
     published_texts,
     python_pipeline_snapshot,
 )
@@ -98,25 +101,6 @@ _PROVIDER_PROJECT: dict[str, str] = {
     "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
     "sql/models/orders.sql": "MODEL (description 'Orders.');\n\nSELECT 1 AS order_id\n",
 }
-
-
-_HELD_MEMBER_MODELS: dict[str, str] = {
-    "sql/models/stg_orders.sql": (
-        "MODEL (description 'Staged orders.', tags [staging]);\n"
-        "SELECT CAST(1 AS INTEGER) AS order_id\n"
-    ),
-    "sql/models/stock.sql": (
-        "MODEL (description 'Stock levels.', tags [inventory]);\n"
-        "SELECT CAST(1 AS INTEGER) AS order_id\n"
-    ),
-    "sql/models/orders.sql": (
-        "MODEL (description 'Typed orders.', tags [marts]);\n"
-        'SELECT s.order_id FROM __ref("stg_orders") AS s JOIN __ref("stock") AS k '
-        "ON s.order_id = k.order_id\n"
-    ),
-}
-
-_HELD_GROUP: str = "orchestration/job_groups/held_orders_job_group.toml"
 
 
 _PRICE_MODELS: dict[str, str] = {
@@ -1891,7 +1875,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
         ),
         SnapshotDiscoveryTestCase(
             description="DuckShop group member held until a time, excluding a member it reads",
-            files={**duckshop_orchestration("held_member"), **_HELD_MEMBER_MODELS},
+            files={**duckshop_orchestration("held_member"), **HELD_MEMBER_MODELS},
             expected_jobs=("inventory_layer_job", "marts_layer_job", "staging_layer_job"),
             expected_groups={
                 "held_orders_job_group": {
@@ -1906,6 +1890,35 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "not_before": {
                         "marts_layer_job": {"time": "01:30", "timezone": "Europe/London"}
                     },
+                    "not_waited_for": {"marts_layer_job": ["inventory_layer_job"]},
+                }
+            },
+        ),
+        SnapshotDiscoveryTestCase(
+            description="a not_before at the schedule's own due time comes before its start_by",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "30 1 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "01:30"\nstart_by = "02:00"\n',
+                ),
+            },
+            expected_jobs=("inventory_layer_job", "marts_layer_job", "staging_layer_job"),
+            expected_groups={
+                "held_orders_job_group": {
+                    "inventory_layer_job": [],
+                    "marts_layer_job": ["staging_layer_job"],
+                    "staging_layer_job": [],
+                }
+            },
+            expected_schedules=("held_orders_job_group",),
+            expected_start_by={
+                "held_orders_job_group": {"marts_layer_job": {"time": "02:00", "timezone": "UTC"}}
+            },
+            expected_member_waits={
+                "held_orders_job_group": {
+                    "not_before": {"marts_layer_job": {"time": "01:30", "timezone": "UTC"}},
                     "not_waited_for": {"marts_layer_job": ["inventory_layer_job"]},
                 }
             },
@@ -2044,11 +2057,11 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             files={
                 **edited_duckshop_orchestration(
                     "held_member",
-                    _HELD_GROUP,
+                    HELD_GROUP,
                     'not_before = "01:30"',
                     'not_before = "03:00"\non_failure = "run"\nstart_by = "02:00"',
                 ),
-                **_HELD_MEMBER_MODELS,
+                **HELD_MEMBER_MODELS,
             },
             expected_error=ValueError,
             expected_message=re.escape(
@@ -2057,10 +2070,26 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             ),
         ),
         SnapshotDiscoveryRejectionTestCase(
+            description="a deadline that falls before the not_before only in summer cannot publish",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 5 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "05:30"\nstart_by = "07:15 Europe/Paris"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "05:30" comes after its '
+                'start_by = "07:15"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
             description="a member cannot exclude a member it reads nothing from",
             files={
                 **duckshop_orchestration("held_member"),
-                **_HELD_MEMBER_MODELS,
+                **HELD_MEMBER_MODELS,
                 "sql/models/orders.sql": (
                     "MODEL (description 'Typed orders.', tags [marts]);\n"
                     'SELECT order_id FROM __ref("stg_orders")\n'
