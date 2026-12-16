@@ -274,7 +274,7 @@
 		{#if run && view.queued?.get(run.id)?.notBefore}
 			{@const held = view.queued.get(run.id)!.notBefore!}
 			<!-- Held on purpose, not stuck: the time it starts at, and how soon. -->
-			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} (not_before) · {formatIn(held.dueAt, app.now)}</p>
+			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} · {formatIn(held.dueAt, app.now)}</p>
 		{/if}
 		{#if run?.notWaitedFor.length}
 			<!-- Chosen on purpose, so no warning: each upstream it reads without waiting for, as it stood when this one started.
