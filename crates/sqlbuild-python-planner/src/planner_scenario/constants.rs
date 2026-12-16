@@ -49,3 +49,6 @@ pub(crate) const MICROBATCH_INCREMENTAL_MODE: &str = "microbatch";
 pub(crate) const CURSOR_TYPE_KEY: &str = "cursor_type";
 
 pub(crate) const INTEGER_CURSOR_TYPE: &str = "integer";
+
+/// The open timestamp window's end, as a date so it includes the whole last day of the SQL-test window.
+pub(crate) const OPEN_TIMESTAMP_END_DAY: &str = "2999-12-31";

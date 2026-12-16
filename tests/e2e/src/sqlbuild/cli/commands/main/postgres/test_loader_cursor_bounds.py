@@ -31,8 +31,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     "test_case",
     [
         PostgresLoaderCursorBoundsE2ETestCase(
-            description="a DATE cursor's window replaces its dates, the end excluded",
-            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-05"),
+            description="a DATE cursor's window replaces its dates through the end date",
+            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-04"),
             expected_calls=(
                 "None None",
                 "datetime.date(2026, 1, 2) datetime.date(2026, 1, 5)",
@@ -74,14 +74,7 @@ def test_given_a_date_cursor_loader_when_loading_a_date_window_into_postgres_the
             command=("--no-color", "load"), project_dir=project_dir
         )
         bounded: subprocess.CompletedProcess[str] = run_sqb(
-            command=(
-                "--no-color",
-                "load",
-                "--start-cursor",
-                "2026-01-02",
-                "--end-cursor",
-                "2026-01-05",
-            ),
+            command=("--no-color", "load", *test_case.bounds),
             project_dir=project_dir,
         )
         rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(

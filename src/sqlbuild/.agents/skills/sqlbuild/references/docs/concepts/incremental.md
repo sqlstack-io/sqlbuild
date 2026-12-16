@@ -166,10 +166,18 @@ half-open interval `[start, end)`:
 ### Explicit cursor windows
 
 Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` / `--end-cursor`)
-applies one window across selected cursor models, clamped per model to `cursor_start`:
+applies one window across selected cursor models, clamped per model to `cursor_start`. The window
+includes its start. An end written as a date includes that whole day at every `cursor_grain`; an
+end written with a time stops just before it, even when that splits a grain. An integer end is
+included in a model's window, unlike a [loader's](python-nodes/loaders.md), which stops
+before it:
 
+- A window that would build nothing fails planning with `P001` before anything runs: an end before
+  the start, or a time end equal to it. A date end on the start date covers that day, and an
+  integer end equal to the start covers that value.
 - A window starting before `cursor_start` clamps to `cursor_start` with a warning.
-- A window ending at or before `cursor_start` skips that model (`window_before_cursor_start`). If
+- A window that ends before `cursor_start`, or with a time exactly at it, skips that model
+  (`window_before_cursor_start`). If
   every selected cursor model is skipped—or the window crosses `cursor_end`—planning fails with
   `P001`.
 - A window that no selected node uses fails planning with `P001` before anything runs. A node uses

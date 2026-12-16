@@ -3,8 +3,8 @@
 use crate::plan_output::_helpers::display::cursor_typing;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
+use sqlbuild_python_front::cursor::main::scalars::last_included::last_included_value;
 use sqlbuild_python_front::cursor::main::scalars::render_value::render_value;
-use sqlbuild_python_front::cursor::main::scalars::to_inclusive::to_inclusive;
 use sqlbuild_python_front::cursor::main::scalars::try_parse::try_parse;
 
 /// The last cursor value included by an exclusive end bound.
@@ -19,5 +19,5 @@ pub fn inclusive_cursor_end(
     let Some(parsed) = try_parse(end, &effective)? else {
         return end.extract();
     };
-    render_value(&to_inclusive(&parsed, &grain)?)
+    render_value(&last_included_value(&parsed, &grain)?)
 }

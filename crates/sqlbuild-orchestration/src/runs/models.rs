@@ -195,7 +195,7 @@ impl RunStatus {
     }
 }
 
-/// Inclusive typed CLI cursor bounds; the native planner derives exclusive execution ends.
+/// Typed CLI cursor bounds: the start is included, a timestamp end is not, and an integer end is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RunWindow {

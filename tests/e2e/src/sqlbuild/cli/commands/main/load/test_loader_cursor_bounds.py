@@ -49,10 +49,10 @@ _UNCHANGED_DAYS: tuple[tuple[object, ...], ...] = tuple(zip(_DAY_KEYS, _FULL_PAS
     "test_case",
     [
         LoaderCursorBoundsE2ETestCase(
-            description="a DATE cursor's window loads its dates, the end excluded",
+            description="a DATE cursor's window loads its dates through the end date",
             columns=declared_cursor_columns(cursor_type="DATE"),
             values=_DAYS,
-            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-05"),
+            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-04"),
             expected_return_code=0,
             expected_fragment="rows=3",
             expected_calls=(_FULL_CALL, "datetime.date(2026, 1, 2) datetime.date(2026, 1, 5)"),
