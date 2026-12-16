@@ -25,8 +25,6 @@ pub const LOADER_ENTRIES: &str = "source_load_entries";
 pub const CURSOR_ENTRY_FIELDS: [&str; 2] = ["model_entries", LOADER_ENTRIES];
 /// The command that only loads, so a cursor window must bound every loader it runs.
 pub const LOAD_COMMAND: &str = "load";
-/// The code `sqb load` has always refused a window over a loader without a cursor column with.
-pub const UNBOUNDED_LOAD_CODE: &str = "X000";
 /// What to do when no selected node takes a run's cursor window.
 pub const UNUSED_WINDOW_HELP: &str =
     "select an incremental model or a loader with cursor_column, or leave out the cursor window";
