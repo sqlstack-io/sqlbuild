@@ -99,6 +99,8 @@ Details:
   with `D001`; write it as text.
 - An integer satisfies a decimal default. A boolean never satisfies a number, and `7` never matches
   an allowed `"7"`.
+- `--vars batch=1` sets the integer `1`. For a text default, quote the value as JSON:
+  `--vars 'batch="1"'`.
 - The allowed-values error never shows the rejected value, because it can come from an environment
   variable.
 - Without `default`, a declared variable takes any type and has no value until another layer sets

@@ -17,6 +17,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
@@ -45,6 +46,16 @@ fn target_defined(discovered: &Bound<'_, PyAny>, target: &Bound<'_, PyAny>) -> P
     Ok(false)
 }
 
+/// `discovered` with no variable declarations: the base compiles with this run's values, which may
+/// be ones only the head's declarations allow.
+fn without_declarations<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let project: Bound<'py, PyAny> = replaced(
+        &native_field(discovered, "project_config")?,
+        &[("var_declarations", PyDict::new(discovered.py()).into_any())],
+    )?;
+    replaced(discovered, &[("project_config", project)])
+}
+
 /// Compile an exported base tree without SQL analysis and write its definition snapshot.
 #[pyfunction]
 #[pyo3(signature = (**options))]
@@ -67,10 +78,10 @@ fn write_base_definition_snapshot(
     let directory: Bound<'_, PyAny> = project_dir.clone().into_pyobject(py)?.into_any();
     let target: Bound<'_, PyAny> = arguments.value("selected_target")?;
     let vars: Bound<'_, PyAny> = arguments.value("cli_vars")?;
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
+    let discovered: Bound<'_, PyAny> = without_declarations(&discover_project_inputs(
         py,
         Some(keywords(py, &[("project_dir", directory.clone())])?),
-    )?;
+    )?)?;
     let target: Bound<'_, PyAny> = if target_defined(&discovered, &target)? {
         target
     } else {

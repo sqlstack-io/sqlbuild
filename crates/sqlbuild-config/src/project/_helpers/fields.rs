@@ -442,7 +442,7 @@ fn declaration(
     let description: Option<String> = optional_text(fields, "description", &label, file)?;
     let allowed: Option<Vec<ConfigValue>> = allowed_values(fields, &label, file)?;
     if let (Some(default), Some(allowed)) = (&default, &allowed)
-        && !allowed.contains(default)
+        && !allowed.iter().any(|item| admits(item, default))
     {
         return Err(ConfigFailure::at(
             file,
@@ -470,13 +470,21 @@ fn declaration(
     Ok((default, declared))
 }
 
-/// `'7'` for text, `7` or `true` for a number or boolean.
+/// The compile's rule: equal values, or a decimal allowed value equal to an integer.
+fn admits(allowed: &ConfigValue, value: &ConfigValue) -> bool {
+    match (allowed, value) {
+        (ConfigValue::Float(decimal), ConfigValue::Integer(integer)) => *decimal == *integer as f64,
+        _ => allowed == value,
+    }
+}
+
+/// `'7'` for text, `7`, `7.0` or `true` for a number or boolean.
 fn shown(value: &ConfigValue) -> String {
     match value {
         ConfigValue::String(text) => format!("'{text}'"),
         ConfigValue::Integer(number) => number.to_string(),
         ConfigValue::BigInteger(digits) => digits.clone(),
-        ConfigValue::Float(number) => number.to_string(),
+        ConfigValue::Float(number) => format!("{number:?}"),
         ConfigValue::Bool(flag) => flag.to_string(),
         _ => "a list or table".to_owned(),
     }

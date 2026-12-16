@@ -196,11 +196,15 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
             expected_fragments=("error[P001]", _DISALLOWED),
         ),
         RejectedDeclaredVariableCliTestCase(
-            description="a structured command-line value for an allowed-list variable fails",
+            description="a structured command-line value for a text default fails",
             declaration=_ALLOWED,
             local_toml="",
             argv=("build", "--vars", '{"lookback_days": {"days": 7}}'),
-            expected_fragments=("error[P001]", _DISALLOWED),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be text, as its default is, but is set to "
+                "{'days': 7}",
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
             description="a default outside allowed fails at config load",
