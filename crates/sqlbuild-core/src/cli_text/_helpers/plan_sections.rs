@@ -275,6 +275,9 @@ fn source_load_label(entry: &SourceLoadPlanText) -> String {
     if let Some(column) = &entry.cursor_column {
         details.push(format!("cursor: {column}"));
     }
+    if entry.unbounded {
+        details.push("unbounded: no cursor_column".to_owned());
+    }
     if !entry.unique_key.is_empty() {
         details.push(format!("unique_key: {}", entry.unique_key.join(", ")));
     }

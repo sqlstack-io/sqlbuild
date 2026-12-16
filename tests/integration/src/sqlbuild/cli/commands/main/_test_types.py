@@ -1776,6 +1776,14 @@ class InheritedRunSettingsTestCase:
 
 
 @dataclass(frozen=True)
+class InheritedWindowRebuildTestCase:
+    description: str
+    # The backfill's cursor flags, which the rebuild of its failures takes from the run.
+    window: tuple[str, ...]
+    expected_flag: int
+
+
+@dataclass(frozen=True)
 class RecordedSettingsTestCase:
     description: str
     # The command after `sqb --project-dir <project>`.

@@ -17,6 +17,7 @@ use crate::bindings::_helpers::build_command::defer_clone::run_defer_clone_bound
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::enforce_plan_policies;
 use crate::bindings::_helpers::build_command::policies::model_limit;
+use crate::bindings::_helpers::cli::inherited_window::window_inherited;
 use crate::bindings::_helpers::compile_driver::plan_pipeline::{SecretCheck, planned_project};
 use crate::bindings::_helpers::compile_driver::plan_result::PlanUse;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -38,6 +39,7 @@ use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures:
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
+use sqlbuild_python_planner::plan_output::main::refuse_unusable_windows::refuse_unusable_windows;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// The command whose builds take the configured `build_functions`; load and review builds create the functions they need.
@@ -245,7 +247,8 @@ pub(crate) fn enforce_build_plan_policies(
     context: &BuildContext<'_>,
     pipeline: &Bound<'_, PyAny>,
 ) -> Result<(), PyErr> {
-    let py: Python<'_> = context.py();
+    let inherited: bool = context.request_flag("inherited_window")? || window_inherited();
+    refuse_unusable_windows(&context.request, pipeline, inherited)?;
     let gates: PlanSafetyGates = PlanSafetyGates {
         allow_missing_migration_origin: context.request_flag("allow_missing_migration_origin")?,
         allow_snapshot_full_refresh: context.request_flag("allow_snapshot_full_refresh")?,
@@ -257,7 +260,7 @@ pub(crate) fn enforce_build_plan_policies(
         retention_decrease_help: RETENTION_DECREASE_BUILD_HELP.to_owned(),
         execution_limit_note: EXECUTION_LIMIT_BUILD_NOTE.to_owned(),
     };
-    let sys: Bound<'_, PyAny> = py.import("sys")?.into_any();
+    let sys: Bound<'_, PyAny> = context.py().import("sys")?.into_any();
     enforce_plan_policies(
         &native_field(pipeline, "plan_output")?,
         (

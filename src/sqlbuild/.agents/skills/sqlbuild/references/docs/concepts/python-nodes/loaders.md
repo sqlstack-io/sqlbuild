@@ -164,9 +164,13 @@ or `sqb build` to override the automatic target maximum:
 sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05-08
 ```
 
-Every selected loader must declare `cursor_column` (text cursor columns are rejected). Bounds
-arrive on `ctx.cursor_value` and `ctx.cursor_end` typed to match the source's declared cursor
-column (`DATE` -> `datetime.date`, timestamp -> `datetime.datetime`, integer -> `int`).
+Bounds arrive on `ctx.cursor_value` and `ctx.cursor_end` typed to match the source's declared
+cursor column (`DATE` -> `datetime.date`, timestamp -> `datetime.datetime`, integer -> `int`).
+Text cursor columns are rejected.
+
+| Loader without `cursor_column` | `sqb load` | `sqb build` |
+|--------------------------------|------------|-------------|
+| With `--start-cursor`/`--end-cursor` | Fails before loading, naming the loader | Loads everything with its `write_strategy`, shown as `unbounded` in the plan; the window still bounds models and loaders that have a cursor. Fails with `P001` when no selected node has a cursor |
 
 ## Loading from an HTTP API
 

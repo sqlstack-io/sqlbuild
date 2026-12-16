@@ -34,6 +34,8 @@ use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
+use sqlbuild_cli::run_selectors::main::inherited_window::inherited_window;
+use crate::bindings::_helpers::cli::inherited_window::with_inherited_window;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use crate::bindings::_helpers::cli::observability::{
     CliObservabilityScope, cli_observability_scope,
@@ -877,6 +879,7 @@ fn parsed_invocation<'py>(
         }
         namespace = namespace_of(&args)?;
     }
+    let window: bool = matches!((&typed, &inherited), (Some(typed), Some(inherited)) if inherited_window(typed, inherited));
     let run_settings: Option<String> = inherited
         .or(typed)
         .and_then(|command| recorded_run_settings(&command));
@@ -922,7 +925,9 @@ fn parsed_invocation<'py>(
     }
     let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
-        execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
+        with_inherited_window(window, || {
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
+        })
     })
 }
 
