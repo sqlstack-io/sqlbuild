@@ -297,7 +297,7 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_disallowed_declaration_or_value_when_building_then_it_fails_without_the_value(
+def test_given_a_disallowed_declaration_or_value_when_building_then_it_fails_naming_the_value(
     test_case: RejectedDeclaredVariableCliTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -318,7 +318,6 @@ def test_given_a_disallowed_declaration_or_value_when_building_then_it_fails_wit
     assert {fragment: fragment in output for fragment in test_case.expected_fragments} == (
         dict.fromkeys(test_case.expected_fragments, True)
     ), output
-    assert "6000017" not in output
     assert not (tmp_path / "shop.duckdb").exists()
 
 
