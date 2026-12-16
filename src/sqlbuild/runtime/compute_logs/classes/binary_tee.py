@@ -40,8 +40,9 @@ class BinaryComputeLogTee:
         self.lock: threading.RLock = threading.RLock()
 
     def write(self, data: bytes | bytearray) -> int:
-        """Write to the sink and append under one lock, so the capture keeps the sink's order."""
+        """Write and append under one lock, so the capture keeps the sink's order."""
 
+        failure: Exception | None = None
         with self.lock:
             offered: bytes = bytes(data)
             if self._before_write is not None:
@@ -49,16 +50,13 @@ class BinaryComputeLogTee:
             accepted: bytes
             if not self._text_sink:
                 result: object = self._sink.write(offered)
-                accepted = offered[
-                    : accepted_write_count(result=result, offered_count=len(offered))
-                ]
+                count: int = accepted_write_count(result=result, offered_count=len(offered))
+                accepted = offered[:count]
             else:
                 text: str = offered.decode(self._encoding, self._errors)
                 result = self._sink.write(text)
-                accepted_text: str = text[
-                    : accepted_write_count(result=result, offered_count=len(text))
-                ]
-                accepted = accepted_text.encode(self._encoding, self._errors)
+                count = accepted_write_count(result=result, offered_count=len(text))
+                accepted = text[:count].encode(self._encoding, self._errors)
             if accepted and not self._storage_failed and not self._detached:
                 try:
                     self._storage.append(
@@ -66,9 +64,11 @@ class BinaryComputeLogTee:
                     )
                 except Exception as error:
                     self._storage_failed = True
-                    if self._failure_callback is not None:
-                        self._failure_callback(error)
-            return result if isinstance(result, int) else len(offered)
+                    failure = error
+            written: int = result if isinstance(result, int) else len(offered)
+        if failure is not None and self._failure_callback is not None:
+            self._failure_callback(failure)
+        return written
 
     def detach(self) -> None:
         """Stop retaining writes once capture ends; late writers reach only the sink."""

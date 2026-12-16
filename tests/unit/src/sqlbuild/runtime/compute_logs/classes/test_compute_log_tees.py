@@ -1,3 +1,4 @@
+import io
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -312,3 +313,51 @@ def test_given_two_threads_writing_when_one_is_inside_the_sink_then_capture_keep
 
     assert "".join(sink.written).encode() == test_case.expected_bytes
     assert captured == test_case.expected_bytes
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        ConcurrentWriterTestCase(
+            description="a failed text write reports while another thread can write",
+            write_first=lambda tee, text: tee.write(text),
+            first="node output\n",
+            second="capture failed\n",
+            expected_bytes=b"node output\ncapture failed\n",
+        ),
+        ConcurrentWriterTestCase(
+            description="a failed buffer write reports while another thread can write",
+            write_first=lambda tee, text: tee.buffer.write(text.encode()),
+            first="task bytes\n",
+            second="capture failed\n",
+            expected_bytes=b"task bytes\ncapture failed\n",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_append_failure_when_callback_waits_on_another_writer_then_both_writes_finish(
+    test_case: ConcurrentWriterTestCase,
+) -> None:
+    sink: io.StringIO = io.StringIO()
+    storage: Mock = Mock()
+    storage.append.side_effect = [OSError("disk full"), None]
+    other_writer_finished: list[bool] = []
+
+    def report_from_another_thread(_error: Exception) -> None:
+        writer: threading.Thread = threading.Thread(target=tee.write, args=(test_case.second,))
+        writer.start()
+        writer.join(timeout=2)
+        other_writer_finished.append(not writer.is_alive())
+
+    tee: TextComputeLogTee = TextComputeLogTee(
+        sink=sink,
+        storage=storage,
+        invocation_id="callback_writer",
+        stream=ComputeLogStream.STDERR,
+        failure_callback=report_from_another_thread,
+    )
+
+    _ = test_case.write_first(tee, test_case.first)
+
+    assert other_writer_finished == [True]
+    assert sink.getvalue().encode() == test_case.expected_bytes

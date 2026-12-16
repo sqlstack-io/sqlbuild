@@ -46,8 +46,9 @@ class TextComputeLogTee:
         )
 
     def write(self, text: str) -> int:
-        """Write to the sink and append under the buffer tee's lock, so both keep one order."""
+        """Write and append under the buffer tee's lock, so both keep one order."""
 
+        failure: Exception | None = None
         with self._buffer.lock:
             result: object = self._sink.write(text)
             accepted_count: int = accepted_write_count(result=result, offered_count=len(text))
@@ -59,9 +60,11 @@ class TextComputeLogTee:
                     )
                 except Exception as error:
                     self._storage_failed = True
-                    if self._failure_callback is not None:
-                        self._failure_callback(error)
-            return result if isinstance(result, int) else len(text)
+                    failure = error
+            written: int = result if isinstance(result, int) else len(text)
+        if failure is not None and self._failure_callback is not None:
+            self._failure_callback(failure)
+        return written
 
     def detach(self) -> None:
         """Stop retaining writes once capture ends; late writers reach only the sink."""
