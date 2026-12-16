@@ -287,9 +287,16 @@ describe('the plan page command line', () => {
 		const now = Date.parse('2026-12-16T15:00:00Z');
 		const range = (flags: string) => rangeProblem(parseCommand(`sqb build --select orders ${flags}`), now);
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09T00:00:00Z')).toEqual({ text: '`--end-cursor-ts` is before the start', flag: '--end-cursor-ts' });
-		// Both ends are included, so an end at the start is a range of one.
-		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-10T00:00:00Z')).toBeNull();
+		// A time end is the cutoff, so one at the start builds nothing; the day as a date includes it whole (P001).
+		expect(range('--start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10T06:00:00Z')).toEqual({ text: '`--end-cursor-ts` equals the start, so nothing would build. For the whole day, use `--end-cursor-ts 2026-12-10`', flag: '--end-cursor-ts' });
+		expect(range('--start-cursor 2026-12-10t00:00:00z --end-cursor 2026-12-10T00:00:00Z')?.text).toBe('`--end-cursor` equals the start, so nothing would build. For the whole day, use `--end-cursor 2026-12-10`');
 		expect(range('--start-cursor-ts 2026-12-10t00:00:00z --end-cursor-ts 2026-12-09t00:00:00z')?.flag).toBe('--end-cursor-ts');
+		// A date end includes its whole day: the start's own day is a range of one, the day before is before it.
+		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-10')).toBeNull();
+		expect(range('--start-cursor-ts 2026-12-10T12:00:00Z --end-cursor-ts 2026-12-10')).toBeNull();
+		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-09')?.text).toBe('`--end-cursor-ts` is before the start');
+		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-15')).toBeNull();
+		expect(range('--start-cursor-ts 2026-12-10 --end-cursor-ts 2026-12-16')?.text).toBe('`--end-cursor-ts` is past yesterday, the last whole day');
 		// Up to today's midnight is whole days; one second past it reaches into today.
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-16T00:00:00Z')).toBeNull();
 		expect(range('--start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-16T00:00:01Z')?.text).toBe('`--end-cursor-ts` is past yesterday, the last whole day');

@@ -378,20 +378,25 @@ export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['typ
 
 const DAY = 86_400_000;
 const WHOLE = /^-?\d+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Why a range written in the right form still can't run: it ends before it starts, or a timestamp range reaches
- * into today, which isn't over. Both ends are included, so an end at the start is a range of one. `flag` is the end
- * it is about, to underline.
+ * Why a range written in the right form still can't run, as `sqb` refuses it (P001): it would build nothing, or a
+ * time range reaches into today, which isn't over. A time end is the cutoff and isn't included; a date end includes
+ * its whole day, and an integer end its value. `flag` is the end it is about, to underline.
  */
 export function rangeProblem(parts: CommandParts, now: number): { text: string; flag: string } | null {
 	for (const [startFlag, endFlag] of [WINDOW_FLAGS.timestamp, WINDOW_FLAGS.integer, PLAIN_WINDOW_FLAGS]) {
 		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
 		if (typeof start !== 'string' || typeof end !== 'string') continue;
-		if (TIMESTAMP.test(start) && TIMESTAMP.test(end)) {
-			const [from, to] = [Date.parse(start.toUpperCase()), Date.parse(end.toUpperCase())];
-			if (to < from) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
-			if (to > Math.floor(now / DAY) * DAY) return { text: `\`${endFlag}\` is past yesterday, the last whole day`, flag: endFlag };
+		const instant = (value: string) => (TIMESTAMP.test(value) || DATE.test(value) ? Date.parse(value.toUpperCase()) : NaN);
+		const [from, to] = [instant(start), instant(end)];
+		if (!Number.isNaN(from) && !Number.isNaN(to)) {
+			const stop = DATE.test(end) ? to + DAY : to;
+			// A time end at the start: the day as a date includes it whole, as P001's hint says.
+			if (stop === from && stop === to) return { text: `\`${endFlag}\` equals the start, so nothing would build. For the whole day, use \`${endFlag} ${start.slice(0, 10)}\``, flag: endFlag };
+			if (stop <= from) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
+			if (stop > Math.floor(now / DAY) * DAY) return { text: `\`${endFlag}\` is past yesterday, the last whole day`, flag: endFlag };
 		} else if (WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
 			return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
 		}
