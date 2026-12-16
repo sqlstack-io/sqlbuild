@@ -1,5 +1,100 @@
 # Changelog
 
+## [0.371.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.370.0...v0.371.0) (2026-12-16)
+
+
+### Features
+
+* type project, target and local variables, with the default fixing the type ([#2424](https://github.com/sqlstack-io/sqlbuild/issues/2424)) ([6d7c339](https://github.com/sqlstack-io/sqlbuild/commit/6d7c339762a8cb4d999435188ede1aea219b511a))
+* **ui:** show job group members held until a set time and upstreams they don't wait for ([#2427](https://github.com/sqlstack-io/sqlbuild/issues/2427)) ([75db974](https://github.com/sqlstack-io/sqlbuild/commit/75db974e797a6d85229604f93a798fd8032a50fe))
+
+
+### Bug Fixes
+
+* a member retry of failed nodes leaves a node that skipped itself, and says which version it runs ([#2423](https://github.com/sqlstack-io/sqlbuild/issues/2423)) ([c9d9acf](https://github.com/sqlstack-io/sqlbuild/commit/c9d9acfb2dc501bb73fa9f1915a5b2282f4d9818))
+* **location:** count Python identity diffs in location plans so shared helpers fit ([#2425](https://github.com/sqlstack-io/sqlbuild/issues/2425)) ([0520d28](https://github.com/sqlstack-io/sqlbuild/commit/0520d28319dcf6a98f25573d9c5a51a28b7a6cf4))
+* **recall:** keep recorded output in the order the terminal showed it ([#2428](https://github.com/sqlstack-io/sqlbuild/issues/2428)) ([1128d7c](https://github.com/sqlstack-io/sqlbuild/commit/1128d7ccabe8152cf599f0bb6eb6d7ae12221b16))
+
+## [0.370.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.369.0...v0.370.0) (2026-12-16)
+
+
+### Features
+
+* every run command starts from the past run it selects from ([#2419](https://github.com/sqlstack-io/sqlbuild/issues/2419)) ([c0a8c37](https://github.com/sqlstack-io/sqlbuild/commit/c0a8c3738e5d39f7640288fee62aa3da64c83e3d))
+* hold a group member until a time and let it skip waiting for chosen members ([#2415](https://github.com/sqlstack-io/sqlbuild/issues/2415)) ([babd637](https://github.com/sqlstack-io/sqlbuild/commit/babd63723f19073d7a1b21696037151f7d8d34ed))
+
+
+### Bug Fixes
+
+* **ui:** a refused command's log line gives its words and fix, not its error's code ([#2421](https://github.com/sqlstack-io/sqlbuild/issues/2421)) ([27a9e42](https://github.com/sqlstack-io/sqlbuild/commit/27a9e424c5c030f5499b117c768f450d21cf351d))
+
+## [0.369.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.2...v0.369.0) (2026-12-16)
+
+
+### Features
+
+* build on SQLBabel 0.90.0 and sqlclean 0.20.0 ([#2418](https://github.com/sqlstack-io/sqlbuild/issues/2418)) ([1263527](https://github.com/sqlstack-io/sqlbuild/commit/1263527b915561e6bc95c835089b64f57de39453))
+* read server runs and their logs with sqb runs and sqb logs, optionally without credentials ([#2416](https://github.com/sqlstack-io/sqlbuild/issues/2416)) ([d0e4876](https://github.com/sqlstack-io/sqlbuild/commit/d0e4876041047bbefa3da87655a6249ad34fee2c))
+
+
+### Bug Fixes
+
+* **ui:** a node that never ran under a refused command gives the command's words ([#2414](https://github.com/sqlstack-io/sqlbuild/issues/2414)) ([4707285](https://github.com/sqlstack-io/sqlbuild/commit/47072853b548e154fbb9f6d1d64885880cddd529))
+
+## [0.368.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.1...v0.368.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* refuse a job group backfill when no member takes its cursor window ([#2410](https://github.com/sqlstack-io/sqlbuild/issues/2410)) ([01b6870](https://github.com/sqlstack-io/sqlbuild/commit/01b687076e1c5dcfc4fa3471b84b37e9082111b3))
+
+## [0.368.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.0...v0.368.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* load loaders without a cursor in full in a windowed build ([#2408](https://github.com/sqlstack-io/sqlbuild/issues/2408)) ([f008fcd](https://github.com/sqlstack-io/sqlbuild/commit/f008fcd9a291b39ef02a1be193b056663f8c9328))
+
+## [0.368.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.367.0...v0.368.0) (2026-12-16)
+
+
+### Features
+
+* read selections in the UI with sqb's own parser ([#2405](https://github.com/sqlstack-io/sqlbuild/issues/2405)) ([af5b058](https://github.com/sqlstack-io/sqlbuild/commit/af5b05847b48fd8622309a79fffd84eed7a4a9bf))
+
+
+### Bug Fixes
+
+* **ui:** show the values grouped plan warnings share ([#2407](https://github.com/sqlstack-io/sqlbuild/issues/2407)) ([23dbb8a](https://github.com/sqlstack-io/sqlbuild/commit/23dbb8a6701521b8b42ee3a29faef3f61b5a71aa))
+
+## [0.367.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.366.0...v0.367.0) (2026-12-15)
+
+
+### Features
+
+* run local tests on SQLBabel 0.88.0 ([#2404](https://github.com/sqlstack-io/sqlbuild/issues/2404)) ([e2cd111](https://github.com/sqlstack-io/sqlbuild/commit/e2cd1119871d9a45a6160526d7c115a781a8f809))
+
+
+### Bug Fixes
+
+* a run that fails outside any node says why and what to do ([#2400](https://github.com/sqlstack-io/sqlbuild/issues/2400)) ([a89b751](https://github.com/sqlstack-io/sqlbuild/commit/a89b751e66de81270c0df25422b768a4726c214c))
+* **recall:** deliver a worker invocation whose header never reached the server ([#2398](https://github.com/sqlstack-io/sqlbuild/issues/2398)) ([049126b](https://github.com/sqlstack-io/sqlbuild/commit/049126bf50e622c8cdbd5aa7ff57d45689cd973c))
+* **ui:** draw a suggestion's + in Lineage's purple ([#2403](https://github.com/sqlstack-io/sqlbuild/issues/2403)) ([c0cd28e](https://github.com/sqlstack-io/sqlbuild/commit/c0cd28e3c9fad7a95fdd0e473c296fc11ffac9d1))
+* **ui:** read run events and the first sync as the server sends them ([#2402](https://github.com/sqlstack-io/sqlbuild/issues/2402)) ([af35d52](https://github.com/sqlstack-io/sqlbuild/commit/af35d520e95e2f00aa9bd986621df10b7c5f9c25))
+
+## [0.366.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.365.0...v0.366.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** say which jobs a retry lets go on ([#2397](https://github.com/sqlstack-io/sqlbuild/issues/2397)) ([d9f0f8e](https://github.com/sqlstack-io/sqlbuild/commit/d9f0f8e4206c2168ce5f26c643ae9ba09492b2b8))
+
+
+### Bug Fixes
+
+* **ui:** lead a run's failure with its error and advice, never a node that didn't run ([#2395](https://github.com/sqlstack-io/sqlbuild/issues/2395)) ([3b195b3](https://github.com/sqlstack-io/sqlbuild/commit/3b195b3a0146ce6b12390ddd2c070468c9b534ee))
+* **ui:** read ad-hoc refusals by their code ([#2399](https://github.com/sqlstack-io/sqlbuild/issues/2399)) ([f20ec98](https://github.com/sqlstack-io/sqlbuild/commit/f20ec980ff9ac9437d2d863299e26dfbd04e339d))
+
 ## [0.365.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.364.0...v0.365.0) (2026-12-15)
 
 

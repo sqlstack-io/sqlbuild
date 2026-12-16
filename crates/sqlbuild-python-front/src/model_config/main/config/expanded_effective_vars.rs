@@ -20,7 +20,8 @@ pub fn expanded_effective_vars<'py>(
         let error: Bound<'py, PyAny> = error_class(py, ErrorId::CompileInput)?.call(
             (format!(
                 "Variable '{name}' holds a lone surrogate in {path} at UTF-8 byte \
-                     {byte_offset}, which is not valid Unicode text"
+                     {byte_offset}, which is not valid Unicode text: {}",
+                raw_values.get_item(&name)?.repr()?
             ),),
             Some(&keywords(
                 py,
@@ -29,8 +30,7 @@ pub fn expanded_effective_vars<'py>(
                     PyString::new(
                         py,
                         &format!(
-                            "Set '{name}' to valid Unicode text in --vars or the [vars] \
-                                 table; the value is not shown because it may be a secret"
+                            "Set '{name}' to valid Unicode text in --vars or the [vars] table"
                         ),
                     )
                     .into_any(),

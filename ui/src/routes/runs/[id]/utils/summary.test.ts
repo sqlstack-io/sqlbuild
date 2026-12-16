@@ -88,8 +88,19 @@ describe('why a node was skipped', () => {
 
 	it("says a node of an attempt that failed before building didn't run because of that failure, not the worker's end line", () => {
 		const retry = node('model:stg', 'not_run', { runId: 'load2' });
-		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: 'worker stopped; physical exit or absence confirmed', failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } }] as Run[];
+		const stopped = 'worker stopped; physical exit or absence confirmed';
+		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: stopped, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: stopped, help: null } }] as Run[];
 		expect(skipCauses([retry], [], runs)(retry)).toBe("not run: attempt 2 couldn't start: PythonNodeDiscoveryError");
+	});
+
+	it("says a node that never ran under a refused command didn't run because of the command's words, not its error's code", () => {
+		const unrun = node('model:orders_by_day', 'not_run', { runId: 'run' });
+		const refusal = "--start-cursor/--end-cursor set a cursor window, but loader 'raw_orders' declares no cursor_column, so the window would not apply to it";
+		const failure = { phase: 'build', code: 'ExecutorInputError', message: refusal, help: 'set cursor_column on the @loader' } as const;
+		const runs = [{ id: 'run', statusReason: refusal, failure }] as Run[];
+		expect(skipCauses([unrun], [], runs)(unrun)).toBe(`not run: ${refusal}`);
+		const retried = [{ id: 'run', memberAttempt: 2, statusReason: refusal, failure }] as Run[];
+		expect(skipCauses([unrun], [], retried)(unrun)).toBe(`not run: attempt 2: ${refusal}`);
 	});
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun, unrepeatableVars } from './selection-rerun';
+import { carriedFlags, rerunBuildCommand, downstreamInRun, nodeRerunChoices, repeatedFlags, rerunPlanHref, selectionRerun } from './selection-rerun';
 
 describe('rerunning the selection', () => {
 	it('keeps every word within the run, so the new run is linked as its rerun, and keeps the excludes as written', () => {
@@ -57,13 +57,10 @@ describe('rerunning the selection', () => {
 		for (const sent of [fromMenu.join(' '), confirmed.join(' '), plan]) expect(sent).not.toMatch(/REDACTED|--v/);
 	});
 
-	it('names the variables a verb that doesn’t take a past run’s settings can’t repeat', () => {
-		// Names only, as a reader without view.sql gets them, or with values: either way they can't be repeated.
-		const variables = [{ name: 'amount' }, { name: 'region', value: 'eu' }];
-		expect(unrepeatableVars({ command: ['seed', '-s', 'countries', '--vars', '{"amount": "[REDACTED]", "region": "eu"}'], variables })).toEqual(['amount', 'region']);
-		for (const verb of ['build', 'test', 'audit']) expect(unrepeatableVars({ command: [verb, '--vars', 'a=[REDACTED]'], variables }), verb).toEqual([]);
-		expect(unrepeatableVars({ command: ['seed', '-s', 'countries'], variables: [] })).toEqual([]);
-		expect(unrepeatableVars({ command: null, variables }), 'a job’s run reruns with the job’s settings').toEqual([]);
+	it('leaves a run’s variables to sqb for every verb, as each takes them from the run it reruns', () => {
+		for (const verb of ['build', 'test', 'audit', 'seed', 'load', 'freshness']) {
+			expect(carriedFlags([verb, '-s', 'countries', '--vars', '{"amount": "[REDACTED]"}', '--warehouse', 'BIG']), verb).toEqual(['--warehouse', 'BIG']);
+		}
 		expect(repeatedFlags({ command: ['build', '-s', 'a', '--vars', '{"amount": "[REDACTED]"}'], settings: {}, window: null }, null), 'nothing left to review first').toEqual([]);
 	});
 

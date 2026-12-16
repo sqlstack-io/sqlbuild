@@ -8,6 +8,7 @@ use crate::adhoc_groups::models::FrozenGroup;
 use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
+use crate::runs::_helpers::requests::adhoc::FrozenAdhoc;
 use crate::runs::_helpers::requests::adhoc::{
     group_refusal, named_members, permission_decisions, viewed_nodes,
 };
@@ -15,7 +16,7 @@ use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::refused_check::refused_check;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
+    AdhocCheck, AdhocCheckRequest, AdhocPermission, RerunFit, RunCommand, RunRequest,
 };
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
 use crate::store::errors::ControlError;

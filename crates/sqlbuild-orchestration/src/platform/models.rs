@@ -136,6 +136,12 @@ pub enum LocationHealth {
         oldest_missing_at: Option<DateTime<Utc>>,
         /// Invocations the pass copied.
         delivered: u64,
+        /// Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::platform::_helpers::location::health_events::is_zero"
+        )]
+        incomplete: u64,
         /// Why the pass stopped early, redacted and bounded; absent when it finished.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
@@ -632,6 +638,21 @@ pub struct PlanMember {
     /// The nodes the members it waits for, directly or through others, build before it, which its plan counts as built.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub upstream: std::collections::BTreeSet<String>,
+    /// The members it waits for, from the lineage between their nodes, as the group's job record lists them.
+    #[serde(default)]
+    pub waits_for: std::collections::BTreeSet<String>,
+    /// Members upstream of it by lineage that `wait_for = { exclude }` keeps it from waiting for.
+    #[serde(default)]
+    pub not_waited_for: std::collections::BTreeSet<String>,
+    /// Node by node, why it waits for, or reads without waiting for, each upstream member.
+    #[serde(default)]
+    pub reasons: Vec<crate::declarations::models::WaitReason>,
+    /// The earliest it starts in a run a schedule or sensor started; a plan, as a person's run, doesn't wait for it.
+    #[serde(default)]
+    pub not_before: Option<crate::declarations::models::StartBy>,
+    /// When it starts in such a run whether or not the members it waits for have ended.
+    #[serde(default)]
+    pub start_by: Option<crate::declarations::models::StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

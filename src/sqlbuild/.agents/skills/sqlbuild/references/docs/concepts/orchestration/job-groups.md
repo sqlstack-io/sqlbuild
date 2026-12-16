@@ -58,6 +58,16 @@ however the group is named: `job_group:<group>`, the bare group name, or a `job_
 instead: its **Run**, or `POST /api/control/runs` with the group as `job_key`, builds each member as
 its own build.
 
+### Backfilling a group
+
+A group run with a cursor window, a backfill, runs every member in that window. Its retries and
+reruns keep the window.
+
+The request is refused before the run starts when no member selects a node that can take the
+window: a [cursor model](../incremental.md#explicit-cursor-windows), a loader with
+`cursor_column`, or a Python asset or check, which can read the window at run time. Run the group
+without a window instead.
+
 ### Running part of a group
 
 A group run with `select` or `exclude` (on the Plan page, a command such as
@@ -124,8 +134,11 @@ on_failure = "skip"
 | | `skip` | Do not run the member; mark it and all its nodes `skipped` |
 | | `run` | Run every node of the member regardless |
 | `start_by` | none (default) | Set per member: the time of day the member starts even if the jobs it reads from still run |
+| `not_before` | none (default) | Set per member: the earliest time of day the member starts, however early the jobs it reads from finish |
+| `wait_for = { exclude = [...] }` | none (default) | Set per member: members it reads from but doesn't wait for |
 
-`[dependencies.<job>]` overrides `on_failure` for one member inside this group.
+`[dependencies.<job>]` overrides `on_failure` for one member inside this group, and holds the
+settings that only apply per member.
 
 ### Starting a member by a deadline
 
@@ -157,6 +170,51 @@ running, and every other member still waits for them.
   policy fails `sqb compile`, naming the member.
 - A member whose upstream jobs end before the deadline starts as usual.
 - The member still needs a free pool slot to start.
+
+### Holding a member until a time
+
+Set `not_before` on a member that must not start before a time of day, such as an export a partner
+collects after midnight:
+
+```toml
+schedule = { cron = "0 21 * * *", timezone = "Europe/London" }
+
+[dependencies.partner_export_job]
+not_before = "01:30"
+```
+
+In a group run that its schedule or a sensor starts, the member starts once the jobs it reads from
+have finished and it is past the first `01:30` after the time the run was due. Until then, the run
+page lists it as waiting until that time.
+
+- `not_before` takes a time of day like `start_by`, with the same time zone and clock-change rules,
+  and works under any `on_failure`.
+- Anything someone starts by hand ignores `not_before`, as it ignores `start_by`. An automatic retry
+  of the run, or of a member the schedule or sensor started, keeps the time.
+- When a job the member reads from fails, is cancelled or is skipped, the member stops waiting for
+  the time and its `on_failure` applies at once.
+- With `start_by` as well, `not_before` must come first on every night: a `not_before` later than
+  the deadline fails `sqb compile`.
+
+### Reading a member without waiting for it
+
+A member reads a node another member builds, but needs only what that member last built, such as a
+slowly changing lookup. List that member under `wait_for = { exclude = [...] }`:
+
+```toml
+[dependencies.orders_job]
+wait_for = { exclude = ["inventory_job"] }
+```
+
+`orders_job` no longer waits for `inventory_job` and reads whatever `inventory_job` has committed when
+it starts. How `inventory_job` ends doesn't affect it. The group still runs `inventory_job`, and every
+other member that reads from it still waits for it.
+
+- Each excluded job must be another member of the group that the member reads from. A job it doesn't
+  read from fails `sqb compile`, as does one it still waits for through another member it waits
+  for; exclude that member too, or keep waiting.
+- When the member starts, its run records each excluded member's attempt and status at that moment,
+  so its run page shows what it read without waiting.
 
 ### Member outcomes, retries, and cancellation
 

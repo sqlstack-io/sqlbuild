@@ -1,0 +1,242 @@
+{
+	"audited_job": {
+		"status": "failed",
+		"status_reason": "the command exited with code 1",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "audit_completed",
+				"severity": "info",
+				"outcome": "error",
+				"check_name": "orders_have_payments",
+				"check_rows": 1,
+				"check_rows_are": "failing row"
+			},
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "audit",
+				"resource_name": "orders_have_payments",
+				"error_type": "ExecutionFailed",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"feeds_job": {
+		"status": "failed",
+		"status_reason": "asset:refund_feed failed (N001)",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "asset",
+				"resource_name": "refund_feed",
+				"error_type": "ExecutionFailed",
+				"error_code": "N001",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "asset",
+				"resource_name": "return_feed",
+				"error_type": "ExecutionFailed",
+				"error_code": "N001",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"feeds_job_group": {
+		"status": "failed",
+		"status_reason": "feeds_job failed; refund_summary_job was blocked; return_summary_job was blocked",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"hold_job": {
+		"status": "cancelled",
+		"status_reason": "worker executor completed and closed its connections",
+		"cancelled_by": "system:group",
+		"canceller_name": null,
+		"cancel_reason": "parent group cancellation requested",
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"error_type": "KeyboardInterrupt",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"load_job": {
+		"status": "failed",
+		"status_reason": "source:raw_payments failed in read (N001)",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "source",
+				"resource_name": "raw_payments",
+				"error_type": "ExecutionFailed",
+				"error_code": "N001",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"nightly_job_group": {
+		"status": "cancelled",
+		"status_reason": "the group was cancelled by tester; load_job failed; stage_job failed",
+		"cancelled_by": "principal:<tester>",
+		"canceller_name": "tester",
+		"cancel_reason": "Cancelled from the web UI",
+		"events": [
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"refund_summary_job": {
+		"status": "blocked",
+		"status_reason": "asset:refund_summary was blocked by asset:refund_feed, which failed",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_skipped",
+				"severity": "info",
+				"resource_kind": "asset",
+				"resource_name": "refund_summary",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"return_summary_job": {
+		"status": "blocked",
+		"status_reason": "asset:return_summary was blocked by asset:return_feed, which failed",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_skipped",
+				"severity": "info",
+				"resource_kind": "asset",
+				"resource_name": "return_summary",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"stage_job": {
+		"status": "failed",
+		"status_reason": "model:order_payments was blocked by source:raw_payments, which failed",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "audit_completed",
+				"severity": "info",
+				"outcome": "error",
+				"check_name": "orders_have_payments",
+				"check_rows": 1,
+				"check_rows_are": "failing row"
+			},
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "audit",
+				"resource_name": "orders_have_payments",
+				"error_type": "ExecutionFailed",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_skipped",
+				"severity": "info",
+				"resource_kind": "table",
+				"resource_name": "order_payments",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_skipped",
+				"severity": "info",
+				"resource_kind": "view",
+				"resource_name": "stg_payments",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	}
+}

@@ -186,6 +186,8 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 			return [{ text: 'Job group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
 		case 'retry_delay':
 			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
+		case 'not_before':
+			return [{ text: `Waiting until ${wait.time} ${wait.timezone}` }];
 	}
 }
 
@@ -234,6 +236,8 @@ export function waitTechnical(wait: QueueWait): string {
 			return `group run ${wait.runId} not running yet`;
 		case 'retry_delay':
 			return `retry ${wait.attempt}, not before ${wait.dueAt}`;
+		case 'not_before':
+			return `not_before ${wait.time} ${wait.timezone}, for the run due at ${wait.dueAt}`;
 	}
 }
 

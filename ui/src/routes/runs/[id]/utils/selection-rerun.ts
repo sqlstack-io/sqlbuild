@@ -58,18 +58,6 @@ export function carriedFlags(command: readonly string[] | null): string[] {
 const only = <T>(items: T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
 
 const NO_INHERIT = '--no-inherit';
-/** The verbs whose run of a past run's selection takes that run's settings, its variables among them. */
-const INHERITING: readonly string[] = ['build', 'test', 'audit'];
-
-/**
- * The variables a rerun of `run` can't repeat: those an ad-hoc run of a verb that doesn't take a past run's settings
- * set, since its rerun can't take the run's stored values. Empty for every other run.
- */
-export function unrepeatableVars(run: { command: readonly string[] | null; variables: readonly { name: string }[] }): string[] {
-	if (!run.command || INHERITING.includes(run.command[0] ?? 'build')) return [];
-	return run.variables.map((v) => v.name);
-}
-
 /**
  * What a rerun of `run` repeats beyond its job's own settings, sqb's words: an ad-hoc run's flags, or a job run's cursor
  * window or a full refresh its job's settings (`job`, null while unknown) don't set. A rerun that repeats any is reviewed

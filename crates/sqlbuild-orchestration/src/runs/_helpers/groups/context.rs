@@ -90,7 +90,7 @@ pub(crate) async fn load_group(
     let has_deadlines = parent
         .request_json
         .group_declaration(&definitions)
-        .is_some_and(|group| !group.start_by.is_empty());
+        .is_some_and(|group| !group.start_by.is_empty() || !group.not_before.is_empty());
     let (transaction, started_for) = if has_deadlines {
         started_for(transaction, parent_id).await?
     } else {

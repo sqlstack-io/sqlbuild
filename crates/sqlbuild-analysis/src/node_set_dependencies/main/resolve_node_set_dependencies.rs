@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::combined::Combined;
 use crate::node_set_dependencies::_helpers::group_loops::group_loop;
@@ -12,6 +11,7 @@ use crate::node_set_dependencies::_helpers::sets::{
 use crate::node_set_dependencies::models::{DependantNode, GraphNode, ResolvedNode, ResolvedSet};
 use crate::python_selection::main::attach_python_jobs::attach_python_jobs;
 use crate::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// Each dependant's sets reduced to end nodes, resolved again over added edges until none change.
 pub fn resolve_node_set_dependencies(

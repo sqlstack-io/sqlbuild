@@ -1,6 +1,7 @@
 // Plain one-line summaries of run events; the raw type stays available as a tooltip.
 
-import type { RunCommand, RunEdge, RunEvent, RunEventLevel, RunEventPhase, RunNode, RunOutputLine } from '$lib/api';
+import type { RunCommand, RunEdge, RunEvent, RunEventLevel, RunEventPhase, RunFailure, RunNode, RunOutputLine } from '$lib/api';
+import { failureMessage } from '$lib/run/failure';
 import { describeNodeWaits, eventTone, nodeActionLabel, shortRunId } from '$lib/operate/labels';
 import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';
@@ -94,26 +95,27 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'force_cancel_requested':
 			return e.message;
 		case 'terminated':
-			// A run that never started says so, in the same words everywhere.
-			if (/^Terminated: skipped/.test(e.message)) return 'Not started';
-			return `Finished${e.message.match(/^Terminated: (\w+)/) ? `: ${e.message.match(/^Terminated: (\w+)/)![1].replace('_', ' ')}` : ''}`;
+			// The server's event says only that the run ended; how is the run's status.
+			return 'Finished';
 		case 'invocation_started':
 			// The worker has loaded and its command starts: how long that took since the worker started.
 			return loadMs === undefined ? 'Worker ready' : `Worker ready · ${phaseSeconds(loadMs)}`;
 		case 'invocation_phase':
 			return e.phase ? phaseSummary(e.phase) : 'Prepared';
+		// The server sends how long the command took, and the error's type when it stopped on one.
 		case 'invocation_completed':
-			return `sqb finished: ${e.message}`;
+			return ['sqb finished', e.message].filter(Boolean).join(' · ');
 		case 'invocation_failed':
-			return `sqb finished with failures: ${e.message}`;
+			return ['sqb finished with failures', e.message].filter(Boolean).join(' · ');
 		case 'resource_attempt_started':
 			return 'Started';
 		case 'resource_attempt_completed':
 			return e.message;
 		case 'resource_attempt_failed':
-			return e.message.replace(/^[A-Za-z0-9_]+: /, 'Failed: ');
+			// The event carries the error's code, not its text, which the node's line reads.
+			return e.errorCode ? `Failed · ${e.errorCode}` : 'Failed';
 		case 'resource_attempt_skipped':
-			return e.message;
+			return 'Skipped';
 		case 'statement_submitted':
 			return 'Query sent to the warehouse';
 		case 'statement_started':
@@ -265,8 +267,20 @@ function loadTimes(events: readonly RunEvent[]): Map<string, number> {
 
 const NODE_ENDS = new Set(['resource_attempt_completed', 'resource_attempt_failed', 'resource_attempt_skipped']);
 
-function entryOf(e: RunEvent, loadMs?: number): LogEntry {
-	const text = eventSummary(e, loadMs);
+/**
+ * The words and advice of a run that failed outside any node, when the server gives advice with them, as on the run's
+ * banner: only the command's own error brings advice. Null otherwise.
+ */
+function advised(failure: RunFailure | null | undefined): [string, string] | null {
+	const help = failure?.help;
+	const message = help && failure ? failureMessage(failure) : null;
+	return message && help ? [message, help] : null;
+}
+
+/** `e` as a log line; its run's `failure` gives a failed command's line the command's words and advice, not the error's code. */
+function entryOf(e: RunEvent, loadMs?: number, failure?: RunFailure | null): LogEntry {
+	const said = e.type === 'invocation_failed' ? advised(failure) : null;
+	const text = said ? `sqb finished with failures · ${said[0]}` : eventSummary(e, loadMs);
 	const tag = eventTag(e);
 	return {
 		id: e.id,
@@ -277,7 +291,7 @@ function entryOf(e: RunEvent, loadMs?: number): LogEntry {
 		level: e.level,
 		category: eventCategory(e),
 		text,
-		title: `${e.producer === 'scheduler' ? 'Scheduler' : 'sqb'} event ${e.type}${e.message !== text ? `\n${e.message}` : ''}`,
+		title: `${e.producer === 'scheduler' ? 'Scheduler' : 'sqb'} event ${e.type}${!said && e.message !== text ? `\n${e.message}` : ''}`,
 		tone: eventTone(e),
 		stream: null,
 		statementId: e.statementId,
@@ -285,7 +299,16 @@ function entryOf(e: RunEvent, loadMs?: number): LogEntry {
 		...(RUN_LOSSES.has(e.type) ? { loss: true as const } : {}),
 		tag: tag && { ...tag, repeats: repeats(tag, text, e.nodeKey) },
 		outcome: e.type === 'audit_completed' ? (e.check?.outcome ?? (e.level === 'error' ? 'failed' : e.level === 'warn' ? 'warned' : 'passed')) : EVENT_OUTCOME[e.type],
-		details: e.phase ? phaseDetails(e.phase) : e.message && e.message !== text ? [[e.type === 'invocation_started' ? 'Command' : 'Message', e.message]] : undefined
+		details: said
+			? [
+					['Message', said[0]],
+					['Fix', said[1]]
+				]
+			: e.phase
+				? phaseDetails(e.phase)
+				: e.message && e.message !== text
+					? [[e.type === 'invocation_started' ? 'Command' : 'Message', e.message]]
+					: undefined
 	};
 }
 
@@ -570,9 +593,12 @@ export function withoutAuditQueries(entries: readonly LogEntry[]): LogEntry[] {
 
 type OutputLine = RunOutputLine & { runId: string };
 
-/** One run's log as read so far: its events and its nodes' `ctx.log` lines in the order read, and what it printed. */
-/** A run's log as read so far; `work` is what the run does to its nodes, a build when absent. */
-export type RunLog = { id: string; events: readonly RunEvent[]; logs: readonly RunEvent[]; output: readonly OutputLine[]; work?: RunCommand };
+/**
+ * One run's log as read so far: its events and its nodes' `ctx.log` lines in the order read, and what it printed;
+ * `work` is what the run does to its nodes, a build when absent; `failure` is why it failed outside any node, for its
+ * failed command's line.
+ */
+export type RunLog = { id: string; events: readonly RunEvent[]; logs: readonly RunEvent[]; output: readonly OutputLine[]; work?: RunCommand; failure?: RunFailure | null };
 
 // Where a part's lines come from, in the order a stable sort keeps for equal times: run lines (events, then
 // `ctx.log` lines), node lines, failed queries no node took, then what was printed.
@@ -596,6 +622,8 @@ export type LogPart = {
 	live: number;
 	/** When each slot was last seen by `logParts`, to find the nodes an update took out. */
 	seen: number[];
+	/** The run's failure words and advice its lines were built with: once they arrive, at the run's end, it is built afresh. */
+	advice: string;
 	/** Keys of events read as run lines because no node of the run had that key then. */
 	orphans: Set<string>;
 	skips: (string | null)[];
@@ -659,6 +687,7 @@ function newPart(nodes: readonly RunNode[], lineage: unknown): LogPart {
 		position: new Map(nodes.map((n, i) => [n.nodeKey, i])),
 		live: nodes.length,
 		seen: nodes.map(() => 0),
+		advice: '',
 		orphans: new Set(),
 		skips: nodes.map(() => null),
 		lineage,
@@ -738,7 +767,7 @@ function update(part: LogPart, log: RunLog | undefined, changed: Iterable<number
 		// Run-level events, and a node's `ctx.log` lines, which keep their own rows.
 		if ((e.type === 'node_log' || p === undefined) && !e.type.startsWith('statement_')) {
 			const loadMs = e.type === 'invocation_started' && part.launched !== undefined ? Math.max(0, Date.parse(e.occurredAt) - part.launched) : undefined;
-			const entry = entryOf(e, loadMs);
+			const entry = entryOf(e, loadMs, log?.failure);
 			add.push([{ at: e.occurredAt, source: RUN_LINE, index }, entry]);
 			// A check's failed query is the check's line: one failure, one line.
 			if (entry.category === 'checks' && e.statementId && !part.audited.has(e.statementId)) {
@@ -883,11 +912,18 @@ export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: 
 	// parents and its cause, which may be another run's.
 	const moved = new Set<string>();
 	const removed = new Map<string, number[]>();
+	const logOf = new Map(runs.map((r) => [r.id, r]));
+	const advices = new Map<string, string>();
 	for (const id of order) {
 		// A run none of whose nodes are left: all it held went.
 		if (!walks.has(id)) walks.set(id, walkOf(held.get(id)));
 		const w = walks.get(id)!;
 		const part = w.part;
+		// What the run's failure advises, as a key: a part built before it arrived is built afresh.
+		const failure = logOf.get(id)?.failure;
+		const advice = failure?.help ? `${failure.message}\n${failure.help}` : '';
+		advices.set(id, advice);
+		if (part && part.advice !== advice) w.fresh = true;
 		if (!part || w.fresh) {
 			// Nodes walked before the run turned out to need building afresh were taken as added.
 			for (const n of [...w.afresh, ...w.added]) moved.add(n.nodeKey);
@@ -921,7 +957,6 @@ export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: 
 		}
 		return slots;
 	};
-	const logOf = new Map(runs.map((r) => [r.id, r]));
 	const parts: LogPart[] = [];
 	for (const id of order) {
 		const log = logOf.get(id);
@@ -978,6 +1013,7 @@ export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: 
 			budget.nodes -= own.length;
 		}
 		const built = newPart(own, lineage);
+		built.advice = advices.get(id) ?? '';
 		update(built, log, own.keys(), outcomes, lineage, true);
 		held.set(id, built);
 		parts.push(built);

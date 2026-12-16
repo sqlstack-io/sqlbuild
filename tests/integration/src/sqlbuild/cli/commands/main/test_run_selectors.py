@@ -11,18 +11,23 @@ from _pytest.capture import CaptureResult
 
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    AuditSelectorRefusalTestCase,
     InheritedRunSettingsTestCase,
+    InheritedWindowRebuildTestCase,
+    PastRunCommandTestCase,
     RecordedSettingsTestCase,
     RunSelectorPlanTestCase,
     RunSelectorRefusalTestCase,
     UnrecordedRunSettingsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    backfill_totals,
     built_day,
     recalled_run_ids,
     recorded_build_settings,
     write_run_selector_project,
     write_run_settings_project,
+    write_windowed_totals_project,
 )
 
 
@@ -162,6 +167,128 @@ def test_given_a_local_build_with_vars_when_rebuilding_from_its_run_then_it_star
         test_case.expected_day,
         {"vars": {"day": 7}},
     ), captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PastRunCommandTestCase(
+            description="freshness of a run's nodes starts from the run's variables",
+            arguments=("freshness", "--select", "run:{run}"),
+            expected_settings={"vars": {"day": 7}},
+        ),
+        PastRunCommandTestCase(
+            description="a clone of a run's nodes starts from the run's variables",
+            arguments=("clone", "--select", "run:{run}", "--from", "prod"),
+            expected_settings={"from_target": "prod", "vars": {"day": 7}},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_build_when_freshness_or_a_clone_selects_its_run_then_it_starts_from_its_settings(
+    test_case: PastRunCommandTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_settings_project(
+        tmp_path,
+        recall_toml=(
+            '\n[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\n'
+            "allow_as_clone_origin = true\n\n[targets.dev.clone]\nallow_as_clone_destination = true\n"
+        ),
+    )
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    main([*project, "build", "--vars", '{"day": 7}', "--target", "prod"])
+    [run_id] = recalled_run_ids(tmp_path)
+    capsys.readouterr()
+
+    exit_code: int = main(
+        [*project, *(argument.replace("{run}", run_id) for argument in test_case.arguments)]
+    )
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (
+        exit_code,
+        json.loads(recorded_build_settings(tmp_path, test_case.arguments[0])[0] or "null"),
+    ) == (0, test_case.expected_settings), captured.out + captured.err
+
+
+AUDIT_REFUSAL: str = (
+    "error[S010]: selector 'audit:a_matches_c' selects an audit; "
+    "only plan, check, build, test, audit, seed and load select audits"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AuditSelectorRefusalTestCase(
+            description="freshness refuses audit: rather than checking no sources",
+            arguments=("freshness", "--select", "audit:a_matches_c"),
+            expected_error=AUDIT_REFUSAL,
+        ),
+        AuditSelectorRefusalTestCase(
+            description="a clone refuses audit: rather than copying nothing",
+            arguments=("clone", "--select", "audit:a_matches_c", "--from", "prod"),
+            expected_error=AUDIT_REFUSAL,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_selector_when_freshness_or_a_clone_resolves_it_then_it_is_refused(
+    test_case: AuditSelectorRefusalTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_selector_project(tmp_path)
+    with (tmp_path / "sqlbuild_project.toml").open("a", encoding="utf-8") as config:
+        _ = config.write(
+            '\n[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\n'
+            "allow_as_clone_origin = true\n\n[targets.dev.clone]\n"
+            "allow_as_clone_destination = true\n"
+        )
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.arguments])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (exit_code != 0, test_case.expected_error in captured.err + captured.out) == (
+        True,
+        True,
+    ), captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InheritedWindowRebuildTestCase(
+            description="failed: rebuilds a backfill's failed model without a cursor in its window",
+            window=("--start-cursor-int", "3", "--end-cursor-int", "6"),
+            expected_flag=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_backfill_whose_model_without_cursor_failed_when_rebuilding_its_failures_then_it_runs(
+    test_case: InheritedWindowRebuildTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_windowed_totals_project(tmp_path, flag="x")
+    project: list[str] = ["--project-dir", str(tmp_path), "--no-color"]
+    backfill: int = main([*project, "build", *test_case.window])
+    [run_id] = recalled_run_ids(tmp_path)
+    write_windowed_totals_project(tmp_path, flag=str(test_case.expected_flag))
+    capsys.readouterr()
+
+    exit_code: int = main([*project, "build", "--select", f"failed:{run_id}"])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    orders_total, totals = backfill_totals(tmp_path)
+    assert (backfill, exit_code, totals) == (
+        1,
+        0,
+        [(orders_total, test_case.expected_flag)],
+    ), captured.out + captured.err
 
 
 @pytest.mark.parametrize(

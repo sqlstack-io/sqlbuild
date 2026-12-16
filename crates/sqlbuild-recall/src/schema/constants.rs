@@ -3,7 +3,7 @@
 use crate::schema::models::{ColumnSpec, ColumnType, Table, TableSpec};
 
 /// The Recall schema version this build writes. Raise it when a column or view is added.
-pub const RECALL_SCHEMA_VERSION: i64 = 10;
+pub const RECALL_SCHEMA_VERSION: i64 = 11;
 /// Text that only older schema versions wrote into ClickHouse view definitions, with the last version that wrote it. Version 3 changed only view bodies, so view columns cannot tell version 2 views, which set `join_use_nulls`, from current ones.
 pub const SUPERSEDED_CLICKHOUSE_VIEW_MARKERS: [(&str, i64); 1] = [("join_use_nulls", 2)];
 /// The oldest SQLite library the store's views run on (ordered `group_concat`).
@@ -74,9 +74,11 @@ const INVOCATION_COLUMNS: [ColumnSpec; 24] = [
     ColumnSpec::optional("selection_truncated", ColumnType::Boolean),
     ColumnSpec::optional("selector_files", ColumnType::Json),
 ];
-/// The run settings a command gave, by name, so a later command naming its run starts from them.
-const INVOCATION_ADDED_COLUMNS: [ColumnSpec; 1] =
-    [ColumnSpec::optional("settings", ColumnType::Json)];
+/// The run settings a command gave, by name, so a later command naming its run starts from them; and whether the row stands in for a header the invocation never recorded, written by the server run copy from its first heartbeat.
+const INVOCATION_ADDED_COLUMNS: [ColumnSpec; 2] = [
+    ColumnSpec::optional("settings", ColumnType::Json),
+    ColumnSpec::optional("history_incomplete", ColumnType::Boolean),
+];
 
 const OUTPUT_COLUMNS: [ColumnSpec; 11] = [
     ColumnSpec::required("record_id", ColumnType::Text),

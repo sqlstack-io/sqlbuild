@@ -21,7 +21,7 @@ use crate::runs::main::{
 use crate::runs::models::RunChange;
 use crate::runs::models::{JobRunRequest, NodeOutcome, RunOrigin, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{
-    finish, member_reactions, publish_dependency_group, publish_start_by_group,
+    finish, member_reactions, publish_dependency_group, publish_group_setting,
     queue_start_by_group, rerun_start_by_member,
 };
 use crate::runs::tests::helpers::core_decision;
@@ -408,6 +408,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, chain, ended).await;
             for products in first.get("products_job").into_iter() {
@@ -523,6 +524,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, orders, finished).await;
             assert_eq!(
@@ -552,12 +554,16 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_partial_retry.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_partial_retry.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
     ];
@@ -569,8 +575,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 .expect("required backend");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let started =
-                start_group_case(store, ("member_partial_retry.json", false, view_only())).await;
+            let started = start_group_case(store, (test_case.fixture, false, view_only())).await;
             let (limits, scope) = (BTreeMap::new(), (started.location_id, "development"));
             let customers: &[ChainNode] = &[("customers", NodeOutcome::Failed, None, Some("bad"))];
             report_member(store, &started.staging, (customers, RunOutcome::Failed)).await;
@@ -602,6 +607,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 reason: "worker finished".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             };
             report(store, running, ended).await;
             advance_groups(store, &started.lease, (&limits, scope))
@@ -796,12 +802,17 @@ fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_the
             let start_by = (Utc::now() + TimeDelta::minutes(test_case.start_by_minutes_from_now))
                 .format("%H:%M")
                 .to_string();
-            publish_start_by_group(
+            publish_group_setting(
                 store,
                 location,
-                &json!({"time": start_by, "timezone": "UTC"}),
+                (
+                    "start_by",
+                    "marts_job",
+                    &json!({"time": start_by, "timezone": "UTC"}),
+                ),
             )
-            .await;
+            .await
+            .expect("publish");
             let group = queue_start_by_group(
                 store,
                 location,

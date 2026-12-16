@@ -41,6 +41,10 @@ pub(crate) const DEPENDENCY_FAILURE_KEY: &str = "on_failure";
 pub(crate) const DEPENDENCY_FAILURE_VALUES: [&str; 3] = ["partial", "skip", "run"];
 /// The member `[dependencies.<member>]` setting for the latest time it starts, whether or not the jobs it depends on have ended.
 pub(crate) const START_BY_KEY: &str = "start_by";
+/// The member `[dependencies.<member>]` setting for the earliest time it starts, however early the jobs it depends on end.
+pub(crate) const NOT_BEFORE_KEY: &str = "not_before";
+/// The key of a member's `wait_for` table listing the members it does not wait for.
+pub(crate) const EXCLUDE_KEY: &str = "exclude";
 /// A `start_by` hour is below this.
 pub(crate) const HOURS_IN_A_DAY: u8 = 24;
 /// A `start_by` minute is below this.

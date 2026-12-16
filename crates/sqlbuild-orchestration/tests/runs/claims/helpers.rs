@@ -216,6 +216,7 @@ async fn finish_reporting(
         reason: "synthetic child completed".into(),
         reason_code: None,
         exit_code: Some(0),
+        help: None,
     });
     for change in changes {
         change_run(
@@ -304,12 +305,12 @@ fn dependency_group_input(
     input
 }
 
-/// The dependency group, scheduled daily, with marts_job running regardless of failures and starting by `start_by`.
-pub(crate) async fn publish_start_by_group(
+/// Publish the dependency group, scheduled daily, with marts_job running regardless of failures and `member` given `value` as its `setting`, such as a time of day as `start_by` or `not_before`.
+pub(crate) async fn publish_group_setting(
     store: &ControlStore,
     location: uuid::Uuid,
-    start_by: &serde_json::Value,
-) {
+    (setting, member, value): (&str, &str, &serde_json::Value),
+) -> Result<(), crate::store::errors::ControlError> {
     let mut input = dependency_group_input(
         location,
         (
@@ -317,14 +318,14 @@ pub(crate) async fn publish_start_by_group(
             &serde_json::json!({}),
         ),
     );
-    input.documents.get_mut("groups").expect("groups")["nightly_job_group"]["start_by"] =
-        serde_json::json!({"marts_job": start_by});
+    input.documents.get_mut("groups").expect("groups")["nightly_job_group"][setting] =
+        serde_json::json!({member: value});
     input.documents.insert(
         "triggers".into(),
         serde_json::json!({"nightly": {"description": "Build nightly", "job_key": "nightly_job_group",
             "schedule": {"kind": "cron", "expression": "0 6 * * *", "timezone": "UTC"}, "default_status": "paused"}}),
     );
-    publish_snapshot(store, &input).await.expect("publish");
+    publish_snapshot(store, &input).await.map(|_| ())
 }
 
 /// Queue the nightly group run as `origin` started it, due `due_minutes_ago` (a schedule's run with its tick), rerun once when `rerun` is set (`true` for its automatic retry, `false` for a person's rerun), and return the run whose members are claimed.
@@ -878,4 +879,77 @@ pub(crate) async fn claim_after_failing_upstream(store: &ControlStore) -> Option
         .await
         .expect("claim")
         .and_then(|claim| claim.request.job_key)
+}
+
+/// `now` plus `minutes`, as the HH:MM a group setting takes.
+pub(crate) fn clock(minutes: i64) -> String {
+    (chrono::Utc::now() + chrono::TimeDelta::minutes(minutes))
+        .format("%H:%M")
+        .to_string()
+}
+
+/// The members of `group` the scheduler claims now, at most three, sorted.
+pub(crate) async fn claim_members(
+    store: &ControlStore,
+    lease: &crate::scheduler::models::SchedulerLease,
+    (location, group): (Uuid, Uuid),
+) -> Vec<String> {
+    let limits = BTreeMap::new();
+    let mut claimed: Vec<String> = Vec::new();
+    for _ in 0..3 {
+        let Some(claim) = claim_next_run(store, lease, &limits, Some((location, "development")))
+            .await
+            .expect("claim a member")
+        else {
+            break;
+        };
+        assert_eq!(
+            claim.request.parent_run_id,
+            Some(group),
+            "only this group run has members"
+        );
+        claimed.extend(claim.request.job_key.clone());
+    }
+    claimed.sort();
+    claimed
+}
+
+/// The `not_before` waits of `job`'s queued run in the location's queue: each wait's time, zone and the minutes until it is due.
+pub(crate) async fn queued_not_before(
+    store: &ControlStore,
+    location: Uuid,
+    job: &str,
+) -> Vec<(String, String, i64)> {
+    let transaction =
+        crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Read)
+            .await
+            .expect("begin");
+    let (transaction, queue) = crate::runs::_helpers::lifecycle::reads::list_runs_in(
+        transaction,
+        (location, "development"),
+        crate::runs::types::RunsListing::Queue(10),
+    )
+    .await
+    .expect("queue");
+    crate::store::main::commit::commit(transaction)
+        .await
+        .expect("commit");
+    let waits = queue
+        .runs
+        .into_iter()
+        .filter(|queued| queued.job_key.as_deref() == Some(job))
+        .flat_map(|queued| queued.queue.map(|state| state.waits).unwrap_or_default());
+    let mut found = Vec::new();
+    for wait in waits {
+        let crate::runs::models::QueueWait::NotBefore {
+            time,
+            timezone,
+            due_at,
+        } = wait
+        else {
+            panic!("{job} waits for something other than its time: {wait:?}");
+        };
+        found.push((time, timezone, (due_at - chrono::Utc::now()).num_minutes()));
+    }
+    found
 }

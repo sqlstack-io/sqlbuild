@@ -2,8 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use crate::graph::constants::JOB_GROUP_KIND;
-use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::combined::Combined;
 use crate::node_set_dependencies::_helpers::labels::{
@@ -18,6 +16,8 @@ use crate::node_set_dependencies::models::{
 };
 use crate::python_selection::main::resolve_python_sql_nodes::resolve_python_sql_nodes;
 use crate::python_selection::models::{PythonSelectionGraph, RunSelection, SqlSelectionGraph};
+use sqlbuild_selector_syntax::selector::constants::JOB_GROUP_KIND;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 pub(crate) fn failure(message: String, help: Option<String>) -> SelectorError {
     SelectorError {

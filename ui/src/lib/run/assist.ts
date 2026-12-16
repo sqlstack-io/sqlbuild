@@ -88,7 +88,6 @@ export function spans(text: string): Span[] {
 	return out;
 }
 
-const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
 /** Flags offered first among those the typed text matches: `--v` means `--vars` before `--verbose`. */
 const LEAD_FLAGS = ['--select', '--exclude', '--warehouse', '--vars'];
 /** Verbs whose warehouse is the target's query warehouse; every other verb builds on its build warehouse. */
@@ -257,7 +256,7 @@ function selectorAssist(text: string, caret: number, parts: CommandParts, data: 
 	const ctx = tokenAt(text, caret);
 	const before = tokenize(text.slice(0, ctx.start));
 	const prevToken = before.at(-1) ?? '';
-	const inSelector = before.length >= 2 && verbSpec(parts.verb).flags.some((f) => f.type === 'selector') && (!ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag));
+	const inSelector = before.length >= 2 && verbSpec(parts.verb).flags.some((f) => f.type === 'selector') && (!ctx.previousFlag || flagSpec(parts.verb, ctx.previousFlag)?.type === 'selector');
 	// With nothing typed yet, only straight after a selector flag.
 	if (!inSelector || (!ctx.text && !(ctx.previousFlag && prevToken === ctx.previousFlag))) return null;
 	// Node names as `sqb` reads them; seeds and sources come from the vocabulary's own groups once it is known.

@@ -3,7 +3,8 @@
 	import SelectorIcon from './selector-icon.svelte';
 
 	// A selector as a suggestion list shows it, on the selection bar and the Plan page alike: its type's icon, the
-	// type and `+` apart from the name in their own colours, and the typed fragment marked.
+	// type and `+` apart from the name in their own colours (the `+` in Lineage's purple, as its chips draw it), and the
+	// typed fragment marked.
 	let { type, label, insert, complete, fragment, recent = false }: { type: string | null; label: string; insert: string; complete: boolean; fragment: string; recent?: boolean } = $props();
 
 	/** The `+` before this part, whatever parts come before it in `insert`. */
@@ -12,7 +13,7 @@
 </script>
 
 <SelectorIcon {type} folder={label.includes('/')} {recent} />
-<span class="sel-text syntax">{#if type && complete}<span class="t-sel">{plus ? '+' : ''}{type}:</span>{:else if plus && complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}</span>
+<span class="sel-text syntax">{#if plus && complete}<span class="t-op">+</span>{/if}{#if type && complete}<span class="t-sel">{type}:</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}</span>
 
 <style>
 	.sel-text {

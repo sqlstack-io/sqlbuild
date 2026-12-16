@@ -46,7 +46,7 @@ pub(crate) fn decode_definitions(
     Ok(definitions)
 }
 
-/// Every declaration limits each of its groups alike, every wait reason names known nodes, and every `start_by` can be honoured.
+/// Every declaration limits each of its groups alike, every wait reason names known nodes, and every `start_by`, `not_before` and exclusion can be honoured.
 pub(crate) fn limits_and_reasons(
     definitions: &Definitions,
     input: &SnapshotInput,
@@ -65,6 +65,16 @@ pub(crate) fn limits_and_reasons(
         if let Some(member) = group.unusable_start_by() {
             return Err(ControlError::Invalid(format!(
                 "group {name}: start_by of {member} needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone"
+            )));
+        }
+        if let Some(member) = group.unusable_not_before() {
+            return Err(ControlError::Invalid(format!(
+                "group {name}: not_before of {member} needs a time of day as HH:MM in an IANA time zone"
+            )));
+        }
+        if let Some(member) = group.unusable_exclusion() {
+            return Err(ControlError::Invalid(format!(
+                "group {name}: wait_for exclude of {member} names itself, a job it waits for, or a job outside the group"
             )));
         }
     }
@@ -99,7 +109,11 @@ fn known_reasons(group: &JobGroupDefinition, input: &SnapshotInput) -> bool {
             return false;
         };
         for reason in reasons {
-            if !waits.contains(&reason.upstream_job)
+            let excluded = group
+                .not_waited_for
+                .get(member)
+                .is_some_and(|excluded| excluded.contains(&reason.upstream_job));
+            if !(waits.contains(&reason.upstream_job) || excluded)
                 || !input.nodes.contains_key(&reason.from_node)
                 || !input.nodes.contains_key(&reason.to_node)
             {

@@ -25,13 +25,17 @@ use sqlbuild_orchestration::runs::models::RunOutcome;
 use sqlbuild_python_base::build_progress::main::transient_lines::shared_transient_line_coordinator::shared_transient_line_coordinator;
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{command_facts, dispatch_command};
-use crate::bindings::_helpers::cli::failure_cause::take_failure_cause;
+use crate::bindings::_helpers::cli::failure_cause::{
+    FailureCause, failure_cause, report_failure_cause, take_failure_cause,
+};
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
+use sqlbuild_cli::run_selectors::main::inherited_window::inherited_window;
+use crate::bindings::_helpers::cli::inherited_window::with_inherited_window;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use crate::bindings::_helpers::cli::observability::{
     CliObservabilityScope, cli_observability_scope,
@@ -455,6 +459,13 @@ fn report_failure<'py>(
     };
     write_compile_machine_error(invocation, &effective, fallback_code)?;
     write_machine_error(invocation, &effective, fallback_code)?;
+    let (code, message, help) = error_parts(&effective, fallback_code)?;
+    report_failure_cause(FailureCause {
+        error_type: effective.get_type().name()?.to_string(),
+        error_code: code.extract()?,
+        message: message.extract()?,
+        help: help.extract()?,
+    });
     if effective.is_instance(&error_class(py, ErrorId::QueryDiffOutcome)?)? {
         let line: Bound<'py, PyAny> = PyString::new(py, DIFF_OUTCOME_PREFIX)
             .into_any()
@@ -683,7 +694,7 @@ fn observed_dispatch<'py>(
                 let terminal: &str = if exit_code.eq(0)? {
                     "invocation_completed"
                 } else {
-                    if let Some(cause) = take_failure_cause() {
+                    if let Some(cause) = failure_cause() {
                         payload.set_item("error_type", cause.error_type)?;
                         payload.set_item("error_code", cause.error_code)?;
                         payload.set_item("error_message", short_message(&cause.message))?;
@@ -868,6 +879,7 @@ fn parsed_invocation<'py>(
         }
         namespace = namespace_of(&args)?;
     }
+    let window: bool = matches!((&typed, &inherited), (Some(typed), Some(inherited)) if inherited_window(typed, inherited));
     let run_settings: Option<String> = inherited
         .or(typed)
         .and_then(|command| recorded_run_settings(&command));
@@ -913,7 +925,9 @@ fn parsed_invocation<'py>(
     }
     let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
-        execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
+        with_inherited_window(window, || {
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
+        })
     })
 }
 
@@ -1041,6 +1055,7 @@ fn execute_parsed_invocation<'py>(
         ),
         Err(_) => None,
     };
+    let cause: Option<FailureCause> = take_failure_cause();
     let finished: PyResult<()> =
         finish_invocation_recall(py, &recall, exit_status, env!("CARGO_PKG_VERSION"));
     let worker = recall
@@ -1065,6 +1080,8 @@ fn execute_parsed_invocation<'py>(
         if let Some((what, error)) = failed {
             write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
             worker.refuse(&format!("{what}: {}", failure_reason(error)))?;
+        } else if let Some(cause) = cause.filter(|_| exit_status.is_some_and(|code| code != 0)) {
+            worker.command_failed(&cause.message, cause.help.as_deref())?;
         }
         let code = match &finished {
             Ok(()) => exit_status.unwrap_or(1),

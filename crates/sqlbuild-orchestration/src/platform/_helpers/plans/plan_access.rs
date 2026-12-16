@@ -95,7 +95,10 @@ fn without_code_diffs(record: &mut LocationWorkRecord) {
         return;
     };
     let sections = [
-        ("python_nodes", &["identity_diff"][..]),
+        (
+            "python_nodes",
+            &["identity_diff", "identity_diff_stats"][..],
+        ),
         (
             "models",
             &["query_diff", "config_diff", "diff_stats", "config_change"][..],

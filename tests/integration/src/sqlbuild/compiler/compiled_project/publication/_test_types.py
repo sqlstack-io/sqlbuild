@@ -246,6 +246,10 @@ class RecallDeliveryTestCase(WorkerExecutionTestCase):
     blocked_mode: int = 0o444
     # The group's member jobs, each of whose runs the store receives.
     expected_members: tuple[str, ...] = ()
+    # Seconds between the worker's Recall heartbeats; a heartbeat declares it abandoned after three.
+    heartbeat_seconds: str = "30"
+    # Invocations the store holds with a header written from their first heartbeat.
+    expected_incomplete: int = 0
 
 
 @dataclass(frozen=True)
@@ -532,6 +536,45 @@ class BackfillExecutionTestCase(WorkerExecutionTestCase):
     description: str
     window_arguments: tuple[str, ...] = ()
     expected_window: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GroupLaunch:
+    """One request to run a group: its window, and what the request and the run count show."""
+
+    description: str
+    window: tuple[str, ...]
+    expected_refused: bool
+    # A fragment of the refusal; empty when the request applies.
+    expected_stderr: str
+    # The runs recorded once the request returns: the group and each of its members.
+    expected_runs: int
+
+
+@dataclass(frozen=True)
+class GroupBackfillWindowTestCase:
+    """Requests to run a group under one run ID, and the table its last member builds."""
+
+    description: str
+    group: str
+    launches: list[GroupLaunch]
+    table_query: str
+    expected_rows: list[tuple[int]]
+    # The windows a Python asset of the group noted, one `start|end` line per run of it.
+    expected_windows: str = ""
+
+
+@dataclass(frozen=True)
+class WindowedBuildTestCase:
+    """A local build with a cursor window of `select`: the cursorless group's nodes, a model
+    without a cursor, and an asset declared only for another target."""
+
+    description: str
+    select: tuple[str, ...]
+    expected_return_code: int
+    expected_output: str
+    # The windows the Python asset noted, one `start|end` line per run of it.
+    expected_windows: str
 
 
 @dataclass(frozen=True)
@@ -1010,6 +1053,20 @@ class AdhocLoadVarsTestCase:
     expected_day_rows: list[tuple[int]] = field(default_factory=lambda: [(0,)])
     # One entry per recorded compile: whether its hash differs from the published one.
     expected_compiled: list[bool] = field(default_factory=list)
+    expected_status: str = "success"
+    # The error the worker reports when the run fails.
+    expected_reason: str = ""
+
+
+@dataclass(frozen=True)
+class AdhocInheritedWindowTestCase:
+    """A person's windowed build whose model without a cursor failed, and their rebuild of it."""
+
+    description: str
+    window: list[str]
+    # Options that keep the rebuild from fitting an exact rerun, so it runs as a person's build.
+    rebuild_options: list[str]
+    expected_flag: int
 
 
 @dataclass(frozen=True)
@@ -1105,6 +1162,16 @@ class ChangedBuildEveryReasonTestCase:
     edited_model: str
     edit: tuple[str, str]
     expected_published: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
+class PythonFanOutPlanTestCase:
+    description: str
+    assets: int
+    rows: int
+    expected_printed_bytes: tuple[int, int]
+    expected_changed_modules: list[str]
+    expected_identity_diff_stats: dict[str, dict[str, object]]
 
 
 @dataclass(frozen=True)

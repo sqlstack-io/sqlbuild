@@ -11,7 +11,7 @@ use crate::credentials::models::Action;
 use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
-use crate::runs::_helpers::lifecycle::narrowing;
+use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -265,6 +265,12 @@ pub struct RunRequest {
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
+    /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub load: bool,
+    /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherited_window: bool,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -273,14 +279,6 @@ pub struct RunRequest {
 pub struct RunRetry {
     pub attempt: u8,
     pub not_before: DateTime<Utc>,
-}
-
-impl RunRequest {
-    /// Whether a queued run may start at `now`: only a retry still waiting out its delay may not.
-    #[must_use]
-    pub fn due(&self, now: DateTime<Utc>) -> bool {
-        self.retry.is_none_or(|retry| retry.not_before <= now)
-    }
 }
 
 /// A trusted operator names a published job; execution inputs are never supplied by the caller.
@@ -496,6 +494,9 @@ pub struct RunRecord {
     /// Why a run that failed, was cancelled, was skipped or was held back ended that way, from its terminal event; null for other statuses and for a failure reported by a worker of a release before codes.
     #[serde(default)]
     pub reason_code: Option<RunReasonCode>,
+    /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_waited_for: Vec<crate::group_outcomes::models::NotWaitedFor>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
@@ -543,6 +544,12 @@ pub enum QueueWait {
     EarlierFileRun { run_id: Option<Uuid>, file: String },
     /// An automatic retry waits out the job's retry delay.
     RetryDelay { attempt: u8, due_at: DateTime<Utc> },
+    /// A group member waits for its `not_before` time of day, `time` in `timezone`, which falls at `due_at`.
+    NotBefore {
+        time: String,
+        timezone: String,
+        due_at: DateTime<Utc>,
+    },
 }
 
 /// A job an ad-hoc selection names: the frozen nodes it gives its settings to, and those settings.
@@ -943,12 +950,13 @@ pub enum RunFailurePhase {
     Build,
 }
 
-/// Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text.
+/// Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunFailureCause {
     pub phase: RunFailurePhase,
     pub code: Option<String>,
     pub message: Option<String>,
+    pub help: Option<String>,
 }
 
 /// One build attempt of a node by a run in this target; the same metadata as the run's node list.
@@ -1217,6 +1225,8 @@ pub enum RunChange {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
+        #[serde(default, deserialize_with = "bounded_error_text")]
+        help: Option<String>,
     },
     /// Nodes whose write claims the run gives up: each has ended, as has every node of the run reading it.
     ClaimsReleased {
@@ -1651,6 +1661,8 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+    /// Whether the cursor window in `settings` came from the past run the command selects from.
+    pub inherited_window: bool,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.
@@ -1662,23 +1674,6 @@ pub(crate) enum RerunFit {
     Within,
     /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
     Beyond(String),
-}
-
-/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
-#[derive(Debug)]
-pub(crate) struct FrozenPlan {
-    pub verb: String,
-    pub request: RunRequest,
-    pub members: Vec<crate::platform::models::PlanMember>,
-}
-
-/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
-#[derive(Debug)]
-pub(crate) struct FrozenAdhoc {
-    pub verb: String,
-    pub request: RunRequest,
-    pub fit: RerunFit,
-    pub still_running: Vec<RunSoFar>,
 }
 
 /// One permission the run needs and whether the person holds it on every resolved node.

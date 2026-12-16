@@ -1,0 +1,9 @@
+sources:
+  - name: raw_orders
+    description: Synthetic order windows.
+    schema: main
+    table: raw_orders
+  - name: order_flags
+    description: A flag that reads as a number once the orders are checked.
+    schema: main
+    table: order_flags

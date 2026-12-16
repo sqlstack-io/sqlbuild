@@ -4,16 +4,16 @@ use std::collections::BTreeSet;
 
 use sqlbuild_core::text::main::glob_match::glob_match;
 
-use crate::graph::errors::SelectorError;
-use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::main::selector_name_help::selector_name_help;
-use crate::graph::models::ParsedSelector;
 use crate::planner_selection::constants::{
     INTERSECTION_SEPARATOR, NAME_KIND, PATTERN_CHARACTERS, TEST_KIND, TOKEN_SEPARATOR,
     UNIT_TEST_SELECTOR_CODE, UNKNOWN_SELECTOR_CODE,
 };
 use crate::planner_selection::main::unit_test_selector_rejection::unit_test_selector_rejection;
 use crate::planner_selection::models::UnitTestSelectorNames;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 /// The unit tests a selector names and whether it also selects resources.
 type Classified = (BTreeSet<String>, bool);

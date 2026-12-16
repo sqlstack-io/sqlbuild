@@ -1,5 +1,8 @@
 //! The text plan: planner objects read by attribute into the native plan report.
 
+use std::collections::BTreeSet;
+
+use crate::plan_output::_helpers::window_use::window_use;
 use crate::plan_output::main::cursor_bound_display::cursor_bound_display;
 use crate::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
 use crate::plan_output::main::items::items;
@@ -337,8 +340,12 @@ fn function_text(entry: &Bound<'_, PyAny>) -> PyResult<FunctionPlanText> {
     })
 }
 
-fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
+fn source_load_text(
+    entry: &Bound<'_, PyAny>,
+    unbounded: &BTreeSet<String>,
+) -> PyResult<SourceLoadPlanText> {
     let strategy: Bound<'_, PyAny> = native_field(entry, "write_strategy")?;
+    let loader: Option<String> = native_field(entry, "loader")?.extract()?;
     Ok(SourceLoadPlanText {
         name: text(&native_field(entry, "name")?)?,
         resource_kind: text(&native_field(
@@ -353,6 +360,7 @@ fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
         },
         cursor_column: optional_text(&native_field(entry, "cursor_column")?)?,
         unique_key: texts(&native_field(entry, "unique_key")?)?,
+        unbounded: loader.is_some_and(|loader| unbounded.contains(&loader)),
     })
 }
 
@@ -552,6 +560,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         }
     };
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
+    let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
     for entry in items(&native_field(&plan, "model_entries")?)? {
@@ -609,7 +618,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         seeds,
         source_loads: items(&native_field(&plan, "source_load_entries")?)?
             .iter()
-            .map(source_load_text)
+            .map(|entry| source_load_text(entry, &unbounded))
             .collect::<PyResult<_>>()?,
         loads: items(&native_field(&plan, "load_entries")?)?
             .iter()

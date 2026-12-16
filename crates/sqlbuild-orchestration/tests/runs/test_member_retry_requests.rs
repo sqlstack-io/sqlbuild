@@ -239,24 +239,80 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
             description: "SQLite unfinished nodes",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["customers", "inventory"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL unfinished nodes",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["customers", "inventory"],
         },
         MemberRetryScopeTestCase {
             description: "SQLite whole job",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["customers", "inventory", "products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL whole job",
             backend: Backend::Postgres,
             scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
+            expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "SQLite unfinished nodes after a self-skip",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL unfinished nodes after a self-skip",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "SQLite whole job after a self-skip",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL whole job after a self-skip",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "SQLite unfinished nodes after a fail-fast stop",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_fail_fast.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
+            expected_selection: &["customers", "inventory", "products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL unfinished nodes after a fail-fast stop",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_fail_fast.json",
+            outcomes: (NodeOutcome::Skipped, NodeOutcome::Failed),
             expected_selection: &["customers", "inventory", "products"],
         },
     ];
@@ -268,33 +324,22 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
                 .expect("required backend");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let started = start_member_retry_group(store, (false, view_only())).await;
+            let started = start_group_case(store, (test_case.fixture, false, view_only())).await;
             let (limits, lease) = (BTreeMap::new(), &started.lease);
             let scope = (started.location_id, "development");
             let admin = (&started.context, started.people.0);
+            let (customers, products) = test_case.outcomes;
             for change in [
                 RunChange::Started,
-                node_finished("customers", NodeOutcome::Failed),
-                RunChange::NodeFinished {
-                    node_key: "inventory".into(),
-                    outcome: NodeOutcome::Skipped,
-                    rows_affected: None,
-                    table_rows: None,
-                    no_change_reason: None,
-                    error_code: None,
-                    skipped_because_of: Some("customers".into()),
-                    error_message: None,
-                    phase: None,
-                    action: None,
-                    warnings: Vec::new(),
-                    soft_skip: false,
-                },
-                node_finished("products", NodeOutcome::Success),
+                node_finished("customers", customers),
+                skipped_because("inventory", "customers"),
+                node_finished("products", products),
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
-                    reason: "customers failed".into(),
+                    reason: "a node failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 report(store, &started.staging, change).await;
@@ -338,7 +383,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
             close_test_store(fixture).await;
         });
     }
-    assert_eq!(completed, 4, "both backends run");
+    assert_eq!(completed, 10, "both backends run");
 }
 
 #[test]
@@ -449,24 +494,32 @@ fn given_a_running_member_when_a_person_retries_it_then_it_is_stopped_and_the_gr
             description: "SQLite, unfinished nodes",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL, unfinished nodes",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "products"],
         },
         MemberRetryScopeTestCase {
             description: "SQLite, whole job",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["customers", "inventory", "products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL, whole job",
             backend: Backend::Postgres,
             scope: RetryMemberScope::WholeJob,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["customers", "inventory", "products"],
         },
     ];
@@ -534,6 +587,7 @@ fn given_a_running_member_when_a_person_retries_it_then_it_is_stopped_and_the_gr
                     reason: "cancelled".into(),
                     reason_code: Some(RunReasonCode::Cancelled),
                     exit_code: None,
+                    help: None,
                 },
             )
             .await;
@@ -661,6 +715,7 @@ fn given_an_automatic_member_retry_that_ends_before_it_starts_when_it_fails_then
                     reason: "the worker refused the run".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             )
             .await;
@@ -723,6 +778,7 @@ fn given_a_person_who_may_rerun_only_a_narrowed_retry_when_they_retry_the_whole_
                     reason: "customers and inventory failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 report(store, &started.staging, change).await;
@@ -1086,12 +1142,16 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["orders"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["orders"],
         },
     ];
@@ -1148,6 +1208,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
                     reason: "orders failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 report(store, &blocked["orders_job"], change).await;
@@ -1284,12 +1345,16 @@ fn given_a_member_whose_own_retry_left_a_skip_on_its_earlier_attempt_when_a_pers
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
     ];
@@ -1319,6 +1384,7 @@ fn given_a_member_whose_own_retry_left_a_skip_on_its_earlier_attempt_when_a_pers
                     reason: "orders failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 report(store, &blocked["orders_job"], change).await;
@@ -1393,12 +1459,16 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
     ];
@@ -1452,6 +1522,7 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
                     reason: "worker finished".into(),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 },
             )
             .await;
@@ -1645,12 +1716,16 @@ fn given_a_running_member_blocked_by_two_failures_when_a_person_retries_both_the
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_retry_request.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["inventory", "orders"],
         },
     ];
@@ -1706,6 +1781,7 @@ fn given_a_running_member_blocked_by_two_failures_when_a_person_retries_both_the
                     reason: "worker finished".into(),
                     reason_code: None,
                     exit_code: None,
+                    help: None,
                 },
             ] {
                 report(store, running, change).await;

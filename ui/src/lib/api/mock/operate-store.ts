@@ -789,6 +789,8 @@ export class MockOperate {
 		const now = Date.now();
 		for (const r of [rec, ...this.#children(rec)]) {
 			if (isTerminal(r.run.status)) continue;
+			// As on the server: the person cancels the run, and the group's cancel stops each member it finds uncancelled.
+			r.run.cancelledBy ??= r === rec ? { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' } : { name: null, group: true, reason: 'parent group cancellation requested' };
 			r.script.cancel = {
 				requestedAt: new Date(now).toISOString(),
 				requestedBy: this.#ctx.user(),
@@ -824,11 +826,13 @@ export class MockOperate {
 		const cancel = member.script.cancel;
 		if (force) {
 			if (!cancel) throw new ApiError('only a run being cancelled can be forced; cancel it first', 400);
+			member.run.cancelledBy = { name: this.#ctx.user().displayName, group: false, reason: 'Force cancelled from the web UI' };
 			cancel.sigkillAt = cancel.terminatedAt = new Date(now).toISOString();
 			cancel.exitCode = 137;
 			member.run.cancelForced = true;
 			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
 		} else if (!cancel) {
+			member.run.cancelledBy ??= { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' };
 			const requestedAt = new Date(now).toISOString();
 			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
 			if (!member.run.startedAt) {
@@ -1429,7 +1433,8 @@ export class MockOperate {
 				ignoredAuditFailures: 0,
 				versionPolicy: null,
 				skippedVersions: [],
-				staleReads: []
+				staleReads: [],
+				notWaitedFor: []
 			},
 			script: {
 				verb: spec.verb ?? 'build',
@@ -1592,9 +1597,10 @@ export class MockOperate {
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
 		if ('error' in merged) return refused(serverRefusal('badVars', parts.vars?.find((v) => 'error' in mergeVars([v])) ?? parts.vars?.at(-1) ?? ''), wordOf((t) => t === '--vars' || t.startsWith('--vars='), () => ({ start: 0, end: '--vars'.length })));
-		// The variables go apart from the settings, by name, as the server sends them. As on the server, a build, test or
-		// audit of past runs starts from their stored variables, whoever starts it, and what was typed goes on top.
-		const inherits = ['build', 'test', 'audit'].includes(parts.verb) && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));
+		// The variables go apart from the settings, by name, as the server sends them. As on the server, every verb but
+		// janitor, which selects nothing, starts from the stored variables of the past runs it selects from, whoever
+		// starts it, and what was typed goes on top.
+		const inherits = parts.verb !== 'janitor' && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));
 		const stored = inherits ? this.#namedRuns(parts.select).flatMap(({ id }) => this.#require(id).run.variables) : [];
 		const variables = Object.entries({ ...Object.fromEntries(stored.map((v) => [v.name, v.value])), ...merged.vars })
 			.sort(([a], [b]) => a.localeCompare(b))

@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
 
+use crate::adhoc::constants::{ADHOC_VERBS, JANITOR_VERB};
+use crate::adhoc::main::reads_past_runs::reads_past_runs;
 use crate::adhoc::tests::helpers::{
     audited_orders_publication, past_runs, past_runs_with_settings,
 };
 use crate::adhoc::tests::test_types::{
     InheritedArgvTestCase, InheritedCommandTestCase, InheritedSettingsTestCase,
-    RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+    InheritedWindowTestCase, RunSelectorIdsTestCase, RunSelectorPlanTestCase,
+    RunVerbInheritanceTestCase,
 };
 use crate::run_selectors::main::inherited_argv::inherited_argv;
 use crate::run_selectors::main::inherited_command::inherited_command;
@@ -150,6 +153,88 @@ fn given_command_texts_when_scanned_then_the_run_ids_they_name_are_listed() {
 }
 
 #[test]
+fn given_every_run_verb_that_selects_when_it_selects_from_a_past_run_then_it_starts_from_that_runs_settings()
+ {
+    let test_cases = [
+        RunVerbInheritanceTestCase {
+            description: "sqb build starts from the past run it selects from",
+            command: &["build", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb test starts from the past run it selects from",
+            command: &["test", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb seed starts from the past run it selects from",
+            command: &["seed", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb audit starts from the past run it selects from",
+            command: &["audit", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb freshness starts from the past run it selects from",
+            command: &["freshness", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb load starts from the past run it selects from",
+            command: &["load", "--select", "run:04d4a6e2"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+        RunVerbInheritanceTestCase {
+            description: "sqb clone starts from the past run it selects from",
+            command: &["clone", "--select", "run:04d4a6e2", "--from", "prod"],
+            expected_reads_past_runs: true,
+            expected_warehouse: "BIG",
+        },
+    ];
+    let covered: BTreeSet<&str> = test_cases
+        .iter()
+        .map(|test_case| test_case.command[0])
+        .chain([JANITOR_VERB])
+        .collect();
+    assert_eq!(
+        covered,
+        BTreeSet::from(ADHOC_VERBS),
+        "every run verb but janitor, which selects nothing, has a case"
+    );
+    let publication = audited_orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let actual = (
+            reads_past_runs(test_case.command[0]),
+            publication
+                .plan(&command, &past_runs_with_settings())
+                .map(|plan| plan.settings.get("warehouse").cloned()),
+        );
+        assert_eq!(
+            actual,
+            (
+                test_case.expected_reads_past_runs,
+                Ok(Some(serde_json::json!(test_case.expected_warehouse)))
+            ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
 fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_that_runs_settings() {
     let test_cases = [
         InheritedSettingsTestCase {
@@ -260,9 +345,53 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
             expected_settings: Ok("{}"),
         },
         InheritedSettingsTestCase {
-            description: "a clone naming a past run takes none of its settings, as only plan, build, test and audit start from them",
+            description: "a clone takes the run's settings it defines under its own --from",
             command: &["clone", "--select", "run:01a1d3b9", "--from", "prod"],
-            expected_settings: Ok(r#"{"from_target":"prod"}"#),
+            expected_settings: Ok(
+                r#"{"from_target":"prod","vars":{"day":7,"region":"eu"},"warehouse":"BIG"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a load takes the run's cursor window, variables and warehouse, not its full refresh",
+            command: &["load", "--select", "failed:04d4a6e2"],
+            expected_settings: Ok(
+                r#"{"end_cursor_int":"9","load_sources":true,"run_audits":false,"run_tests":false,"start_cursor_int":"1","vars":{"day":7},"warehouse":"BIG"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a load's typed warehouse and --vars key win over the run's",
+            command: &[
+                "load",
+                "--select",
+                "failed:04d4a6e2",
+                "--warehouse",
+                "SMALL",
+                "--vars",
+                r#"{"region": "eu"}"#,
+            ],
+            expected_settings: Ok(
+                r#"{"end_cursor_int":"9","load_sources":true,"run_audits":false,"run_tests":false,"start_cursor_int":"1","vars":{"day":7,"region":"eu"},"warehouse":"SMALL"}"#,
+            ),
+        },
+        InheritedSettingsTestCase {
+            description: "a load with --no-inherit takes none of the run's settings",
+            command: &["load", "--select", "failed:04d4a6e2", "--no-inherit"],
+            expected_settings: Ok(r#"{"load_sources":true,"run_audits":false,"run_tests":false}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a seed takes the run's variables and warehouse, not its full refresh or cursor window",
+            command: &["seed", "--select", "failed:04d4a6e2"],
+            expected_settings: Ok(r#"{"vars":{"day":7},"warehouse":"BIG"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a freshness check takes the run's variables and warehouse, not its full refresh or cursor window",
+            command: &["freshness", "--select", "failed:04d4a6e2"],
+            expected_settings: Ok(r#"{"vars":{"day":7},"warehouse":"BIG"}"#),
+        },
+        InheritedSettingsTestCase {
+            description: "a seed selecting from two different runs is refused, naming both",
+            command: &["seed", "--select", "run:04d4a6e2", "run:02b2e4c0"],
+            expected_settings: Err("selects from runs 02b2e4c0 and 04d4a6e2"),
         },
         InheritedSettingsTestCase {
             description: "a command naming no past run keeps only its own settings",
@@ -294,6 +423,102 @@ fn given_a_command_selecting_from_a_past_run_when_planned_then_it_starts_from_th
                 .expected_settings
                 .map(|json| serde_json::from_str(json).expect("expected settings"))
                 .map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_windowed_past_run_when_planned_then_only_its_window_counts_as_inherited() {
+    let test_cases = [
+        InheritedWindowTestCase {
+            description: "a window the command doesn't type comes from the run",
+            command: &["build", "--select", "failed:02b2e4c0"],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "the run's own window typed back, as a rerun from the UI does, is still the run's",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "the run's timestamps typed back in another offset are its window",
+            command: &[
+                "build",
+                "--select",
+                "failed:03c3f5d1",
+                "--start-cursor-ts",
+                "2026-01-01T00:00:00Z",
+                "--end-cursor-ts",
+                "2026-01-08T00:00:00Z",
+            ],
+            expected_inherited: true,
+        },
+        InheritedWindowTestCase {
+            description: "a window that moves one bound is the command's own",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--start-cursor-int",
+                "3",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "one of the run's bounds typed alone is the command's own window",
+            command: &[
+                "build",
+                "--select",
+                "failed:03c3f5d1",
+                "--start-cursor-ts",
+                "2026-01-01T00:00:00Z",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "with --no-inherit the typed window is the command's own, even the run's",
+            command: &[
+                "build",
+                "--select",
+                "failed:02b2e4c0",
+                "--no-inherit",
+                "--start-cursor-int",
+                "1",
+                "--end-cursor-int",
+                "9",
+            ],
+            expected_inherited: false,
+        },
+        InheritedWindowTestCase {
+            description: "a run without a window lends none",
+            command: &["build", "--select", "failed:01a1d3b9"],
+            expected_inherited: false,
+        },
+    ];
+    let publication = audited_orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let plan = publication
+            .plan(&command, &past_runs_with_settings())
+            .unwrap_or_else(|error| panic!("{}: {error}", test_case.description));
+        assert_eq!(
+            plan.inherited_window, test_case.expected_inherited,
             "{}",
             test_case.description
         );

@@ -460,3 +460,5 @@ class ByteDifferenceTestCase:
     actual: bytes
     expected: bytes
     expected_difference: str
+    expected_actual_context: bytes
+    expected_expected_context: bytes

@@ -67,6 +67,7 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                 missing: 0,
                 oldest_missing_at: None,
                 delivered: 1,
+                incomplete: 0,
                 error: None,
             })
             .take(RECENT_HEALTH_LIMIT);

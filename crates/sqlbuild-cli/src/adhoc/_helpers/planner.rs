@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
 use sqlbuild_analysis::graph::main::selectors_need_jobs::selectors_need_jobs;
 use sqlbuild_analysis::planner_selection::main::split_unit_test_selectors::split_unit_test_selectors;
@@ -24,6 +22,8 @@ use sqlbuild_orchestration::runs::types::{
     CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
 use sqlbuild_orchestration::snapshots::models::PublicationCache;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::adhoc::_helpers::evaluation::{evaluate, refused_word, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;
@@ -45,6 +45,8 @@ use crate::argv::main::parse_cli_arguments::parse_cli_arguments;
 use crate::argv::models::{ArgvSettings, Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;
 use crate::run_selectors::main::inherited_command::inherited_command;
+use crate::run_selectors::main::inherited_window::inherited_window;
+use crate::run_selectors::main::repeats_window::repeats_window;
 use crate::run_selectors::main::selected_past_run::selected_past_run;
 use crate::run_selectors::models::PastRunSettings;
 
@@ -79,7 +81,7 @@ impl PreparedPublication for IndexedPublication {
     }
 
     fn plan(&self, command: &[String], past: &PastRuns) -> Result<CommandPlan, String> {
-        let (_, mut selectors, _) = command_parts(command)?;
+        let (_, mut selectors, typed) = command_parts(command)?;
         let mut select: Vec<String> = selectors.remove("select").unwrap_or_default();
         select.extend(selectors.remove("positional_select").unwrap_or_default());
         let inherits: bool = parse(command)?.value(INHERIT_DEST) == Value::Bool(true);
@@ -92,11 +94,16 @@ impl PreparedPublication for IndexedPublication {
         } else {
             None
         };
-        let command = match run {
+        let inherited: Vec<String> = match run {
             Some(run) => inherited_command(command, run)?,
             None => command.to_vec(),
         };
-        with_past_runs(past, || self.planned(&command))
+        let plan: CommandPlan = with_past_runs(past, || self.planned(&inherited))?;
+        Ok(CommandPlan {
+            inherited_window: inherited_window(command, &inherited)
+                || run.is_some_and(|run| repeats_window(&typed, &run.settings)),
+            ..plan
+        })
     }
 
     fn evaluate(
@@ -175,6 +182,7 @@ impl IndexedPublication {
             settings,
             jobs,
             job_settings,
+            inherited_window: false,
         })
     }
 }

@@ -63,7 +63,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--concurrency N` | Set how many nodes run at once (default `1`). Discovered items in the SQL build share it, so a `max_parallel` above it adds nothing; items a loader needs run before the build, up to their `max_parallel` ([Concurrency](../concepts/concurrency.md#python-assets-in-a-run)) |
 | `--test-timeout <duration>` | Per-unit-test timeout or `disabled` ([Time limits](../concepts/testing-reference.md#time-limits)) |
 | `--ignore-dynamic-grace` | Take over paused [dynamic models](../concepts/models/dynamic.md#when-a-build-dies) early (needs `allow_ignore_grace = true`, else `A719`) |
-| `--start-cursor`, `--end-cursor` | Cursor bounds typed from selected models (fails `S303` on mixed types; also sets loader `ctx.cursor_value`/`ctx.cursor_end`) |
+| `--start-cursor`, `--end-cursor` | Cursor bounds typed from selected models (fails `S303` on mixed types; also sets loader `ctx.cursor_value`/`ctx.cursor_end`; a loader without `cursor_column` loads everything; fails `P001` when no selected node uses a cursor and no selected Python asset, which can read the window, runs on the target) |
 | `--start-cursor-ts`, `--end-cursor-ts`, `--start-cursor-int`, `--end-cursor-int` | Typed timestamp (ISO) or integer cursor overrides ([Explicit cursor windows](../concepts/incremental.md#explicit-cursor-windows)) |
 | `--selection-diagnostics` | Warn when selected models depend on unselected changed upstreams ([Selection and staleness](../concepts/planning/selection-and-staleness.md)) |
 | `--manifest`, `--verbose`, `-v`, `--json` | Write `target/manifest.json`; show inline SQL; emit structured JSON |

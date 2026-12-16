@@ -8,6 +8,8 @@
 	const text = $derived.by(() => {
 		if (!sync) return '';
 		if (sync.failing || sync.lastError) return sync.lastSyncedAt ? `history last synced ${formatAgo(sync.lastSyncedAt, app.now)}` : 'history not synced yet';
+		// One table synced is not the history: until the first sync completes, it says so, as the page's note does.
+		if (sync.syncing && !sync.completed) return sync.stalled ? 'history not synced yet' : 'syncing history';
 		return sync.lastSyncedAt ? `history synced ${formatAgo(sync.lastSyncedAt, app.now)}` : 'history not synced yet';
 	});
 	const title = $derived(

@@ -6799,6 +6799,7 @@ class BuildCommandRequest(NativeRecord):
     discovered_inputs: DiscoveredProjectInputs | None
     compiled_project: object | None
     command_name: str
+    inherited_window: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -6848,6 +6849,7 @@ class BuildCommandRequest(NativeRecord):
         discovered_inputs: DiscoveredProjectInputs | None = None,
         compiled_project: object | None = None,
         command_name: str = "build",
+        inherited_window: bool = False,
     ) -> None: ...
 
 class CloneCommandRequest(NativeRecord):
@@ -12177,7 +12179,7 @@ class TargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12216,7 +12218,7 @@ class TargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12258,7 +12260,7 @@ class LocalTargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12297,7 +12299,7 @@ class LocalTargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12715,7 +12717,8 @@ class ProjectConfig(NativeRecord):
     diff: DiffConfig
     materialization_defaults: MaterializationDefaultsConfig
     path_defaults: dict[str, dict[str, object]]
-    vars: dict[str, str]
+    vars: dict[str, object]
+    var_declarations: dict[str, dict[str, object]]
     local_test_allow: dict[str, bool]
     targets: dict[str, TargetConfig]
     janitor: JanitorConfig
@@ -12746,7 +12749,8 @@ class ProjectConfig(NativeRecord):
         diff: DiffConfig = ...,
         materialization_defaults: MaterializationDefaultsConfig = ...,
         path_defaults: dict[str, dict[str, object]] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
+        var_declarations: dict[str, dict[str, object]] = ...,
         local_test_allow: dict[str, bool] = ...,
         targets: dict[str, TargetConfig] = ...,
         janitor: JanitorConfig = ...,
@@ -12771,7 +12775,7 @@ class LocalConfig(NativeRecord):
     targets: dict[str, LocalTargetConfig]
     settings: SettingsConfig
     setting_overrides: frozenset[str]
-    vars: dict[str, str]
+    vars: dict[str, object]
     dbt: LocalDbtConfig
     scenario: ScenarioConfig
     def __init__(
@@ -12784,7 +12788,7 @@ class LocalConfig(NativeRecord):
         targets: dict[str, LocalTargetConfig] = ...,
         settings: SettingsConfig = ...,
         setting_overrides: frozenset[str] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         dbt: LocalDbtConfig = ...,
         scenario: ScenarioConfig = ...,
     ) -> None: ...

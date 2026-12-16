@@ -113,6 +113,7 @@ fn cancelled() -> RunChange {
         reason: "cancelled".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: None,
+        help: None,
     }
 }
 
@@ -128,6 +129,7 @@ pub(crate) fn lost_worker(claim: &RunClaim) -> (Vec<RunChange>, Vec<(&'static st
         reason: "worker lost".into(),
         reason_code: Some(RunReasonCode::WorkerLost),
         exit_code: Some(137),
+        help: None,
     };
     (
         Vec::new(),
@@ -205,6 +207,7 @@ pub(crate) async fn rebuild(
                 reason: String::new(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             },
         ] {
             report(store, &rebuild, change).await;
@@ -239,6 +242,7 @@ pub(crate) async fn failed_for_lost_run(
             reason: "orders wasn't written".into(),
             reason_code: Some(RunReasonCode::RunRefused),
             exit_code: Some(1),
+            help: None,
         },
     ] {
         report(store, &blocked, change).await;

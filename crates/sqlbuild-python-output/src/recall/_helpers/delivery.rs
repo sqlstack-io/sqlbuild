@@ -26,6 +26,7 @@ use sqlbuild_recall::writer::main::delivered_invocations::delivered_invocations;
 
 use crate::recall::_helpers::clickhouse_store::ClickHouseStoreOpener;
 use crate::recall::_helpers::session::notice_due;
+use crate::recall::_helpers::stand_in::{Header, HeaderWatch, stand_in, watched};
 use crate::recall::constants::{
     RECALL_DELIVERY_ERROR_CHARACTERS, RECALL_DELIVERY_INVOCATION, RECALL_DELIVERY_PASS_SECONDS,
 };
@@ -43,12 +44,12 @@ pub(crate) fn connect_delivery(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?;
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?;
     let client = connect_location_work((server.url, server.bearer), server.location_id)
-        .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?;
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?;
     let listed: Vec<RecallDeliveryInvocation> = py
         .detach(|| runtime.block_on(client.recall_deliveries(target, since)))
-        .map_err(|error| Box::new(stopped((0, None, 0), &error.to_string())))?
+        .map_err(|error| Box::new(stopped((0, None), (0, 0), &error.to_string())))?
         .into_iter()
         .filter(|invocation| started_since(invocation, since))
         .collect();
@@ -110,7 +111,7 @@ pub(crate) fn open_delivery_store(
             "connection `{connection}` uses adapter `{adapter}`, which cannot store Recall history"
         )),
     };
-    opened.map_err(|error| Box::new(stopped(backlog(listed, &BTreeSet::new()), &error)))
+    opened.map_err(|error| Box::new(stopped(backlog(listed, &BTreeSet::new()), (0, 0), &error)))
 }
 
 /// A ClickHouse store's sessions close at the end of the pass; a SQLite store closes when dropped.
@@ -135,32 +136,34 @@ pub(crate) fn copy_missing(
         .map(|held| copy_unheld(py, connection, store, (listed, &held)));
     let held = delivered(py, store, (&ids, started_since));
     match (copied, held) {
-        (Ok((copied, None)), Ok(held)) => {
-            let (missing, oldest_missing_at, _) = backlog(listed, &held);
+        (Ok(((copied, incomplete), None)), Ok(held)) => {
+            let (missing, oldest_missing_at) = backlog(listed, &held);
             LocationHealth::RecallDelivery {
                 missing,
                 oldest_missing_at,
                 delivered: copied,
+                incomplete,
                 error: None,
             }
         }
-        (Ok((copied, Some(error))), Ok(held)) => {
-            let (missing, oldest_missing_at, _) = backlog(listed, &held);
-            stopped((missing, oldest_missing_at, copied), &error)
+        (Ok(((copied, incomplete), Some(error))), Ok(held)) => {
+            stopped(backlog(listed, &held), (copied, incomplete), &error)
         }
-        (Err(error), _) | (_, Err(error)) => stopped(backlog(listed, &BTreeSet::new()), &error),
+        (Err(error), _) | (_, Err(error)) => {
+            stopped(backlog(listed, &BTreeSet::new()), (0, 0), &error)
+        }
     }
 }
 
-/// Copy each listed invocation not among `held`, oldest run first, until the budget runs out or one fails; how many it copied, and the failure.
+/// Copy each listed invocation not among `held`, oldest run first, until the budget runs out or one fails; how many it copied, how many of those with a header written for them, and the failure. One still waiting for its header is not counted.
 fn copy_unheld(
     py: Python<'_>,
     connection: &DeliveryConnection,
     store: &DeliveryStore,
     (listed, held): (&[RecallDeliveryInvocation], &BTreeSet<String>),
-) -> (u64, Option<String>) {
+) -> ((u64, u64), Option<String>) {
     let deadline: Instant = Instant::now() + Duration::from_secs(RECALL_DELIVERY_PASS_SECONDS);
-    let mut copied: u64 = 0;
+    let (mut copied, mut incomplete): (u64, u64) = (0, 0);
     for invocation in listed {
         if held.contains(&invocation.invocation_id) {
             continue;
@@ -168,22 +171,27 @@ fn copy_unheld(
         if Instant::now() >= deadline {
             break;
         }
-        if let Err(error) = copy_invocation(py, connection, store, invocation) {
-            return (copied, Some(error));
+        match copy_invocation(py, connection, store, invocation) {
+            Ok(Some(own)) => {
+                copied += 1;
+                incomplete += u64::from(!own);
+            }
+            Ok(None) => {}
+            Err(error) => return ((copied, incomplete), Some(error)),
         }
-        copied += 1;
     }
-    (copied, None)
+    ((copied, incomplete), None)
 }
 
-/// Every page of one invocation, each written as one batch; an invocation the server pruned meanwhile is done.
+/// Every page of one invocation, each written as one batch, then a header for one that recorded none once no more of its rows can come: whether it ended with its own header, or `None` while it waits for one. An invocation the server pruned meanwhile is done.
 fn copy_invocation(
     py: Python<'_>,
     connection: &DeliveryConnection,
     store: &DeliveryStore,
     invocation: &RecallDeliveryInvocation,
-) -> Result<(), String> {
+) -> Result<Option<bool>, String> {
     let mut after: Option<RecallDeliveryCursor> = None;
+    let mut watch: HeaderWatch = HeaderWatch::default();
     loop {
         let page: Option<RecallDeliveryPage> = py
             .detach(|| {
@@ -196,13 +204,18 @@ fn copy_invocation(
             })
             .map_err(|error| error.to_string())?;
         let Some(page) = page else {
-            return Ok(());
+            return Ok(Some(true));
         };
         insert_page(store, page_rows(invocation, &page)?)?;
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(()),
-        }
+        watch = watched(watch, &page.records);
+        let Some(next) = page.next else {
+            return match stand_in(&watch, (invocation, &page.producer_version), Utc::now()) {
+                Header::Own => Ok(Some(true)),
+                Header::StandIn(header) => insert_batch(store, &[header]).map(|()| Some(false)),
+                Header::Waiting => Ok(None),
+            };
+        };
+        after = Some(next);
     }
 }
 
@@ -263,11 +276,11 @@ fn delivered(
     .map_err(|error| error.message)
 }
 
-/// How many listed invocations are not among `held`, when the oldest of their runs ended, and none copied.
+/// How many listed invocations are not among `held`, and when the oldest of their runs ended.
 fn backlog(
     listed: &[RecallDeliveryInvocation],
     held: &BTreeSet<String>,
-) -> (u64, Option<DateTime<Utc>>, u64) {
+) -> (u64, Option<DateTime<Utc>>) {
     let missing: Vec<&RecallDeliveryInvocation> = listed
         .iter()
         .filter(|invocation| !held.contains(&invocation.invocation_id))
@@ -278,19 +291,20 @@ fn backlog(
             .iter()
             .map(|invocation| invocation.run_ended_at)
             .min(),
-        0,
     )
 }
 
-/// A pass that stopped early, with its error redacted and bounded.
+/// A pass that stopped early with its backlog and what it copied, its error redacted and bounded.
 pub(crate) fn stopped(
-    (missing, oldest_missing_at, delivered): (u64, Option<DateTime<Utc>>, u64),
+    (missing, oldest_missing_at): (u64, Option<DateTime<Utc>>),
+    (delivered, incomplete): (u64, u64),
     error: &str,
 ) -> LocationHealth {
     LocationHealth::RecallDelivery {
         missing,
         oldest_missing_at,
         delivered,
+        incomplete,
         error: Some(
             redact_error_text(error)
                 .chars()

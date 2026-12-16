@@ -97,8 +97,8 @@ test('a pinned group: the confirmation keeps the version, and so does the retry'
 	const { groupRunId, first, published } = await heldWithNewVersion(page, 'pinned_restart_job_group', 'pinned');
 	expect(published).toBeGreaterThan(first.snapshot_generation!);
 	const confirm = page.getByTestId('confirm-dialog');
-	// Pinned: the version can't change, so no version line.
-	await expect(confirm.locator('.lead')).toHaveText(['Only unfinished nodes will rerun.']);
+	// Pinned: the retry keeps the version the job ran on, and says so.
+	await expect(confirm.locator('.lead')).toHaveText(['Only unfinished nodes will rerun.', `Current: v${first.snapshot_generation}. Stays on v${first.snapshot_generation} (pinned).`]);
 	await confirm.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
 	await page.screenshot({ path: test.info().outputPath('confirm-pinned.png') });
 	const retry = await confirmAndCheck(page, groupRunId, first);
