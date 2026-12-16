@@ -1169,6 +1169,7 @@ class PythonFanOutPlanTestCase:
     description: str
     assets: int
     rows: int
+    expected_printed_bytes: tuple[int, int]
     expected_changed_modules: list[str]
     expected_identity_diff_stats: dict[str, dict[str, object]]
 

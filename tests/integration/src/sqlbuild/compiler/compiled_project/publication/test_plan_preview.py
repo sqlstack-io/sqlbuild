@@ -170,6 +170,9 @@ _REPLAYED: str = (
 
 _SYNCED: str = "Warehouse history synchronization completed"
 _PLANNED: str = "Planned what changed"
+# The location's limits on the printed plan and on the document the server stores.
+_OUTPUT_LIMIT: int = 64 * 1024 * 1024
+_DOCUMENT_LIMIT: int = 8 * 1024 * 1024
 
 
 _FUNCTION_CALLER_FILES: dict[str, str] = {
@@ -455,6 +458,7 @@ def test_given_nodes_that_run_for_every_reason_when_the_location_plans_what_chan
             description="printed diffs past the 64 MiB output limit",
             assets=80,
             rows=20_000,
+            expected_printed_bytes=(_OUTPUT_LIMIT, 2 * _OUTPUT_LIMIT),
             expected_changed_modules=["imported module python/nodes/shared/rates.py"],
             expected_identity_diff_stats={
                 "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
@@ -464,6 +468,7 @@ def test_given_nodes_that_run_for_every_reason_when_the_location_plans_what_chan
             description="printed diffs within the output limit past the 8 MiB document limit",
             assets=12,
             rows=20_000,
+            expected_printed_bytes=(_DOCUMENT_LIMIT, _OUTPUT_LIMIT),
             expected_changed_modules=["imported module python/nodes/shared/rates.py"],
             expected_identity_diff_stats={
                 "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
@@ -489,6 +494,8 @@ def test_given_python_nodes_sharing_an_edited_helper_when_the_location_plans_wha
         project, "plan", "--json", "--target", "development"
     )
     assert printed.returncode == 0, printed.stderr
+    low, high = test_case.expected_printed_bytes
+    assert low < len(printed.stdout.encode()) < high, len(printed.stdout.encode())
     cli_nodes: list[dict[str, Any]] = json.loads(printed.stdout)["python_nodes"]
 
     published, plan = changed_build_and_plan_from_copy(tmp_path, project, [])
