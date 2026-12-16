@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.372.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.1...v0.372.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* failed:<run> now selects the nodes a stopped build never reached, and skipped:<run> no longer does. A node skipped because of a failure stays in skipped:<run>.
+
+### Features
+
+* build on SQLBabel 0.93.0 and sqlclean 0.21.0 ([#2435](https://github.com/sqlstack-io/sqlbuild/issues/2435)) ([e140c02](https://github.com/sqlstack-io/sqlbuild/commit/e140c028eeecb1707a0a430b7411ef775ac930dc))
+
+
+### Bug Fixes
+
+* **check:** select a past run's checks with run:, failed: and skipped: ([#2434](https://github.com/sqlstack-io/sqlbuild/issues/2434)) ([171c9dc](https://github.com/sqlstack-io/sqlbuild/commit/171c9dcccb78bce94466840c6984d1cf8b854032))
+* record the nodes a stopped build never reached as not run ([#2431](https://github.com/sqlstack-io/sqlbuild/issues/2431)) ([a624d28](https://github.com/sqlstack-io/sqlbuild/commit/a624d28e43d24ba2d9319704c3410dc40a2352ec))
+
 ## [0.371.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.0...v0.371.1) (2026-12-16)
 
 
