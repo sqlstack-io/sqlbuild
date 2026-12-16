@@ -21,8 +21,8 @@ use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 
-/// The days whose runs `floors_before_deadlines` checks, a winter and a summer day of a fixed year, so both of a zone's clock seasons count and compile doesn't depend on when it runs.
-const FLOOR_CHECKED_DAYS: [(i32, u32); 2] = [(2026, 1), (2026, 7)];
+/// The year whose runs `floors_before_deadlines` checks: a whole fixed year, so every weekday, month and stretch between two zones' clock changes counts, and compile doesn't depend on when it runs.
+const FLOOR_CHECKED_YEAR: i32 = 2026;
 
 /// The job setting that takes over held dynamic models, which `[dynamic]` must allow.
 const IGNORE_DYNAMIC_GRACE: &str = "ignore_dynamic_grace";
@@ -113,28 +113,30 @@ fn instants(time: &StartBy, (from, until): (DateTime<Utc>, DateTime<Utc>)) -> Ve
     found
 }
 
-/// The first run of `daily` on the checked days that `floor` would hold past `deadline`. A run due at `d` waits for the first floor at or after `d` and stops waiting at the first deadline after `d`, so it is held past its deadline exactly when `d` falls after one floor and before a deadline that comes ahead of the next floor; each such window is checked with one lookup of the schedule.
+/// The first run of `daily` in the checked year that `floor` would hold past `deadline`. A run due at `d` waits for the first floor at or after `d` and stops waiting at the first deadline after `d`, so it is held past its deadline exactly when `d` falls after one floor and before a deadline that comes ahead of the next floor; each such window is checked with one lookup of the schedule.
 fn held_past_deadline(
     daily: &Schedule,
     (floor, deadline): (&StartBy, &StartBy),
 ) -> Option<DateTime<Utc>> {
-    for (year, month) in FLOOR_CHECKED_DAYS {
-        let start: DateTime<Utc> = Utc.with_ymd_and_hms(year, month, 1, 0, 0, 0).single()?;
-        let range = (start - TimeDelta::days(1), start + TimeDelta::days(2));
-        let deadlines: Vec<DateTime<Utc>> = instants(deadline, range);
-        for pair in instants(floor, range).windows(2) {
-            let Some(latest) = deadlines
-                .iter()
-                .filter(|at| pair[0] < **at && **at < pair[1])
-                .max()
-            else {
-                continue;
-            };
-            if let Ok(Some(due)) = next_schedule_time(daily, pair[0])
-                && due < *latest
-            {
-                return Some(due);
-            }
+    let start: DateTime<Utc> = Utc
+        .with_ymd_and_hms(FLOOR_CHECKED_YEAR, 1, 1, 0, 0, 0)
+        .single()?;
+    let until: DateTime<Utc> = Utc
+        .with_ymd_and_hms(FLOOR_CHECKED_YEAR + 1, 1, 1, 0, 0, 0)
+        .single()?;
+    let range = (start - TimeDelta::days(1), until + TimeDelta::days(2));
+    let deadlines: Vec<DateTime<Utc>> = instants(deadline, range);
+    for pair in instants(floor, range).windows(2) {
+        let Some(latest) = deadlines[..deadlines.partition_point(|at| *at < pair[1])]
+            .last()
+            .filter(|at| pair[0] < **at)
+        else {
+            continue;
+        };
+        if let Ok(Some(due)) = next_schedule_time(daily, pair[0])
+            && due < *latest
+        {
+            return Some(due);
         }
     }
     None

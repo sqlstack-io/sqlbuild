@@ -2086,6 +2086,41 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             ),
         ),
         SnapshotDiscoveryRejectionTestCase(
+            description="a deadline before the not_before of a Saturday-only run cannot publish",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 22 * * 6", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "01:30"\nstart_by = "01:00"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "01:30" comes after its '
+                'start_by = "01:00"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description=(
+                "a deadline before the not_before only while two zones change clocks on "
+                "different dates cannot publish"
+            ),
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 22 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "06:00 Europe/London"\nstart_by = "01:30 America/New_York"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "06:00" comes after its '
+                'start_by = "01:30"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
             description="a member cannot exclude a member it reads nothing from",
             files={
                 **duckshop_orchestration("held_member"),
