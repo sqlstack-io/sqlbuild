@@ -303,6 +303,13 @@ describe('the plan page command line', () => {
 		expect(range('--start-cursor-int 1200 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor-int 900 --end-cursor-int 1200')).toBeNull();
 		expect(range('--start-cursor 1300 --end-cursor 1200')?.flag).toBe('--end-cursor');
+		// Each pair is judged as what it takes: days and times after `-ts`, whole numbers after `-int`; sqb refuses the rest for its type.
+		expect([range('--start-cursor-int 2026-12-11 --end-cursor-int 2026-12-10'), range('--start-cursor-ts 1300 --end-cursor-ts 1200')]).toEqual([null, null]);
+		// A day that doesn't exist, or a time finer than a millisecond, is left to sqb.
+		expect(range('--start-cursor-ts 2026-03-03 --end-cursor-ts 2026-02-30')).toBeNull();
+		expect(range('--start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10T06:00:00.0005Z')).toBeNull();
+		// The hint names the start's day as typed, as sqb renders it.
+		expect(range('--start-cursor-ts 2026-12-10T01:00:00+02:00 --end-cursor-ts 2026-12-09T23:00:00Z')?.text).toMatch(/use `--end-cursor-ts 2026-12-10`$/);
 		// One end alone, or a value still being typed, is left to the other checks.
 		expect([range('--end-cursor-ts 2026-12-20T00:00:00Z'), range('--start-cursor-int 1200 --end-cursor-int 9x')]).toEqual([null, null]);
 	});

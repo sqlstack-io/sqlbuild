@@ -223,6 +223,17 @@ describe('the days for a date range', () => {
 		expect(windowText('2026-12-01t00:00:00z', undefined, '2026-12-16')).toBe('from 1 Dec');
 	});
 
+	it('says which day the value already typed means, where the calendar’s keys start', () => {
+		const typed = (text: string) => days(text)?.dates?.typedDay;
+		// An end's midnight is the cutoff, so it means the day before; a start's means its own day.
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-01T00:00:00Z --end-cursor-ts 2026-11-21T00:00:00Z')).toBe('2026-11-20');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T00:00:00Z')).toBe('2026-11-21');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T06:30:00Z')).toBe('2026-11-21');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-20')).toBe('2026-11-20');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11')).toBe('2026-11-01');
+		expect(typed('sqb build --select orders --start-cursor-ts ')).toBeNull();
+	});
+
 	it('counts days from the other end, and back from today for a first day', () => {
 		const today = '2026-12-16';
 		expect(dateRows({ side: 'end', query: '14d', other: '2026-11-20', today }).rows.map((r) => r.day)).toEqual(['2026-12-03']);

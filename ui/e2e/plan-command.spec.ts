@@ -202,7 +202,8 @@ test('when the date list closes under the calendar, the focus goes back to the c
 	await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
 	const rows = await list.getByRole('option').count();
 	for (let i = 1; i <= rows; i++) await command.press('ArrowDown');
-	await expect(page.locator('[data-testid=month-grid] :focus')).toHaveAttribute('data-day', /\d/);
+	// Nothing is typed, so the keys start on yesterday.
+	await expect(page.locator('[data-testid=month-grid] :focus')).toHaveAttribute('data-day', new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
 	await page.evaluate(() => (window as unknown as { __sqbReleaseCheck: () => void }).__sqbReleaseCheck());
 	await expect(list).toHaveCount(0);
 	await expect(command).toBeFocused();

@@ -189,8 +189,7 @@
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
-	/** A range that ends before it starts, or in a day not over yet: refused here, on its end flag, before anything is planned. */
-	// By the day, not the clock: the refusal changes only when the day does.
+	/** A range that builds nothing, as `sqb` refuses it: refused here, on its end flag, before anything is checked or planned. */
 	const rangeRefused = $derived(rangeProblem(parts));
 	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */

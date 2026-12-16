@@ -381,22 +381,38 @@ const WHOLE = /^-?\d+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * The instant a date or a time means, or NaN for a value `sqb` won't read, such as 30 Feb, or reads finer than a
+ * millisecond, which `Date.parse` can't tell apart: those are left to `sqb`.
+ */
+function instant(value: string): number {
+	const at = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/i.exec(value);
+	const day = at ? Date.parse(at[1]) : NaN;
+	if (!at || Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== at[1] || Number(at[2] ?? 0) > 23 || Number(at[3] ?? 0) > 59 || Number(at[4] ?? 0) > 59) return NaN;
+	return Date.parse(value.toUpperCase());
+}
+
+/**
  * Why a range written in the right form builds nothing, as `sqb` refuses it (P001) and nothing more. A time end is
- * the cutoff and isn't included; a date end includes its whole day, and an integer end its value. `flag` is the end
- * it is about, to underline.
+ * the cutoff and isn't included; a date end includes its whole day, and an integer end its value. The `-ts` pair is
+ * judged as days and times only, the `-int` pair as whole numbers only, and the plain pair as either. `flag` is the
+ * end it is about, to underline.
  */
 export function rangeProblem(parts: CommandParts): { text: string; flag: string } | null {
-	for (const [startFlag, endFlag] of [WINDOW_FLAGS.timestamp, WINDOW_FLAGS.integer, PLAIN_WINDOW_FLAGS]) {
+	const pairs = [
+		[WINDOW_FLAGS.timestamp, true, false],
+		[WINDOW_FLAGS.integer, false, true],
+		[PLAIN_WINDOW_FLAGS, true, true]
+	] as const;
+	for (const [[startFlag, endFlag], times, numbers] of pairs) {
 		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
 		if (typeof start !== 'string' || typeof end !== 'string') continue;
-		const instant = (value: string) => (TIMESTAMP.test(value) || DATE.test(value) ? Date.parse(value.toUpperCase()) : NaN);
-		const [from, to] = [instant(start), instant(end)];
+		const [from, to] = times ? [instant(start), instant(end)] : [NaN, NaN];
 		if (!Number.isNaN(from) && !Number.isNaN(to)) {
 			const stop = DATE.test(end) ? to + DAY : to;
-			// A time end at the start: the day as a date includes it whole, as P001's hint says.
+			// A time end at the start: the start's day as a date includes it whole, as P001's hint says.
 			if (stop === from && stop === to) return { text: `\`${endFlag}\` equals the start, so nothing would build. For the whole day, use \`${endFlag} ${start.slice(0, 10)}\``, flag: endFlag };
 			if (stop <= from) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
-		} else if (WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
+		} else if (numbers && WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
 			return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
 		}
 	}
