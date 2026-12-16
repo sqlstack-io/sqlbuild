@@ -54,6 +54,7 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
+from sqlbuild.executor.build._helpers.audit_gates import AuditGates, audit_gates
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits, skipped_end_audit
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
 from sqlbuild.executor.build._helpers.load_node import (
@@ -232,6 +233,10 @@ class BuildScheduler:
         self._callbacks: BuildCallbacks = self._progress.callbacks
         self._plan: PlanOutput = plan
         self._indexes: BuildIndexes = build_execution_indexes(plan)
+        self._audit_gates: AuditGates = audit_gates(
+            plan=plan, end_audits=self._indexes.end_audits, run_audits=runtime.run_audits
+        )
+        self._gate_audit_results: list[AuditExecutionResult] = []
         self._table_type_entries: dict[str, TableTypePlanEntry] = {
             entry.model_name: entry for entry in plan.table_type_entries
         }
@@ -335,7 +340,7 @@ class BuildScheduler:
 
         self._in_degree: dict[CompiledObjectKey, int] = {}
         self._selected_execution_keys: frozenset[CompiledObjectKey] = frozenset(
-            plan.execution_order
+            (*plan.execution_order, *self._audit_gates.audits)
         )
 
     def run(
@@ -377,8 +382,13 @@ class BuildScheduler:
             _ = self._run_source_audits(source_keys=self._unloaded_selected_sources())
 
         end_audit_results: tuple[AuditExecutionResult, ...] = ()
+        end_audits: tuple[AuditPlanEntry, ...] = tuple(
+            audit
+            for audit in self._indexes.end_audits
+            if audit not in self._audit_gates.audits.values()
+        )
         runnable_end_audits: tuple[AuditPlanEntry, ...] = tuple(
-            audit for audit in self._indexes.end_audits if self._can_run_end_audit(audit=audit)
+            audit for audit in end_audits if self._can_run_end_audit(audit=audit)
         )
         skipped_end_audits: tuple[AuditExecutionResult, ...] = ()
         if self._run_audits:
@@ -389,7 +399,7 @@ class BuildScheduler:
                     skip_reason=self._skip_reason(audit=audit),
                     run_id=self._run_id,
                 )
-                for audit in self._indexes.end_audits
+                for audit in end_audits
                 if not self._can_run_end_audit(audit=audit)
             )
         if self._run_audits and runnable_end_audits:
@@ -410,7 +420,7 @@ class BuildScheduler:
             tuple(self._load_results),
             tuple(sorted(self._test_results, key=self._test_result_order)),
             tuple(self._source_audit_results),
-            (*end_audit_results, *skipped_end_audits),
+            (*self._gate_audit_results, *end_audit_results, *skipped_end_audits),
         )
 
     def _test_result_order(self, result: SqlTestExecutionResult) -> int:
@@ -491,7 +501,10 @@ class BuildScheduler:
         for key in self._selected_execution_keys:
             if key in self._completed_keys:
                 continue
-            upstream: tuple[CompiledObjectKey, ...] = self._plan.upstream_deps.get(key, ())
+            upstream: tuple[CompiledObjectKey, ...] = (
+                *self._plan.upstream_deps.get(key, ()),
+                *self._audit_gates.upstream.get(key, ()),
+            )
             count: int = 0
             dep: CompiledObjectKey
             for dep in upstream:
@@ -501,7 +514,7 @@ class BuildScheduler:
 
     def _seed_ready_queue(self) -> None:
         key: CompiledObjectKey
-        for key in self._plan.execution_order:
+        for key in (*self._plan.execution_order, *self._audit_gates.audits):
             if key in self._completed_keys:
                 continue
             if self._in_degree.get(key, 0) == 0:
@@ -794,7 +807,11 @@ class BuildScheduler:
         for key in keys:
             candidates.add(key)
             candidates.update(self._plan.upstream_deps.get(key, ()))
-        ended: list[str] = [_claim_key(node) for node in candidates if self._releasable(node)]
+        ended: list[str] = [
+            _claim_key(node)
+            for node in candidates
+            if node not in self._audit_gates.audits and self._releasable(node)
+        ]
         if ended:
             self._write_claims.release(ended)
 
@@ -1225,6 +1242,17 @@ class BuildScheduler:
         return audit_run.blocked
 
     def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> BuildNodeResult:
+        gate: AuditPlanEntry | None = self._audit_gates.audits.get(key)
+        if gate is not None:
+            return run_end_audits(
+                end_audits=(gate,),
+                adapter=self._adapter,
+                connection=connection,
+                model_locations=self._plan.model_locations,
+                seed_locations=self._plan.seed_locations,
+                source_map=self._plan.source_map,
+                run_id=self._run_id,
+            )[0]
         if key.resource_type == CompiledResourceType.PYTHON:
             return cast(ScheduledPythonNodes, self._python_nodes).run_scheduled(
                 name=key.name, connection=connection, session_warehouses=self._session_warehouses
@@ -1809,6 +1837,9 @@ class BuildScheduler:
             cast(ScheduledPythonNodes, self._python_nodes).complete_scheduled(result)
             self._mark_complete(key)
             return
+        if isinstance(result, AuditExecutionResult):
+            self._record_gate_audit(key=key, result=result)
+            return
         outcome: NodeOutcome = NodeOutcome.SUCCEEDED
         if isinstance(result, SeedExecutionResult):
             self._source_audit_results.extend(self._seed_audit_results.pop(key, ()))
@@ -1851,6 +1882,19 @@ class BuildScheduler:
         if newly_held:
             self._release_claims(newly_held)
 
+    def _record_gate_audit(self, *, key: CompiledObjectKey, result: AuditExecutionResult) -> None:
+        """Record a gating audit's result; one that blocks holds back the models it gates."""
+
+        self._gate_audit_results.append(result)
+        if result.blocks and self._fail_fast:
+            self._stop = True
+        newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(
+            key, NodeOutcome.FAILED if result.blocks else NodeOutcome.SUCCEEDED
+        )
+        self._mark_complete(key)
+        if newly_held:
+            self._release_claims(newly_held)
+
     def _with_seed_audits(
         self, *, key: CompiledObjectKey, result: SeedExecutionResult, connection: Any
     ) -> SeedExecutionResult:
@@ -1886,7 +1930,10 @@ class BuildScheduler:
 
         self._completed_keys.add(key)
         self._release_claims((key,))
-        downstream: tuple[CompiledObjectKey, ...] = self._plan.downstream_deps.get(key, ())
+        downstream: tuple[CompiledObjectKey, ...] = (
+            *self._plan.downstream_deps.get(key, ()),
+            *self._audit_gates.downstream.get(key, ()),
+        )
         neighbor: CompiledObjectKey
         for neighbor in downstream:
             if neighbor not in self._selected_execution_keys:
@@ -1911,6 +1958,18 @@ class BuildScheduler:
         return None if skip is None else skip[2]
 
     def _record_skipped(self, key: CompiledObjectKey) -> None:
+        gate: AuditPlanEntry | None = self._audit_gates.audits.get(key)
+        if gate is not None:
+            self._gate_audit_results.append(
+                skipped_end_audit(
+                    audit=gate,
+                    not_run=False,
+                    skip_reason=self._node_skip_reason(key),
+                    run_id=self._run_id,
+                )
+            )
+            _ = self._verdicts.record(key, NodeOutcome.NOT_RUN)
+            return
         if key.resource_type == CompiledResourceType.PYTHON:
             cast(ScheduledPythonNodes, self._python_nodes).skip_scheduled(
                 name=key.name,
@@ -1979,7 +2038,7 @@ class BuildScheduler:
         """Skip all nodes that were never dispatched."""
 
         key: CompiledObjectKey
-        for key in self._plan.execution_order:
+        for key in (*self._plan.execution_order, *self._audit_gates.audits):
             if key in self._completed_keys:
                 continue
             if key in self._in_flight:

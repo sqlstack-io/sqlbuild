@@ -170,10 +170,20 @@ LEFT JOIN __ref("stg_payments") p ON o.order_id = p.order_id
 WHERE p.payment_id IS NULL AND o.order_status = 'completed'
 ```
 
-If one referenced model is downstream of all others in the build, the audit gates that model;
-otherwise it runs at the end of the build. When an implicitly selected singular audit references a
-relation missing from the target, it is skipped as `NOT RUN` without failing the build; selecting
-it explicitly (`audit:...`) fails planning with `S301`.
+If one referenced model is downstream of all others in the build, the audit gates that model.
+Otherwise it runs as soon as every relation it references that the build rebuilds is done; a
+relation the build doesn't rebuild is read as it stands in the target.
+
+A failing `error` audit of this kind holds back only the models built from **all** the relations it
+references, and the build fails. For an audit over `orders` and `customers`, a model that joins
+the two is skipped, while models built from only one of them still publish. A `warn` audit holds
+nothing back. `sqb plan` lists each such audit under `Audit gates` with the models it gates,
+and `sqb plan --json` reports them under `audit_gates`. An audit that gates nothing runs at the end
+of the build.
+
+When an implicitly selected singular audit references a relation missing from the target, it is
+skipped as `NOT RUN` without failing the build; selecting it explicitly (`audit:...`) fails
+planning with `S301`.
 
 ## Source and seed audits
 

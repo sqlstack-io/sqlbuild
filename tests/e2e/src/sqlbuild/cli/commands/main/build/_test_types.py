@@ -2501,3 +2501,15 @@ class KeptCommentsE2ETestCase:
     edited_description: str
     expected_unchanged_note: str
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class CrossTableAuditGateE2ETestCase:
+    """A build whose singular audit checks two tables that don't read each other."""
+
+    description: str
+    audit_severity: str
+    unknown_customer_id: int
+    expected_exit_code: int
+    expected_tables: frozenset[str]
+    expected_output_fragments: tuple[str, ...]

@@ -127,6 +127,7 @@ impl BuildVerdicts {
                 parts.checks.push((test.clone(), sql_id(&checked?)?));
             }
         }
+        parts = audit_gate_parts(plan, parts)?;
         let mut python_ids: HashMap<String, Vec<String>> = HashMap::new();
         for entry in native_field(plan, "source_load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
@@ -527,6 +528,30 @@ fn python_parts(
         }
     }
     Ok((python_ids, parts))
+}
+
+/// `parts` with each gating audit between the relations it reads and the models it holds back until it passes.
+fn audit_gate_parts(plan: &Bound<'_, PyAny>, mut parts: GraphParts) -> PyResult<GraphParts> {
+    let gates: Bound<'_, PyDict> = native_field(plan, "audit_gates")?.cast_into()?;
+    if gates.is_empty() {
+        return Ok(parts);
+    }
+    for entry in native_field(plan, "audit_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        let name: String = native_field(&entry, "name")?.extract()?;
+        let Some(gated) = gates.get_item(&name)? else {
+            continue;
+        };
+        let audit: String = format!("audit:{name}");
+        for read in native_field(&entry, "scope_deps")?.try_iter()? {
+            parts.edges.push((sql_id(&read?)?, audit.clone()));
+        }
+        for key in gated.try_iter()? {
+            parts.edges.push((audit.clone(), sql_id(&key?)?));
+        }
+        parts.nodes.push(audit);
+    }
+    Ok(parts)
 }
 
 /// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands, with the graph id of the node whose outcome decided it.

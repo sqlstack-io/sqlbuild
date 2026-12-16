@@ -1,0 +1,85 @@
+//! The planned models an end-of-build audit holds back until it passes.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use pyo3::types::{PyDict, PyDictMethods, PyStringMethods, PyTuple};
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
+
+const MODEL_RESOURCE: &str = "model";
+const ERROR_SEVERITY: &str = "error";
+
+/// Each error-severity end-of-build audit that runs, by name, with the planned models built from every relation it reads, in execution order; one gating none is left out.
+pub(crate) fn audit_gates<'py>(
+    audit_entries: &Bound<'py, PyAny>,
+    (execution_order, downstream_deps): (&[Bound<'py, PyAny>], &Bound<'py, PyAny>),
+    audits_not_run: &BTreeMap<String, Vec<String>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let py = downstream_deps.py();
+    let mut readers: HashMap<String, Vec<String>> = HashMap::new();
+    for (key, downstream) in downstream_deps.cast::<PyDict>()?.iter() {
+        let reads: &mut Vec<String> = readers.entry(graph_id(&key)?).or_default();
+        for reader in downstream.try_iter()? {
+            reads.push(graph_id(&reader?)?);
+        }
+    }
+    let mut models: Vec<(String, &Bound<'py, PyAny>)> = Vec::new();
+    for key in execution_order {
+        if native_field(key, "resource_type")?.str()?.to_str()? == MODEL_RESOURCE {
+            models.push((graph_id(key)?, key));
+        }
+    }
+    let gates: Bound<'py, PyDict> = PyDict::new(py);
+    for entry in audit_entries.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        let name: String = native_field(&entry, "name")?.extract()?;
+        if native_field(&entry, "attachment_kind")?.str()?.to_str()? != END_ATTACHMENT
+            || native_field(&entry, "severity")?.str()?.to_str()? != ERROR_SEVERITY
+            || audits_not_run.contains_key(&name)
+        {
+            continue;
+        }
+        let mut common: Option<HashSet<String>> = None;
+        for read in native_field(&entry, "scope_deps")?.try_iter()? {
+            let built: HashSet<String> = descendants(&readers, &graph_id(&read?)?);
+            common = Some(match common {
+                None => built,
+                Some(common) => common.intersection(&built).cloned().collect(),
+            });
+        }
+        let common: HashSet<String> = common.unwrap_or_default();
+        let gated: Vec<&Bound<'py, PyAny>> = models
+            .iter()
+            .filter(|(id, _)| common.contains(id))
+            .map(|(_, key)| *key)
+            .collect();
+        if !gated.is_empty() {
+            gates.set_item(name, PyTuple::new(py, gated)?)?;
+        }
+    }
+    Ok(gates)
+}
+
+/// Every node built from `id`, not counting `id` itself.
+fn descendants(readers: &HashMap<String, Vec<String>>, id: &str) -> HashSet<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut stack: Vec<&str> = vec![id];
+    while let Some(node) = stack.pop() {
+        for reader in readers.get(node).into_iter().flatten() {
+            if seen.insert(reader.clone()) {
+                stack.push(reader);
+            }
+        }
+    }
+    seen
+}
+
+/// A plan key's graph id, `resource_type:name`.
+fn graph_id(key: &Bound<'_, PyAny>) -> PyResult<String> {
+    Ok(format!(
+        "{}:{}",
+        native_field(key, "resource_type")?.str()?,
+        native_field(key, "name")?.str()?
+    ))
+}
