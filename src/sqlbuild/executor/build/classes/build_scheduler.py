@@ -32,13 +32,13 @@ from sqlbuild._native import (
     PlanAction,
     PlanOutput,
     SeedPlanEntry,
+    SkipOrigin,
     SnapshotsConfig,
     SourceEntry,
     SqlTestPlanEntry,
     TableTypePlanEntry,
     WriteClaims,
     output_node_scope,
-    sql_test_resource_id,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -54,7 +54,7 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits, skipped_end_audit
-from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
+from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
     own_failure_or_recorded,
@@ -209,6 +209,9 @@ def _resource_result_failed(result: object) -> bool:
 class BuildScheduler:
     """DAG-aware scheduler that dispatches nodes as their dependencies complete."""
 
+    _failure_stopped: bool = False
+    """A failure stopped the build, so the nodes it never reached are recorded as not run."""
+
     def __init__(
         self,
         *,
@@ -352,8 +355,7 @@ class BuildScheduler:
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
         self._scheduler_connection.waiting()
-        if self._fail_fast and (self._unbuilt_keys or self._verdicts.held()):
-            self._stop = True
+        self._stop_at_start()
         self._release_settled_claims()
         self._compute_in_degrees()
         self._seed_ready_queue()
@@ -600,6 +602,7 @@ class BuildScheduler:
             self._finish_in_flight(completion.key)
             if completion.error is not None:
                 self._stop = True
+                self._failure_stopped = True
                 if escaped is None and not stops_build(completion.error):
                     raise self._scheduler_failure(
                         step=f"running {_node_label(completion.key)}",
@@ -676,6 +679,7 @@ class BuildScheduler:
             if stops_build(error):
                 raise
             self._stop = True
+            self._failure_stopped = True
             raise self._scheduler_failure(step=step, error=error, key=key) from error
 
     def _record_in_flight(self, failure: BuildSchedulerError) -> None:
@@ -1152,6 +1156,7 @@ class BuildScheduler:
                 )
                 if self._fail_fast:
                     self._stop = True
+                    self._failure_stopped = True
                 return False
 
         return True
@@ -1230,7 +1235,7 @@ class BuildScheduler:
         resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         with ResourceAttemptLifecycle(
-            resource_id=self._canonical_resource_id(key=key),
+            resource_id=canonical_resource_id(indexes=self._indexes, key=key),
             resource_kind=resource_kind,
             resource_name=key.name,
             run_id=self._run_id,
@@ -1280,7 +1285,7 @@ class BuildScheduler:
                     lifecycle=lifecycle,
                     key=key,
                     result=result,
-                    cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
+                    cause=self._skip_cause(key),
                 )
             return result
 
@@ -1296,19 +1301,6 @@ class BuildScheduler:
             if source is not None:
                 return load_resource_kind(source).value
         return str(key.resource_type)
-
-    def _canonical_resource_id(self, *, key: CompiledObjectKey) -> str:
-        if key.resource_type != CompiledResourceType.SQL_TEST:
-            return f"{key.resource_type}:{key.name}"
-        entry: SqlTestPlanEntry | None = self._indexes.test_entries_by_key.get(key)
-        if entry is None:
-            return f"sql_test:{key.name}"
-        return sql_test_resource_id(
-            test_name=entry.name,
-            source_path=entry.source_path,
-            block_index=entry.block_index,
-            case_name=entry.case_name,
-        )
 
     def _execute_node_with_cost_context(
         self, *, key: CompiledObjectKey, connection: Any
@@ -1843,6 +1835,7 @@ class BuildScheduler:
             self._mark_unbuilt(key=key)
             if self._fail_fast:
                 self._stop = True
+                self._failure_stopped |= outcome == NodeOutcome.FAILED or self._failed_root(key)
         if self._on_node_complete is not None:
             self._on_node_complete(result)
         self._mark_complete(key)
@@ -1902,11 +1895,28 @@ class BuildScheduler:
         skip: tuple[str, str, str] | None = self._verdicts.skip(key)
         return None if skip is None else skip[2]
 
+    def _stop_at_start(self) -> None:
+        """Stop a fail-fast build that starts with nodes held back, noting whether a failure did."""
+
+        held: frozenset[CompiledObjectKey] = self._verdicts.held()
+        if self._fail_fast and (self._unbuilt_keys or held):
+            self._stop = True
+            self._failure_stopped = any(map(self._failed_root, self._unbuilt_keys | held))
+
+    def _skip_cause(self, key: CompiledObjectKey) -> SkipOrigin | None:
+        return self._verdicts.skip_cause(canonical_resource_id(indexes=self._indexes, key=key))
+
+    def _failed_root(self, key: CompiledObjectKey) -> bool:
+        """Whether `key` did not run because a node failed."""
+
+        return (cause := self._skip_cause(key)) is not None and cause.failed
+
     def _record_skipped(self, key: CompiledObjectKey) -> None:
         if key.resource_type == CompiledResourceType.PYTHON:
             cast(ScheduledPythonNodes, self._python_nodes).skip_scheduled(
                 name=key.name,
                 stopped=self._node_skip_reason(key),
+                build_stopped=self._failure_stopped,
                 connection=self._scheduler_connection.for_use(),
             )
             return
@@ -1923,9 +1933,11 @@ class BuildScheduler:
             reason=self._node_skip_reason(key),
         )
         if result is not None:
+            root: str | None = self._node_skip_root(key)
+            stopped: bool = root is None and self._failure_stopped
             self._record_skipped_result(
                 key=key,
-                result=dataclasses.replace(result, skipped_because_of=self._node_skip_root(key)),
+                result=dataclasses.replace(result, skipped_because_of=root, build_stopped=stopped),
             )
 
     def _record_skipped_result(
@@ -1938,7 +1950,7 @@ class BuildScheduler:
         | LoadExecutionResult,
     ) -> None:
         with ResourceAttemptLifecycle(
-            resource_id=self._canonical_resource_id(key=key),
+            resource_id=canonical_resource_id(indexes=self._indexes, key=key),
             resource_kind=self._canonical_resource_kind(key=key),
             resource_name=key.name,
             run_id=self._run_id,
@@ -1946,9 +1958,9 @@ class BuildScheduler:
             skip_mode: object = getattr(result, "skip_mode", None)
             self._mark_unbuilt(key=key)
             lifecycle.skipped(
-                skip_code="scheduler",
+                skip_code="stopped" if result.build_stopped else "scheduler",
                 skip_mode=getattr(skip_mode, "value", None),
-                cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
+                cause=self._skip_cause(key),
             )
         if isinstance(result, ModelExecutionResult):
             self._model_results.append(result)

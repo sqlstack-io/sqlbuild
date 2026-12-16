@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.371.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.371.0...v0.371.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ui:** a job run takes the plain --start-cursor and --end-cursor pair ([#2430](https://github.com/sqlstack-io/sqlbuild/issues/2430)) ([9b3a402](https://github.com/sqlstack-io/sqlbuild/commit/9b3a40222c5476cced87a669540770a2269b0e88))
+
 ## [0.371.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.370.0...v0.371.0) (2026-12-16)
 
 

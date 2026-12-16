@@ -135,7 +135,9 @@ class ReadSidePythonExecutionTracker:
             self._on_node_complete(result)
         self._record(result)
 
-    def skip_scheduled(self, *, name: str, stopped: str, connection: Any) -> None:
+    def skip_scheduled(
+        self, *, name: str, stopped: str, build_stopped: bool, connection: Any
+    ) -> None:
         """Report a node the build never ran, through the runner when its verdict holds it."""
 
         if self._verdicts.skip_node(name) is not None:
@@ -156,8 +158,12 @@ class ReadSidePythonExecutionTracker:
                 status=PythonNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
                 skip_reason=stopped,
+                build_stopped=build_stopped,
             )
-            lifecycle.skipped(skip_code="scheduler", skip_mode=SkipMode.HARD.value)
+            lifecycle.skipped(
+                skip_code="stopped" if build_stopped else "scheduler",
+                skip_mode=SkipMode.HARD.value,
+            )
         self.complete_scheduled(result)
 
     def cancelled_scheduled(self, name: str) -> None:

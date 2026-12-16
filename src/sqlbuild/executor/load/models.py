@@ -225,6 +225,7 @@ class LoadExecutionResult:
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     error_message: str | None = None
     result_payload: object | None = None
     result_metadata: dict[str, object] = field(default_factory=dict)
