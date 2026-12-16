@@ -7,6 +7,8 @@
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
+	import PlanEmpty from '$lib/run/plan-empty.svelte';
+	import { untrack } from 'svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import HelpTip from '$lib/components/help-tip.svelte';
 	// Every Run button opens this page with its command. A build is planned by the location (`sqb plan`)
@@ -71,7 +73,8 @@
 	const schedulerStopped = $derived(app.platformEvents.some((e) => e.active && e.kind === 'scheduler_no_leader'));
 	const refresh = (job: string) => jobRefreshText(job, triggerList.data ?? [], app.now, schedulerStopped);
 
-	let cmd = $state(page.url.searchParams.get('cmd') ?? 'sqb build');
+	// The page opens with no command, except in the demo, whose command box can't be typed in.
+	let cmd = $state(page.url.searchParams.get('cmd') ?? (DEMO ? 'sqb build' : ''));
 	let cmdEl = $state<HTMLTextAreaElement>();
 	let lineWidth = $state(0);
 	let lineEl = $state<HTMLElement>();
@@ -106,12 +109,46 @@
 	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
 	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
 	const assisted = $derived(
-		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action) }) : null
+		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO }) : null
 	);
-	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value: until a value is picked or the suggestions close. */
-	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value') ? { from: assisted.from, end: assisted.end } : null);
+	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
+	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value' || assisted.kind === 'verb') ? { from: assisted.from, end: assisted.end } : null);
 	const planText = $derived(held ? `${cmd.slice(0, held.from)}${cmd.slice(held.end)}` : cmd);
 	const typed = $derived(parseCommand(planText));
+	/** The command without the selector word still being picked from the list, which the plan keeps but no starting point is yet. */
+	const pickedText = $derived(assisted?.kind === 'selector' && acTyping && !assisted.finished ? `${cmd.slice(0, assisted.start)}${cmd.slice(assisted.end)}` : planText);
+	const planWords = $derived(commandTokens(pickedText));
+	/** A command that is only its verb, which plans the whole project and so waits to be asked. */
+	const bareVerb = $derived.by(() => {
+		const parts = parseCommand(pickedText);
+		return !DEMO && VERBS.some((v) => v.name === planWords[0]) && !parts.select.length && !parts.exclude.length && !Object.keys(parts.flags).length && !parts.vars?.length ? planWords[0] : null;
+	});
+	/** The whole project was asked for: by a link that carries the command, or by Enter. */
+	let wholeOk = $state(page.url.searchParams.get('cmd') !== null);
+	$effect(() => {
+		if (!bareVerb) wholeOk = false;
+	});
+	/** No command yet, so nothing is checked or planned. */
+	const blank = $derived(!DEMO && (!planWords.length || (!!bareVerb && !wholeOk)));
+	/** The command as typed is only its verb, so the page offers the whole project; an option still being typed isn't that. */
+	const wholeAsk = $derived(bareVerb && commandTokens(cmd).length === 1 ? bareVerb : null);
+	// The Plan entry in the sidebar opens the page empty, also from a plan.
+	let navigated = false;
+	$effect(() => {
+		if (page.url.searchParams.get('cmd') !== null || DEMO) return;
+		untrack(() => {
+			if (commandTokens(cmd).length && appPath(page.url.pathname) === '/plan' && navigated) cmd = '';
+			navigated = true;
+		});
+	});
+	const jobList = createResource((client, scope) => client.listJobs(scope), ['jobs']);
+	/** The jobs and nodes the starting points are written from have arrived, so they are drawn together, all at once. */
+	const startersReady = $derived((jobList.data !== undefined || !!jobList.error) && (snapshotNodes.data !== undefined || !!snapshotNodes.error));
+	/** A job with a timestamp cursor, for the date range starting point: the first whose nodes have one. */
+	const datesJob = $derived.by(() => {
+		const timestamps = new Set((snapshotNodes.data ?? []).filter((n) => n.cursor === 'timestamp').map((n) => n.key));
+		return (jobList.data ?? []).find((j) => j.kind === 'job' && j.work.command === 'build' && j.nodes.some((key) => timestamps.has(key)))?.key ?? null;
+	});
 	/** For a job run, an option still being typed is left out until it is finished. */
 	const settled = $derived(settledJobCommand(typed));
 	/** The job the command names, whose kind decides whether a clone naming it is its run. */
@@ -203,7 +240,7 @@
 		const key = requestKey;
 		const body = JSON.parse(key) as AdhocRunRequest;
 		const scope = app.scope;
-		if (!scope || jobWork || kindPending) return;
+		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;
 		checking = true;
 		const timer = setTimeout(async () => {
@@ -222,7 +259,7 @@
 		}, 250);
 		return () => clearTimeout(timer);
 	});
-	const fresh = $derived(!!check && checkedKey === requestKey && !checking);
+	const fresh = $derived(!!check && checkedKey === requestKey && !checking && !blank);
 	/** The last command that checked out; it stays on screen, dimmed, while the command is wrong or changing. */
 	let shown = $state<AdhocRunCheck | null>(null);
 
@@ -296,7 +333,7 @@
 	/** The member whose plan shows; none until one is picked, or the address names one. */
 	let member = $state<string | null>(page.url.searchParams.get('member'));
 	/** This plan's address: its command, and the section and member open in it. */
-	const planHref = $derived(`/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`);
+	const planHref = $derived(!DEMO && !cmd.trim() ? '/plan' : `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`);
 	/** The member card under the pointer or focused, whose waits light up over the selected member's. */
 	let hovered = $state<string | null>(null);
 	/** Seconds the whole of a group's plan took to answer. */
@@ -569,6 +606,7 @@
 		if (e.key === 'Enter' && !open) {
 			acOpen = false;
 			settle();
+			if (wholeAsk) wholeOk = true;
 		}
 		if (!open) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -586,6 +624,17 @@
 			acOpen = false;
 			settle();
 		}
+	}
+
+	/** Puts a starting point's command in the box, with the caret at its end and, when `open`, its suggestions. */
+	function startFrom(command: string, open: boolean) {
+		cmd = command;
+		queueMicrotask(() => {
+			cmdEl?.focus();
+			cmdEl?.setSelectionRange(cmd.length, cmd.length);
+			track(open);
+			acOpen = open;
+		});
 	}
 
 	function setVerb(v: LaunchVerb) {
@@ -736,7 +785,7 @@
 	});
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
-		problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
+		blank || problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
 	);
 	/** The step the location reports while the plan on screen waits. */
 	const shownProgress = $derived(jobWork ? workProgress : planProgress);
@@ -747,7 +796,13 @@
 	/** Run was pressed before the plan arrived; the question stays until it is answered, and follows the plan when it arrives. */
 	let confirmingRun = $state(false);
 	const blockedReason = $derived(
-		jobWork && mayRun
+		blank
+			? wholeAsk
+				? 'Press Enter to plan the whole project'
+				: planWords.length
+					? 'Finish the option you are typing'
+					: 'Enter a command to plan'
+			: jobWork && mayRun
 				? typing
 					? 'Finish the option you are typing'
 					: replacedBy
@@ -825,7 +880,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
-		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
+		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? (planWords.length ? verb : ('' as LaunchVerb))} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
 		<div class="line" bind:this={lineEl} bind:clientWidth={lineWidth} style:--assist-room={assistRoom === null ? undefined : `${assistRoom}px`}>
 			<span class="faint">$</span>
 			<textarea
@@ -846,7 +901,8 @@
 					cmdFocused = false;
 					overWord = false;
 					settle();
-					setTimeout(() => (acOpen = false), 120);
+					// A starting point puts the focus back and opens its suggestions, which this must not then close.
+					setTimeout(() => document.activeElement !== cmdEl && (acOpen = false), 120);
 				}}
 				onpointermove={overRefused}
 				onpointerleave={() => (overWord = false)}
@@ -911,7 +967,9 @@
 	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
-			{#if refusalShown?.full}
+			{#if blank}
+				<PlanEmpty ready={startersReady} jobCount={jobList.data?.length ?? 0} whole={wholeAsk} {datesJob} onstart={startFrom} onwhole={() => (wholeOk = true)} />
+			{:else if refusalShown?.full}
 				<!-- `sqb` said more than a line: what it said, in place of the last plan. -->
 				<div class="no-plan" data-testid="plan-refused-body">
 					<p class="empty">No plan for this command.</p>

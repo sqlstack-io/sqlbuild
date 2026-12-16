@@ -129,6 +129,30 @@ describe('the Plan command’s suggestions', () => {
 	});
 });
 
+describe('the commands, on a page that starts with no command', () => {
+	const commands = (text: string, caret = text.length) => assist(text, caret, data({ commands: true }));
+
+	it('lists the commands while the command’s own word is missing or typed, and writes `sqb` with the one picked', () => {
+		const sq = commands('sq')!;
+		expect([sq.title, sq.items.map((i) => i.label)]).toEqual(['Commands', ['build', 'test', 'seed', 'audit', 'freshness', 'load', 'clone', 'janitor']]);
+		expect(applyItem('sq', sq, sq.items[0]).text).toBe('sqb build ');
+		const bu = commands('sqb bu')!;
+		expect(bu.items.map((i) => i.label)).toEqual(['build']);
+		expect(applyItem('sqb bu', bu, bu.items[0]).text).toBe('sqb build ');
+		expect(applyItem('te', commands('te')!, commands('te')!.items[0]).text).toBe('sqb test ');
+		expect(commands('sqb xyz')!.miss).toBe('No command `sqb xyz`');
+	});
+
+	it('leaves the commands out of an empty box, once the command goes on, with the caret past its word, or where the page started with one', () => {
+		expect(commands('')).toBeNull();
+		expect(commands('  ')).toBeNull();
+		expect(commands('sqb build --sel')!.kind).toBe('flag');
+		expect(commands('sqb build ')?.kind).not.toBe('verb');
+		expect(commands('sqb build', 3)?.kind).not.toBe('verb');
+		expect(at('sqb bu')?.kind).not.toBe('verb');
+	});
+});
+
 describe('the refused word', () => {
 	it('finds the server’s word in the typed text, and only the refused comma part of it', () => {
 		const text = 'sqb build  -s  job:core_build,zzz';
