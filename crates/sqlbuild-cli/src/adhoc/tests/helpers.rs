@@ -40,7 +40,7 @@ pub(super) fn orders_publication()
     publication_of(orders_resources())
 }
 
-/// [`orders_publication`] with a singular audit, an audit attached to a column of `orders`, and a `not_null` audit on a column of both `orders` and `customers`.
+/// [`orders_publication`] with a singular audit, an audit attached to a column of `orders`, a `not_null` audit on a column of both `orders` and `customers`, and a seed.
 pub(super) fn audited_orders_publication()
 -> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
     let mut resources = orders_resources();
@@ -64,6 +64,7 @@ pub(super) fn audited_orders_publication()
             &[],
             None,
         ),
+        resource("seed:countries", &[], &[], Some("sql/seeds")),
     ]);
     publication_of(resources)
 }
@@ -287,9 +288,17 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
     )])
 }
 
-/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, and run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings.
+/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings, and run `04d4a6e2`, which failed a node of every kind a run verb selects with all of those settings.
 pub(super) fn past_runs_with_settings() -> PastRuns {
     let mut past = past_runs();
+    let every_kind: BTreeSet<String> = [
+        "model:orders",
+        "audit:orders_match_payments",
+        "source:raw_shipments",
+        "seed:countries",
+    ]
+    .map(str::to_owned)
+    .into();
     let first = past.get_mut("01a1d3b9").expect("the past run");
     first.settings = std::collections::BTreeMap::from([
         (
@@ -309,6 +318,22 @@ pub(super) fn past_runs_with_settings() -> PastRuns {
                 ("start_cursor_int".to_owned(), serde_json::json!("1")),
                 ("end_cursor_int".to_owned(), serde_json::json!("9")),
                 ("ignore_audit_failures".to_owned(), serde_json::json!(true)),
+            ]),
+            ..Default::default()
+        },
+    );
+    past.insert(
+        "04d4a6e2".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::from_u128(4),
+            selected: every_kind.clone(),
+            failed: every_kind,
+            settings: std::collections::BTreeMap::from([
+                ("vars".to_owned(), serde_json::json!({"day": 7})),
+                ("warehouse".to_owned(), serde_json::json!("BIG")),
+                ("full_refresh".to_owned(), serde_json::json!(true)),
+                ("start_cursor_int".to_owned(), serde_json::json!("1")),
+                ("end_cursor_int".to_owned(), serde_json::json!("9")),
             ]),
             ..Default::default()
         },

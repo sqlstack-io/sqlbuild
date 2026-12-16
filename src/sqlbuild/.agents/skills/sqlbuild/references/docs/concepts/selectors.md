@@ -175,7 +175,8 @@ is in the selection: when the build doesn't build the target, the audit runs aft
 against the target as it is. `sqb plan` lists audits selected by name under `Audits`, and its
 `--json` output under `audits`.
 
-`plan`, `build`, `test`, `audit` and `check` accept `audit:`; other commands reject it with `S010`.
+`plan`, `check` and the commands that run nodes (`build`, `test`, `audit`, `seed`, `load`,
+`freshness` and `clone`) accept `audit:`; other commands, such as `compile`, reject it with `S010`.
 
 ## Graph expansion
 
@@ -294,8 +295,9 @@ sqb build failed:01a1d3b9+ --full-refresh --vars '{"region": "eu"}'
 | Nothing for a setting | The run's value applies |
 | `--no-inherit` | Only the run's nodes, with only the flags you type |
 
-The run's cursor window carries over as its cursor flags. Settings the command's verb doesn't
-take are left out, for example a build's `--full-refresh` when you `sqb test` its failures.
+The run's cursor window carries over as its cursor flags, so `sqb load failed:<id>` loads the
+failed load's window again. Settings the command's verb doesn't take are left out, for example a
+build's `--full-refresh` when you `sqb test` its failures.
 
 A command starts from one run's settings. Selecting from two different runs is an `S000` error
 that names both; select from one run, or pass `--no-inherit`.
@@ -318,8 +320,9 @@ the server's runs of that location on the command's target, as the web UI shows 
 sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uuid>
 ```
 
-`plan`, `build`, `test`, `audit` and `check` read past runs; other commands reject run selectors with
-`S010`. `check` reads only the run's nodes, never its settings.
+`plan`, `check` and the commands that run nodes (`build`, `test`, `audit`, `seed`, `load`,
+`freshness` and `clone`) read past runs; other commands, such as `compile`, reject run selectors
+with `S010`. `check` reads only the run's nodes, never its settings.
 
 ### Details
 
