@@ -52,6 +52,16 @@ def build_sqlserver_project_toml(
     )
 
 
+def build_sqlserver_target_database_project_toml(
+    *, project_name: str, schema_name: str, config: dict[str, object], target_database: str
+) -> str:
+    """A project whose target names `target_database` explicitly."""
+
+    return build_sqlserver_project_toml(
+        project_name=project_name, schema_name=schema_name, config=config
+    ).replace("[targets.dev]\n", f'[targets.dev]\ndatabase = "{target_database}"\n', 1)
+
+
 def relation_name(*, schema_name: str, name: str) -> str:
     return f"[{schema_name}].[{name}]"
 
@@ -90,6 +100,24 @@ def execute_sqlserver_sql(*, sql: str, config: dict[str, object]) -> None:
         adapter.execute(connection=connection, sql=sql)
     finally:
         adapter.close(connection)
+
+
+def create_sqlserver_database(*, collation: str, config: dict[str, object]) -> dict[str, object]:
+    """Create an empty database with `collation`, and return `config` pointing at it."""
+
+    database: str = build_unique_schema_name(prefix="sqb_collation")
+    execute_sqlserver_sql(sql=f"CREATE DATABASE [{database}] COLLATE {collation}", config=config)
+    return {**config, "database": database}
+
+
+def drop_sqlserver_database(*, database: str, config: dict[str, object]) -> None:
+    execute_sqlserver_sql(
+        sql=(
+            f"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+            f"DROP DATABASE [{database}]"
+        ),
+        config=config,
+    )
 
 
 def cleanup_sqlserver_schema(*, schema_name: str, config: dict[str, object]) -> None:

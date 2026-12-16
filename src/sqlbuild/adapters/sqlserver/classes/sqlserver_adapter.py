@@ -851,7 +851,10 @@ class SqlServerAdapter(
         )
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"DROP VIEW IF EXISTS {destination}", f"CREATE VIEW {destination} AS {sql}")
+        database, name = self._split_database(destination)
+        return self._in_database(
+            database, (f"DROP VIEW IF EXISTS {name}", f"CREATE VIEW {name} AS {sql}")
+        )
 
     def render_create_function(
         self,
@@ -872,28 +875,35 @@ class SqlServerAdapter(
             raise AdapterUserError(
                 message="Python functions require an engine-specific implementation"
             )
+        database, destination = self._split_database(destination)
         arg_sql: str = ", ".join(f"@{arg.name} {arg.type}" for arg in arguments)
         body_query: str = body_sql.strip().rstrip(";")
         for arg in arguments:
             body_query = re.sub(rf"\b{re.escape(str(arg.name))}\b", f"@{arg.name}", body_query)
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
-            return (
-                f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-                "RETURNS TABLE\n"
-                "AS\n"
-                f"RETURN (\n{body_query}\n)",
+            return self._in_database(
+                database,
+                (
+                    f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
+                    "RETURNS TABLE\n"
+                    "AS\n"
+                    f"RETURN (\n{body_query}\n)",
+                ),
             )
         body_expression: str = body_query.removeprefix("SELECT").strip()
         if returns.upper() == BOOLEAN_RETURN_TYPE and not body_expression.upper().startswith(
             ("CASE ", "CAST(")
         ):
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
-        return (
-            f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-            f"RETURNS {returns}\n"
-            "AS\nBEGIN\n"
-            f"    RETURN ({body_expression})\n"
-            "END",
+        return self._in_database(
+            database,
+            (
+                f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
+                f"RETURNS {returns}\n"
+                "AS\nBEGIN\n"
+                f"    RETURN ({body_expression})\n"
+                "END",
+            ),
         )
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
@@ -902,12 +912,33 @@ class SqlServerAdapter(
 
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
-        return (f"DROP VIEW{exists_clause} {destination}",)
+        database, name = self._split_database(destination)
+        return self._in_database(database, (f"DROP VIEW{exists_clause} {name}",))
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
         destination_name: str = self._unquote_relation_part(destination.split(".")[-1])
         return (f"EXEC sp_rename '{origin_name}', '{destination_name}'",)
+
+    def _split_database(self, relation: str) -> tuple[str | None, str]:
+        """A relation's database part, when it names one, and its schema-qualified rest."""
+
+        parts: list[str] = relation.split(".")
+        schema_and_relation_part_count: int = 2
+        if len(parts) <= schema_and_relation_part_count:
+            return None, relation
+        return parts[0], ".".join(parts[1:])
+
+    def _in_database(self, database: str | None, statements: tuple[str, ...]) -> tuple[str, ...]:
+        """Run statements in a database, as view and function DDL require."""
+
+        if database is None:
+            return statements
+        target: str = self.render_identifier(self._unquote_relation_part(database))
+        return tuple(
+            f"EXEC {target}.sys.sp_executesql N'{statement.replace("'", "''")}'"
+            for statement in statements
+        )
 
     def render_rename_view(self, *, origin: str, destination: str) -> tuple[str, ...]:
         return self.render_rename(origin=origin, destination=destination)

@@ -13,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerNodeResultE2ETestCase,
     SqlServerSnapshotApplyE2ETestCase,
     SqlServerSnapshotE2ETestCase,
+    SqlServerTargetDatabaseE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     adapt_sqlserver_project_files,
@@ -22,8 +23,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     assert_sqlserver_snapshot_matrix_rows,
     build_sqlserver_config,
     build_sqlserver_project_toml,
+    build_sqlserver_target_database_project_toml,
     build_unique_schema_name,
     cleanup_sqlserver_schema,
+    create_sqlserver_database,
+    drop_sqlserver_database,
     ensure_sqlserver_schema_ready,
     execute_sqlserver_sql,
     fetch_sqlserver_rows,
@@ -653,3 +657,86 @@ def test_given_loader_when_compiling_on_sqlserver_then_it_is_refused(
 
     assert result.returncode != 0, result.stdout + result.stderr
     assert test_case.expected_fragment in result.stdout + result.stderr
+
+
+_TARGET_DATABASE_VIEW_PATH: str = "sql/models/order_amounts.sql"
+_TARGET_DATABASE_VIEW_HEADER: str = "MODEL (description 'Order amounts.', materialized view);\n"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerTargetDatabaseE2ETestCase(
+            description=(
+                "views and functions build in a target that names its database, which view "
+                "and function DDL cannot take as a prefix"
+            ),
+            expected_rows_after_first_build=((1, 40),),
+            expected_rows_after_view_change=((1, 60),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_target_database_when_building_views_and_functions_on_sqlserver_then_they_land_there(
+    tmp_path: Path,
+    test_case: SqlServerTargetDatabaseE2ETestCase,
+) -> None:
+    server_config: dict[str, object] = build_sqlserver_config()
+    target_config: dict[str, object] = create_sqlserver_database(
+        collation="SQL_Latin1_General_CP1_CI_AS", config=server_config
+    )
+    schema_name: str = build_unique_schema_name(prefix="sqb_target_database")
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="sqlserver_target_database",
+        repo_files={
+            "sqlbuild_project.toml": build_sqlserver_target_database_project_toml(
+                project_name="sqlserver_target_database",
+                schema_name=schema_name,
+                config=target_config,
+                target_database=str(target_config["database"]),
+            ),
+            _TARGET_DATABASE_VIEW_PATH: (
+                _TARGET_DATABASE_VIEW_HEADER + "SELECT 1 AS order_id, 20 AS amount\n"
+            ),
+            "sql/functions/sql/doubled.sql": (
+                "FUNCTION (description 'Twice an amount.', arguments (amount INT), "
+                "returns INT);\n"
+                "amount * 2\n"
+            ),
+            "sql/models/doubled_orders.sql": (
+                "MODEL (description 'Doubled order amounts.', materialized table);\n"
+                'SELECT order_id, __udf("doubled")(amount) AS doubled_amount\n'
+                'FROM __ref("order_amounts")\n'
+            ),
+        },
+    )
+    rows_sql: str = (
+        "SELECT order_id, doubled_amount "
+        f"FROM {relation_name(schema_name=schema_name, name='doubled_orders')}"
+    )
+
+    try:
+        first_result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first_result.returncode == 0, first_result.stdout + first_result.stderr
+        assert (
+            fetch_sqlserver_rows(sql=rows_sql, config=target_config)
+            == test_case.expected_rows_after_first_build
+        )
+
+        (project_dir / _TARGET_DATABASE_VIEW_PATH).write_text(
+            _TARGET_DATABASE_VIEW_HEADER + "SELECT 1 AS order_id, 30 AS amount\n",
+            encoding="utf-8",
+        )
+        rebuild_result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert rebuild_result.returncode == 0, rebuild_result.stdout + rebuild_result.stderr
+        assert (
+            fetch_sqlserver_rows(sql=rows_sql, config=target_config)
+            == test_case.expected_rows_after_view_change
+        )
+    finally:
+        drop_sqlserver_database(database=str(target_config["database"]), config=server_config)
