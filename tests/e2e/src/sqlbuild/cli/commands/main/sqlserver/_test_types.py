@@ -48,6 +48,7 @@ class SqlServerSnapshotE2ETestCase:
 @dataclass(frozen=True)
 class SqlServerSnapshotApplyE2ETestCase:
     description: str
+    database_collation: str
     expected_current_check_rows: tuple[tuple[object, ...], ...]
     expected_current_delete_rows: tuple[tuple[object, ...], ...]
     expected_historical_timestamp_rows: tuple[tuple[object, ...], ...]

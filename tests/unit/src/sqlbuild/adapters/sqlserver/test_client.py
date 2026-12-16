@@ -575,8 +575,8 @@ def test_given_source_freshness_table_when_rendering_indexes_then_sqlserver_uses
             database=None,
             schema="analytics",
             expected_fragments=(
-                "IF NOT EXISTS (SELECT 1 FROM information_schema.tables ",
-                "WHERE table_schema = 'analytics' AND table_name = '_sqlbuild_node_results')",
+                "IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES ",
+                "WHERE TABLE_SCHEMA = 'analytics' AND TABLE_NAME = '_sqlbuild_node_results')",
                 "CREATE TABLE analytics._sqlbuild_node_results (",
                 "node_type NVARCHAR(450) NOT NULL",
                 "ts DATETIME2 NOT NULL",
@@ -608,9 +608,9 @@ def test_given_node_result_table_when_rendering_create_then_sqlserver_guards_mis
             database="shop",
             schema="analytics",
             expected_fragments=(
-                "IF NOT EXISTS (SELECT 1 FROM information_schema.tables ",
-                "WHERE table_schema = 'analytics' AND table_name = '_sqlbuild_source_freshness' "
-                "AND table_catalog = 'shop')",
+                "IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES ",
+                "WHERE TABLE_SCHEMA = 'analytics' AND TABLE_NAME = '_sqlbuild_source_freshness' "
+                "AND TABLE_CATALOG = 'shop')",
                 "CREATE TABLE shop.analytics._sqlbuild_source_freshness (",
                 "source_name NVARCHAR(450)",
                 "target_database NVARCHAR(450)",
@@ -651,8 +651,8 @@ def test_given_source_freshness_table_when_rendering_create_then_sqlserver_guard
             database=None,
             schema="analytics",
             expected_fragments=(
-                "IF NOT EXISTS (SELECT 1 FROM information_schema.tables ",
-                "WHERE table_schema = 'analytics' AND table_name = '_sqlbuild_fingerprints')",
+                "IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES ",
+                "WHERE TABLE_SCHEMA = 'analytics' AND TABLE_NAME = '_sqlbuild_fingerprints')",
                 "CREATE TABLE analytics._sqlbuild_fingerprints (",
                 "node_type NVARCHAR(450) NOT NULL",
                 "node_name NVARCHAR(450) NOT NULL",

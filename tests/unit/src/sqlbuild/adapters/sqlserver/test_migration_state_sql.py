@@ -37,8 +37,8 @@ _EVENT: MigrationEvent = MigrationEvent(
     created_at=_CREATED_AT,
 )
 _GUARDED_CREATE: str = (
-    "IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'dbo' "
-    "AND table_name = '_sqlbuild_migrations') CREATE TABLE dbo._sqlbuild_migrations ("
+    "IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'dbo' "
+    "AND TABLE_NAME = '_sqlbuild_migrations') CREATE TABLE dbo._sqlbuild_migrations ("
 )
 _EXISTING: str = "SELECT event_id FROM dbo._sqlbuild_migrations WHERE event_id = 'event-1'"
 _INSERT: str = "INSERT INTO dbo._sqlbuild_migrations (event_id, target_name"
