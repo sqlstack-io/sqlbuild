@@ -663,18 +663,29 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
     Ok(not_run)
 }
 
-/// The plan's gating end-of-build audits, sorted by name, each with the names of the models it holds back in build order.
+/// The plan's gating end-of-build audits whose failures count, sorted by name, each with the names of the models it holds back in build order.
 pub(crate) fn audit_gates(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+    let mut ignored: Vec<String> = Vec::new();
+    for entry in native_field(plan, "audit_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        if native_field(&entry, "ignore_failure")?.is_truthy()? {
+            ignored.push(native_field(&entry, "name")?.extract()?);
+        }
+    }
     let mut gates: Vec<(String, Vec<String>)> = Vec::new();
     for (audit, gated) in native_field(plan, "audit_gates")?
         .cast_into::<PyDict>()?
         .iter()
     {
+        let audit: String = audit.extract()?;
+        if ignored.contains(&audit) {
+            continue;
+        }
         let names: Vec<String> = gated
             .try_iter()?
             .map(|key| native_field(&key?, "name")?.extract())
             .collect::<PyResult<_>>()?;
-        gates.push((audit.extract()?, names));
+        gates.push((audit, names));
     }
     gates.sort();
     Ok(gates)

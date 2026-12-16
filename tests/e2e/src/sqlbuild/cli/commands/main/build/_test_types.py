@@ -2513,3 +2513,13 @@ class CrossTableAuditGateE2ETestCase:
     expected_exit_code: int
     expected_tables: frozenset[str]
     expected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CrossTableAuditPlanE2ETestCase:
+    """A plan of the cross-table audit edge case, and the gates it shows."""
+
+    description: str
+    plan_options: tuple[str, ...]
+    expected_gate_shown: bool
+    expected_json_gates: dict[str, list[str]]

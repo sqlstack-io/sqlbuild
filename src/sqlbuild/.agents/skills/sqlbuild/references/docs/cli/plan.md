@@ -76,7 +76,11 @@ Seeds (1)
   completion line.
 - **JSON (`--json`):** Includes per-model `reason` (`function_changed`, `renamed`,
   `planning_error`, etc.), `query_diff`, `config_diff`, `schema_findings`, `migrations`, `loads`,
-  `audits_not_run`, and `cant_run`.
+  `audits_not_run`, `audit_gates`, and `cant_run`.
+- **Audit gates:** Lists each `error` singular audit over several relations with the models it holds
+  back until it passes, such as `orders_have_customers  gates customer_ltv, ltv_report`
+  ([Singular audits](../concepts/audits.md#singular-audits)). An audit whose failures are ignored
+  gates nothing.
 - **Warehouses:** Names the warehouse of each named job and each model with its own `warehouse`,
   such as `Nodes of job nightly_orders run on warehouse LARGE_WH (large)` and
   `Model orders runs on warehouse LARGE_WH (large)`. `--json` maps each job under `job_warehouses`,

@@ -10,6 +10,7 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    AdhocAuditGateRerunTestCase,
     AdhocInheritedWindowTestCase,
     AdhocLoadVarsTestCase,
     AdhocRunTestCase,
@@ -685,6 +686,8 @@ def test_given_ad_hoc_loads_and_variables_when_launched_then_only_permitted_peop
 
 
 EDGE_ORCHESTRATION: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+EDGE_AUDIT_GATES: Path = Path("benchmarks/duckshop/edge_cases/cross_table_audit_gates")
+AUDIT_CHECK: str = "audit:orders_have_customers"
 
 
 @pytest.mark.parametrize(
@@ -776,15 +779,46 @@ def test_given_a_windowed_build_whose_model_without_cursor_failed_when_rebuildin
         assert origin == ("manual",), "the rebuild runs as a person's build, not a rerun"
 
 
-EDGE_AUDIT_GATES: Path = Path("benchmarks/duckshop/edge_cases/cross_table_audit_gates")
-_AUDIT_CHECK: str = "audit:orders_have_customers"
-
-
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdhocAuditGateRerunTestCase(
+            description="failed:, audit: and a model with the audit each run the audit once",
+            reruns=(
+                ("build", "--select", "failed:{build}"),
+                ("build", "--select", "audit:orders_have_customers"),
+                ("build", "--select", "customer_ltv", "audit:orders_have_customers"),
+            ),
+            expected_build=(
+                "failed",
+                [
+                    (AUDIT_CHECK, "check", "failed"),
+                    ("model:customer_ltv", "node", "skipped"),
+                    ("model:customers", "node", "success"),
+                    ("model:ltv_report", "node", "skipped"),
+                    ("model:order_summary", "node", "success"),
+                    ("model:orders", "node", "success"),
+                ],
+                1,
+            ),
+            expected_reruns=[
+                ("failed", [(AUDIT_CHECK, "check", "failed")], 2),
+                ("failed", [(AUDIT_CHECK, "check", "failed")], 3),
+                (
+                    "failed",
+                    [(AUDIT_CHECK, "check", "failed"), ("model:customer_ltv", "node", "skipped")],
+                    4,
+                ),
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_build_whose_cross_table_audit_failed_when_rerunning_it_then_the_audit_runs_once_as_a_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: AdhocAuditGateRerunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
-        description="a cross-table audit gates what is built from both tables and reruns alone",
+        description=test_case.description,
         model_sql="SELECT 1 AS amount",
         warehouse_query="SELECT 1",
         expected_status="failed",
@@ -807,7 +841,7 @@ def test_given_a_build_whose_cross_table_audit_failed_when_rerunning_it_then_the
         session: tuple[str, str] = person_login(worker.api, admin["name"])
         scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
 
-        def launched(command: list[str]) -> tuple[str, str, list[tuple[Any, ...]], int]:
+        def launched(command: list[str]) -> tuple[str, tuple[str, list[tuple[Any, ...]], int]]:
             run_id: str = str(uuid4())
             body: dict[str, Any] = scope | {
                 "run_id": run_id,
@@ -831,36 +865,13 @@ def test_given_a_build_whose_cross_table_audit_failed_when_rerunning_it_then_the
                 "SELECT count(*) FROM _sqlbuild_audit_results "
                 "WHERE audit_name = 'orders_have_customers'",
             )
-            return run_id, status, rows, audited
+            return run_id, (status, rows, audited)
 
-        build_id, *build = launched(["build"])
+        build_id, build = launched(["build"])
         reruns: list[tuple[str, list[tuple[Any, ...]], int]] = [
-            launched(command)[1:]
-            for command in (
-                ["build", "--select", f"failed:{build_id}"],
-                ["build", "--select", "audit:orders_have_customers"],
-                ["build", "--select", "customer_ltv", "audit:orders_have_customers"],
-            )
+            launched([part.format(build=build_id) for part in command])[1]
+            for command in test_case.reruns
         ]
 
-        assert build == [
-            "failed",
-            [
-                (_AUDIT_CHECK, "check", "failed"),
-                ("model:customer_ltv", "node", "skipped"),
-                ("model:customers", "node", "success"),
-                ("model:ltv_report", "node", "skipped"),
-                ("model:order_summary", "node", "success"),
-                ("model:orders", "node", "success"),
-            ],
-            1,
-        ], worker.log.read_text()
-        assert reruns == [
-            ("failed", [(_AUDIT_CHECK, "check", "failed")], 2),
-            ("failed", [(_AUDIT_CHECK, "check", "failed")], 3),
-            (
-                "failed",
-                [(_AUDIT_CHECK, "check", "failed"), ("model:customer_ltv", "node", "skipped")],
-                4,
-            ),
-        ], worker.log.read_text()
+        assert build == test_case.expected_build, worker.log.read_text()
+        assert reruns == test_case.expected_reruns, worker.log.read_text()

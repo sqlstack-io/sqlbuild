@@ -10,13 +10,29 @@ use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
 const MODEL_RESOURCE: &str = "model";
 const ERROR_SEVERITY: &str = "error";
 
-/// Each error-severity end-of-build audit that runs, by name, with the planned models built from every relation it reads, in execution order; one gating none is left out.
+/// Each error-severity end-of-build audit that runs and whose failure counts, by name, with the planned models built from every relation it reads, in execution order; one gating none is left out.
 pub(crate) fn audit_gates<'py>(
     audit_entries: &Bound<'py, PyAny>,
     (execution_order, downstream_deps): (&[Bound<'py, PyAny>], &Bound<'py, PyAny>),
     audits_not_run: &BTreeMap<String, Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py = downstream_deps.py();
+    let gates: Bound<'py, PyDict> = PyDict::new(py);
+    let mut gating: Vec<(String, Bound<'py, PyAny>)> = Vec::new();
+    for entry in audit_entries.try_iter()? {
+        let entry: Bound<'py, PyAny> = entry?;
+        let name: String = native_field(&entry, "name")?.extract()?;
+        if native_field(&entry, "attachment_kind")?.str()?.to_str()? == END_ATTACHMENT
+            && native_field(&entry, "severity")?.str()?.to_str()? == ERROR_SEVERITY
+            && !native_field(&entry, "ignore_failure")?.is_truthy()?
+            && !audits_not_run.contains_key(&name)
+        {
+            gating.push((name, native_field(&entry, "scope_deps")?));
+        }
+    }
+    if gating.is_empty() {
+        return Ok(gates);
+    }
     let mut readers: HashMap<String, Vec<String>> = HashMap::new();
     for (key, downstream) in downstream_deps.cast::<PyDict>()?.iter() {
         let reads: &mut Vec<String> = readers.entry(graph_id(&key)?).or_default();
@@ -30,22 +46,17 @@ pub(crate) fn audit_gates<'py>(
             models.push((graph_id(key)?, key));
         }
     }
-    let gates: Bound<'py, PyDict> = PyDict::new(py);
-    for entry in audit_entries.try_iter()? {
-        let entry: Bound<'py, PyAny> = entry?;
-        let name: String = native_field(&entry, "name")?.extract()?;
-        if native_field(&entry, "attachment_kind")?.str()?.to_str()? != END_ATTACHMENT
-            || native_field(&entry, "severity")?.str()?.to_str()? != ERROR_SEVERITY
-            || audits_not_run.contains_key(&name)
-        {
-            continue;
-        }
+    let mut built_from: HashMap<String, HashSet<String>> = HashMap::new();
+    for (name, reads) in gating {
         let mut common: Option<HashSet<String>> = None;
-        for read in native_field(&entry, "scope_deps")?.try_iter()? {
-            let built: HashSet<String> = descendants(&readers, &graph_id(&read?)?);
+        for read in reads.try_iter()? {
+            let read: String = graph_id(&read?)?;
+            let built: &HashSet<String> = built_from
+                .entry(read.clone())
+                .or_insert_with(|| descendants(&readers, &read));
             common = Some(match common {
-                None => built,
-                Some(common) => common.intersection(&built).cloned().collect(),
+                None => built.clone(),
+                Some(common) => common.intersection(built).cloned().collect(),
             });
         }
         let common: HashSet<String> = common.unwrap_or_default();

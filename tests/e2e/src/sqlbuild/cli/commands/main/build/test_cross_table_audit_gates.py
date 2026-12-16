@@ -10,42 +10,18 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     CrossTableAuditGateE2ETestCase,
+    CrossTableAuditPlanE2ETestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
-    REPO_ROOT,
-    prepare_inline_project,
-    query_duckdb,
-    run_sqb,
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    CROSS_TABLE_AUDIT_DATABASE,
+    prepare_cross_table_audit_project,
 )
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, run_sqb
 
-_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/cross_table_audit_gates"
-_DATABASE: str = "shop.duckdb"
 _ALL_TABLES: frozenset[str] = frozenset(
     {"orders", "customers", "order_summary", "customer_ltv", "ltv_report"}
 )
-
-
-def _project(*, tmp_path: Path, audit_severity: str, unknown_customer_id: int) -> Path:
-    files: dict[str, str] = {
-        str(path.relative_to(_FIXTURE)): path.read_text(encoding="utf-8")
-        for path in sorted(_FIXTURE.glob("sql/**/*.sql"))
-    }
-    files["sql/models/orders.sql"] = files["sql/models/orders.sql"].replace(
-        "99", str(unknown_customer_id)
-    )
-    audit: str = "sql/audits/singular/orders_have_customers.sql"
-    files[audit] = files[audit].replace("severity error", f"severity {audit_severity}")
-    return prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="cross_table_audit_gates",
-        repo_files={
-            "sqlbuild_project.toml": (
-                'name = "cross_table_audit_gates"\nadapter = "duckdb"\n\n'
-                f'[connection]\ndatabase = "{_DATABASE}"\n'
-            ),
-            **files,
-        },
-    )
+_GATE_LINE: str = "orders_have_customers  gates customer_ltv, ltv_report"
 
 
 @pytest.mark.parametrize(
@@ -85,7 +61,7 @@ def _project(*, tmp_path: Path, audit_severity: str, unknown_customer_id: int) -
 def test_given_an_audit_over_independent_tables_when_building_then_it_gates_their_common_descendants(
     test_case: CrossTableAuditGateE2ETestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = _project(
+    project_dir: Path = prepare_cross_table_audit_project(
         tmp_path=tmp_path,
         audit_severity=test_case.audit_severity,
         unknown_customer_id=test_case.unknown_customer_id,
@@ -99,7 +75,7 @@ def test_given_an_audit_over_independent_tables_when_building_then_it_gates_thei
     tables: frozenset[str] = frozenset(
         row[0]
         for row in query_duckdb(
-            db_path=project_dir / _DATABASE,
+            db_path=project_dir / CROSS_TABLE_AUDIT_DATABASE,
             sql=(
                 "SELECT table_name FROM information_schema.tables"
                 " WHERE table_schema = 'main' AND table_name NOT LIKE '\\_sqlbuild\\_%' ESCAPE '\\'"
@@ -113,21 +89,39 @@ def test_given_an_audit_over_independent_tables_when_building_then_it_gates_thei
     assert all(fragment in output for fragment in test_case.expected_output_fragments), output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CrossTableAuditPlanE2ETestCase(
+            description="the plan shows the models an error audit gates",
+            plan_options=(),
+            expected_gate_shown=True,
+            expected_json_gates={"orders_have_customers": ["customer_ltv", "ltv_report"]},
+        ),
+        CrossTableAuditPlanE2ETestCase(
+            description="an audit whose failures are ignored gates nothing",
+            plan_options=("--ignore-audit-failures",),
+            expected_gate_shown=False,
+            expected_json_gates={},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_an_audit_over_independent_tables_when_planning_then_the_plan_shows_what_it_gates(
-    tmp_path: Path,
+    test_case: CrossTableAuditPlanE2ETestCase, tmp_path: Path
 ) -> None:
-    project_dir: Path = _project(tmp_path=tmp_path, audit_severity="error", unknown_customer_id=99)
+    project_dir: Path = prepare_cross_table_audit_project(
+        tmp_path=tmp_path, audit_severity="error", unknown_customer_id=99
+    )
 
     text: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "plan"), project_dir=project_dir
+        command=("--no-color", "plan", *test_case.plan_options), project_dir=project_dir
     )
     as_json: subprocess.CompletedProcess[str] = run_sqb(
-        command=("plan", "--json"), project_dir=project_dir
+        command=("plan", "--json", *test_case.plan_options), project_dir=project_dir
     )
 
-    assert "orders_have_customers  gates customer_ltv, ltv_report" in text.stdout, (
-        text.stdout + text.stderr
+    assert (_GATE_LINE in text.stdout) is test_case.expected_gate_shown, text.stdout + text.stderr
+    assert json.loads(as_json.stdout)["audit_gates"] == test_case.expected_json_gates, (
+        as_json.stdout + as_json.stderr
     )
-    assert json.loads(as_json.stdout)["audit_gates"] == {
-        "orders_have_customers": ["customer_ltv", "ltv_report"]
-    }, as_json.stdout + as_json.stderr

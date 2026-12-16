@@ -29,7 +29,6 @@ type BuildNodeResult = (
     | PythonNodeExecutionResult
 )
 
-# What a scheduled node completes with: a node's result, or a gating audit's.
 type ScheduledResult = BuildNodeResult | AuditExecutionResult
 
 type ScheduledPythonNodes = ReadSidePythonExecutionTracker
