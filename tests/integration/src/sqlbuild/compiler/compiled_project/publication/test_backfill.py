@@ -16,14 +16,17 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     BackfillExecutionTestCase,
     GroupBackfillWindowTestCase,
     GroupLaunch,
+    WindowedBuildTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     cursorless_group_case,
     group_request,
+    run_sqb,
     scheduled_worker,
     wait_for_run,
 )
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
 
 @pytest.mark.parametrize(
@@ -296,4 +299,65 @@ def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_n
         assert completed["status"] == "success", worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.table_query).fetchall() == test_case.expected_rows
+    assert windows.read_text() == test_case.expected_windows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WindowedBuildTestCase(
+            description="a Python asset beside a model without a cursor takes the window",
+            select=("refund_window", "order_flags"),
+            expected_return_code=0,
+            expected_output="",
+            expected_windows="2|4\n",
+        ),
+        WindowedBuildTestCase(
+            description="a build of only a model without a cursor refuses the window",
+            select=("order_flags",),
+            expected_return_code=1,
+            expected_output="no selected node uses a cursor, so the window would be ignored",
+            expected_windows="",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_windowed_build_with_a_python_asset_when_planned_then_the_asset_takes_the_window(
+    test_case: WindowedBuildTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    windows: Path = tmp_path / "windows.txt"
+    windows.write_text("")
+    monkeypatch.setenv("WINDOWS_FILE", str(windows))
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=cursorless_group_case(test_case.description).files
+        | {
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\n'
+                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                '[targets.development]\nschema = "main"\n'
+            ),
+            "sql/models/order_flags.sql": (
+                "MODEL (description 'Order flags.', materialized table);\nSELECT 1 AS flag\n"
+            ),
+        },
+    )
+
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        project,
+        "--no-color",
+        "build",
+        "--target",
+        "development",
+        "--select",
+        *test_case.select,
+        "--start-cursor-int",
+        "2",
+        "--end-cursor-int",
+        "4",
+    )
+
+    assert built.returncode == test_case.expected_return_code, built.stdout + built.stderr
+    assert test_case.expected_output in built.stdout + built.stderr
     assert windows.read_text() == test_case.expected_windows

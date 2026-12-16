@@ -565,6 +565,19 @@ class GroupBackfillWindowTestCase:
 
 
 @dataclass(frozen=True)
+class WindowedBuildTestCase:
+    """A local build with a cursor window of `select`: the cursorless group's nodes and a model
+    without a cursor."""
+
+    description: str
+    select: tuple[str, ...]
+    expected_return_code: int
+    expected_output: str
+    # The windows the Python asset noted, one `start|end` line per run of it.
+    expected_windows: str
+
+
+@dataclass(frozen=True)
 class CalendarRejectionTestCase:
     description: str
     expression: str
