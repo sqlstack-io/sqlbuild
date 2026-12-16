@@ -12,7 +12,7 @@
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberEdgeData, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
@@ -202,8 +202,10 @@
 		const current = flow.edges;
 		const lit = id ? litEdges(id, current, untrack(() => flow.nodes), reach) : null;
 		const styled = current.map((e) => {
-			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
-			const style = edgeStyle(Math.max(1, count), !lit ? 'neutral' : lit.has(e.id) ? 'on' : 'dim', count === 0);
+			const data = e.data as Partial<MemberEdgeData> | undefined;
+			const count = data?.count ?? 1;
+			// An upstream not waited for stays dotted, and a wait with no lineage behind it dashed.
+			const style = edgeStyle(Math.max(1, count), !lit ? 'neutral' : lit.has(e.id) ? 'on' : 'dim', data?.notWaited ? 'dotted' : count === 0);
 			return e.style === style ? e : { ...e, style };
 		});
 		if (styled.some((e, i) => e !== current[i])) flow.edges = styled;
