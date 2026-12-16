@@ -66,7 +66,7 @@ _DATABRICKS_DETAIL_HEADER: tuple[tuple[object, ...], ...] = (
             metadata_rows=(("r", -1.0, 0),),
             expected_row_count=0,
             expected_detail=None,
-            expected_sql_fragment="namespace.nspname = 'dev'",
+            expected_sql_fragment="namespace.nspname IN ('dev')",
         ),
         RelationRowCountEstimateTestCase(
             description="postgres view is unknown",

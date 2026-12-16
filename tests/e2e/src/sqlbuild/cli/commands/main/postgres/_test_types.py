@@ -198,6 +198,7 @@ class PostgresOldNameGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     expected_new_table_error: str
     expected_plan_fragment: str
+    schema_prefix: str = "sqlbuild_old_name_grants"
 
 
 @dataclass(frozen=True)
@@ -340,3 +341,13 @@ class PostgresWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PostgresMixedCaseSchemaE2ETestCase:
+    """A model built twice in a target schema whose configured name has capitals."""
+
+    description: str
+    materialized: str
+    rebuilt_columns: str
+    expected_rows: tuple[tuple[object, ...], ...]

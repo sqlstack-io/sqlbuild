@@ -2689,13 +2689,13 @@ def _build_schemas_filter(
     *,
     schemas: tuple[str, ...] | None,
     column_name: str = "table_schema",
+    fold_unquoted: bool = False,
 ) -> str:
-    """Build an AND clause filtering to the given schemas."""
+    """Build an AND clause filtering to the given schemas, or also their lowered forms."""
 
     if schemas is None:
         return ""
-    quoted: str = ", ".join(_quote_sql_string(schema) for schema in schemas)
-    return f" AND {column_name} IN ({quoted})"
+    return _in_filter(values=schemas, column_name=column_name, fold_unquoted=fold_unquoted)
 
 
 def _build_names_filter(
@@ -2708,9 +2708,15 @@ def _build_names_filter(
 
     if not names:
         return ""
-    lowered: tuple[str, ...] = tuple(name.lower() for name in names) if fold_unquoted else ()
-    wanted: tuple[str, ...] = tuple(dict.fromkeys(names + lowered))
-    quoted: str = ", ".join(_quote_sql_string(name) for name in wanted)
+    return _in_filter(values=names, column_name=column_name, fold_unquoted=fold_unquoted)
+
+
+def _in_filter(*, values: tuple[str, ...], column_name: str, fold_unquoted: bool) -> str:
+    """`` AND column IN (...)`` over ``values``, adding their lowered forms when folding."""
+
+    lowered: tuple[str, ...] = tuple(value.lower() for value in values) if fold_unquoted else ()
+    wanted: tuple[str, ...] = tuple(dict.fromkeys(values + lowered))
+    quoted: str = ", ".join(_quote_sql_string(value) for value in wanted)
     return f" AND {column_name} IN ({quoted})"
 
 
