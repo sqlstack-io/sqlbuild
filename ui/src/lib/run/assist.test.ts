@@ -175,9 +175,13 @@ describe('the days for a date range', () => {
 		const job = days('sqb build --select job:core_build --start-cursor-ts ')!;
 		expect(job.items[0]).toMatchObject({ insert: '2026-12-15T00:00:00Z --end-cursor-ts', next: true });
 		expect(days('sqb build --select job:core_build --end-cursor-ts ')!.notes[0].text).toBe('Add `--start-cursor-ts` too');
-		// The plain flag a job run doesn't take is rewritten as the timestamp one.
+		// A job run takes the plain pair as typed, and goes on to its end in the same spelling.
 		const plain = days('sqb build --select job:core_build --start-cursor ')!;
-		expect(applyItem('sqb build --select job:core_build --start-cursor ', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor-ts 2026-12-15T00:00:00Z --end-cursor-ts ');
+		expect(applyItem('sqb build --select job:core_build --start-cursor ', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor 2026-12-15T00:00:00Z --end-cursor ');
+		expect(plain.notes.map((n) => n.text).join(' ')).not.toMatch(/Written as/);
+		// An end already given in the other spelling isn't added a second time.
+		const ended = days('sqb build --select job:core_build --end-cursor 2026-12-16T00:00:00Z --start-cursor-ts ')!;
+		expect(applyItem('sqb build --select job:core_build --end-cursor 2026-12-16T00:00:00Z --start-cursor-ts ', ended, ended.items[0]).text).toBe('sqb build --select job:core_build --end-cursor 2026-12-16T00:00:00Z --start-cursor-ts 2026-12-15T00:00:00Z ');
 	});
 
 	it('offers days after the plain cursor flags unless what is selected has integer cursors', () => {
@@ -209,7 +213,7 @@ describe('the days for a date range', () => {
 		const counted = days('sqb build --select job:core_build --start-cursor-ts -7')!;
 		expect(counted.items[0]).toMatchObject({ label: '-7d', insert: '2026-12-09T00:00:00Z --end-cursor-ts', next: true });
 		const plain = days('sqb build --select job:core_build --start-cursor -7')!;
-		expect(applyItem('sqb build --select job:core_build --start-cursor -7', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor-ts 2026-12-09T00:00:00Z --end-cursor-ts ');
+		expect(applyItem('sqb build --select job:core_build --start-cursor -7', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor 2026-12-09T00:00:00Z --end-cursor ');
 	});
 
 	it('counts days from the other end, and back from today for a first day', () => {
