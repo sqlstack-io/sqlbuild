@@ -190,6 +190,21 @@ test('a time end at its start is refused as sqb refuses it, and no check or plan
 	await expect(page.getByTestId('plan-range-chip')).toHaveText('Thu 10 Dec · 1 day', { timeout: 20_000 });
 });
 
+test('a whole day not over yet plans as typed while its list is open, and Enter closes the list', async ({ page }) => {
+	await page.goto('/plan?mock');
+	const command = field(page, 'Command');
+	const list = page.getByTestId('assist-dates');
+	await command.fill('');
+	await command.pressSequentially('sqb build --select customer_status --start-cursor-ts 2026-12-09T00:00:00Z --end-cursor-ts 2099-12-20');
+	await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
+	await expect(list.locator('[role=option].on')).toHaveCount(0);
+	await expect(page.getByTestId('plan-range-chip')).toHaveText(/^9 Dec( 2026)? – 20 Dec 2099 · /, { timeout: 20_000 });
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+	await command.press('Enter');
+	await expect(list).toHaveCount(0);
+	await expect(command).toHaveValue('sqb build --select customer_status --start-cursor-ts 2026-12-09T00:00:00Z --end-cursor-ts 2099-12-20');
+});
+
 test('when the date list closes under the calendar, the focus goes back to the command box', async ({ page }) => {
 	// The selection's cursors turn out to be integers only once the held check comes back, while the keys are in the calendar.
 	await page.addInitScript(() => {

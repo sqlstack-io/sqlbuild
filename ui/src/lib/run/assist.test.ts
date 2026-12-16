@@ -198,6 +198,8 @@ describe('the days for a date range', () => {
 		const later = days('sqb build --end-cursor-ts 2026-12-16')!;
 		expect([later.miss, later.unsure, later.items[0]?.day]).toEqual([null, true, '2026-12-15']);
 		expect(days('sqb build --start-cursor-ts 2027-01')!.dates?.typedDay).toBe('2027-01-01');
+		// A whole day not over yet is finished as typed, so it plans; part of one is still being typed.
+		expect([later.finished, days('sqb build --start-cursor-ts 2027-01-05')!.finished, days('sqb build --start-cursor-ts 2027-01')!.finished]).toEqual([true, true, false]);
 		const picked = dayItem(end, '2026-12-12');
 		expect(picked.insert).toBe('2026-12-13T00:00:00Z');
 		expect(picked.facts[1].text).toBe('3 days from 10 Dec');

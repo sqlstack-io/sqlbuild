@@ -63,6 +63,8 @@ export type Assist = {
 	items: Item[];
 	/** The first row only holds what was typed somewhere in it: nothing is highlighted, Enter keeps the text and Tab takes the top row. */
 	unsure?: boolean;
+	/** Enter takes the text as typed and closes the list, as picking a row would. */
+	done?: boolean;
 	/** Why the typed text matches nothing, when it doesn't. */
 	miss: string | null;
 	notes: Note[];
@@ -382,6 +384,8 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const dates = { side, other, today, chain: job && side === 'start' && !(END_FLAG in parts.flags) && !(PLAIN_FLAGS[1] in parts.flags), endFlag, typedDay, job };
 	// A full timestamp is finished as typed: the plan takes it, and Enter keeps it rather than picking a row.
 	const whole = /^\d{4}-\d{2}-\d{2}T\S+$/i.test(query) && !Number.isNaN(Date.parse(query));
+	// A whole day not over yet is finished as typed too: it plans as `sqb` plans it, with the list left open.
+	const finished = whole || (!!later && isDay(query));
 	// With the start just before it, the end being typed is held with it, so the plan doesn't see half a range.
 	const flagAt = all.indexOf(before);
 	const paired = side === 'end' && all[flagAt - 2]?.value === startFlag;
@@ -390,7 +394,7 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 		...(data.can('run.rewrite_history') ? [] : [{ tone: 'lock' as const, text: 'No access (`run.rewrite_history`)' }]),
 		{ tone: 'info', text: side === 'end' ? 'Whole UTC days, this one included' : 'Whole UTC days' }
 	];
-	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole || later, start: at.start, end: at.end, title, typed: miss || whole || later ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
+	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished, done: finished && !whole, unsure: whole || later, start: at.start, end: at.end, title, typed: miss || whole || later ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
 }
 
 /** The suggestions at the caret, or null when there is nothing to offer. */

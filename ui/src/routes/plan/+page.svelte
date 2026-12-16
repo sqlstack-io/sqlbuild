@@ -657,6 +657,7 @@
 			pick(items[0]);
 		} else if (e.key === 'Enter') {
 			settle();
+			if (assisted?.done) acOpen = false;
 		}
 	}
 
