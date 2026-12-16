@@ -58,3 +58,18 @@ class SqlServerSnapshotApplyE2ETestCase:
 class SqlServerLoaderRefusalE2ETestCase:
     description: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class SqlServerTableIndexE2ETestCase:
+    description: str
+    rerun_sql: str
+    expected_indexes: tuple[tuple[str, str], ...]
+    expected_rows_after_rerun: tuple[tuple[str, int, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerColumnstoreRefusalE2ETestCase:
+    description: str
+    expected_failure_fragments: tuple[str, ...]
+    expected_index_after_heap: tuple[tuple[str, str], ...]

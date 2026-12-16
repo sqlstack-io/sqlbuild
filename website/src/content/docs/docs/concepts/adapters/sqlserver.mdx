@@ -47,10 +47,60 @@ schema = "analytics_dev"
 | `password` | Database password |
 | `database` | Database name (default: `master`). Also accepts `dbname` as an alias. |
 | `login_timeout` | Seconds a connection attempt waits before it fails (default: `30`) |
+| `table_index` | Index of new model tables whose `sqlserver (...)` block sets none: `clustered_columnstore` (default) or `heap`. See [Table layout](#table-layout). |
 
 SQLBuild passes these fields to `pymssql.connect()` ([pymssql documentation](https://pymssql.readthedocs.io/en/stable/ref/pymssql.html)). The target remains authoritative for database and schema qualification.
 
 SQL Server supports schema-only, full-row, and bounded `sqb diff` comparisons.
+
+## Table layout
+
+SQLBuild gives every new table, incremental and snapshot model a clustered columnstore index, which
+compresses each column and lets SQL Server scan it in batches. Set `index` in a model's
+`sqlserver (...)` block to choose another layout:
+
+```sql
+MODEL (
+  description 'Current plan for each customer.',
+  materialized snapshot,
+  unique_key [customer_id],
+  snapshot_strategy check,
+  check_columns [plan],
+  sqlserver (index 'heap'),
+);
+```
+
+| `index` | New table |
+|---------|-----------|
+| `'clustered_columnstore'` (default) | Clustered columnstore index `sqb_columnstore` |
+| `'heap'` | No index |
+| `[order_id, ...]` | Clustered rowstore index `sqb_clustered` on the listed columns |
+
+To change the default for every model on a target, set `table_index = "heap"` on the target's
+connection. A model's `sqlserver (...)` block still wins.
+
+Prefer `heap` or a rowstore index for small lookup tables and for models whose builds update many
+rows, such as `merge` incremental models and snapshots that close many versions per run.
+
+### When SQL Server refuses columnstore
+
+A build fails with `A720` when the server can't create the columnstore index, and drops the table
+it was creating. SQL Server refuses columnstore for:
+
+- columns of a type columnstore can't hold, such as `xml`, `geography` and `sql_variant`;
+- editions and Azure SQL Database service tiers without columnstore indexes.
+
+The error repeats SQL Server's reason. Set `sqlserver (index 'heap')` on the model, or
+`table_index = "heap"` on the connection, and build again.
+
+### Details
+
+- SQLBuild sets the index when it creates a table. A table built before keeps its layout until
+  SQLBuild rebuilds it, such as after its query changes or with `--full-refresh`.
+- Changing a model's `sqlserver (...)` block rebuilds a table model. Incremental and snapshot models
+  keep their existing table and warn `PHYSICAL_LAYOUT_PENDING` until a `--full-refresh`, which loses
+  snapshot history.
+- Tables SQLBuild uses only during a build, such as change sets and staged inputs, stay heaps.
 
 ## Typed constants
 

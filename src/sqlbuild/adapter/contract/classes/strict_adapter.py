@@ -441,6 +441,18 @@ class StrictAdapter(
         del destination
         return ()
 
+    def create_table_index(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        layout: dict[str, Any],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Optional: give a new model table the index its layout block or connection sets."""
+
+        del connection, destination, layout, statement_recorder
+
     def supports_declared_keys(self) -> bool:
         """Optional: whether built tables carry the primary and foreign keys models declare."""
 

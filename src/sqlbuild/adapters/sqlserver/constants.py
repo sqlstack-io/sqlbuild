@@ -38,3 +38,10 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
     "there is already an object named",
     "an index or statistics with name",
 )
+INDEX_FIELD: str = "index"
+TABLE_INDEX_KEY: str = "table_index"
+HEAP_INDEX: str = "heap"
+COLUMNSTORE_INDEX: str = "clustered_columnstore"
+COLUMNSTORE_INDEX_NAME: str = "sqb_columnstore"
+COLUMNSTORE_REFUSAL_CODE: str = "A720"
+COLUMNSTORE_REFUSAL_ERRORS: frozenset[int] = frozenset({35315, 35338, 35343, 35464, 40536})

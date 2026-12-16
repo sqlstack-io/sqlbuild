@@ -19,9 +19,7 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_model_config::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
-use sqlbuild_model_config::model_validation::constants::{
-    INDEX_KEY, LAYOUT_BLOCK_KEYS, SQLSERVER_DEFAULT_INDEX, SQLSERVER_LAYOUT_BLOCK,
-};
+use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 use sqlbuild_model_config::model_validation::main::layout_block_for_dialect::layout_block_for_dialect;
 
 use crate::planner_strategy::_helpers::cursor_types::cursor_type_warning_record;
@@ -333,7 +331,7 @@ fn expected_output_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     Ok(PyTuple::new(py, names)?.into_any())
 }
 
-/// The model's physical table layout: the fields of the layout block its adapter applies, and SQL Server's default index.
+/// The model's physical table layout: the fields of the layout block its adapter applies.
 fn storage_fields<'py>(
     request: &ModelEntryDecisions<'py>,
     values: &ConfigValues<'py>,
@@ -352,9 +350,6 @@ fn storage_fields<'py>(
         for (field, value) in fields.iter() {
             storage.set_item(field, value)?;
         }
-    }
-    if block == Some(SQLSERVER_LAYOUT_BLOCK) && !storage.contains(INDEX_KEY)? {
-        storage.set_item(INDEX_KEY, SQLSERVER_DEFAULT_INDEX)?;
     }
     entry.set_item("physical_storage", storage)
 }

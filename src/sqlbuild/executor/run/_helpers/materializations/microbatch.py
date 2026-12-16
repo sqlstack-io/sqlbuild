@@ -3105,7 +3105,7 @@ def _enforce_microbatch_types(
                 staging_schema=targets.target_schema,
                 staging_table=targets.delta_table,
                 declared_columns=declared_columns,
-                table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
+                table_config={"table_type": TableType.TRANSIENT},
                 statement_recorder=state.statement_recorder,
             )
     except Exception as exc:

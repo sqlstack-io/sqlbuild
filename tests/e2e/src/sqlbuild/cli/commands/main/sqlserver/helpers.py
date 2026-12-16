@@ -15,6 +15,22 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 
 _WAFFLE_LOADERS_FILE: str = "python/nodes/loaders/waffle_sources/loaders.py"
 
+_TABLE_INDEX_BLOCKS: tuple[tuple[str, str], ...] = (
+    ("default", ""),
+    ("heap", ",\n  sqlserver (index 'heap')"),
+    ("clustered", ",\n  sqlserver (index [order_id])"),
+)
+_TABLE_INDEX_MODEL_HEADERS: tuple[tuple[str, str], ...] = (
+    ("table", "materialized table"),
+    ("merge", "materialized incremental,\n  incremental_strategy merge,\n  unique_key [order_id]"),
+    ("append", "materialized incremental,\n  incremental_strategy append"),
+    (
+        "snapshot",
+        "materialized snapshot,\n  unique_key [order_id],\n  snapshot_strategy timestamp,\n"
+        "  updated_at updated_at",
+    ),
+)
+
 
 def build_unique_schema_name(*, prefix: str) -> str:
     suffix: str = uuid.uuid4().hex[:10]
@@ -372,3 +388,55 @@ def _rewrite(path: Path, replacement: tuple[str, str]) -> None:
     text: str = path.read_text(encoding="utf-8")
     assert old in text, f"{path} no longer contains {old!r}; update the SQL Server fixture"
     path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def build_sqlserver_table_index_project_files(
+    *, project_toml: str, schema_name: str
+) -> dict[str, str]:
+    """A table, merge, append and snapshot model for each `sqlserver (index ...)` setting."""
+
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Orders the test writes.\n"
+            f"    schema: {schema_name}\n"
+        ),
+    }
+    for suffix, block in _TABLE_INDEX_BLOCKS:
+        for kind, header in _TABLE_INDEX_MODEL_HEADERS:
+            files[f"sql/models/{kind}_{suffix}.sql"] = (
+                f"MODEL (description 'Orders as a {kind} with index {suffix}.',\n"
+                f"  {header}{block}\n);\n\n"
+                'SELECT order_id, amount, updated_at FROM __source("raw_orders")\n'
+            )
+    return files
+
+
+def fetch_sqlserver_table_indexes(
+    *, schema_name: str, config: dict[str, object]
+) -> tuple[tuple[str, str], ...]:
+    rows: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql="SELECT t.name, i.type_desc FROM sys.tables t "
+        "JOIN sys.schemas s ON s.schema_id = t.schema_id "
+        "JOIN sys.indexes i ON i.object_id = t.object_id AND i.index_id IN (0, 1) "
+        f"WHERE s.name = '{schema_name}' AND t.name <> 'raw_orders' "
+        "AND t.name NOT LIKE '[_]sqlbuild%' ORDER BY t.name",
+        config=config,
+    )
+    return tuple((str(name), str(kind)) for name, kind in rows)
+
+
+def fetch_sqlserver_model_rows(
+    *, schema_name: str, names: tuple[str, ...], config: dict[str, object]
+) -> tuple[tuple[str, int, str], ...]:
+    """Each model's row count and amount total, the second as text so decimals compare exactly."""
+
+    union: str = " UNION ALL ".join(
+        f"SELECT '{name}' AS name, COUNT(*) AS row_count, CAST(SUM(amount) AS NVARCHAR(40)) "
+        f"AS total FROM {relation_name(schema_name=schema_name, name=name)}"
+        for name in names
+    )
+    rows: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=f"SELECT name, row_count, total FROM ({union}) AS counts ORDER BY name", config=config
+    )
+    return tuple((str(name), int(str(count)), str(total)) for name, count, total in rows)

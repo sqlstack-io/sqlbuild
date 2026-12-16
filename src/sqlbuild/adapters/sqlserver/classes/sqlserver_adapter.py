@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    PHYSICAL_STORAGE_CONFIG_KEY,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
@@ -64,7 +65,6 @@ from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
-from sqlbuild.adapter.contract.main.layout_items import layout_items
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
@@ -126,6 +126,11 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
     sqlserver_relation_grants,
 )
 from sqlbuild.adapters.sqlserver._helpers.relation_comments import render_relation_comments
+from sqlbuild.adapters.sqlserver._helpers.table_index import (
+    columnstore_refusal,
+    table_index,
+    table_index_sql,
+)
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
@@ -137,6 +142,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
     ENDED_SESSION_ERROR,
     HIDDEN_SESSIONS_MESSAGE,
+    INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
@@ -280,13 +286,19 @@ class SqlServerAdapter(
             login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
             autocommit=True,
         )
-        return _SqlServerConnection(raw_connection)
+        return _SqlServerConnection(raw_connection, table_index=table_index(config))
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
-        return self._rerun_lost_create(
-            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
-        )
+        try:
+            return self._rerun_lost_create(
+                run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+            )
+        except Exception as error:
+            refusal: AdapterUserError | None = columnstore_refusal(error=error, sql=sql)
+            if refusal is None:
+                raise
+            raise refusal from error
 
     def close(self, connection: _SqlServerConnection) -> None:
         connection.close()
@@ -1361,25 +1373,30 @@ class SqlServerAdapter(
             statements=self.render_create_table_as(destination=destination, sql=sql),
             statement_recorder=statement_recorder,
         )
-        index_statements: tuple[str, ...] = self.render_table_index(
-            destination=destination, layout=physical_layout(config)
+        if PHYSICAL_STORAGE_CONFIG_KEY in (config or {}):
+            self.create_table_index(
+                connection=connection,
+                destination=destination,
+                layout=physical_layout(config),
+                statement_recorder=statement_recorder,
+            )
+
+    def create_table_index(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        layout: dict[str, Any],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        statements: tuple[str, ...] = table_index_sql(
+            destination=destination,
+            index=layout.get(INDEX_FIELD, connection.table_index),
+            render_identifier=self.render_identifier,
         )
-        statement_recorder.record_many(index_statements)
-        for statement in index_statements:
+        statement_recorder.record_many(statements)
+        for statement in statements:
             self.execute(connection=connection, sql=statement)
-
-    def render_table_index(self, *, destination: str, layout: dict[str, Any]) -> tuple[str, ...]:
-        """The statement giving a new table its `sqlserver (index ...)`; a heap needs none."""
-
-        index: object = layout.get("index", "heap")
-        if index == "heap":
-            return ()
-        if index == "clustered_columnstore":
-            return (f"CREATE CLUSTERED COLUMNSTORE INDEX sqb_columnstore ON {destination}",)
-        columns: str = ", ".join(
-            self.render_identifier(column.strip("`")) for column in layout_items(index)
-        )
-        return (f"CREATE CLUSTERED INDEX sqb_clustered ON {destination} ({columns})",)
 
     def create_view_as(
         self,

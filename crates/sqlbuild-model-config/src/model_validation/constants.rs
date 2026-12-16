@@ -351,8 +351,6 @@ pub const INDEX_KEY: &str = "index";
 pub const SQLSERVER_LAYOUT_FIELDS: [&str; 1] = [INDEX_KEY];
 /// The named SQL Server table indexes; a list of columns names a clustered rowstore index instead.
 pub const SQLSERVER_INDEX_KINDS: [&str; 2] = ["clustered_columnstore", "heap"];
-/// The index a SQL Server model table gets when its block sets none.
-pub const SQLSERVER_DEFAULT_INDEX: &str = "clustered_columnstore";
 /// The fields of a `clickhouse (...)` block.
 pub const CLICKHOUSE_LAYOUT_FIELDS: [&str; 5] = [
     ENGINE_KEY,
