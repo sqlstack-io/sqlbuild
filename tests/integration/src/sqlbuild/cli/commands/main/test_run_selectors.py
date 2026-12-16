@@ -92,9 +92,9 @@ def test_given_a_failed_local_build_when_planning_with_run_selectors_then_its_re
             expected_audits=[],
         ),
         RunSelectorPlanTestCase(
-            description="skipped: plans only the node a fail-fast build skipped for its failure",
-            selectors=("skipped:{run}",),
-            expected_models=["mmm_reads_broken"],
+            description="skipped: holds back the reader of the failure, not the node never reached",
+            selectors=("+skipped:{run}",),
+            expected_models=["aaa_broken", "mmm_reads_broken"],
             expected_audits=[],
         ),
     ],
@@ -106,7 +106,18 @@ def test_given_a_fail_fast_local_build_when_planning_with_run_selectors_then_unr
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     write_run_selector_project(tmp_path, files=FAIL_FAST_SELECTOR_PROJECT_FILES)
-    main(["--project-dir", str(tmp_path), "--no-color", "build", "--no-tests", "--fail-fast"])
+    main(
+        [
+            "--project-dir",
+            str(tmp_path),
+            "--no-color",
+            "build",
+            "--no-tests",
+            "--fail-fast",
+            "--concurrency",
+            "1",
+        ]
+    )
     capsys.readouterr()
     [run_id] = recalled_run_ids(tmp_path)
     selectors: list[str] = [selector.format(run=run_id) for selector in test_case.selectors]

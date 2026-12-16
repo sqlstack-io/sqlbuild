@@ -9,13 +9,8 @@ pub(crate) const RESOURCE_TERMINALS: [&str; 3] = [
     RESOURCE_FAILED_EVENT,
     RESOURCE_SKIPPED_EVENT,
 ];
-pub(crate) const RESOURCE_SKIP_CODES: [&str; 5] = [
-    "dependency",
-    "explicit",
-    "fan_in",
-    "scheduler",
-    "stopped",
-];
+pub(crate) const RESOURCE_SKIP_CODES: [&str; 5] =
+    ["dependency", "explicit", "fan_in", "scheduler", "stopped"];
 pub(crate) const FAILED_STATUS: &str = "failed";
 pub(crate) const SKIPPED_STATUS: &str = "skipped";
 pub(crate) const LOADER_KIND: &str = "loader";
