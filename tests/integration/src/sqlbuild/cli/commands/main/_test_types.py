@@ -1809,6 +1809,14 @@ class UnrecordedRunSettingsTestCase:
 
 
 @dataclass(frozen=True)
+class AuditSelectorRefusalTestCase:
+    description: str
+    # The command after the project options, on a project whose clone may copy `prod` into `dev`.
+    arguments: tuple[str, ...]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class RunSelectorRefusalTestCase:
     description: str
     # The plan's selectors; `{short}` is the failed run's first 7 characters.

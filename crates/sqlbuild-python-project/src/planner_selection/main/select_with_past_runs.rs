@@ -5,7 +5,7 @@ use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyFrozenSet;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 
-/// `--select` minus `--exclude` on `project`'s `graph`, where run selectors read the past runs the command reads and `audit:` names `project`'s audits, which the result leaves out; adds the functions selected models need.
+/// `--select` minus `--exclude` on `project`'s `graph`, where run selectors read the past runs the command reads, less the audits they ran, and `audit:` is refused; adds the functions selected models need.
 pub fn select_with_past_runs<'py>(
     project: &Bound<'py, PyAny>,
     graph: &ProjectGraph,

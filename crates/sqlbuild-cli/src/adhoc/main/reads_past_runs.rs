@@ -1,4 +1,4 @@
-//! Which commands' selectors read past runs and select audits by name.
+//! Which commands' selectors read past runs.
 
 use crate::adhoc::constants::{INHERIT_DEST, PAST_RUN_ONLY_COMMANDS};
 use crate::argv::main::command_takes_option::command_takes_option;

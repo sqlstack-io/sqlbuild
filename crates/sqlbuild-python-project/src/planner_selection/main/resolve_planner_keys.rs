@@ -15,7 +15,7 @@ pub fn resolve_planner_keys<'py>(
     selectors: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Vec<ObjectKey>, BTreeSet<String>)> {
     let (audits, nodes): (Vec<ObjectKey>, Vec<ObjectKey>) =
-        resolve_graph_keys(Some(project), graph, selectors)?
+        resolve_graph_keys(Some(project), graph, selectors, true)?
             .into_iter()
             .partition(|key| key.0 == AUDIT_KIND);
     Ok((nodes, audits.into_iter().map(|(_, name)| name).collect()))

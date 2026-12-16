@@ -175,8 +175,8 @@ is in the selection: when the build doesn't build the target, the audit runs aft
 against the target as it is. `sqb plan` lists audits selected by name under `Audits`, and its
 `--json` output under `audits`.
 
-`plan`, `check` and the commands that run nodes (`build`, `test`, `audit`, `seed`, `load`,
-`freshness` and `clone`) accept `audit:`; other commands, such as `compile`, reject it with `S010`.
+`plan`, `check`, `build`, `test`, `audit`, `seed` and `load` accept `audit:`; other commands, such
+as `freshness`, `clone` and `compile`, reject it with `S010`.
 
 ## Graph expansion
 

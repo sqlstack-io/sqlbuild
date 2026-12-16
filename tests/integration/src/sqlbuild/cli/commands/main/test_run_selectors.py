@@ -11,6 +11,7 @@ from _pytest.capture import CaptureResult
 
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    AuditSelectorRefusalTestCase,
     InheritedRunSettingsTestCase,
     InheritedWindowRebuildTestCase,
     PastRunCommandTestCase,
@@ -210,6 +211,50 @@ def test_given_a_local_build_when_freshness_or_a_clone_selects_its_run_then_it_s
         exit_code,
         json.loads(recorded_build_settings(tmp_path, test_case.arguments[0])[0] or "null"),
     ) == (0, test_case.expected_settings), captured.out + captured.err
+
+
+AUDIT_REFUSAL: str = (
+    "error[S010]: selector 'audit:a_matches_c' selects an audit; "
+    "only plan, check, build, test, audit, seed and load select audits"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AuditSelectorRefusalTestCase(
+            description="freshness refuses audit: rather than checking no sources",
+            arguments=("freshness", "--select", "audit:a_matches_c"),
+            expected_error=AUDIT_REFUSAL,
+        ),
+        AuditSelectorRefusalTestCase(
+            description="a clone refuses audit: rather than copying nothing",
+            arguments=("clone", "--select", "audit:a_matches_c", "--from", "prod"),
+            expected_error=AUDIT_REFUSAL,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_selector_when_freshness_or_a_clone_resolves_it_then_it_is_refused(
+    test_case: AuditSelectorRefusalTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_run_selector_project(tmp_path)
+    with (tmp_path / "sqlbuild_project.toml").open("a", encoding="utf-8") as config:
+        _ = config.write(
+            '\n[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\n'
+            "allow_as_clone_origin = true\n\n[targets.dev.clone]\n"
+            "allow_as_clone_destination = true\n"
+        )
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.arguments])
+    captured: CaptureResult[str] = capsys.readouterr()
+
+    assert (exit_code != 0, test_case.expected_error in captured.err + captured.out) == (
+        True,
+        True,
+    ), captured.out + captured.err
 
 
 @pytest.mark.parametrize(
