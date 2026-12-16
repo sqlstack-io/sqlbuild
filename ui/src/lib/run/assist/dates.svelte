@@ -33,6 +33,9 @@
 	let keyed = $state<string | null>(null);
 	/** The day shown: the one the keys are on, else the one the highlighted row means. */
 	const preview = $derived(keyed ?? result.items[index]?.day ?? null);
+	let grid = $state<ReturnType<typeof MonthGrid>>();
+	/** The keys go from the rows into the calendar: onto the day already typed for this end, or yesterday when none is. */
+	export const enterCalendar = () => grid?.enter(dates.typedDay ?? yesterday);
 	/**
 	 * Setting the last day of a range that has its first: the calendar opens on the first day's month, where the
 	 * range starts, and not on yesterday's, which the first row means. Once a day is typed or the highlight moved, it
@@ -80,6 +83,7 @@
 		</div>
 		<div class="pane">
 			<MonthGrid
+				bind:this={grid}
 				single
 				zoom
 				keys

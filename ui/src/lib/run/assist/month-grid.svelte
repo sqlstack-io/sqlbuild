@@ -148,6 +148,24 @@
 		if (top) top.focus();
 		else onexit?.();
 	}
+	/** Puts the focus on `day`, with its month brought into view. */
+	const focusOn = (day: string) =>
+		refocus(
+			() => {
+				at = day;
+				if (day < first) move(monthsBetween(first, day));
+				else if (day > monthEnd(months[count - 1])) move(monthsBetween(months[count - 1], day));
+			},
+			() => el?.querySelector<HTMLElement>(`[data-day="${day}"]`)
+		);
+	/**
+	 * The focus comes in from outside: on `day`, or the nearest day that can be picked, whatever month is showing; on
+	 * the months or the years when those are showing.
+	 */
+	export async function enter(day: string) {
+		if (view !== 'days') return (stopTile() ?? heading())?.focus();
+		await focusOn(day > max ? max : min && day < min ? min : day);
+	}
 	/** The day the focus goes to in a month just picked: the day drawn when it is there, else its first that can be picked. */
 	const dayToFocus = (month: string) => (start && monthStart(start) === month && !off(start) ? start : min && month < min ? min : month);
 	async function onkeydown(e: KeyboardEvent) {
@@ -170,15 +188,7 @@
 			const above = addDays(target.dataset.day, -7);
 			if (e.key === 'ArrowUp' && (above < monthStart(target.dataset.day) || (!!min && above < min))) return up();
 			const wanted = addDays(target.dataset.day, STEPS[e.key]);
-			const day = wanted > max ? max : min && wanted < min ? min : wanted;
-			await refocus(
-				() => {
-					at = day;
-					if (day < first) move(monthsBetween(first, day));
-					else if (day > monthEnd(months[count - 1])) move(monthsBetween(months[count - 1], day));
-				},
-				() => el?.querySelector<HTMLElement>(`[data-day="${day}"]`)
-			);
+			await focusOn(wanted > max ? max : min && wanted < min ? min : wanted);
 		} else if (target.classList.contains('tile')) {
 			const all = tiles();
 			const i = all.indexOf(target);
@@ -231,7 +241,7 @@
 <!-- What can't be picked is `aria-disabled`, not `disabled`: a press on a disabled button reaches no handler, so the command box would lose the focus and its list would close. -->
 <!-- The keys of the buttons inside are handled here, in one place. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="cal" bind:this={el} role="group" aria-label="Calendar, UTC days" data-testid="month-grid" tabindex="-1" {onkeydown} onfocusout={(e) => !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && (at = null)}>
+<div class="cal" bind:this={el} role="group" aria-label="Calendar, UTC days" data-testid="month-grid" tabindex="-1" {onkeydown} onfocusout={(e) => !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && ((at = null), (moved = { base: '', by: 0 }))}>
 	<!-- raw-button: the calendar's earlier arrow -->
 	<button class="nav prev" type="button" tabindex={keys && !zoom ? 0 : -1} aria-label="Earlier" title="Earlier" class:off={earlierOff} aria-disabled={earlierOff} onclick={() => !earlierOff && step(-1)}><ChevronLeftIcon size={14} /></button>
 	<!-- raw-button: the calendar's later arrow -->

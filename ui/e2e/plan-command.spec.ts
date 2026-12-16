@@ -169,27 +169,33 @@ test('the date list’s calendar takes the keys: Down from the last row, arrows,
 	const command = field(page, 'Command');
 	const list = page.getByTestId('assist-dates');
 	const focused = page.locator('[data-testid=month-grid] :focus');
-	const toCalendar = async () => {
-		await command.fill('sqb build --select customer_status --start-cursor-ts ');
+	const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+	const yesterday = day(Date.now() - 86_400_000);
+	const toCalendar = async (typed = '') => {
+		await command.fill(`sqb build --select customer_status --start-cursor-ts ${typed}`);
 		await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
 		const rows = await list.getByRole('option').count();
-		// The first row starts highlighted; Down from the last one goes on into the calendar, on the first of a month.
+		// The first row starts highlighted; Down from the last one goes on into the calendar.
 		for (let i = 1; i <= rows; i++) await command.press('ArrowDown');
-		await expect(focused).toHaveAttribute('data-day', /-01$/);
-		return (await focused.getAttribute('data-day'))!;
 	};
-	const first = await toCalendar();
+	// With nothing typed, the keys start on yesterday, the last day that can be picked.
+	await toCalendar();
+	await expect(focused).toHaveAttribute('data-day', yesterday);
 	await expect(list.locator('.keys')).toContainText('↓ calendar');
 	// The day the keys are on is the one said under the calendar; the list stays open while the focus is in it.
-	await page.keyboard.press('ArrowRight');
-	const next = first.replace(/-01$/, '-02');
-	await expect(focused).toHaveAttribute('data-day', next);
-	await expect(page.getByTestId('assist-dates-said')).toContainText(`From ${new Date(`${next}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')}`);
+	await page.keyboard.press('ArrowLeft');
+	const before = day(Date.now() - 2 * 86_400_000);
+	await expect(focused).toHaveAttribute('data-day', before);
+	await expect(page.getByTestId('assist-dates-said')).toContainText(`From ${new Date(`${before}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')}`);
 	await page.keyboard.press('Enter');
-	await expect(command).toHaveValue(`sqb build --select customer_status --start-cursor-ts ${next}T00:00:00Z `);
+	await expect(command).toHaveValue(`sqb build --select customer_status --start-cursor-ts ${before}T00:00:00Z `);
 	await expect(command).toBeFocused();
+	// A day already typed is where the keys start; a month alone starts on its first day.
+	await toCalendar('2026-11-20');
+	await expect(focused).toHaveAttribute('data-day', '2026-11-20');
+	await toCalendar('2026-11');
+	await expect(focused).toHaveAttribute('data-day', '2026-11-01');
 	// Up from the first week goes to the heading, and Up again back to the command with its list open.
-	await toCalendar();
 	await page.keyboard.press('ArrowUp');
 	await expect(focused).toHaveAttribute('data-testid', 'month-grid-zoom');
 	await page.keyboard.press('ArrowUp');
@@ -197,7 +203,7 @@ test('the date list’s calendar takes the keys: Down from the last row, arrows,
 	await expect(list).toBeVisible();
 	// Esc from the calendar does the same.
 	await command.press('ArrowDown');
-	await expect(focused).toHaveAttribute('data-day', /-01$/);
+	await expect(focused).toHaveAttribute('data-day', '2026-11-01');
 	await page.keyboard.press('Escape');
 	await expect(command).toBeFocused();
 	await expect(list).toBeVisible();
