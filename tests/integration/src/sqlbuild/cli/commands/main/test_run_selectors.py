@@ -269,7 +269,7 @@ def test_given_a_local_build_when_freshness_or_a_clone_selects_its_run_then_it_s
 
 AUDIT_REFUSAL: str = (
     "error[S010]: selector 'audit:a_matches_c' selects an audit; "
-    "only plan, check, build, test, audit, seed and load select audits"
+    "only plan, build, test, audit, seed and load select audits"
 )
 
 

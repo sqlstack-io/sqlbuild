@@ -464,6 +464,45 @@ def test_given_invalid_lineage_target_when_running_then_explains_the_error(
 @pytest.mark.parametrize(
     "test_case",
     (
+        LineageErrorCliTestCase(
+            description="job group selector with depth is refused like a job selector",
+            command=("lineage", "--select", "job_group:nightly_orders_job_group", "--depth", "1"),
+            expected_fragments=("C309",),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_job_group_selector_when_expanding_by_depth_then_refuses_like_a_job(
+    test_case: LineageErrorCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_lineage_cache_project(tmp_path=tmp_path)
+    orchestration_dir: Path = project_dir / "orchestration"
+    (orchestration_dir / "jobs").mkdir(parents=True)
+    (orchestration_dir / "job_groups").mkdir()
+    (orchestration_dir / "jobs" / "orders_job.toml").write_text(
+        'name = "orders_job"\ndescription = "Orders."\nselect = "fact_orders"\n',
+        encoding="utf-8",
+    )
+    (orchestration_dir / "job_groups" / "nightly_orders_job_group.toml").write_text(
+        'name = "nightly_orders_job_group"\ndescription = "Nightly orders."\n'
+        'jobs = ["orders_job"]\n',
+        encoding="utf-8",
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command,
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    for fragment in test_case.expected_fragments:
+        assert fragment in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
         DiamondLineageTreeCliTestCase(
             description="downstream tree expands each shared model once",
             command=("--no-color", "lineage", "orders_0", "--direction", "downstream"),
