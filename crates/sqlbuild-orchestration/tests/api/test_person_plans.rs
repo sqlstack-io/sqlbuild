@@ -420,7 +420,8 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     {"name": "customers", "action": "create_view", "reason": "no_change", "config_diff": ["-a", "+b"],
                         "config_change": "full_refresh true → false"}],
                 "warnings": [{"severity": "warning", "message": "connect failed: db_password=orders-pass"}],
-                "python_nodes": [{"name": "orders_export", "identity_diff": {"source_diff": ["-a", "+b"]}}],
+                "python_nodes": [{"name": "orders_export", "identity_diff": {"source_diff": ["-a", "+b"]},
+                    "identity_diff_stats": {"source": {"added": 1, "removed": 1, "whitespace_only": false}}}],
                 "timings": {"total_seconds": 1.5, "steps": [{"name": "Reading warehouse state", "seconds": 1.0}, {"name": "Other", "seconds": 0.5}], "planned_from": "synced_state",
                     "reused_from": test_case.reused_from, "work": {"plan_model_entries": 2}},
             });
@@ -473,6 +474,9 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
             );
             assert!(
                 document["python_nodes"][0].get("identity_diff").is_none()
+                    && document["python_nodes"][0]
+                        .get("identity_diff_stats")
+                        .is_none()
                     && document["models"][0].get("query_diff").is_none()
                     && document["models"][0].get("config_diff").is_none(),
                 "{description}: viewers lack view.sql",
