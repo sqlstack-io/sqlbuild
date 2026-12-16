@@ -13,7 +13,8 @@ pub(crate) async fn decide_person_scopes(
     principal_id: Uuid,
     scopes: (&str, &[PermissionScope]),
 ) -> Result<(ControlTransaction, Option<Vec<Option<String>>>), ControlError> {
-    let (transaction, grants) = decide_person_grants(transaction, (principal_id, DefaultRole::None), scopes).await?;
+    let (transaction, grants) =
+        decide_person_grants(transaction, (principal_id, DefaultRole::None), scopes).await?;
     let Some(grants) = grants else {
         return Ok((transaction, None));
     };

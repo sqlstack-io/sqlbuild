@@ -22,13 +22,19 @@ pub(crate) fn show_run(
         let family: RunFamily = reader
             .get((scope, &["runs", id, "family"]), &[], "Reading the run")
             .await?;
-        let (mut run, related): (Vec<RunRecord>, Vec<RunRecord>) =
-            family.runs.into_iter().partition(|run| run.run_id == run_id);
-        let run = run
-            .pop()
-            .ok_or_else(|| Error::other("the server has no such run in this location and target"))?;
+        let (mut run, related): (Vec<RunRecord>, Vec<RunRecord>) = family
+            .runs
+            .into_iter()
+            .partition(|run| run.run_id == run_id);
+        let run = run.pop().ok_or_else(|| {
+            Error::other("the server has no such run in this location and target")
+        })?;
         let nodes: Vec<RunNodeRecord> = reader
-            .get((scope, &["runs", id, "nodes"]), &[], "Reading the run's nodes")
+            .get(
+                (scope, &["runs", id, "nodes"]),
+                &[],
+                "Reading the run's nodes",
+            )
             .await?;
         let root_failures: Vec<JobGroupRootFailure> = reader
             .get(

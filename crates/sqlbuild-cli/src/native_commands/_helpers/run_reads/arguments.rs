@@ -36,7 +36,11 @@ pub(crate) fn run_scope(namespace: &Namespace) -> Result<RunScope, String> {
 }
 
 /// A positive whole number option, or `default` when it was not given.
-fn positive(namespace: &Namespace, (name, option): (&str, &str), default: u32) -> Result<u32, String> {
+fn positive(
+    namespace: &Namespace,
+    (name, option): (&str, &str),
+    default: u32,
+) -> Result<u32, String> {
     match namespace.get(name) {
         Some(Value::Int(number)) => match number.parse::<u32>() {
             Ok(number) if number > 0 => Ok(number),
@@ -69,7 +73,10 @@ pub(crate) fn runs_request(namespace: &Namespace) -> Result<(Option<Uuid>, RunsF
     let given = text(namespace, "runs_run_id");
     match text(namespace, "runs_action").as_deref() {
         Some("show") => Ok((
-            Some(run_id(given, "runs show needs a run ID, for example sqb runs show <run-id>")?),
+            Some(run_id(
+                given,
+                "runs show needs a run ID, for example sqb runs show <run-id>",
+            )?),
             filter,
         )),
         _ if given.is_some() => Err("a run ID goes with show: sqb runs show <run-id>".into()),

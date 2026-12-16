@@ -40,7 +40,11 @@ pub(crate) fn read_runs(
     (output, received.try_iter().collect())
 }
 
-fn answer(listener: &std::net::TcpListener, answers: &[(u16, String)], sent: &mpsc::Sender<String>) {
+fn answer(
+    listener: &std::net::TcpListener,
+    answers: &[(u16, String)],
+    sent: &mpsc::Sender<String>,
+) {
     for (status, body) in answers {
         let (stream, _) = listener.accept().expect("accept request");
         let mut reader = BufReader::new(stream);

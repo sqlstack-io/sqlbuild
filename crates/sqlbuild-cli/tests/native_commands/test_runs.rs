@@ -83,7 +83,8 @@ fn given_a_control_server_when_reading_runs_and_logs_then_the_cli_sends_the_righ
         },
     ];
     for test_case in test_cases {
-        let (output, requests) = read_runs(test_case.key, test_case.arguments, &(test_case.answers)());
+        let (output, requests) =
+            read_runs(test_case.key, test_case.arguments, &(test_case.answers)());
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         let keyed: usize = requests

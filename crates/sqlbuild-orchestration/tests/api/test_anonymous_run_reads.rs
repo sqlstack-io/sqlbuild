@@ -184,10 +184,7 @@ fn given_anonymous_run_reads_are_on_when_a_read_carries_bad_credentials_then_the
             );
             let anonymous = read_as(&url, &[]).await.status().as_u16();
             let header = (test_case.header.0, test_case.header.1.to_owned());
-            let credentialed = read_as(&url, &[header])
-                .await
-                .status()
-                .as_u16();
+            let credentialed = read_as(&url, &[header]).await.status().as_u16();
             assert_eq!(
                 (anonymous, credentialed),
                 test_case.expected_statuses,
@@ -206,7 +203,10 @@ fn given_anonymous_run_reads_are_on_when_any_documented_route_is_called_without_
     let test_cases = [AnonymousRouteTestCase {
         description: "every route the API documents",
         expected_opened: &[
-            ("GET", "/api/control/locations/{location_id}/targets/{target}/runs"),
+            (
+                "GET",
+                "/api/control/locations/{location_id}/targets/{target}/runs",
+            ),
             (
                 "GET",
                 "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
@@ -234,8 +234,7 @@ fn given_anonymous_run_reads_are_on_when_any_documented_route_is_called_without_
             let fixture = open_test_store(Backend::Sqlite).await.expect("store");
             let store = &fixture.store;
             let location = served_location(store).await;
-            let api =
-                start_api_with_facts(store, authentication(), ServerFacts::default()).await;
+            let api = start_api_with_facts(store, authentication(), ServerFacts::default()).await;
             let closed = anonymous_statuses(&api.url, location).await;
             stop_api(api).await;
             let facts = ServerFacts {

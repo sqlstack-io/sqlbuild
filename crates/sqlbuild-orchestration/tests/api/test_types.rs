@@ -184,7 +184,8 @@ pub(crate) struct AnonymousRunReadsTestCase {
     /// `[server.anonymous_run_reads]`.
     pub(crate) settings: crate::credentials::models::AnonymousRunReads,
     /// The headers the reader sends, given an administrator's session.
-    pub(crate) credentials: fn(&crate::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
+    pub(crate) credentials:
+        fn(&crate::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
     /// The statuses of the run list, the run's family, its output lines and a node's error, whether the list holds the run, and the output lines read.
     pub(crate) expected_reads: ((u16, u16, u16, u16), bool, &'static [&'static str]),
 }

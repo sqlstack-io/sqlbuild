@@ -19,7 +19,11 @@ pub(crate) fn list_runs(
     filter: &RunsFilter,
 ) -> Result<Vec<RunRecord>, Error> {
     let filtered = filter.status.is_some() || filter.job.is_some();
-    let page_size = if filtered { RUN_PAGE_SIZE } else { filter.limit };
+    let page_size = if filtered {
+        RUN_PAGE_SIZE
+    } else {
+        filter.limit
+    };
     with_run_reader(server, key, async |reader| {
         let mut kept: Vec<RunRecord> = Vec::new();
         let mut before: Option<(DateTime<Utc>, Uuid)> = None;
@@ -32,14 +36,20 @@ pub(crate) fn list_runs(
                 ));
                 query.push(("before_run_id", run_id.to_string()));
             }
-            let page: RunListing = reader.get((scope, &["runs"]), &query, "Reading runs").await?;
+            let page: RunListing = reader
+                .get((scope, &["runs"]), &query, "Reading runs")
+                .await?;
             let full = page.runs.len() + page.unreadable.len() >= page_size;
             before = page
                 .runs
                 .last()
                 .map(|run| (run.queued_at, run.run_id))
                 .into_iter()
-                .chain(page.unreadable.last().map(|row| (row.queued_at, row.run_id)))
+                .chain(
+                    page.unreadable
+                        .last()
+                        .map(|row| (row.queued_at, row.run_id)),
+                )
                 .min();
             kept.extend(page.runs.into_iter().filter(|run| {
                 filter.status.is_none_or(|status| run.status == status)

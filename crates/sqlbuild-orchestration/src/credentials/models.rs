@@ -266,7 +266,9 @@ pub enum DefaultRole {
     Viewer,
     /// A request without credentials that `[server.anonymous_run_reads]` let through: view, and view.evidence when `evidence`. Only the server's configuration grants it.
     #[serde(skip)]
-    AnonymousRunReader { evidence: bool },
+    AnonymousRunReader {
+        evidence: bool,
+    },
 }
 
 /// Scope is computed by the server from the operation, never accepted as a claimed write set.

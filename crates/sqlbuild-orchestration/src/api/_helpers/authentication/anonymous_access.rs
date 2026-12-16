@@ -18,9 +18,7 @@ use crate::api::_helpers::authentication::password_transport::{
 };
 use crate::api::_helpers::authentication::proxy_settings::ProxySettings;
 use crate::api::_helpers::authentication::service_keys::context_of;
-use crate::api::_helpers::resources::{
-    person_operations, person_reads, person_republish,
-};
+use crate::api::_helpers::resources::{person_operations, person_reads, person_republish};
 use crate::api::models::ServerFacts;
 use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{
@@ -110,8 +108,8 @@ async fn anonymous_or_signed_in(
         return next.run(request).await;
     };
     if proxy
-            .as_ref()
-            .is_some_and(|proxy| request.headers().contains_key(&proxy.username_header))
+        .as_ref()
+        .is_some_and(|proxy| request.headers().contains_key(&proxy.username_header))
         || !addressed_here(&request, (origin.as_deref(), proxy.as_deref()))
     {
         return next.run(request).await;
@@ -206,21 +204,97 @@ fn opened((republish, run_reads): &AnonymousSettings, request: &Request) -> Opti
     }
     let segments: Vec<&str> = request.uri().path().split('/').collect();
     let (location, opening) = match (request.method(), segments.as_slice()) {
-        (&Method::POST, ["", "api", "control", "locations", location, "targets", _, "republish"])
+        (
+            &Method::POST,
+            [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "republish",
+            ],
+        )
         | (
             &Method::GET,
-            ["", "api", "control", "locations", location, "targets", _, "republish", _]
-            | ["", "api", "control", "locations", location, "targets", _, "discovered"],
+            [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "republish",
+                _,
+            ]
+            | [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "discovered",
+            ],
         ) => (*location, Opening::Republish),
         (
             &Method::GET,
-            ["", "api", "control", "locations", location, "targets", _, "runs"]
-            | ["", "api", "control", "locations", location, "targets", _, "runs", _, "family" | "nodes" | "root-failures"],
+            [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "runs",
+            ]
+            | [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "runs",
+                _,
+                "family" | "nodes" | "root-failures",
+            ],
         ) if run_reads.enabled => (*location, Opening::RunReads),
         (
             &Method::GET,
-            ["", "api", "control", "locations", location, "targets", _, "runs", _, "output", "lines"]
-            | ["", "api", "control", "locations", location, "targets", _, "runs", _, "nodes", _, "error"],
+            [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "runs",
+                _,
+                "output",
+                "lines",
+            ]
+            | [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "runs",
+                _,
+                "nodes",
+                _,
+                "error",
+            ],
         ) if run_reads.enabled && run_reads.evidence => (*location, Opening::RunReads),
         _ => return None,
     };

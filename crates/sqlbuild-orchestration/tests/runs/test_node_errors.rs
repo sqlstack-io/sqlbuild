@@ -131,7 +131,12 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
             })
             .collect();
             let read = |who, keys| {
-                read_person_run_node_errors(store, (who, DefaultRole::None), (location, "development"), keys)
+                read_person_run_node_errors(
+                    store,
+                    (who, DefaultRole::None),
+                    (location, "development"),
+                    keys,
+                )
             };
             let administrator = (&roles.context, credentials(&roles.administrator));
             let outcomes = |reads: Vec<RunNodeErrorRead>| {

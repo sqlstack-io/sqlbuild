@@ -41,7 +41,10 @@ pub(crate) fn run_reads_invocation(namespace: &Namespace) -> Option<i32> {
     Some(match outcome {
         Ok(()) => 0,
         Err(error) => {
-            drop(write_output(&[(Stream::Stderr, &format!("sqb {command}: {error}\n"))]));
+            drop(write_output(&[(
+                Stream::Stderr,
+                &format!("sqb {command}: {error}\n"),
+            )]));
             1
         }
     })
@@ -74,7 +77,10 @@ fn runs(
         Some(run_id) => {
             let details = show_run(server, key.as_deref(), (target, run_id))?;
             stdout(&if json {
-                format!("{}\n", serde_json::to_string(&details).map_err(Error::other)?)
+                format!(
+                    "{}\n",
+                    serde_json::to_string(&details).map_err(Error::other)?
+                )
             } else {
                 run_details(&details)
             })
@@ -90,11 +96,7 @@ fn runs(
     }
 }
 
-fn logs(
-    scope: &RunScope,
-    request: &LogsRequest,
-    json: bool,
-) -> Result<(), Error> {
+fn logs(scope: &RunScope, request: &LogsRequest, json: bool) -> Result<(), Error> {
     let key = environment_api_key()?;
     read_logs(
         (scope.server.as_str(), scope.ca.as_deref()),

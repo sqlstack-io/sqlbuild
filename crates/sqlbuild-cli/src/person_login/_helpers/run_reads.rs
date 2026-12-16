@@ -4,8 +4,8 @@ use std::io::{Error, ErrorKind};
 use std::path::Path;
 
 use reqwest::{Method, StatusCode};
-use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord};
 use sqlbuild_orchestration::api::main::connect_key_client::connect_key_client;
+use sqlbuild_orchestration::runs::models::{RunNodeFailure, RunNodeRecord};
 use uuid::Uuid;
 
 use crate::person_login::_helpers::transport;
@@ -64,11 +64,10 @@ impl RunReader<'_> {
                 .client
                 .get(format!("{}{path}", self.person.origin)),
         };
-        let response = request
-            .query(query)
-            .send()
-            .await
-            .map_err(|_| Error::other(format!("{action} failed: could not reach the server")))?;
+        let response =
+            request.query(query).send().await.map_err(|_| {
+                Error::other(format!("{action} failed: could not reach the server"))
+            })?;
         if response.status() == StatusCode::UNAUTHORIZED {
             return Err(Error::other(match (self.keyed, self.session) {
                 (true, _) => "the server refused SQLBUILD_API_KEY",
@@ -106,7 +105,10 @@ pub(crate) async fn node_errors(
     {
         let read = reader
             .get(
-                (scope, &["runs", id, "nodes", node.node_key.as_str(), "error"]),
+                (
+                    scope,
+                    &["runs", id, "nodes", node.node_key.as_str(), "error"],
+                ),
                 &[],
                 "Reading the node's error",
             )

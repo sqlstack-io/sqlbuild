@@ -99,7 +99,8 @@ pub(crate) struct RunDetails {
     pub(crate) related: Vec<sqlbuild_orchestration::runs::models::RunRecord>,
     pub(crate) nodes: Vec<sqlbuild_orchestration::runs::models::RunNodeRecord>,
     /// A group run's failed member nodes and what they held back.
-    pub(crate) root_failures: Vec<sqlbuild_orchestration::group_outcomes::models::JobGroupRootFailure>,
+    pub(crate) root_failures:
+        Vec<sqlbuild_orchestration::group_outcomes::models::JobGroupRootFailure>,
     /// Each failed node's error, when the reader may see error text.
     pub(crate) errors: Vec<sqlbuild_orchestration::runs::models::RunNodeFailure>,
     /// Why error text was left out, when it was.
