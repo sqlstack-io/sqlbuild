@@ -1,10 +1,9 @@
 //! The refusal of a cursor window the selected nodes cannot take.
 
-use pyo3::PyErr;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::records::main::construct::exception_from::exception_from;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -32,7 +31,12 @@ pub fn refuse_unusable_windows(
              cursor_column, so the window would not apply to it",
             quoted.join(", ")
         );
-        return Err(executor_input_error(py, &message, UNBOUNDED_LOAD_HELP));
+        let class = host_entry(py, ExecutorHost::ExecutorInputError);
+        return Err(exception_from(
+            class,
+            &message,
+            (None, Some(UNBOUNDED_LOAD_HELP)),
+        ));
     }
     if !used && !inherited && !native_field(&plan, "selected_keys")?.is_empty()? {
         let message: &str = "--start-cursor/--end-cursor set a cursor window, but no selected \
@@ -41,15 +45,4 @@ pub fn refuse_unusable_windows(
         return Err(new_error(py, ErrorId::CompileInput, message, help));
     }
     Ok(())
-}
-
-/// `ExecutorInputError(message, help=help)`, the error and code `sqb load` refuses its inputs with.
-fn executor_input_error(py: Python<'_>, message: &str, help: &str) -> PyErr {
-    host_entry(py, ExecutorHost::ExecutorInputError)
-        .and_then(|class| {
-            let keywords: Bound<'_, PyDict> = PyDict::new(py);
-            keywords.set_item("help", help)?;
-            class.call((message,), Some(&keywords))
-        })
-        .map_or_else(|error| error, PyErr::from_value)
 }
