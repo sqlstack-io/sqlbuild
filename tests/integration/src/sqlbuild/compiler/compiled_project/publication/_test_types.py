@@ -542,6 +542,7 @@ class BackfillExecutionTestCase(WorkerExecutionTestCase):
 class GroupLaunch:
     """One request to run a group: its window, and what the request and the run count show."""
 
+    description: str
     window: tuple[str, ...]
     expected_refused: bool
     # A fragment of the refusal; empty when the request applies.

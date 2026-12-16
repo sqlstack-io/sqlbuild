@@ -190,12 +190,19 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             group="orders_job_group",
             launches=[
                 GroupLaunch(
+                    description="the backfill is refused before any run is recorded",
                     window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
                     expected_refused=True,
                     expected_stderr="no node job group orders_job_group selects uses a cursor",
                     expected_runs=0,
                 ),
-                GroupLaunch(window=(), expected_refused=False, expected_stderr="", expected_runs=3),
+                GroupLaunch(
+                    description="the group runs without a window",
+                    window=(),
+                    expected_refused=False,
+                    expected_stderr="",
+                    expected_runs=3,
+                ),
             ],
             table_query="SELECT order_count FROM order_counts",
             expected_rows=[(3,)],
@@ -206,6 +213,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             group="payments_job_group",
             launches=[
                 GroupLaunch(
+                    description="the backfill applies",
                     window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
                     expected_refused=False,
                     expected_stderr="",
@@ -221,6 +229,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             group="refunds_job_group",
             launches=[
                 GroupLaunch(
+                    description="the backfill applies",
                     window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
                     expected_refused=False,
                     expected_stderr="",
@@ -244,7 +253,9 @@ def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_n
             requested: subprocess.CompletedProcess[str] = subprocess.run(
                 [*request, *launch.window], capture_output=True, text=True, timeout=10, check=False
             )
-            assert (requested.returncode != 0) == launch.expected_refused, requested.stderr
+            assert (requested.returncode != 0) == launch.expected_refused, (
+                f"{launch.description}: {requested.stderr}"
+            )
             assert launch.expected_stderr in requested.stderr
             with sqlite3.connect(worker.control_store) as control:
                 assert control.execute("SELECT count(*) FROM sqb_runs").fetchone() == (
