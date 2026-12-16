@@ -239,12 +239,31 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             table_query="SELECT sum(refund_seq) FROM __loader__staged_refunds",
             expected_rows=[(2 + 3,)],
         ),
+        GroupBackfillWindowTestCase(
+            description="a group of only a Python asset runs in the window, which the asset may read",
+            group="refund_window_job_group",
+            launches=[
+                GroupLaunch(
+                    description="the backfill applies",
+                    window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
+                    expected_refused=False,
+                    expected_stderr="",
+                    expected_runs=2,
+                )
+            ],
+            table_query="SELECT 1",
+            expected_rows=[(1,)],
+            expected_windows="2|4\n",
+        ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_node_takes_the_window(
     test_case: GroupBackfillWindowTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    windows: Path = tmp_path / "windows.txt"
+    windows.write_text("")
+    monkeypatch.setenv("WINDOWS_FILE", str(windows))
     worker_case: WorkerExecutionTestCase = cursorless_group_case(test_case.description)
     with scheduled_worker(tmp_path, monkeypatch, worker_case) as worker:
         run_id: str = str(uuid4())
@@ -267,3 +286,4 @@ def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_n
         assert completed["status"] == "success", worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.table_query).fetchall() == test_case.expected_rows
+    assert windows.read_text() == test_case.expected_windows

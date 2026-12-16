@@ -108,7 +108,7 @@ pub(crate) async fn request_job_run_in(
     Ok((transaction, true))
 }
 
-/// Refuses a group backfill whose members build no node its window bounds: a model with a cursor, or a source its loader loads by cursor_column. A group run never plans, so each member would build in full. A group selecting nothing is left alone, as a plan of no nodes is, and so is one with a loader no source declares, whose cursor column its published definition doesn't hold. Runs only once the person may run every node, so a refusal tells nothing about nodes they can't see.
+/// Refuses a group backfill whose members build no node its window bounds: a model with a cursor, a source its loader loads by cursor_column, or a Python asset or check, which can read the window at run time. A group run never plans, so each member would build in full. A group selecting nothing is left alone, as a plan of no nodes is, and so is one with a loader no source declares, whose cursor column its published definition doesn't hold. Runs only once the person may run every node, so a refusal tells nothing about nodes they can't see.
 async fn refuse_unused_window(
     transaction: ControlTransaction,
     frozen: &RunRequest,
@@ -125,6 +125,7 @@ async fn refuse_unused_window(
     };
     let windowed = |node: &SnapshotNode| match node.kind.as_str() {
         "model" => set(node, "/config/cursor"),
+        "asset" | "check" => true,
         "source" => {
             set(node, "/entry/loader")
                 && (set(node, "/entry/cursor_column") || set(node, "/intermediate_loader"))

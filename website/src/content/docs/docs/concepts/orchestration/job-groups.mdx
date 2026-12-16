@@ -54,9 +54,10 @@ its own build.
 A group run with a cursor window, a backfill, runs every member in that window. Its retries and
 reruns keep the window.
 
-The request is refused before the run starts when no member selects a node the window bounds: a
-[cursor model](/docs/concepts/incremental#explicit-cursor-windows) or a loader with
-`cursor_column`. Run the group without a window instead.
+The request is refused before the run starts when no member selects a node that can take the
+window: a [cursor model](/docs/concepts/incremental#explicit-cursor-windows), a loader with
+`cursor_column`, or a Python asset or check, which can read the window at run time. Run the group
+without a window instead.
 
 ### Running part of a group
 

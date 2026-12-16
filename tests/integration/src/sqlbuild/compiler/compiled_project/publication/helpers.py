@@ -2401,6 +2401,10 @@ def cursorless_group_case(description: str) -> WorkerExecutionTestCase:
         **node_module_files(
             "python/nodes/loaders/raw.py", (CURSORLESS_GROUP / "loaders.py").read_text()
         ),
+        **node_module_files(
+            "python/nodes/reports/refund_window.py",
+            (CURSORLESS_GROUP / "refund_window.py").read_text(),
+        ),
         "sql/models/order_counts.sql": (CURSORLESS_GROUP / "order_counts.sql").read_text(),
         "sql/models/payment_totals.sql": (CURSORLESS_GROUP / "payment_totals.sql").read_text(),
     }

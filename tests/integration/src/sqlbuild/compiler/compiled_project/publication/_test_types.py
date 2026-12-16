@@ -560,6 +560,8 @@ class GroupBackfillWindowTestCase:
     launches: list[GroupLaunch]
     table_query: str
     expected_rows: list[tuple[int]]
+    # The windows a Python asset of the group noted, one `start|end` line per run of it.
+    expected_windows: str = ""
 
 
 @dataclass(frozen=True)
