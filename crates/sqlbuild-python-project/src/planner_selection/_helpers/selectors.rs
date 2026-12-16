@@ -11,6 +11,7 @@ use pyo3::types::{PyBool, PyFrozenSet};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::resolve_selectors::resolve_selectors;
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
@@ -92,6 +93,19 @@ pub(crate) fn selected<'py>(
 
 fn compiled_keys<'py>(py: Python<'py>, keys: &[ObjectKey]) -> PyResult<Bound<'py, PyFrozenSet>> {
     PyFrozenSet::new(py, KeyCache::new(py)?.keys(keys)?)
+}
+
+/// [`resolved`] where `project`'s audits and the past runs the selectors name can be selected, without the audits themselves.
+pub(crate) fn resolved_with_runs<'py>(
+    project: &Bound<'py, PyAny>,
+    graph: &ProjectGraph,
+    selectors: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyFrozenSet>> {
+    let nodes: Vec<ObjectKey> = resolve_graph_keys(Some(project), graph, selectors)?
+        .into_iter()
+        .filter(|key| key.0 != AUDIT_KIND)
+        .collect();
+    compiled_keys(project.py(), &nodes)
 }
 
 pub(crate) fn resolved<'py>(

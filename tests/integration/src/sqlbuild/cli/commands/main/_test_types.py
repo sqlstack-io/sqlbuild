@@ -1776,6 +1776,14 @@ class InheritedRunSettingsTestCase:
 
 
 @dataclass(frozen=True)
+class PastRunCommandTestCase:
+    description: str
+    # The command after the project options; `{run}` is the ID of a build of `prod` with `day` 7.
+    arguments: tuple[str, ...]
+    expected_settings: dict[str, object]
+
+
+@dataclass(frozen=True)
 class InheritedWindowRebuildTestCase:
     description: str
     # The backfill's cursor flags, which the rebuild of its failures takes from the run.

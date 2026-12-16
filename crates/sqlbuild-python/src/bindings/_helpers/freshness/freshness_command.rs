@@ -34,7 +34,8 @@ use sqlbuild_python_planner::freshness::models::PreviousState;
 use sqlbuild_python_planner::freshness::models::StateRead;
 use sqlbuild_python_project::planner_selection::main::expand_project_upstream_keys::expand_project_upstream_keys;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
-use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
+use sqlbuild_python_project::graph::models::CompiledProjectGraph;
+use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::project_snapshot::types::VerifiedRun;
 
 use sqlbuild_core::constants::SOURCE_FRESHNESS_TABLE_NAME as STATE_TABLE_NAME;
@@ -100,7 +101,13 @@ fn graph_keys<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = graph.py();
     let empty: Bound<'py, PyAny> = PyTuple::empty(py).into_any();
-    Ok(select_project_graph(graph, selectors, &empty)?.into_any())
+    let compiled: &Bound<'py, CompiledProjectGraph> = graph.cast()?;
+    Ok(select_with_past_runs(
+        compiled.get().project(py),
+        compiled.get().native(py).get().graph(),
+        (selectors, &empty),
+    )?
+    .into_any())
 }
 
 /// Selected source names, sorted: selected or all keys and their upstream sources, minus excluded.
