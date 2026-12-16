@@ -19,7 +19,8 @@ export type Refusal = {
  */
 const CODED = /^(?:([^\s:]+): (?=[A-Z]\d{3}: |sqb[ :]))?(?:([A-Z]\d{3}): |sqb(?: [\w-]+)?: error\[([A-Z]\d{3})\]: )/;
 
-export function refusalOf(error: string, word: Refusal['word']): Refusal {
+/** `typed` is the refused word as typed: an unknown selector name (S007) is said as what nothing matches. */
+export function refusalOf(error: string, word: Refusal['word'], typed?: string): Refusal {
 	const said = error.trim();
 	const coded = CODED.exec(said);
 	const message = coded ? said.slice(coded[0].length) : said;
@@ -29,5 +30,7 @@ export function refusalOf(error: string, word: Refusal['word']): Refusal {
 	const line = coded && /^[a-z]+ /.test(first) ? `${first[0].toUpperCase()}${first.slice(1)}` : first;
 	// A job group member's refusal keeps the job it is about in front, as `limited_job: Unknown selector name 'zzz'`.
 	const text = coded?.[1] ? `${coded[1]}: ${line}` : line;
-	return { text: text.trim(), code: coded ? (coded[2] ?? coded[3]) : null, word, full };
+	const code = coded ? (coded[2] ?? coded[3]) : null;
+	if (code === 'S007' && typed && !coded?.[1]) return { text: `Nothing matches \`${typed}\``, code, word, full };
+	return { text: text.trim(), code, word, full };
 }

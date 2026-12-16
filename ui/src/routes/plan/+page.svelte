@@ -32,7 +32,7 @@
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
 	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
-	import { applyItem, assist, refusedRange, type Item } from '$lib/run/assist';
+	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
@@ -613,8 +613,8 @@
 		if (e.key === 'Enter') e.preventDefault();
 		// Esc also closes a list that only says nothing matches.
 		if (e.key === 'Escape') acOpen = false;
+		// Enter keeps a list open that says nothing matches, or that waits for a row to be chosen.
 		if (e.key === 'Enter' && !open) {
-			acOpen = false;
 			settle();
 			if (wholeAsk) wholeOk = true;
 		}
@@ -631,7 +631,6 @@
 			e.preventDefault();
 			pick(items[0]);
 		} else if (e.key === 'Enter') {
-			acOpen = false;
 			settle();
 		}
 	}
@@ -716,7 +715,17 @@
 		return { start: range.start + shift, end: range.end + shift };
 	});
 	/** A refused command, said quietly: on its word and beside Run, in place of a bar that moves the page. */
-	const refusal = $derived(problem ? refusalOf(shownError(problem) ?? problem, refusedWord) : null);
+	/** The command's own word when it names no command, such as `xyz` in `sqb xyz`: said and underlined here, not in the server's words. */
+	const strayVerb = $derived.by(() => {
+		const words = spans(cmd);
+		const word = words[words[0]?.value === 'sqb' ? 1 : 0];
+		return word && !word.value.startsWith('-') && !VERBS.some((v) => v.name === word.value) ? word : null;
+	});
+	const refusal = $derived.by((): Refusal | null => {
+		if (!problem) return null;
+		if (strayVerb && !jobRun) return { text: `No command \`sqb ${strayVerb.value}\` here`, code: null, word: { start: strayVerb.start, end: strayVerb.end }, full: null };
+		return refusalOf(shownError(problem) ?? problem, refusedWord, refusedWord ? cmd.slice(refusedWord.start, refusedWord.end) : undefined);
+	});
 	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */
 	let judging = $state<'none' | 'others' | 'all'>('all');
 	/** The last change to the command was typed, and the caret hasn't moved since. */
