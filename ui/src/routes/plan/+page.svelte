@@ -191,7 +191,7 @@
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
 	/** A range that ends before it starts, or in a day not over yet: refused here, on its end flag, before anything is planned. */
 	// By the day, not the clock: the refusal changes only when the day does.
-	const rangeRefused = $derived(rangeProblem(parts, Date.parse(today)));
+	const rangeRefused = $derived(rangeProblem(parts));
 	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
@@ -259,6 +259,8 @@
 		const scope = app.scope;
 		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;
+		// The page already says why this range builds nothing, and the server would only say it again; with no check, no plan is asked for.
+		if (rangeRefused) return void (checking = false);
 		checking = true;
 		const timer = setTimeout(async () => {
 			try {

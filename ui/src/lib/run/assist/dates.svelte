@@ -60,15 +60,30 @@
 			onreturn?.();
 		}
 	}
-	/** The focus left the list: the keys' day is forgotten, so the next visit starts on the day drawn. */
+	/** The list has the focus, which it hands back to the command box if it closes under it. */
+	let holding = false;
+	/**
+	 * The focus left the list: the keys' day is forgotten, so the next visit starts on the day drawn. The list can also
+	 * close under the focus, as when the selection's cursors turn out to be integers; Chromium then says the focus
+	 * left for nowhere while the list is still in the page, so whether it left is judged once the list is gone or not.
+	 */
 	function onfocusout(e: FocusEvent & { currentTarget: HTMLElement }) {
 		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
 		keyed = null;
-		onleave?.(e.relatedTarget);
+		const [list, to] = [e.currentTarget, e.relatedTarget];
+		queueMicrotask(() => {
+			if (!list.isConnected) return onreturn?.();
+			holding = false;
+			onleave?.(to);
+		});
 	}
+	// Where closing the list says nothing of the focus at all, the focus goes back to the command box too.
+	$effect(() => () => {
+		if (holding) queueMicrotask(() => (!document.activeElement || document.activeElement === document.body) && onreturn?.());
+	});
 </script>
 
-<div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {onkeydown} onfocusin={(e) => e.target instanceof HTMLElement && e.target.dataset.day && (keyed = e.target.dataset.day)} {onfocusout} {@attach withinWindow}>
+<div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {onkeydown} onfocusin={(e) => ((holding = true), e.target instanceof HTMLElement && e.target.dataset.day && (keyed = e.target.dataset.day))} {onfocusout} {@attach withinWindow}>
 	<Head {result} />
 	<div class="body">
 		<div class="rows" bind:this={rowsEl}>

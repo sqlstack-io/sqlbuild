@@ -164,6 +164,50 @@ test('a range that ends before it starts is refused on its end flag, and Run sta
 	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
 });
 
+test('a time end at its start is refused as sqb refuses it, and no check or plan is asked for', async ({ page }) => {
+	// Counts the mock's checks: each one reads the hold first.
+	await page.addInitScript(() => {
+		const w = window as unknown as { __checks: number };
+		w.__checks = 0;
+		Object.defineProperty(window, '__sqbHoldCheck', { get: () => void (w.__checks += 1) });
+	});
+	await page.goto('/plan?mock');
+	const command = field(page, 'Command');
+	const checks = () => page.evaluate(() => (window as unknown as { __checks: number }).__checks);
+	await command.fill('sqb build --select customer_status --start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10T06:00:00Z');
+	await command.press('Escape');
+	await expect(page.getByTestId('adhoc-error')).toHaveText('--end-cursor-ts equals the start, so nothing would build. For the whole day, use --end-cursor-ts 2026-12-10', { timeout: 20_000 });
+	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('--end-cursor-ts');
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+	await page.waitForTimeout(1_000);
+	expect(await checks()).toBe(0);
+	// The same range a day long is checked and planned.
+	await command.fill('sqb build --select customer_status --start-cursor-ts 2026-12-10T06:00:00Z --end-cursor-ts 2026-12-10');
+	await command.press('Escape');
+	await expect.poll(checks, { timeout: 20_000 }).toBeGreaterThan(0);
+	await expect(page.getByTestId('adhoc-error')).toHaveCount(0);
+});
+
+test('when the date list closes under the calendar, the focus goes back to the command box', async ({ page }) => {
+	// The selection's cursors turn out to be integers only once the held check comes back, while the keys are in the calendar.
+	await page.addInitScript(() => {
+		const w = window as unknown as { __sqbIntegerCursors: string[]; __sqbHoldCheck: Promise<void>; __sqbReleaseCheck: () => void };
+		w.__sqbIntegerCursors = ['customer_status'];
+		w.__sqbHoldCheck = new Promise((release) => (w.__sqbReleaseCheck = release));
+	});
+	await page.goto('/plan?mock');
+	const command = field(page, 'Command');
+	const list = page.getByTestId('assist-dates');
+	await command.fill('sqb build --select customer_status --start-cursor ');
+	await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
+	const rows = await list.getByRole('option').count();
+	for (let i = 1; i <= rows; i++) await command.press('ArrowDown');
+	await expect(page.locator('[data-testid=month-grid] :focus')).toHaveAttribute('data-day', /\d/);
+	await page.evaluate(() => (window as unknown as { __sqbReleaseCheck: () => void }).__sqbReleaseCheck());
+	await expect(list).toHaveCount(0);
+	await expect(command).toBeFocused();
+});
+
 test('the date list’s calendar takes the keys: Down from the last row, arrows, Enter picks, Up and Esc go back', async ({ page }) => {
 	await page.goto('/plan?mock');
 	const command = field(page, 'Command');
