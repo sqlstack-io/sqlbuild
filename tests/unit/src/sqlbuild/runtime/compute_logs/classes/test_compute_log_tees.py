@@ -1,14 +1,26 @@
+import threading
+from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-from sqlbuild.compute_logs import ComputeLogStream
+from sqlbuild.compute_logs import (
+    CaptureMetadata,
+    ComputeLogStream,
+    LocalFilesystemComputeLogStorage,
+)
 from sqlbuild.runtime.compute_logs.classes.binary_tee import BinaryComputeLogTee
 from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
+    ConcurrentWriterTestCase,
     DetachedTeeTestCase,
     PartialWriteTestCase,
     TeeStorageFailureTestCase,
+)
+from tests.unit.src.sqlbuild.runtime.compute_logs.classes.helpers import (
+    HandOffTextSink,
+    build_capture_metadata,
 )
 
 
@@ -246,3 +258,57 @@ def test_given_detached_tee_when_writing_then_sink_receives_data_without_storage
     sink.buffer.write.assert_called_once_with(test_case.binary)
     assert storage.append.call_count == test_case.expected_append_count
     assert failures == []
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        ConcurrentWriterTestCase(
+            description="a text write keeps its terminal position",
+            write_first=lambda tee, text: tee.write(text),
+            first="node started\n",
+            second="node finished\n",
+            expected_bytes=b"node started\nnode finished\n",
+        ),
+        ConcurrentWriterTestCase(
+            description="a buffer write keeps its terminal position",
+            write_first=lambda tee, text: tee.buffer.write(text.encode()),
+            first="task bytes\n",
+            second="node finished\n",
+            expected_bytes=b"task bytes\nnode finished\n",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_two_threads_writing_when_one_is_inside_the_sink_then_capture_keeps_sink_order(
+    test_case: ConcurrentWriterTestCase, tmp_path: Path
+) -> None:
+    storage: LocalFilesystemComputeLogStorage = LocalFilesystemComputeLogStorage(
+        project_dir=tmp_path
+    )
+    metadata: CaptureMetadata = build_capture_metadata(
+        project_dir=tmp_path, invocation_id="concurrent", started_at=datetime.now(UTC)
+    )
+    storage.start_capture(metadata)
+    sink: HandOffTextSink = HandOffTextSink(waits={test_case.first: test_case.second})
+    tee: TextComputeLogTee = TextComputeLogTee(
+        sink=sink,
+        storage=storage,
+        invocation_id=metadata.invocation_id,
+        stream=ComputeLogStream.STDOUT,
+    )
+    first_writer: threading.Thread = threading.Thread(
+        target=test_case.write_first, args=(tee, test_case.first)
+    )
+
+    first_writer.start()
+    assert sink.arrived[test_case.first].wait(timeout=10)
+    _ = tee.write(test_case.second)
+    first_writer.join(timeout=10)
+    captured: bytes = storage.read(
+        invocation_id=metadata.invocation_id, stream=ComputeLogStream.STDOUT
+    ).data
+    storage.close()
+
+    assert "".join(sink.written).encode() == test_case.expected_bytes
+    assert captured == test_case.expected_bytes

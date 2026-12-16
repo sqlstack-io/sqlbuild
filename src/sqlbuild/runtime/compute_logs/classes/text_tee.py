@@ -46,21 +46,22 @@ class TextComputeLogTee:
         )
 
     def write(self, text: str) -> int:
-        """Preserve the text sink return value and append only after it succeeds."""
+        """Write to the sink and append under the buffer tee's lock, so both keep one order."""
 
-        result: object = self._sink.write(text)
-        accepted_count: int = accepted_write_count(result=result, offered_count=len(text))
-        if accepted_count and not self._storage_failed and not self._detached:
-            try:
-                emitted: bytes = text[:accepted_count].encode(self._encoding, self._errors)
-                self._storage.append(
-                    invocation_id=self._invocation_id, stream=self._stream, data=emitted
-                )
-            except Exception as error:
-                self._storage_failed = True
-                if self._failure_callback is not None:
-                    self._failure_callback(error)
-        return result if isinstance(result, int) else len(text)
+        with self._buffer.lock:
+            result: object = self._sink.write(text)
+            accepted_count: int = accepted_write_count(result=result, offered_count=len(text))
+            if accepted_count and not self._storage_failed and not self._detached:
+                try:
+                    emitted: bytes = text[:accepted_count].encode(self._encoding, self._errors)
+                    self._storage.append(
+                        invocation_id=self._invocation_id, stream=self._stream, data=emitted
+                    )
+                except Exception as error:
+                    self._storage_failed = True
+                    if self._failure_callback is not None:
+                        self._failure_callback(error)
+            return result if isinstance(result, int) else len(text)
 
     def detach(self) -> None:
         """Stop retaining writes once capture ends; late writers reach only the sink."""

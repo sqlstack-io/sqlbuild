@@ -1,4 +1,5 @@
 import logging
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,29 @@ class AccessFailureTextSink:
         raise OSError("controlled buffer access failure")
 
     def write(self, text: str) -> int:
+        return len(text)
+
+    def flush(self) -> None:
+        return None
+
+
+class HandOffTextSink:
+    """A terminal that holds a write open until the write it waits for arrives, or 0.2s pass."""
+
+    encoding: str = "utf-8"
+    errors: str = "strict"
+
+    def __init__(self, *, waits: dict[str, str]) -> None:
+        self.written: list[str] = []
+        self.arrived: dict[str, threading.Event] = {
+            text: threading.Event() for text in (*waits, *waits.values())
+        }
+        self._waits: dict[str, str] = waits
+
+    def write(self, text: str) -> int:
+        self.written.append(text)
+        self.arrived[text].set()
+        _ = self.arrived[self._waits.get(text, text)].wait(timeout=0.2)
         return len(text)
 
     def flush(self) -> None:
