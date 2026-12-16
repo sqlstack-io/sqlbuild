@@ -153,3 +153,52 @@ test('a refused word is underlined where it was typed, with why on the word and 
 	await page.mouse.move(word!.x + word!.width / 2, word!.y + word!.height / 2);
 	await expect(page.getByTestId('plan-refused-note')).toHaveText('Nothing matches zzz');
 });
+
+test('a range that ends before it starts is refused on its end flag, and Run stays off', async ({ page }) => {
+	await page.goto('/plan?mock');
+	const command = field(page, 'Command');
+	await command.fill('sqb build --select customer_status --start-cursor-int 1300 --end-cursor-int 1200');
+	await command.press('Escape');
+	await expect(page.getByTestId('adhoc-error')).toHaveText('--end-cursor-int is before the start', { timeout: 20_000 });
+	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('--end-cursor-int');
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+});
+
+test('the date list’s calendar takes the keys: Down from the last row, arrows, Enter picks, Up and Esc go back', async ({ page }) => {
+	await page.goto('/plan?mock');
+	const command = field(page, 'Command');
+	const list = page.getByTestId('assist-dates');
+	const focused = page.locator('[data-testid=month-grid] :focus');
+	const toCalendar = async () => {
+		await command.fill('sqb build --select customer_status --start-cursor-ts ');
+		await expect(list.getByRole('option').first()).toBeVisible({ timeout: 20_000 });
+		const rows = await list.getByRole('option').count();
+		// The first row starts highlighted; Down from the last one goes on into the calendar, on the first of a month.
+		for (let i = 1; i <= rows; i++) await command.press('ArrowDown');
+		await expect(focused).toHaveAttribute('data-day', /-01$/);
+		return (await focused.getAttribute('data-day'))!;
+	};
+	const first = await toCalendar();
+	await expect(list.locator('.keys')).toContainText('↓ calendar');
+	// The day the keys are on is the one said under the calendar; the list stays open while the focus is in it.
+	await page.keyboard.press('ArrowRight');
+	const next = first.replace(/-01$/, '-02');
+	await expect(focused).toHaveAttribute('data-day', next);
+	await expect(page.getByTestId('assist-dates-said')).toContainText(`From ${new Date(`${next}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')}`);
+	await page.keyboard.press('Enter');
+	await expect(command).toHaveValue(`sqb build --select customer_status --start-cursor-ts ${next}T00:00:00Z `);
+	await expect(command).toBeFocused();
+	// Up from the first week goes to the heading, and Up again back to the command with its list open.
+	await toCalendar();
+	await page.keyboard.press('ArrowUp');
+	await expect(focused).toHaveAttribute('data-testid', 'month-grid-zoom');
+	await page.keyboard.press('ArrowUp');
+	await expect(command).toBeFocused();
+	await expect(list).toBeVisible();
+	// Esc from the calendar does the same.
+	await command.press('ArrowDown');
+	await expect(focused).toHaveAttribute('data-day', /-01$/);
+	await page.keyboard.press('Escape');
+	await expect(command).toBeFocused();
+	await expect(list).toBeVisible();
+});

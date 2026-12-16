@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The days for a cursor flag beside a calendar of one month. The calendar shows the day the highlighted row means,
 	// so the arrows preview it, with a ring on the command's other end; a click on a day picks that day. The command
-	// box keeps the focus throughout.
+	// box keeps the focus until Down from the last row moves it into the calendar, whose keys pick a day too.
 	import { untrack } from 'svelte';
 	import { revealRow, withinWindow } from '$lib/browser/menu';
 	import { marked } from '$lib/selection/suggest';
@@ -14,12 +14,25 @@
 
 	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. */
 	/** `moved`: the arrows or the pointer have moved the highlight since the last keystroke. */
-	let { result, index, target, room, moved = false, onpick, onhover }: { result: Assist; index: number; target: string; room: number; moved?: boolean; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
+	/** `onreturn` puts the focus back in the command box; `onleave` says the focus left the list for somewhere else (`to`). */
+	let {
+		result,
+		index,
+		target,
+		room,
+		moved = false,
+		onpick,
+		onhover,
+		onreturn,
+		onleave
+	}: { result: Assist; index: number; target: string; room: number; moved?: boolean; onpick: (item: Item) => void; onhover: (index: number) => void; onreturn?: () => void; onleave?: (to: EventTarget | null) => void } = $props();
 
 	const dates = $derived(result.dates!);
 	const yesterday = $derived(addDays(dates.today, -1));
-	/** The day the highlighted row means. */
-	const preview = $derived(result.items[index]?.day ?? null);
+	/** The day the keys are on in the calendar: while the focus is there, it is the day drawn and said. */
+	let keyed = $state<string | null>(null);
+	/** The day shown: the one the keys are on, else the one the highlighted row means. */
+	const preview = $derived(keyed ?? result.items[index]?.day ?? null);
 	/**
 	 * Setting the last day of a range that has its first: the calendar opens on the first day's month, where the
 	 * range starts, and not on yesterday's, which the first row means. Once a day is typed or the highlight moved, it
@@ -27,7 +40,7 @@
 	 */
 	const opensOnStart = $derived(dates.side === 'end' && !!dates.other && !moved && !result.typed);
 	/** What the highlighted row adds to its day, such as which month it starts: said under the calendar. */
-	const about = $derived(result.items[index]?.facts.find((fact, f) => f > 0 && !/^\d/.test(fact.text)) ?? null);
+	const about = $derived(keyed ? null : result.items[index]?.facts.find((fact, f) => f > 0 && !/^\d/.test(fact.text)) ?? null);
 
 	let rowsEl = $state<HTMLElement>();
 	// The arrows' row stays in view; a new list starts at its top.
@@ -37,16 +50,29 @@
 		untrack(() => (at <= 0 ? rowsEl && (rowsEl.scrollTop = 0) : revealRow(rowsEl, rowsEl?.querySelector('[role="option"].on'), '.group')));
 	});
 	const fragment = $derived(result.typed.toLowerCase());
+	/** Esc, or Shift+Tab from the calendar's first control, goes back to the command box: other page controls sit between them. */
+	function onkeydown(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+		if (e.key === 'Escape' || (e.key === 'Tab' && e.shiftKey && e.target === e.currentTarget.querySelector('button:not([tabindex="-1"])'))) {
+			e.preventDefault();
+			onreturn?.();
+		}
+	}
+	/** The focus left the list: the keys' day is forgotten, so the next visit starts on the day drawn. */
+	function onfocusout(e: FocusEvent & { currentTarget: HTMLElement }) {
+		if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+		keyed = null;
+		onleave?.(e.relatedTarget);
+	}
 </script>
 
-<div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {@attach withinWindow}>
+<div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {onkeydown} onfocusin={(e) => e.target instanceof HTMLElement && e.target.dataset.day && (keyed = e.target.dataset.day)} {onfocusout} {@attach withinWindow}>
 	<Head {result} />
 	<div class="body">
 		<div class="rows" bind:this={rowsEl}>
 			{#each result.items as item, i (item.key)}
 				{@const [a, m, b] = marked(item.label, fragment)}
-				<!-- raw-button: an option in the command's autocomplete list -->
-				<button role="option" aria-selected={i === index} class:on={i === index} onpointermove={() => i !== index && onhover(i)} onclick={() => onpick(item)}>
+				<!-- raw-button: an option in the command's autocomplete list, worked from the command box, so out of the Tab order -->
+				<button role="option" tabindex="-1" aria-selected={i === index} class:on={i === index} onpointermove={() => i !== index && onhover(i)} onclick={() => onpick(item)}>
 					<code class="name">{a}{#if m}<mark>{m}</mark>{/if}{b}</code>
 					<span class="fact">{#if item.facts[0]}<Fact {...item.facts[0]} />{/if}</span>
 				</button>
@@ -56,6 +82,7 @@
 			<MonthGrid
 				single
 				zoom
+				keys
 				start={preview}
 				end={null}
 				mark={dates.other}
@@ -65,7 +92,12 @@
 				today={dates.today}
 				count={1}
 				anchor={opensOnStart ? dates.other : (preview ?? dates.other)}
-				onday={(day) => onpick(dayItem(result, day))}
+				onexit={onreturn}
+				onday={(day) => {
+					// Picked by a key in the calendar: the focus goes back to the command first, so the list sees it return, not leave.
+					onreturn?.();
+					onpick(dayItem(result, day));
+				}}
 			/>
 			<p class="said" data-testid="assist-dates-said">
 				{#if !preview}Click a day

@@ -611,6 +611,14 @@
 		acIndex = i;
 		acMoved = true;
 	}
+	/** The focus left the date list's calendar for somewhere other than the command box, as a blur of the box would. */
+	function calendarLeft(to: EventTarget | null) {
+		if (to === cmdEl) return;
+		cmdFocused = false;
+		overWord = false;
+		settle();
+		acOpen = false;
+	}
 
 	function onKeydown(e: KeyboardEvent) {
 		const items = assisted?.items ?? [];
@@ -623,6 +631,16 @@
 		if (e.key === 'Enter' && !open) {
 			settle();
 			if (wholeAsk) wholeOk = true;
+		}
+		// Beside a calendar, Down from the last row, or with no row to move to, goes into it, on the day drawn.
+		if (e.key === 'ArrowDown' && acOpen && assisted?.dates && (!items.length || assistIndex === items.length - 1)) {
+			const grid = document.querySelector('[data-testid=assist-dates] [data-testid=month-grid]');
+			const into = grid?.querySelector<HTMLElement>('[data-day][tabindex="0"]') ?? grid?.querySelector<HTMLElement>('.tile[tabindex="0"]') ?? grid?.querySelector<HTMLElement>('[data-testid=month-grid-zoom]');
+			if (into) {
+				e.preventDefault();
+				into.focus();
+				return;
+			}
 		}
 		if (!open) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -933,7 +951,9 @@
 				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ((typingHere = false), track())}
 				onkeydown={onKeydown}
 				onfocus={() => (cmdFocused = true)}
-				onblur={() => {
+				onblur={(e) => {
+					// In the date list's calendar the focus still stands for the command; `calendarLeft` ends that.
+					if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('[data-testid=assist-dates]')) return;
 					cmdFocused = false;
 					overWord = false;
 					settle();
@@ -957,7 +977,7 @@
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
 					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{:else if assisted.kind === 'date' && assisted.dates}
-					<AssistDates result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} />
+					<AssistDates result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} onreturn={() => document.activeElement !== cmdEl && cmdEl?.focus()} onleave={calendarLeft} />
 				{:else}
 					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{/if}

@@ -8,7 +8,8 @@
 <div class="head">
 	<span class="title">{#if result.kind === 'var-value'}Values for <code>{result.title}</code>{:else}{result.title}{/if}</span>
 	{#if result.kind !== 'var-value' && !result.miss}<span class="count">{result.items.length}</span>{/if}
-	<span class="keys"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Tab</kbd> insert <kbd>Esc</kbd> close</span>
+	<!-- Beside a calendar, Down from the last row goes on into it. -->
+	<span class="keys"><kbd>↑</kbd><kbd>↓</kbd> move {#if result.dates}<kbd>↓</kbd> calendar{/if} <kbd>Tab</kbd> insert <kbd>Esc</kbd> close</span>
 </div>
 
 <style>
