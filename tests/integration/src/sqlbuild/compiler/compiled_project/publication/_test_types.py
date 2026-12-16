@@ -1764,3 +1764,14 @@ class SqlTestListingTestCase:
     # SQL tests missing from the listing, whether every listed one reads at least one node, and the
     # nodes they read that the listing lacks.
     expected_unlisted_reads_and_unknown: tuple[set[str], bool, set[str]]
+
+
+@dataclass(frozen=True)
+class AdhocAuditGateRerunTestCase:
+    """A build whose gating audit fails, the reruns that select it, and what each records."""
+
+    description: str
+    # Rerun commands; `{build}` stands for the failed build's run id.
+    reruns: tuple[tuple[str, ...], ...]
+    expected_build: tuple[str, list[tuple[str, str, str]], int]
+    expected_reruns: list[tuple[str, list[tuple[str, str, str]], int]]

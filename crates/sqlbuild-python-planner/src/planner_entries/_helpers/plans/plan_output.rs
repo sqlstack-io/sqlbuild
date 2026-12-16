@@ -5,6 +5,7 @@ use crate::planner_entries::_helpers::entries::model_entries::scope_overlaps;
 use crate::planner_entries::_helpers::entries::values::{
     error_of, native, none, planner_model, planner_type, string,
 };
+use crate::planner_entries::_helpers::plans::audit_gates::audit_gates;
 use crate::planner_entries::_helpers::plans::connection_functions::connection_function_entries;
 use crate::planner_entries::_helpers::plans::load_entries::{PlannedLoads, planned_loads};
 use crate::planner_entries::models::PlanOutputInputs;
@@ -850,6 +851,11 @@ pub(crate) fn plan_output_fields<'py>(
     for warning in native_field(&planned, "warnings")?.try_iter()? {
         warnings.push(warning?);
     }
+    let gates = audit_gates(
+        &audit_entries,
+        (&scoped_order, &native_field(&scope, "downstream_deps")?),
+        &audits_not_run,
+    )?;
     let model_entries = tuple_of(py, model_entries)?;
     Ok(vec![
         ("execution_order", tuple_of(py, scoped_order)?),
@@ -894,6 +900,7 @@ pub(crate) fn plan_output_fields<'py>(
             "audits_not_run",
             pyo3::IntoPyObject::into_pyobject(audits_not_run, py)?.into_any(),
         ),
+        ("audit_gates", gates.into_any()),
         ("upstream_deps", native_field(&scope, "upstream_deps")?),
         ("downstream_deps", native_field(&scope, "downstream_deps")?),
         (
