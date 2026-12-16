@@ -216,6 +216,9 @@ class BuildScheduler:
     _failure_stopped: bool = False
     """A failure stopped the build, so the nodes it never reached are recorded as not run."""
 
+    _audit_gates: AuditGates = AuditGates()
+    """The audits this build runs before the models they gate; none unless the plan has some."""
+
     def __init__(
         self,
         *,
@@ -747,7 +750,7 @@ class BuildScheduler:
         """What a ready node waits for: job limits, gating audits and, in a worker build, claims."""
 
         self._python_nodes: ScheduledPythonNodes | None = python_nodes
-        self._audit_gates: AuditGates = audit_gates(
+        self._audit_gates = audit_gates(
             plan=self._plan, end_audits=self._indexes.end_audits, run_audits=runtime.run_audits
         )
         self._gate_audit_results: list[AuditExecutionResult] = []
