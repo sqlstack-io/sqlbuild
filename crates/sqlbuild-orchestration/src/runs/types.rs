@@ -4,7 +4,7 @@ use crate::credentials::models::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{
-    CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
+    CommandLocation, CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
     SelectionVocabulary,
 };
 use crate::snapshots::models::{CachedPublication, PublicationCache};
@@ -48,6 +48,16 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
         selectors: (&str, &str),
         past: &PastRuns,
     ) -> Result<Vec<String>, Box<SelectionProblem>>;
+
+    /// The word of `command` that [`plan`](Self::plan) or [`grouped_build`](Self::grouped_build) refused it for with `refusal`; `None` when no one word causes it.
+    fn refused_word(
+        &self,
+        _command: &[String],
+        _past: &PastRuns,
+        _refusal: &str,
+    ) -> Option<CommandLocation> {
+        None
+    }
 
     /// Every value each selector type takes here, with its node count; `snapshot_id` is left for the caller.
     fn vocabulary(&self) -> SelectionVocabulary;

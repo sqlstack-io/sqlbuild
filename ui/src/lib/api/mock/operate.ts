@@ -41,13 +41,15 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId'>,
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
 	'members' | 'overlap' | 'priority' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
 	pools: Record<string, number>;
 	/** The job's own `ignore_audit_failures`, when it sets one. */
 	ignoreAuditFailures?: boolean;
+	/** The variables the job sets, with their values; each reader sees the values only with view.sql. */
+	variables?: { name: string; value: unknown }[];
 	/** What a run does, when it isn't a build. */
 	work?: RunWork;
 };
@@ -219,6 +221,7 @@ export const JOB_DEFS: JobDef[] = [
 		priority: 0,
 		sourceFile: 'orchestration/activity.py',
 		settings: { '--max-microbatches': '4' },
+		variables: [{ name: 'lookback_days', value: '7' }],
 		targets: null,
 		owner: 'analytics',
 		declaration: decl(
@@ -956,6 +959,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			pools: job?.pools ?? {}
 		};
 		const run: Run = {
+			variables: [],
 			id: seed.id,
 			kind: seed.job === null ? 'adhoc' : job?.kind === 'job_group' ? 'job_group' : 'job',
 			origin: seed.origin,
@@ -964,6 +968,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			statusReason: seed.reason ?? null,
 			cancelRequestedAt: null,
 			cancelForced: false,
+			...(seed.cancel ? { cancelledBy: { name: seed.cancel.by.displayName, group: false, reason: null } } : {}),
 			// As the server reports a failure no node explains: a run that never started, or stopped before building.
 			failure: seed.end === 'never_started' ? { phase: 'worker_start', code: null, message: seed.reason ?? null } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
 			jobKey: seed.job,

@@ -5,10 +5,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::runs::constants::REPEATED_READ_AUDIT;
-use crate::runs::models::RunOutput;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::run_recall::{run_output_in, sensitive_run_read};
+use crate::warehouse_history::models::RunOutput;
 
 /// `None` when the run is not in this location and target; each read is audited like check evidence.
 pub async fn read_person_run_output(

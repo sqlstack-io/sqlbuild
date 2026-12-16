@@ -14,3 +14,14 @@ pub(super) const BUILD_SYNC_SECONDS: u64 = 5;
 
 /// The login mode a server without sign-in for people reports.
 pub(super) const KEYS_ONLY_MODE: &str = "keys";
+/// Runs `sqb runs` reads a page while it filters, and the most pages it reads.
+pub(super) const RUN_PAGE_SIZE: usize = 100;
+pub(super) const RUN_PAGES: usize = 10;
+/// Failed nodes whose error `sqb runs show` reads.
+pub(super) const NODE_ERRORS_SHOWN: usize = 10;
+/// Output lines one read returns at most, as the server caps them.
+pub(super) const OUTPUT_PAGE_ROWS: u32 = 2_000;
+/// How long `sqb logs --follow` waits before reading new lines.
+pub(super) const FOLLOW_POLL_MILLIS: u64 = 1_000;
+/// A run node's status once it failed.
+pub(crate) const FAILED_NODE: &str = "failed";

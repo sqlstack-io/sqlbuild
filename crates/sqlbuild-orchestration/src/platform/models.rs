@@ -136,6 +136,12 @@ pub enum LocationHealth {
         oldest_missing_at: Option<DateTime<Utc>>,
         /// Invocations the pass copied.
         delivered: u64,
+        /// Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::platform::_helpers::location::health_events::is_zero"
+        )]
+        incomplete: u64,
         /// Why the pass stopped early, redacted and bounded; absent when it finished.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,

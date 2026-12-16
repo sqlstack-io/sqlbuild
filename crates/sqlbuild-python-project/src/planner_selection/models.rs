@@ -13,9 +13,9 @@ use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyString;
 use pyo3::types::PyStringMethods;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use std::collections::BTreeSet;
 use std::collections::HashSet;
 

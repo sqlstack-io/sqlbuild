@@ -114,6 +114,7 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
         reason: reason.clone(),
         reason_code,
         exit_code: None,
+        help: None,
     };
     let mut change = finished(Some(reason_code));
     let mut attempt: usize = 1;

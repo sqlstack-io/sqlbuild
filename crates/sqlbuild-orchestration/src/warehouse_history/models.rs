@@ -373,3 +373,29 @@ pub struct RunStatementSql {
     pub statement_id: String,
     pub sql: Option<String>,
 }
+
+/// Captured output and error text of a run's invocations; both can quote warehouse data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunOutput {
+    /// The newest captured lines per invocation, oldest first.
+    pub lines: Vec<RunOutputLine>,
+    /// Invocation failures and error diagnostics, oldest first.
+    pub errors: Vec<RunErrorText>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunOutputLine {
+    pub invocation_id: String,
+    pub sequence: i64,
+    pub stream: String,
+    pub occurred_at: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunErrorText {
+    pub invocation_id: String,
+    pub occurred_at: Option<String>,
+    pub error_type: Option<String>,
+    pub message: String,
+}

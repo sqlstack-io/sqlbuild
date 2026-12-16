@@ -1,11 +1,9 @@
-// Splits the plan page's command line into the tokens the server checks, and
-// produces autocomplete suggestions from the command table and the snapshot's
-// nodes. The server resolves selectors and refuses flags; nothing here decides
-// whether a command may run. Pure: no side effects.
+// Splits the plan page's command line into the tokens the server checks, and reads and rewrites the command for
+// the page's own controls; its suggestions are in `assist.ts`. The server resolves selectors and refuses flags;
+// nothing here decides whether a command may run. Pure: no side effects.
 
-import { canSelectByPath } from '$lib/project-layout';
-import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
-import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
+import type { ChangedBuild, CursorWindow, LaunchVerb } from '$lib/api';
+import { flagSpec, verbSpec, VERBS } from './command-table';
 import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
@@ -18,8 +16,6 @@ export type CommandParts = {
 	/** Each `--vars` value exactly as typed and in order, a JSON object or `KEY=VALUE`, which the CLI merges with `mergeVars`'s rule. */
 	vars?: string[];
 };
-
-const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
 
 /**
  * The words a POSIX shell splits `text` into, so a command pasted from a terminal reaches the server as the
@@ -67,6 +63,24 @@ export function shellQuote(word: string): string {
 	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
+/**
+ * `text`, a command as written, in the pieces a line of it may wrap between: each word as written, quotes kept, and
+ * an option with its value as one, such as `--warehouse WH_LARGE`. A switch and a word written `--flag=value` stand alone.
+ */
+export function commandUnits(text: string): string[] {
+	const words = text.match(/(?:[^\s'"\\]+|'[^']*'?|"(?:\\.|[^"\\])*"?|\\.?)+/g) ?? [];
+	const verb = (words[0] === 'sqb' ? words[1] : words[0]) as LaunchVerb;
+	const isOption = (word: string | undefined) => !!word && word.startsWith('-') && !/^-\d/.test(word);
+	const units: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		const type = VERBS.some((v) => v.name === verb) ? flagSpec(verb, word)?.type : undefined;
+		const takesValue = isOption(word) && !word.includes('=') && type !== 'bool' && type !== 'attached';
+		units.push(takesValue && i + 1 < words.length && !isOption(words[i + 1]) ? `${word} ${words[++i]}` : word);
+	}
+	return units;
+}
+
 /** The argument tokens after `sqb`, exactly as the server receives them. */
 export function commandTokens(text: string): string[] {
 	const tokens = tokenize(text);
@@ -85,14 +99,16 @@ export function parseCommand(text: string): CommandParts {
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
 		if (token.startsWith('-')) {
-			if (SELECTOR_FLAGS.has(token)) {
-				mode = token === '--exclude' ? 'exclude' : 'select';
-				continue;
-			}
-			mode = 'select';
 			const equals = token.indexOf('=');
 			const name = equals > 0 ? token.slice(0, equals) : token;
 			const spec = flagSpec(verb, name);
+			// `--select` and `--exclude`, as the CLI's table types them: the words after one, or its `=` value, are selectors.
+			if (spec?.type === 'selector') {
+				mode = spec.dest === 'exclude' ? 'exclude' : 'select';
+				if (equals > 0) (mode === 'exclude' ? exclude : select).push(token.slice(equals + 1));
+				continue;
+			}
+			mode = 'select';
 			let value: string | true = true;
 			if (equals > 0) value = token.slice(equals + 1);
 			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
@@ -153,8 +169,6 @@ export function withVerb(text: string, verb: LaunchVerb): string {
 	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
 
-export type Suggestion = { value: string; label: string; hint: string };
-
 export type TokenContext = { start: number; end: number; text: string; previousFlag: string | null };
 
 export function tokenAt(text: string, caret: number): TokenContext {
@@ -168,21 +182,22 @@ export function tokenAt(text: string, caret: number): TokenContext {
 }
 
 /**
- * The plan page for a command, opened by every Run button before anything runs. With `job`, the command
- * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
- * from the command alone.
+ * The plan page for a command, opened by every Run button before anything runs. `selection` and `exclude` are
+ * selectors as `sqb` reads them, kept as written; a caller holding node keys passes them through `selectorOf`.
+ * With `job`, the command selects within that job (`job:<name>,<selector>`), which makes it a run of the job:
+ * the page reads that from the command alone.
  */
 export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
-	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
+	const parts: CommandParts = { verb, select: selection, exclude: narrowing.exclude ?? [], flags: narrowing.flags ?? {} };
 	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
 	const command = job ? `sqb ${job.map(shellQuote).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
-/** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
-export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
+/** The plan of `sqb build` over a selection bar's selection, its selectors as typed; with `job`, within that job's or job group's run. */
+export function selectionHref(selection: { select: string; exclude: string }, narrowing: { job?: string; jobGroup?: boolean } = {}): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).map(shellQuote).join(' ')}`)}`;
+	return planHref(words(selection.select), 'build', { ...narrowing, exclude: words(selection.exclude) });
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -372,50 +387,4 @@ export function jobRunProblem(parts: CommandParts): string | null {
 /** How `sqb` names a node in a selector: seeds and sources by kind, everything else by bare name. */
 export function selectorOf(key: string): string {
 	return key.startsWith('seed:') || key.startsWith('source:') ? key : key.slice(key.indexOf(':') + 1);
-}
-
-function selectorPool(nodes: SnapshotNode[]): { value: string; hint: string }[] {
-	const unique = (values: string[]) => [...new Set(values)].sort();
-	return [
-		...unique(nodes.flatMap((n) => n.tags)).map((t) => ({ value: `tag:${t}`, hint: 'tag' })),
-		// Only folders a `path:` selector accepts, below `sql/models/` or `python/nodes/`.
-		...unique(nodes.map((n) => n.path.replace(/\/?[^/]*$/, '')).filter(canSelectByPath)).map((p) => ({ value: `path:${p}`, hint: 'folder' })),
-		...nodes.map((n) => ({ value: selectorOf(n.key), hint: n.kind }))
-	];
-}
-
-export function suggest(text: string, caret: number, nodes: SnapshotNode[]): Suggestion[] {
-	const parts = parseCommand(text);
-	const ctx = tokenAt(text, caret);
-	const verb = VERBS.find((v) => v.name === parts.verb)!;
-	const tokens = tokenize(text);
-	if (ctx.text.startsWith('-')) {
-		return verb.flags
-			.filter((f) => f.flag.startsWith(ctx.text) && (f.repeatable || !tokens.includes(f.flag) || ctx.text === f.flag))
-			.slice(0, 14)
-			.map((f) => ({ value: f.flag, label: f.flag, hint: `${f.type}${f.requires ? ` · needs ${f.requires}` : ''} · ${f.description}` }));
-	}
-	const spec: FlagSpec | undefined = ctx.previousFlag ? flagSpec(parts.verb, ctx.previousFlag) : undefined;
-	const prevToken = tokenize(text.slice(0, ctx.start)).at(-1) ?? '';
-	if (spec && spec.type !== 'selector' && spec.type !== 'attached' && prevToken === ctx.previousFlag) {
-		if (spec.choices) return spec.choices.filter((c) => c.startsWith(ctx.text)).map((c) => ({ value: c, label: c, hint: spec.flag }));
-		if (spec.type === 'timestamp' && !ctx.text) return [{ value: new Date().toISOString().slice(0, 10) + 'T00:00:00Z', label: 'today 00:00 UTC', hint: 'timestamp' }];
-		return [];
-	}
-	const inSelector = !ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag);
-	if (!inSelector || !ctx.text) return [];
-	const match = ctx.text.match(/^(\+?)(.*?)(\+?)$/);
-	const [, pre = '', body = '', post = ''] = match ?? [];
-	if (!body) return [];
-	return selectorPool(nodes)
-		.filter((p) => p.value.toLowerCase().includes(body.toLowerCase()))
-		.slice(0, 12)
-		.map((p) => ({ value: `${pre}${p.value}${post}`, label: `${pre}${p.value}${post}`, hint: p.hint }));
-}
-
-/** Inserts `value` in place of the token at the caret; returns the new text and caret. */
-export function applySuggestion(text: string, caret: number, value: string): { text: string; caret: number } {
-	const ctx = tokenAt(text, caret);
-	const next = `${text.slice(0, ctx.start)}${value} ${text.slice(ctx.end).replace(/^\s+/, '')}`;
-	return { text: next, caret: ctx.start + value.length + 1 };
 }

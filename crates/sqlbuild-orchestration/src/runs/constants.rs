@@ -46,6 +46,9 @@ pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
 pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
+/// What to do when a group backfill's window bounds none of the nodes its members build.
+pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
+    cursor_column, or a Python asset or check, or leave out the cursor window";
 
 /// Ad-hoc requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const ADHOC_AUDIT_TAG: &[u8] = b"adhoc-run-request";
@@ -194,3 +197,12 @@ pub(crate) const ADHOC_GROUP_LABEL: &str = "ad hoc";
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
+/// The cursor settings a frozen run's window replaces.
+pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
+    "start_cursor",
+    "end_cursor",
+    "start_cursor_ts",
+    "end_cursor_ts",
+    "start_cursor_int",
+    "end_cursor_int",
+];

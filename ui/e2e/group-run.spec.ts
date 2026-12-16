@@ -250,8 +250,11 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so", async ({ page }) => {
+/** A retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, with the run queued two minutes before `now`: the time alone on that day, with its date once midnight has passed. */
+async function retryNextToStart(page: Page, now: string, queued: string) {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'publish_orders', 'report_orders'], 2);
+	fake.clock = () => Date.parse(now);
+	await page.clock.setFixedTime(now);
 	const [running, failing, waiting, ready] = run.members;
 	fake.advance(running);
 	const [broken, held] = Object.keys(failing.nodes);
@@ -274,10 +277,10 @@ test("a retry next to start shows under Next, marked and placed, a job held by a
 	await expect(tree.locator('[data-row="fold:upstream"]')).toHaveAttribute('aria-expanded', 'false');
 	const retry = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
 	await expect(retry.getByTestId('retry-mark')).toHaveText('retry');
-	await expect(retry).toContainText(/retry · 1 failed node · #3 · queued \d\d:\d\d/);
+	await expect(retry).toContainText(`retry · 1 failed node · #3 · queued ${queued} · `);
 	// The scheduler's reason, linked to the run holding the pool; a slot wait only because the server says so.
 	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
-	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued \\d\\d:\\d\\d · `));
+	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued ${queued} · `));
 	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
 	// The running figure's hover says how many workers the run's jobs hold.
 	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nWorkers in use now: 1$/);
@@ -299,6 +302,12 @@ test("a retry next to start shows under Next, marked and placed, a job held by a
 	fake.notify(`run:${again.id}`);
 	await expect(attempt).toHaveText('attempt 1/2 → attempt 2');
 	await expect(attempt.getByRole('link', { name: 'attempt 2' })).toHaveAttribute('href', new RegExp(`/runs/${again.id}$`));
+}
+
+test.describe('on a fixed UTC clock', () => {
+	test.use({ timezoneId: 'UTC' });
+	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued the same day", ({ page }) => retryNextToStart(page, '2026-12-15T12:00:00Z', '11:58'));
+	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued before midnight", ({ page }) => retryNextToStart(page, '2026-12-15T00:01:00Z', '2026-12-14 23:59'));
 });
 
 test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
@@ -1865,4 +1874,49 @@ test('a group run names the jobs a failure held back, says on each row what held
 	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
 	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, new RegExp(`^${job}_0,\\s*${job}_1\\s*\\+148\\s*skipped$`), '150 nodes in this job skipped · 0 ran']);
 	await page.screenshot({ path: test.info().outputPath('held-back-panel.png') });
+});
+
+// A retry says which jobs it lets go on, only when that is certain. The server files a held-back job under one failure
+// though it may wait on another, so with a second failed job a retry of one names nothing that might still wait.
+test('a retry names the jobs it lets go on, and none while another failure may still hold them', async ({ page }) => {
+	const job = (key: string, waitsFor: string[] = []) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, waitsFor });
+	const setup = (customersFailed: boolean) => {
+		// orders_mart also waits on load_customers only where that failed too.
+		const jobs = [job('load_orders'), job('load_customers'), job('stage_orders', ['load_orders']), job('orders_mart', customersFailed ? ['stage_orders', 'load_customers'] : ['stage_orders'])];
+		const fake = new FakeControl({ shop: { jobs: [...jobs, { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] } });
+		const run = fake.startGroupRun(GROUP, 2);
+		const [orders, customers, stage, mart] = run.members;
+		// load_orders built nothing before it failed, so it can be retried on its own.
+		for (const k of Object.keys(orders.nodes)) orders.nodes[k] = 'not_run';
+		orders.failed = true;
+		if (customersFailed) {
+			for (const k of Object.keys(customers.nodes)) customers.nodes[k] = 'failed';
+			customers.failed = true;
+		} else for (const k of Object.keys(customers.nodes)) customers.nodes[k] = 'success';
+		stage.blockedBy = 'load_orders';
+		mart.blockedBy = customersFailed ? ['load_orders', 'load_customers'] : 'load_orders';
+		for (const m of [stage, mart]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'skipped';
+		return { fake, run };
+	};
+	const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
+	const open = async (customersFailed: boolean) => {
+		const { fake, run } = setup(customersFailed);
+		await fake.install(page);
+		await page.goto(`/runs/${run.id}`);
+		await page.getByTestId('run-tree').getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+		await page.getByTestId('job-rerun').click();
+		await page.getByTestId('node-menu-retry-unfinished').click();
+		await expect(dialog).toContainText('Retry load_orders?');
+	};
+
+	await open(false);
+	await expect(dialog).toContainText('If it succeeds, stage_orders and orders_mart resume.');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry-resumes')).toHaveText('If it succeeds, stage_orders and orders_mart resume.');
+
+	await open(true);
+	await expect(dialog).not.toContainText('resume');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry')).toBeVisible();
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry-resumes')).toHaveCount(0);
 });

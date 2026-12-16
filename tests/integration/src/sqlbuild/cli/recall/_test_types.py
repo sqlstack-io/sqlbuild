@@ -452,3 +452,11 @@ class MissingEnvFileTestCase:
     expected_stdout_fragments: tuple[str, ...]
     expected_stderr_fragments: tuple[str, ...]
     unexpected_stderr_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ByteDifferenceTestCase:
+    description: str
+    actual: bytes
+    expected: bytes
+    expected_difference: str

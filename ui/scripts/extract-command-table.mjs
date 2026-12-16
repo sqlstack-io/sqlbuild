@@ -43,7 +43,7 @@ const DESCRIPTIONS = {
 	'--no-load': 'Skip loaders',
 	'--load': 'Load managed sources before building',
 	'--reload': 'Reload managed sources (loaders get is_reload=True)',
-	'--vars': 'Project variables as a JSON object, e.g. {"day": "7"}',
+	'--vars': 'Project variables as KEY=VALUE or JSON; repeatable',
 	'--fail-fast': 'Stop at the first failed node',
 	'--full-refresh': 'Rebuild incremental models and snapshots from scratch',
 	'--allow-snapshot-full-refresh': 'Allow a full refresh of snapshot models',
@@ -69,6 +69,13 @@ function rustStrings(path, name) {
 
 const ADHOC_VERBS = rustStrings(ALLOWLIST, 'ADHOC_VERBS');
 const ACCEPTED = new Set([...rustStrings(ALLOWLIST, 'ALLOWED_DESTS'), ...rustStrings(ALLOWLIST, 'SELECTOR_DESTS')]);
+/** Why the ad-hoc planner refuses a destination it names, by destination (`REFUSED_DESTS`: destination, flag, reason). */
+const REFUSED_REASONS = (() => {
+	const source = readFileSync(ALLOWLIST, 'utf8');
+	const match = source.match(/const REFUSED_DESTS: \[[^\]]+\] = \[([\s\S]*?)\n\];/);
+	if (!match) throw new Error(`REFUSED_DESTS is not a tuple array in ${ALLOWLIST}`);
+	return new Map([...match[1].matchAll(/\(\s*"([^"]+)",\s*"[^"]+",\s*"([^"]+)",?\s*\)/g)].map((m) => [m[1], m[2]]));
+})();
 /** Destinations whose setting needs a permission beyond run.adhoc, as the control plane decides it. */
 const REQUIRES = new Map([
 	...['full_refresh', ...rustStrings(GATES, 'CURSOR_SETTINGS'), ...rustStrings(GATES, 'ADHOC_DESTRUCTIVE_SETTINGS')].map((dest) => [dest, 'run.rewrite_history']),
@@ -78,6 +85,8 @@ const REQUIRES = new Map([
 ]);
 /** Flags gated apart from their destination: `--load` needs run.load, the `--no-load` sharing it does not. */
 const FLAG_REQUIRES = new Map([['--load', 'run.load']]);
+/** Converters whose repeated values the CLI merges into one, as it does each `--vars` (`merged_vars`), so the flag takes more than one. */
+const MERGED_CONVERTERS = new Set(['parse_cli_vars']);
 
 function valueType(action) {
 	const flag = action.options[0];
@@ -99,11 +108,21 @@ function extract(table) {
 		const parser = parsers.find((p) => p.name === name);
 		if (!parser) throw new Error(`Verb ${name} is not in the command table`);
 		const flags = [];
+		const refused = [];
 		for (const action of parser.parser.actions) {
 			if (!action.options) continue;
+			// Help ends the parse before the planner reads any destination, so the server never refuses it by name.
+			if (action.kind === 'help') continue;
 			for (const option of action.options) known.add(option);
 			const flag = action.options.find((o) => o.startsWith('--'));
-			if (!flag || !ACCEPTED.has(action.dest)) continue;
+			if (!flag) continue;
+			// A flag the parser takes and the ad-hoc planner refuses by name, with its reason. Others it doesn't accept may
+			// still be read apart from the settings (as `--no-inherit` is), so only these are listed.
+			if (REFUSED_REASONS.has(action.dest)) {
+				refused.push({ flag, aliases: action.options.filter((o) => o !== flag), reason: REFUSED_REASONS.get(action.dest) });
+				continue;
+			}
+			if (!ACCEPTED.has(action.dest)) continue;
 			const help = typeof action.help === 'string' ? action.help : null;
 			if (action.help && typeof action.help === 'object') continue;
 			flags.push({
@@ -112,12 +131,12 @@ function extract(table) {
 				aliases: action.options.filter((o) => o !== flag),
 				type: valueType(action),
 				choices: action.choices ?? null,
-				repeatable: action.kind === 'extend' || action.kind === 'append',
+				repeatable: action.kind === 'extend' || action.kind === 'append' || MERGED_CONVERTERS.has(action.type),
 				requires: FLAG_REQUIRES.get(flag) ?? REQUIRES.get(action.dest) ?? null,
 				description: help || DESCRIPTIONS[flag] || ''
 			});
 		}
-		return { name, description, flags };
+		return { name, description, flags, refused };
 	});
 	for (const flag of [...FLAG_REQUIRES.keys(), ...Object.keys(DESCRIPTIONS)]) {
 		if (!known.has(flag)) throw new Error(`${flag} is described here but not in the command table for any ad-hoc verb`);

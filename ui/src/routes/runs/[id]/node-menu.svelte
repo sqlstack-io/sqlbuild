@@ -11,6 +11,7 @@
 	import { isActiveRun } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
 	import { restartVersion, restartableJobs, retriableJobs } from './utils/group-retry-rows';
+	import { resumedBy, resumesLine } from './utils/job-outcomes';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
 	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
@@ -148,7 +149,7 @@
 	function retry(jobs: string[], scope: 'unfinished_nodes' | 'whole_job') {
 		ask = {
 			title: `Retry ${names(jobs)}?`,
-			body: `${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`,
+			body: [`${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`, resumesLine(resumedBy(jobs, view.detail?.rootFailures ?? [], view.detail?.children ?? []), jobs.length)].filter(Boolean).join(' '),
 			confirm: 'Retry',
 			go: () => view.retryMembers(jobs, scope)
 		};

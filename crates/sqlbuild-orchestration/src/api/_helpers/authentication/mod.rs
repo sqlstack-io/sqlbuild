@@ -1,4 +1,4 @@
-pub(crate) mod anonymous_republish;
+pub(crate) mod anonymous_access;
 pub(crate) mod bearer;
 pub(crate) mod cli_login;
 pub(crate) mod configure;

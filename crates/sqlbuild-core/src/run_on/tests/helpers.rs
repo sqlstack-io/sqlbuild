@@ -11,6 +11,7 @@ use crate::run_on::models::{LocalRefusal, MacroPlace, RunOnDecision, RunOnLayers
 /// A test that runs locally.
 pub(super) fn local(name: &str) -> RunOnDecision {
     RunOnDecision {
+        functions: Vec::new(),
         relied_on: Vec::new(),
         name: name.to_owned(),
         run_on: "local".to_owned(),
@@ -21,6 +22,7 @@ pub(super) fn local(name: &str) -> RunOnDecision {
 /// A test SQLBabel refuses at `line` of `stg_orders.sql` for `construct`.
 pub(super) fn refused(name: &str, construct: &str, line: i64) -> RunOnDecision {
     RunOnDecision {
+        functions: Vec::new(),
         relied_on: Vec::new(),
         name: name.to_owned(),
         run_on: "warehouse".to_owned(),
@@ -59,6 +61,7 @@ fn hash_refusal(construct: &str, line: i64) -> LocalRefusal {
 /// A test SQLBabel refuses without a place in any file.
 pub(super) fn unplaced(name: &str) -> RunOnDecision {
     RunOnDecision {
+        functions: Vec::new(),
         relied_on: Vec::new(),
         name: name.to_owned(),
         run_on: "warehouse".to_owned(),
@@ -88,6 +91,7 @@ pub(super) fn layers(
 /// A test refused in the output of `@py.status_hash`, placed at the call in the model file.
 pub(super) fn refused_in_macro_output(name: &str) -> RunOnDecision {
     RunOnDecision {
+        functions: Vec::new(),
         relied_on: Vec::new(),
         name: name.to_owned(),
         run_on: "warehouse".to_owned(),
@@ -151,6 +155,7 @@ pub(super) fn read_digest(runner_json: &str) -> Option<Vec<(Option<String>, i64)
 /// A test refused in the output of `@sql.status_hash`, whose own file holds the refused HASH.
 pub(super) fn refused_in_macro_source(name: &str) -> RunOnDecision {
     RunOnDecision {
+        functions: Vec::new(),
         name: name.to_owned(),
         run_on: "warehouse".to_owned(),
         refusals: vec![LocalRefusal {
@@ -193,6 +198,7 @@ pub(super) fn many_causes() -> Vec<RunOnDecision> {
     let mut decisions: Vec<RunOnDecision> = Vec::new();
     let mut add = |name: String, refusal: LocalRefusal| {
         decisions.push(RunOnDecision {
+            functions: Vec::new(),
             relied_on: Vec::new(),
             name,
             run_on: "warehouse".to_owned(),
@@ -318,6 +324,7 @@ pub(super) fn fixable_gap_and_defect() -> Vec<RunOnDecision> {
     ]
     .into_iter()
     .map(|(name, refusals)| RunOnDecision {
+        functions: Vec::new(),
         name: name.to_owned(),
         run_on: "warehouse".to_owned(),
         refusals,

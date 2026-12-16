@@ -1,8 +1,8 @@
-//! Plan, evaluate and list selectors over a prepared publication on a blocking thread, where its selector graphs are built and searched.
+//! Plan, evaluate, locate refusals and list selectors over a prepared publication on a blocking thread, where its selector graphs are built and searched.
 
 use std::sync::Arc;
 
-use crate::runs::models::{CommandPlan, SelectionProblem, SelectionVocabulary};
+use crate::runs::models::{CommandLocation, CommandPlan, SelectionProblem, SelectionVocabulary};
 use crate::runs::types::{PastRuns, PreparedPublication};
 use crate::store::errors::ControlError;
 
@@ -23,6 +23,20 @@ pub(in crate::runs) async fn plan_off_worker(
 ) -> Result<Result<CommandPlan, String>, ControlError> {
     let command = command.to_vec();
     off_worker(prepared, move |prepared| prepared.plan(&command, &past)).await
+}
+
+/// [`PreparedPublication::refused_word`] off the async workers.
+pub(in crate::runs) async fn refused_word_off_worker(
+    prepared: &Arc<dyn PreparedPublication>,
+    command: &[String],
+    past: PastRuns,
+    refusal: &str,
+) -> Result<Option<CommandLocation>, ControlError> {
+    let (command, refusal) = (command.to_vec(), refusal.to_owned());
+    off_worker(prepared, move |prepared| {
+        prepared.refused_word(&command, &past, &refusal)
+    })
+    .await
 }
 
 /// [`PreparedPublication::evaluate`] off the async workers.

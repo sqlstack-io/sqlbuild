@@ -175,7 +175,7 @@ export function planSummary(doc: PlanDocument): PlanDocument {
 		sections,
 		pages: Object.fromEntries(sections.map((s) => [s.section, s.total])),
 		migration_steps: doc.migrations.filter((m) => !m.is_rename).length + doc.column_migrations.length + doc.table_type_conversions.length + doc.retention.length,
-		warning_groups: groupWarnings(doc.warnings).map((g) => ({ template: g.template, count: g.count, subject: subjectOf(g.label) })),
+		warning_groups: groupWarnings(doc.warnings).map((g) => ({ template: g.template, summary: g.summary, count: g.count, subject: subjectOf(g.label) })),
 		changed: doc.changed && { ...doc.changed, runs: [], held_back: [], unchanged: [] },
 		synced_copy: doc.synced_copy && { ...doc.synced_copy, cursor_window_starts: {} }
 	};

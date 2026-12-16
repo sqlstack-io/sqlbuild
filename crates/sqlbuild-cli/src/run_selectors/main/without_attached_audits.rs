@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 
 /// `nodes` less each attached audit whose node is among them: selecting the node selects its audits, while the audit's name alone would select every audit of that name.
 pub fn without_attached_audits(nodes: &BTreeSet<String>) -> impl Iterator<Item = &String> {

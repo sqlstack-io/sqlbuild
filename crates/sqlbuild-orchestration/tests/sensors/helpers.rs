@@ -376,6 +376,7 @@ async fn finish_checked_run(
             reason: "Terminal outcome fixture".into(),
             reason_code: (outcome == RunOutcome::Failed).then_some(RunReasonCode::CommandFailed),
             exit_code: None,
+            help: None,
         },
     };
     assert!(

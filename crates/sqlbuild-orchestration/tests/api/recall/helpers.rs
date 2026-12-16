@@ -278,7 +278,7 @@ async fn native_session(store: &ControlStore, worker: &WorkerClient, claim_id: U
             context: InvocationContext { command: Some("build".into()), git_dirty: Some(true), ..Default::default() },
             retention_days: 30, shutdown_timeout: Duration::from_secs(10), diagnostics_min_severity: "debug".into(),
             max_output_bytes: None, heartbeat_interval: Duration::from_secs(60), setup_budget: Duration::from_secs(2),
-            maintenance: false, defer_context: false, maintenance_owner: "test-worker".into(), audit_evidence: Default::default(),
+            maintenance: false, defer_context: false, heartbeats_after_context: false, maintenance_owner: "test-worker".into(), audit_evidence: Default::default(),
         });
         session.append_output(OutputStream::Stdout, b"customers\0\xff\n");
         session.append_output(OutputStream::Stderr, b"warning\xc3\x28\n");

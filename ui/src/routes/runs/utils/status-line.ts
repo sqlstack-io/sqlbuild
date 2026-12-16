@@ -41,8 +41,11 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 			// A group run's own failure only says its jobs ended; its node counts say how.
 			if (run.failure && run.kind !== 'job_group') return { text: capitalised(failureWords(run.failure)), tone: 'error', title: failureDetail(run.failure) || undefined };
 			return { text: outcomeCounts(run.nodeCounts) || 'Failed', tone: 'error', title: run.statusReason ?? undefined };
-		case 'cancelled':
-			return { text: run.statusReason?.startsWith('Cancelled') ? run.statusReason : 'Cancelled', tone: 'muted' };
+		case 'cancelled': {
+			// Who cancelled it, from the server's own fields; its reason, as given, on hover.
+			const by = run.cancelledBy;
+			return { text: by?.name ? `Cancelled by ${by.name}` : by?.group ? 'Cancelled with its group' : 'Cancelled', tone: 'muted', title: by?.reason ?? undefined };
+		}
 		case 'blocked':
 			return { text: outcomeCounts(run.nodeCounts) || 'Blocked', tone: 'muted', title: run.statusReason ?? 'A node in another job of its job group did not succeed' };
 		case 'skipped':

@@ -23,11 +23,12 @@ from sqlbuild._native import (
     ScenarioFixturePlan,
     ScenarioRelationPlan,
     SeedPlanEntry,
-    SourceEntry,
+    build_local_scenario_relations,
     cursor_sentinel_to_token,
     empty_cursor_window,
     error_code,
     error_help,
+    local_scenario_table_name,
     replace_cursor_markers,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -46,16 +47,23 @@ from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CONVERTED_DIALECT,
+    FUNCTION_REASON_CATEGORY,
     LOCAL_SESSION_SQL,
     STATEMENT_CONSTRUCT,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
+from sqlbuild.executor.local.main._local_python_functions import local_python_functions
 from sqlbuild.executor.local.main._local_seeds import load_local_seed, local_seed_cast, seed_columns
 from sqlbuild.executor.local.main._prune_local_conversion_cache import (
     prune_local_conversion_cache,
 )
 from sqlbuild.executor.local.main._use_local_conversion_cache import use_local_conversion_cache
-from sqlbuild.executor.local.models import LocalRefusal, LocalSeed, LocalSeedCast
+from sqlbuild.executor.local.models import (
+    LocalPythonFunctions,
+    LocalRefusal,
+    LocalSeed,
+    LocalSeedCast,
+)
 from sqlbuild.executor.run.constants import CLOSING_SEMICOLON
 from sqlbuild.executor.run.main._table_cursor import resolve_table_cursor
 from sqlbuild.executor.run.models import (
@@ -71,7 +79,6 @@ from sqlbuild.executor.scenario._helpers.lifecycle.expectations import (
 from sqlbuild.executor.scenario._helpers.lifecycle.failures import first_failure_details
 from sqlbuild.executor.scenario._helpers.local.sql import (
     convert_sql_for_local_duckdb,
-    local_table_name,
     replace_local_relations,
     snowflake_type,
 )
@@ -262,14 +269,19 @@ def _run_local_scenario(
             ),
             seed_results=seed_results,
         )
-    local_plan, macros, convert_model = _build_local_execution_plan(
+    python: LocalPythonFunctions = local_python_functions(
+        functions=scenario_plan.function_entries, adapter=adapter
+    )
+    local_plan, macros, functions, convert_model = _build_local_execution_plan(
         scenario_plan=scenario_plan,
         relations={**inputs.relations, **_seed_relations(seeds)},
         source_dialect=source_dialect,
         conversion=conversion,
+        python_schema=python.schema,
     )
     for macro in macros:
         _ = adapter.execute(connection=connection, sql=macro)
+    python.register(connection=connection, functions=functions)
     result: ScenarioRunResult = _execute_local_plan(
         prepare=partial(
             _bound_local_model,
@@ -299,6 +311,21 @@ def local_scenario_refusals(
 ) -> tuple[dict[str, object], ...]:
     """Why a scenario cannot run locally, from its fixtures created in an in-memory DuckDB."""
 
+    python: LocalPythonFunctions = local_python_functions(
+        functions=scenario_plan.function_entries, adapter=adapter
+    )
+    mismatched: list[dict[str, object]] = [
+        {
+            "category": FUNCTION_REASON_CATEGORY,
+            "construct": name,
+            "reason": f"the scenario calls project function {name}, {reason}",
+        }
+        for name, reason in (
+            python.mismatches if source_dialect == CONVERTED_DIALECT else {}
+        ).items()
+    ]
+    if mismatched:
+        return tuple(mismatched)
     connection: Any = adapter.connect({"database": _MEMORY_DATABASE})
     try:
         seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
@@ -320,6 +347,7 @@ def local_scenario_refusals(
             relations={**inputs.relations, **_seed_relations(seeds)},
             source_dialect=source_dialect,
             conversion=conversion,
+            python_schema=python.schema,
         )
     except LocalSqlRefusedError as refused:
         return tuple(dict(refusal) for refusal in refused.refusals)
@@ -375,7 +403,9 @@ def _local_seed_loads(
             columns=tuple((column.name, column.type) for column in seed_entry.columns),
             csv_settings=seed_entry.csv_settings,
         )
-        table: str = local_table_name(kind=ScenarioArtifactKind.SEED, logical_name=seed.name)
+        table: str = local_scenario_table_name(
+            kind=ScenarioArtifactKind.SEED, logical_name=seed.name
+        )
         cast: LocalSeedCast | tuple[LocalRefusal, ...] = local_seed_cast(
             seed=seed,
             text_table=f"{table}{_SEED_TEXT_SUFFIX}",
@@ -471,12 +501,12 @@ def _create_local_fixtures(
 ) -> _LocalInputs:
     """Convert and create each fixture in planned order; later fixtures read earlier ones."""
 
-    replacements: dict[str, str] = _build_relation_replacements(scenario_plan=scenario_plan)
+    replacements: dict[str, str] = build_local_scenario_relations(scenario_plan)[1]
     relations: dict[str, list[list[str]]] = {}
     results: list[ScenarioFixtureExecutionResult] = []
     fixture_plan: ScenarioFixturePlan
     for fixture_plan in scenario_plan.fixture_plans:
-        table: str = local_table_name(
+        table: str = local_scenario_table_name(
             kind=fixture_plan.kind, logical_name=fixture_plan.logical_name
         )
         fixture_name: str = f"__{fixture_plan.kind.value}__{fixture_plan.logical_name}"
@@ -674,21 +704,26 @@ def _build_local_execution_plan(
     relations: Mapping[str, list[list[str]]],
     source_dialect: str | None,
     conversion: LocalConversion,
-) -> tuple[ScenarioExecutionPlan, tuple[str, ...], Callable[..., tuple[LocalSql, frozenset[str]]]]:
-    """The local scenario plan, the DuckDB macros its SQL calls, and the run's model conversion."""
+    python_schema: dict[str, dict[str, Any]],
+) -> tuple[
+    ScenarioExecutionPlan,
+    tuple[str, ...],
+    tuple[Mapping[str, Any], ...],
+    Callable[..., tuple[LocalSql, frozenset[str]]],
+]:
+    """The local plan, its DuckDB macros and Python functions, and the run's model conversion."""
 
-    relation_replacements: dict[str, str] = _build_relation_replacements(
-        scenario_plan=scenario_plan
-    )
-    relation_plan: ScenarioRelationPlan = _build_local_relation_plan(scenario_plan=scenario_plan)
+    relation_plan, relation_replacements = build_local_scenario_relations(scenario_plan)
     schema: dict[str, object] = {
         "relations": {
             **relations,
             **_model_relations(scenario_plan=scenario_plan, conversion=conversion),
-        }
+        },
+        "functions": python_schema,
     }
 
     macros: list[str] = []
+    functions: list[Mapping[str, Any]] = []
 
     def convert(*, sql: str, resource_kind: str, resource_name: str) -> LocalSql:
         return convert_sql_for_local_duckdb(
@@ -705,6 +740,11 @@ def _build_local_execution_plan(
     function_entries: list[FunctionPlanEntry] = []
     function_entry: FunctionPlanEntry
     for function_entry in scenario_plan.function_entries:
+        if (
+            function_entry.language == FunctionLanguage.PYTHON
+            and source_dialect == CONVERTED_DIALECT
+        ):
+            continue
         function_sql: str = replace_local_relations(
             sql=function_entry.body_sql, relation_replacements=relation_replacements
         )
@@ -715,6 +755,7 @@ def _build_local_execution_plan(
                 resource_name=function_entry.name,
             )
             macros.extend(function_local.macros)
+            functions.extend(function_local.python_functions)
             function_sql = function_local.sql
         function_entries.append(replace(function_entry, body_sql=function_sql))
 
@@ -729,6 +770,7 @@ def _build_local_execution_plan(
             entry=replace(entry, resolved_sql=_window_probe_sql(entry)) if bound_at_run else entry
         )
         macros.extend(model_local.macros)
+        functions.extend(model_local.python_functions)
         model_entries.append(
             replace(
                 entry,
@@ -761,6 +803,7 @@ def _build_local_execution_plan(
             resource_name=expected_expectation.model_name,
         )
         macros.extend(expected_local.macros)
+        functions.extend(expected_local.python_functions)
         expected_expectations.append(
             replace(
                 expected_expectation,
@@ -778,6 +821,7 @@ def _build_local_execution_plan(
             resource_name=assertion_expectation.name,
         )
         macros.extend(assertion_local.macros)
+        functions.extend(assertion_local.python_functions)
         assertion_expectations.append(replace(assertion_expectation, sql=assertion_local.sql))
 
     local_plan: ScenarioExecutionPlan = replace(
@@ -790,7 +834,12 @@ def _build_local_execution_plan(
         expected_expectations=tuple(expected_expectations),
         assertion_expectations=tuple(assertion_expectations),
     )
-    return local_plan, tuple(dict.fromkeys(macros)), convert_model
+    return (
+        local_plan,
+        tuple(dict.fromkeys(macros)),
+        tuple({function["name"]: function for function in functions}.values()),
+        convert_model,
+    )
 
 
 def _binds_cursor_at_run(entry: ModelPlanEntry) -> bool:
@@ -994,7 +1043,9 @@ def _model_relations(
         declared: tuple[tuple[str, str], ...] | None = conversion.model_columns.get(model_name)
         if not declared:
             continue
-        table: str = local_table_name(kind=ScenarioArtifactKind.MODEL, logical_name=model_name)
+        table: str = local_scenario_table_name(
+            kind=ScenarioArtifactKind.MODEL, logical_name=model_name
+        )
         relations[table.upper()] = [[name.upper(), column_type] for name, column_type in declared]
     return relations
 
@@ -1147,117 +1198,6 @@ def _execute_local_functions(
     return tuple(results)
 
 
-def _local_names(
-    scenario_plan: ScenarioExecutionPlan,
-) -> dict[tuple[ScenarioArtifactKind, str], str]:
-    """The DuckDB table of every fixture and model the scenario reads or builds."""
-
-    graph: Any = scenario_plan.graph_plan
-    kinds: tuple[tuple[ScenarioArtifactKind, tuple[str, ...]], ...] = (
-        (ScenarioArtifactKind.SOURCE, graph.source_fixture_names),
-        (ScenarioArtifactKind.REF, graph.ref_fixture_names),
-        (ScenarioArtifactKind.DBT_REF, graph.dbt_ref_fixture_names),
-        (
-            ScenarioArtifactKind.SEED,
-            (*graph.seed_fixture_names, *(entry.name for entry in scenario_plan.seed_entries)),
-        ),
-        (ScenarioArtifactKind.MODEL, graph.model_names),
-    )
-    names: dict[tuple[ScenarioArtifactKind, str], str] = {}
-    for kind, logical_names in kinds:
-        names.update(
-            {(kind, name): local_table_name(kind=kind, logical_name=name) for name in logical_names}
-        )
-    return names
-
-
-def _build_local_relation_plan(*, scenario_plan: ScenarioExecutionPlan) -> ScenarioRelationPlan:
-    names: dict[tuple[ScenarioArtifactKind, str], str] = _local_names(scenario_plan)
-    graph: Any = scenario_plan.graph_plan
-    source_map: dict[str, SourceEntry] = dict(scenario_plan.relation_plan.source_map)
-    source_fixture_locations: dict[str, CompiledRelationLocation] = {}
-    source_name: str
-    for source_name in graph.source_fixture_names:
-        target: CompiledRelationLocation = _local_target(
-            names[(ScenarioArtifactKind.SOURCE, source_name)]
-        )
-        source_fixture_locations[source_name] = target
-        source_map[source_name] = replace(
-            source_map[source_name],
-            database=None,
-            schema=None,
-            table=None,
-            expression=target.name,
-            type_enforcement=False,
-        )
-    ref_fixture_locations: dict[str, CompiledRelationLocation] = {
-        name: _local_target(names[(ScenarioArtifactKind.REF, name)])
-        for name in graph.ref_fixture_names
-    }
-    seed_fixture_locations: dict[str, CompiledRelationLocation] = {
-        name: _local_target(names[(ScenarioArtifactKind.SEED, name)])
-        for name in graph.seed_fixture_names
-    }
-    seed_file_locations: dict[str, CompiledRelationLocation] = {
-        entry.name: _local_target(names[(ScenarioArtifactKind.SEED, entry.name)])
-        for entry in scenario_plan.seed_entries
-    }
-    return replace(
-        scenario_plan.relation_plan,
-        model_locations={
-            **{
-                name: _local_target(names[(ScenarioArtifactKind.MODEL, name)])
-                for name in graph.model_names
-            },
-            **ref_fixture_locations,
-        },
-        seed_locations={**seed_file_locations, **seed_fixture_locations},
-        source_map=source_map,
-        source_fixture_locations=source_fixture_locations,
-        ref_fixture_locations=ref_fixture_locations,
-        dbt_ref_fixture_locations={
-            name: _local_target(names[(ScenarioArtifactKind.DBT_REF, name)])
-            for name in graph.dbt_ref_fixture_names
-        },
-        seed_fixture_locations=seed_fixture_locations,
-    )
-
-
-def _build_relation_replacements(*, scenario_plan: ScenarioExecutionPlan) -> dict[str, str]:
-    """Each planned scenario relation name the SQL spells, mapped to its DuckDB table."""
-
-    names: dict[tuple[ScenarioArtifactKind, str], str] = _local_names(scenario_plan)
-    relation_plan: ScenarioRelationPlan = scenario_plan.relation_plan
-    planned: tuple[tuple[ScenarioArtifactKind, Mapping[str, CompiledRelationLocation]], ...] = (
-        (ScenarioArtifactKind.SOURCE, relation_plan.source_fixture_locations),
-        (ScenarioArtifactKind.REF, relation_plan.ref_fixture_locations),
-        (ScenarioArtifactKind.DBT_REF, relation_plan.dbt_ref_fixture_locations),
-        (ScenarioArtifactKind.SEED, relation_plan.seed_fixture_locations),
-        (
-            ScenarioArtifactKind.SEED,
-            {
-                entry.name: relation_plan.seed_locations.get(entry.name, entry.destination)
-                for entry in scenario_plan.seed_entries
-            },
-        ),
-        (
-            ScenarioArtifactKind.MODEL,
-            {
-                name: target
-                for name, target in relation_plan.model_locations.items()
-                if name not in scenario_plan.graph_plan.ref_fixture_names
-            },
-        ),
-    )
-    replacements: dict[str, str] = {}
-    for kind, targets in planned:
-        for name, target in targets.items():
-            local_name: str | None = names.get((kind, name))
-            if local_name is not None:
-                replacements.update(_target_replacements(target=target, local_name=local_name))
-    return replacements
-
-
 def _local_result(
     *,
     scenario_plan: ScenarioExecutionPlan,
@@ -1347,24 +1287,6 @@ def _local_target(table_name: str) -> CompiledRelationLocation:
         name=table_name,
         qualified_name=None,
     )
-
-
-def _target_replacements(*, target: CompiledRelationLocation, local_name: str) -> dict[str, str]:
-    return {original: local_name for original in _target_name_variants(target)}
-
-
-def _target_name_variants(target: CompiledRelationLocation) -> tuple[str, ...]:
-    values: list[str] = [target.name, f'"{target.name}"']
-    if target.qualified_name is not None:
-        values.append(target.qualified_name)
-        values.append(f'"{target.qualified_name}"')
-    if target.schema is not None:
-        values.append(f"{target.schema}.{target.name}")
-        values.append(f'"{target.schema}"."{target.name}"')
-    if target.database is not None and target.schema is not None:
-        values.append(f"{target.database}.{target.schema}.{target.name}")
-        values.append(f'"{target.database}"."{target.schema}"."{target.name}"')
-    return tuple(dict.fromkeys(values))
 
 
 def _with_local_model_error_codes(

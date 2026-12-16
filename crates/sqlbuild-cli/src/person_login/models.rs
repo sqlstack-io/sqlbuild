@@ -73,3 +73,47 @@ pub(super) struct LocationTarget {
     pub(super) name: String,
     pub(super) target: String,
 }
+
+/// Who reads runs: the client, with the saved session or an API key on it, or neither.
+#[derive(Debug)]
+pub(crate) struct RunReader<'a> {
+    pub(super) person: &'a PersonClient,
+    pub(super) session: Option<&'a PersonCredential>,
+    /// Whether the client carries `SQLBUILD_API_KEY`.
+    pub(super) keyed: bool,
+}
+
+/// Which runs `sqb runs` lists: newest first, at most `limit` that have `status` and run `job` when given.
+#[derive(Debug)]
+pub(crate) struct RunsFilter {
+    pub(crate) status: Option<sqlbuild_orchestration::runs::models::RunStatus>,
+    pub(crate) job: Option<String>,
+    pub(crate) limit: usize,
+}
+
+/// What `sqb runs show` reads of one run.
+#[derive(Debug, Serialize)]
+pub(crate) struct RunDetails {
+    pub(crate) run: sqlbuild_orchestration::runs::models::RunRecord,
+    /// Its group run, its member runs, the run it reruns and its reruns, newest first.
+    pub(crate) related: Vec<sqlbuild_orchestration::runs::models::RunRecord>,
+    pub(crate) nodes: Vec<sqlbuild_orchestration::runs::models::RunNodeRecord>,
+    /// A group run's failed member nodes and what they held back.
+    pub(crate) root_failures:
+        Vec<sqlbuild_orchestration::group_outcomes::models::JobGroupRootFailure>,
+    /// Each failed node's error, when the reader may see error text.
+    pub(crate) errors: Vec<sqlbuild_orchestration::runs::models::RunNodeFailure>,
+    /// Why error text was left out, when it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) errors_withheld: Option<String>,
+}
+
+/// Which output `sqb logs` reads: the last `tail` lines of the run, or of one node or stream, then new lines until the run ends when `follow`.
+#[derive(Debug)]
+pub(crate) struct LogsRequest {
+    pub(crate) run_id: uuid::Uuid,
+    pub(crate) node: Option<String>,
+    pub(crate) stream: Option<sqlbuild_orchestration::run_output::models::OutputStream>,
+    pub(crate) tail: u32,
+    pub(crate) follow: bool,
+}

@@ -19,7 +19,7 @@ pub enum DagArtifactError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DagSelectionError {
     /// The selector token did not parse.
-    Selector(crate::graph::errors::SelectorError),
+    Selector(sqlbuild_selector_syntax::selector::errors::SelectorError),
     /// A `test:` selector, which only `sqb test` and `sqb build` run.
     UnitTest(String),
     /// `DagsterDagInputError` with this message.

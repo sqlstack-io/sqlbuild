@@ -191,6 +191,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                                     RunReasonCode::WorkerLost
                                 }),
                                 exit_code: worker.exit.and_then(WorkerExit::code),
+                                help: None,
                             },
                         ),
                     )
@@ -319,7 +320,7 @@ impl Workers {
                     worker.launch_failure = Some("local_image_rejected");
                     worker.publish_launch_failure(store, lease).await?;
                     let claim = &worker.claim;
-                    publish(store, lease, claim, ("local-image-rejected", RunChange::Finished { outcome: RunOutcome::Failed, reason: "image-pinned runs require a Docker launcher, not a local interpreter".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None })).await?;
+                    publish(store, lease, claim, ("local-image-rejected", RunChange::Finished { outcome: RunOutcome::Failed, reason: "image-pinned runs require a Docker launcher, not a local interpreter".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None, help: None })).await?;
                     self.active.swap_remove(index);
                     continue;
                 }
@@ -336,6 +337,7 @@ impl Workers {
                             let claim = &worker.claim;
                             publish(store, lease, claim, ("docker-image-rejected", RunChange::Finished {
                                 outcome: RunOutcome::Failed, reason: "Docker worker requires a pinned image and supported launcher configuration".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None,
+                                help: None,
                             })).await?;
                             self.active.swap_remove(index);
                             continue;
@@ -460,6 +462,7 @@ impl Workers {
                                     reason: "local worker process could not start".into(),
                                     reason_code: Some(RunReasonCode::LaunchFailed),
                                     exit_code: None,
+                                    help: None,
                                 },
                             ),
                         )

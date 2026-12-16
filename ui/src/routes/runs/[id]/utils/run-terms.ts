@@ -6,6 +6,7 @@ import type { CatalogNode, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
 import { FOLDERLESS_BELOW, STATE_WORD, stateOfNode, type RowState, type TreeRow } from './run-tree';
+import { rankMatches } from '$lib/selection/suggest';
 
 export type TermKind = 'job' | 'folder' | 'node' | 'tag' | 'state' | 'run';
 
@@ -83,6 +84,6 @@ export function suggestTerms(terms: readonly RunTerm[], query: string, kinds: re
 	const q = query.trim().toLowerCase();
 	const wanted = q ? kinds : kinds.filter((k) => whenEmpty.includes(k));
 	return TERM_GROUPS.filter((g) => wanted.includes(g.kind))
-		.map((g) => ({ ...g, items: terms.filter((t) => t.kind === g.kind && (!q || t.value.toLowerCase().includes(q))).slice(0, limit) }))
+		.map((g) => ({ ...g, items: rankMatches(terms.filter((t) => t.kind === g.kind), q, limit, (t) => t.value) }))
 		.filter((g) => g.items.length);
 }

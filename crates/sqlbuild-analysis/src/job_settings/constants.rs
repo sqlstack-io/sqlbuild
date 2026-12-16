@@ -14,7 +14,7 @@ pub const JOB_SETTING_CONFLICT_CODE: &str = "S027";
 /// How a conflict names a job's `[retry]` table.
 pub const RETRY_SETTING: &str = "[retry]";
 /// Every option of `sqb build`, in the parser's order, as a job setting.
-pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
+pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
     JobSettingSpec {
         name: "help",
         options: &["-h", "--help"],
@@ -514,6 +514,16 @@ pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
         command_line: CommandLineValues::Any,
         consumer: None,
         group: EachBuild,
+    },
+    JobSettingSpec {
+        name: "inherit",
+        options: &["--no-inherit"],
+        scope: RunRequest,
+        python_nodes: false,
+        whole_run: false,
+        command_line: CommandLineValues::OnlyFalse,
+        consumer: None,
+        group: OneBuild,
     },
     JobSettingSpec {
         name: "dbt_project_dir",

@@ -16,11 +16,11 @@ use sqlbuild_recall::writer::models::RecallSession;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Begin recording when Recall is enabled, without waiting on the store. Only the write connection is resolved; a write connection without a read connection is kept for the command to fail with, and other unresolvable settings record nothing.
+/// Begin recording when Recall is enabled, without waiting on the store. Only the write connection is resolved; a write connection without a read connection is kept for the command to fail with, and other unresolvable settings record nothing. `run_settings` is the JSON object of the run settings the command gives, which its invocation records unless `recall.record_settings` is off.
 pub fn start_invocation_recall(
     py: Python<'_>,
     (args, identity, facts): (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &CommandFacts),
-    sqlbuild_version: &str,
+    (sqlbuild_version, run_settings): (&str, Option<&str>),
 ) -> PyResult<InvocationRecall> {
     let project_dir: PathBuf = project_dir(args)?;
     let request = SettingsRequest {
@@ -50,7 +50,7 @@ pub fn start_invocation_recall(
             py,
             (args, identity, facts),
             (&settings, &project_dir, hosted),
-            sqlbuild_version,
+            (sqlbuild_version, run_settings),
         )?
     } else {
         None

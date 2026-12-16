@@ -21,6 +21,7 @@ from sqlbuild._native import (
     FutureCursorSafetyError,
     FutureCursorsConfig,
     MaterializationType,
+    MaximumAutomaticStartError,
     ModelCursorSnapshot,
     ModelPlanEntry,
     PlanAction,
@@ -55,6 +56,7 @@ from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
     RuntimeExistingTargetOverrideTestCase,
     RuntimeFutureCursorTestCase,
     RuntimeIntegerWatermarkModeTestCase,
+    RuntimeStartGrainTestCase,
     RuntimeTargetMaxTestCase,
     RuntimeTargetProbeFailureTestCase,
     RuntimeWatermarkStatementTestCase,
@@ -62,7 +64,12 @@ from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
 from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
     FakeCursorAdapter,
     RecordingCursorAdapter,
+    resolve_start_grain_bounds,
 )
+
+_DEC_6_AT_9: datetime = datetime(2026, 12, 6, 9, tzinfo=UTC)
+_DEC_15_AT_9: datetime = datetime(2026, 12, 15, 9, tzinfo=UTC)
+_DEC_15_AT_10_40: datetime = datetime(2026, 12, 15, 10, 40, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -1197,3 +1204,154 @@ def test_given_complete_override_when_runtime_resolution_invoked_then_returns_wi
     )
 
     assert bounds == test_case.expected_bounds
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeStartGrainTestCase(
+            description="day: a MAX later today is in today's bucket, so the start is today less lookback",
+            column_type="TIMESTAMP",
+            cursor_grain="day",
+            target_rows=("2026-12-05 00:00:00", "2026-12-06 00:34:56"),
+            invocation_time=_DEC_6_AT_9,
+            lookback="2d",
+            expected_start="2026-12-04T00:00:00",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="hour: 10:15 is in the 10:00 bucket",
+            column_type="TIMESTAMP",
+            cursor_grain="hour",
+            target_rows=("2026-12-15 09:30:00", "2026-12-15 10:15:00"),
+            invocation_time=_DEC_15_AT_10_40,
+            lookback="1h",
+            expected_start="2026-12-15T09:00:00",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="daily DATE: today is not ahead",
+            column_type="DATE",
+            cursor_grain="day",
+            target_rows=("2026-12-05", "2026-12-15"),
+            invocation_time=_DEC_15_AT_9,
+            lookback="2d",
+            expected_start="2026-12-13T00:00:00",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="month DATE: December 12 shares the December 1 bucket, so a month back is November 1",
+            column_type="DATE",
+            cursor_grain="month",
+            target_rows=("2026-11-30", "2026-12-12"),
+            invocation_time=_DEC_15_AT_9,
+            lookback="1mo",
+            expected_start="2026-11-01T00:00:00",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="month DATE: February's last day shares the February bucket",
+            column_type="DATE",
+            cursor_grain="month",
+            target_rows=("2027-01-31", "2027-02-28"),
+            invocation_time=datetime(2027, 2, 10, tzinfo=UTC),
+            lookback="1mo",
+            expected_start="2027-01-01T00:00:00",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="year DATE: December 31 shares this year's bucket",
+            column_type="DATE",
+            cursor_grain="year",
+            target_rows=("2025-06-30", "2026-12-31"),
+            invocation_time=_DEC_15_AT_9,
+            lookback=None,
+            expected_start="2026-01-01",
+            expected_capped=False,
+        ),
+        RuntimeStartGrainTestCase(
+            description="day: tomorrow is ahead; a later row today but none at its start leaves the eligible MAX yesterday",
+            column_type="TIMESTAMP",
+            cursor_grain="day",
+            target_rows=("2026-12-05 08:00:00", "2026-12-06 00:34:56", "2026-12-07 01:00:00"),
+            invocation_time=_DEC_6_AT_9,
+            lookback="2d",
+            expected_start="2026-12-03T00:00:00",
+            expected_capped=True,
+        ),
+        RuntimeStartGrainTestCase(
+            description="hour: 11:05 is ahead of the 10:00 bucket",
+            column_type="TIMESTAMP",
+            cursor_grain="hour",
+            target_rows=("2026-12-15 09:30:00", "2026-12-15 10:15:00", "2026-12-15 11:05:00"),
+            invocation_time=_DEC_15_AT_10_40,
+            lookback="1h",
+            expected_start="2026-12-15T08:00:00",
+            expected_capped=True,
+        ),
+        RuntimeStartGrainTestCase(
+            description="month DATE: January 1 is ahead of December",
+            column_type="DATE",
+            cursor_grain="month",
+            target_rows=("2026-11-30", "2026-12-12", "2027-01-01"),
+            invocation_time=_DEC_15_AT_9,
+            lookback="1mo",
+            expected_start="2026-10-01T00:00:00",
+            expected_capped=True,
+        ),
+        RuntimeStartGrainTestCase(
+            description="month DATE: March 1 is ahead at February's last hour",
+            column_type="DATE",
+            cursor_grain="month",
+            target_rows=("2027-01-31", "2027-02-28", "2027-03-01"),
+            invocation_time=datetime(2027, 2, 28, 23, tzinfo=UTC),
+            lookback="1mo",
+            expected_start="2026-12-01T00:00:00",
+            expected_capped=True,
+        ),
+        RuntimeStartGrainTestCase(
+            description="year DATE: January 1 of next year is ahead",
+            column_type="DATE",
+            cursor_grain="year",
+            target_rows=("2025-06-30", "2026-12-31", "2027-01-01"),
+            invocation_time=_DEC_15_AT_9,
+            lookback=None,
+            expected_start="2025-01-01",
+            expected_capped=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_target_max_against_start_horizon_when_resolving_then_only_a_later_bucket_is_ahead(
+    test_case: RuntimeStartGrainTestCase,
+) -> None:
+    bounds: CursorBounds | None = resolve_start_grain_bounds(test_case)
+
+    assert bounds is not None
+    assert sentinel_to_token(sentinel=bounds.start) == test_case.expected_start
+    assert (bounds.maximum_start_safety is not None) is test_case.expected_capped
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeStartGrainTestCase(
+            description="month DATE: January 1 is ahead and the error action fails",
+            column_type="DATE",
+            cursor_grain="month",
+            target_rows=("2026-11-30", "2026-12-12", "2027-01-01"),
+            invocation_time=_DEC_15_AT_9,
+            lookback="1mo",
+            expected_start=None,
+            expected_capped=True,
+            action="error",
+            expected_error_fragment="maximum automatic start policy exceeded",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_target_max_a_bucket_ahead_when_the_action_is_error_then_resolution_fails(
+    test_case: RuntimeStartGrainTestCase,
+) -> None:
+    with pytest.raises(MaximumAutomaticStartError, match=test_case.expected_error_fragment):
+        resolve_start_grain_bounds(test_case)

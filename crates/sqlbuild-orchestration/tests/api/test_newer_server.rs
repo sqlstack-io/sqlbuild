@@ -220,6 +220,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                         reason: "refused again".into(),
                         reason_code: Some(RunReasonCode::WorkerStartFailed),
                         exit_code: None,
+                        help: None,
                     },
                 )
                 .await

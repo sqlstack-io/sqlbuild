@@ -8,6 +8,13 @@ pub(crate) const SOURCE_MARKER: usize = 2;
 
 pub(crate) const DBT_REF: &str = "dbt_ref";
 
+pub(crate) const SEED: &str = "seed";
+
+pub(crate) const MODEL: &str = "model";
+
+/// The prefix of every table a local scenario run creates in DuckDB.
+pub(crate) const LOCAL_TABLE_PREFIX: &str = "__sqb_local__";
+
 pub(crate) const SCENARIO_PLAN_INVALID_HASH_PREFIX: &str = "S501";
 
 pub(crate) const SCENARIO_PLAN_HASH_COLLISION: &str = "S502";

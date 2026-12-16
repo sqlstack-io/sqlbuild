@@ -1,0 +1,4 @@
+# One member loads by cursor_column, so a backfill bounds it and its downstream member runs.
+name = "payments_job_group"
+description = "Load and total payments."
+jobs = ["payments_load_job", "payment_totals_job"]

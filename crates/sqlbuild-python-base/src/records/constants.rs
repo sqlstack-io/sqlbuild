@@ -280,6 +280,7 @@ const BUILD_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("discovered_inputs", FieldDefault::None),
         FieldSpec::new("compiled_project", FieldDefault::None),
         FieldSpec::new("command_name", FieldDefault::Text("build")),
+        FieldSpec::new("inherited_window", FieldDefault::False),
     ],
 };
 const BUILD_INVOCATION: RecordSpec = RecordSpec {
@@ -631,6 +632,7 @@ const SCENARIO_TEST_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("since", FieldDefault::None),
         FieldSpec::new("explain", FieldDefault::False),
+        FieldSpec::new("inspect", FieldDefault::False),
     ],
 };
 const SEED_COMMAND_REQUEST: RecordSpec = RecordSpec {

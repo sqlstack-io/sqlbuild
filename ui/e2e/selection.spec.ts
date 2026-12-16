@@ -72,7 +72,7 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 
 	await page.getByRole('button', { name: 'Build these' }).click();
 	await page.waitForURL(/\/plan\?/);
-	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select +tag:finance --exclude tag:revenue');
 });
 
 // What the graph draws, card by card: no folder cards, boxes or stubs, as the mock project draws node by node.

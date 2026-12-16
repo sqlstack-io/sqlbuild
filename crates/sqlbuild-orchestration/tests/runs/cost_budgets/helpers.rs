@@ -223,6 +223,7 @@ async fn run_wide(store: &ControlStore, started: &Started, (status, outcome): (&
             reason: "synthetic member ended".into(),
             reason_code: None,
             exit_code: Some(1),
+            help: None,
         },
     )
     .await;

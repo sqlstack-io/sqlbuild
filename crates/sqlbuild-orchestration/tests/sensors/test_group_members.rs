@@ -378,6 +378,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                     reason: "customers failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
+                    help: None,
                 },
             ] {
                 change_run(
@@ -426,6 +427,7 @@ fn given_a_member_retried_inside_its_group_when_sensors_watch_it_then_only_its_f
                     reason: "retry succeeded".into(),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 },
             ] {
                 change_run(
@@ -794,6 +796,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 reason: "worker executor completed and closed its connections".into(),
                 reason_code: None,
                 exit_code: test_case.exit_code,
+                help: None,
             }]) {
                 change_run(
                     store,

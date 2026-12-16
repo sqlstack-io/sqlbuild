@@ -2,6 +2,8 @@
 
 #[path = "anonymous_republish/helpers.rs"]
 pub(crate) mod anonymous_republish_helpers;
+#[path = "anonymous_run_reads/helpers.rs"]
+mod anonymous_run_reads_helpers;
 #[path = "changes/helpers.rs"]
 pub(crate) mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
@@ -60,6 +62,8 @@ mod statistics_retention;
 mod test_acknowledgements;
 #[path = "test_anonymous_republish.rs"]
 mod test_anonymous_republish;
+#[path = "test_anonymous_run_reads.rs"]
+mod test_anonymous_run_reads;
 #[path = "test_attention_acknowledgements.rs"]
 mod test_attention_acknowledgements;
 #[path = "test_catalog_reads.rs"]

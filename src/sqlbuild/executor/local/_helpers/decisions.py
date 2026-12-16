@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, replace
 from functools import cache
 from importlib.metadata import PackageNotFoundError, version
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -80,7 +81,9 @@ def decision_context(
         rendered={},
         project_dir=location[0],
         compiled_paths=location[1],
-        python_functions=frozenset(function.name for function in python_functions(project)),
+        python_functions=frozenset(
+            function.name for function in python_functions(getattr(project, "functions", ()))
+        ),
     )
     if run_on == RUN_ON_WAREHOUSE or dialect not in (CONVERTED_DIALECT, LOCAL_DIALECT):
         return context
@@ -144,10 +147,7 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
     for key in entry.function_deps:
         function: Any = context.functions.get(key.name)
         if context.dialect == CONVERTED_DIALECT and key.name in context.python_functions:
-            python_function: Any = context.functions[key.name]
-            reason: str | None = _runtime_mismatch(python_function.runtime_version) or (
-                _package_mismatch(tuple(python_function.packages))
-            )
+            reason: str | None = python_function_mismatch(context.functions[key.name])
             if reason is not None:
                 refusals.append(_function_refusal(function=key.name, reason=reason))
             continue
@@ -158,6 +158,25 @@ def _blocking_functions(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
                 )
             )
     return refusals
+
+
+def python_function_mismatch(function: Any) -> str | None:
+    """Why a Python function can't run in this Python's DuckDB: its runtime, a package or numpy."""
+
+    return (
+        _runtime_mismatch(function.runtime_version)
+        or _package_mismatch(tuple(function.packages))
+        or _registration_mismatch()
+    )
+
+
+@cache
+def _registration_mismatch() -> str | None:
+    """Why DuckDB can't register Python functions here: it needs numpy, which isn't installed."""
+
+    if find_spec("numpy") is not None:
+        return None
+    return "which DuckDB registers only with numpy, not installed where the tests run"
 
 
 def _runtime_mismatch(runtime_version: str | None) -> str | None:

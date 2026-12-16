@@ -1,0 +1,72 @@
+{
+	"sharedBounds": {
+		"command": [
+			"build",
+			"--select",
+			"daily_orders",
+			"daily_refunds",
+			"--start-cursor",
+			"2026-01-01",
+			"--end-cursor",
+			"2026-08-01"
+		],
+		"warnings": [
+			{
+				"message": "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+				"severity": "warning",
+				"model_name": "daily_orders"
+			},
+			{
+				"message": "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+				"severity": "warning",
+				"model_name": "daily_refunds"
+			}
+		],
+		"warning_groups": [
+			{
+				"template": "explicit start …-…-… is before cursor_start …-…-…; the window starts at …-…-…",
+				"summary": "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+				"count": 2,
+				"subject": null
+			}
+		]
+	},
+	"differingBounds": {
+		"command": [
+			"build",
+			"--select",
+			"daily_orders",
+			"daily_refunds",
+			"daily_returns",
+			"--start-cursor",
+			"2026-01-01",
+			"--end-cursor",
+			"2026-08-01"
+		],
+		"warnings": [
+			{
+				"message": "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+				"severity": "warning",
+				"model_name": "daily_orders"
+			},
+			{
+				"message": "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+				"severity": "warning",
+				"model_name": "daily_refunds"
+			},
+			{
+				"message": "explicit start 2026-01-01 is before cursor_start 2026-06-01; the window starts at 2026-06-01",
+				"severity": "warning",
+				"model_name": "daily_returns"
+			}
+		],
+		"warning_groups": [
+			{
+				"template": "explicit start …-…-… is before cursor_start …-…-…; the window starts at …-…-…",
+				"summary": "explicit start 2026-01-01 is before cursor_start …; the window starts at …",
+				"count": 3,
+				"subject": null
+			}
+		]
+	}
+}

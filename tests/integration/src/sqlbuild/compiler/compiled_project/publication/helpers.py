@@ -2391,6 +2391,67 @@ LOADED_ORDER_FILES: dict[str, str] = {
 }
 
 
+CURSORLESS_GROUP: Path = Path("benchmarks/duckshop/edge_cases/orchestration/cursorless_group")
+
+
+def cursorless_group_case(description: str) -> WorkerExecutionTestCase:
+    """The cursorless group edge case's loaders, models, jobs and groups for a worker."""
+    files: dict[str, str] = {
+        "sql/sources/raw.yml": (CURSORLESS_GROUP / "sources.yml").read_text(),
+        **node_module_files(
+            "python/nodes/loaders/raw.py", (CURSORLESS_GROUP / "loaders.py").read_text()
+        ),
+        **node_module_files(
+            "python/nodes/reports/refund_window.py",
+            (CURSORLESS_GROUP / "refund_window.py").read_text(),
+        ),
+        "sql/models/order_counts.sql": (CURSORLESS_GROUP / "order_counts.sql").read_text(),
+        "sql/models/payment_totals.sql": (CURSORLESS_GROUP / "payment_totals.sql").read_text(),
+    }
+    for folder in ("jobs", "job_groups"):
+        for path in sorted((CURSORLESS_GROUP / folder).glob("*.toml")):
+            files[f"orchestration/{folder}/{path.name}"] = path.read_text()
+    return WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="success",
+        expected_rows=[],
+        default_job_files={},
+        files=files,
+    )
+
+
+def group_request(location_id: str, group: str, run_id: str) -> list[str]:
+    """`sqb admin request-run` of `group` as run `run_id`, without a window."""
+    return [
+        str(Path(sys.executable).with_name("sqb")),
+        "admin",
+        "--database-env",
+        "SQLBUILD_SCHEDULER_TEST_STORE",
+        "request-run",
+        location_id,
+        group,
+        "--target",
+        "development",
+        "--run-id",
+        run_id,
+        "--reason",
+        "Backfill a window of the group",
+        "--json",
+    ]
+
+
+def windowed_totals_warehouse(database: Path) -> None:
+    """Orders in four batches, and an order flag that doesn't read as a number yet."""
+    with duckdb.connect(str(database)) as warehouse:
+        _ = warehouse.execute(
+            "CREATE TABLE raw_orders AS SELECT * FROM (VALUES (11, 2), (23, 3), (37, 6), (41, 7)) "
+            "t(amount, batch_id)"
+        )
+        _ = warehouse.execute("CREATE TABLE order_flags AS SELECT 'x' AS flag")
+
+
 INTERMEDIATE_LOADER_FILES: dict[str, str] = {
     "sql/sources/shipments.yml": Path(
         "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"
@@ -4715,6 +4776,63 @@ def recall_table_rows(database: Path, invocations: set[str]) -> dict[str, int]:
             listed,
         ).fetchone()[0]
     return counts
+
+
+def remove_recall_header(control_store: Path, invocation: str) -> dict[str, Any]:
+    """Delete the invocation's header from the server's control store, as a worker killed before
+    writing it leaves it, and return the row."""
+    with closing(sqlite3.connect(control_store, timeout=30)) as store, store:
+        store.row_factory = sqlite3.Row
+        header: sqlite3.Row = store.execute(
+            "SELECT * FROM recall_invocations WHERE invocation_id = ?", (invocation,)
+        ).fetchone()
+        _ = store.execute("DELETE FROM recall_invocations WHERE invocation_id = ?", (invocation,))
+    return dict(header)
+
+
+def restore_recall_header(control_store: Path, header: dict[str, Any]) -> None:
+    """Write a header back into the server's control store, as a late worker write does."""
+    columns: str = ", ".join(f'"{column}"' for column in header)
+    marks: str = ", ".join("?" for _ in header)
+    with closing(sqlite3.connect(control_store, timeout=30)) as store, store:
+        _ = store.execute(
+            f"INSERT INTO recall_invocations ({columns}) VALUES ({marks})", tuple(header.values())
+        )
+
+
+def recall_headers(database: Path, invocations: set[str]) -> dict[str, tuple[Any, ...]]:
+    """Each invocation's header in a SQLite Recall store: its command, subcommand and whether it
+    stands in for one the invocation never recorded."""
+    marks: str = ", ".join("?" for _ in invocations)
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as store:
+        rows: list[tuple[Any, ...]] = store.execute(
+            "SELECT invocation_id, command, subcommand, history_incomplete FROM recall_invocations "
+            f"WHERE invocation_id IN ({marks})",
+            sorted(invocations),
+        ).fetchall()
+    return {row[0]: row[1:] for row in rows}
+
+
+def orphaned_delivery(
+    worker: ScheduledWorker, blocked_mode: int
+) -> tuple[Path, set[str], str, dict[str, Any], list[dict[str, Any]]]:
+    """With the target's store refusing writes until the run ends, delete one worker
+    invocation's header on the server, as a worker killed before writing it leaves it, then let
+    the store take writes again. Returns the store, the listed invocations, the orphan, its
+    deleted header and the delivery reports so far, the last of them a refused pass that still
+    counts every listed invocation as missing."""
+    store: Path = worker.project.parent / "recall.sqlite3"
+    store.chmod(blocked_mode)
+    run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+    assert run["status"] == "success", worker.log.read_text()
+    listed: set[str] = recall_delivery_invocations(worker)
+    orphan: str = sorted(listed)[-1]
+    header: dict[str, Any] = remove_recall_header(worker.control_store, orphan)
+    blocked: list[dict[str, Any]] = wait_for_recall_delivery(
+        worker, 0, lambda report: report["missing"] == len(listed) and bool(report.get("error"))
+    )
+    store.chmod(0o644)
+    return store, listed, orphan, header, blocked
 
 
 def recall_view_rows(database: Path, sql: str, invocations: set[str]) -> list[tuple[Any, ...]]:
