@@ -125,8 +125,10 @@ logs, long-running nodes emit periodic progress lines.
 
 - **On failure:** Downstream models are skipped with their cause; staging/delta tables remain for
   inspection; timed-out resources fail with `C417` and are counted under `TIMEOUT=`.
-- **Singular audits** referencing relations missing from the target show `NOT RUN` and do not fail
-  the build ([Singular audits](../concepts/audits.md#singular-audits)).
+- **Singular audits** over several relations run as soon as those relations are built; a failing
+  `error` audit skips the models built from all of them
+  ([Singular audits](../concepts/audits.md#singular-audits)). Those referencing relations missing
+  from the target show `NOT RUN` and do not fail the build.
 
 ### Skipping SQL unit tests
 

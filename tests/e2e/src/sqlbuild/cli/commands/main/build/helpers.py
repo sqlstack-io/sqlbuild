@@ -3334,3 +3334,36 @@ def rewind_orders_to_marker_release(db_path: Path) -> str:
     finally:
         connection.close()
     return generation
+
+
+CROSS_TABLE_AUDIT_DATABASE: str = "shop.duckdb"
+_CROSS_TABLE_AUDIT_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/cross_table_audit_gates"
+)
+
+
+def prepare_cross_table_audit_project(
+    *, tmp_path: Path, audit_severity: str, unknown_customer_id: int
+) -> Path:
+    """Write the DuckShop cross-table audit edge case with its audit's severity and bad order."""
+
+    files: dict[str, str] = {
+        str(path.relative_to(_CROSS_TABLE_AUDIT_FIXTURE)): path.read_text(encoding="utf-8")
+        for path in sorted(_CROSS_TABLE_AUDIT_FIXTURE.glob("sql/**/*.sql"))
+    }
+    files["sql/models/orders.sql"] = files["sql/models/orders.sql"].replace(
+        "99", str(unknown_customer_id)
+    )
+    audit: str = "sql/audits/singular/orders_have_customers.sql"
+    files[audit] = files[audit].replace("severity error", f"severity {audit_severity}")
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="cross_table_audit_gates",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "cross_table_audit_gates"\nadapter = "duckdb"\n\n'
+                f'[connection]\ndatabase = "{CROSS_TABLE_AUDIT_DATABASE}"\n'
+            ),
+            **files,
+        },
+    )

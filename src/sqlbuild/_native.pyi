@@ -14875,6 +14875,7 @@ class PlanOutput(NativeRecord):
     ignore_audit_failures: bool
     selected_audit_names: tuple[str, ...]
     audits_not_run: dict[str, tuple[str, ...]]
+    audit_gates: dict[str, tuple[CompiledObjectKey, ...]]
     connection_functions: tuple[FunctionPlanEntry, ...]
     def __init__(
         self,
@@ -14916,6 +14917,7 @@ class PlanOutput(NativeRecord):
         ignore_audit_failures: bool = ...,
         selected_audit_names: tuple[str, ...] = ...,
         audits_not_run: dict[str, tuple[str, ...]] = ...,
+        audit_gates: dict[str, tuple[CompiledObjectKey, ...]] = ...,
         connection_functions: tuple[FunctionPlanEntry, ...] = ...,
     ) -> None: ...
     @property

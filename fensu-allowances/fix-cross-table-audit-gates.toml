@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 26
+reason = "The build verdicts hold back the models a failing cross-table audit gates."
