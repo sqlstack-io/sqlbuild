@@ -9,7 +9,19 @@ use sqlbuild_core::execution_graph::models::{
     ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
 
+use uuid::Uuid;
+
 use crate::runs::models::RunStatus;
+
+/// An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NotWaitedFor {
+    pub job_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<RunStatus>,
+}
 
 /// A node a group member's build held back because of how a node of an upstream member ended, as one build of both would.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

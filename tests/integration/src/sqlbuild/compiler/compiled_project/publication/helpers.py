@@ -2824,6 +2824,33 @@ def every_reason_files(project_toml: str) -> dict[str, str]:
     } | {"sqlbuild_project.toml": project_toml}
 
 
+FAN_OUT_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/changed_builds_python_fan_out")
+FAN_OUT_RATES: str = "python/nodes/shared/rates.py"
+FAN_OUT_ASSET: Path = Path("python/nodes/scoring/score_orders")
+
+
+def fan_out_rates(rows: int, step: int) -> dict[str, str]:
+    """The shared helper's file with `rows` rates, each `step` above its row number."""
+    rates: str = "".join(f'        "region_{row:05d}": {row + step},\n' for row in range(rows))
+    template: str = (FAN_OUT_FIXTURE / FAN_OUT_RATES).read_text()
+    return {FAN_OUT_RATES: template.replace('        "region_00000": 100,\n', rates)}
+
+
+def fan_out_files(project_toml: str, assets: int, rows: int) -> dict[str, str]:
+    """The DuckShop fan-out edge case with `assets` copies of its asset and `rows` rates."""
+    files: dict[str, str] = {
+        path.relative_to(FAN_OUT_FIXTURE).as_posix(): path.read_text()
+        for path in sorted(FAN_OUT_FIXTURE.rglob("*.py"))
+    }
+    for copy in range(assets):
+        name: str = f"score_orders_{copy:03d}"
+        for module in ("__init__.py", "asset.py"):
+            files[(FAN_OUT_ASSET.with_name(name) / module).as_posix()] = files[
+                (FAN_OUT_ASSET / module).as_posix()
+            ].replace("score_orders", name)
+    return files | fan_out_rates(rows, 0) | {"sqlbuild_project.toml": project_toml}
+
+
 def failed_load(tmp_path: Path, project: Path) -> tuple[dict[str, Any], int, str]:
     """Serve `project` until its first load fails: its health, snapshot API status and log."""
     log: Path = tmp_path / "location.log"

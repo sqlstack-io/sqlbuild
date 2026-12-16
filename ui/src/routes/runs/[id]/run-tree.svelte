@@ -35,7 +35,7 @@
 	import { attemptFailure } from '$lib/run/failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
-	import { stateNamed, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import { preparingSpan, type Preparation, type PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
@@ -471,6 +471,7 @@
 	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
 		[QUEUED_FOLD]: { label: (jobs) => `${jobs} jobs queued`, why: 'waiting for a slot or their upstream jobs' },
 		[NEXT_FOLD]: { label: (jobs) => `Next to start (${jobs})`, why: 'no upstream job holds these back; a row says what else does' },
+		[HELD_FOLD]: { label: (jobs) => `Waiting until a set time (${jobs})`, why: 'held on purpose by not_before; each starts at its time' },
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
 	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */

@@ -10,10 +10,10 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
-	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
+	import { groupRetryRows, retriableJobs, retryVersion } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
-	import { downstreamInRun, repeatedFlags, rerunPlanHref, unrepeatableVars } from './utils/selection-rerun';
+	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	// What to run again, from the failure outwards, on the app's own menu: the first row is the default,
@@ -70,10 +70,7 @@
 	/** The permission `row`'s rerun needs once reviewed: a run of the group for a group's selection, else an ad-hoc build. */
 	const needs = (row: RerunRow) => (presetText(row, runId, group).startsWith('job_group:') ? 'job.run' : 'run.adhoc');
 	/** Why `row` can't be rerun as its run ran, or null; never a cut-down version instead. */
-	const reviewBlocked = (row: RerunRow | null) => (row && review && !app.can(needs(row)) ? app.refusal(`${what}, which needs ${needs(row)}`) : row && lostVars.length ? lostVarsReason : null);
-	/** Variables the run set that its rerun can't repeat, since the run withholds their values; never a rerun without them. */
-	const lostVars = $derived(view.run ? unrepeatableVars(view.run) : []);
-	const lostVarsReason = $derived(`sqb ${verb} doesn't take variables from the run. Start it from the Plan page with ${lostVars.join(', ')}.`);
+	const reviewBlocked = (row: RerunRow | null) => (row && review && !app.can(needs(row)) ? app.refusal(`${what}, which needs ${needs(row)}`) : null);
 	/** Opens `row` on the Plan page with the run's verb and flags, or asks to start it when it repeats none. */
 	const pick = (row: RerunRow | null) => {
 		if (row && review) void goto(to(rerunPlanHref(verb, presetText(row, runId, group), row.exclude ?? [], repeats)));
@@ -84,6 +81,8 @@
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
 	const canRetry = $derived(app.can('run.rerun'));
+	// Which version the failed jobs last ran on and which their retry uses; a retry of failed nodes keeps what built, on whichever version.
+	const retryNote = $derived(retrying && view.run ? retryVersion(retriableJobs(detail?.children ?? []), view.run.versionPolicy, app.snapshot?.generation ?? null) : null);
 	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
 	// object, a janitor whole, which needs no menu.
 	const work = $derived(view.run?.work ?? null);
@@ -106,6 +105,10 @@
 						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
 					</DropdownMenu.Item>
 				{/each}
+				{#if retryNote}
+					<DropdownMenu.Separator />
+					<small class="text-muted-foreground block px-2.5 py-1.5 text-[11.5px] leading-snug" data-testid="retry-version">{retryNote}</small>
+				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</span>

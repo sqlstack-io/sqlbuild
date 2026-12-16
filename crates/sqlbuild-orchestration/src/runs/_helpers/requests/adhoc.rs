@@ -29,8 +29,8 @@ use crate::runs::_helpers::requests::rerun_bounds::{rerun_fit, rerun_source};
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
-    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, FrozenAdhoc, RerunFit,
-    RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
+    AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CommandPlan, RerunFit, RunCommand,
+    RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
 use crate::runs::types::{CommandPlanner, FrozenCommand, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
@@ -39,6 +39,15 @@ use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+
+/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
+#[derive(Debug)]
+pub(crate) struct FrozenAdhoc {
+    pub(crate) verb: String,
+    pub(crate) request: RunRequest,
+    pub(crate) fit: RerunFit,
+    pub(crate) still_running: Vec<RunSoFar>,
+}
 
 /// The frozen request, its verb, its rerun fit and the named runs still under way, with the jobs it names with no group, or why the command cannot run, such as a build of one job group; `run_id` comes from the caller.
 pub(crate) async fn frozen_adhoc_request(

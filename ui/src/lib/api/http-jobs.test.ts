@@ -206,10 +206,10 @@ describe('job mapping', () => {
 			cursor_type: null,
 			overlap: 'queue',
 			members: [
-				{ job_key: 'stock', waits_for: [], reasons: [] },
-				{ job_key: 'orders', waits_for: [], reasons: [] },
-				{ job_key: 'customers', waits_for: ['orders'], reasons: [{ upstream_job: 'orders', from_node: 'model:orders', to_node: 'model:customers' }] },
-				{ job_key: 'audit', waits_for: ['customers', 'stock'], reasons: [], start_by: { time: '06:00', timezone: 'Europe/London' } }
+				{ job_key: 'stock', waits_for: [], not_waited_for: [], reasons: [] },
+				{ job_key: 'orders', waits_for: [], not_waited_for: [], reasons: [] },
+				{ job_key: 'customers', waits_for: ['orders'], not_waited_for: [], reasons: [{ upstream_job: 'orders', from_node: 'model:orders', to_node: 'model:customers' }] },
+				{ job_key: 'audit', waits_for: ['customers', 'stock'], not_waited_for: [], reasons: [], start_by: { time: '06:00', timezone: 'Europe/London' } }
 			]
 		};
 		const detail = jobDetailOf(toJob(wire, [], []), wire);

@@ -9,11 +9,15 @@ use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
+use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, unreadable_run_id,
 };
-use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
+use crate::runs::constants::{
+    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT, NOT_WAITED_FOR_KEY,
+    RUN_CLAIMED_EVENT,
+};
 use crate::runs::models::{
     JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
 };
@@ -319,11 +323,16 @@ pub(crate) async fn publish_claim(
     if claimed.is_empty() {
         return Err(ControlError::Invalid("run is already claimed".into()));
     }
+    let (transaction, excluded) = not_waited_for(transaction, &claim.request).await?;
+    let mut payload = json!({"claim": claim});
+    if !excluded.is_empty() {
+        payload[NOT_WAITED_FOR_KEY] = json!(excluded);
+    }
     let (transaction, claimed) = append_run_event(
         transaction,
         (claim.request.run_id, claim.claim_id),
-        "run_claimed",
-        json!({"claim": claim}),
+        RUN_CLAIMED_EVENT,
+        payload,
     )
     .await?;
     let (transaction, waits) = reserve_nodes(transaction, &claim.request, claimed).await?;

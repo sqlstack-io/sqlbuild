@@ -3,6 +3,7 @@ pub mod env_file_display;
 pub mod invocation_allows_missing_secrets;
 pub mod invocation_target;
 pub mod member_deadlines;
+pub mod member_floors;
 pub mod orchestration_declarations;
 pub mod orchestration_failure;
 pub mod provider_uses;

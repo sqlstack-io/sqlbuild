@@ -1015,7 +1015,8 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			ignoredAuditFailures: seed.ignored ?? 0,
 			versionPolicy: null,
 			skippedVersions: [],
-			staleReads: []
+			staleReads: [],
+			notWaitedFor: []
 		};
 		const rec = { run, script };
 		records.push(rec);

@@ -36,7 +36,11 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
     }
     for (name, group) in &definitions.groups {
         let members: BTreeSet<String> = group.jobs.keys().cloned().collect();
-        let dependencies = group_dependencies((name, input), &definitions.jobs, &members)?;
+        let dependencies = group_dependencies(
+            (name, input),
+            &definitions.jobs,
+            (&members, &group.not_waited_for),
+        )?;
         let selection: BTreeSet<String> = group
             .jobs
             .keys()
@@ -46,7 +50,8 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
             || definitions.jobs.contains_key(name)
             || group.job.description.trim().is_empty()
             || group.job.selection != selection
-            || group.jobs != dependencies
+            || group.jobs != dependencies.waits
+            || group.not_waited_for != dependencies.not_waited_for
             || !group.job.settings.is_empty()
             || group
                 .jobs

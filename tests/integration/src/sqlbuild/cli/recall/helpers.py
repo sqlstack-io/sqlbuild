@@ -94,8 +94,8 @@ EMIT_TASK: str = (
 
 
 def byte_difference(actual: bytes, expected: bytes) -> str:
-    """Both lengths and how many leading bytes match, without the bytes themselves, so an
-    assertion on megabytes of output fails with one short line instead of a diff."""
+    """Both lengths, how many leading bytes match, and both sides around the first difference,
+    so an assertion on megabytes of output fails with a few short lines instead of a diff."""
     shorter: int = min(len(actual), len(expected))
     chunk: int = 0
     while (
@@ -105,7 +105,11 @@ def byte_difference(actual: bytes, expected: bytes) -> str:
     offset: int = min(chunk, shorter)
     while offset < shorter and actual[offset] == expected[offset]:
         offset += 1
-    return f"lengths {len(actual)} and {len(expected)}; the first {offset} bytes match"
+    window: slice = slice(max(offset - 80, 0), offset + 80)
+    return (
+        f"lengths {len(actual)} and {len(expected)}; the first {offset} bytes match\n"
+        f"actual:   {actual[window]!r}\nexpected: {expected[window]!r}"
+    )
 
 
 def write_project(project_dir: Path, *, extra_toml: str = "", targets: int = 1) -> Path:

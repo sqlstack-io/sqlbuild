@@ -187,20 +187,29 @@ test("a run lists its variables, and its rerun leaves them for sqb to take from 
 	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
 });
 
-// sqb seed doesn't take a past run's settings, so its rerun couldn't repeat the variables the run stored: the
-// menu says so, naming them, instead of starting a rerun without them.
-test("a seed run's rerun names the variables it can't repeat, and starts nothing", async ({ page }) => {
+// sqb seed takes a past run's settings too, so its rerun is reviewed on the Plan page, as every verb but build is,
+// and starts with the run's stored variables.
+test("a seed run's rerun starts from the run's variables", async ({ page }) => {
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb seed -s country_codes --vars region=eu`)}`);
 	const run = page.getByRole('button', { name: 'Run', exact: true });
 	await expect(run).toBeEnabled({ timeout: 20_000 });
 	await run.click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
 	await page.getByRole('button', { name: 'Cancel run' }).click();
 	await page.getByRole('button', { name: 'Confirm cancel' }).click();
 	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
-	const rows = page.getByRole('menuitem');
-	await expect(rows.first()).toContainText("sqb seed doesn't take variables from the run. Start it from the Plan page with region.");
-	await expect(rows.first()).toBeDisabled();
+	const row = page.getByRole('menuitem').first();
+	await expect(row).toContainText('Reruns as sqb seed: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(new RegExp(`^sqb seed -s \\S*${source}\\S*$`), { timeout: 20_000 });
+	const rerun = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(rerun).toBeEnabled({ timeout: 20_000 });
+	await rerun.click();
+	await expect(page).not.toHaveURL(new RegExp(source), { timeout: 20_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-variables')).toHaveText('region = eu');
 });
 
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than

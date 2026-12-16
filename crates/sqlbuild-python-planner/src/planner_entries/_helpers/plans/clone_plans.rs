@@ -52,7 +52,7 @@ use sqlbuild_python_project::graph::models::PyNodeSet;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
 use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
 use sqlbuild_python_project::planner_phases::main::object::object;
-use sqlbuild_python_project::planner_selection::main::resolve_graph_selection::resolve_graph_selection;
+use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::resource_views::main::seed_reads::schema_entry::schema_entry;
 use sqlbuild_python_project::resource_views::main::seed_reads::seed_file::seed_file;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
@@ -103,10 +103,12 @@ fn clone_plan_output<'py>(
     let upstream = edge_dict(&cache, &upstream)?.into_any();
     let selected = object(
         py,
-        resolve_graph_selection(
-            native_field(project, "lineage_graph")?.extract::<PyRef<NativeProjectGraph>>()?,
-            select,
-            exclude,
+        select_with_past_runs(
+            project,
+            native_field(project, "lineage_graph")?
+                .extract::<PyRef<NativeProjectGraph>>()?
+                .graph(),
+            (select, exclude),
         )?,
     )?;
     planner_model(
