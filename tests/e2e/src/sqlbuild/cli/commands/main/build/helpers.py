@@ -787,7 +787,7 @@ _GATE_TARGET_FILES: dict[str, dict[str, str]] = {
 _GATE_PRE_EXISTING_TABLES: dict[str, tuple[str, ...]] = {
     "model": ("CREATE TABLE main.orders AS SELECT 'previous' AS code",),
     "source": ("CREATE TABLE main.raw_orders AS SELECT '{code}' AS code",),
-    "seed": (),
+    "seed": ("CREATE TABLE main.order_codes AS SELECT 'previous' AS code",),
 }
 
 
