@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from sqlbuild._native import CompiledResourceType
+from sqlbuild._native import CompiledResourceType, NodeOutcome
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
@@ -147,3 +147,10 @@ class SubworkerFailureTestCase:
     batch_failure: object | None
     # Whether the connection is marked to be checked before its next use.
     expected_checked: bool
+
+
+@dataclass(frozen=True)
+class FailFastStartTestCase:
+    description: str
+    upstream_outcome: NodeOutcome
+    expected_failure_stopped: bool

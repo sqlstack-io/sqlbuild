@@ -6,26 +6,6 @@ use crate::records::_helpers::planner_records::defaults::forward_only_backfill;
 use crate::records::models::{EnumSpec, FieldDefault, FieldSpec, RecordSpec};
 use crate::records::types::RecordId;
 
-const R_PARSED_SELECTOR: RecordSpec = RecordSpec {
-    name: "ParsedSelector",
-    doc: "One parsed selector token before graph resolution.",
-    fields: &[
-        FieldSpec::required("kind"),
-        FieldSpec::required("value"),
-        FieldSpec::new("upstream", FieldDefault::False),
-        FieldSpec::new("downstream", FieldDefault::False),
-    ],
-};
-const R_PATH_SELECTOR: RecordSpec = RecordSpec {
-    name: "PathSelector",
-    doc: "A directed path selector between two model names with optional endpoint expansion.",
-    fields: &[
-        FieldSpec::required("start_name"),
-        FieldSpec::required("end_name"),
-        FieldSpec::new("upstream", FieldDefault::False),
-        FieldSpec::new("downstream", FieldDefault::False),
-    ],
-};
 const R_SQL_TEST_SELECTION: RecordSpec = RecordSpec {
     name: "SqlTestSelection",
     doc: "Unit tests selected or excluded by name, beside the tests of the selected resources.",
@@ -984,8 +964,6 @@ const R_PLAN_OUTPUT: RecordSpec = RecordSpec {
 
 /// The planner, migration, cursor and fingerprint value records.
 pub(crate) const PLANNER_RECORDS: &[RecordSpec] = &[
-    R_PARSED_SELECTOR,
-    R_PATH_SELECTOR,
     R_SQL_TEST_SELECTION,
     R_PLANNER_SCOPE,
     R_SQL_TEST_ASSERTION_STEP,

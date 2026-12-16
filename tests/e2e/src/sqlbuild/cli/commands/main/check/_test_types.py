@@ -31,3 +31,15 @@ class ReadSidePythonCheckCommandTestCase:
     expected_check_returncode: int
     expected_missing_fragments: tuple[str, ...]
     expected_check_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PastRunCheckCommandTestCase:
+    """Expected outcome of sqb check selecting from a past build; `{run}` is its run ID."""
+
+    description: str
+    build_command: tuple[str, ...]
+    check_command: tuple[str, ...]
+    expected_returncode: int
+    expected_fragments: tuple[str, ...]
+    expected_absent_fragments: tuple[str, ...] = ()

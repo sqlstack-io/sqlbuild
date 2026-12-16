@@ -20,7 +20,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | Flag | Description |
 |------|-------------|
 | `SELECTOR ...` | Positional selectors, the same as `--select` |
-| `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, or graph expansion) |
+| `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, or the checks a past run's `run:`, `failed:` or `skipped:` names); graph operators such as `+` are rejected with `C681` |
 | `--exclude` | Exclude checks from the selection |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](/docs/concepts/selectors#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](/docs/cli/login) session, instead of the local Recall history |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
@@ -29,7 +29,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--vars` | Override project variables with a JSON object or `KEY=VALUE`; repeatable ([Project variables](/docs/concepts/interpolation#project-variables)) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
-Selecting a non-check node is rejected; use [`sqb build`](/docs/cli/build) to run assets.
+Selecting a non-check node is rejected; use [`sqb build`](/docs/cli/build) to run assets. `audit:` is rejected with `C682`; use [`sqb audit`](/docs/cli/audit) to run audits.
 
 ## Examples
 
@@ -37,11 +37,14 @@ Selecting a non-check node is rejected; use [`sqb build`](/docs/cli/build) to ru
 # Run all checks
 sqb check
 
-# Run one check and its required dependencies
-sqb check +check_orders_exported
+# Run one check
+sqb check check_orders_exported
 
 # Run checks by tag
 sqb check tag:exports
+
+# Rerun the checks that failed in a past run
+sqb check failed:20261125T1426
 
 # Print results as JSON
 sqb check --json
