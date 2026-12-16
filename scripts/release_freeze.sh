@@ -347,6 +347,9 @@ hold_ahead() {
   fi
   while read -r pr; do
     [[ -n "${pr}" ]] || continue
+    # A run that outlived its group can list one that has since left the queue; labelled, requeue
+    # would put it back.
+    [[ "$(queued "${pr}")" == "true" ]] || continue
     if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
       -f "labels[]=${LABEL}" > /dev/null; then
       echo "::warning::Could not label #${pr} ${LABEL}; it stays queued ahead of the release"
