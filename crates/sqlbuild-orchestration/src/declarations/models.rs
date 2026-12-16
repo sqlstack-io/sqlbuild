@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use chrono::{DateTime, Timelike, Utc};
+use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -294,6 +294,12 @@ pub struct JobGroupDefinition {
     /// Each member that starts by a deadline whether or not the members it runs after have ended; only members under `on_failure = "run"`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub start_by: BTreeMap<String, StartBy>,
+    /// Each member that starts no earlier than a time of day, however early the members it runs after end, in a group run a schedule or sensor started.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub not_before: BTreeMap<String, StartBy>,
+    /// Each member's upstream members, by lineage, that `wait_for = { exclude }` keeps it from waiting for; they are left out of `jobs`, and their outcome doesn't affect it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub not_waited_for: BTreeMap<String, BTreeSet<String>>,
     /// Whether every member runs the version the group run started on; otherwise each member runs the newest published version when it starts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pin_version: bool,
@@ -322,6 +328,43 @@ impl JobGroupDefinition {
             .map(|(member, _)| member.as_str())
     }
 
+    /// The first member whose `not_before` can't be honoured: it names no member, or its time or zone is not valid.
+    #[must_use]
+    pub fn unusable_not_before(&self) -> Option<&str> {
+        self.not_before
+            .iter()
+            .find(|(member, not_before)| {
+                !self.jobs.contains_key(*member)
+                    || not_before.first_after(DateTime::UNIX_EPOCH).is_err()
+            })
+            .map(|(member, _)| member.as_str())
+    }
+
+    /// The first member that excludes, through `not_waited_for`, a job that is not another member, or itself.
+    #[must_use]
+    pub fn unusable_exclusion(&self) -> Option<&str> {
+        self.not_waited_for
+            .iter()
+            .find(|(member, excluded)| {
+                !self.jobs.contains_key(*member)
+                    || excluded.contains(*member)
+                    || !excluded.is_subset(&self.jobs.keys().cloned().collect())
+            })
+            .map(|(member, _)| member.as_str())
+    }
+
+    /// When `member` may start at the earliest, in a group run a schedule or sensor started for `started_for`: the first `not_before` at or after it; `None` when it has none, and an error when it is no valid time and zone.
+    pub fn member_floor(
+        &self,
+        member: &str,
+        started_for: DateTime<Utc>,
+    ) -> Result<Option<DateTime<Utc>>, ControlError> {
+        self.not_before
+            .get(member)
+            .map(|not_before| not_before.first_after(started_for - TimeDelta::seconds(1)))
+            .transpose()
+    }
+
     /// When `member` stops waiting for the members it runs after, in a group run a schedule or sensor started for `started_for`; `None` when it always waits, and an error when its `start_by` is no valid time and zone.
     pub fn member_deadline(
         &self,
@@ -335,7 +378,7 @@ impl JobGroupDefinition {
     }
 }
 
-/// The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started.
+/// A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StartBy {
@@ -358,6 +401,14 @@ impl StartBy {
         next_schedule_time(&daily, start)?
             .ok_or_else(|| ControlError::Invalid("a daily time has no next occurrence".into()))
     }
+}
+
+/// A group's members by what each waits for: every upstream member by lineage, those it waits for, and those `wait_for = { exclude }` keeps it from waiting for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupWaits {
+    pub lineage: BTreeMap<String, BTreeSet<String>>,
+    pub waits: BTreeMap<String, BTreeSet<String>>,
+    pub not_waited_for: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects.
@@ -567,6 +618,10 @@ pub struct JobMember {
     /// When it starts whether or not the members it waits for have ended; `None` when it always waits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_by: Option<StartBy>,
+    /// The earliest it starts in a run a schedule or sensor started, however early the members it waits for end; `None` when it starts once they have.
+    pub not_before: Option<StartBy>,
+    /// Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too.
+    pub not_waited_for: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]

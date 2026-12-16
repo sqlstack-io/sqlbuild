@@ -15,8 +15,9 @@ use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::_helpers::requests::refused_check::refused_check;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
+    AdhocCheck, AdhocCheckRequest, AdhocPermission, RerunFit, RunCommand, RunRequest,
 };
+use crate::runs::_helpers::requests::adhoc::FrozenAdhoc;
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};

@@ -71,6 +71,10 @@ pub struct DependencySettings {
     pub on_failure: Option<DependencyFailure>,
     /// A member's latest start, where its value is written; only a member override sets it.
     pub start_by: Option<Positioned<StartBy>>,
+    /// A member's earliest start, a time of day read as `start_by` is, where its value is written; only a member override sets it.
+    pub not_before: Option<Positioned<StartBy>>,
+    /// The other members `wait_for = { exclude = [...] }` keeps a member from waiting for, each where it is written; only a member override sets it.
+    pub exclude: Vec<Positioned<String>>,
 }
 
 /// A group's `[dependencies]` table: defaults, and per-member overrides keyed by job name.

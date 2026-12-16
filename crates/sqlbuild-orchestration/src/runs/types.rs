@@ -87,7 +87,10 @@ pub enum JobGroupBuild {
 pub(crate) type FrozenJobGroup = Option<crate::adhoc_groups::models::FrozenGroup>;
 
 /// A frozen command and, when it names one group, the group with each member's own frozen request.
-pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenJobGroup);
+pub(crate) type FrozenCommand = (
+    crate::runs::_helpers::requests::adhoc::FrozenAdhoc,
+    FrozenJobGroup,
+);
 
 /// Which runs of one location and target to list.
 #[derive(Clone, Debug)]

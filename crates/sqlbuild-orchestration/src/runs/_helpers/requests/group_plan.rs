@@ -16,14 +16,24 @@ use crate::runs::_helpers::requests::prepared_calls::off_worker;
 use crate::runs::constants::PLAN_REASON;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::models::{
-    AdhocCheckRequest, FrozenAdhoc, FrozenPlan, JobRunRequest, RerunFit, RunKind, RunRequest,
+    AdhocCheckRequest, JobRunRequest, RerunFit, RunKind, RunRequest,
 };
 use crate::runs::models::{PlanJob, PlanRequest};
+use crate::runs::_helpers::requests::adhoc::FrozenAdhoc;
 use crate::runs::types::{CommandPlanner, FrozenCommand, JobGroupBuild};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::snapshots::models::CachedPublication;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
+
+
+/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
+#[derive(Debug)]
+pub(crate) struct FrozenPlan {
+    pub(crate) verb: String,
+    pub(crate) request: RunRequest,
+    pub(crate) members: Vec<crate::platform::models::PlanMember>,
+}
 
 /// The frozen command, or why it cannot run; for a build naming one group, or jobs with no group, its members frozen one by one and joined into one request, with each member's own request.
 pub(in crate::runs) async fn frozen_command(
@@ -197,25 +207,21 @@ pub(in crate::runs) async fn frozen_plan(
         };
         return Ok((transaction, plan));
     };
-    let (transaction, waits) = match group {
+    let (transaction, declaration) = match group {
         Some(group) => {
             let (transaction, mut definitions) =
                 frozen_definitions(transaction, [snapshot_id]).await?;
-            let waits: BTreeMap<String, BTreeSet<String>> = definitions
-                .take(snapshot_id)?
-                .groups
-                .get(&group)
-                .map(|group| group.jobs.clone())
-                .unwrap_or_default();
-            (transaction, waits)
+            let declaration = definitions.take(snapshot_id)?.groups.remove(&group);
+            (transaction, declaration)
         }
-        None => (
-            transaction,
-            named
-                .into_iter()
-                .map(|named| (named.job, named.waits))
-                .collect(),
-        ),
+        None => (transaction, None),
+    };
+    let waits: BTreeMap<String, BTreeSet<String>> = match &declaration {
+        Some(declaration) => declaration.jobs.clone(),
+        None => named
+            .into_iter()
+            .map(|named| (named.job, named.waits))
+            .collect(),
     };
     let stages: BTreeMap<String, u32> = member_stages(&waits);
     let selections: BTreeMap<&str, &BTreeSet<String>> = frozen_members
@@ -230,6 +236,21 @@ pub(in crate::runs) async fn frozen_plan(
             selection: member.selection.clone(),
             jobs: member.jobs.clone(),
             upstream: built_before(&waits, &selections, (job, &member.selection)),
+            waits_for: waits.get(job).cloned().unwrap_or_default(),
+            not_waited_for: declaration
+                .as_ref()
+                .and_then(|declaration| declaration.not_waited_for.get(job).cloned())
+                .unwrap_or_default(),
+            reasons: declaration
+                .as_ref()
+                .and_then(|declaration| declaration.wait_reasons.get(job).cloned())
+                .unwrap_or_default(),
+            not_before: declaration
+                .as_ref()
+                .and_then(|declaration| declaration.not_before.get(job).cloned()),
+            start_by: declaration
+                .as_ref()
+                .and_then(|declaration| declaration.start_by.get(job).cloned()),
         })
         .collect();
     members.sort_by(|left, right| (left.stage, &left.job).cmp(&(right.stage, &right.job)));

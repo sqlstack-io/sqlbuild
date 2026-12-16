@@ -1,5 +1,7 @@
 //! A group plan holds one plan per member; its reads name the member, and every other plan's reads name none.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 use sqlbuild_core::plan_display::main::plan_summary::plan_summary;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
@@ -40,8 +42,12 @@ pub(crate) fn member_diff_key(member: Option<&str>, model: &str) -> String {
     )
 }
 
-/// A plan's summary; a group plan's lists each member's job and stage with its summary, or its failure.
-pub(crate) fn planned_summary(document: &Value) -> Value {
+/// A plan's summary; a group plan's lists each member's job and stage with its summary, or its failure, and what `members` planned says it waits for.
+pub(crate) fn planned_summary(document: &Value, members: &[PlanMember]) -> Value {
+    let frozen: BTreeMap<&str, &PlanMember> = members
+        .iter()
+        .map(|member| (member.job.as_str(), member))
+        .collect();
     let Some(members) = document.get(PLAN_MEMBERS_KEY).and_then(Value::as_array) else {
         return plan_summary(document);
     };
@@ -50,6 +56,13 @@ pub(crate) fn planned_summary(document: &Value) -> Value {
         .map(|planned| {
             let plan = &planned["document"];
             let mut member = json!({"job": planned["job"], "stage": planned["stage"]});
+            if let Some(frozen) = planned["job"].as_str().and_then(|job| frozen.get(job)) {
+                member["waits_for"] = json!(frozen.waits_for);
+                member["not_waited_for"] = json!(frozen.not_waited_for);
+                member["reasons"] = json!(frozen.reasons);
+                member["not_before"] = json!(frozen.not_before);
+                member["start_by"] = json!(frozen.start_by);
+            }
             match plan.get("error") {
                 Some(error) => member["error"] = error.clone(),
                 None => member["summary"] = plan_summary(plan),

@@ -9,14 +9,14 @@ use crate::orchestration_files::_helpers::reading::{error_at, position, toml_err
 
 use crate::orchestration_files::constants::{
     DEPENDENCIES_KEY, DEPENDENCY_FAILURE_KEY, DEPENDENCY_FAILURE_VALUES, HOURS_IN_A_DAY,
-    MINUTES_IN_AN_HOUR, START_BY_KEY, WAIT_FOR_KEY, WAIT_FOR_VALUES,
+    EXCLUDE_KEY, MINUTES_IN_AN_HOUR, NOT_BEFORE_KEY, START_BY_KEY, WAIT_FOR_KEY, WAIT_FOR_VALUES,
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{
     DependencyFailure, DependencySettings, JobGroupDependencies, Positioned, StartBy, WaitFor,
 };
 
-/// The group's `[dependencies]`, each override naming one of `members`; defaults when absent. A member's `start_by` needs its `on_failure`, its own or the group's, to be `run`.
+/// The group's `[dependencies]`, each override naming one of `members`; defaults when absent. A member's `start_by` needs its `on_failure`, its own or the group's, to be `run`; its `not_before` takes any.
 pub(crate) fn group_dependencies(
     text: &str,
     members: &BTreeSet<String>,
@@ -48,10 +48,22 @@ pub(crate) fn group_dependencies(
             let setting_name: &str = key.get_ref();
             if setting_name == START_BY_KEY {
                 overrides.start_by = Some(Positioned {
-                    value: start_by(text, value)?,
+                    value: time_of_day(text, (START_BY_KEY, value))?,
                     position: position(text, value.span().start),
                 });
                 deadlines.push((name, key.span().start));
+                continue;
+            }
+            if setting_name == WAIT_FOR_KEY && value.get_ref().is_table() {
+                overrides.wait_for = Some(WaitFor::Job);
+                overrides.exclude = excluded(text, (name, value), members)?;
+                continue;
+            }
+            if setting_name == NOT_BEFORE_KEY {
+                overrides.not_before = Some(Positioned {
+                    value: time_of_day(text, (NOT_BEFORE_KEY, value))?,
+                    position: position(text, value.span().start),
+                });
                 continue;
             }
             if ![WAIT_FOR_KEY, DEPENDENCY_FAILURE_KEY].contains(&setting_name) {
@@ -59,7 +71,7 @@ pub(crate) fn group_dependencies(
                     text,
                     key.span().start,
                     format!(
-                        "unknown dependencies.{name} key '{setting_name}'; expected `{WAIT_FOR_KEY}`, `{DEPENDENCY_FAILURE_KEY}` or `{START_BY_KEY}`"
+                        "unknown dependencies.{name} key '{setting_name}'; expected `{WAIT_FOR_KEY}`, `{DEPENDENCY_FAILURE_KEY}`, `{START_BY_KEY}` or `{NOT_BEFORE_KEY}`"
                     ),
                 ));
             }
@@ -84,15 +96,18 @@ pub(crate) fn group_dependencies(
     Ok(dependencies)
 }
 
-/// A member's `start_by`: a time of day, such as `"06:00"`, optionally followed by a zone, such as `"06:00 Europe/London"`.
-fn start_by(text: &str, value: &Spanned<DeValue<'_>>) -> Result<StartBy, FileError> {
+/// A member's `start_by` or `not_before`, named `key`: a time of day, such as `"06:00"`, optionally followed by a zone, such as `"06:00 Europe/London"`.
+fn time_of_day(
+    text: &str,
+    (key, value): (&str, &Spanned<DeValue<'_>>),
+) -> Result<StartBy, FileError> {
     let written: Option<&str> = value.get_ref().as_str();
     written.and_then(clock_time).ok_or_else(|| {
         error_at(
             text,
             value.span().start,
             format!(
-                "{START_BY_KEY} must be a time of day, such as \"06:00\" or \"06:00 Europe/London\"; only clock times are supported"
+                "{key} must be a time of day, such as \"06:00\" or \"06:00 Europe/London\"; only clock times are supported"
             ),
         )
     })
@@ -120,6 +135,67 @@ fn clock_time(written: &str) -> Option<StartBy> {
         minute,
         timezone,
     })
+}
+
+/// The members `member`'s `wait_for = { exclude = [...] }` names: each another member, at most once.
+fn excluded(
+    text: &str,
+    (member, value): (&str, &Spanned<DeValue<'_>>),
+    members: &BTreeSet<String>,
+) -> Result<Vec<Positioned<String>>, FileError> {
+    let setting = format!("{DEPENDENCIES_KEY}.{member}.{WAIT_FOR_KEY}");
+    let table = as_table(text, value, &setting)?;
+    let mut names: Vec<Positioned<String>> = Vec::new();
+    for (key, list) in table {
+        if key.get_ref() != EXCLUDE_KEY {
+            return Err(error_at(
+                text,
+                key.span().start,
+                format!(
+                    "unknown {setting} key '{}'; expected `{EXCLUDE_KEY}`",
+                    key.get_ref()
+                ),
+            ));
+        }
+        let Some(items) = list.get_ref().as_array() else {
+            return Err(error_at(
+                text,
+                list.span().start,
+                format!("{setting}.{EXCLUDE_KEY} must be a list of member jobs"),
+            ));
+        };
+        for item in items {
+            let at = item.span().start;
+            let Some(name) = item.get_ref().as_str() else {
+                return Err(error_at(
+                    text,
+                    at,
+                    format!("{setting}.{EXCLUDE_KEY} must be a list of member jobs"),
+                ));
+            };
+            let problem = if name == member {
+                Some(format!("{member} can't exclude itself"))
+            } else if !members.contains(name) {
+                Some(format!("{name} is not a job in `jobs`"))
+            } else if names.iter().any(|seen| seen.value == name) {
+                Some(format!("{name} is listed twice"))
+            } else {
+                None
+            };
+            if let Some(problem) = problem {
+                return Err(error_at(
+                    text,
+                    at,
+                    format!("{setting}.{EXCLUDE_KEY}: {problem}"),
+                ));
+            }
+            names.push(Positioned {
+                value: name.to_owned(),
+                position: position(text, at),
+            });
+        }
+    }
+    Ok(names)
 }
 
 fn as_table<'a, 'i>(

@@ -496,6 +496,9 @@ pub struct RunRecord {
     /// Why a run that failed, was cancelled, was skipped or was held back ended that way, from its terminal event; null for other statuses and for a failure reported by a worker of a release before codes.
     #[serde(default)]
     pub reason_code: Option<RunReasonCode>,
+    /// A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_waited_for: Vec<crate::group_outcomes::models::NotWaitedFor>,
 }
 
 /// A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target.
@@ -543,6 +546,12 @@ pub enum QueueWait {
     EarlierFileRun { run_id: Option<Uuid>, file: String },
     /// An automatic retry waits out the job's retry delay.
     RetryDelay { attempt: u8, due_at: DateTime<Utc> },
+    /// A group member waits for its `not_before` time of day, `time` in `timezone`, which falls at `due_at`.
+    NotBefore {
+        time: String,
+        timezone: String,
+        due_at: DateTime<Utc>,
+    },
 }
 
 /// A job an ad-hoc selection names: the frozen nodes it gives its settings to, and those settings.
@@ -1665,23 +1674,6 @@ pub(crate) enum RerunFit {
     Within,
     /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
     Beyond(String),
-}
-
-/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
-#[derive(Debug)]
-pub(crate) struct FrozenPlan {
-    pub verb: String,
-    pub request: RunRequest,
-    pub members: Vec<crate::platform::models::PlanMember>,
-}
-
-/// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
-#[derive(Debug)]
-pub(crate) struct FrozenAdhoc {
-    pub verb: String,
-    pub request: RunRequest,
-    pub fit: RerunFit,
-    pub still_running: Vec<RunSoFar>,
 }
 
 /// One permission the run needs and whether the person holds it on every resolved node.

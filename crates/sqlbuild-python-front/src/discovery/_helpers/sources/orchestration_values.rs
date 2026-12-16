@@ -10,14 +10,19 @@ use sqlbuild_analysis::job_settings::main::group_setting_mismatch::group_setting
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_discovery::models::{DiscoveryFailure, FailureKind};
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, JobGroupDependencies, OrchestrationInventory, Positioned, RunFile, ScheduleSource,
+    DependencySettings, FilePosition, JobGroupDependencies, JobGroupFile, OrchestrationInventory, Positioned,
+    RunFile, ScheduleSource, StartBy as DeclaredTime,
 };
-use sqlbuild_orchestration::declarations::models::StartBy;
+use sqlbuild_orchestration::declarations::models::{Schedule, StartBy};
+use sqlbuild_orchestration::scheduler::main::next_schedule_time::next_schedule_time;
 use sqlbuild_orchestration::scheduler::main::parse_cron::parse_cron;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
+
+/// How many of a cron group's due times `floors_before_deadlines` reads, a week of a daily schedule.
+const FLOOR_CHECKED_DUE_TIMES: usize = 7;
 
 /// The job setting that takes over held dynamic models, which `[dynamic]` must allow.
 const IGNORE_DYNAMIC_GRACE: &str = "ignore_dynamic_grace";
@@ -25,7 +30,7 @@ const IGNORE_DYNAMIC_GRACE: &str = "ignore_dynamic_grace";
 /// A `D017` at `position` of `path`, worded as discovery words its own.
 type ValueError = (FilePosition, String);
 
-/// The first invalid schedule, setting, resource limit, selector or `start_by`, as `D017` at its file, line and column.
+/// The first invalid schedule, setting, resource limit, selector, `start_by` or `not_before`, as `D017` at its file, line and column.
 pub(crate) fn check_orchestration_values(
     py: Python<'_>,
     (inventory, allow_ignore_grace): (&OrchestrationInventory, bool),
@@ -84,8 +89,59 @@ pub(crate) fn check_orchestration_values(
             .schedule
             .as_ref()
             .map(|schedule| schedule.timezone.value.as_str());
-        member_deadlines(&group.dependencies, schedule_zone)
+        let deadlines = member_deadlines(&group.dependencies, schedule_zone)
             .map_err(|error| failure(path, error))?;
+        let floors = member_floors(&group.dependencies, schedule_zone)
+            .map_err(|error| failure(path, error))?;
+        floors_before_deadlines(group, (&floors, &deadlines)).map_err(|error| failure(path, error))?;
+    }
+    Ok(())
+}
+
+/// Refuses a member whose `not_before` comes after its `start_by` in a run the group's cron schedule starts, counted from each of its next due times; other groups' runs start when a sensor or a person asks, and their deadline wins over the floor.
+fn floors_before_deadlines(
+    group: &JobGroupFile,
+    (floors, deadlines): (&BTreeMap<String, StartBy>, &BTreeMap<String, StartBy>),
+) -> Result<(), ValueError> {
+    let Some(schedule) = &group.run.schedule else {
+        return Ok(());
+    };
+    let ScheduleSource::Cron(cron) = &schedule.source else {
+        return Ok(());
+    };
+    let daily = Schedule::Cron {
+        expression: cron.value.clone(),
+        timezone: schedule.timezone.value.clone(),
+    };
+    for (member, floor) in floors {
+        let (Some(deadline), Some(settings)) =
+            (deadlines.get(member), group.dependencies.members.get(member))
+        else {
+            continue;
+        };
+        let mut due: DateTime<Utc> = DateTime::UNIX_EPOCH;
+        for _ in 0..FLOOR_CHECKED_DUE_TIMES {
+            let Ok(Some(next)) = next_schedule_time(&daily, due) else {
+                break;
+            };
+            due = next;
+            if let (Ok(floor_at), Ok(deadline_at)) =
+                (floor.first_after(due), deadline.first_after(due))
+                && floor_at > deadline_at
+            {
+                let position = settings
+                    .not_before
+                    .as_ref()
+                    .map_or(group.run.name.position, |written| written.position);
+                return Err((
+                    position,
+                    format!(
+                        "dependencies.{member}.not_before = \"{}\" comes after its start_by = \"{}\" in the run due at {due}; {member} must be able to start between them",
+                        floor.time, deadline.time
+                    ),
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -147,13 +203,37 @@ pub(crate) fn member_deadlines(
     dependencies: &JobGroupDependencies,
     schedule_zone: Option<&str>,
 ) -> Result<BTreeMap<String, StartBy>, ValueError> {
+    member_times(dependencies, schedule_zone, ("start_by", |settings| {
+        settings.start_by.as_ref()
+    }))
+}
+
+/// Each member's `not_before`, read as `member_deadlines` reads `start_by`.
+pub(crate) fn member_floors(
+    dependencies: &JobGroupDependencies,
+    schedule_zone: Option<&str>,
+) -> Result<BTreeMap<String, StartBy>, ValueError> {
+    member_times(dependencies, schedule_zone, ("not_before", |settings| {
+        settings.not_before.as_ref()
+    }))
+}
+
+/// Each member's time of day `key`, picked from its settings by `pick`, with the zone it is read in.
+fn member_times(
+    dependencies: &JobGroupDependencies,
+    schedule_zone: Option<&str>,
+    (key, pick): (
+        &str,
+        fn(&DependencySettings) -> Option<&Positioned<DeclaredTime>>,
+    ),
+) -> Result<BTreeMap<String, StartBy>, ValueError> {
     let mut deadlines: BTreeMap<String, StartBy> = BTreeMap::new();
     for (member, settings) in &dependencies.members {
-        let Some(start_by) = &settings.start_by else {
+        let Some(start_by) = pick(settings) else {
             continue;
         };
         let time = format!("{:02}:{:02}", start_by.value.hour, start_by.value.minute);
-        let setting = format!("dependencies.{member}.start_by = \"{time}\"");
+        let setting = format!("dependencies.{member}.{key} = \"{time}\"");
         let Some(timezone) = start_by.value.timezone.as_deref().or(schedule_zone) else {
             return Err((
                 start_by.position,

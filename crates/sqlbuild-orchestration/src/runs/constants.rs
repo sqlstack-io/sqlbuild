@@ -127,6 +127,8 @@ pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a claimed run records for the nodes it waits for, each with the run holding it.
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
+/// The key of a group member's `run_claimed` payload listing the upstream members it reads without waiting for.
+pub(crate) const NOT_WAITED_FOR_KEY: &str = "not_waited_for";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.

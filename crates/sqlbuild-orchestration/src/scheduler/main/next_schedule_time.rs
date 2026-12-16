@@ -9,7 +9,7 @@ use crate::scheduler::main::_next_cron_time::next_cron_time;
 use crate::scheduler::main::parse_cron::parse_cron;
 use crate::store::errors::ControlError;
 
-pub(crate) fn next_schedule_time(
+pub fn next_schedule_time(
     schedule: &Schedule,
     after: DateTime<Utc>,
 ) -> Result<Option<DateTime<Utc>>, ControlError> {

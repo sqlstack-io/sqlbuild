@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
-use crate::group_outcomes::models::{EndedNode, UpstreamOutcome};
+use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
@@ -29,7 +29,7 @@ pub(crate) async fn child_ready(
     Ok((transaction, (groups, waits.is_empty())))
 }
 
-/// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running.
+/// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running; before its `not_before` time, that time too.
 pub(crate) fn group_child_waits(
     group: &JobGroupContext,
     request: &RunRequest,
@@ -54,7 +54,7 @@ pub(crate) fn group_child_waits(
     if past_start_by(group, (request, name), now)? {
         return Ok(Vec::new());
     }
-    let waits: Vec<QueueWait> = group
+    let mut waits: Vec<QueueWait> = group
         .members()
         .filter(|member| dependencies.contains(member.job_key) && !member.status.is_terminal())
         .map(|member| QueueWait::UpstreamJob {
@@ -63,7 +63,36 @@ pub(crate) fn group_child_waits(
             attempt: member.attempt,
         })
         .collect();
+    waits.extend(not_before_wait(group, (request, name), now, &dependencies)?);
     Ok(waits)
+}
+
+/// Member `name`'s wait for its `not_before` time in `group`'s run, while `now` is before it; none in a run or a member retry a person started, and none once a member it runs after ended without success, so its `on_failure` applies at once.
+fn not_before_wait(
+    group: &JobGroupContext,
+    (request, name): (&RunRequest, &str),
+    now: DateTime<Utc>,
+    dependencies: &BTreeSet<&str>,
+) -> Result<Option<QueueWait>, ControlError> {
+    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
+        return Ok(None);
+    };
+    let Some(not_before) = declaration.not_before.get(name) else {
+        return Ok(None);
+    };
+    if group.started_by_person.contains(&request.run_id)
+        || failed_upstream(group, dependencies).is_some()
+    {
+        return Ok(None);
+    }
+    let Some(due_at) = declaration.member_floor(name, started_for)? else {
+        return Ok(None);
+    };
+    Ok((now < due_at).then(|| QueueWait::NotBefore {
+        time: not_before.time.clone(),
+        timezone: not_before.timezone.clone(),
+        due_at,
+    }))
 }
 
 /// Whether the deadline of `request`, member `name` of `group`'s run, has passed at `now`, so it no longer waits for the members it runs after; never in a run or a member retry a person started.
@@ -83,6 +112,36 @@ pub(crate) fn past_start_by(
         .transpose()?
         .flatten();
     Ok(deadline.is_some_and(|deadline| deadline <= now))
+}
+
+/// Each upstream member `request`, a group member, reads without waiting for, with its latest attempt and that attempt's status now; empty outside a group or when it excludes none.
+pub(crate) async fn not_waited_for(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, Vec<NotWaitedFor>), ControlError> {
+    let (Some(parent_id), Some(name)) = (request.parent_run_id, request.job_key.as_deref()) else {
+        return Ok((transaction, Vec::new()));
+    };
+    let (transaction, group) = load_group(transaction, parent_id).await?;
+    let Some(excluded) = group
+        .declaration()
+        .and_then(|declaration| declaration.not_waited_for.get(name))
+    else {
+        return Ok((transaction, Vec::new()));
+    };
+    let latest: BTreeMap<&str, JobGroupMember<'_>> = group
+        .members()
+        .map(|member| (member.job_key, member))
+        .collect();
+    let facts: Vec<NotWaitedFor> = excluded
+        .iter()
+        .map(|job| NotWaitedFor {
+            job_key: job.clone(),
+            run_id: latest.get(job.as_str()).map(|member| member.run_id),
+            status: latest.get(job.as_str()).map(|member| member.status),
+        })
+        .collect();
+    Ok((transaction, facts))
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.

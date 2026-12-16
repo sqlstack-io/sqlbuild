@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::constants::SEED_KEY_PREFIX;
 use crate::declarations::models::JobGroupCycle;
+use crate::store::errors::ControlError;
 use crate::snapshots::models::SnapshotInput;
 
 /// The members building the first nodes `name` reaches upstream, each with the edge that makes it wait.
@@ -154,4 +155,49 @@ pub(crate) fn selected_upstream(
         }
     }
     found
+}
+
+/// `waits` without each member's `excluded` upstream members, and those members by member; an error names a member that excludes one it doesn't wait for, or one it would still wait for through another member.
+pub(crate) fn excluded_waits(
+    group: &str,
+    mut waits: BTreeMap<String, BTreeSet<String>>,
+    excluded: &BTreeMap<String, BTreeSet<String>>,
+) -> Result<
+    (
+        BTreeMap<String, BTreeSet<String>>,
+        BTreeMap<String, BTreeSet<String>>,
+    ),
+    ControlError,
+> {
+    let mut not_waited_for: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (member, names) in excluded {
+        let Some(member_waits) = waits.get_mut(member) else {
+            continue;
+        };
+        for name in names {
+            if !member_waits.remove(name) {
+                return Err(ControlError::Invalid(format!(
+                    "group {group}: {member} excludes {name} in wait_for, but reads nothing {name} builds; remove it from the list"
+                )));
+            }
+        }
+        if !names.is_empty() {
+            not_waited_for.insert(member.clone(), names.clone());
+        }
+    }
+    for (member, names) in &not_waited_for {
+        let mut ancestors: BTreeSet<&str> = BTreeSet::new();
+        let mut pending: Vec<&str> = waits[member].iter().map(String::as_str).collect();
+        while let Some(upstream) = pending.pop() {
+            if ancestors.insert(upstream) {
+                pending.extend(waits[upstream].iter().map(String::as_str));
+            }
+        }
+        if let Some(name) = names.iter().find(|name| ancestors.contains(name.as_str())) {
+            return Err(ControlError::Invalid(format!(
+                "group {group}: {member} excludes {name} in wait_for, but still waits for it through the members it does wait for; exclude those too or keep waiting for {name}"
+            )));
+        }
+    }
+    Ok((waits, not_waited_for))
 }

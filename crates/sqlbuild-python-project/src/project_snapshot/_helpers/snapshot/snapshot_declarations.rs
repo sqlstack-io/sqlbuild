@@ -14,14 +14,14 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, InitialStatus, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
+    FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
     ScheduleSource,
 };
 use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
+    DeclaredAt, GroupWaits, StartBy, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
     ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
@@ -41,6 +41,7 @@ use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 use sqlbuild_python_base::orchestration_reads::models::ImportedDeclarations;
 use sqlbuild_python_front::discovery::main::sources::member_deadlines::member_deadlines;
+use sqlbuild_python_front::discovery::main::sources::member_floors::member_floors;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
@@ -379,8 +380,20 @@ pub(crate) fn compile_declarations(
         if members.is_empty() {
             continue;
         }
-        let dependencies = group_dependencies((name, &input), &jobs, &members)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let GroupWaits {
+            lineage,
+            waits: dependencies,
+            not_waited_for,
+        } = group_dependencies(
+            (name, &input),
+            &jobs,
+            (&members, &member_exclusions(&group.dependencies, &members)),
+        )
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let schedule_zone: Option<&str> = run
+            .schedule
+            .as_ref()
+            .map(|schedule| schedule.timezone.value.as_str());
         let selection: BTreeSet<String> = members
             .iter()
             .flat_map(|member| jobs[member].selection.iter().cloned())
@@ -408,22 +421,18 @@ pub(crate) fn compile_declarations(
                     resources: None,
                     work: JobWork::Build,
                 },
-                wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
+                wait_reasons: group_wait_reasons(&input, &jobs, &lineage),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
-                start_by: member_deadlines(
-                    &group.dependencies,
-                    run.schedule
-                        .as_ref()
-                        .map(|schedule| schedule.timezone.value.as_str()),
-                )
-                .map(|mut deadlines| {
-                    deadlines.retain(|member, _| members.contains(member));
-                    deadlines
-                })
-                .map_err(|(_, message)| {
-                    PyValueError::new_err(format!("job group {name}: {message}"))
-                })?,
+                start_by: member_times(
+                    member_deadlines(&group.dependencies, schedule_zone),
+                    (name, &members),
+                )?,
+                not_before: member_times(
+                    member_floors(&group.dependencies, schedule_zone),
+                    (name, &members),
+                )?,
+                not_waited_for,
                 pin_version: group.pin_version,
             },
         );
@@ -471,4 +480,36 @@ pub(crate) fn compile_declarations(
     }
     snapshot_definitions(&input).map_err(|error| PyValueError::new_err(error.to_string()))?;
     Ok(input)
+}
+
+/// Each of `members`' own members `wait_for = { exclude }` names; members declared only for other targets drop out.
+fn member_exclusions(
+    dependencies: &JobGroupDependencies,
+    members: &BTreeSet<String>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut exclusions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (member, settings) in &dependencies.members {
+        if !members.contains(member) {
+            continue;
+        }
+        let names: BTreeSet<String> = settings
+            .exclude
+            .iter()
+            .filter(|name| members.contains(&name.value))
+            .map(|name| name.value.clone())
+            .collect();
+        exclusions.insert(member.clone(), names);
+    }
+    exclusions
+}
+
+/// The group `name`'s members' times of day read by compile, for its `members` only.
+fn member_times(
+    read: Result<BTreeMap<String, StartBy>, (FilePosition, String)>,
+    (name, members): (&str, &BTreeSet<String>),
+) -> PyResult<BTreeMap<String, StartBy>> {
+    let mut times = read
+        .map_err(|(_, message)| PyValueError::new_err(format!("job group {name}: {message}")))?;
+    times.retain(|member, _| members.contains(member));
+    Ok(times)
 }
