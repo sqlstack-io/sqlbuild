@@ -95,7 +95,9 @@ def collect_scenario_cleanup_targets(
         if model_entry is not None and MaterializationType.is_table_backed(
             materialized=materialization_type
         ):
-            table_targets: TableTargets = resolve_table_targets(adapter=adapter, entry=model_entry)
+            table_targets: TableTargets = resolve_table_targets(
+                adapter=adapter, destination=model_entry.destination
+            )
             candidates.append(
                 ScenarioCleanupTarget(
                     kind=ScenarioArtifactKind.MODEL,

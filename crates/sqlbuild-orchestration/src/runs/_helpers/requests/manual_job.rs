@@ -66,11 +66,12 @@ pub(crate) async fn request_job_run_in(
         ));
     }
     if request.window.as_ref().is_some_and(|window| match window {
-        RunWindow::Timestamp { start, end } => start > end,
+        RunWindow::Timestamp { start, end } => start >= end,
         RunWindow::Integer { start, end } => start > end,
     }) {
         return Err(ControlError::Invalid(
-            "backfill window start must not follow end".into(),
+            "backfill window start must not follow end, and must come before a timestamp end"
+                .into(),
         ));
     }
     if request.full_refresh && request.window.is_some() {

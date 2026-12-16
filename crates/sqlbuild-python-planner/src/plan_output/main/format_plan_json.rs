@@ -1,7 +1,6 @@
 //! The plan as one JSON document, `json.dumps(indent=2)`.
 
 use crate::plan_output::_helpers::plan_json::IGNORE_AUDIT_FAILURES_KEY;
-use crate::plan_output::_helpers::plan_json::audits_not_run_json;
 use crate::plan_output::_helpers::plan_json::column_migrations_json;
 use crate::plan_output::_helpers::plan_json::function_json;
 use crate::plan_output::_helpers::plan_json::migrations_json;
@@ -14,6 +13,7 @@ use crate::plan_output::_helpers::plan_json::retention_json;
 use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
+use crate::plan_output::_helpers::plan_json::{audit_gates_json, audits_not_run_json};
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
@@ -114,6 +114,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
                 .into_any(),
             ),
             ("audits_not_run", audits_not_run_json(py, &plan)?),
+            ("audit_gates", audit_gates_json(py, &plan)?),
             (
                 "connection_functions",
                 PyList::new(py, connection_function_names(&plan)?)?.into_any(),

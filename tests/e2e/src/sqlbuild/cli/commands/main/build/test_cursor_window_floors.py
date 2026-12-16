@@ -86,7 +86,7 @@ _PROJECT_FILES: dict[str, str] = {
         CursorWindowFloorTestCase(
             description="a window that ends at the late floor skips the late model, and the early one builds",
             select=("stg_events_early", "stg_events_late"),
-            window=("2019-12-01", "2021-01-01"),
+            window=("2019-12-01", "2021-01-01T00:00:00"),
             expected_returncode=0,
             expected_output_fragments=(
                 "Window before cursor_start",
@@ -105,12 +105,38 @@ _PROJECT_FILES: dict[str, str] = {
         CursorWindowFloorTestCase(
             description="one model whose window ends before its floor has nothing to build",
             select=("stg_events_late",),
-            window=("2019-12-01", "2021-01-01"),
+            window=("2019-12-01", "2021-01-01T00:00:00"),
             expected_returncode=1,
             expected_output_fragments=(
                 "error[P001]",
-                "2019-12-01 to 2021-01-01 leaves nothing to build",
+                "2019-12-01 to 2021-01-01T00:00:00 leaves nothing to build",
                 "stg_events_late (cursor_start 2021-01-01)",
+            ),
+            expected_json_rows={},
+            expected_warning_fragments={},
+            expected_rows={},
+        ),
+        CursorWindowFloorTestCase(
+            description="a date end on the floor includes that day, so the model builds it",
+            select=("stg_events_late",),
+            window=("2020-12-01", "2021-01-01"),
+            expected_returncode=0,
+            expected_output_fragments=("explicit start 2020-12-01",),
+            expected_json_rows={},
+            expected_warning_fragments={
+                "stg_events_late": "is before cursor_start 2021-01-01; the window starts at"
+            },
+            expected_rows={"stg_events_late": ()},
+        ),
+        CursorWindowFloorTestCase(
+            description="a time end equal to the start is refused before anything builds",
+            select=("stg_events_early", "stg_events_late"),
+            window=("2021-06-01T00:00:00", "2021-06-01T00:00:00"),
+            expected_returncode=1,
+            expected_output_fragments=(
+                "error[P001]",
+                "equals the start, so nothing would build",
+                "--end-cursor 2021-06-01",
             ),
             expected_json_rows={},
             expected_warning_fragments={},
@@ -119,7 +145,7 @@ _PROJECT_FILES: dict[str, str] = {
         CursorWindowFloorTestCase(
             description="every cursor model skipped is nothing to build, whatever non-cursor models run",
             select=("stg_events_early", "stg_events_late", "event_count"),
-            window=("2019-01-01", "2019-12-01"),
+            window=("2019-01-01", "2019-12-01T00:00:00"),
             expected_returncode=1,
             expected_output_fragments=(
                 "error[P001]",

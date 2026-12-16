@@ -6239,7 +6239,7 @@ export interface components {
         };
         /** @enum {string} */
         RunTriggerKind: "schedule" | "sensor" | "manual" | "api";
-        /** @description Inclusive typed CLI cursor bounds; the native planner derives exclusive execution ends. */
+        /** @description Typed CLI cursor bounds: the start is included, a timestamp end is not, and an integer end is. */
         RunWindow: {
             /** Format: date-time */
             end: string;
