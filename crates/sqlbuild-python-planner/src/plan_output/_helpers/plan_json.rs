@@ -858,18 +858,3 @@ pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     }
     Ok(findings.into_any())
 }
-
-/// Whether any plan warning has error severity, which `sqb build` refuses, or SQLLoad's plan of a load lists Errors, which SQLLoad refuses when the build runs it (a load refused for privileges isn't one).
-pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
-        }
-    }
-    for entry in items(&native_field(plan, "load_entries")?)? {
-        if !native_field(&entry, "plan_ready")?.is_truthy()? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
