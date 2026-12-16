@@ -3,7 +3,7 @@ import type { Run, RunNode } from '$lib/api';
 import { groupRetryRows, restartableJobs, retryVersion, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
-	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
+	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, settings: {}, ...extra }) as unknown as Run;
 // As the client reads `system:retry` on a group a schedule started: named by its trigger.
 const RETRY = { kind: 'system', name: 'nightly_schedule', displayName: 'nightly_schedule' } as Run['requestedBy'];
 const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status, skippedBecauseOf: null }) as RunNode;
@@ -61,6 +61,11 @@ describe('the Rerun rows of a group run under way', () => {
 		const nodes = [node('a1', 'sync', 'skipped'), blocked('a1', 'feed', 'sync'), node('a1', 'ledger', 'failed'), blocked('a1', 'close', 'ledger')];
 		expect(groupRetryRows([job('a1', 'core', 'failed')], nodes).map((r) => [r.scope, r.count])).toEqual([
 			['unfinished_nodes', '2 nodes'],
+			['whole_job', '4 nodes']
+		]);
+		// A fail-fast build records the nodes its stop never reached the same way, so there sync and feed are left to do.
+		expect(groupRetryRows([job('a1', 'core', 'failed', null, { settings: { fail_fast: true } })], nodes).map((r) => [r.scope, r.count])).toEqual([
+			['unfinished_nodes', '4 nodes'],
 			['whole_job', '4 nodes']
 		]);
 	});

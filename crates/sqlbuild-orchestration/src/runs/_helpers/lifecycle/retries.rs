@@ -11,17 +11,17 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::models::OnFailure;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::pinned_jobs::narrow_pinned_jobs;
+use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::lifecycle::queued::{extend_queued_run, narrow_queued_run};
 use crate::runs::_helpers::requests::past_runs::blocked_nodes;
 use crate::runs::_helpers::requests::rerun::{frozen_rerun, frozen_retry, rerun_scope};
+use crate::runs::constants::{
+    FAIL_FAST_SETTING, NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR,
+    SKIPPED_RUN_NODE_STATUS, UNFINISHED_NODE_STATUSES,
+};
 use crate::runs::constants::{LOADER_KEY_PREFIX, NODES_PER_STATEMENT};
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT,
-};
-use crate::runs::constants::{
-    NODE_FAILED, NODE_PENDING, NODE_RUNNING, RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
-    UNFINISHED_NODE_STATUSES,
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RerunRequest, RunChange, RunKind, RunOrigin, RunRequest, RunRetry};
@@ -741,7 +741,7 @@ async fn queue_member_retry(
     Ok((transaction, QueuedRetry::Member))
 }
 
-/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member. A node that skipped itself finished, as did those it held back.
+/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member. A node that skipped itself finished, as did those it held back, except in a fail-fast build: there a node without a cause may be one the stop never reached.
 pub(crate) async fn member_unfinished(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -755,10 +755,16 @@ pub(crate) async fn member_unfinished(
         vec![Parameter::Id(source.run_id)],
     )
     .await?;
+    let fail_fast: bool = build_settings((&source.settings, &source.job_settings))
+        .get(FAIL_FAST_SETTING)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     let self_skipped: BTreeSet<&str> = rows
         .iter()
         .filter(|row| {
-            row["status"] == SKIPPED_RUN_NODE_STATUS && row["skipped_because_of"].is_null()
+            !fail_fast
+                && row["status"] == SKIPPED_RUN_NODE_STATUS
+                && row["skipped_because_of"].is_null()
         })
         .filter_map(|row| row["node_key"].as_str())
         .collect();
@@ -767,7 +773,7 @@ pub(crate) async fn member_unfinished(
         .filter(|row| {
             row["status"] == NODE_FAILED
                 || match row["skipped_because_of"].as_str() {
-                    None => row["status"] != SKIPPED_RUN_NODE_STATUS,
+                    None => fail_fast || row["status"] != SKIPPED_RUN_NODE_STATUS,
                     Some(cause) => {
                         source.selection.contains(cause) && !self_skipped.contains(cause)
                     }

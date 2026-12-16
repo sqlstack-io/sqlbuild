@@ -76,10 +76,14 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 	// can't build it before that job's does.
 	const ownKeys = new Map<string, Set<string>>();
 	for (const n of ofJobs) (ownKeys.get(n.runId) ?? ownKeys.set(n.runId, new Set()).get(n.runId)!).add(n.nodeKey);
-	// A node that skipped itself finished, and so did what it held back: only a failure's skips are left to do.
-	const selfSkipped = new Set(ofJobs.filter((n) => n.status === 'skipped' && !n.skippedBecauseOf).map((n) => `${n.runId} ${n.nodeKey}`));
+	// A node that skipped itself finished, and so did what it held back: only a failure's skips are left to do. In a
+	// fail-fast build a node skipped without a cause may be one the stop never reached, so there every skip is.
+	const failFast = new Set(failedJobs.filter((j) => j.settings.fail_fast === true).map((j) => j.id));
+	const selfSkipped = new Set(ofJobs.filter((n) => n.status === 'skipped' && !n.skippedBecauseOf && !failFast.has(n.runId)).map((n) => `${n.runId} ${n.nodeKey}`));
 	const ownCause = (n: RunNode) =>
-		n.skippedBecauseOf ? ownKeys.get(n.runId)!.has(n.skippedBecauseOf.nodeKey) && !selfSkipped.has(`${n.runId} ${n.skippedBecauseOf.nodeKey}`) : n.status !== 'skipped';
+		n.skippedBecauseOf
+			? ownKeys.get(n.runId)!.has(n.skippedBecauseOf.nodeKey) && !selfSkipped.has(`${n.runId} ${n.skippedBecauseOf.nodeKey}`)
+			: n.status !== 'skipped' || failFast.has(n.runId);
 	const held = ofJobs.filter((n) => (n.status === 'skipped' || n.status === 'cancelled' || n.status === 'not_run') && ownCause(n));
 	const jobs = failedJobs.map((j) => j.jobKey ?? j.id);
 	// A whole-job retry builds every node of the job's first attempt, which a narrower retry may not have had.

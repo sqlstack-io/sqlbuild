@@ -1177,6 +1177,8 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) scope: crate::runs::models::RetryMemberScope,
+    /// The DuckShop orchestration case the group publishes.
+    pub(crate) fixture: &'static str,
     /// How the failed attempt's customers and products nodes ended; inventory was skipped because of customers.
     pub(crate) outcomes: (
         crate::runs::models::NodeOutcome,

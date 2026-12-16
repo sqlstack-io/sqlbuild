@@ -110,7 +110,7 @@
 				{/each}
 				{#if retryNote}
 					<DropdownMenu.Separator />
-					<small class="text-muted-foreground block px-2.5 py-1.5 text-[11.5px] leading-snug" data-testid="retry-version">{retryNote} What built is kept.</small>
+					<small class="text-muted-foreground block px-2.5 py-1.5 text-[11.5px] leading-snug" data-testid="retry-version">{retryNote}</small>
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
