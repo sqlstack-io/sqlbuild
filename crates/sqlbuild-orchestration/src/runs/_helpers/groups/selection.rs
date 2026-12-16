@@ -135,13 +135,18 @@ pub(crate) async fn not_waited_for(
         .collect();
     let facts: Vec<NotWaitedFor> = excluded
         .iter()
-        .map(|job| NotWaitedFor {
-            job_key: job.clone(),
-            run_id: latest.get(job.as_str()).map(|member| member.run_id),
-            status: latest.get(job.as_str()).map(|member| member.status),
-        })
+        .map(|job| not_waited_fact(job, latest.get(job.as_str())))
         .collect();
     Ok((transaction, facts))
+}
+
+/// What a member read without waiting for `job`: its latest attempt `member`, when it has one.
+fn not_waited_fact(job: &str, member: Option<&JobGroupMember<'_>>) -> NotWaitedFor {
+    NotWaitedFor {
+        job_key: job.to_owned(),
+        run_id: member.map(|member| member.run_id),
+        status: member.map(|member| member.status),
+    }
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.

@@ -14,15 +14,16 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
-    ScheduleSource,
+    FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
+    OrchestrationInventory, RunFile, ScheduleSource,
 };
 use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, GroupWaits, StartBy, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
-    ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
+    DeclaredAt, Definitions, GroupWaits, JanitorOptions, JobDefinition, JobGroupDefinition,
+    JobWork, PoolSlots, ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration,
+    TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
@@ -508,8 +509,8 @@ fn member_times(
     read: Result<BTreeMap<String, StartBy>, (FilePosition, String)>,
     (name, members): (&str, &BTreeSet<String>),
 ) -> PyResult<BTreeMap<String, StartBy>> {
-    let mut times = read
-        .map_err(|(_, message)| PyValueError::new_err(format!("job group {name}: {message}")))?;
+    let mut times =
+        read.map_err(|(_, message)| PyValueError::new_err(format!("job group {name}: {message}")))?;
     times.retain(|member, _| members.contains(member));
     Ok(times)
 }

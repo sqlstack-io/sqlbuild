@@ -9,13 +9,14 @@ use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
+use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, unreadable_run_id,
 };
-use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::constants::{
     NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT, NOT_WAITED_FOR_KEY,
+    RUN_CLAIMED_EVENT,
 };
 use crate::runs::models::{
     JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
@@ -330,7 +331,7 @@ pub(crate) async fn publish_claim(
     let (transaction, claimed) = append_run_event(
         transaction,
         (claim.request.run_id, claim.claim_id),
-        "run_claimed",
+        RUN_CLAIMED_EVENT,
         payload,
     )
     .await?;

@@ -1871,3 +1871,48 @@ pub(crate) struct WithheldVarsTestCase {
     pub(crate) expected_settings: serde_json::Value,
     pub(crate) expected_variables: serde_json::Value,
 }
+
+/// A group run whose staging_job may start no earlier than a time of day.
+pub(crate) struct NotBeforeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What started the group run.
+    pub(crate) origin: RunOrigin,
+    /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) rerun: Option<bool>,
+    /// How long before now the group run was due: its tick's time, or when it was queued.
+    pub(crate) due_minutes_ago: i64,
+    /// staging_job's `not_before`, this many minutes from now, written in UTC.
+    pub(crate) not_before_minutes_from_now: i64,
+    /// The members claimable now, sorted; marts_job and inventory_job read from staging_job and wait for it.
+    pub(crate) expected_claimed: Vec<&'static str>,
+    /// When staging_job still waits: the range of hours from now its wait is due in.
+    pub(crate) expected_due_in_hours: Option<(i64, i64)>,
+}
+
+/// A group run whose marts_job may start no earlier than a time of day still ahead, after staging_job, which it reads from, ends.
+pub(crate) struct NotBeforeUpstreamTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How staging_job ends.
+    pub(crate) staging: (NodeOutcome, RunOutcome),
+    /// The members claimable once it has, sorted.
+    pub(crate) expected_claimed: Vec<&'static str>,
+}
+
+/// A group whose member `member` is given `value` as `setting` in the published document.
+pub(crate) struct MemberSettingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) setting: &'static str,
+    pub(crate) member: &'static str,
+    pub(crate) value: serde_json::Value,
+    pub(crate) expected_published: bool,
+}
+
+/// A group run whose orders_job excludes products_job, which fails, from its waits.
+pub(crate) struct NotWaitedForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The member orders_job records it read without waiting for, and that member's status when it started.
+    pub(crate) expected_not_waited_for: (&'static str, RunStatus),
+}

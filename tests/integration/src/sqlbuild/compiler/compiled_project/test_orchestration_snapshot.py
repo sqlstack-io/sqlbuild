@@ -100,6 +100,25 @@ _PROVIDER_PROJECT: dict[str, str] = {
 }
 
 
+_HELD_MEMBER_MODELS: dict[str, str] = {
+    "sql/models/stg_orders.sql": (
+        "MODEL (description 'Staged orders.', tags [staging]);\n"
+        "SELECT CAST(1 AS INTEGER) AS order_id\n"
+    ),
+    "sql/models/stock.sql": (
+        "MODEL (description 'Stock levels.', tags [inventory]);\n"
+        "SELECT CAST(1 AS INTEGER) AS order_id\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Typed orders.', tags [marts]);\n"
+        'SELECT s.order_id FROM __ref("stg_orders") AS s JOIN __ref("stock") AS k '
+        "ON s.order_id = k.order_id\n"
+    ),
+}
+
+_HELD_GROUP: str = "orchestration/job_groups/held_orders_job_group.toml"
+
+
 _PRICE_MODELS: dict[str, str] = {
     "sql/models/stg_prices.sql": (
         'MODEL (description "Staged prices");\n'
@@ -1871,6 +1890,27 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             },
         ),
         SnapshotDiscoveryTestCase(
+            description="DuckShop group member held until a time, excluding a member it reads",
+            files={**duckshop_orchestration("held_member"), **_HELD_MEMBER_MODELS},
+            expected_jobs=("inventory_layer_job", "marts_layer_job", "staging_layer_job"),
+            expected_groups={
+                "held_orders_job_group": {
+                    "inventory_layer_job": [],
+                    "marts_layer_job": ["staging_layer_job"],
+                    "staging_layer_job": [],
+                }
+            },
+            expected_schedules=("held_orders_job_group",),
+            expected_member_waits={
+                "held_orders_job_group": {
+                    "not_before": {
+                        "marts_layer_job": {"time": "01:30", "timezone": "Europe/London"}
+                    },
+                    "not_waited_for": {"marts_layer_job": ["inventory_layer_job"]},
+                }
+            },
+        ),
+        SnapshotDiscoveryTestCase(
             description="a deadline member declared for another target leaves no start_by",
             files={
                 **duckshop_orchestration("deadline_member"),
@@ -1927,6 +1967,11 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
         name: publication["documents"]["groups"][name].get("start_by")
         for name in test_case.expected_start_by
     } == test_case.expected_start_by
+    member_waits: dict[str, dict[str, object]] = {}
+    for name in test_case.expected_member_waits:
+        group: dict[str, Any] = publication["documents"]["groups"][name]
+        member_waits[name] = {key: group.get(key) for key in ("not_before", "not_waited_for")}
+    assert member_waits == test_case.expected_member_waits
     assert {
         name: definition["jobs"]
         for name, definition in publication["documents"].get("groups", {}).items()
@@ -1992,6 +2037,39 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             expected_message=(
                 "sensor 'overdue_sensor' is declared here, but importing the module does not "
                 "define it"
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a member held until after its own deadline cannot publish",
+            files={
+                **edited_duckshop_orchestration(
+                    "held_member",
+                    _HELD_GROUP,
+                    'not_before = "01:30"',
+                    'not_before = "03:00"\non_failure = "run"\nstart_by = "02:00"',
+                ),
+                **_HELD_MEMBER_MODELS,
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "03:00" comes after its '
+                'start_by = "02:00"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a member cannot exclude a member it reads nothing from",
+            files={
+                **duckshop_orchestration("held_member"),
+                **_HELD_MEMBER_MODELS,
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Typed orders.', tags [marts]);\n"
+                    'SELECT order_id FROM __ref("stg_orders")\n'
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                "group held_orders_job_group: marts_layer_job excludes inventory_layer_job in "
+                "wait_for, but reads nothing inventory_layer_job builds; remove it from the list"
             ),
         ),
         SnapshotDiscoveryRejectionTestCase(

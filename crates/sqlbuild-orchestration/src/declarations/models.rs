@@ -340,13 +340,15 @@ impl JobGroupDefinition {
             .map(|(member, _)| member.as_str())
     }
 
-    /// The first member that excludes, through `not_waited_for`, a job that is not another member, or itself.
+    /// The first member that excludes, through `not_waited_for`, a job that is not another member, itself, or a job it also waits for.
     #[must_use]
     pub fn unusable_exclusion(&self) -> Option<&str> {
         self.not_waited_for
             .iter()
             .find(|(member, excluded)| {
-                !self.jobs.contains_key(*member)
+                self.jobs
+                    .get(*member)
+                    .is_none_or(|waits| !waits.is_disjoint(excluded))
                     || excluded.contains(*member)
                     || !excluded.is_subset(&self.jobs.keys().cloned().collect())
             })

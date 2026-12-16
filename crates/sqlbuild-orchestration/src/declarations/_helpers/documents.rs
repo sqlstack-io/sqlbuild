@@ -74,7 +74,7 @@ pub(crate) fn limits_and_reasons(
         }
         if let Some(member) = group.unusable_exclusion() {
             return Err(ControlError::Invalid(format!(
-                "group {name}: wait_for exclude of {member} names itself or a job outside the group"
+                "group {name}: wait_for exclude of {member} names itself, a job it waits for, or a job outside the group"
             )));
         }
     }

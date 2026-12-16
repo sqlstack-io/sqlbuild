@@ -350,6 +350,7 @@ class SnapshotDiscoveryTestCase:
     expected_declared_at: dict[str, dict[str, object] | None] = field(default_factory=dict)
     expected_trigger_declared_at: dict[str, dict[str, object] | None] = field(default_factory=dict)
     expected_start_by: dict[str, dict[str, object] | None] = field(default_factory=dict)
+    expected_member_waits: dict[str, dict[str, object]] = field(default_factory=dict)
     expected_selections: dict[str, tuple[str, ...]] = field(default_factory=dict)
     selected_target: str | None = None
 

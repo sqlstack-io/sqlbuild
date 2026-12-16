@@ -10,8 +10,8 @@ use sqlbuild_analysis::job_settings::main::group_setting_mismatch::group_setting
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_discovery::models::{DiscoveryFailure, FailureKind};
 use sqlbuild_discovery::orchestration_files::models::{
-    DependencySettings, FilePosition, JobGroupDependencies, JobGroupFile, OrchestrationInventory, Positioned,
-    RunFile, ScheduleSource, StartBy as DeclaredTime,
+    DependencySettings, FilePosition, JobGroupDependencies, JobGroupFile, OrchestrationInventory,
+    Positioned, RunFile, ScheduleSource, StartBy as DeclaredTime,
 };
 use sqlbuild_orchestration::declarations::models::{Schedule, StartBy};
 use sqlbuild_orchestration::scheduler::main::next_schedule_time::next_schedule_time;
@@ -93,7 +93,8 @@ pub(crate) fn check_orchestration_values(
             .map_err(|error| failure(path, error))?;
         let floors = member_floors(&group.dependencies, schedule_zone)
             .map_err(|error| failure(path, error))?;
-        floors_before_deadlines(group, (&floors, &deadlines)).map_err(|error| failure(path, error))?;
+        floors_before_deadlines(group, (&floors, &deadlines))
+            .map_err(|error| failure(path, error))?;
     }
     Ok(())
 }
@@ -114,9 +115,10 @@ fn floors_before_deadlines(
         timezone: schedule.timezone.value.clone(),
     };
     for (member, floor) in floors {
-        let (Some(deadline), Some(settings)) =
-            (deadlines.get(member), group.dependencies.members.get(member))
-        else {
+        let (Some(deadline), Some(settings)) = (
+            deadlines.get(member),
+            group.dependencies.members.get(member),
+        ) else {
             continue;
         };
         let mut due: DateTime<Utc> = DateTime::UNIX_EPOCH;
@@ -203,9 +205,11 @@ pub(crate) fn member_deadlines(
     dependencies: &JobGroupDependencies,
     schedule_zone: Option<&str>,
 ) -> Result<BTreeMap<String, StartBy>, ValueError> {
-    member_times(dependencies, schedule_zone, ("start_by", |settings| {
-        settings.start_by.as_ref()
-    }))
+    member_times(
+        dependencies,
+        schedule_zone,
+        ("start_by", |settings| settings.start_by.as_ref()),
+    )
 }
 
 /// Each member's `not_before`, read as `member_deadlines` reads `start_by`.
@@ -213,9 +217,11 @@ pub(crate) fn member_floors(
     dependencies: &JobGroupDependencies,
     schedule_zone: Option<&str>,
 ) -> Result<BTreeMap<String, StartBy>, ValueError> {
-    member_times(dependencies, schedule_zone, ("not_before", |settings| {
-        settings.not_before.as_ref()
-    }))
+    member_times(
+        dependencies,
+        schedule_zone,
+        ("not_before", |settings| settings.not_before.as_ref()),
+    )
 }
 
 /// Each member's time of day `key`, picked from its settings by `pick`, with the zone it is read in.

@@ -97,6 +97,8 @@ pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requeste
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
+/// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
+pub(crate) const RUN_CLAIMED_EVENT: &str = "run_claimed";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.

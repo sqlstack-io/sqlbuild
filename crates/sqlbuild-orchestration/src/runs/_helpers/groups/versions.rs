@@ -20,6 +20,7 @@ use crate::runs::constants::{
 use crate::runs::models::{
     RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
 };
+use crate::runs::types::SchedulerEvent;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
@@ -414,21 +415,28 @@ pub(crate) async fn version_policies(
     Ok(transaction)
 }
 
-/// Each listed group run's skipped versions, from the warnings its members recorded as they started: by generation, each distinct skip once.
-pub(crate) async fn skipped_versions(
-    transaction: ControlTransaction,
+/// Each listed group run's skipped versions, from the warnings its members recorded as they started, among the listing's `events`: by generation, each distinct skip once.
+pub(crate) fn skipped_versions(
     runs: &mut [RunRecord],
-) -> Result<ControlTransaction, ControlError> {
-    let groups: Vec<Uuid> = runs
+    events: &[SchedulerEvent],
+) -> Result<(), ControlError> {
+    let mut skipped: BTreeMap<&str, BTreeSet<SkippedVersion>> = BTreeMap::new();
+    for (_, invocation, _, payload) in events
         .iter()
-        .filter(|run| run.kind == RunKind::JobGroup)
-        .map(|run| run.run_id)
-        .collect();
-    let (transaction, mut skipped) = group_skipped_versions(transaction, &groups).await?;
-    for run in runs.iter_mut() {
-        run.skipped_versions = skipped.remove(&run.run_id).unwrap_or_default();
+        .filter(|(event_type, _, _, _)| event_type == VERSION_SKIPPED_EVENT_TYPE)
+    {
+        skipped
+            .entry(invocation.as_str())
+            .or_default()
+            .insert(recorded_skip(payload)?);
     }
-    Ok(transaction)
+    for run in runs.iter_mut().filter(|run| run.kind == RunKind::JobGroup) {
+        run.skipped_versions = skipped
+            .remove(format!("scheduler/{}", run.run_id).as_str())
+            .map(|skips| skips.into_iter().collect())
+            .unwrap_or_default();
+    }
+    Ok(())
 }
 
 /// The skipped versions of each of the group runs `groups`, by generation, each distinct skip once; a run whose members skipped none is absent.
@@ -460,15 +468,11 @@ pub(crate) async fn group_skipped_versions(
                     .map_err(|error| ControlError::Invalid(error.to_string()))?,
                 other => other.clone(),
             };
-            let mut skip: SkippedVersion =
-                serde_json::from_value(payload["version"]["skipped"].clone())
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            payload["version"]["job_key"]
-                .as_str()
-                .unwrap_or_default()
-                .clone_into(&mut skip.job_key);
             let invocation: String = row["invocation_id"].as_str().unwrap_or_default().to_owned();
-            skipped.entry(invocation).or_default().insert(skip);
+            skipped
+                .entry(invocation)
+                .or_default()
+                .insert(recorded_skip(&payload)?);
         }
     }
     let mut by_run: BTreeMap<Uuid, Vec<SkippedVersion>> = BTreeMap::new();
@@ -478,6 +482,17 @@ pub(crate) async fn group_skipped_versions(
         }
     }
     Ok((transaction, by_run))
+}
+
+/// The skipped version a member's version-skipped event `payload` records, with the member that skipped it.
+fn recorded_skip(payload: &serde_json::Value) -> Result<SkippedVersion, ControlError> {
+    let mut skip: SkippedVersion = serde_json::from_value(payload["version"]["skipped"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    payload["version"]["job_key"]
+        .as_str()
+        .unwrap_or_default()
+        .clone_into(&mut skip.job_key);
+    Ok(skip)
 }
 
 /// What a group's `pin_version` declares.
