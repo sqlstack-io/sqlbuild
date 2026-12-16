@@ -156,8 +156,9 @@ class ReadSidePythonExecutionTracker:
                 status=PythonNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
                 skip_reason=stopped,
+                build_stopped=True,
             )
-            lifecycle.skipped(skip_code="scheduler", skip_mode=SkipMode.HARD.value)
+            lifecycle.skipped(skip_code="stopped", skip_mode=SkipMode.HARD.value)
         self.complete_scheduled(result)
 
     def cancelled_scheduled(self, name: str) -> None:

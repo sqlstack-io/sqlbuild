@@ -262,8 +262,8 @@ Three selectors select from a run that already happened:
 | Selector | Selects |
 | --- | --- |
 | `run:<id>` | Every node the run selected |
-| `failed:<id>` | The nodes that failed, were cancelled or never ran, and the audits that failed, not counting ignored audit failures |
-| `skipped:<id>` | The nodes the run skipped |
+| `failed:<id>` | The nodes that failed, were cancelled or never ran, and the audits that failed, not counting ignored audit failures. A build that stopped early, such as with `--fail-fast`, never ran the nodes it didn't reach |
+| `skipped:<id>` | The nodes the run skipped, such as those reading a failed node |
 
 They compose like any other selector, so `failed:<id>+` reruns what didn't succeed and everything
 downstream of it, and `run:<id> --exclude skipped:<id>` repeats what the run didn't skip:

@@ -1931,9 +1931,12 @@ class BuildScheduler:
             reason=self._node_skip_reason(key),
         )
         if result is not None:
+            root: str | None = self._node_skip_root(key)
             self._record_skipped_result(
                 key=key,
-                result=dataclasses.replace(result, skipped_because_of=self._node_skip_root(key)),
+                result=dataclasses.replace(
+                    result, skipped_because_of=root, build_stopped=root is None
+                ),
             )
 
     def _record_skipped_result(
@@ -1954,7 +1957,7 @@ class BuildScheduler:
             skip_mode: object = getattr(result, "skip_mode", None)
             self._mark_unbuilt(key=key)
             lifecycle.skipped(
-                skip_code="scheduler",
+                skip_code="stopped" if result.build_stopped else "scheduler",
                 skip_mode=getattr(skip_mode, "value", None),
                 cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
             )
