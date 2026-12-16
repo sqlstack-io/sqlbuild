@@ -18,8 +18,8 @@ from sqlbuild.executor.run.constants import (
 )
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
 from sqlbuild.executor.run.main._matched_column_comments import matched_column_comments
+from sqlbuild.executor.run.main._promote_table import promote_table
 from sqlbuild.executor.run.main._table_targets import resolve_table_targets
-from sqlbuild.executor.run.main.promote_table import promote_table
 from sqlbuild.executor.run.models import TableTargets
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
