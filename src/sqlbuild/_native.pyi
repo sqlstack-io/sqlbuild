@@ -14499,6 +14499,7 @@ class LoadPlanEntry(NativeRecord):
     fingerprint: str
     is_reload: bool
     plan_lines: tuple[str, ...]
+    plan_ready: bool
     python_deps: tuple[str, ...]
     privilege_refusal: PlanWarning | None
     def __init__(
@@ -14510,6 +14511,7 @@ class LoadPlanEntry(NativeRecord):
         every_table: bool = ...,
         is_reload: bool = ...,
         plan_lines: tuple[str, ...] = ...,
+        plan_ready: bool = ...,
         python_deps: tuple[str, ...] = ...,
         privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...

@@ -67,6 +67,7 @@ use sqlbuild_python_planner::live_reads::models::LiveReads;
 use sqlbuild_python_planner::plan_output::constants::CHANGED_KEY;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::format_plan_json::format_plan_json;
+use sqlbuild_python_planner::plan_output::main::plan_has_errors::plan_has_errors;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
 
@@ -80,8 +81,6 @@ const SYNCED_STATE: &str = "synced_state";
 /// `timings.planned_from` for a plan that read the warehouse.
 const LIVE: &str = "live";
 const DEFAULT_SECTION_ENTRIES: i64 = 50;
-/// The `severity` value of a plan finding that blocks a build.
-const ERROR_SEVERITY: &str = "error";
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// Request fields passed to the compile pipeline under the same name.
 const PIPELINE_FIELDS: [&str; 13] = [
@@ -700,18 +699,6 @@ fn cant_run(
         ),
         &not_run,
     )
-}
-
-/// Whether any plan finding has error severity, which `sqb build` refuses.
-fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        let severity: Bound<'_, PyAny> =
-            native_field(&native_field(&warning?, "severity")?, "value")?;
-        if severity.extract::<String>()? == ERROR_SEVERITY {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
