@@ -83,7 +83,11 @@ test("a job's rerun shows on its row within seconds of each step, whether it fai
 
 	// Waits for any end, then names every attempt, so a group that ends failed or keeps a job queued says which.
 	server.release();
-	const jobs = async () => (await server.members(groupRunId)).map((m) => `${m.job_key} ${m.status}`).join(', ');
+	const jobs = () =>
+		server
+			.members(groupRunId)
+			.then((members) => members.map((m) => `${m.job_key} ${m.status}`).join(', '))
+			.catch((error: Error) => `unreadable (${error.message})`);
 	await server.until('the group run to end', async () => !['queued', 'launched', 'running', 'unresponsive'].includes((await server.status(groupRunId)) ?? 'queued')).catch(async (error: Error) => {
 		throw new Error(`${error.message}\njobs: ${await jobs()}`);
 	});
