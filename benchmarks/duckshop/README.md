@@ -135,8 +135,8 @@ project and does not change it:
   naming it with `--vars` for one keeps the job's other, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
   so `jobpath:edge_cases` reaches a subfolder.
 
-It has 193 models (18 staging, 151 intermediate, 24 marts), 6 Python functions, a SQL table
-function, a hook-created JavaScript function, 224 unit tests and 9 scenarios, in nine groups:
+It has 194 models (18 staging, 152 intermediate, 24 marts), 6 Python functions, a SQL table
+function, a hook-created JavaScript function, 225 unit tests and 9 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|
