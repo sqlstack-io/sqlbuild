@@ -1,11 +1,11 @@
 //! `PlanOutput` assembly from planned model entries, seeds, sources, functions, audits and tests.
 
 use crate::planner_entries::_helpers::entries::comments::seed_comments;
-use crate::planner_entries::_helpers::plans::audit_gates::audit_gates;
 use crate::planner_entries::_helpers::entries::model_entries::scope_overlaps;
 use crate::planner_entries::_helpers::entries::values::{
     error_of, native, none, planner_model, planner_type, string,
 };
+use crate::planner_entries::_helpers::plans::audit_gates::audit_gates;
 use crate::planner_entries::_helpers::plans::connection_functions::connection_function_entries;
 use crate::planner_entries::_helpers::plans::load_entries::{PlannedLoads, planned_loads};
 use crate::planner_entries::models::PlanOutputInputs;

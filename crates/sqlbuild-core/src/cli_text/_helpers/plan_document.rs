@@ -2,10 +2,10 @@
 
 use crate::cli_text::_helpers::layout::surface_header;
 use crate::cli_text::_helpers::plan_sections::{
-    audit_gate_lines, audit_lines, connection_function_lines, full_refresh_count_lines, functions_lines, load_lines,
-    not_run_audit_lines, plan_name_width, provider_usage_lines, pruned_lines, python_entry_lines,
-    ready_summary, reason_group_lines, remaining_stale_lines, routine_model_lines, seed_lines,
-    source_freshness_lines, source_load_lines, warning_lines,
+    audit_gate_lines, audit_lines, connection_function_lines, full_refresh_count_lines,
+    functions_lines, load_lines, not_run_audit_lines, plan_name_width, provider_usage_lines,
+    pruned_lines, python_entry_lines, ready_summary, reason_group_lines, remaining_stale_lines,
+    routine_model_lines, seed_lines, source_freshness_lines, source_load_lines, warning_lines,
 };
 use crate::cli_text::_helpers::tree_rows::treeify;
 use crate::cli_text::constants::{

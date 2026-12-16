@@ -10,8 +10,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString};
 
 use crate::plan_output::_helpers::cursor_details::{CursorDetails, cursor_details, owner};
-use crate::plan_output::_helpers::plan_text::{audit_gates, audits_not_run};
 use crate::plan_output::_helpers::plan_text::entry_wait_changes;
+use crate::plan_output::_helpers::plan_text::{audit_gates, audits_not_run};
 use crate::plan_output::_helpers::plan_text::{model_config_diff, model_query_diff};
 use crate::plan_output::_helpers::python_identity::{
     changed_modules, definition_source_text, dependency_source_text,
