@@ -31,7 +31,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
@@ -189,7 +189,9 @@
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
-	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null);
+	/** A range that ends before it starts, or in a day not over yet: refused here, on its end flag, before anything is planned. */
+	const rangeRefused = $derived(rangeProblem(parts, app.now));
+	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
@@ -728,6 +730,10 @@
 	const refusal = $derived.by((): Refusal | null => {
 		if (!problem) return null;
 		if (strayVerb && !jobRun) return { text: `No command \`sqb ${strayVerb.value}\` here`, code: null, word: { start: strayVerb.start, end: strayVerb.end }, full: null };
+		if (rangeRefused && problem === rangeRefused.text) {
+			const flag = spans(cmd).findLast((s) => s.value === rangeRefused.flag);
+			return { text: rangeRefused.text, code: null, word: flag ? { start: flag.start, end: flag.end } : null, full: null };
+		}
 		return refusalOf(shownError(problem) ?? problem, refusedWord, refusedWord ? cmd.slice(refusedWord.start, refusedWord.end) : undefined);
 	});
 	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */

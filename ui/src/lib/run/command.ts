@@ -376,6 +376,27 @@ export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['typ
 	return null;
 }
 
+const DAY = 86_400_000;
+const WHOLE = /^-?\d+$/;
+
+/**
+ * Why a range written in the right form still can't run: it ends where or before it starts, or a timestamp range
+ * reaches into today, which isn't over. Each end is exclusive. `flag` is the end it is about, to underline.
+ */
+export function rangeProblem(parts: CommandParts, now: number): { text: string; flag: string } | null {
+	for (const [startFlag, endFlag] of [WINDOW_FLAGS.timestamp, WINDOW_FLAGS.integer, PLAIN_WINDOW_FLAGS]) {
+		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
+		if (typeof start !== 'string' || typeof end !== 'string') continue;
+		if (TIMESTAMP.test(start) && TIMESTAMP.test(end)) {
+			if (Date.parse(end) <= Date.parse(start)) return { text: `\`${endFlag}\` is before the start`, flag: endFlag };
+			if (Date.parse(end) > Math.floor(now / DAY) * DAY) return { text: `\`${endFlag}\` is past yesterday, the last whole day`, flag: endFlag };
+		} else if (WHOLE.test(start) && WHOLE.test(end) && BigInt(end) <= BigInt(start)) {
+			return { text: BigInt(end) < BigInt(start) ? `\`${endFlag}\` is before the start` : `\`${endFlag}\` is the start, so the range is empty`, flag: endFlag };
+		}
+	}
+	return null;
+}
+
 /** How `sqb` names a node in a selector: seeds and sources by kind, everything else by bare name. */
 export function selectorOf(key: string): string {
 	return key.startsWith('seed:') || key.startsWith('source:') ? key : key.slice(key.indexOf(':') + 1);
