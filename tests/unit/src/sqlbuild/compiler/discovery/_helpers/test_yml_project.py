@@ -1404,15 +1404,15 @@ staging = "view"
             expected_error_fragment="path_defaults",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when project vars contain non string value",
+            description="raises when project vars contain a date",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
 [vars]
-user = 123
+user = 2026-12-16
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when connection is not a mapping",
@@ -1455,15 +1455,15 @@ clone = "nope"
             expected_error_fragment="targets.dev.clone must be a mapping",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when environment vars contain non string value",
+            description="raises when environment vars contain a time",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
 [targets.dev.vars]
-user = false
+user = 08:00:00
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when environment connection is blank",
@@ -1901,12 +1901,12 @@ def test_given_legacy_project_config_file_when_loading_project_config_then_it_ra
             expected_error_fragment="Expected 'target' to be a non-empty string when provided",
         ),
         LoadLocalConfigErrorTestCase(
-            description="raises when local vars contain non string value",
+            description="raises when local vars contain a date",
             local_file_contents="""
 [vars]
-user = 123
+user = 2026-12-16
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadLocalConfigErrorTestCase(
             description="raises when local connection is not a mapping",

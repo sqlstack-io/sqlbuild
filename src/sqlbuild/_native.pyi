@@ -9257,18 +9257,6 @@ class OldNameViewAction(StrEnum):
     LIVE = "live"
     NONE = "none"
 
-class SelectorKind(StrEnum):
-    NAME = "name"
-    SEED = "seed"
-    SOURCE = "source"
-    ASSET = "asset"
-    LOADER = "loader"
-    CHECK = "check"
-    TAG = "tag"
-    PATH = "path"
-    TEST = "test"
-    JOB = "job"
-
 class PythonRunPhase(StrEnum):
     """Lifecycle-aware Python execution phase."""
 
@@ -10554,36 +10542,6 @@ class ClonePipelineResult(NativeRecord):
         origin_model_entries: tuple[ModelPlanEntry, ...] = ...,
         origin_seed_entries: tuple[SeedPlanEntry, ...] = ...,
         origin_source_entries: tuple[CloneSourcePlanEntry, ...] = ...,
-    ) -> None: ...
-
-class ParsedSelector(NativeRecord):
-    """One parsed selector token before graph resolution."""
-
-    kind: SelectorKind
-    value: str
-    upstream: bool
-    downstream: bool
-    def __init__(
-        self,
-        kind: SelectorKind,
-        value: str,
-        upstream: bool = ...,
-        downstream: bool = ...,
-    ) -> None: ...
-
-class PathSelector(NativeRecord):
-    """A directed path selector between two model names with optional endpoint expansion."""
-
-    start_name: str
-    end_name: str
-    upstream: bool
-    downstream: bool
-    def __init__(
-        self,
-        start_name: str,
-        end_name: str,
-        upstream: bool = ...,
-        downstream: bool = ...,
     ) -> None: ...
 
 class SqlTestSelection(NativeRecord):
@@ -12179,7 +12137,7 @@ class TargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12218,7 +12176,7 @@ class TargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12260,7 +12218,7 @@ class LocalTargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12299,7 +12257,7 @@ class LocalTargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12717,7 +12675,8 @@ class ProjectConfig(NativeRecord):
     diff: DiffConfig
     materialization_defaults: MaterializationDefaultsConfig
     path_defaults: dict[str, dict[str, object]]
-    vars: dict[str, str]
+    vars: dict[str, object]
+    var_declarations: dict[str, dict[str, object]]
     local_test_allow: dict[str, bool]
     targets: dict[str, TargetConfig]
     janitor: JanitorConfig
@@ -12748,7 +12707,8 @@ class ProjectConfig(NativeRecord):
         diff: DiffConfig = ...,
         materialization_defaults: MaterializationDefaultsConfig = ...,
         path_defaults: dict[str, dict[str, object]] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
+        var_declarations: dict[str, dict[str, object]] = ...,
         local_test_allow: dict[str, bool] = ...,
         targets: dict[str, TargetConfig] = ...,
         janitor: JanitorConfig = ...,
@@ -12773,7 +12733,7 @@ class LocalConfig(NativeRecord):
     targets: dict[str, LocalTargetConfig]
     settings: SettingsConfig
     setting_overrides: frozenset[str]
-    vars: dict[str, str]
+    vars: dict[str, object]
     dbt: LocalDbtConfig
     scenario: ScenarioConfig
     def __init__(
@@ -12786,7 +12746,7 @@ class LocalConfig(NativeRecord):
         targets: dict[str, LocalTargetConfig] = ...,
         settings: SettingsConfig = ...,
         setting_overrides: frozenset[str] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         dbt: LocalDbtConfig = ...,
         scenario: ScenarioConfig = ...,
     ) -> None: ...

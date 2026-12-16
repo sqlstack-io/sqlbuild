@@ -2,7 +2,6 @@ pub mod expand_project_upstream_keys;
 pub mod graph_with_audits_and_runs;
 pub mod inherited_command_argv;
 pub mod match_project_selector;
-pub mod parse_project_selector;
 pub mod py_strings;
 pub mod register_model_selectors;
 pub mod reject_unit_test_selectors;

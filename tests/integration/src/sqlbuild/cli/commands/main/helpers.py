@@ -2267,10 +2267,23 @@ RUN_SELECTOR_PROJECT_FILES: dict[str, str] = {
 }
 
 
-def write_run_selector_project(project_dir: Path) -> None:
+FAIL_FAST_SELECTOR_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": RUN_SELECTOR_PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/models/aaa_broken.sql": RUN_SELECTOR_PROJECT_FILES["sql/models/b.sql"],
+    "sql/models/mmm_reads_broken.sql": (
+        "MODEL (description 'Reads aaa_broken.', materialized table);\n"
+        'SELECT id FROM __ref("aaa_broken")\n'
+    ),
+    "sql/models/zzz_healthy.sql": RUN_SELECTOR_PROJECT_FILES["sql/models/a.sql"],
+}
+
+
+def write_run_selector_project(
+    project_dir: Path, *, files: dict[str, str] = RUN_SELECTOR_PROJECT_FILES
+) -> None:
     """A project whose build fails `b`, fails `c` on an error audit and skips `d`, reading `b`."""
 
-    for relative_path, contents in RUN_SELECTOR_PROJECT_FILES.items():
+    for relative_path, contents in files.items():
         destination: Path = project_dir / relative_path
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(contents, encoding="utf-8")

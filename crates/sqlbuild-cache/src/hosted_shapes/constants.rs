@@ -1,7 +1,7 @@
 //! The Python shape names of the natively hosted compiler shapes.
 
 /// The Python model type a natively hosted compiler shape is captured as.
-pub const HOSTED_SHAPE_TYPES: [(&str, &str); 485] = [
+pub const HOSTED_SHAPE_TYPES: [(&str, &str); 482] = [
     (
         "sqlbuild._native:AlignedInterval",
         "sqlbuild.cursor_algebra.models:AlignedInterval",
@@ -1189,14 +1189,6 @@ pub const HOSTED_SHAPE_TYPES: [(&str, &str); 485] = [
         "sqlbuild.compiler.scopes.types:OwnershipRootKind",
     ),
     (
-        "sqlbuild._native:ParsedSelector",
-        "sqlbuild.compiler.planner.models:ParsedSelector",
-    ),
-    (
-        "sqlbuild._native:PathSelector",
-        "sqlbuild.compiler.planner.models:PathSelector",
-    ),
-    (
         "sqlbuild._native:PendingLintBody",
         "sqlbuild.lint.models:PendingLintBody",
     ),
@@ -1656,10 +1648,6 @@ pub const HOSTED_SHAPE_TYPES: [(&str, &str); 485] = [
     (
         "sqlbuild._native:SelectedDbtProfileOutput",
         "sqlbuild.integrations.dbt.models:SelectedDbtProfileOutput",
-    ),
-    (
-        "sqlbuild._native:SelectorKind",
-        "sqlbuild.compiler.planner.types:SelectorKind",
     ),
     (
         "sqlbuild._native:SettingsConfig",

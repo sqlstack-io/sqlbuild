@@ -118,6 +118,7 @@ class PythonNodeExecutionResult:
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     error_detail: str | None = None

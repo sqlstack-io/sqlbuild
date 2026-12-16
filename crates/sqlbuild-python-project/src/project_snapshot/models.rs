@@ -1243,6 +1243,10 @@ impl WorkerBuild {
         }
         if self.execution.claim.request.selection.contains(key) {
             let status: String = field(result, "status")?.str()?.extract()?;
+            let build_stopped: bool = match result.getattr_opt("build_stopped")? {
+                Some(value) => value.is_truthy()?,
+                None => false,
+            };
             let outcome = match status.as_str() {
                 "success" => {
                     if result.hasattr("warning_messages")?
@@ -1265,6 +1269,7 @@ impl WorkerBuild {
                         NodeOutcome::Failed
                     }
                 }
+                "skipped" if build_stopped => NodeOutcome::NotRun,
                 "skipped" => NodeOutcome::Skipped,
                 _ => {
                     return Err(PyValueError::new_err(format!(
@@ -1307,7 +1312,9 @@ impl WorkerBuild {
                     }
                 };
                 let message: Option<String> = match said("error_message")? {
-                    None if outcome == NodeOutcome::Skipped => said("skip_reason")?,
+                    None if matches!(outcome, NodeOutcome::Skipped | NodeOutcome::NotRun) => {
+                        said("skip_reason")?
+                    }
                     message => message,
                 };
                 (error, None, message)
