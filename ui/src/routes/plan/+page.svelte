@@ -134,7 +134,10 @@
 	const parts = $derived(jobRun ? settled.parts : typed);
 	const typing = $derived((!!jobRun && settled.typing) || !!held);
 	const verb = $derived(parts.verb);
-	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
+	/** The cursor type the job's detail gives, which types a plain `--start-cursor`/`--end-cursor` pair. */
+	const cursorType = $derived(namedDetail?.cursorType ?? null);
+	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type. */
+	const jobProblem = $derived(jobRun && (namedDetail || jobDetail.error) ? jobRunProblem(parts, cursorType) : null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
@@ -144,7 +147,7 @@
 	const notInDemo = $derived(!!demoPlans && !demoPlans.some((c) => JSON.stringify(c) === JSON.stringify(request.command)));
 	const fullRefresh = $derived(parts.flags['--full-refresh'] === true);
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
-	const runWindow = $derived(windowOf(parts));
+	const runWindow = $derived(windowOf(parts, cursorType));
 	/** A clone or janitor job's work, which its own plan previews instead of a build's; null for a build job, a group and an ad-hoc command. */
 	const jobWork = $derived(job && jobDetail.data?.key === job && jobDetail.data.work.command !== 'build' ? (jobDetail.data.work.command as 'clone' | 'janitor') : null);
 	/** The command a run of the job executes, once its kind is known: what the command line shows, so copying it does what Run does. */

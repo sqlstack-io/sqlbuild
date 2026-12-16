@@ -250,18 +250,23 @@ export const WINDOW_FLAGS = {
 	integer: ['--start-cursor-int', '--end-cursor-int']
 } as const;
 
-/** The options a job run adds to the job's own settings: a rebuild from scratch, or a cursor window. */
-export const JOB_RUN_FLAGS: readonly string[] = ['--full-refresh', ...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer];
+/** The cursor-window flags typed by the selected models' cursor, as `sqb build` names them. */
+const PLAIN_WINDOW_FLAGS = ['--start-cursor', '--end-cursor'] as const;
 
-/** The command's cursor window, from its window flags, or null when it has none. */
-export function windowOf(parts: CommandParts): CursorWindow | null {
-	for (const type of ['timestamp', 'integer'] as const) {
-		const [startFlag, endFlag] = WINDOW_FLAGS[type];
+/** The options a job run adds to the job's own settings: a rebuild from scratch, or a cursor window. */
+export const JOB_RUN_FLAGS: readonly string[] = ['--full-refresh', ...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer, ...PLAIN_WINDOW_FLAGS];
+
+/**
+ * The command's cursor window, from its window flags, or null when it has none. The plain pair takes the job's
+ * `cursorType`, as `sqb build` types it from the selected models; without one it gives no window.
+ */
+export function windowOf(parts: CommandParts, cursorType: CursorWindow['type'] | null = null): CursorWindow | null {
+	const flagged = (type: CursorWindow['type'], [startFlag, endFlag]: readonly string[]): CursorWindow | null => {
 		const start = parts.flags[startFlag];
 		const end = parts.flags[endFlag];
-		if (start !== undefined || end !== undefined) return { type, start: typeof start === 'string' ? start : null, end: typeof end === 'string' ? end : null };
-	}
-	return null;
+		return start !== undefined || end !== undefined ? { type, start: typeof start === 'string' ? start : null, end: typeof end === 'string' ? end : null } : null;
+	};
+	return flagged('timestamp', WINDOW_FLAGS.timestamp) ?? flagged('integer', WINDOW_FLAGS.integer) ?? (cursorType && flagged(cursorType, PLAIN_WINDOW_FLAGS));
 }
 
 /** The command with its cursor window replaced by `window`, or removed when it is null. */
@@ -373,8 +378,11 @@ function janitorJob(parts: CommandParts): { job: string; jobGroup: boolean; narr
 const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
-export function jobRunProblem(parts: CommandParts): string | null {
-	const window = windowOf(parts);
+export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['type'] | null = null): string | null {
+	const window = windowOf(parts, cursorType);
+	if (!window && PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags)) {
+		return 'This job has no single cursor type, so give the range with --start-cursor-ts and --end-cursor-ts, or --start-cursor-int and --end-cursor-int.';
+	}
 	if (window && parts.flags['--full-refresh']) return 'A run rebuilds from scratch or reprocesses a date range, not both.';
 	if (window && !(window.start && window.end)) return 'Give the range a start and an end.';
 	const valid = (v: string | null) => (window?.type === 'integer' ? /^-?\d+$/.test(v ?? '') && Number.isSafeInteger(Number(v)) : TIMESTAMP.test(v ?? ''));
