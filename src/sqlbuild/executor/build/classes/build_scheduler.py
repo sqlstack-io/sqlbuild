@@ -357,10 +357,7 @@ class BuildScheduler:
         self._init_connection_pool()
         self._provision_direct_microbatch_state()
         self._scheduler_connection.waiting()
-        held: frozenset[CompiledObjectKey] = self._verdicts.held()
-        if self._fail_fast and (self._unbuilt_keys or held):
-            self._stop = True
-            self._failure_stopped = any(map(self._failed_root, self._unbuilt_keys | held))
+        self._stop_at_start()
         self._release_settled_claims()
         self._compute_in_degrees()
         self._seed_ready_queue()
@@ -1906,14 +1903,21 @@ class BuildScheduler:
         skip: tuple[str, str, str] | None = self._verdicts.skip(key)
         return None if skip is None else skip[2]
 
+    def _stop_at_start(self) -> None:
+        """Stop a fail-fast build that starts with nodes held back, noting whether a failure did."""
+
+        held: frozenset[CompiledObjectKey] = self._verdicts.held()
+        if self._fail_fast and (self._unbuilt_keys or held):
+            self._stop = True
+            self._failure_stopped = any(map(self._failed_root, self._unbuilt_keys | held))
+
     def _skip_cause(self, key: CompiledObjectKey) -> SkipOrigin | None:
         return self._verdicts.skip_cause(canonical_resource_id(indexes=self._indexes, key=key))
 
     def _failed_root(self, key: CompiledObjectKey) -> bool:
         """Whether `key` did not run because a node failed."""
 
-        cause: SkipOrigin | None = self._skip_cause(key)
-        return cause is not None and cause.failed
+        return (cause := self._skip_cause(key)) is not None and cause.failed
 
     def _record_skipped(self, key: CompiledObjectKey) -> None:
         if key.resource_type == CompiledResourceType.PYTHON:
@@ -1938,13 +1942,10 @@ class BuildScheduler:
         )
         if result is not None:
             root: str | None = self._node_skip_root(key)
+            stopped: bool = root is None and self._failure_stopped
             self._record_skipped_result(
                 key=key,
-                result=dataclasses.replace(
-                    result,
-                    skipped_because_of=root,
-                    build_stopped=root is None and self._failure_stopped,
-                ),
+                result=dataclasses.replace(result, skipped_because_of=root, build_stopped=stopped),
             )
 
     def _record_skipped_result(

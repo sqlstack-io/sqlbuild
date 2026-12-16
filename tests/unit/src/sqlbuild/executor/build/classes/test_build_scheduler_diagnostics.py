@@ -9,7 +9,7 @@ import pytest
 
 from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.executor.build.models import BuildCallbacks, SchedulerState
+from sqlbuild.executor.build.models import BuildCallbacks, BuildIndexes, SchedulerState
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     FailFastStartTestCase,
     SchedulerDiagnosticsTestCase,
@@ -194,6 +194,7 @@ def test_given_a_fail_fast_build_starting_with_a_held_node_when_it_starts_then_i
     verdicts.record(model_key("upstream"), test_case.upstream_outcome)
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._verdicts = verdicts
+    scheduler._indexes = BuildIndexes()
     scheduler._unbuilt_keys = set(verdicts.unbuilt())
     scheduler._fail_fast = True
     scheduler._stop = False
