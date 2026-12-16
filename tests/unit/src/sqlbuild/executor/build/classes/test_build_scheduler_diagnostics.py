@@ -7,12 +7,14 @@ from typing import Any
 
 import pytest
 
-from sqlbuild._native import CompiledObjectKey, CompiledResourceType
+from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.models import BuildCallbacks, SchedulerState
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
+    FailFastStartTestCase,
     SchedulerDiagnosticsTestCase,
 )
+from tests.unit.src.sqlbuild.executor.build.classes.helpers import model_key, verdicts_for
 
 
 @pytest.mark.parametrize(
@@ -160,4 +162,45 @@ def test_given_concurrent_fail_fast_when_workers_drain_then_final_state_is_termi
         waiting=test_case.expected_waiting,
         limit=test_case.expected_limit,
         aborted=test_case.expected_aborted,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FailFastStartTestCase(
+            description="a node held back by a failure stops the build as a failure",
+            upstream_outcome=NodeOutcome.FAILED,
+            expected_failure_stopped=True,
+        ),
+        FailFastStartTestCase(
+            description="a node held back by one skipped on purpose stops it, but no failure did",
+            upstream_outcome=NodeOutcome.NOT_RUN,
+            expected_failure_stopped=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_fail_fast_build_starting_with_a_held_node_when_it_starts_then_it_stops(
+    test_case: FailFastStartTestCase,
+) -> None:
+    verdicts: BuildVerdicts = verdicts_for(
+        {
+            model_key("upstream"): (),
+            model_key("reader"): (model_key("upstream"),),
+            model_key("other"): (),
+        }
+    )
+    verdicts.record(model_key("upstream"), test_case.upstream_outcome)
+    scheduler: Any = object.__new__(BuildScheduler)
+    scheduler._verdicts = verdicts
+    scheduler._unbuilt_keys = set(verdicts.unbuilt())
+    scheduler._fail_fast = True
+    scheduler._stop = False
+
+    scheduler._stop_at_start()
+
+    assert (scheduler._stop, scheduler._failure_stopped) == (
+        True,
+        test_case.expected_failure_stopped,
     )
