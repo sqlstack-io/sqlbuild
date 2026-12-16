@@ -2,6 +2,9 @@
 
 import type { QueueEntry, QueueWait, Run, RunNode, RunNodeStatus } from '$lib/api';
 
+/** A group member held on purpose until its `not_before` time of day. */
+export type NotBeforeWait = Extract<QueueWait, { kind: 'not_before' }>;
+
 /** How many member jobs of a group run the group retried. */
 export function retriedMembers(children: readonly Run[]): number {
 	return new Set(children.flatMap((child) => (child.memberAttempt && child.jobKey ? [child.jobKey] : []))).size;
@@ -61,11 +64,11 @@ export function latestAttempts(children: readonly Run[]): Run[] {
 
 /**
  * A queued job, as its group run's page shows it: whether it waits on upstream jobs (or its group run starting),
- * its place in the location's queue, what else the scheduler says holds it back (a full pool, an earlier run, its
- * job already running, a retry delay; none when it starts once claimed), and, for a retry, the attempt it retries
- * and how many of that attempt's nodes failed.
+ * whether it is held on purpose until its `not_before` time, its place in the location's queue, what else the
+ * scheduler says holds it back (a full pool, an earlier run, its job already running, a retry delay; none when it
+ * starts once claimed), and, for a retry, the attempt it retries and how many of that attempt's nodes failed.
  */
-export type QueuedJob = { upstream: boolean; position: number | null; retry: { prior: Run; failed: number } | null; waits: QueueWait[] };
+export type QueuedJob = { upstream: boolean; notBefore: NotBeforeWait | null; position: number | null; retry: { prior: Run; failed: number } | null; waits: QueueWait[] };
 
 /**
  * The attempt that followed `run` in its job: the next attempt number, and of two with that number (a person's retry
@@ -110,8 +113,9 @@ export function queuedJobs(children: readonly Run[], nodes: readonly RunNode[], 
 			const entry = entries.get(run.id);
 			const before = prior.get(run.id);
 			const upstream = !entry || entry.waits.some((w) => w.kind === 'upstream_job' || w.kind === 'group_parent');
-			const waits = (entry?.waits ?? []).filter((w) => w.kind !== 'upstream_job' && w.kind !== 'group_parent');
-			return [run.id, { upstream, position: entry?.position ?? null, retry: before ? { prior: before, failed: failed.get(before.id) ?? 0 } : null, waits }];
+			const notBefore = entry?.waits.find((w): w is NotBeforeWait => w.kind === 'not_before') ?? null;
+			const waits = (entry?.waits ?? []).filter((w) => w.kind !== 'upstream_job' && w.kind !== 'group_parent' && w.kind !== 'not_before');
+			return [run.id, { upstream, notBefore, position: entry?.position ?? null, retry: before ? { prior: before, failed: failed.get(before.id) ?? 0 } : null, waits }];
 		})
 	);
 }

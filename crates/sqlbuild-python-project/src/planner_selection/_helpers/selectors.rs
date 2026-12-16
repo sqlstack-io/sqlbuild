@@ -11,6 +11,7 @@ use pyo3::types::PyString;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::resolve_selectors::resolve_selectors;
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::graph::main::project::graph_from_view_mappings::graph_from_view_mappings;
@@ -44,13 +45,26 @@ fn compiled_keys<'py>(py: Python<'py>, keys: &[ObjectKey]) -> PyResult<Bound<'py
     PyFrozenSet::new(py, KeyCache::new(py)?.keys(keys)?)
 }
 
+/// [`resolved`] where the past runs the selectors name can be selected, less the audits they ran; `audit:` is refused, as for a command that runs no audits.
+pub(crate) fn resolved_with_runs<'py>(
+    project: &Bound<'py, PyAny>,
+    graph: &ProjectGraph,
+    selectors: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyFrozenSet>> {
+    let nodes: Vec<ObjectKey> = resolve_graph_keys(Some(project), graph, selectors, false)?
+        .into_iter()
+        .filter(|key| key.0 != AUDIT_KIND)
+        .collect();
+    compiled_keys(project.py(), &nodes)
+}
+
 pub(crate) fn resolved<'py>(
     graph: &ProjectGraph,
     (select, exclude): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
     compiled_keys(
         select.py(),
-        &resolve_graph_keys(None, graph, (select, exclude))?,
+        &resolve_graph_keys(None, graph, (select, exclude), false)?,
     )
 }
 
@@ -68,11 +82,12 @@ pub(crate) fn arguments_graph(arguments: &KeywordArguments<'_>) -> PyResult<Nati
     })
 }
 
-/// Resolve graph keys for native planning without building a public frozenset; with `project`, its audits and the past runs the selectors name can be selected too, by the selectors or by a job's own.
+/// Resolve graph keys for native planning without building a public frozenset; with `project`, the past runs the selectors name can be selected too, by the selectors or by a job's own, and with `select_audits` its audits.
 pub(crate) fn resolve_graph_keys<'py>(
     project: Option<&Bound<'py, PyAny>>,
     graph: &ProjectGraph,
     (select, exclude): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    select_audits: bool,
 ) -> PyResult<Vec<ObjectKey>> {
     let py: Python<'py> = select.py();
     let select: Vec<Bound<'py, PyString>> = py_strings(select)?;
@@ -83,7 +98,12 @@ pub(crate) fn resolve_graph_keys<'py>(
     let all: Vec<String> = select.iter().chain(&exclude).cloned().collect();
     let graph = match project {
         Some(project) => {
-            with_audits_and_runs(project, graph, &all)?.map_err(|error| carrier.error(error))?
+            let mut graph = with_audits_and_runs(project, graph, &all)?
+                .map_err(|error| carrier.error(error))?;
+            if !select_audits && graph.audits.is_some() {
+                graph.to_mut().audits = None;
+            }
+            graph
         }
         None => Cow::Borrowed(graph),
     };

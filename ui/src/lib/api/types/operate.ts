@@ -139,7 +139,12 @@ export type Run = {
 	skippedVersions: SkippedVersion[];
 	/** Nodes this job run read that an earlier job of its group run built on an older version, and that changed since. */
 	staleReads: StaleRead[];
+	/** A group member's upstream members it doesn't wait for, as each stood when it started; empty for every other run. */
+	notWaitedFor: NotWaitedFor[];
 };
+
+/** An upstream member a group member doesn't wait for (`wait_for = { exclude }`), as it stood when the member started; no run or status when the viewer can't see it or it had none. */
+export type NotWaitedFor = { jobKey: string; runId: string | null; status: RunStatus | null };
 
 /**
  * A published version a group run's jobs could not start on: why, as the server's code (`member_removed`,
@@ -823,7 +828,9 @@ export type QueueWait =
 	/** A child run waits for its group run to start. */
 	| { kind: 'group_parent'; runId: string }
 	/** A retry of a failed run waits out the job's `[retry]` delay. */
-	| { kind: 'retry_delay'; attempt: number; dueAt: Iso };
+	| { kind: 'retry_delay'; attempt: number; dueAt: Iso }
+	/** A group member waits for its `not_before` time of day after the run fell due at `dueAt`. */
+	| { kind: 'not_before'; time: string; timezone: string; dueAt: Iso };
 
 export type QueueEntry = {
 	run: Run;
@@ -1264,7 +1271,10 @@ export type PlanSyncedCopy = {
  * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
  * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
  */
-export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
+export type GroupPlanMember = { job: string; stage: number; waits?: GroupPlanWaits } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
+
+/** What a planned group member waits for and why, and its time settings; absent from a server that doesn't report them. */
+export type GroupPlanWaits = Pick<JobGroupMember, 'reasons' | 'startBy' | 'notBefore' | 'notWaitedFor'> & { waitsFor: string[] };
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
@@ -1392,6 +1402,10 @@ export type JobGroupMember = {
 	reasons: WaitReason[];
 	/** The time of day, in its zone, when it starts whether or not the jobs it waits for have ended, in a group run a schedule or sensor starts; absent or null when it always waits. */
 	startBy?: { time: string; timezone: string } | null;
+	/** The time of day, in its zone, it doesn't start before in a group run a schedule or sensor starts; absent or null when it has none. */
+	notBefore?: { time: string; timezone: string } | null;
+	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
+	notWaitedFor?: string[];
 };
 
 export type JobDetail = Job & {

@@ -23,7 +23,7 @@ pub(crate) fn audit(graph: &ProjectGraph, value: &str) -> Resolved {
             UNMAPPED_KIND_CODE,
             format!(
                 "selector '{AUDIT_KIND}{KIND_SEPARATOR}{value}' selects an audit; \
-                 only plan, build, test and audit select audits"
+                 only plan, build, test, audit, seed and load select audits"
             ),
         ));
     };
@@ -40,7 +40,7 @@ pub(crate) fn run_results(graph: &ProjectGraph, (kind, value): (&str, &str)) -> 
             UNMAPPED_KIND_CODE,
             format!(
                 "selector '{kind}{KIND_SEPARATOR}{value}' selects from a past run; \
-                 only plan, build, test, audit and check read past runs"
+                 only plan, check and the commands that run nodes read past runs"
             ),
         ));
     };

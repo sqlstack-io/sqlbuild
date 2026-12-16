@@ -101,7 +101,7 @@ fn given_run_and_audit_selectors_when_unresolvable_then_fails_with_message() {
             select: &["audit:orders_match_payments"],
             expected_error: (
                 "S010",
-                "selector 'audit:orders_match_payments' selects an audit; only plan, build, test and audit select audits",
+                "selector 'audit:orders_match_payments' selects an audit; only plan, build, test, audit, seed and load select audits",
                 None,
             ),
         },
@@ -111,7 +111,7 @@ fn given_run_and_audit_selectors_when_unresolvable_then_fails_with_message() {
             select: &["failed:01a1d3b9+"],
             expected_error: (
                 "S010",
-                "selector 'failed:01a1d3b9' selects from a past run; only plan, build, test, audit and check read past runs",
+                "selector 'failed:01a1d3b9' selects from a past run; only plan, check and the commands that run nodes read past runs",
                 None,
             ),
         },

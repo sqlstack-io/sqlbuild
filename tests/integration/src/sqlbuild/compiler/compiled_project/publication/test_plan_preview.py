@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldPlanTestCase,
     LocationCantRunTestCase,
     PlanPreviewTestCase,
+    PythonFanOutPlanTestCase,
     RecordedMovePreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
@@ -40,6 +41,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     changed_build_report,
     changed_runs,
     every_reason_files,
+    fan_out_files,
+    fan_out_rates,
     live_plan,
     location_process,
     moved_model_plans,
@@ -167,6 +170,9 @@ _REPLAYED: str = (
 
 _SYNCED: str = "Warehouse history synchronization completed"
 _PLANNED: str = "Planned what changed"
+# The location's limits on the printed plan and on the document the server stores.
+_OUTPUT_LIMIT: int = 64 * 1024 * 1024
+_DOCUMENT_LIMIT: int = 8 * 1024 * 1024
 
 
 _FUNCTION_CALLER_FILES: dict[str, str] = {
@@ -443,6 +449,74 @@ def test_given_nodes_that_run_for_every_reason_when_the_location_plans_what_chan
     assert lists == test_case.expected_published, (tmp_path / "location.log").read_text()
     assert lists == changed_build_report(plan), plan
     assert len(set(listed)) == len(listed) == will_run_count(plan), plan
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PythonFanOutPlanTestCase(
+            description="printed diffs past the 64 MiB output limit",
+            assets=80,
+            rows=20_000,
+            expected_printed_bytes=(_OUTPUT_LIMIT, 2 * _OUTPUT_LIMIT),
+            expected_changed_modules=["imported module python/nodes/shared/rates.py"],
+            expected_identity_diff_stats={
+                "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
+            },
+        ),
+        PythonFanOutPlanTestCase(
+            description="printed diffs within the output limit past the 8 MiB document limit",
+            assets=12,
+            rows=20_000,
+            expected_printed_bytes=(_DOCUMENT_LIMIT, _OUTPUT_LIMIT),
+            expected_changed_modules=["imported module python/nodes/shared/rates.py"],
+            expected_identity_diff_stats={
+                "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_python_nodes_sharing_an_edited_helper_when_the_location_plans_what_changed_then_it_counts_their_diffs(
+    test_case: PythonFanOutPlanTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=fan_out_files(
+            _PROJECT_FILES["sqlbuild_project.toml"], test_case.assets, test_case.rows
+        ),
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    write_files(project_dir=project, files=fan_out_rates(test_case.rows, 7))
+    printed: subprocess.CompletedProcess[str] = run_sqb(
+        project, "plan", "--json", "--target", "development"
+    )
+    assert printed.returncode == 0, printed.stderr
+    low, high = test_case.expected_printed_bytes
+    assert low < len(printed.stdout.encode()) < high, len(printed.stdout.encode())
+    cli_nodes: list[dict[str, Any]] = json.loads(printed.stdout)["python_nodes"]
+
+    published, plan = changed_build_and_plan_from_copy(tmp_path, project, [])
+
+    names: list[str] = sorted(
+        [
+            "asset:score_orders",
+            *(f"asset:score_orders_{copy:03d}" for copy in range(test_case.assets)),
+        ]
+    )
+    assert published["python_assets"] == names, (tmp_path / "location.log").read_text()
+    assert [(node["name"], node["identity_status"]) for node in plan["python_nodes"]] == [
+        (node["name"], node["identity_status"]) for node in cli_nodes
+    ]
+    for node in plan["python_nodes"]:
+        assert node["changed_modules"] == test_case.expected_changed_modules, node["name"]
+        assert node["identity_diff_stats"] == test_case.expected_identity_diff_stats, node["name"]
+        assert "identity_diff" not in node, node["name"]
+    for node in cli_nodes:
+        assert node["changed_modules"] == test_case.expected_changed_modules, node["name"]
+        assert "dependency_diff" in node["identity_diff"], node["name"]
 
 
 @pytest.mark.parametrize(

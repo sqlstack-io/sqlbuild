@@ -699,3 +699,57 @@ def write_mixed_cursor_orders(*, orders_file: Path, order_ids: tuple[int, int, i
         (order_id, f"2026-01-0{day} 10:00:00") for day, order_id in enumerate(order_ids, start=1)
     ]
     orders_file.write_text(json.dumps(orders))
+
+
+FAIL_MARKER_FILE: str = "target/fail_load"
+_RERUN_LOADER: str = '''import pathlib
+
+from sqlbuild.loaders import loader
+
+
+@loader(write_strategy="delete_insert", cursor_column="sale_key")
+def raw_sales(ctx):
+    """Sales 1 to 6 in the window, recorded with the batch; fails while the marker exists."""
+    root = pathlib.Path(__file__).parents[4]
+    with root.joinpath("{calls}").open("a") as calls:
+        calls.write(f"{{ctx.cursor_value!r}} {{ctx.cursor_end!r}} {{ctx.vars.get('batch')}}\\n")
+    if root.joinpath("{marker}").exists():
+        raise RuntimeError("the sales feed is down")
+    start, end = ctx.cursor_value, ctx.cursor_end
+    return [
+        {{"sale_key": value, "pass": "full" if end is None else "bounded"}}
+        for value in range(1, 7)
+        if (start is None or value >= start) and (end is None or value < end)
+    ]
+'''
+
+
+def build_rerun_load_project_files() -> dict[str, str]:
+    """`build_cursor_bounds_project_files` with an integer cursor loader that records each call's
+    window and `batch` variable in `LOADER_CALLS_FILE` and fails while `FAIL_MARKER_FILE` exists."""
+
+    return build_cursor_bounds_project_files(
+        columns=declared_cursor_columns(cursor_type="BIGINT"), values="[]"
+    ) | {
+        "sqlbuild_project.toml": (
+            'name = "cursor_bounds"\nadapter = "duckdb"\n\n'
+            '[connection]\ndatabase = "cursor_bounds.duckdb"\n\n[vars]\nbatch = "default"\n'
+        ),
+        "python/nodes/loaders/raw_sales/loader.py": _RERUN_LOADER.format(
+            calls=LOADER_CALLS_FILE, marker=FAIL_MARKER_FILE
+        ),
+    }
+
+
+def latest_recalled_run_id(project_dir: Path) -> str:
+    """The run ID of the newest run in the project's local Recall history."""
+
+    with sqlite3.connect(
+        f"file:{project_dir / 'logs' / 'recall.sqlite3'}?mode=ro", uri=True
+    ) as store:
+        row: tuple[str] | None = store.execute(
+            "SELECT run_id FROM recall_events WHERE run_id IS NOT NULL "
+            "GROUP BY run_id ORDER BY MIN(occurred_at) DESC LIMIT 1"
+        ).fetchone()
+    assert row is not None
+    return row[0]

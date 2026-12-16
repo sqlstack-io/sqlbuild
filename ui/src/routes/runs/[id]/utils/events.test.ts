@@ -279,6 +279,31 @@ describe('a live log', () => {
 		expect([...held.keys()]).toEqual(['job_a']);
 	});
 
+	it("gives a refused command's line the command's words and advice once its run's failure arrives, never its error's code", () => {
+		const failed = toRunEvent(
+			{ storage_id: 7, event_id: 'f', invocation_id: 'inv', occurred_at: '2026-11-30T10:00:01Z', event_type: 'invocation_failed', severity: 'error', error_type: 'ExecutorInputError', error_code: 'X000', duration_ms: 1000 },
+			'run'
+		)!;
+		const refusal = "--start-cursor/--end-cursor set a cursor window, but loader 'raw_orders' declares no cursor_column, so the window would not apply to it";
+		const help = 'set cursor_column on the @loader, or leave its source out with --exclude';
+		const read = (failure: RunLog['failure']) => logParts([{ id: 'run', events: [failed], logs: [], output: [], failure }], { nodes: [], skipCause: () => null }, held);
+		const line = (parts: LogEntry[][]) => words(parts)[0].find((e: LogEntry) => e.id === 'f');
+		const held = new Map<string, LogPart>();
+		// The worker's event arrives before the run ends; with only its code, the line names it.
+		expect(line(read(null)).text).toBe('sqb finished with failures · ExecutorInputError: X000');
+		const advised = line(read({ phase: 'build', code: 'ExecutorInputError', message: refusal, help }));
+		expect([advised.text, advised.details, JSON.stringify(advised).includes('X000')]).toEqual([
+			`sqb finished with failures · ${refusal}`,
+			[
+				['Message', refusal],
+				['Fix', help]
+			],
+			false
+		]);
+		// Words without advice may be the worker's own end line, so the code stays, as on the run's banner.
+		expect(line(read({ phase: 'worker_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
+	});
+
 	it('orders lines of equal times as the nodes and runs now stand, not as they were first read', () => {
 		const at = '2026-11-30T10:00:05Z';
 		const a = node('model:a', { runId: 'job_a', status: 'skipped', startedAt: null, endedAt: at });

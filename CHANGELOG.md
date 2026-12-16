@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.371.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.370.0...v0.371.0) (2026-12-16)
+
+
+### Features
+
+* type project, target and local variables, with the default fixing the type ([#2424](https://github.com/sqlstack-io/sqlbuild/issues/2424)) ([6d7c339](https://github.com/sqlstack-io/sqlbuild/commit/6d7c339762a8cb4d999435188ede1aea219b511a))
+* **ui:** show job group members held until a set time and upstreams they don't wait for ([#2427](https://github.com/sqlstack-io/sqlbuild/issues/2427)) ([75db974](https://github.com/sqlstack-io/sqlbuild/commit/75db974e797a6d85229604f93a798fd8032a50fe))
+
+
+### Bug Fixes
+
+* a member retry of failed nodes leaves a node that skipped itself, and says which version it runs ([#2423](https://github.com/sqlstack-io/sqlbuild/issues/2423)) ([c9d9acf](https://github.com/sqlstack-io/sqlbuild/commit/c9d9acfb2dc501bb73fa9f1915a5b2282f4d9818))
+* **location:** count Python identity diffs in location plans so shared helpers fit ([#2425](https://github.com/sqlstack-io/sqlbuild/issues/2425)) ([0520d28](https://github.com/sqlstack-io/sqlbuild/commit/0520d28319dcf6a98f25573d9c5a51a28b7a6cf4))
+* **recall:** keep recorded output in the order the terminal showed it ([#2428](https://github.com/sqlstack-io/sqlbuild/issues/2428)) ([1128d7c](https://github.com/sqlstack-io/sqlbuild/commit/1128d7ccabe8152cf599f0bb6eb6d7ae12221b16))
+
+## [0.370.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.369.0...v0.370.0) (2026-12-16)
+
+
+### Features
+
+* every run command starts from the past run it selects from ([#2419](https://github.com/sqlstack-io/sqlbuild/issues/2419)) ([c0a8c37](https://github.com/sqlstack-io/sqlbuild/commit/c0a8c3738e5d39f7640288fee62aa3da64c83e3d))
+* hold a group member until a time and let it skip waiting for chosen members ([#2415](https://github.com/sqlstack-io/sqlbuild/issues/2415)) ([babd637](https://github.com/sqlstack-io/sqlbuild/commit/babd63723f19073d7a1b21696037151f7d8d34ed))
+
+
+### Bug Fixes
+
+* **ui:** a refused command's log line gives its words and fix, not its error's code ([#2421](https://github.com/sqlstack-io/sqlbuild/issues/2421)) ([27a9e42](https://github.com/sqlstack-io/sqlbuild/commit/27a9e424c5c030f5499b117c768f450d21cf351d))
+
+## [0.369.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.2...v0.369.0) (2026-12-16)
+
+
+### Features
+
+* build on SQLBabel 0.90.0 and sqlclean 0.20.0 ([#2418](https://github.com/sqlstack-io/sqlbuild/issues/2418)) ([1263527](https://github.com/sqlstack-io/sqlbuild/commit/1263527b915561e6bc95c835089b64f57de39453))
+* read server runs and their logs with sqb runs and sqb logs, optionally without credentials ([#2416](https://github.com/sqlstack-io/sqlbuild/issues/2416)) ([d0e4876](https://github.com/sqlstack-io/sqlbuild/commit/d0e4876041047bbefa3da87655a6249ad34fee2c))
+
+
+### Bug Fixes
+
+* **ui:** a node that never ran under a refused command gives the command's words ([#2414](https://github.com/sqlstack-io/sqlbuild/issues/2414)) ([4707285](https://github.com/sqlstack-io/sqlbuild/commit/47072853b548e154fbb9f6d1d64885880cddd529))
+
 ## [0.368.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.1...v0.368.2) (2026-12-16)
 
 

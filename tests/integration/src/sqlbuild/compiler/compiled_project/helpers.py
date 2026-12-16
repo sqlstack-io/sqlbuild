@@ -918,3 +918,36 @@ def python_pipeline_snapshot(
         project_dir=tmp_path,
         discovered_inputs=discovered,
     )
+
+
+HELD_MEMBER_MODELS: dict[str, str] = {
+    "sql/models/stg_orders.sql": (
+        "MODEL (description 'Staged orders.', tags [staging]);\n"
+        "SELECT CAST(1 AS INTEGER) AS order_id\n"
+    ),
+    "sql/models/stock.sql": (
+        "MODEL (description 'Stock levels.', tags [inventory]);\n"
+        "SELECT CAST(1 AS INTEGER) AS order_id\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Typed orders.', tags [marts]);\n"
+        'SELECT s.order_id FROM __ref("stg_orders") AS s JOIN __ref("stock") AS k '
+        "ON s.order_id = k.order_id\n"
+    ),
+}
+
+HELD_GROUP: str = "orchestration/job_groups/held_orders_job_group.toml"
+
+
+def held_group(schedule: str, marts: str) -> str:
+    """The held_member group file with its `schedule` and the marts member's `marts` settings."""
+    return (
+        'name = "held_orders_job_group"\n'
+        'description = "Build staging and inventory, then marts."\n'
+        'jobs = ["inventory_layer_job", "marts_layer_job", "staging_layer_job"]\n'
+        f"schedule = {schedule}\n\n"
+        "[dependencies.marts_layer_job]\n"
+        'wait_for = { exclude = ["inventory_layer_job"] }\n'
+        'on_failure = "run"\n'
+        f"{marts}"
+    )

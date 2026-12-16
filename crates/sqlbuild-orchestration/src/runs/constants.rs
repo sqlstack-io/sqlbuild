@@ -56,6 +56,9 @@ pub(crate) const ADHOC_AUDIT_TAG: &[u8] = b"adhoc-run-request";
 /// The build setting a full-refresh launch adds to the frozen request and each group child.
 pub(crate) const FULL_REFRESH_SETTING: &str = "full_refresh";
 
+/// The build setting that stops a build at its first failure, leaving the nodes it never reached skipped without a cause.
+pub(crate) const FAIL_FAST_SETTING: &str = "fail_fast";
+
 /// The reason recorded on a person's plan request; plans carry no reason of their own.
 pub(crate) const PLAN_REASON: &str = "plan";
 
@@ -100,6 +103,8 @@ pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requeste
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
+/// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
+pub(crate) const RUN_CLAIMED_EVENT: &str = "run_claimed";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.
@@ -130,6 +135,8 @@ pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a claimed run records for the nodes it waits for, each with the run holding it.
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
+/// The key of a group member's `run_claimed` payload listing the upstream members it reads without waiting for.
+pub(crate) const NOT_WAITED_FOR_KEY: &str = "not_waited_for";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.

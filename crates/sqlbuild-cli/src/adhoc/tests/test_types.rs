@@ -145,3 +145,11 @@ pub(super) struct RefusedWordTestCase {
     pub(super) command: &'static [&'static str],
     pub(super) expected_location: Option<(u32, &'static str, u32, u32)>,
 }
+
+/// A run verb selecting from a past run: whether it reads past runs, and the warehouse its plan takes from that run.
+pub(super) struct RunVerbInheritanceTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_reads_past_runs: bool,
+    pub(super) expected_warehouse: &'static str,
+}
