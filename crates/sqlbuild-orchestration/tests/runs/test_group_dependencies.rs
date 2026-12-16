@@ -554,12 +554,16 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
             description: "SQLite",
             backend: Backend::Sqlite,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_partial_retry.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
         MemberRetryScopeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             scope: RetryMemberScope::UnfinishedNodes,
+            fixture: "member_partial_retry.json",
+            outcomes: (NodeOutcome::Failed, NodeOutcome::Success),
             expected_selection: &["products"],
         },
     ];
@@ -571,8 +575,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 .expect("required backend");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let started =
-                start_group_case(store, ("member_partial_retry.json", false, view_only())).await;
+            let started = start_group_case(store, (test_case.fixture, false, view_only())).await;
             let (limits, scope) = (BTreeMap::new(), (started.location_id, "development"));
             let customers: &[ChainNode] = &[("customers", NodeOutcome::Failed, None, Some("bad"))];
             report_member(store, &started.staging, (customers, RunOutcome::Failed)).await;

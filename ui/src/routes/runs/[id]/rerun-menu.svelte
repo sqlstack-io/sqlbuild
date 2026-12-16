@@ -10,7 +10,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { rerunChoices } from './utils';
 	import { isUnfinishedNode } from '$lib/status';
-	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
+	import { groupRetryRows, retriableJobs, retryVersion } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows, type RerunRow } from './utils/rerun-rows';
 	import { downstreamInRun, repeatedFlags, rerunPlanHref } from './utils/selection-rerun';
@@ -81,6 +81,8 @@
 	// A group whose cancel was requested takes no retries: the server says it has ended.
 	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
 	const canRetry = $derived(app.can('run.rerun'));
+	// Which version the failed jobs last ran on and which their retry uses; a retry of failed nodes keeps what built, on whichever version.
+	const retryNote = $derived(retrying && view.run ? retryVersion(retriableJobs(detail?.children ?? []), view.run.versionPolicy, app.snapshot?.generation ?? null) : null);
 	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
 	// object, a janitor whole, which needs no menu.
 	const work = $derived(view.run?.work ?? null);
@@ -103,6 +105,10 @@
 						<span class="text-muted-foreground shrink-0 pt-px text-[12px] tabular-nums">{r.count}</span>
 					</DropdownMenu.Item>
 				{/each}
+				{#if retryNote}
+					<DropdownMenu.Separator />
+					<small class="text-muted-foreground block px-2.5 py-1.5 text-[11.5px] leading-snug" data-testid="retry-version">{retryNote}</small>
+				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</span>
