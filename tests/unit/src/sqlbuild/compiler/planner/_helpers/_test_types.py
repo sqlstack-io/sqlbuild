@@ -647,6 +647,8 @@ class CursorOverridesValidationTestCase:
     end_ts: str | None = None
     start_int: str | None = None
     end_int: str | None = None
+    start: str | None = None
+    end: str | None = None
     expected_valid: bool = True
     expected_error_fragment: str | None = None
 

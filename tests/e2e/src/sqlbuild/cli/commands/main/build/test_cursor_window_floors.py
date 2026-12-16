@@ -129,6 +129,20 @@ _PROJECT_FILES: dict[str, str] = {
             expected_rows={"stg_events_late": ()},
         ),
         CursorWindowFloorTestCase(
+            description="a time end equal to the start is refused before anything builds",
+            select=("stg_events_early", "stg_events_late"),
+            window=("2021-06-01T00:00:00", "2021-06-01T00:00:00"),
+            expected_returncode=1,
+            expected_output_fragments=(
+                "error[P001]",
+                "equals the start, so nothing would build",
+                "--end-cursor 2021-06-01",
+            ),
+            expected_json_rows={},
+            expected_warning_fragments={},
+            expected_rows={},
+        ),
+        CursorWindowFloorTestCase(
             description="every cursor model skipped is nothing to build, whatever non-cursor models run",
             select=("stg_events_early", "stg_events_late", "event_count"),
             window=("2019-01-01", "2019-12-01T00:00:00"),

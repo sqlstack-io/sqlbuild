@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 1
-reason = "The build command imports the end cursor conversion that makes a date end include its whole day for loaders."
+lines = 5
+reason = "The build command imports the end cursor conversion that makes a date end include its whole day for loaders, and refuses an override window whose end does not follow its start."
