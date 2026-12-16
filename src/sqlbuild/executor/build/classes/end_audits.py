@@ -74,7 +74,11 @@ class EndAudits:
         """Run the gating audit `key` on `connection`, failing it when the warehouse switch did."""
 
         if warehouse_failure is not None:
-            return self.failed(key=key, error=RuntimeError(warehouse_failure))
+            return failed_audit_result(
+                audit=self.gates[key],
+                error=RuntimeError(warehouse_failure),
+                run_scope_phase=AuditRunScope.FINAL,
+            )
         plan, adapter = self._planned()
         return run_end_audits(
             end_audits=(self.gates[key],),
