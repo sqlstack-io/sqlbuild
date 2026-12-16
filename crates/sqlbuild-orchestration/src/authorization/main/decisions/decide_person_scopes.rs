@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
-use crate::credentials::models::PermissionScope;
+use crate::credentials::models::{DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -13,7 +13,7 @@ pub(crate) async fn decide_person_scopes(
     principal_id: Uuid,
     scopes: (&str, &[PermissionScope]),
 ) -> Result<(ControlTransaction, Option<Vec<Option<String>>>), ControlError> {
-    let (transaction, grants) = decide_person_grants(transaction, principal_id, scopes).await?;
+    let (transaction, grants) = decide_person_grants(transaction, (principal_id, DefaultRole::None), scopes).await?;
     let Some(grants) = grants else {
         return Ok((transaction, None));
     };

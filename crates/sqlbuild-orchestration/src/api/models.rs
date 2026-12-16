@@ -989,6 +989,8 @@ pub struct ServerFacts {
     pub scheduler: bool,
     /// Which locations republish without credentials.
     pub anonymous_republish: crate::credentials::models::AnonymousRepublish,
+    /// Whether run lists, details and logs take requests without credentials, and with their output and error text.
+    pub anonymous_run_reads: crate::credentials::models::AnonymousRunReads,
     pub audit: crate::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,

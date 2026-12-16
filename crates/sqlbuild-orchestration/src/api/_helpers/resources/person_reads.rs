@@ -560,6 +560,7 @@ pub(crate) async fn run_check_evidence(
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_node_error(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
     Path(path): Path<RunNodePath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RunNodeFailure>, ApiError> {
@@ -569,7 +570,7 @@ pub(crate) async fn run_node_error(
     };
     let read = read_person_run_node_errors(
         &store,
-        (&context, principal),
+        ((&context, principal), default_role),
         (path.location_id, &path.target),
         std::slice::from_ref(&key),
     )
@@ -604,7 +605,7 @@ pub(crate) async fn run_node_errors(
     Ok(Json(
         read_person_run_node_errors(
             &store,
-            (&context, principal),
+            ((&context, principal), DefaultRole::None),
             (location_id, &target),
             &request.nodes,
         )

@@ -308,6 +308,10 @@ pub(crate) const SENSOR_USAGE_EXIT: i32 = 2;
 /// Exit status when the function failed, timed out, or there was nothing to call it with.
 pub(crate) const SENSOR_FAILED_EXIT: i32 = 1;
 
+/// The commands that read runs and their output from the control server.
+pub(crate) const RUNS_COMMAND: &str = "runs";
+pub(crate) const LOGS_COMMAND: &str = "logs";
+
 /// The environment variable `sqb location republish` reads an API key from; never an argument.
 pub(crate) const API_KEY_VARIABLE: &str = "SQLBUILD_API_KEY";
 /// How long one `--wait` poll holds its response open, inside both clients' request timeouts.

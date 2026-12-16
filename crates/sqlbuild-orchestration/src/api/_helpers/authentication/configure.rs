@@ -5,17 +5,18 @@ use std::net::SocketAddr;
 use axum::routing::get;
 use axum::{Extension, Router, middleware};
 
-use crate::api::_helpers::authentication::anonymous_republish::admit;
+use crate::api::_helpers::authentication::anonymous_access::{AnonymousSettings, admit};
 use crate::api::_helpers::authentication::origins::parse_origin_with;
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
 use crate::api::_helpers::authentication::{
     development, oidc, password_sessions, service_keys, trusted_proxy,
 };
 use crate::api::models::{ApiAuthentication, DevelopmentScope, GroupRole, HumanLogin, LoginMode};
-use crate::credentials::models::AnonymousRepublish;
+use crate::credentials::models::AnonymousRunReads;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
+/// The sign-in routes for `login`, behind the routes `anonymous` opens to requests without credentials; development signs every request in as its person, so it never reads runs anonymously.
 pub(crate) async fn configure(
     store: &ControlStore,
     (
@@ -24,7 +25,7 @@ pub(crate) async fn configure(
             default_role,
         },
         anonymous,
-    ): (ApiAuthentication, AnonymousRepublish),
+    ): (ApiAuthentication, AnonymousSettings),
     address: SocketAddr,
 ) -> Result<
     (
@@ -34,6 +35,10 @@ pub(crate) async fn configure(
     ),
     ControlError,
 > {
+    let anonymous = match login {
+        HumanLogin::Development(_) => (anonymous.0, AnonymousRunReads::default()),
+        _ => anonymous,
+    };
     let group_roles = match &login {
         HumanLogin::Oidc(settings) => settings.group_roles.clone(),
         _ => Vec::new(),

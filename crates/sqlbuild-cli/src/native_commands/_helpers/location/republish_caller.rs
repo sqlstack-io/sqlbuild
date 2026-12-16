@@ -10,13 +10,10 @@ use crate::native_commands::constants::API_KEY_VARIABLE;
 use crate::native_commands::models::RepublishCaller;
 use crate::person_login::main::call_republish::call_republish;
 
-/// The environment's API key when there is one, otherwise the saved `sqb login` session, or no credentials without one.
-pub(crate) fn republish_caller(
-    server: String,
-    ca: Option<std::path::PathBuf>,
-) -> Result<RepublishCaller, Error> {
+/// `SQLBUILD_API_KEY`, when set; refused when it is blank or not UTF-8.
+pub(crate) fn environment_api_key() -> Result<Option<String>, Error> {
     let Some(key) = std::env::var_os(API_KEY_VARIABLE) else {
-        return Ok(RepublishCaller::Session { server, ca });
+        return Ok(None);
     };
     let key: String = key
         .into_string()
@@ -26,6 +23,17 @@ pub(crate) fn republish_caller(
             "{API_KEY_VARIABLE} must not be blank"
         )));
     }
+    Ok(Some(key))
+}
+
+/// The environment's API key when there is one, otherwise the saved `sqb login` session, or no credentials without one.
+pub(crate) fn republish_caller(
+    server: String,
+    ca: Option<std::path::PathBuf>,
+) -> Result<RepublishCaller, Error> {
+    let Some(key) = environment_api_key()? else {
+        return Ok(RepublishCaller::Session { server, ca });
+    };
     if ca.is_some() {
         return Err(Error::other(format!(
             "--ca-cert applies only to a sqb login session, and {API_KEY_VARIABLE} is set"

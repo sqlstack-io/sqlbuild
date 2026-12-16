@@ -192,6 +192,20 @@ pub(crate) struct RepublishCliTestCase {
     pub(crate) expected_stderr: &'static str,
 }
 
+/// A `sqb runs` or `sqb logs` call against a fake server and what it should send and print.
+pub(crate) struct RunsCliTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) key: Option<&'static str>,
+    pub(crate) arguments: &'static [&'static str],
+    /// The server's answers, in order, as status and JSON body.
+    pub(crate) answers: fn() -> Vec<(u16, serde_json::Value)>,
+    pub(crate) expected_exit: i32,
+    /// Requests sent, and how many carried the key; the rest carry no credentials at all.
+    pub(crate) expected_requests: (usize, usize),
+    pub(crate) expected_stdout: &'static str,
+    pub(crate) expected_stderr: &'static str,
+}
+
 /// A standalone server's `[server]` section, and how many of two slow-request lines it logs for a person's quick read.
 pub(crate) struct SlowRequestTestCase {
     pub(crate) description: &'static str,

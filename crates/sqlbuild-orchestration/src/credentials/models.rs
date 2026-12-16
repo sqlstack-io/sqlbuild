@@ -264,6 +264,9 @@ pub enum DefaultRole {
     #[default]
     None,
     Viewer,
+    /// A request without credentials that `[server.anonymous_run_reads]` let through: view, and view.evidence when `evidence`. Only the server's configuration grants it.
+    #[serde(skip)]
+    AnonymousRunReader { evidence: bool },
 }
 
 /// Scope is computed by the server from the operation, never accepted as a claimed write set.
@@ -377,6 +380,13 @@ impl AnonymousRepublish {
             .copied()
             .unwrap_or(self.allowed)
     }
+}
+
+/// Whether run lists, a run's details and its logs take requests without credentials, and whether those reads include output and error text: `[server.anonymous_run_reads]`, off unless the server's configuration turns it on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AnonymousRunReads {
+    pub enabled: bool,
+    pub evidence: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
