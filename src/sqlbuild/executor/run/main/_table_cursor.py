@@ -14,6 +14,8 @@ def resolve_table_cursor(*, context: ModelMaterializationContext) -> TableCursor
 
     return _resolve_table_cursor(
         context=context,
-        targets=resolve_table_targets(adapter=context.adapter, entry=context.entry),
+        targets=resolve_table_targets(
+            adapter=context.adapter, destination=context.entry.destination
+        ),
         is_full_refresh=False,
     )

@@ -1,8 +1,12 @@
-"""Destination and staging identifier resolution for table models."""
+"""Destination and staging identifier resolution for table-backed relations."""
 
 from __future__ import annotations
 
-from sqlbuild._native import STAGING_RELATION_SUFFIX, ModelPlanEntry, fit_auxiliary_relation_name
+from sqlbuild._native import (
+    STAGING_RELATION_SUFFIX,
+    CompiledRelationLocation,
+    fit_auxiliary_relation_name,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -13,12 +17,14 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.executor.run.models import TableTargets
 
 
-def resolve_table_targets(*, adapter: BaseAdapter, entry: ModelPlanEntry) -> TableTargets:
-    """Resolve destination and staging identifiers for one table model."""
+def resolve_table_targets(
+    *, adapter: BaseAdapter, destination: CompiledRelationLocation
+) -> TableTargets:
+    """Resolve the identifiers of a table at `destination` and of the staging table beside it."""
 
-    target_database: str | None = entry.destination.database
-    target_schema: str | None = entry.destination.schema
-    target_table: str = entry.destination.name
+    target_database: str | None = destination.database
+    target_schema: str | None = destination.schema
+    target_table: str = destination.name
     staging_table: str = fit_auxiliary_relation_name(
         base_name=target_table,
         suffix=STAGING_RELATION_SUFFIX,
@@ -26,7 +32,7 @@ def resolve_table_targets(*, adapter: BaseAdapter, entry: ModelPlanEntry) -> Tab
     )
     return TableTargets(
         target_qualified=resolve_relation_location_qualified_name(
-            adapter=adapter, location=entry.destination
+            adapter=adapter, location=destination
         ),
         target_database=target_database,
         target_schema=target_schema,
