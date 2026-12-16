@@ -13,6 +13,7 @@ export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err
 	{ text: 'blocked', of: ['blocked'], tone: 'muted' },
 	{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run', live: true },
 	{ text: 'ready', of: [], tone: 'muted', live: true },
+	{ text: 'waiting until a set time', of: [], tone: 'muted', live: true },
 	{ text: 'waiting on upstream', of: [], tone: 'muted', live: true },
 	{ text: 'queued', of: ['queued'], tone: 'muted', live: true },
 	{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
@@ -25,7 +26,7 @@ export function memberOutcomes(members: readonly Run[], queued: ReadonlyMap<stri
 	const out = new Map<string, string>();
 	for (const m of latestAttempts(members)) {
 		const q = queued?.get(m.id);
-		const text = q ? (q.upstream ? 'waiting on upstream' : 'ready') : JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
+		const text = q ? (q.upstream ? 'waiting on upstream' : q.notBefore ? 'waiting until a set time' : 'ready') : JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
 		if (text) out.set(m.id, text);
 	}
 	return out;

@@ -187,7 +187,7 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 		case 'retry_delay':
 			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
 		case 'not_before':
-			return [{ text: `Not before ${wait.time} ${wait.timezone}` }];
+			return [{ text: `Waiting until ${wait.time} ${wait.timezone}` }];
 	}
 }
 
