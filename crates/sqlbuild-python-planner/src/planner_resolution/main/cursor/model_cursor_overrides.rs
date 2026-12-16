@@ -80,6 +80,7 @@ pub fn model_cursor_overrides<'py>(
             (
                 &resolved_start,
                 "start",
+                "at or beyond",
                 !resolved_start.is_none()
                     && order(&session, (&resolved_start, &cursor_end), &cursor_type)?
                         != Ordering::Less,
@@ -87,17 +88,18 @@ pub fn model_cursor_overrides<'py>(
             (
                 &resolved_end,
                 "end",
+                "beyond",
                 !resolved_end.is_none()
                     && order_end(&session, (&resolved_end, &cursor_end), &cursor_type)?
                         == Ordering::Greater,
             ),
         ];
-        for (value, label, past_end) in beyond {
+        for (value, label, reach, past_end) in beyond {
             if past_end {
                 return Err(compile_input_error(
                     py,
                     format!(
-                        "model '{name}': explicit {label} {} is at or beyond exclusive cursor_end {}",
+                        "model '{name}': explicit {label} {} is {reach} exclusive cursor_end {}",
                         value.str()?,
                         cursor_end.str()?
                     ),
