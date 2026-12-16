@@ -19,7 +19,7 @@ def promote_table(
 ) -> None:
     """Replace the table `targets` names with its staging table."""
 
-    promote_relation_to_destination(
+    _ = promote_relation_to_destination(
         adapter=adapter,
         connection=connection,
         origin_relation=targets.staging_qualified,
