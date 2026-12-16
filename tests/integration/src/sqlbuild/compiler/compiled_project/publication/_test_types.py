@@ -539,6 +539,18 @@ class BackfillExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class GroupBackfillWindowTestCase:
+    """A backfill of a group, and the table its last member builds once the group runs."""
+
+    description: str
+    group: str
+    # A fragment of the request's refusal, after which the group runs without a window.
+    expected_refusal: str | None
+    table_query: str
+    expected_rows: list[tuple[int]]
+
+
+@dataclass(frozen=True)
 class CalendarRejectionTestCase:
     description: str
     expression: str

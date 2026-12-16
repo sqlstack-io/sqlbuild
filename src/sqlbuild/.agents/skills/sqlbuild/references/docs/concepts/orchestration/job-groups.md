@@ -58,6 +58,15 @@ however the group is named: `job_group:<group>`, the bare group name, or a `job_
 instead: its **Run**, or `POST /api/control/runs` with the group as `job_key`, builds each member as
 its own build.
 
+### Backfilling a group
+
+A group run with a cursor window, a backfill, runs every member in that window. Its retries and
+reruns keep the window.
+
+The request is refused before the run starts when no member selects a node the window bounds: a
+[cursor model](../incremental.md#explicit-cursor-windows) or a loader with
+`cursor_column`. Run the group without a window instead.
+
 ### Running part of a group
 
 A group run with `select` or `exclude` (on the Plan page, a command such as

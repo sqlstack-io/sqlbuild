@@ -72,7 +72,11 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 .nodes
                 .get_mut("orders")
                 .expect("orders model")
-                .definition = json!({"materialization": "table", "deps": ["source:raw_orders"]});
+                .definition = json!({
+                "materialization": "incremental",
+                "config": {"cursor": "order_id"},
+                "deps": ["source:raw_orders"],
+            });
             // Lineage orders the group: shipments reads orders and inventory reads products, so
             // marts waits for staging only through completed, never directly.
             let mut shipments = input.nodes["products"].clone();

@@ -13,10 +13,12 @@ use crate::runs::_helpers::requests::publication::{
     publish_request, record_authored, request_retry,
 };
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
-use crate::runs::constants::MANUAL_JOB_AUDIT_TAG;
+use crate::runs::constants::{MANUAL_JOB_AUDIT_TAG, UNUSED_WINDOW_HELP};
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
-use crate::runs::models::{JobRunRequest, RunWindow};
+use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
+use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
+use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -86,8 +88,9 @@ pub(crate) async fn request_job_run_in(
         Some(credentials) => known_job(transaction, (&context, credentials), request).await?,
         None => transaction,
     };
-    let (mut transaction, frozen) =
+    let (transaction, frozen) =
         frozen_job_request(transaction, (&context, planner), request).await?;
+    let mut transaction = refuse_unused_window(transaction, &frozen).await?;
     if let Some(credentials) = credentials {
         (transaction, context) = authorize_execution(
             transaction,
@@ -103,6 +106,36 @@ pub(crate) async fn request_job_run_in(
         (json!({"location_id":request.location_id,"target":request.target,"job_key":request.job_key,"run_id":request.run_id}),
          json!(null), json!({"request":request,"frozen":frozen}))).await?;
     Ok((transaction, true))
+}
+
+/// Refuses a group backfill whose members build no node its window bounds: a model with a cursor, or a source its loader loads by cursor_column. A group run never plans, so each member would build in full. A group selecting nothing is left alone, as a plan of no nodes is.
+async fn refuse_unused_window(
+    transaction: ControlTransaction,
+    frozen: &RunRequest,
+) -> Result<ControlTransaction, ControlError> {
+    if frozen.kind != RunKind::JobGroup || frozen.window.is_none() || frozen.selection.is_empty() {
+        return Ok(transaction);
+    }
+    let (transaction, nodes) =
+        read_snapshot_nodes(transaction, frozen.snapshot_id, &frozen.selection).await?;
+    let set = |node: &SnapshotNode, pointer: &str| {
+        node.definition
+            .pointer(pointer)
+            .is_some_and(|value| !value.is_null())
+    };
+    let windowed = |node: &SnapshotNode| match node.kind.as_str() {
+        "model" => set(node, "/config/cursor"),
+        "source" => set(node, "/entry/loader") && set(node, "/entry/cursor_column"),
+        _ => false,
+    };
+    if nodes.values().any(windowed) {
+        return Ok(transaction);
+    }
+    Err(ControlError::Invalid(format!(
+        "no node job group {} selects uses a cursor, so its backfill window would be ignored; \
+         {UNUSED_WINDOW_HELP}",
+        frozen.job_key.as_deref().unwrap_or_default()
+    )))
 }
 
 /// A person's unknown job is refused like a forbidden one unless they may run every node of the target.
