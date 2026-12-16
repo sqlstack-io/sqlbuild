@@ -249,6 +249,10 @@ describe('the plan page command line', () => {
 		expect(refused.typing).toBe(false);
 		expect(commandJob(refused.parts)).toBeNull();
 		expect(settledJobCommand(parseCommand('sqb build --full-refresh')).typing).toBe(false);
+		// A whole option is never the start of a longer one: plain --start-cursor isn't a half-typed --start-cursor-ts.
+		const plain = settledJobCommand(parseCommand('sqb build --select job:orders_daily --start-cursor 2026-12-01 --end-cursor 2026-12-15'));
+		expect(plain.typing).toBe(false);
+		expect(plain.parts.flags).toEqual({ '--start-cursor': '2026-12-01', '--end-cursor': '2026-12-15' });
 	});
 
 	it('switches a job run between the latest data, a date range and a full refresh in the command', () => {

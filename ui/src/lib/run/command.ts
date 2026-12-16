@@ -287,7 +287,7 @@ export function withFullRefresh(text: string, on: boolean): string {
 /** Options a job run takes, for telling an option still being typed from one it can't take. */
 const JOB_OPTIONS = ['--select', '--exclude', ...JOB_RUN_FLAGS];
 
-const unfinished = (flag: string) => !JOB_RUN_FLAGS.includes(flag) && JOB_OPTIONS.some((o) => o.startsWith(flag) && o !== flag);
+const unfinished = (flag: string) => !JOB_RUN_FLAGS.includes(flag) && !flagSpec('build', flag) && JOB_OPTIONS.some((o) => o.startsWith(flag) && o !== flag);
 
 /**
  * A job run's command without options still being typed, such as `--` or `--sel`, so typing one neither
