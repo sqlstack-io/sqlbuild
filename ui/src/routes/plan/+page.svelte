@@ -118,9 +118,11 @@
 		const kinds = new Set((shown?.selection ?? []).flatMap((key) => byKey.get(key) ?? []));
 		return kinds.size > 1 ? 'mixed' : ([...kinds][0] ?? null);
 	});
+	/** Today's UTC day, which changes at midnight; the clock itself ticks every second and would rebuild every list. */
+	const today = $derived(dayOf(app.now));
 	const assisted = $derived(
 		acOpen
-			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: app.now, cursors: cursorKind })
+			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: Date.parse(today), cursors: cursorKind })
 			: null
 	);
 	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
@@ -791,7 +793,7 @@
 	const optionChips = $derived.by(() => {
 		const settings: Record<string, unknown> = shown?.settings ?? {};
 		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
-		const said = pair ? windowText(settings[pair[0]], settings[pair[1]], dayOf(app.now)) : null;
+		const said = pair ? windowText(settings[pair[0]], settings[pair[1]], today) : null;
 		const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
 		const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
 		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
@@ -935,7 +937,7 @@
 			{#if assisted && listShowing}
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
 					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
-				{:else if assisted.kind === 'date'}
+				{:else if assisted.kind === 'date' && assisted.dates}
 					<AssistDates result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} />
 				{:else}
 					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />

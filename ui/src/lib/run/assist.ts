@@ -364,7 +364,8 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	if (!side || !before || at.value.startsWith('--') || !verbSpec(parts.verb).flags.some((f) => f.flag === before.value)) return null;
 	if (plain && data.cursors === 'integer') return null;
 	// A job run takes its range in the timestamp flags only, so a day picked after the plain flag there writes those.
-	const job = !!commandJob(settledJobCommand(parts).parts);
+	// Judged without the value being typed: `-7` there reads as an option a job run doesn't take.
+	const job = !!commandJob(settledJobCommand(parseCommand(`${text.slice(0, at.start)}${text.slice(at.end)}`)).parts);
 	const rewrite = plain && job;
 	const [startFlag, endFlag] = plain && !rewrite ? PLAIN_FLAGS : [START_FLAG, END_FLAG];
 	const title = side === 'start' ? 'First day' : 'Last day';
@@ -373,7 +374,9 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 	const other = side === 'start' ? dayIn('end', parts.flags[endFlag]) : dayIn('start', parts.flags[startFlag]);
 	const query = text.slice(at.start, caret);
 	const { rows, miss } = dateRows({ side, query, other, today });
-	const dates = { side, other, today, chain: job && side === 'start' && !(endFlag in parts.flags), endFlag, rewrite, job };
+	const dates = { side, other, today, chain: job && side === 'start' && !(endFlag in parts.flags) && !(PLAIN_FLAGS[1] in parts.flags), endFlag, rewrite, job };
+	// A full timestamp is finished as typed: the plan takes it, and Enter keeps it rather than picking a row.
+	const whole = /^\d{4}-\d{2}-\d{2}T\S+$/i.test(query) && !Number.isNaN(Date.parse(query));
 	// With the start just before it, the end being typed is held with it, so the plan doesn't see half a range.
 	const flagAt = all.indexOf(before);
 	const paired = side === 'end' && all[flagAt - 2]?.value === startFlag;
@@ -383,7 +386,7 @@ function dateAssist(text: string, caret: number, parts: CommandParts, data: Assi
 		...(data.can('run.rewrite_history') ? [] : [{ tone: 'lock' as const, text: 'No access (`run.rewrite_history`)' }]),
 		{ tone: 'info', text: side === 'end' ? 'Whole UTC days, this one included' : 'Whole UTC days' }
 	];
-	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, start: rewrite ? before.start : at.start, end: at.end, title, typed: miss ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
+	return { kind: 'date', from: paired ? all[flagAt - 2].start : before.start, finished: whole, unsure: whole, start: rewrite ? before.start : at.start, end: at.end, title, typed: miss || whole ? '' : query, items: rows.map((row) => dateItem(row, dates)), miss, notes, dates };
 }
 
 /** The suggestions at the caret, or null when there is nothing to offer. */

@@ -95,7 +95,7 @@ function words({ side, other, today }: DateAsk): DateRow[] {
 /** Days a partly typed date could become: the days of a month once the month is typed, the first of each month before that. */
 function typedDays(query: string, today: string): DateRow[] {
 	const yesterday = addDays(today, -1);
-	if (/^\d{4}-\d{2}-\d{2}T/.test(query)) return isDay(query.slice(0, 10)) ? [{ label: query.slice(0, 10), day: query.slice(0, 10) }] : [];
+	if (/^\d{4}-\d{2}-\d{2}t/i.test(query)) return isDay(query.slice(0, 10)) ? [{ label: query.slice(0, 10), day: query.slice(0, 10) }] : [];
 	if (!/^\d{1,4}(-(\d{1,2}(-\d{0,2})?)?)?$/.test(query)) return [];
 	if (query.length === 10) return isDay(query) ? [{ label: query, day: query }] : [];
 	if (query.length >= 7) {

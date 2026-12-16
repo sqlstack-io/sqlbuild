@@ -196,6 +196,22 @@ describe('the days for a date range', () => {
 		expect(picked.facts[1].text).toBe('3 days from 10 Dec');
 	});
 
+	it('leaves a value already typed whole alone, so Enter plans it as it stands', () => {
+		const whole = 'sqb build --select job:core_build --start-cursor-ts 2026-11-03T00:00:00Z --end-cursor-ts 2026-11-10T00:00:00Z';
+		expect(days(whole)).toMatchObject({ kind: 'date', finished: true, unsure: true });
+		// A time of day other than midnight is a date too, and as finished.
+		const later = days('sqb build --select orders --start-cursor-ts 2026-12-01T06:00:00Z')!;
+		expect([later.miss, later.finished]).toEqual([null, true]);
+		expect(later.items[0].day).toBe('2026-12-01');
+	});
+
+	it('still knows a job run while its first day is typed as a count', () => {
+		const counted = days('sqb build --select job:core_build --start-cursor-ts -7')!;
+		expect(counted.items[0]).toMatchObject({ label: '-7d', insert: '2026-12-09T00:00:00Z --end-cursor-ts', next: true });
+		const plain = days('sqb build --select job:core_build --start-cursor -7')!;
+		expect(applyItem('sqb build --select job:core_build --start-cursor -7', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor-ts 2026-12-09T00:00:00Z --end-cursor-ts ');
+	});
+
 	it('counts days from the other end, and back from today for a first day', () => {
 		const today = '2026-12-16';
 		expect(dateRows({ side: 'end', query: '14d', other: '2026-11-20', today }).rows.map((r) => r.day)).toEqual(['2026-12-03']);
