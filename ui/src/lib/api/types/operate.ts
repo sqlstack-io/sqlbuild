@@ -110,7 +110,7 @@ export type Run = {
 	adhocJobs: string[];
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
 	work: RunWork;
-	/** The cursor window a backfill processes, inclusive; null for every other run. */
+	/** The cursor window a backfill processes: the start is included, a timestamp end is not, an integer end is; null for every other run. */
 	window: { start: string; end: string } | null;
 	requestedBy: Principal;
 	priority: number;

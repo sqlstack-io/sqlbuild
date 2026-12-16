@@ -159,7 +159,8 @@ def raw_payments(ctx):
 
 Pass `--start-cursor` and `--end-cursor` to [`sqb load`](../../cli/load.md) or `sqb build` to
 override the automatic target maximum. The window includes its start. An end written as a date
-includes that whole day; an end written with a time stops just before that time:
+includes that whole day; an end written with a time or as an integer stops just before it, which
+for an integer differs from an [incremental model](../incremental.md#explicit-cursor-windows):
 
 ```bash
 # 1 to 7 May, both days included
