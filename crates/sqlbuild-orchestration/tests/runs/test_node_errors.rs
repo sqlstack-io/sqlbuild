@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, orders_grant, role_fixture};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -130,7 +131,12 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
             })
             .collect();
             let read = |who, keys| {
-                read_person_run_node_errors(store, who, (location, "development"), keys)
+                read_person_run_node_errors(
+                    store,
+                    (who, DefaultRole::None),
+                    (location, "development"),
+                    keys,
+                )
             };
             let administrator = (&roles.context, credentials(&roles.administrator));
             let outcomes = |reads: Vec<RunNodeErrorRead>| {
@@ -342,7 +348,10 @@ fn given_a_nul_in_a_failed_nodes_error_when_reported_then_its_failure_and_messag
             .await;
             let error = read_person_run_node_errors(
                 store,
-                (&roles.context, credentials(&roles.administrator)),
+                (
+                    (&roles.context, credentials(&roles.administrator)),
+                    DefaultRole::None,
+                ),
                 (roles.location_id, "development"),
                 &[RunNodeErrorKey {
                     run_id,

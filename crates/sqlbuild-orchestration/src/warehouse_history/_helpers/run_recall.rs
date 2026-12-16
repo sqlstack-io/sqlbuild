@@ -169,7 +169,7 @@ pub(crate) async fn begin_run_recall(
         transaction,
         (&context, credentials),
         &permission,
-        DefaultRole::None,
+        default_role,
     )
     .await?;
     Ok(Some((transaction, scope, Some((context, permission)))))

@@ -344,6 +344,7 @@
 					"docs/cli/location",
 					"docs/cli/dev",
 					"docs/cli/login",
+					"docs/cli/runs",
 					"docs/cli/sensor"
 				]
 			}

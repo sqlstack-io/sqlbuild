@@ -8,6 +8,7 @@ use crate::authorization::_helpers::person_grants::{
     GrantDecision, decide_grant, person_role_rows,
 };
 use crate::authorization::main::decisions::deny_authorization::deny;
+use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{AuditContext, DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
@@ -19,7 +20,11 @@ pub(crate) async fn authorize_person(
     default_role: DefaultRole,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
     let mut context = AuditContext {
-        actor: format!("principal:{principal_id}"),
+        actor: if principal_id == ANONYMOUS_PRINCIPAL {
+            context.actor.clone()
+        } else {
+            format!("principal:{principal_id}")
+        },
         granting_role: "none".into(),
         ..context.clone()
     };

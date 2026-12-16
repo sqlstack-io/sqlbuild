@@ -96,6 +96,48 @@
      }
     },
     {
+     "name": "runs",
+     "parser": {
+      "prog": "sqb runs",
+      "description": "List a location target's runs on the control server, newest first, or show one run with its related runs, nodes and failures. Reads as SQLBUILD_API_KEY, else your saved sqb login session, else without credentials where the server allows it.",
+      "groups": [{"title": "positional arguments"}, {"title": "options"}],
+      "actions": [
+       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"kind": "store", "dest": "runs_action", "nargs": "?", "default": "list", "choices": ["list", "show"], "help": "list (default): the newest runs; show: one run", "group": 0},
+       {"kind": "store", "dest": "runs_run_id", "nargs": "?", "metavar": "RUN_ID", "help": "for show: the run's full ID", "group": 0},
+       {"kind": "store", "options": ["--status"], "dest": "runs_status", "choices": ["queued", "launched", "running", "unresponsive", "success", "warn", "failed", "cancelled", "skipped", "blocked"], "help": "list only runs with this status", "group": 1},
+       {"kind": "store", "options": ["--job"], "dest": "runs_job", "help": "list only runs of this job or job group", "group": 1},
+       {"kind": "store", "options": ["--limit"], "dest": "runs_limit", "default": 20, "type": "int", "help": "most runs to list (default 20)", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
+       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
+       {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "write JSON to stdout", "group": 1}
+      ]
+     }
+    },
+    {
+     "name": "logs",
+     "parser": {
+      "prog": "sqb logs",
+      "description": "Print a run's output from the control server: its last lines, or one node's or stream's, and with --follow new lines until the run ends. Output and error text need view.evidence. Reads as SQLBUILD_API_KEY, else your saved sqb login session, else without credentials where the server allows it.",
+      "groups": [{"title": "positional arguments"}, {"title": "options"}],
+      "actions": [
+       {"kind": "help", "options": ["-h", "--help"], "dest": "help", "nargs": 0, "default": {"suppress": true}, "help": "show this help message and exit", "group": 1},
+       {"kind": "store", "dest": "logs_run_id", "metavar": "RUN_ID", "help": "the run's full ID", "group": 0},
+       {"kind": "store", "options": ["--node"], "dest": "logs_node", "help": "only this node's output, by exact key, such as model:orders", "group": 1},
+       {"kind": "store", "options": ["--stream"], "dest": "logs_stream", "choices": ["stdout", "stderr"], "help": "only this stream's lines", "group": 1},
+       {"kind": "store", "options": ["--tail"], "dest": "logs_tail", "default": 200, "type": "int", "help": "how many of the last lines to print (default 200, at most 2000)", "group": 1},
+       {"kind": "store_true", "options": ["--follow", "-f"], "dest": "logs_follow", "nargs": 0, "const": true, "default": false, "help": "keep printing new lines until the run ends", "group": 1},
+       {"kind": "store", "options": ["--server"], "dest": "login_server", "required": true, "help": "SQLBuild server origin; HTTPS for sqb login sessions", "group": 1},
+       {"kind": "store", "options": ["--ca-cert"], "dest": "login_ca", "help": "additional trusted PEM CA certificate", "group": 1},
+       {"kind": "store", "options": ["--location-id"], "dest": "person_location", "required": true, "help": "published location UUID", "group": 1},
+       {"kind": "store", "options": ["--target"], "dest": "target", "required": true, "help": "exact published target", "group": 1},
+       {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "write each line as a JSON object on its own line", "group": 1}
+      ]
+     }
+    },
+    {
      "name": "sensor",
      "parser": {
       "prog": "sqb sensor",
@@ -9658,7 +9700,7 @@
     }
    ],
    "choices_help": [
-    {"dest": "control", "metavar": "control", "help": "inspect published SQL with your saved person session"}, {"dest": "sensor", "metavar": "sensor", "help": "try a sensor's function with a recent event, using this project's code"},
+    {"dest": "control", "metavar": "control", "help": "inspect published SQL with your saved person session"}, {"dest": "runs", "metavar": "runs", "help": "list runs on the control server, or show one"}, {"dest": "logs", "metavar": "logs", "help": "print or follow a run's output from the control server"}, {"dest": "sensor", "metavar": "sensor", "help": "try a sensor's function with a recent event, using this project's code"},
     {"dest": "login", "metavar": "login", "help": "sign in through a browser or verify a saved CLI session"},
     {"dest": "logout", "metavar": "logout", "help": "revoke the CLI session and remove local credentials"},
     {

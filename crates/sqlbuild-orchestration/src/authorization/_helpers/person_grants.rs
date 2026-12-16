@@ -6,6 +6,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::custom_roles::custom_coverage;
+use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -78,12 +79,15 @@ pub(crate) fn builtin_actions(role: BuiltinRole) -> Vec<Action> {
         .collect()
 }
 
-/// The assigned and group roles of an active person for `target`; `None` when the person is disabled or unknown.
+/// The assigned and group roles of an active person for `target`; `None` when the person is disabled or unknown, and none for the anonymous principal.
 pub(crate) async fn person_role_rows(
     transaction: ControlTransaction,
     principal_id: Uuid,
     target: Option<String>,
 ) -> Result<(ControlTransaction, Option<Vec<Row>>), ControlError> {
+    if principal_id == ANONYMOUS_PRINCIPAL {
+        return Ok((transaction, Some(Vec::new())));
+    }
     let (transaction, people) = query(
         transaction,
         "SELECT principal_id FROM sqb_principals WHERE principal_id=$1 AND disabled_at IS NULL",
@@ -134,6 +138,11 @@ pub(crate) fn decide_grant(
     }
     if default_role == DefaultRole::Viewer && role_allows(BuiltinRole::Viewer, scope.action) {
         return GrantDecision::Granted("default:viewer".into());
+    }
+    if let DefaultRole::AnonymousRunReader { evidence } = default_role
+        && (scope.action == Action::View || evidence && scope.action == Action::ViewEvidence)
+    {
+        return GrantDecision::Granted("anonymous-run-reads".into());
     }
     GrantDecision::Denied(missing)
 }
