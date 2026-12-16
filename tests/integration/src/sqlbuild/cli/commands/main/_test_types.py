@@ -1949,3 +1949,66 @@ class BigQueryQueryTagCompileTestCase:
     query_tag: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VariableValueCliTestCase:
+    """One build whose variables come from the project, local file, target or CLI."""
+
+    description: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedVariableValueCliTestCase:
+    """One build whose variable layer sets a date or time."""
+
+    description: str
+    project_toml_tail: str
+    local_toml: str
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class DeclaredVariableCliTestCase:
+    """One build of a project that declares a variable, with its value set by one layer."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_schema: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class EnvironmentVariableCliTestCase:
+    """One build whose declared variable takes its value from an environment variable."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedEnvironmentVariableCliTestCase:
+    """One build whose environment variable gives a value its declaration refuses."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RejectedDeclaredVariableCliTestCase:
+    """One build that fails on a declaration or on a value outside its allowed values."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_fragments: tuple[str, ...]

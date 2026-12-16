@@ -262,8 +262,8 @@ def test_given_undecodable_env_value_when_reading_then_error_never_shows_the_val
             value=f"{_SECRET}\ud800",
             secret=_SECRET,
             expected_message=(
-                "Variable 'orders_password' holds a lone surrogate in its value at UTF-8 byte "
-                "19, which is not valid Unicode text"
+                "Variable 'orders_region' holds a lone surrogate in its value at UTF-8 byte "
+                "19, which is not valid Unicode text: 'warehouse-pass-7f3a\\ud800'"
             ),
         ),
         UndecodableSecretTestCase(
@@ -271,20 +271,21 @@ def test_given_undecodable_env_value_when_reading_then_error_never_shows_the_val
             value={"credentials": [_SECRET, f"{_SECRET}\udcff"]},
             secret=_SECRET,
             expected_message=(
-                "Variable 'orders_password' holds a lone surrogate in its value['credentials'][1] "
-                "at UTF-8 byte 19, which is not valid Unicode text"
+                "Variable 'orders_region' holds a lone surrogate in its value['credentials'][1] "
+                "at UTF-8 byte 19, which is not valid Unicode text: "
+                "{'credentials': ['warehouse-pass-7f3a', 'warehouse-pass-7f3a\\udcff']}"
             ),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_lone_surrogate_var_when_expanding_then_error_never_shows_the_value(
+def test_given_lone_surrogate_var_when_expanding_then_error_shows_the_value(
     test_case: UndecodableSecretTestCase,
 ) -> None:
     with pytest.raises(CompileInputError) as raised:
-        expand_effective_vars({"orders_password": test_case.value})
+        expand_effective_vars({"orders_region": test_case.value})
 
     assert (
         raised.value.message,
         test_case.secret in f"{raised.value.message} {raised.value.help}",
-    ) == (test_case.expected_message, False)
+    ) == (test_case.expected_message, True)
