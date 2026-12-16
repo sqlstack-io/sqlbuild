@@ -1,0 +1,46 @@
+name: Pull Docker Hub images through a mirror
+description: >-
+  Point the runner's image pulls for docker.io at mirror.gcr.io, so jobs don't depend on Docker
+  Hub's anonymous limits for the hosted runners' shared addresses. Each pull falls back to docker.io
+  when the mirror lacks the image. Run it before the job's first pull or build.
+inputs:
+  engine:
+    description: >-
+      The engine the job pulls and builds with: docker, the runner's Docker daemon, or podman, whose
+      pulls don't go through the Docker daemon
+    required: false
+    default: docker
+runs:
+  using: composite
+  steps:
+    # The runner image stores a Docker Hub login that Docker Hub rejects as an incorrect password and that the
+    # daemon also sends to the mirror, which rejects it too. Signed out, pulls go out anonymously.
+    - name: Sign out of Docker Hub
+      shell: bash
+      run: docker logout
+    - name: Mirror docker.io for the Docker daemon
+      if: inputs.engine == 'docker'
+      shell: bash
+      run: |
+        set -euo pipefail
+        config=/etc/docker/daemon.json
+        current="$(sudo cat "${config}" 2>/dev/null || echo '{}')"
+        jq --arg mirror "${DOCKER_HUB_MIRROR}" '.["registry-mirrors"] = [$mirror]' <<<"${current}" \
+          | sudo tee "${config}" > /dev/null
+        sudo systemctl restart docker
+        for attempt in $(seq 1 30); do
+          docker info > /dev/null 2>&1 && break
+          sleep 1
+        done
+        docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -F "${DOCKER_HUB_MIRROR}"
+      env:
+        DOCKER_HUB_MIRROR: https://mirror.gcr.io
+    - name: Mirror docker.io for Podman
+      if: inputs.engine == 'podman'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo mkdir -p /etc/containers/registries.conf.d
+        printf '[[registry]]\nprefix = "docker.io"\nlocation = "docker.io"\n\n[[registry.mirror]]\nlocation = "mirror.gcr.io"\n' \
+          | sudo tee /etc/containers/registries.conf.d/50-docker-hub-mirror.conf > /dev/null
+        sudo podman info --format '{{json .Registries}}' | grep -F mirror.gcr.io

@@ -14,9 +14,13 @@ import PlugIcon from '@lucide/svelte/icons/plug';
 import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 import ShieldIcon from '@lucide/svelte/icons/shield';
+import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 import WrenchIcon from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
-import { ADMIN_CAPABILITIES, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
+import { ADMIN_CAPABILITIES, DEMO, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
+
+/** The Plan page's icon, which its empty page repeats; taken from here, it stays in the shell's own file. */
+export const PLAN_ICON = SquareTerminalIcon;
 
 /** The sidebar's counts with the open problems the shell already holds, so they aren't read twice. */
 export type BadgeCounts = NavCounts & { openProblems: number };
@@ -26,8 +30,8 @@ export type NavBadge = { value: (counts: BadgeCounts) => number; tone: 'muted' |
  * `loads` is the client method the page cannot work without; the entry hides when the server lacks it.
  * `wholeTarget` pages list the selected target, which needs view on every node in it.
  */
-/** `reportsCost`: shown only for locations whose adapter reports query cost. */
-export type NavItem = { label: string; href: string; icon: Component; loads: keyof ApiClient; badge?: NavBadge; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true };
+/** `reportsCost`: shown only for locations whose adapter reports query cost. `notInDemo`: left out of the demo. */
+export type NavItem = { label: string; href: string; icon: Component; loads: keyof ApiClient; badge?: NavBadge; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true; notInDemo?: true };
 /** `settings` groups are drawn only on Settings' pages, where the sidebar swaps to Settings' own nav. */
 export type NavGroup = { section: string | null; items: NavItem[]; requires?: readonly Capability[]; settings?: true };
 
@@ -45,6 +49,8 @@ export const NAV: readonly NavGroup[] = [
 	{
 		section: 'Operate',
 		items: [
+			// The demo's command box can't be typed in, so its Plan page is reached only from what links to a plan.
+			{ label: 'Plan', href: '/plan', icon: PLAN_ICON, loads: 'checkAdhocRun', notInDemo: true },
 			{ label: 'Runs', href: '/runs', icon: ListIcon, loads: 'listRunRows', badge: { value: (c) => c.activeRuns, tone: 'live' }, wholeTarget: true },
 			{ label: 'Jobs', href: '/jobs', icon: PlayIcon, loads: 'listJobs', wholeTarget: true },
 			{ label: 'Triggers', href: '/triggers', icon: ClockIcon, loads: 'listTriggers', badge: { value: (c) => c.pausedTriggers, tone: 'muted' }, wholeTarget: true },
@@ -77,7 +83,7 @@ export function visibleNav(client: Pick<ApiClient, 'supports'>, capabilities: re
 	return NAV.filter((g) => !g.requires || hasAnyCapability(capabilities, g.requires))
 		.map((g) => ({
 			...g,
-			items: g.items.filter((i) => client.supports(i.loads) && (!i.requires || hasAnyCapability(capabilities, i.requires)) && (!i.reportsCost || reportsCost(adapter)))
+			items: g.items.filter((i) => client.supports(i.loads) && !(DEMO && i.notInDemo) && (!i.requires || hasAnyCapability(capabilities, i.requires)) && (!i.reportsCost || reportsCost(adapter)))
 		}))
 		.filter((g) => g.items.length > 0);
 }

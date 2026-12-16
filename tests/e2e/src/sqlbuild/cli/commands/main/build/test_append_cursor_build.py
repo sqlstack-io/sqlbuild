@@ -537,7 +537,7 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
             expected_exit_code=0,
             expected_runtime_sql_fragment=(
                 "WHERE ordered_at >= TIMESTAMP '2026-01-01T01:00:00' "
-                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:01'"
+                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:00'"
             ),
             expected_query_results=(
                 (
@@ -612,7 +612,7 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
             expected_exit_code=0,
             expected_runtime_sql_fragment=(
                 "WHERE ordered_at >= TIMESTAMP '2026-01-01T01:00:00' "
-                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:01'"
+                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:00'"
             ),
             expected_query_results=(
                 (

@@ -105,6 +105,13 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
                     }),
                     ..request.clone()
                 },
+                JobRunRequest {
+                    window: Some(RunWindow::Timestamp {
+                        start: "2026-07-04T01:17:23Z".parse().expect("start"),
+                        end: "2026-07-04T01:17:23Z".parse().expect("end"),
+                    }),
+                    ..request.clone()
+                },
             ] {
                 assert!(
                     request_job_run(store, (&context, None), &invalid)

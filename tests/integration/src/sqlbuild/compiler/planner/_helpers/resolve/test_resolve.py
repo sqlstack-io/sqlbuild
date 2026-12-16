@@ -193,7 +193,7 @@ def test_given_incremental_source_when_resolving_and_executing_then_returns_curs
                 "('2024-01-01 02:00:00'), ('2024-01-01 03:00:00')"
             ),
             start_override="2024-01-01T01:00:00",
-            end_override="2024-01-01T02:00:00",
+            end_override="2024-01-01T03:00:00",
             expected_start_sql="TIMESTAMP '2024-01-01T01:00:00'",
             expected_end_sql="TIMESTAMP '2024-01-01T03:00:00'",
             expected_row_count=2,

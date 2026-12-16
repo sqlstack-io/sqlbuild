@@ -21,6 +21,7 @@ def execute_audit_reporting_errors(
     source_map: dict[str, SourceEntry],
     run_scope_phase: AuditRunScope,
     quality_scope: str,
+    relation_overrides: dict[str, str] | None = None,
 ) -> AuditExecutionResult:
     """Execute one build audit outside a model node, reporting a raised error as an error result."""
 
@@ -32,7 +33,7 @@ def execute_audit_reporting_errors(
             model_locations=model_locations,
             seed_locations=seed_locations,
             source_map=source_map,
-            relation_overrides=None,
+            relation_overrides=relation_overrides,
             run_scope_phase=run_scope_phase,
             quality_scope=quality_scope,
         )

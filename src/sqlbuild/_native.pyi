@@ -6040,6 +6040,7 @@ def cursor_next_boundary(*, value: CursorScalar, grain: CursorGrain) -> CursorSc
 def cursor_inclusive_to_exclusive(
     *, value: CursorScalar, grain: CursorGrain | None
 ) -> CursorScalar: ...
+def cursor_exclusive_end_override(*, value: CursorScalar) -> CursorScalar: ...
 def cursor_exclusive_to_inclusive(
     *, value: CursorScalar, grain: CursorGrain | None
 ) -> CursorScalar: ...
@@ -14874,6 +14875,7 @@ class PlanOutput(NativeRecord):
     ignore_audit_failures: bool
     selected_audit_names: tuple[str, ...]
     audits_not_run: dict[str, tuple[str, ...]]
+    audit_gates: dict[str, tuple[CompiledObjectKey, ...]]
     connection_functions: tuple[FunctionPlanEntry, ...]
     def __init__(
         self,
@@ -14915,6 +14917,7 @@ class PlanOutput(NativeRecord):
         ignore_audit_failures: bool = ...,
         selected_audit_names: tuple[str, ...] = ...,
         audits_not_run: dict[str, tuple[str, ...]] = ...,
+        audit_gates: dict[str, tuple[CompiledObjectKey, ...]] = ...,
         connection_functions: tuple[FunctionPlanEntry, ...] = ...,
     ) -> None: ...
     @property

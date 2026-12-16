@@ -75,6 +75,7 @@ from sqlbuild.executor.run._helpers.validation.contracts import (
     declared_order_sql,
     validate_runtime_contract,
 )
+from sqlbuild.executor.run.constants import TABLE_ALREADY_REPLACED, TABLE_NOT_REPLACED
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
     HookExecutionResult,
@@ -100,7 +101,7 @@ def execute_table_entry(
     entry: ModelPlanEntry = context.entry
     adapter: BaseAdapter = context.adapter
     connection: Any = context.connection
-    targets: TableTargets = resolve_table_targets(adapter=adapter, entry=entry)
+    targets: TableTargets = resolve_table_targets(adapter=adapter, destination=entry.destination)
     warnings: list[str] = []
     audit_results: list[AuditExecutionResult] = []
     hook_results: list[HookExecutionResult] = []
@@ -320,7 +321,7 @@ def _staged_lifecycle(
             entry=entry,
             phase=ExecutionPhase.AUDIT,
             error=audit_failure_message(
-                audit_results=final_audit_run.results, consequence="target table not replaced"
+                audit_results=final_audit_run.results, consequence=TABLE_NOT_REPLACED
             ),
             staging_relation=staging_qualified,
             warnings=warnings,
@@ -479,7 +480,7 @@ def _immediate_lifecycle(
             phase=ExecutionPhase.AUDIT,
             error=audit_failure_message(
                 audit_results=immediate_audit_run.results,
-                consequence="target table already replaced",
+                consequence=TABLE_ALREADY_REPLACED,
             ),
             promoted_relation=target_qualified,
             warnings=warnings,
