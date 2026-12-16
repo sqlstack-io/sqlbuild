@@ -1,5 +1,6 @@
 pub mod cursor_bound_display;
 pub mod detach_model_diffs;
+pub mod diff_line_stats;
 pub mod effective_microbatch_batch_size;
 pub mod effective_timestamp_grain;
 pub mod format_model_migrations;
