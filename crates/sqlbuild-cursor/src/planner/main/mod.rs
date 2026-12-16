@@ -3,6 +3,7 @@
 pub mod cursor_end_clamp;
 pub mod eligible_start;
 pub mod empty_inputs;
+pub mod exclusive_end_override;
 pub mod override_kind;
 pub mod raw_bounds;
 pub mod replay_start;

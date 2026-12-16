@@ -377,7 +377,7 @@ def test_given_observed_timestamp_when_resolving_partition_then_boundaries_are_g
             expected_bounds=CursorBounds(start="1000", end="1501"),
         ),
         CursorBoundsTestCase(
-            description="timestamp end override with a time component advances by grain",
+            description="timestamp end override with a time component stops at that time",
             cursor_snapshot=ModelCursorSnapshot(
                 target_max="2024-01-15T00:00:00",
                 upstream_mins=("2024-01-01T00:00:00",),
@@ -390,7 +390,7 @@ def test_given_observed_timestamp_when_resolving_partition_then_boundaries_are_g
             cursor_type=CursorType.TIMESTAMP,
             cursor_grain=CursorGrain.HOUR,
             is_microbatch=False,
-            expected_bounds=CursorBounds(start="2024-01-15T00:00:00", end="2024-01-20T07:00:00"),
+            expected_bounds=CursorBounds(start="2024-01-15T00:00:00", end="2024-01-20T06:00:00"),
         ),
         CursorBoundsTestCase(
             description="microbatch returns sentinel values regardless of snapshot",

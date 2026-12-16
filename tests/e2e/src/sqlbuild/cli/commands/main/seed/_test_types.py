@@ -45,3 +45,17 @@ class SeedYamlAuditE2ETestCase:
     seed_csv: str
     expected_exit_code: int
     expected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SeedAuditPromotionE2ETestCase:
+    """A second build of a seed whose rows changed, and what its audits leave in the table."""
+
+    description: str
+    expression_severity: str
+    second_csv: str
+    expected_exit_code: int
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_output_fragments: tuple[str, ...]
+    expected_next_plan: str
+    settings_config: str = ""

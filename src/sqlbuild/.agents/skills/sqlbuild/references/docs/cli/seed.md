@@ -6,7 +6,8 @@
 
 Online: https://sqlbuild.com/docs/cli/seed/
 
-Loads seed CSV files into the warehouse as tables. Seeds are fully replaced on every run.
+Loads seed CSV files into the warehouse as tables. Seeds are fully replaced on every run, without
+running their audits; `sqb build` audits seeds before replacing them.
 
 ## Usage
 

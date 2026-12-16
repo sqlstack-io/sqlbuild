@@ -1143,7 +1143,7 @@ def test_given_full_refresh_runtime_discovery_when_resolving_then_ignores_old_ta
             cursor_grain=CursorGrain.HOUR,
             start_cursor_override="2026-01-02T10:00:00",
             end_cursor_override="2026-01-02T12:00:00",
-            expected_bounds=CursorBounds(start="2026-01-02T10:00:00", end="2026-01-02T13:00:00"),
+            expected_bounds=CursorBounds(start="2026-01-02T10:00:00", end="2026-01-02T12:00:00"),
         ),
         AuthoritativeRuntimeCursorOverrideTestCase(
             description="date override returns without runtime watermark SQL",

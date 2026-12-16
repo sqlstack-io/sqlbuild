@@ -5,6 +5,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_ranges::TIMESTAMP;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::compile_input_error;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::config_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::order;
+use crate::planner_resolution::_helpers::cursor::cursor_ranges::order_end;
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::token;
 use crate::planner_resolution::main::cursor::config_str::config_str;
 use crate::planner_resolution::models::WindowFit;
@@ -50,15 +51,9 @@ pub fn model_cursor_overrides<'py>(
     let mut fit = WindowFit::Inside;
     if !cursor_start.is_none() {
         let floor = cursor_start.clone();
-        let before = |value: &Bound<'py, PyAny>, ending: bool| -> PyResult<bool> {
-            Ok(!value.is_none()
-                && match order(&session, (value, &floor), &cursor_type)? {
-                    Ordering::Less => true,
-                    Ordering::Equal => ending,
-                    Ordering::Greater => false,
-                })
-        };
-        if before(&resolved_end, true)? {
+        if !resolved_end.is_none()
+            && order_end(&session, (&resolved_end, &floor), &cursor_type)? != Ordering::Greater
+        {
             let shown = |value: &Bound<'py, PyAny>| -> PyResult<String> {
                 Ok(if value.is_none() {
                     "the start".to_owned()
@@ -70,7 +65,9 @@ pub fn model_cursor_overrides<'py>(
                 floor: floor.str()?.to_string(),
                 window: format!("{} to {}", shown(&resolved_start)?, shown(&resolved_end)?),
             };
-        } else if before(&resolved_start, false)? {
+        } else if !resolved_start.is_none()
+            && order(&session, (&resolved_start, &floor), &cursor_type)? == Ordering::Less
+        {
             fit = WindowFit::Clamped {
                 requested: resolved_start.str()?.to_string(),
                 floor: floor.str()?.to_string(),
@@ -79,14 +76,30 @@ pub fn model_cursor_overrides<'py>(
         }
     }
     if !cursor_end.is_none() {
-        for (value, label) in [(&resolved_start, "start"), (&resolved_end, "end")] {
-            if !value.is_none()
-                && order(&session, (value, &cursor_end), &cursor_type)? != Ordering::Less
-            {
+        let beyond = [
+            (
+                &resolved_start,
+                "start",
+                "at or beyond",
+                !resolved_start.is_none()
+                    && order(&session, (&resolved_start, &cursor_end), &cursor_type)?
+                        != Ordering::Less,
+            ),
+            (
+                &resolved_end,
+                "end",
+                "beyond",
+                !resolved_end.is_none()
+                    && order_end(&session, (&resolved_end, &cursor_end), &cursor_type)?
+                        == Ordering::Greater,
+            ),
+        ];
+        for (value, label, reach, past_end) in beyond {
+            if past_end {
                 return Err(compile_input_error(
                     py,
                     format!(
-                        "model '{name}': explicit {label} {} is at or beyond exclusive cursor_end {}",
+                        "model '{name}': explicit {label} {} is {reach} exclusive cursor_end {}",
                         value.str()?,
                         cursor_end.str()?
                     ),
