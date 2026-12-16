@@ -106,9 +106,10 @@ def test_given_an_audit_over_independent_tables_when_building_then_it_gates_thei
             ),
         )
     )
-    assert (built.returncode, tables) == (test_case.expected_exit_code, test_case.expected_tables), (
-        output
-    )
+    assert (built.returncode, tables) == (
+        test_case.expected_exit_code,
+        test_case.expected_tables,
+    ), output
     assert all(fragment in output for fragment in test_case.expected_output_fragments), output
 
 

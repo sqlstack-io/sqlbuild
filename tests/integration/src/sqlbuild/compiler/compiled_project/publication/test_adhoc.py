@@ -774,3 +774,93 @@ def test_given_a_windowed_build_whose_model_without_cursor_failed_when_rebuildin
             f"SELECT json_extract(request_json, '$.origin') FROM sqb_runs WHERE run_id='{rebuild_id}'",
         )
         assert origin == ("manual",), "the rebuild runs as a person's build, not a rerun"
+
+
+EDGE_AUDIT_GATES: Path = Path("benchmarks/duckshop/edge_cases/cross_table_audit_gates")
+_AUDIT_CHECK: str = "audit:orders_have_customers"
+
+
+def test_given_a_build_whose_cross_table_audit_failed_when_rerunning_it_then_the_audit_runs_once_as_a_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description="a cross-table audit gates what is built from both tables and reruns alone",
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="failed",
+        expected_rows=[],
+        default_job_files={},
+        files={
+            str(path.relative_to(EDGE_AUDIT_GATES)): path.read_text(encoding="utf-8")
+            for path in sorted(EDGE_AUDIT_GATES.glob("sql/**/*.sql"))
+        },
+    )
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        worker_case,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        session: tuple[str, str] = person_login(worker.api, admin["name"])
+        scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
+
+        def launched(command: list[str]) -> tuple[str, str, list[tuple[Any, ...]], int]:
+            run_id: str = str(uuid4())
+            body: dict[str, Any] = scope | {
+                "run_id": run_id,
+                "command": command,
+                "reason": "Build, then rerun the audit that held models back",
+                "priority": 0,
+            }
+            assert person_request(
+                worker.api, "/api/control/runs/adhoc", body=body, session=session
+            ) == {"applied": True}
+            status: str = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)[
+                "status"
+            ]
+            rows: list[tuple[Any, ...]] = sqlite_rows(
+                worker.control_store,
+                "SELECT node_key, kind, status FROM sqb_run_nodes "
+                f"WHERE run_id = '{run_id}' ORDER BY node_key",
+            )
+            [(audited,)] = duckdb_rows(
+                worker.project / "warehouse.duckdb",
+                "SELECT count(*) FROM _sqlbuild_audit_results "
+                "WHERE audit_name = 'orders_have_customers'",
+            )
+            return run_id, status, rows, audited
+
+        build_id, *build = launched(["build"])
+        reruns: list[tuple[str, list[tuple[Any, ...]], int]] = [
+            launched(command)[1:]
+            for command in (
+                ["build", "--select", f"failed:{build_id}"],
+                ["build", "--select", "audit:orders_have_customers"],
+                ["build", "--select", "customer_ltv", "audit:orders_have_customers"],
+            )
+        ]
+
+        assert build == [
+            "failed",
+            [
+                (_AUDIT_CHECK, "check", "failed"),
+                ("model:customer_ltv", "node", "skipped"),
+                ("model:customers", "node", "success"),
+                ("model:ltv_report", "node", "skipped"),
+                ("model:order_summary", "node", "success"),
+                ("model:orders", "node", "success"),
+            ],
+            1,
+        ], worker.log.read_text()
+        assert reruns == [
+            ("failed", [(_AUDIT_CHECK, "check", "failed")], 2),
+            ("failed", [(_AUDIT_CHECK, "check", "failed")], 3),
+            (
+                "failed",
+                [(_AUDIT_CHECK, "check", "failed"), ("model:customer_ltv", "node", "skipped")],
+                4,
+            ),
+        ], worker.log.read_text()

@@ -13,15 +13,13 @@ class AuditGates:
 
     audits: dict[CompiledObjectKey, AuditPlanEntry] = field(default_factory=dict)
     upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = field(default_factory=dict)
-    downstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = field(
-        default_factory=dict
-    )
+    downstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = field(default_factory=dict)
 
 
 def audit_gates(
     *, plan: PlanOutput, end_audits: tuple[AuditPlanEntry, ...], run_audits: bool
 ) -> AuditGates:
-    """The plan's gating audits: each waits for its planned reads, and its gated models wait for it."""
+    """The plan's gating audits: each waits for its planned reads; what it gates waits for it."""
 
     if not run_audits or not plan.audit_gates:
         return AuditGates()

@@ -116,6 +116,7 @@ from sqlbuild.executor.build.types import (
     BeforeNodeWriteCallback,
     BuildNodeResult,
     ScheduledPythonNodes,
+    ScheduledResult,
 )
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.main._register_python_function import register_python_function
@@ -233,10 +234,6 @@ class BuildScheduler:
         self._callbacks: BuildCallbacks = self._progress.callbacks
         self._plan: PlanOutput = plan
         self._indexes: BuildIndexes = build_execution_indexes(plan)
-        self._audit_gates: AuditGates = audit_gates(
-            plan=plan, end_audits=self._indexes.end_audits, run_audits=runtime.run_audits
-        )
-        self._gate_audit_results: list[AuditExecutionResult] = []
         self._table_type_entries: dict[str, TableTypePlanEntry] = {
             entry.model_name: entry for entry in plan.table_type_entries
         }
@@ -546,7 +543,7 @@ class BuildScheduler:
                         self._mark_complete(key)
                         continue
                 with self._scheduler_step(step=f"running {_node_label(key)}", key=key):
-                    result: BuildNodeResult = self._execute_node(key=key, connection=connection)
+                    result: ScheduledResult = self._execute_node(key=key, connection=connection)
                 connection = self._connection_recovery.usable(connection)
                 with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
                     self._handle_completion(key=key, result=result)
@@ -743,9 +740,13 @@ class BuildScheduler:
     def _init_start_limits(
         self, *, runtime: BuildRuntimeParams, python_nodes: ScheduledPythonNodes | None
     ) -> None:
-        """What a ready node waits for: job limits and, in a worker build, its write claims."""
+        """What a ready node waits for: job limits, gating audits and, in a worker build, claims."""
 
         self._python_nodes: ScheduledPythonNodes | None = python_nodes
+        self._audit_gates: AuditGates = audit_gates(
+            plan=self._plan, end_audits=self._indexes.end_audits, run_audits=runtime.run_audits
+        )
+        self._gate_audit_results: list[AuditExecutionResult] = []
         self._init_job_limits(runtime)
         self._write_claims: WriteClaims | None = runtime.write_claims
         self._end_audit_reads: frozenset[CompiledObjectKey] = frozenset(
@@ -1241,7 +1242,7 @@ class BuildScheduler:
         self._source_audit_results.extend(audit_run.audit_results)
         return audit_run.blocked
 
-    def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> BuildNodeResult:
+    def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> ScheduledResult:
         gate: AuditPlanEntry | None = self._audit_gates.audits.get(key)
         if gate is not None:
             return run_end_audits(
@@ -1829,7 +1830,7 @@ class BuildScheduler:
         self,
         *,
         key: CompiledObjectKey,
-        result: BuildNodeResult,
+        result: ScheduledResult,
     ) -> None:
         """Process a completed node: record its result and outcome, and enqueue what is ready."""
 
