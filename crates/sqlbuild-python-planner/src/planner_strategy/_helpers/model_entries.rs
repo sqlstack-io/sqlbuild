@@ -14,7 +14,7 @@ use sqlbuild_analysis::planner_strategy::main::materialization_type::materializa
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
 use sqlbuild_analysis::planner_strategy::main::table_layout::table_layout_rows;
 use sqlbuild_analysis::planner_strategy::main::table_type_ddl::table_type_ddl;
-use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig};
+use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig, PlanReason};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_model_config::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
@@ -28,6 +28,7 @@ use crate::planner_strategy::_helpers::microbatch_limits::replay_grain;
 use crate::planner_strategy::_helpers::microbatch_limits::unknown_grain;
 use crate::planner_strategy::_helpers::microbatches::microbatch_limit_config;
 use crate::planner_strategy::_helpers::strategy::model_warning_records;
+use crate::planner_strategy::_helpers::strategy::reason_value;
 use crate::planner_strategy::_helpers::strategy::resolve_schema_actions;
 use crate::planner_strategy::_helpers::strategy::warning_inputs;
 use crate::planner_strategy::_helpers::values::optional_string;
@@ -425,6 +426,8 @@ fn layout_rows<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = name.py();
     let action: String = text(&native_field(&request.action, "value")?)?;
+    let full_refresh: bool =
+        text(&native_field(&request.reason, "value")?)? == reason_value(PlanReason::FullRefresh);
     let metadata = |field: &str| -> PyResult<Option<String>> {
         optional_string(&native_field(&request.change_result, field)?)
     };
@@ -448,7 +451,7 @@ fn layout_rows<'py>(
         &text(name)?,
         (
             materialization_type(Some(&text(&request.materialization_type)?)),
-            TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
+            full_refresh || TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
         ),
         (applied_block, &present),
         (previous.as_deref(), current.as_deref()),

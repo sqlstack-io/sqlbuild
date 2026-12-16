@@ -107,6 +107,8 @@ The error repeats SQL Server's reason. Set `sqlserver (index 'heap')` on the mod
 - Changing a model's `sqlserver (...)` block rebuilds a table model. Incremental and snapshot models
   keep their existing table and warn `PHYSICAL_LAYOUT_PENDING` until a `--full-refresh`, which loses
   snapshot history.
+- A [model migration](../models/migrations.md) copies the old table's clustered index onto
+  the new one.
 - Tables SQLBuild uses only during a build, such as change sets and staged inputs, stay heaps.
 
 ## Typed constants

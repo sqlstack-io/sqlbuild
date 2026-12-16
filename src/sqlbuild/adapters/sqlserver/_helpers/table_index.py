@@ -51,6 +51,27 @@ def table_index_sql(
     return (f"BEGIN TRY {create} END TRY BEGIN CATCH DROP TABLE {destination}; THROW; END CATCH",)
 
 
+def copied_index_sql(*, origin: str, destination: str) -> str:
+    """The batch giving a copied table the origin's clustered columnstore or rowstore index."""
+
+    origin_name: str = origin.replace("'", "''")
+    escaped_destination: str = destination.replace("'", "''")
+    return (
+        "DECLARE @kind TINYINT = (SELECT type FROM sys.indexes "
+        f"WHERE object_id = OBJECT_ID(N'{origin_name}') AND index_id = 1); "
+        f"IF @kind = 5 CREATE CLUSTERED COLUMNSTORE INDEX {COLUMNSTORE_INDEX_NAME} "
+        f"ON {destination}; "
+        "IF @kind = 1 BEGIN DECLARE @columns NVARCHAR(MAX) = (SELECT STRING_AGG("
+        "QUOTENAME(c.name), N', ') WITHIN GROUP (ORDER BY ic.key_ordinal) "
+        "FROM sys.index_columns AS ic JOIN sys.columns AS c "
+        "ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
+        f"WHERE ic.object_id = OBJECT_ID(N'{origin_name}') AND ic.index_id = 1 "
+        "AND ic.key_ordinal > 0); "
+        f"EXEC (N'CREATE CLUSTERED INDEX sqb_clustered ON {escaped_destination} (' "
+        "+ @columns + N')'); END"
+    )
+
+
 def columnstore_refusal(*, error: BaseException, sql: str) -> AdapterUserError | None:
     """The clear error for a server, tier or column type that cannot take a columnstore index."""
 

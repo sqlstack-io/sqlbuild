@@ -128,6 +128,7 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
 from sqlbuild.adapters.sqlserver._helpers.relation_comments import render_relation_comments
 from sqlbuild.adapters.sqlserver._helpers.table_index import (
     columnstore_refusal,
+    copied_index_sql,
     table_index,
     table_index_sql,
 )
@@ -276,6 +277,7 @@ class SqlServerAdapter(
                 code="A401",
             ) from error
 
+        default_index: str = table_index(config)
         raw_connection: Any = pymssql.connect(
             server=str(config.get("host", config.get("server", "localhost"))),
             port=str(config.get("port", 1433)),
@@ -286,7 +288,7 @@ class SqlServerAdapter(
             login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
             autocommit=True,
         )
-        return _SqlServerConnection(raw_connection, table_index=table_index(config))
+        return _SqlServerConnection(raw_connection, table_index=default_index)
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
@@ -2118,7 +2120,10 @@ class SqlServerAdapter(
         del origin_is_transient, stage_is_transient
         return MigrationStagePlan(
             transfer=MigrationTransfer.COPY,
-            statements=(f"SELECT * INTO {stage} FROM {origin}",),
+            statements=(
+                f"SELECT * INTO {stage} FROM {origin}",
+                copied_index_sql(origin=origin, destination=stage),
+            ),
         )
 
     def capture_dependent_view_rebinds(

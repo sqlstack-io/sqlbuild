@@ -15,21 +15,20 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 
 _WAFFLE_LOADERS_FILE: str = "python/nodes/loaders/waffle_sources/loaders.py"
 
-_TABLE_INDEX_BLOCKS: tuple[tuple[str, str], ...] = (
-    ("default", ""),
-    ("heap", ",\n  sqlserver (index 'heap')"),
-    ("clustered", ",\n  sqlserver (index [order_id])"),
-)
-_TABLE_INDEX_MODEL_HEADERS: tuple[tuple[str, str], ...] = (
-    ("table", "materialized table"),
-    ("merge", "materialized incremental,\n  incremental_strategy merge,\n  unique_key [order_id]"),
-    ("append", "materialized incremental,\n  incremental_strategy append"),
-    (
-        "snapshot",
+_TABLE_INDEX_BLOCKS: dict[str, str] = {
+    "default": "",
+    "heap": ",\n  sqlserver (index 'heap')",
+    "clustered": ",\n  sqlserver (index [order_id])",
+}
+_TABLE_INDEX_MODEL_HEADERS: dict[str, str] = {
+    "table": "materialized table",
+    "merge": "materialized incremental,\n  incremental_strategy merge,\n  unique_key [order_id]",
+    "append": "materialized incremental,\n  incremental_strategy append",
+    "snapshot": (
         "materialized snapshot,\n  unique_key [order_id],\n  snapshot_strategy timestamp,\n"
-        "  updated_at updated_at",
+        "  updated_at updated_at"
     ),
-)
+}
 
 
 def build_unique_schema_name(*, prefix: str) -> str:
@@ -391,9 +390,13 @@ def _rewrite(path: Path, replacement: tuple[str, str]) -> None:
 
 
 def build_sqlserver_table_index_project_files(
-    *, project_toml: str, schema_name: str
+    *,
+    project_toml: str,
+    schema_name: str,
+    kinds: tuple[str, ...] = tuple(_TABLE_INDEX_MODEL_HEADERS),
+    suffixes: tuple[str, ...] = tuple(_TABLE_INDEX_BLOCKS),
 ) -> dict[str, str]:
-    """A table, merge, append and snapshot model for each `sqlserver (index ...)` setting."""
+    """A model of each kind (table, merge, append, snapshot) per `sqlserver (index ...)` setting."""
 
     files: dict[str, str] = {
         "sqlbuild_project.toml": project_toml,
@@ -402,24 +405,24 @@ def build_sqlserver_table_index_project_files(
             f"    schema: {schema_name}\n"
         ),
     }
-    for suffix, block in _TABLE_INDEX_BLOCKS:
-        for kind, header in _TABLE_INDEX_MODEL_HEADERS:
+    for suffix in suffixes:
+        for kind in kinds:
             files[f"sql/models/{kind}_{suffix}.sql"] = (
                 f"MODEL (description 'Orders as a {kind} with index {suffix}.',\n"
-                f"  {header}{block}\n);\n\n"
+                f"  {_TABLE_INDEX_MODEL_HEADERS[kind]}{_TABLE_INDEX_BLOCKS[suffix]}\n);\n\n"
                 'SELECT order_id, amount, updated_at FROM __source("raw_orders")\n'
             )
     return files
 
 
 def fetch_sqlserver_table_indexes(
-    *, schema_name: str, config: dict[str, object]
+    *, schema_name: str, config: dict[str, object], name_like: str = "%"
 ) -> tuple[tuple[str, str], ...]:
     rows: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
         sql="SELECT t.name, i.type_desc FROM sys.tables t "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "JOIN sys.indexes i ON i.object_id = t.object_id AND i.index_id IN (0, 1) "
-        f"WHERE s.name = '{schema_name}' AND t.name <> 'raw_orders' "
+        f"WHERE s.name = '{schema_name}' AND t.name <> 'raw_orders' AND t.name LIKE '{name_like}' "
         "AND t.name NOT LIKE '[_]sqlbuild%' ORDER BY t.name",
         config=config,
     )

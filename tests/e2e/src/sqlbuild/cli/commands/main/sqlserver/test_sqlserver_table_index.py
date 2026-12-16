@@ -7,6 +7,8 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
     SqlServerColumnstoreRefusalE2ETestCase,
+    SqlServerMigratedIndexE2ETestCase,
+    SqlServerSnapshotIndexChangeE2ETestCase,
     SqlServerTableIndexE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
@@ -21,7 +23,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     fetch_sqlserver_table_indexes,
     relation_name,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    plan_warning_codes,
+    prepare_inline_project,
+    run_sqb,
+)
 
 _XML_MODEL_SQL: str = "SELECT 1 AS order_id, CAST('<order/>' AS XML) AS payload\n"
 
@@ -187,5 +193,144 @@ def test_given_columnstore_refusal_when_building_on_sqlserver_then_connection_he
             fetch_sqlserver_table_indexes(schema_name=schema_name, config=config)
             == test_case.expected_index_after_heap
         )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerMigratedIndexE2ETestCase(
+            description="a migrated incremental table keeps its index",
+            expected_indexes=(
+                ("moved_clustered", "CLUSTERED"),
+                ("moved_default", "CLUSTERED COLUMNSTORE"),
+                ("moved_heap", "HEAP"),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_indexed_incremental_when_migrating_on_sqlserver_then_index_is_kept(
+    tmp_path: Path,
+    test_case: SqlServerMigratedIndexE2ETestCase,
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_migindex")
+    orders: str = relation_name(schema_name=schema_name, name="raw_orders")
+    files: dict[str, str] = build_sqlserver_table_index_project_files(
+        project_toml=build_sqlserver_project_toml(
+            project_name="sqlserver_migrated_index", schema_name=schema_name, config=config
+        ),
+        schema_name=schema_name,
+        kinds=("merge",),
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="sqlserver_migrated_index", repo_files=files
+    )
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    execute_sqlserver_sql(
+        sql=f"CREATE TABLE {orders} (order_id INT, amount DECIMAL(10, 2), updated_at DATETIME2); "
+        f"INSERT INTO {orders} VALUES (1, 10.00, '2026-01-01'), (2, 20.00, '2026-01-01')",
+        config=config,
+    )
+
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        for model in sorted((project_dir / "sql" / "models").glob("merge_*.sql")):
+            moved: Path = model.with_name(model.name.replace("merge_", "moved_"))
+            moved.write_text(
+                model.read_text(encoding="utf-8").replace(
+                    "materialized incremental,",
+                    f"materialized incremental,\n  migrate_from {model.stem},",
+                ),
+                encoding="utf-8",
+            )
+            model.unlink()
+
+        migrated: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        assert migrated.returncode == 0, migrated.stdout + migrated.stderr
+        assert (
+            fetch_sqlserver_table_indexes(
+                schema_name=schema_name, config=config, name_like="moved[_]%"
+            )
+            == test_case.expected_indexes
+        )
+        assert fetch_sqlserver_model_rows(
+            schema_name=schema_name,
+            names=tuple(name for name, _ in test_case.expected_indexes),
+            config=config,
+        ) == tuple((name, 2, "30.00") for name, _ in test_case.expected_indexes)
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerSnapshotIndexChangeE2ETestCase(
+            description="a changed snapshot index warns unless a full refresh rebuilds it",
+            expected_plan_codes=("PHYSICAL_LAYOUT_PENDING", "TABLE_LAYOUT_BLOCKS"),
+            expected_full_refresh_codes=("TABLE_LAYOUT_BLOCKS",),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_changed_snapshot_index_when_planning_on_sqlserver_then_full_refresh_does_not_warn(
+    tmp_path: Path,
+    test_case: SqlServerSnapshotIndexChangeE2ETestCase,
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqb_snapindex")
+    orders: str = relation_name(schema_name=schema_name, name="raw_orders")
+    files: dict[str, str] = build_sqlserver_table_index_project_files(
+        project_toml=build_sqlserver_project_toml(
+            project_name="sqlserver_snapshot_index", schema_name=schema_name, config=config
+        ),
+        schema_name=schema_name,
+        kinds=("snapshot",),
+        suffixes=("default",),
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="sqlserver_snapshot_index", repo_files=files
+    )
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    execute_sqlserver_sql(
+        sql=f"CREATE TABLE {orders} (order_id INT, amount DECIMAL(10, 2), updated_at DATETIME2); "
+        f"INSERT INTO {orders} VALUES (1, 10.00, '2026-01-01')",
+        config=config,
+    )
+
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        model: Path = project_dir / "sql" / "models" / "snapshot_default.sql"
+        model.write_text(
+            model.read_text(encoding="utf-8").replace(
+                "updated_at updated_at\n);",
+                "updated_at updated_at,\n  sqlserver (index 'heap')\n);",
+            ),
+            encoding="utf-8",
+        )
+
+        plan: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "plan", "--json"), project_dir=project_dir
+        )
+        full_refresh_plan: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "plan", "--json", "--full-refresh"), project_dir=project_dir
+        )
+        assert (plan.returncode, full_refresh_plan.returncode) == (0, 0), (
+            plan.stderr + full_refresh_plan.stderr
+        )
+        assert plan_warning_codes(plan.stdout) == test_case.expected_plan_codes
+        assert plan_warning_codes(full_refresh_plan.stdout) == test_case.expected_full_refresh_codes
     finally:
         cleanup_sqlserver_schema(schema_name=schema_name, config=config)

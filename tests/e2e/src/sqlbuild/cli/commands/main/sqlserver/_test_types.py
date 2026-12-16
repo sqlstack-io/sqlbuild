@@ -73,3 +73,16 @@ class SqlServerColumnstoreRefusalE2ETestCase:
     description: str
     expected_failure_fragments: tuple[str, ...]
     expected_index_after_heap: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerMigratedIndexE2ETestCase:
+    description: str
+    expected_indexes: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSnapshotIndexChangeE2ETestCase:
+    description: str
+    expected_plan_codes: tuple[str, ...]
+    expected_full_refresh_codes: tuple[str, ...]
