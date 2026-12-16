@@ -360,6 +360,8 @@ pub struct SourceLoadPlanText {
     pub write_strategy: Option<String>,
     pub cursor_column: Option<String>,
     pub unique_key: Vec<String>,
+    /// The run sets a cursor window this load has no cursor column to take, so it loads everything.
+    pub unbounded: bool,
 }
 
 /// One planned load: every table it loads, or the selected sources it fills, and SQLLoad's plan lines.

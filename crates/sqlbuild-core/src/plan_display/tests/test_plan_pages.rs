@@ -10,6 +10,7 @@ use crate::plan_display::tests::helpers::{first_build, full_plan, labels, owned}
 use crate::plan_display::tests::test_types::{
     ConfigChangeTestCase, DetachTestCase, DiffStatsTestCase, ModelPageTestCase, NoteTestCase,
     PageTestCase, RunNodesTestCase, SectionTestCase, SummaryFieldTestCase, SummarySizeTestCase,
+    WarningSummaryTestCase,
 };
 
 #[test]
@@ -438,9 +439,9 @@ fn given_a_plan_when_summarised_then_sections_are_counts_and_no_row_list_is_left
             description: "warnings grouped by template, largest first, with how many things the group names",
             pointer: "/warning_groups",
             expected_value: json!([
-                {"template": "scenario … step … is stale", "count": 3, "subject": {"noun": "scenario", "count": 2}},
-                {"template": "model … has no tests.", "count": 2, "subject": null},
-                {"template": "already-built dates keep their old results", "count": 1, "subject": null},
+                {"template": "scenario … step … is stale", "summary": "scenario … step … is stale", "count": 3, "subject": {"noun": "scenario", "count": 2}},
+                {"template": "model … has no tests.", "summary": "model … has no tests.", "count": 2, "subject": null},
+                {"template": "already-built dates keep their old results", "summary": "already-built dates keep their old results", "count": 1, "subject": null},
             ]),
         },
         SummaryFieldTestCase {
@@ -473,6 +474,71 @@ fn given_a_plan_when_summarised_then_sections_are_counts_and_no_row_list_is_left
                 .cloned()
                 .unwrap_or_default(),
             test_case.expected_value,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_grouped_warnings_when_summarised_then_the_group_spells_out_what_its_warnings_share() {
+    let clamp = |requested: &str, floor: &str| {
+        format!(
+            "explicit start {requested} is before cursor_start {floor}; the window starts at {floor}"
+        )
+    };
+    let test_cases = [
+        WarningSummaryTestCase {
+            description: "one warning reads whole",
+            messages: vec![("orders", clamp("2026-01-01", "2026-03-01"))],
+            expected_summary: "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+        },
+        WarningSummaryTestCase {
+            description: "models with the same bounds share every date",
+            messages: vec![
+                ("orders", clamp("2026-01-01", "2026-03-01")),
+                ("payments", clamp("2026-01-01", "2026-03-01")),
+            ],
+            expected_summary: "explicit start 2026-01-01 is before cursor_start 2026-03-01; the window starts at 2026-03-01",
+        },
+        WarningSummaryTestCase {
+            description: "a date that differs only in its month is elided whole",
+            messages: vec![
+                ("orders", clamp("2026-01-01", "2026-03-01")),
+                ("payments", clamp("2026-01-01", "2026-06-01")),
+            ],
+            expected_summary: "explicit start 2026-01-01 is before cursor_start …; the window starts at …",
+        },
+        WarningSummaryTestCase {
+            description: "a shared quoted name before one that differs",
+            messages: vec![
+                ("", "scenario 'checkout' step 'pay' is stale".to_owned()),
+                ("", "scenario 'checkout' step 'ship' is stale".to_owned()),
+            ],
+            expected_summary: "scenario 'checkout' step … is stale",
+        },
+        WarningSummaryTestCase {
+            description: "a shared generated name before a quoted one that differs",
+            messages: vec![
+                ("", "stg__orders_2 reads 'amount'".to_owned()),
+                ("", "stg__orders_2 reads 'total'".to_owned()),
+            ],
+            expected_summary: "stg__orders_2 reads …",
+        },
+    ];
+    for test_case in test_cases {
+        let mut plan = full_plan();
+        plan["warnings"] = test_case
+            .messages
+            .iter()
+            .map(|(model, message)| json!({"severity": "warning", "model_name": model, "message": message}))
+            .collect();
+
+        let summary = plan_summary(&plan);
+
+        assert_eq!(
+            summary.pointer("/warning_groups/0/summary").cloned(),
+            Some(json!(test_case.expected_summary)),
             "{}",
             test_case.description
         );

@@ -87,10 +87,19 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
                 'start_cursor = "0"\n'
                 'end_cursor = "1"\n'
             ),
+            # A member whose selection holds no cursor node still runs in the group's window.
+            "sql/models/order_counts.sql": Path(
+                "benchmarks/duckshop/edge_cases/orchestration/backfill_plain_member.sql"
+            ).read_text(),
+            "orchestration/jobs/order_counts_job.toml": (
+                'name = "order_counts_job"\n'
+                'description = "Count orders."\n'
+                'select = "order_counts"\n'
+            ),
             "orchestration/job_groups/annual_orders_job_group.toml": (
                 'name = "annual_orders_job_group"\n'
                 'description = "Windowed group."\n'
-                'jobs = ["windowed_orders_job"]\n'
+                'jobs = ["windowed_orders_job", "order_counts_job"]\n'
             ),
         },
         default_job_files={},
@@ -167,12 +176,13 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
         assert retry["status"] == test_case.expected_status, worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == [(123,), (137,)]
+            assert warehouse.sql("SELECT order_count FROM order_counts").fetchall() == [(4,)]
         with sqlite3.connect(worker.control_store) as control:
             requests: list[dict[str, Any]] = [
                 json.loads(row[0])
                 for row in control.execute("SELECT request_json FROM sqb_runs").fetchall()
             ]
-            assert len(requests) == 4
+            assert len(requests) == 6
             assert all(request["window"] == test_case.expected_window for request in requests)
             assert {request["origin"] for request in requests} == {"backfill", "rerun"}
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)

@@ -265,6 +265,12 @@ pub struct RunRequest {
     /// A group run's singular audits that run on their own, each with the member jobs that run it, as the run it reruns recorded them; empty for every other run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub member_audits: BTreeMap<String, BTreeSet<String>>,
+    /// Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub load: bool,
+    /// Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherited_window: bool,
 }
 
 /// Which retry of the job's `[retry]` policy a run is, and when it may start.
@@ -273,14 +279,6 @@ pub struct RunRequest {
 pub struct RunRetry {
     pub attempt: u8,
     pub not_before: DateTime<Utc>,
-}
-
-impl RunRequest {
-    /// Whether a queued run may start at `now`: only a retry still waiting out its delay may not.
-    #[must_use]
-    pub fn due(&self, now: DateTime<Utc>) -> bool {
-        self.retry.is_none_or(|retry| retry.not_before <= now)
-    }
 }
 
 /// A trusted operator names a published job; execution inputs are never supplied by the caller.
@@ -1654,6 +1652,8 @@ pub struct CommandPlan {
     pub jobs: BTreeMap<String, PinnedJob>,
     /// The build-wide settings those jobs give where the command line is silent; they decide the write set.
     pub job_settings: BTreeMap<String, serde_json::Value>,
+    /// Whether the cursor window in `settings` came from the past run the command selects from.
+    pub inherited_window: bool,
 }
 
 /// How an ad-hoc build fits a rerun of the runs its selectors name, which decides whether `run.rerun` authorizes it.

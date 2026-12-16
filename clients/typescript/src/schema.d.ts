@@ -6085,6 +6085,8 @@ export interface components {
             chain_run_id?: string | null;
             command?: components["schemas"]["RunCommand"];
             image_id?: string | null;
+            /** @description Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags. */
+            inherited_window?: boolean;
             job_key?: string | null;
             /** @description The build-wide settings those jobs give where `settings` is silent; they decide its gates and write set. */
             job_settings?: {
@@ -6095,6 +6097,8 @@ export interface components {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
             kind: components["schemas"]["RunKind"];
+            /** @description Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader. */
+            load?: boolean;
             /** Format: uuid */
             location_id: string;
             /**

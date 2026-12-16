@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.368.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.367.0...v0.368.0) (2026-12-16)
+
+
+### Features
+
+* read selections in the UI with sqb's own parser ([#2405](https://github.com/sqlstack-io/sqlbuild/issues/2405)) ([af5b058](https://github.com/sqlstack-io/sqlbuild/commit/af5b05847b48fd8622309a79fffd84eed7a4a9bf))
+
+
+### Bug Fixes
+
+* **ui:** show the values grouped plan warnings share ([#2407](https://github.com/sqlstack-io/sqlbuild/issues/2407)) ([23dbb8a](https://github.com/sqlstack-io/sqlbuild/commit/23dbb8a6701521b8b42ee3a29faef3f61b5a71aa))
+
 ## [0.367.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.366.0...v0.367.0) (2026-12-15)
 
 
