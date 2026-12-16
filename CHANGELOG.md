@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.368.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.1...v0.368.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* refuse a job group backfill when no member takes its cursor window ([#2410](https://github.com/sqlstack-io/sqlbuild/issues/2410)) ([01b6870](https://github.com/sqlstack-io/sqlbuild/commit/01b687076e1c5dcfc4fa3471b84b37e9082111b3))
+
 ## [0.368.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.368.0...v0.368.1) (2026-12-16)
 
 
