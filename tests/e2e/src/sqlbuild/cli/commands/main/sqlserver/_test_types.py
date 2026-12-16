@@ -58,3 +58,15 @@ class SqlServerSnapshotApplyE2ETestCase:
 class SqlServerLoaderRefusalE2ETestCase:
     description: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class SqlServerKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, amount_cents, status"

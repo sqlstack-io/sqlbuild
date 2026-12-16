@@ -111,12 +111,12 @@ _FIRST_LOGIN_SQL: tuple[str, ...] = (
         SnowflakeTableTypeDdlTestCase(
             description="permanent CTAS omits transient keyword",
             table_type="permanent",
-            expected_prefix="CREATE OR REPLACE TABLE analytics.orders AS",
+            expected_prefix="CREATE OR REPLACE TABLE analytics.orders COPY GRANTS AS",
         ),
         SnowflakeTableTypeDdlTestCase(
             description="transient CTAS includes transient keyword",
             table_type="transient",
-            expected_prefix="CREATE OR REPLACE TRANSIENT TABLE analytics.orders AS",
+            expected_prefix="CREATE OR REPLACE TRANSIENT TABLE analytics.orders COPY GRANTS AS",
         ),
     ],
     ids=lambda case: case.description,
@@ -146,12 +146,12 @@ def test_given_table_type_config_when_creating_table_as_then_renders_expected_ki
         SnowflakeTableTypeDdlTestCase(
             description="permanent initial snapshot omits transient keyword",
             table_type="permanent",
-            expected_prefix="CREATE OR REPLACE TABLE analytics.orders AS",
+            expected_prefix="CREATE OR REPLACE TABLE analytics.orders COPY GRANTS AS",
         ),
         SnowflakeTableTypeDdlTestCase(
             description="transient initial snapshot includes transient keyword",
             table_type="transient",
-            expected_prefix="CREATE OR REPLACE TRANSIENT TABLE analytics.orders AS",
+            expected_prefix="CREATE OR REPLACE TRANSIENT TABLE analytics.orders COPY GRANTS AS",
         ),
     ],
     ids=lambda case: case.description,
@@ -964,7 +964,7 @@ def test_given_cursor_bounds_when_rendering_then_snowflake_returns_expected_lite
             hard_copy=True,
             origin_is_transient=False,
             expected_statements=(
-                "CREATE OR REPLACE TRANSIENT TABLE dev.fact_orders AS SELECT * FROM prod.fact_orders",
+                "CREATE OR REPLACE TRANSIENT TABLE dev.fact_orders COPY GRANTS AS SELECT * FROM prod.fact_orders",
             ),
             expected_supports_zero_copy=True,
         ),

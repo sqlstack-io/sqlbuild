@@ -16,7 +16,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import TableLayoutTe
         TableLayoutTestCase(
             description="no layout",
             layout={},
-            expected_sql="CREATE OR REPLACE TABLE analytics.orders AS SELECT 1 AS order_id",
+            expected_sql="CREATE OR REPLACE TABLE analytics.orders COPY GRANTS AS SELECT 1 AS order_id",
         ),
         TableLayoutTestCase(
             description="clustering expressions and an option",
@@ -27,7 +27,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import TableLayoutTe
             expected_sql=(
                 "CREATE OR REPLACE TABLE analytics.orders"
                 " CLUSTER BY (to_date(ordered_at), customer_id) MAX_DATA_EXTENSION_TIME_IN_DAYS = 7"
-                " AS SELECT 1 AS order_id"
+                " COPY GRANTS AS SELECT 1 AS order_id"
             ),
         ),
     ],

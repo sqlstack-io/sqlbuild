@@ -1,10 +1,11 @@
-"""Read Snowflake grants: replayed onto a compatibility view, and judged for loads."""
+"""Read Snowflake grants: replayed onto a view or a rebuilt table, and judged for loads."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict, RelationGrant
 from sqlbuild.adapter.contract.types import LoadPrivilege, RelationType
@@ -21,6 +22,7 @@ _GRANT_OPTION_COLUMN: int = 6
 _GRANT_OPTIONS: dict[str, bool] = {"true": True}
 _OBJECT_KEYWORDS: dict[RelationType, str] = {RelationType.VIEW: "VIEW"}
 _CREATES_TABLES: frozenset[str] = frozenset({"CREATE TABLE", "OWNERSHIP"})
+_OWNERSHIP: str = "OWNERSHIP"
 
 
 def snowflake_relation_grants(rows: list[tuple[Any, ...]]) -> tuple[RelationGrant, ...]:
@@ -54,6 +56,55 @@ def render_snowflake_view_grants(
         + _quoted_grantee(grant.grantee or "")
         + (" WITH GRANT OPTION" if grant.grantable else "")
         for grant in grants
+    )
+
+
+def snowflake_table_grants(
+    rows: list[tuple[Any, ...]],
+) -> tuple[tuple[RelationGrant, ...], RelationGrant | None]:
+    """Every privilege SHOW GRANTS lists on a table, and its OWNERSHIP grant, roles only."""
+
+    grants: list[RelationGrant] = []
+    owner: RelationGrant | None = None
+    row: tuple[Any, ...]
+    for row in rows:
+        granted_to: str = str(row[_GRANTED_TO_COLUMN]).upper()
+        keyword: str | None = _GRANTEE_KEYWORDS.get(granted_to)
+        privilege: str = str(row[_PRIVILEGE_COLUMN]).upper()
+        if keyword is None:
+            raise AdapterUserError(
+                message=f"{privilege} is granted to {granted_to} {row[_GRANTEE_COLUMN]}, which "
+                "SQLBuild can only give back to a role or database role"
+            )
+        grant: RelationGrant = RelationGrant(
+            privilege=privilege,
+            grantee=str(row[_GRANTEE_COLUMN]),
+            grantable=_GRANT_OPTIONS.get(str(row[_GRANT_OPTION_COLUMN]).lower(), False),
+            grantee_kind=keyword,
+        )
+        if privilege == _OWNERSHIP:
+            owner = grant
+        else:
+            grants.append(grant)
+    return tuple(grants), owner
+
+
+def render_snowflake_table_grants(
+    *, grants: tuple[RelationGrant, ...], owner: RelationGrant | None, destination: str
+) -> tuple[str, ...]:
+    """Grant ``destination`` each privilege, then hand it to ``owner`` keeping those grants."""
+
+    return tuple(
+        f"GRANT {grant.privilege} ON TABLE {destination} TO {grant.grantee_kind} "
+        + _quoted_grantee(grant.grantee or "")
+        + (" WITH GRANT OPTION" if grant.grantable else "")
+        for grant in grants
+    ) + tuple(
+        f"GRANT OWNERSHIP ON TABLE {destination} TO {grant.grantee_kind} "
+        + _quoted_grantee(grant.grantee or "")
+        + " COPY CURRENT GRANTS"
+        for grant in (owner,)
+        if grant is not None
     )
 
 

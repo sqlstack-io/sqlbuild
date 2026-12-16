@@ -197,6 +197,20 @@ class StrictAdapter(
 
         return self.get_columns(connection=connection, database=database, schema=schema, name=name)
 
+    def kept_table_grant_statements(
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str | None,
+        name: str,
+        destination: str,
+    ) -> tuple[str, ...]:
+        """Optional: statements giving ``destination`` the live table's grants and owner, or ()."""
+
+        del connection, database, schema, name, destination
+        return ()
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:

@@ -42,7 +42,7 @@ _NAME: str = r'(?P<{group}>(?:"[^"]*"|[A-Za-z0-9_$]+)(?:\.(?:"[^"]*"|[A-Za-z0-9_
 _CREATE_AS_PATTERN: re.Pattern[str] = re.compile(
     r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:TRANSIENT\s+|TEMPORARY\s+)?(?P<kind>TABLE|VIEW)\s+"
     + _NAME.format(group="name")
-    + r"\s+AS\s+(?P<query>.*)$",
+    + r"(?:\s+COPY\s+GRANTS)?\s+AS\s+(?P<query>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
 _CREATE_DEFINED_PATTERN: re.Pattern[str] = re.compile(

@@ -155,10 +155,12 @@ from sqlbuild.adapters.snowflake._helpers.grants import (
     load_catalog,
     load_catalog_queries,
     load_privilege_verdict,
+    render_snowflake_table_grants,
     render_snowflake_view_grants,
     render_snowflake_view_revokes,
     show_grants_object_kind,
     snowflake_relation_grants,
+    snowflake_table_grants,
 )
 from sqlbuild.adapters.snowflake._helpers.metadata_types import (
     information_schema_type,
@@ -199,6 +201,7 @@ from sqlbuild.adapters.snowflake.constants import (
     PLATFORM_DETECTION_VARIABLE,
     PYTHON_TABLE_FUNCTION_HANDLER,
     QUERY_TAG_PARAMETER,
+    ROLE_GRANTEE_TYPE,
     RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
@@ -1224,7 +1227,9 @@ class SnowflakeAdapter(
         table_kind: str = "TABLE" if table_type == TableType.PERMANENT else "TRANSIENT TABLE"
         tracking: str = " CHANGE_TRACKING = TRUE" if change_tracking else ""
         clauses: str = self._render_table_layout(layout or {})
-        return (f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} AS {sql}",)
+        return (
+            f"CREATE OR REPLACE {table_kind} {destination}{clauses}{tracking} COPY GRANTS AS {sql}",
+        )
 
     def _render_table_layout(self, layout: dict[str, Any]) -> str:
         """The snowflake (...) block's CLUSTER BY clause and table options, each after a space."""
@@ -1507,6 +1512,38 @@ class SnowflakeAdapter(
 
     def create_table_as_replaces(self) -> bool:
         return True
+
+    def kept_table_grant_statements(
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str | None,
+        name: str,
+        destination: str,
+    ) -> tuple[str, ...]:
+        """Every grant on the live table, then its owner when that is not the build's role."""
+
+        relation: str | None = self.render_qualified_name(
+            database=database, schema=schema, name=name
+        )
+        try:
+            rows: list[tuple[Any, ...]] = self.execute(
+                connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
+            ).fetchall()
+        except Exception as error:
+            if is_missing_object_error(error):
+                return ()
+            raise
+        grants: tuple[RelationGrant, ...]
+        owner: RelationGrant | None
+        grants, owner = snowflake_table_grants(rows)
+        if owner is not None and owner.grantee_kind == ROLE_GRANTEE_TYPE:
+            role: str = str(
+                self.execute(connection=connection, sql="SELECT CURRENT_ROLE()").fetchone()[0]
+            )
+            owner = None if owner.grantee == role else owner
+        return render_snowflake_table_grants(grants=grants, owner=owner, destination=destination)
 
     def list_relations_with_prefix(
         self, *, connection: Any, database: str | None, schemas: tuple[str, ...], prefix: str

@@ -199,3 +199,10 @@ class SnowflakeWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptGrantsE2ETestCase:
+    description: str
+    grant_sql: tuple[str, ...]
+    expected_grants: tuple[str, ...]

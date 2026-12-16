@@ -340,3 +340,16 @@ class PostgresWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PostgresKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, order_date, amount_cents"

@@ -975,6 +975,59 @@ class PostgresAdapter(
         ).fetchall()
         return postgres_relation_grants(relation_rows=relation_rows, column_rows=column_rows)
 
+    def kept_table_grant_statements(
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str | None,
+        name: str,
+        destination: str,
+    ) -> tuple[str, ...]:
+        """Every grant on the live table, then its owner when that is not the build's user."""
+
+        table_schema: str = schema or str(
+            connection.execute("SELECT current_schema()").fetchone()[0]
+        )
+        live: list[tuple[Any, ...]] = connection.execute(
+            "SELECT pg_get_userbyid(relation.relowner), current_user FROM pg_class AS relation "
+            "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+            f"WHERE relation.relkind IN ('r', 'p') "
+            f"AND namespace.nspname = {_quote_sql_string(table_schema)} "
+            f"AND relation.relname = {_quote_sql_string(name)}"
+        ).fetchall()
+        if not live:
+            return ()
+        owner, user = (str(value) for value in live[0])
+        grants: tuple[RelationGrant, ...] = self.read_relation_grants(
+            connection=connection,
+            database=database,
+            schema=table_schema,
+            name=name,
+            relation_type="TABLE",
+        )
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in connection.execute(
+                "SELECT attname FROM pg_attribute "
+                f"WHERE attrelid = to_regclass({_quote_sql_string(destination)}) "
+                "AND attnum > 0 AND NOT attisdropped"
+            ).fetchall()
+        ) or tuple(grant.column for grant in grants if grant.column is not None)
+        return (
+            *render_postgres_grants(
+                grants=grants,
+                destination=destination,
+                columns=columns,
+                render_identifier=self.render_identifier,
+            ),
+            *(
+                ()
+                if owner == user
+                else (f"ALTER TABLE {destination} OWNER TO {self.render_identifier(owner)}",)
+            ),
+        )
+
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:

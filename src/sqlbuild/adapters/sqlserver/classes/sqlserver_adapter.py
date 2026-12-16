@@ -119,7 +119,7 @@ from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
 from sqlbuild.adapters.sqlserver._helpers.grants import (
-    render_sqlserver_view_grants,
+    render_sqlserver_grants,
     render_sqlserver_view_revokes,
     sqlserver_relation_grants,
 )
@@ -2110,7 +2110,60 @@ class SqlServerAdapter(
         del relation_type
         relation: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part
-        ).replace("'", "''")
+        )
+        return sqlserver_relation_grants(
+            rows=self._permission_rows(connection=connection, relation=relation)
+        )
+
+    def kept_table_grant_statements(
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str | None,
+        name: str,
+        destination: str,
+    ) -> tuple[str, ...]:
+        """The live table's explicit owner, which drops permissions, then every permission."""
+
+        relation: str = ".".join(
+            self.render_identifier(part) for part in (database, schema, name) if part
+        )
+        live: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql="SELECT USER_NAME(principal_id) FROM sys.objects "
+            f"WHERE object_id = OBJECT_ID(N'{relation.replace("'", "''")}', N'U')",
+        ).fetchall()
+        if not live:
+            return ()
+        grants: tuple[RelationGrant, ...] = sqlserver_relation_grants(
+            rows=self._permission_rows(connection=connection, relation=relation),
+            every_permission=True,
+        )
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in self.execute(
+                connection=connection,
+                sql="SELECT name FROM sys.columns "
+                f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
+            ).fetchall()
+        ) or tuple(grant.column for grant in grants if grant.column is not None)
+        owner: str | None = None if live[0][0] is None else str(live[0][0])
+        return (
+            *(
+                ()
+                if owner is None
+                else (
+                    f"ALTER AUTHORIZATION ON OBJECT::{destination} "
+                    f"TO {self.render_identifier(owner)}",
+                )
+            ),
+            *render_sqlserver_grants(grants=grants, destination=destination, columns=columns),
+        )
+
+    def _permission_rows(self, *, connection: Any, relation: str) -> list[tuple[Any, ...]]:
+        """Object and column permission rows on ``relation``, decoded by the grants helper."""
+
         query: str = (
             "SELECT permission.state_desc, permission.permission_name, grantee.name, "
             "COL_NAME(permission.major_id, NULLIF(permission.minor_id, 0)) "
@@ -2118,16 +2171,15 @@ class SqlServerAdapter(
             "JOIN sys.database_principals AS grantee "
             "ON grantee.principal_id = permission.grantee_principal_id "
             "WHERE permission.class = 1 "
-            f"AND permission.major_id = OBJECT_ID(N'{relation}') "
+            f"AND permission.major_id = OBJECT_ID(N'{relation.replace("'", "''")}') "
             "ORDER BY permission.minor_id, grantee.name, permission.permission_name"
         )
-        rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
-        return sqlserver_relation_grants(rows)
+        return self.execute(connection=connection, sql=query).fetchall()
 
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
-        return render_sqlserver_view_grants(grants=grants, destination=destination, columns=columns)
+        return render_sqlserver_grants(grants=grants, destination=destination, columns=columns)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
