@@ -48,6 +48,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     run_sqb,
 )
 
+_TARGET_DATABASE_VIEW_PATH: str = "sql/models/order_amounts.sql"
+_TARGET_DATABASE_VIEW_HEADER: str = "MODEL (description 'Order amounts.', materialized view);\n"
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -657,10 +660,6 @@ def test_given_loader_when_compiling_on_sqlserver_then_it_is_refused(
 
     assert result.returncode != 0, result.stdout + result.stderr
     assert test_case.expected_fragment in result.stdout + result.stderr
-
-
-_TARGET_DATABASE_VIEW_PATH: str = "sql/models/order_amounts.sql"
-_TARGET_DATABASE_VIEW_HEADER: str = "MODEL (description 'Order amounts.', materialized view);\n"
 
 
 @pytest.mark.parametrize(

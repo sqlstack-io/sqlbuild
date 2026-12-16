@@ -853,7 +853,8 @@ class SqlServerAdapter(
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         database, name = self._split_database(destination)
         return self._in_database(
-            database, (f"DROP VIEW IF EXISTS {name}", f"CREATE VIEW {name} AS {sql}")
+            database=database,
+            statements=(f"DROP VIEW IF EXISTS {name}", f"CREATE VIEW {name} AS {sql}"),
         )
 
     def render_create_function(
@@ -882,8 +883,8 @@ class SqlServerAdapter(
             body_query = re.sub(rf"\b{re.escape(str(arg.name))}\b", f"@{arg.name}", body_query)
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
             return self._in_database(
-                database,
-                (
+                database=database,
+                statements=(
                     f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
                     "RETURNS TABLE\n"
                     "AS\n"
@@ -896,8 +897,8 @@ class SqlServerAdapter(
         ):
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
         return self._in_database(
-            database,
-            (
+            database=database,
+            statements=(
                 f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
                 f"RETURNS {returns}\n"
                 "AS\nBEGIN\n"
@@ -913,7 +914,9 @@ class SqlServerAdapter(
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
         database, name = self._split_database(destination)
-        return self._in_database(database, (f"DROP VIEW{exists_clause} {name}",))
+        return self._in_database(
+            database=database, statements=(f"DROP VIEW{exists_clause} {name}",)
+        )
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
@@ -929,7 +932,7 @@ class SqlServerAdapter(
             return None, relation
         return parts[0], ".".join(parts[1:])
 
-    def _in_database(self, database: str | None, statements: tuple[str, ...]) -> tuple[str, ...]:
+    def _in_database(self, *, database: str | None, statements: tuple[str, ...]) -> tuple[str, ...]:
         """Run statements in a database, as view and function DDL require."""
 
         if database is None:
