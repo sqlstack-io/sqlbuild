@@ -7,8 +7,8 @@
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
-	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';
+	import { PLAN_ICON } from '$lib/nav';
 
 	let {
 		ready,
@@ -42,7 +42,7 @@
 <div class="empty" data-testid="plan-empty">
 	<!-- The lead keeps its height when it turns into the whole-project question, so nothing under it moves. -->
 	<div class="lead">
-		<div class="badge"><SquareTerminalIcon size={16} /></div>
+		<div class="badge"><PLAN_ICON size={16} /></div>
 		{#if whole}
 			<h2><code>sqb {whole}</code> plans the whole project</h2>
 			<p><Button variant="outline" size="sm" onclick={onwhole} data-testid="plan-whole"><CornerDownLeftIcon />Plan whole project</Button><span>or add a selection</span></p>

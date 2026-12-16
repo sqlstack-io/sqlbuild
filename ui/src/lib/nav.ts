@@ -19,6 +19,9 @@ import WrenchIcon from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { ADMIN_CAPABILITIES, DEMO, hasAnyCapability, type ApiClient, type Capability, type NavCounts } from '$lib/api';
 
+/** The Plan page's icon, which its empty page repeats; taken from here, it stays in the shell's own file. */
+export const PLAN_ICON = SquareTerminalIcon;
+
 /** The sidebar's counts with the open problems the shell already holds, so they aren't read twice. */
 export type BadgeCounts = NavCounts & { openProblems: number };
 /** `problems` is red while an open problem stops a location's runs, amber otherwise, as the banner is. */
@@ -47,7 +50,7 @@ export const NAV: readonly NavGroup[] = [
 		section: 'Operate',
 		items: [
 			// The demo's command box can't be typed in, so its Plan page is reached only from what links to a plan.
-			{ label: 'Plan', href: '/plan', icon: SquareTerminalIcon, loads: 'checkAdhocRun', notInDemo: true },
+			{ label: 'Plan', href: '/plan', icon: PLAN_ICON, loads: 'checkAdhocRun', notInDemo: true },
 			{ label: 'Runs', href: '/runs', icon: ListIcon, loads: 'listRunRows', badge: { value: (c) => c.activeRuns, tone: 'live' }, wholeTarget: true },
 			{ label: 'Jobs', href: '/jobs', icon: PlayIcon, loads: 'listJobs', wholeTarget: true },
 			{ label: 'Triggers', href: '/triggers', icon: ClockIcon, loads: 'listTriggers', badge: { value: (c) => c.pausedTriggers, tone: 'muted' }, wholeTarget: true },
