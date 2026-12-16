@@ -640,19 +640,19 @@ if __name__ == "__main__":
         AheadOfReleaseTestCase(
             description="a feat and a perf queued ahead of the release leave the queue",
             ahead=("perf: a load streams its rows (#1985)",),
-            base_is_release_parent=False,
+            base=0,
             expected_held=("1769", "1985"),
         ),
         AheadOfReleaseTestCase(
             description="the pull requests ahead leave the queue when the group's base is the release's parent",
             ahead=("perf: a load streams its rows (#1985)",),
-            base_is_release_parent=True,
+            base=-1,
             expected_held=("1769", "1985"),
         ),
         AheadOfReleaseTestCase(
             description="a ci commit queued ahead of the release stays queued",
             ahead=("ci: cache builds (#1780)",),
-            base_is_release_parent=False,
+            base=0,
             expected_held=("1769",),
         ),
     ],
@@ -665,11 +665,13 @@ def test_given_releasable_pull_requests_queued_ahead_of_the_release_when_its_gro
     # The release's merge group: main, then #1769's feat and the pull requests ahead, then the
     # release, whose changelog lists none of them, so "Release PR is current" fails it.
     main: str = history_sha(harness, "HEAD^")
-    head: str = history_sha(harness, "HEAD")
+    group: list[str] = [main, history_sha(harness, "HEAD")]
     for message in test_case.ahead:
-        head = commit_on(harness, head, message, branch="queue")
-    base: str = head if test_case.base_is_release_parent else main
-    head = commit_on(harness, head, "chore(main): release 0.282.0 (#1775)", branch="queue")
+        group.append(commit_on(harness, group[-1], message, branch="queue"))
+    base: str = group[test_case.base]
+    head: str = commit_on(
+        harness, group[-1], "chore(main): release 0.282.0 (#1775)", branch="queue"
+    )
     held: subprocess.CompletedProcess[str] = run_freeze(
         harness,
         state=freeze_state(

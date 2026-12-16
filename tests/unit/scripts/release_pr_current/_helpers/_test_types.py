@@ -133,13 +133,14 @@ class WatchRunTestCase:
 
 @dataclass(frozen=True)
 class AheadOfReleaseTestCase:
-    """The pull requests queued ahead of the release pull request in its merge group, whether
-    GitHub gives the release's parent as the group's base rather than main, and which of them its
-    hold labels and takes out of the queue."""
+    """The pull requests queued ahead of the release pull request in its merge group, the
+    group's base as GitHub gives it, an index into main and then the commits before the release (0
+    for main, -1 for the release's parent), and which of them its hold labels and takes out of the
+    queue."""
 
     description: str
     ahead: tuple[str, ...]
-    base_is_release_parent: bool
+    base: int
     expected_held: tuple[str, ...]
 
 
