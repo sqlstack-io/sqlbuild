@@ -14,6 +14,7 @@ use sqlbuild_cursor::algebra::main::cursor_sort_key::cursor_sort_key as sort_key
 use sqlbuild_cursor::algebra::main::exclusive_end_from_observed_max::exclusive_end_from_observed_max;
 use sqlbuild_cursor::algebra::main::extreme_position::extreme_position;
 use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
+use sqlbuild_cursor::algebra::main::inclusive_to_exclusive::inclusive_to_exclusive;
 use sqlbuild_cursor::algebra::main::next_boundary::next_boundary;
 use sqlbuild_cursor::algebra::main::normalize_timestamp_text::normalize_timestamp_text;
 use sqlbuild_cursor::algebra::main::parse_integer_text::parse_integer_text;
@@ -223,6 +224,16 @@ pub(crate) fn next_value<'py>(
     grain: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     stepped(value, grain, next_boundary)
+}
+
+/// An operator-declared inclusive bound advanced by one cursor unit.
+#[pyfunction(name = "cursor_inclusive_to_exclusive")]
+#[pyo3(signature = (*, value, grain))]
+pub(crate) fn to_exclusive<'py>(
+    value: &Bound<'py, PyAny>,
+    grain: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    stepped(value, grain, inclusive_to_exclusive)
 }
 
 /// The exclusive end of the partition holding an observed maximum.

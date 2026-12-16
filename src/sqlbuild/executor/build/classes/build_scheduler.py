@@ -49,7 +49,6 @@ from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.auditing.main._audit_failure_message import audit_failure_message
 from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
@@ -132,7 +131,6 @@ from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
 from sqlbuild.executor.run.classes.runtime_watermark_resolver import RuntimeWatermarkResolver
-from sqlbuild.executor.run.constants import RUN_AUDIT_FAILED_CODE
 from sqlbuild.executor.run.models import (
     BatchWindow,
     BoundViewGuard,
@@ -1498,9 +1496,9 @@ class BuildScheduler:
                 query_change_tracking=self._query_change_tracking,
                 schema_prepared=self._schema_prepared,
                 fingerprint_writes=self.fingerprint_writes,
+                promotion_mode=self._promotion_mode,
+                audits=partial(self._run_seed_audits, key=key, connection=connection),
             )
-        if result.status == ExecutionStatus.SUCCESS:
-            result = self._with_seed_audits(key=key, result=result, connection=connection)
         duration: int = int((time.monotonic() - start) * 1000)
         completed_result: SeedExecutionResult = dataclasses.replace(result, duration_ms=duration)
         log_debug_event(
@@ -1844,16 +1842,16 @@ class BuildScheduler:
         if newly_held:
             self._release_claims(newly_held)
 
-    def _with_seed_audits(
-        self, *, key: CompiledObjectKey, result: SeedExecutionResult, connection: Any
-    ) -> SeedExecutionResult:
-        """Run a loaded seed's audits within its attempt; an error-severity failure fails it."""
+    def _run_seed_audits(
+        self, *, overrides: dict[str, str] | None, key: CompiledObjectKey, connection: Any
+    ) -> tuple[AuditExecutionResult, ...]:
+        """Run a seed's audits within its attempt, reading `overrides` in place of their names."""
 
         if not self._run_audits:
-            return result
+            return ()
         audits: tuple[AuditPlanEntry, ...] = self._indexes.seed_audits_by_seed.get(key.name, ())
         if not audits:
-            return result
+            return ()
         results: tuple[AuditExecutionResult, ...] = run_end_audits(
             end_audits=audits,
             adapter=self._adapter,
@@ -1863,16 +1861,10 @@ class BuildScheduler:
             source_map=self._plan.source_map,
             run_id=self._run_id,
             quality_scope="seed",
+            relation_overrides=overrides,
         )
         self._seed_audit_results[key] = results
-        if not any(audit.blocks for audit in results):
-            return result
-        return failed_result(
-            result,
-            reason=audit_failure_message(audit_results=results, consequence="seed already loaded"),
-            code=RUN_AUDIT_FAILED_CODE,
-            phase="audit",
-        )
+        return results
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
         """Mark a key complete and enqueue any downstream that become ready."""
