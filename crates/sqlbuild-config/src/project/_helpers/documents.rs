@@ -7,8 +7,8 @@ use crate::project::_helpers::defaults::{
 };
 use crate::project::_helpers::fields::{
     ProjectVariables, coerce_mapping, get, has, object, optional_mapping, optional_str,
-    optional_text_allowing_empty, project_variables, require_str, string_mapping, string_sequence,
-    text_or_none,
+    optional_text_allowing_empty, project_variables, require_str, string_sequence, text_or_none,
+    variable_values,
 };
 use crate::project::_helpers::help::{
     Setting, SettingValue, join_helps, setting_help, setting_note,
@@ -428,7 +428,7 @@ fn local_fields(payload: &Entries) -> Loaded<Fields> {
         .collect();
     fields.push(("targets", Built::Dict(targets)));
     fields.extend(local_settings(get(payload, "settings"))?);
-    fields.push(("vars", string_mapping(get(payload, "vars"), LOCAL_FILE)?));
+    fields.push(("vars", variable_values(get(payload, "vars"), LOCAL_FILE)?));
     fields.push(("dbt", load_local_dbt(get(payload, "dbt"), LOCAL_FILE)?));
     fields.push((
         "scenario",

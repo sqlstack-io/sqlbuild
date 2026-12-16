@@ -1937,7 +1937,7 @@ class BigQueryQueryTagCompileTestCase:
 
 @dataclass(frozen=True)
 class VariableValueCliTestCase:
-    """One build whose string variables come from the project, local file, target or CLI."""
+    """One build whose variables come from the project, local file, target or CLI."""
 
     description: str
     local_toml: str
@@ -1947,7 +1947,7 @@ class VariableValueCliTestCase:
 
 @dataclass(frozen=True)
 class RejectedVariableValueCliTestCase:
-    """One build whose variable layer sets a value that is not a string."""
+    """One build whose variable layer sets a date or time."""
 
     description: str
     project_toml_tail: str

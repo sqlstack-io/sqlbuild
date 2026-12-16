@@ -1,8 +1,8 @@
 """A project file declares a variable in `[vars.<name>]`; every other layer only sets its value.
 
 A declaration's `default` is the project's value, and a value outside its `allowed` values fails
-the compile whichever layer sets it, without printing the value. Plain string variables and every
-other layer stay as they were.
+the compile whichever layer sets it, without printing the value. A default also fixes the type every
+layer must set, and an integer satisfies a decimal default.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ _DISALLOWED: str = (
             expected_order_rows=((30, "eu"),),
         ),
         DeclaredVariableCliTestCase(
-            description="a declaration without allowed values takes any string",
+            description="a declaration without allowed values takes any text",
             declaration='[vars.lookback_days]\ndefault = "7"\n',
             local_toml='[vars]\nlookback_days = "45"\n',
             argv=("build",),
@@ -111,6 +111,22 @@ _DISALLOWED: str = (
             argv=("build", "--vars", '{"options": {"retries": 2, "tags": ["a"]}}'),
             expected_schema="dev",
             expected_order_rows=((7, "eu"),),
+        ),
+        DeclaredVariableCliTestCase(
+            description="an integer default with integer allowed values takes an integer override",
+            declaration="[vars.lookback_days]\ndefault = 7\nallowed = [7, 14, 30]\n",
+            local_toml="[vars]\nlookback_days = 14\n",
+            argv=("build",),
+            expected_schema="dev",
+            expected_order_rows=((14, "eu"),),
+        ),
+        DeclaredVariableCliTestCase(
+            description="a decimal default takes an integer override",
+            declaration="[vars.lookback_days]\ndefault = 7.5\n",
+            local_toml="",
+            argv=("build", "--vars", "lookback_days=30"),
+            expected_schema="dev",
+            expected_order_rows=((30, "eu"),),
         ),
         DeclaredVariableCliTestCase(
             description="a declaration without a default takes the value another layer sets",
@@ -207,27 +223,54 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
             ),
         ),
         RejectedDeclaredVariableCliTestCase(
-            description="a default that is not a string fails at config load",
+            description="a text value for an integer default fails, naming the value",
+            declaration="[vars.lookback_days]\ndefault = 7\n",
+            local_toml='[vars]\nlookback_days = "seven"\n',
+            argv=("build",),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be an integer, as its default is, but is set to 'seven'",
+            ),
+        ),
+        RejectedDeclaredVariableCliTestCase(
+            description="a boolean command-line value for an integer default fails",
             declaration="[vars.lookback_days]\ndefault = 7\n",
             local_toml="",
-            argv=("build",),
-            expected_fragments=("error[D001]", "[vars.lookback_days] default must be a string"),
+            argv=("build", "--vars", "lookback_days=true"),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be an integer, as its default is, but is set to True",
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
-            description="a structured default fails at config load",
-            declaration='[vars.lookback_days]\ndefault = { days = "7" }\n',
+            description="a text job value for an integer default fails",
+            declaration="[vars.lookback_days]\ndefault = 7\n",
             local_toml="",
-            argv=("build",),
-            expected_fragments=("error[D001]", "[vars.lookback_days] default must be a string"),
+            argv=("build", "--select", "job:orders_job"),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be an integer, as its default is, but is set to '30'",
+            ),
         ),
         RejectedDeclaredVariableCliTestCase(
-            description="allowed values that are not strings fail at config load",
+            description="an integer allowed value doesn't admit the same number as text",
             declaration="[vars.lookback_days]\nallowed = [7, 14]\n",
+            local_toml='[vars]\nlookback_days = "7"\n',
+            argv=("build",),
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to a value that is not one of its allowed values: "
+                "7, 14",
+            ),
+        ),
+        RejectedDeclaredVariableCliTestCase(
+            description="allowed values that are tables fail at config load",
+            declaration='[vars.lookback_days]\nallowed = [{ days = "7" }]\n',
             local_toml="",
             argv=("build",),
             expected_fragments=(
                 "error[D001]",
-                "[vars.lookback_days] allowed must contain only strings",
+                "[vars.lookback_days] allowed must be a list of text, numbers or booleans",
             ),
         ),
     ],
