@@ -566,8 +566,8 @@ class GroupBackfillWindowTestCase:
 
 @dataclass(frozen=True)
 class WindowedBuildTestCase:
-    """A local build with a cursor window of `select`: the cursorless group's nodes and a model
-    without a cursor."""
+    """A local build with a cursor window of `select`: the cursorless group's nodes, a model
+    without a cursor, and an asset declared only for another target."""
 
     description: str
     select: tuple[str, ...]

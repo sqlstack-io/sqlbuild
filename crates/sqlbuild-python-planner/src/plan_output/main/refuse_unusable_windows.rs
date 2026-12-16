@@ -11,7 +11,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use crate::plan_output::_helpers::window_use::{python_window_use, window_use};
 use crate::plan_output::constants::{LOAD_COMMAND, UNBOUNDED_LOAD_HELP, UNUSED_WINDOW_HELP};
 
-/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that the nodes its own selection chose do not take (P001, as a window that leaves nothing to build); a planned Python asset or check takes it.
+/// Refuse a `request` whose cursor window would bound none of a loader's rows under `sqb load` (X000), or that the nodes its own selection chose do not take (P001, as a window that leaves nothing to build); a planned Python asset that runs on its target takes it.
 pub fn refuse_unusable_windows(
     request: &Bound<'_, PyAny>,
     pipeline: &Bound<'_, PyAny>,

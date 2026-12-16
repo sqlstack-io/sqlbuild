@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, PyStringMethods};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::plan_output::constants::{
-    CURSOR_ENTRY_FIELDS, CURSOR_WINDOW_FIELDS, LOADER_ENTRIES, PYTHON_WINDOW_KINDS,
+    CURSOR_ENTRY_FIELDS, CURSOR_WINDOW_FIELDS, LOADER_ENTRIES, PYTHON_WINDOW_KIND,
 };
 
 /// Whether the run `plan` belongs to sets a cursor window.
@@ -43,11 +43,13 @@ pub(crate) fn window_use(plan: &Bound<'_, PyAny>) -> PyResult<Option<(BTreeSet<S
     Ok(Some((unbounded, used)))
 }
 
-/// Whether the build `pipeline` plans a Python asset or check, which can read the cursor window at run time; nothing in its definition shows whether it does.
+/// Whether the build `pipeline` plans a Python asset that runs on its target, which can read the cursor window at run time; nothing in its definition shows whether it does.
 pub(crate) fn python_window_use(pipeline: &Bound<'_, PyAny>) -> PyResult<bool> {
     for entry in native_field(pipeline, "python_plan_entries")?.try_iter()? {
-        let kind: String = native_field(&entry?, "kind")?.str()?.to_string();
-        if PYTHON_WINDOW_KINDS.contains(&kind.as_str()) {
+        let entry: Bound<'_, PyAny> = entry?;
+        if native_field(&entry, "kind")?.str()?.to_cow()? == PYTHON_WINDOW_KIND
+            && native_field(&entry, "skip_reason")?.is_none()
+        {
             return Ok(true);
         }
     }

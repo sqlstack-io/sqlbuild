@@ -313,6 +313,13 @@ def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_n
             expected_windows="2|4\n",
         ),
         WindowedBuildTestCase(
+            description="an asset declared for another target doesn't take the window",
+            select=("refund_archive", "order_flags"),
+            expected_return_code=1,
+            expected_output="no selected node uses a cursor, so the window would be ignored",
+            expected_windows="",
+        ),
+        WindowedBuildTestCase(
             description="a build of only a model without a cursor refuses the window",
             select=("order_flags",),
             expected_return_code=1,
@@ -337,6 +344,14 @@ def test_given_a_windowed_build_with_a_python_asset_when_planned_then_the_asset_
                 'name = "orders"\nadapter = "duckdb"\n'
                 '[connections.local]\ndatabase = "warehouse.duckdb"\n'
                 '[targets.development]\nschema = "main"\n'
+                '[targets.production]\nschema = "production"\n'
+            ),
+            "python/nodes/assets/refund_archive/asset.py": (
+                "from sqlbuild.assets import asset\n\n\n"
+                '@asset(targets=["production"])\n'
+                "def refund_archive(ctx):\n"
+                '    """Archive refunds, on production only."""\n'
+                '    raise AssertionError("refund_archive ran on a target it is not declared for")\n'
             ),
             "sql/models/order_flags.sql": (
                 "MODEL (description 'Order flags.', materialized table);\nSELECT 1 AS flag\n"
