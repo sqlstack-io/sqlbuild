@@ -704,6 +704,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
