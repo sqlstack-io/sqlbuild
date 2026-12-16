@@ -2,7 +2,8 @@
 
 A declaration's `default` is the project's value, and a value outside its `allowed` values fails
 the compile whichever layer sets it, without printing the value. A default also fixes the type every
-layer must set, and an integer satisfies a decimal default.
+layer must set, and an integer satisfies a decimal default. Text an environment variable expands to
+is read as the default's type.
 """
 
 from __future__ import annotations
@@ -15,7 +16,9 @@ import pytest
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     DeclaredVariableCliTestCase,
+    EnvironmentVariableCliTestCase,
     RejectedDeclaredVariableCliTestCase,
+    RejectedEnvironmentVariableCliTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -55,6 +58,8 @@ _FILES: dict[str, str] = {
         '[settings]\nvars = { lookback_days = "90" }\n'
     ),
 }
+_FROM_ENVIRONMENT: str = '[vars]\nlookback_days = "${ENV:SQB_TEST_LOOKBACK_DAYS}"\n'
+_INTEGER_ALLOWED: str = "[vars.lookback_days]\ndefault = 7\nallowed = [7, 14, 30]\n"
 _DISALLOWED: str = (
     "variable 'lookback_days' is set to a value that is not one of its allowed values: "
     "'7', '14', '30'"
@@ -302,6 +307,111 @@ def test_given_a_disallowed_declaration_or_value_when_building_then_it_fails_wit
         dict.fromkeys(test_case.expected_fragments, True)
     ), output
     assert "6000017" not in output
+    assert not (tmp_path / "shop.duckdb").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EnvironmentVariableCliTestCase(
+            description="an integer default reads the environment's text as an integer",
+            declaration=_INTEGER_ALLOWED,
+            environment_value="14",
+            expected_order_rows=((14, "eu"),),
+        ),
+        EnvironmentVariableCliTestCase(
+            description="a decimal default reads the environment's whole number as an integer",
+            declaration="[vars.lookback_days]\ndefault = 7.5\n",
+            environment_value=" 30 ",
+            expected_order_rows=((30, "eu"),),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_environment_value_when_building_then_it_is_read_as_the_default_s_type(
+    test_case: EnvironmentVariableCliTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SQB_TEST_LOOKBACK_DAYS", test_case.environment_value)
+    write_files(
+        project_dir=tmp_path,
+        files=_FILES
+        | {
+            "sqlbuild_project.toml": _PROJECT_HEAD + test_case.declaration,
+            "sqlbuild_local.toml": _FROM_ENVIRONMENT,
+        },
+    )
+
+    exit_code: int = main(["--no-color", "--project-dir", str(tmp_path), "build"])
+
+    output: str = "".join(capsys.readouterr())
+    assert exit_code == 0, output
+    with duckdb.connect(str(tmp_path / "shop.duckdb"), read_only=True) as connection:
+        rows: list[tuple[object, ...]] = connection.sql("SELECT * FROM dev.orders").fetchall()
+    assert tuple(rows) == test_case.expected_order_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RejectedEnvironmentVariableCliTestCase(
+            description="text that isn't a number fails for an integer default",
+            declaration=_INTEGER_ALLOWED,
+            environment_value="seven",
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be an integer, as its default is, but is set to "
+                "'seven'",
+            ),
+        ),
+        RejectedEnvironmentVariableCliTestCase(
+            description="a decimal fails for an integer default",
+            declaration=_INTEGER_ALLOWED,
+            environment_value="7.5",
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' must be an integer, as its default is, but is set to "
+                "'7.5'",
+            ),
+        ),
+        RejectedEnvironmentVariableCliTestCase(
+            description="an integer outside allowed fails without printing it",
+            declaration=_INTEGER_ALLOWED,
+            environment_value="6000017",
+            expected_fragments=(
+                "error[P001]",
+                "variable 'lookback_days' is set to a value that is not one of its allowed values: "
+                "7, 14, 30",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_environment_value_of_another_type_when_building_then_it_fails(
+    test_case: RejectedEnvironmentVariableCliTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SQB_TEST_LOOKBACK_DAYS", test_case.environment_value)
+    write_files(
+        project_dir=tmp_path,
+        files=_FILES
+        | {
+            "sqlbuild_project.toml": _PROJECT_HEAD + test_case.declaration,
+            "sqlbuild_local.toml": _FROM_ENVIRONMENT,
+        },
+    )
+
+    exit_code: int = main(["--no-color", "--project-dir", str(tmp_path), "build"])
+
+    output: str = "".join(capsys.readouterr())
+    assert exit_code == 1, output
+    assert {fragment: fragment in output for fragment in test_case.expected_fragments} == (
+        dict.fromkeys(test_case.expected_fragments, True)
+    ), output
     assert not (tmp_path / "shop.duckdb").exists()
 
 

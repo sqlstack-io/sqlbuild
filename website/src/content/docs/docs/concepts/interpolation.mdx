@@ -101,6 +101,8 @@ Details:
   an allowed `"7"`.
 - `--vars batch=1` sets the integer `1`. For a text default, quote the value as JSON:
   `--vars 'batch="1"'`.
+- Text a `${...}` template gives, such as `"${ENV:LOOKBACK_DAYS}"`, is read as JSON for a default
+  that isn't text, so `LOOKBACK_DAYS=7` gives the integer `7` and `seven` fails with `P001`.
 - The allowed-values error never shows the rejected value, because it can come from an environment
   variable.
 - Without `default`, a declared variable takes any type and has no value until another layer sets

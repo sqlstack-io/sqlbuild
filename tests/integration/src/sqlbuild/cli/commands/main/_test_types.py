@@ -1968,6 +1968,26 @@ class DeclaredVariableCliTestCase:
 
 
 @dataclass(frozen=True)
+class EnvironmentVariableCliTestCase:
+    """One build whose declared variable takes its value from an environment variable."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedEnvironmentVariableCliTestCase:
+    """One build whose environment variable gives a value its declaration refuses."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RejectedDeclaredVariableCliTestCase:
     """One build that fails on a declaration or on a value outside its allowed values."""
 

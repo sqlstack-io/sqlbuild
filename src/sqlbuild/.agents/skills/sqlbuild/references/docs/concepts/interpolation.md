@@ -78,6 +78,51 @@ def grant_role(ctx):
     return ctx.vars["grants"]["primary_role"]
 ```
 
+### Declaring a variable
+
+Declare a variable in its own `[vars.<name>]` table in `sqlbuild_project.toml` to give it a
+description, a type and the values it may take. Targets, `sqlbuild_local.toml`, jobs and `--vars`
+keep setting plain values.
+
+```toml
+[vars.lookback_days]
+default = 7
+description = "Days of orders to reload."
+allowed = [7, 14, 30]
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `default` | any value but a date or time | The project's value, and the type every layer must set |
+| `description` | string | What the variable is for |
+| `allowed` | list of text, numbers or booleans | The values the variable may take, from any layer |
+
+All three keys are optional, and any other key fails with `D001`. A `default` outside `allowed`
+fails with `D001` when the config loads. A value from a target, the local file, a job or `--vars`
+that doesn't match the default's type, or isn't in `allowed`, fails compilation with `P001`:
+
+```text
+error[P001]: variable 'lookback_days' must be an integer, as its default is, but is set to 'seven'
+error[P001]: variable 'lookback_days' is set to a value that is not one of its allowed values: 7, 14, 30
+```
+
+Details:
+
+- Every layer takes text, integers, decimals, booleans, lists and tables. A TOML date or time fails
+  with `D001`; write it as text.
+- An integer satisfies a decimal default. A boolean never satisfies a number, and `7` never matches
+  an allowed `"7"`.
+- `--vars batch=1` sets the integer `1`. For a text default, quote the value as JSON:
+  `--vars 'batch="1"'`.
+- Text a `${...}` template gives, such as `"${ENV:LOOKBACK_DAYS}"`, is read as JSON for a default
+  that isn't text, so `LOOKBACK_DAYS=7` gives the integer `7` and `seven` fails with `P001`.
+- The allowed-values error never shows the rejected value, because it can come from an environment
+  variable.
+- Without `default`, a declared variable takes any type and has no value until another layer sets
+  one. Without `allowed`, it takes any value of its type.
+- In `sqlbuild_project.toml`, a table under `[vars]` declares a variable, so a table value goes in
+  its `default`. Only the project file declares variables; elsewhere a table is a value.
+
 ## Environment variables
 
 Inject shell environment variables with `@@ENV:NAME` in SQL (fails compilation if unset):

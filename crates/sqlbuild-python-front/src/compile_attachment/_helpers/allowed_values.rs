@@ -1,14 +1,19 @@
 //! Effective variable values must be of their declared default's type and ones their declaration allows.
 
+use crate::compile_attachment::constants::{TEMPLATE_OPEN, UNCHECKED_DECLARATION};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple};
+use pyo3::types::{
+    PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyStringMethods, PyTuple,
+};
+use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 
-/// Fail when a variable's effective value is not of its declared default's type, or is outside the values its declaration allows.
-pub(crate) fn reject_disallowed_values<'py>(
+/// Read templated text as its default's type, then refuse a wrong type or value unless unchecked.
+pub(crate) fn typed_values<'py>(
     project_config: &Bound<'py, PyAny>,
+    raw_vars: &Bound<'py, PyDict>,
     effective_vars: &Bound<'py, PyAny>,
 ) -> PyResult<()> {
     let py: Python<'py> = project_config.py();
@@ -16,11 +21,25 @@ pub(crate) fn reject_disallowed_values<'py>(
         native_field(project_config, "var_declarations")?.cast_into()?;
     let values: &Bound<'py, PyDict> = effective_vars.cast()?;
     for (name, declaration) in declarations.iter() {
-        let Some(value) = values.get_item(&name)? else {
+        let Some(mut value) = values.get_item(&name)? else {
             continue;
         };
         let default: Bound<'py, PyAny> = declaration.get_item("default")?;
         let expected: Kind = Kind::of(&default);
+        if !default.is_none()
+            && expanded_text(raw_vars.get_item(&name)?.as_ref(), &value)?
+            && let Some(read) = read_as(expected, &value)?
+        {
+            values.set_item(&name, &read)?;
+            value = read;
+        }
+        if declaration
+            .cast::<PyDict>()?
+            .get_item(UNCHECKED_DECLARATION)?
+            .is_some()
+        {
+            continue;
+        }
         if !default.is_none() && !expected.admits(Kind::of(&value)) {
             return Err(mistyped(py, &name, expected.named(), &value)?);
         }
@@ -31,6 +50,28 @@ pub(crate) fn reject_disallowed_values<'py>(
         return Err(disallowed(py, &name, &allowed)?);
     }
     Ok(())
+}
+
+/// Whether `value` is text a template in its raw value expanded to, such as `${ENV:LOOKBACK_DAYS}`.
+fn expanded_text(raw: Option<&Bound<'_, PyAny>>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let Some(raw) = raw.filter(|raw| raw.is_instance_of::<PyString>()) else {
+        return Ok(false);
+    };
+    Ok(value.is_instance_of::<PyString>()
+        && raw.cast::<PyString>()?.to_str()?.contains(TEMPLATE_OPEN))
+}
+
+/// `text` read as JSON, as `--vars KEY=VALUE` reads it, when that gives a value of the `expected` type.
+fn read_as<'py>(expected: Kind, text: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyAny>>> {
+    if expected == Kind::Text {
+        return Ok(None);
+    }
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(text.cast::<PyString>()?.to_str()?)
+    else {
+        return Ok(None);
+    };
+    let read: Bound<'py, PyAny> = json_value_to_python(text.py(), &json)?;
+    Ok(expected.admits(Kind::of(&read)).then_some(read))
 }
 
 /// A variable value's type; a boolean is not an integer.
