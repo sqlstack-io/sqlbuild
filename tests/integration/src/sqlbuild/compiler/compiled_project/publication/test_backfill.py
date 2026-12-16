@@ -15,13 +15,15 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BackfillExecutionTestCase,
     GroupBackfillWindowTestCase,
+    GroupLaunch,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    cursorless_group_case,
+    group_request,
     scheduled_worker,
     wait_for_run,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 
 @pytest.mark.parametrize(
@@ -179,24 +181,53 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             ).fetchone() == (1,)
 
 
-CURSORLESS_GROUP: Path = Path("benchmarks/duckshop/edge_cases/orchestration/cursorless_group")
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
         GroupBackfillWindowTestCase(
-            description="a group whose members load and build nothing with a cursor is refused",
+            description="a group whose members load and build nothing with a cursor is refused, "
+            "and runs without the window",
             group="orders_job_group",
-            expected_refusal="no node job group orders_job_group selects uses a cursor",
+            launches=[
+                GroupLaunch(
+                    window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
+                    expected_refused=True,
+                    expected_stderr="no node job group orders_job_group selects uses a cursor",
+                    expected_runs=0,
+                ),
+                GroupLaunch(window=(), expected_refused=False, expected_stderr="", expected_runs=3),
+            ],
             table_query="SELECT order_count FROM order_counts",
             expected_rows=[(3,)],
         ),
         GroupBackfillWindowTestCase(
-            description="a group with a loader that has cursor_column runs every member in the window",
+            description="a group with a loader that has cursor_column runs every member in the "
+            "window, which ends before payment 4",
             group="payments_job_group",
-            expected_refusal=None,
+            launches=[
+                GroupLaunch(
+                    window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
+                    expected_refused=False,
+                    expected_stderr="",
+                    expected_runs=3,
+                )
+            ],
             table_query="SELECT payment_total FROM payment_totals",
+            expected_rows=[(2 + 3,)],
+        ),
+        GroupBackfillWindowTestCase(
+            description="a group whose loader no source declares runs in the window, as its "
+            "cursor column may take it",
+            group="refunds_job_group",
+            launches=[
+                GroupLaunch(
+                    window=("--start-cursor-int", "2", "--end-cursor-int", "4"),
+                    expected_refused=False,
+                    expected_stderr="",
+                    expected_runs=2,
+                )
+            ],
+            table_query="SELECT sum(refund_seq) FROM __loader__staged_refunds",
             expected_rows=[(2 + 3,)],
         ),
     ],
@@ -205,58 +236,20 @@ CURSORLESS_GROUP: Path = Path("benchmarks/duckshop/edge_cases/orchestration/curs
 def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_node_takes_the_window(
     test_case: GroupBackfillWindowTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    files: dict[str, str] = {
-        "sql/sources/raw.yml": (CURSORLESS_GROUP / "sources.yml").read_text(),
-        **node_module_files(
-            "python/nodes/loaders/raw.py", (CURSORLESS_GROUP / "loaders.py").read_text()
-        ),
-        "sql/models/order_counts.sql": (CURSORLESS_GROUP / "order_counts.sql").read_text(),
-        "sql/models/payment_totals.sql": (CURSORLESS_GROUP / "payment_totals.sql").read_text(),
-    }
-    for folder in ("jobs", "job_groups"):
-        for path in sorted((CURSORLESS_GROUP / folder).glob("*.toml")):
-            files[f"orchestration/{folder}/{path.name}"] = path.read_text()
-    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
-        description=test_case.description,
-        model_sql="SELECT 1 AS amount",
-        warehouse_query="SELECT 1",
-        expected_status="success",
-        expected_rows=[],
-        default_job_files={},
-        files=files,
-    )
+    worker_case: WorkerExecutionTestCase = cursorless_group_case(test_case.description)
     with scheduled_worker(tmp_path, monkeypatch, worker_case) as worker:
         run_id: str = str(uuid4())
-        request: list[str] = [
-            str(Path(sys.executable).with_name("sqb")),
-            "admin",
-            "--database-env",
-            "SQLBUILD_SCHEDULER_TEST_STORE",
-            "request-run",
-            worker.api.location_id,
-            test_case.group,
-            "--target",
-            "development",
-            "--run-id",
-            run_id,
-            "--reason",
-            "Backfill a window of the group",
-            "--json",
-        ]
-        window: list[str] = ["--start-cursor-int", "2", "--end-cursor-int", "4"]
-        requested: subprocess.CompletedProcess[str] = subprocess.run(
-            [*request, *window], capture_output=True, text=True, timeout=10, check=False
-        )
-        if test_case.expected_refusal is not None:
-            assert requested.returncode != 0, requested.stdout
-            assert test_case.expected_refusal in requested.stderr
-            with sqlite3.connect(worker.control_store) as control:
-                assert control.execute("SELECT count(*) FROM sqb_runs").fetchone() == (0,)
-            requested = subprocess.run(
-                request, capture_output=True, text=True, timeout=10, check=False
+        request: list[str] = group_request(worker.api.location_id, test_case.group, run_id)
+        for launch in test_case.launches:
+            requested: subprocess.CompletedProcess[str] = subprocess.run(
+                [*request, *launch.window], capture_output=True, text=True, timeout=10, check=False
             )
-        assert requested.returncode == 0, requested.stderr
-        assert json.loads(requested.stdout) == {"run_id": run_id, "applied": True}
+            assert (requested.returncode != 0) == launch.expected_refused, requested.stderr
+            assert launch.expected_stderr in requested.stderr
+            with sqlite3.connect(worker.control_store) as control:
+                assert control.execute("SELECT count(*) FROM sqb_runs").fetchone() == (
+                    launch.expected_runs,
+                )
         completed: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, run_id=run_id
         )

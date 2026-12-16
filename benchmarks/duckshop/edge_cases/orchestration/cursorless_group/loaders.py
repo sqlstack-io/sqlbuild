@@ -1,4 +1,4 @@
-"""A loader without a cursor beside one whose cursor_column takes a backfill's window."""
+"""A loader without a cursor beside loaders whose cursor_column takes a backfill's window."""
 
 from sqlbuild.loaders import loader
 
@@ -18,6 +18,18 @@ def raw_payments(ctx):
     end = None if ctx.cursor_end is None else int(ctx.cursor_end)
     return [
         {"payment_seq": seq}
+        for seq in PAYMENT_SEQUENCES
+        if (start is None or seq >= start) and (end is None or seq < end)
+    ]
+
+
+@loader(write_strategy="delete_insert", cursor_column="refund_seq")
+def staged_refunds(ctx):
+    """Refunds staged in the load's window, for other loaders to read; no source declares them."""
+    start = None if ctx.cursor_value is None else int(ctx.cursor_value)
+    end = None if ctx.cursor_end is None else int(ctx.cursor_end)
+    return [
+        {"refund_seq": seq}
         for seq in PAYMENT_SEQUENCES
         if (start is None or seq >= start) and (end is None or seq < end)
     ]

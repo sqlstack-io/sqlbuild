@@ -2391,6 +2391,53 @@ LOADED_ORDER_FILES: dict[str, str] = {
 }
 
 
+CURSORLESS_GROUP: Path = Path("benchmarks/duckshop/edge_cases/orchestration/cursorless_group")
+
+
+def cursorless_group_case(description: str) -> WorkerExecutionTestCase:
+    """The cursorless group edge case's loaders, models, jobs and groups for a worker."""
+    files: dict[str, str] = {
+        "sql/sources/raw.yml": (CURSORLESS_GROUP / "sources.yml").read_text(),
+        **node_module_files(
+            "python/nodes/loaders/raw.py", (CURSORLESS_GROUP / "loaders.py").read_text()
+        ),
+        "sql/models/order_counts.sql": (CURSORLESS_GROUP / "order_counts.sql").read_text(),
+        "sql/models/payment_totals.sql": (CURSORLESS_GROUP / "payment_totals.sql").read_text(),
+    }
+    for folder in ("jobs", "job_groups"):
+        for path in sorted((CURSORLESS_GROUP / folder).glob("*.toml")):
+            files[f"orchestration/{folder}/{path.name}"] = path.read_text()
+    return WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="success",
+        expected_rows=[],
+        default_job_files={},
+        files=files,
+    )
+
+
+def group_request(location_id: str, group: str, run_id: str) -> list[str]:
+    """`sqb admin request-run` of `group` as run `run_id`, without a window."""
+    return [
+        str(Path(sys.executable).with_name("sqb")),
+        "admin",
+        "--database-env",
+        "SQLBUILD_SCHEDULER_TEST_STORE",
+        "request-run",
+        location_id,
+        group,
+        "--target",
+        "development",
+        "--run-id",
+        run_id,
+        "--reason",
+        "Backfill a window of the group",
+        "--json",
+    ]
+
+
 INTERMEDIATE_LOADER_FILES: dict[str, str] = {
     "sql/sources/shipments.yml": Path(
         "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"

@@ -539,13 +539,24 @@ class BackfillExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class GroupLaunch:
+    """One request to run a group: its window, and what the request and the run count show."""
+
+    window: tuple[str, ...]
+    expected_refused: bool
+    # A fragment of the refusal; empty when the request applies.
+    expected_stderr: str
+    # The runs recorded once the request returns: the group and each of its members.
+    expected_runs: int
+
+
+@dataclass(frozen=True)
 class GroupBackfillWindowTestCase:
-    """A backfill of a group, and the table its last member builds once the group runs."""
+    """Requests to run a group under one run ID, and the table its last member builds."""
 
     description: str
     group: str
-    # A fragment of the request's refusal, after which the group runs without a window.
-    expected_refusal: str | None
+    launches: list[GroupLaunch]
     table_query: str
     expected_rows: list[tuple[int]]
 

@@ -88,9 +88,8 @@ pub(crate) async fn request_job_run_in(
         Some(credentials) => known_job(transaction, (&context, credentials), request).await?,
         None => transaction,
     };
-    let (transaction, frozen) =
+    let (mut transaction, frozen) =
         frozen_job_request(transaction, (&context, planner), request).await?;
-    let mut transaction = refuse_unused_window(transaction, &frozen).await?;
     if let Some(credentials) = credentials {
         (transaction, context) = authorize_execution(
             transaction,
@@ -99,6 +98,7 @@ pub(crate) async fn request_job_run_in(
         )
         .await?;
     }
+    let transaction = refuse_unused_window(transaction, &frozen).await?;
     let (transaction, _) = publish_request(transaction, &frozen).await?;
     let transaction =
         record_authored(transaction, &context, (request.run_id, &json!(request))).await?;
@@ -108,7 +108,7 @@ pub(crate) async fn request_job_run_in(
     Ok((transaction, true))
 }
 
-/// Refuses a group backfill whose members build no node its window bounds: a model with a cursor, or a source its loader loads by cursor_column. A group run never plans, so each member would build in full. A group selecting nothing is left alone, as a plan of no nodes is.
+/// Refuses a group backfill whose members build no node its window bounds: a model with a cursor, or a source its loader loads by cursor_column. A group run never plans, so each member would build in full. A group selecting nothing is left alone, as a plan of no nodes is, and so is one with a loader no source declares, whose cursor column its published definition doesn't hold. Runs only once the person may run every node, so a refusal tells nothing about nodes they can't see.
 async fn refuse_unused_window(
     transaction: ControlTransaction,
     frozen: &RunRequest,
@@ -125,7 +125,10 @@ async fn refuse_unused_window(
     };
     let windowed = |node: &SnapshotNode| match node.kind.as_str() {
         "model" => set(node, "/config/cursor"),
-        "source" => set(node, "/entry/loader") && set(node, "/entry/cursor_column"),
+        "source" => {
+            set(node, "/entry/loader")
+                && (set(node, "/entry/cursor_column") || set(node, "/intermediate_loader"))
+        }
         _ => false,
     };
     if nodes.values().any(windowed) {
