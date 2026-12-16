@@ -54,6 +54,8 @@ pub(crate) async fn named_jobs_run(
         wait_reasons: BTreeMap::new(),
         dependency_failure: BTreeMap::new(),
         start_by: BTreeMap::new(),
+        not_before: BTreeMap::new(),
+        not_waited_for: BTreeMap::new(),
         pin_version: true,
     };
     let frozen: BTreeMap<&str, &RunRequest> = members

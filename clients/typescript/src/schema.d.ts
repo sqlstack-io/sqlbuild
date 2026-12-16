@@ -3458,6 +3458,9 @@ export interface components {
         };
         JobMember: {
             job_key: string;
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too. */
+            not_waited_for: string[];
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
             start_by?: null | components["schemas"]["StartBy"];
@@ -4145,6 +4148,13 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
         };
+        /** @description An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none. */
+        NotWaitedFor: {
+            job_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
+            status?: null | components["schemas"]["RunStatus"];
+        };
         /** @description Output of one stream that was not recorded because it exceeded `max_output_bytes`. */
         OmittedOutput: {
             /** Format: int64 */
@@ -4616,14 +4626,22 @@ export interface components {
             jobs?: {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream of it by lineage that `wait_for = { exclude }` keeps it from waiting for. */
+            not_waited_for?: string[];
+            /** @description Node by node, why it waits for, or reads without waiting for, each upstream member. */
+            reasons?: components["schemas"]["WaitReason"][];
             selection: string[];
             /**
              * Format: int32
              * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
              */
             stage: number;
+            start_by?: null | components["schemas"]["StartBy"];
             /** @description The nodes the members it waits for, directly or through others, build before it, which its plan counts as built. */
             upstream?: string[];
+            /** @description The members it waits for, from the lineage between their nodes, as the group's job record lists them. */
+            waits_for?: string[];
         };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {
@@ -5134,6 +5152,13 @@ export interface components {
             due_at: string;
             /** @enum {string} */
             kind: "retry_delay";
+        } | {
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            kind: "not_before";
+            time: string;
+            timezone: string;
         };
         /** @description A target whose Recall delivery needs attention: its finished server runs have waited too long for its store, or its location's passes keep failing. */
         RecallBacklog: {
@@ -6018,6 +6043,8 @@ export interface components {
             node_counts_json: {
                 [key: string]: number;
             };
+            /** @description A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run. */
+            not_waited_for?: components["schemas"]["NotWaitedFor"][];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
             parent_run_id?: string | null;
@@ -6891,7 +6918,7 @@ export interface components {
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
         };
-        /** @description The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started. */
+        /** @description A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started. */
         StartBy: {
             /** @description The time of day, as `HH:MM`. */
             time: string;

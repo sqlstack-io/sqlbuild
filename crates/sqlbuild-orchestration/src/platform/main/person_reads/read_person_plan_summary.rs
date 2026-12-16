@@ -7,7 +7,9 @@ use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::plans::plan_members::planned_summary;
 use crate::platform::constants::PLAN_TIMINGS_KEY;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
-use crate::platform::models::{LocationWorkOutcome, PlanSummaryRead, PlanTimings};
+use crate::platform::models::{
+    LocationWork, LocationWorkOutcome, PlanMember, PlanSummaryRead, PlanTimings,
+};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
@@ -27,6 +29,10 @@ pub async fn read_person_plan_summary(
         },
         None => None,
     };
+    let members: Vec<PlanMember> = match &record.request_json.work {
+        LocationWork::Plan { members, .. } => members.clone(),
+        _ => Vec::new(),
+    };
     let progress = record.progress;
     let answered_seconds: Option<f64> = record
         .completed_at
@@ -34,7 +40,7 @@ pub async fn read_person_plan_summary(
     let outcome: Option<LocationWorkOutcome> =
         record.result_json.map(|result| match result.outcome {
             LocationWorkOutcome::Plan { document, diffs } => LocationWorkOutcome::Plan {
-                document: planned_summary(&document),
+                document: planned_summary(&document, &members),
                 diffs,
             },
             outcome => outcome,
