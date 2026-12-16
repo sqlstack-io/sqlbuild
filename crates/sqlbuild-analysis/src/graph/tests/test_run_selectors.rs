@@ -101,7 +101,7 @@ fn given_run_and_audit_selectors_when_unresolvable_then_fails_with_message() {
             select: &["audit:orders_match_payments"],
             expected_error: (
                 "S010",
-                "selector 'audit:orders_match_payments' selects an audit; only plan, build, test, audit and check select audits",
+                "selector 'audit:orders_match_payments' selects an audit; only plan, build, test and audit select audits",
                 None,
             ),
         },

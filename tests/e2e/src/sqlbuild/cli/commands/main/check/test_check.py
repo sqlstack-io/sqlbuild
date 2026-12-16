@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.check._test_types import (
     CheckCommandTestCase,
+    PastRunCheckCommandTestCase,
     ReadSidePythonCheckCommandTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.check.helpers import (
@@ -399,3 +401,81 @@ def test_given_python_check_dependency_result_when_persisted_then_check_reads_re
     assert check_result.returncode == test_case.expected_check_returncode, check_output
     for fragment in test_case.expected_check_fragments:
         assert fragment in check_output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PastRunCheckCommandTestCase(
+            description="failed: reruns only the checks that failed in the run",
+            build_command=("--no-color", "build"),
+            check_command=("--no-color", "check", "failed:{run}"),
+            expected_returncode=1,
+            expected_fragments=(
+                "fail_orders_export",
+                "false_orders_export",
+                "exception_orders_export",
+            ),
+            expected_absent_fragments=("check_orders_export", "check_orders_asset", "E001"),
+        ),
+        PastRunCheckCommandTestCase(
+            description="build --exclude failed: leaves out the checks that failed in the run",
+            build_command=("--no-color", "build"),
+            check_command=("--no-color", "build", "--exclude", "failed:{run}"),
+            expected_returncode=0,
+            expected_fragments=("check_orders_export",),
+            expected_absent_fragments=(
+                "fail_orders_export",
+                "false_orders_export",
+                "exception_orders_export",
+            ),
+        ),
+        PastRunCheckCommandTestCase(
+            description="run: of a run with no checks is refused",
+            build_command=("--no-color", "build", "totals"),
+            check_command=("--no-color", "check", "run:{run}"),
+            expected_returncode=1,
+            expected_fragments=("C682",),
+            expected_absent_fragments=("E001",),
+        ),
+        PastRunCheckCommandTestCase(
+            description="audit: is refused with a pointer to sqb audit",
+            build_command=("--no-color", "build", "totals"),
+            check_command=("--no-color", "check", "audit:totals_id_not_null"),
+            expected_returncode=1,
+            expected_fragments=("C682", "sqb audit"),
+            expected_absent_fragments=("E001",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_past_build_when_checking_with_run_or_audit_selectors_then_selects_its_checks(
+    tmp_path: Path,
+    test_case: PastRunCheckCommandTestCase,
+) -> None:
+    project_dir: Path = prepare_python_check_project(tmp_path=tmp_path)
+    (project_dir / "sql" / "models").mkdir(parents=True, exist_ok=True)
+    (project_dir / "sql" / "models" / "totals.sql").write_text(
+        "MODEL (description 'Totals.', materialized table, "
+        "columns (id (type INTEGER, audits [not_null])));\n"
+        "SELECT 1 AS id\n"
+    )
+    run_sqb(command=test_case.build_command, project_dir=project_dir)
+    with sqlite3.connect(project_dir / "logs" / "recall.sqlite3") as store:
+        [(run_id,)] = store.execute(
+            "SELECT run_id FROM recall_events WHERE run_id IS NOT NULL "
+            "GROUP BY run_id ORDER BY MIN(occurred_at) DESC LIMIT 1"
+        ).fetchall()
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=tuple(part.format(run=run_id) for part in test_case.check_command),
+        project_dir=project_dir,
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_returncode, output
+    fragment: str
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output
+    for fragment in test_case.expected_absent_fragments:
+        assert fragment not in output, output

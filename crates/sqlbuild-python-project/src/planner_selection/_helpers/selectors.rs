@@ -6,13 +6,12 @@ use crate::job_settings::main::graph_with_jobs::graph_with_jobs;
 use crate::planner_selection::_helpers::past_runs::with_audits_and_runs;
 use crate::planner_selection::main::py_strings::py_strings;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
+use pyo3::types::PyFrozenSet;
 use pyo3::types::PyString;
-use pyo3::types::{PyBool, PyFrozenSet};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::resolve_selectors::resolve_selectors;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::graph::main::project::graph_from_view_mappings::graph_from_view_mappings;
 use crate::graph::models::GraphViewMappings;
@@ -20,9 +19,6 @@ use crate::graph::models::KeyCache;
 use crate::graph::models::NativeProjectGraph;
 use crate::planner_selection::models::Carrier;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
-use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
-use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
-use sqlbuild_python_base::records::types::RecordId;
 
 pub(crate) const VIEW_OPTIONS: &[&str] = &[
     "all_keys",
@@ -31,52 +27,6 @@ pub(crate) const VIEW_OPTIONS: &[&str] = &[
     "tag_index",
     "path_index",
 ];
-
-/// The parsed selector as Python's `ParsedSelector` or `PathSelector`.
-pub(crate) fn parsed_selector<'py>(
-    carrier: &Carrier<'py>,
-    parsed: ParsedSelector,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = carrier.py();
-    match parsed {
-        ParsedSelector::Kind {
-            kind,
-            value,
-            upstream,
-            downstream,
-        } => new_record_with(
-            py,
-            RecordId::ParsedSelector,
-            &[
-                ("kind", enum_from_value(py, RecordId::SelectorKind, kind)?),
-                ("value", carrier.back(&value)?.into_any()),
-                ("upstream", PyBool::new(py, upstream).to_owned().into_any()),
-                (
-                    "downstream",
-                    PyBool::new(py, downstream).to_owned().into_any(),
-                ),
-            ],
-        ),
-        ParsedSelector::Path {
-            start,
-            end,
-            upstream,
-            downstream,
-        } => new_record_with(
-            py,
-            RecordId::PathSelector,
-            &[
-                ("start_name", carrier.back(&start)?.into_any()),
-                ("end_name", carrier.back(&end)?.into_any()),
-                ("upstream", PyBool::new(py, upstream).to_owned().into_any()),
-                (
-                    "downstream",
-                    PyBool::new(py, downstream).to_owned().into_any(),
-                ),
-            ],
-        ),
-    }
-}
 
 pub(crate) fn graph_names(graph: &ProjectGraph) -> Vec<String> {
     graph.names.iter().map(|(name, _)| name.clone()).collect()

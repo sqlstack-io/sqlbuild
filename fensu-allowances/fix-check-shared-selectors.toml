@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 128
+reason = "sqb check selects the checks a past run's run:, failed: and skipped: name, refuses audit: with a pointer to sqb audit, and build's --exclude of a past run leaves out its failed checks, all through the shared selector parser and resolver instead of a Python-only selector record."

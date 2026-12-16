@@ -12,8 +12,12 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use sqlbuild_analysis::python_selection::models::RunSelection;
+use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
+use sqlbuild_core::check_command::main::audit_selector_error::audit_selector_error;
 use sqlbuild_core::check_command::main::check_exit_code::check_exit_code;
+use sqlbuild_core::check_command::main::no_checks_error::no_checks_error;
 use sqlbuild_core::check_command::main::render_check_summary::render_check_summary;
 use sqlbuild_core::check_command::main::validate_check_selection::validate_check_selection;
 use sqlbuild_core::check_command::models::CheckResultText;
@@ -24,6 +28,7 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_relation_targets::build_project_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
@@ -38,8 +43,8 @@ use sqlbuild_python_planner::planner_entries::main::plans::build_relation_comman
 use sqlbuild_python_project::graph::main::nodes::sql_ref_key::sql_ref_key;
 use sqlbuild_python_project::graph::main::nodes::transitive_closure_many::transitive_closure_many;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
+use sqlbuild_python_project::graph::main::python_nodes::python_sql_nodes::python_sql_nodes;
 use sqlbuild_python_project::planner_phases::main::object::object;
-use sqlbuild_python_project::planner_selection::main::parse_project_selector::parse_project_selector;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 use crate::bindings::_helpers::build_command::verdicts::BuildVerdicts;
@@ -61,6 +66,9 @@ use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_tar
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_names::python_node_names;
+use sqlbuild_selector_syntax::selector::constants::{AUDIT_KIND, INTERSECTION_SEPARATOR};
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 const GRAPH_OPERATOR_CODE: &str = "C681";
 const GRAPH_OPERATOR_MESSAGE: &str = "sqb check selectors do not support graph operators; \
@@ -93,26 +101,107 @@ fn empty_tuple(py: Python<'_>) -> Bound<'_, PyAny> {
     PyTuple::empty(py).into_any()
 }
 
-/// Refuse `+`, `~` and path selectors, splitting selectors as Python's `split` does.
-fn refuse_graph_selectors(py: Python<'_>, selectors: &[Bound<'_, PyAny>]) -> PyResult<()> {
-    let path_selector: Bound<'_, PyAny> = record_class(py, RecordId::PathSelector)?;
-    for selector in selectors {
-        for token in selector.call_method0("split")?.try_iter()? {
-            for part in token?.call_method1("split", (",",))?.try_iter()? {
-                let parsed: Bound<'_, PyAny> = parse_project_selector(part?.cast::<PyString>()?)?;
-                if parsed.is_instance(&path_selector)?
-                    || native_field(&parsed, "upstream")?.is_truthy()?
-                    || native_field(&parsed, "downstream")?.is_truthy()?
-                {
-                    return Err(user_error(
-                        py,
-                        (GRAPH_OPERATOR_CODE, GRAPH_OPERATOR_MESSAGE),
-                    ));
-                }
+/// Refuse `+`, `~` and path selectors, and `audit:`, which names no check; a part that doesn't parse is left for resolution to report.
+fn refuse_unsupported_selectors(py: Python<'_>, selectors: &[String]) -> PyResult<()> {
+    let parts = selectors
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+        .flat_map(|token| token.split(INTERSECTION_SEPARATOR));
+    for part in parts {
+        match parse_selector(part) {
+            Ok(ParsedSelector::Path { .. })
+            | Ok(ParsedSelector::Kind { upstream: true, .. })
+            | Ok(ParsedSelector::Kind {
+                downstream: true, ..
+            }) => {
+                return Err(user_error(
+                    py,
+                    (GRAPH_OPERATOR_CODE, GRAPH_OPERATOR_MESSAGE),
+                ));
             }
+            Ok(ParsedSelector::Kind { kind, .. }) if kind == AUDIT_KIND => {
+                return Err(selection_error(py, &audit_selector_error(part)));
+            }
+            _ => {}
         }
     }
     Ok(())
+}
+
+/// The checks of selectors that name past runs, resolved as build resolves them: a past run contributes its checks, any other selector must name checks, and selecting none is refused.
+fn past_run_check_names<'py>(
+    (request, invocation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    graph: &Bound<'py, PyAny>,
+    (select, exclude): (&[String], &[String]),
+) -> PyResult<Bound<'py, PyFrozenSet>> {
+    let py: Python<'py> = graph.py();
+    let project_graph: Bound<'py, PyAny> = build_project_graph(
+        py,
+        Some(keywords(
+            py,
+            &[
+                (
+                    "discovered_inputs",
+                    native_field(invocation, "discovered_inputs")?,
+                ),
+                ("adapter", native_field(invocation, "adapter")?),
+                ("selected_target", native_field(request, "selected_target")?),
+                (
+                    "no_sql_validation",
+                    native_field(request, "no_sql_validation")?,
+                ),
+                ("cli_vars", native_field(request, "cli_vars")?),
+            ],
+        )?),
+    )?;
+    let check_kind: Bound<'py, PyAny> =
+        host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
+    let is_check = |name: &str| -> PyResult<bool> {
+        node_kind(graph, &PyString::new(py, name).into_any())?.eq(&check_kind)
+    };
+    let named: Vec<String> = select
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+        .filter(|token| !names_audits_or_runs(&[(*token).to_owned()]))
+        .map(str::to_owned)
+        .collect();
+    if !named.is_empty() {
+        let RunSelection {
+            sql_keys,
+            python_node_names,
+        } = python_sql_nodes(&project_graph, graph, (&named, &[]))?;
+        let mut non_checks: Vec<String> = sql_keys
+            .iter()
+            .map(|(kind, name)| format!("{kind}:{name}"))
+            .collect();
+        for name in python_node_names {
+            if !is_check(&name)? {
+                non_checks.push(name);
+            }
+        }
+        validate_check_selection(&non_checks).map_err(|error| selection_error(py, &error))?;
+    }
+    let mut checks: Vec<String> = Vec::new();
+    if select.is_empty() {
+        let excluded: Vec<String> =
+            python_sql_nodes(&project_graph, graph, (exclude, &[]))?.python_node_names;
+        for node in native_field(graph, "nodes")?.try_iter()? {
+            let name: String = native_field(&node?, "name")?.extract()?;
+            if is_check(&name)? && !excluded.contains(&name) {
+                checks.push(name);
+            }
+        }
+    } else {
+        for name in python_sql_nodes(&project_graph, graph, (select, exclude))?.python_node_names {
+            if is_check(&name)? {
+                checks.push(name);
+            }
+        }
+        if checks.is_empty() {
+            return Err(selection_error(py, &no_checks_error(select)));
+        }
+    }
+    PyFrozenSet::new(py, checks)
 }
 
 fn python_nodes<'py>(
@@ -133,17 +222,18 @@ fn node_kind<'py>(
 
 /// The selected check names: selected checks, or every check minus excluded nodes.
 fn selected_check_names<'py>(
-    request: &Bound<'py, PyAny>,
+    (request, invocation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     graph: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
     let py: Python<'py> = graph.py();
     let select: Bound<'py, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
-    let selectors: Vec<Bound<'py, PyAny>> = select
-        .try_iter()?
-        .chain(exclude.try_iter()?)
-        .collect::<PyResult<_>>()?;
-    refuse_graph_selectors(py, &selectors)?;
+    let (selected, excluded): (Vec<String>, Vec<String>) = (select.extract()?, exclude.extract()?);
+    let selectors: Vec<String> = selected.iter().chain(&excluded).cloned().collect();
+    refuse_unsupported_selectors(py, &selectors)?;
+    if names_audits_or_runs(&selectors) {
+        return past_run_check_names((request, invocation), graph, (&selected, &excluded));
+    }
     let check_kind: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
     if select.is_truthy()? {
@@ -278,16 +368,17 @@ fn compile_pipeline<'py>(
 /// The discovered Python graph, after refusing unit-test selectors, and the selected checks.
 fn python_selection<'py>(
     request: &Bound<'py, PyAny>,
-    discovered: &Bound<'py, PyAny>,
+    invocation: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyFrozenSet>)> {
-    let _py: Python<'py> = request.py();
-    let python_graph: Bound<'py, PyAny> = python_node_graph(discovered)?;
+    let discovered: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?;
+    let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
     reject_unit_test_selectors(
         &native_field(request, "select")?,
         &native_field(request, "exclude")?,
-        discovered,
+        &discovered,
     )?;
-    let check_names: Bound<'py, PyFrozenSet> = selected_check_names(request, &python_graph)?;
+    let check_names: Bound<'py, PyFrozenSet> =
+        selected_check_names((request, invocation), &python_graph)?;
     Ok((python_graph, check_names))
 }
 
@@ -298,10 +389,9 @@ fn prepare<'py>(
     let py: Python<'py> = request.py();
     let discovered: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?;
     let adapter: Bound<'py, PyAny> = native_field(invocation, "adapter")?;
-    let (planning_graph, planning_names) = python_selection(request, &discovered)?;
+    let (python_graph, check_names) = python_selection(request, invocation)?;
     let pipeline: Bound<'py, PyAny> =
-        compile_pipeline(request, invocation, (&planning_graph, &planning_names))?;
-    let (python_graph, check_names) = python_selection(request, &discovered)?;
+        compile_pipeline(request, invocation, (&python_graph, &check_names))?;
     let mut check_functions: Vec<Bound<'py, PyAny>> = Vec::new();
     for check in native_field(&discovered, "check_functions")?.try_iter()? {
         let check: Bound<'py, PyAny> = check?;

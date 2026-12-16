@@ -175,7 +175,8 @@ is in the selection: when the build doesn't build the target, the audit runs aft
 against the target as it is. `sqb plan` lists audits selected by name under `Audits`, and its
 `--json` output under `audits`.
 
-`plan`, `build`, `test`, `audit` and `check` accept `audit:`; other commands reject it with `S010`.
+`plan`, `build`, `test` and `audit` accept `audit:`; `check` rejects it with `C682` and points to
+`sqb audit`, and other commands reject it with `S010`.
 
 ## Graph expansion
 
@@ -319,7 +320,8 @@ sqb plan failed:0192c1a4+ --server https://control.example.com --location-id <uu
 ```
 
 `plan`, `build`, `test`, `audit` and `check` read past runs; other commands reject run selectors with
-`S010`. `check` reads only the run's nodes, never its settings.
+`S010`. `check` reads only the run's checks, never its settings, and rejects a run with no checks
+with `C682`.
 
 ### Details
 

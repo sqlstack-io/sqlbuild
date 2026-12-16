@@ -23,7 +23,7 @@ pub(crate) fn audit(graph: &ProjectGraph, value: &str) -> Resolved {
             UNMAPPED_KIND_CODE,
             format!(
                 "selector '{AUDIT_KIND}{KIND_SEPARATOR}{value}' selects an audit; \
-                 only plan, build, test, audit and check select audits"
+                 only plan, build, test and audit select audits"
             ),
         ));
     };

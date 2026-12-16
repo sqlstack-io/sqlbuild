@@ -38,6 +38,7 @@ sqlbuild-pysource.workspace = true
 sqlbuild-python-base.workspace = true
 sqlbuild-python-front.workspace = true
 sqlbuild-python-project.workspace = true
+sqlbuild-selector-syntax.workspace = true
 sqlbuild-python-planner.workspace = true
 sqlbuild-python-compile.workspace = true
 sqlbuild-python-output.workspace = true

@@ -21,7 +21,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | Flag | Description |
 |------|-------------|
 | `SELECTOR ...` | Positional selectors, the same as `--select` |
-| `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, or graph expansion) |
+| `--select`, `-s` | Select checks to run (by name, `check:`, `tag:`, graph expansion, or the checks a past run's `run:`, `failed:` or `skipped:` names) |
 | `--exclude` | Exclude checks from the selection |
 | `--server`, `--location-id`, `--ca-cert` | Read the runs that [`run:`, `failed:` and `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) name from this server's runs of the location, with your [`sqb login`](login.md) session, instead of the local Recall history |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` is an alias) |
@@ -30,7 +30,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--vars` | Override project variables with a JSON object or `KEY=VALUE`; repeatable ([Project variables](../concepts/interpolation.md#project-variables)) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
-Selecting a non-check node is rejected; use [`sqb build`](build.md) to run assets.
+Selecting a non-check node is rejected; use [`sqb build`](build.md) to run assets. `audit:` is rejected with `C682`; use [`sqb audit`](audit.md) to run audits.
 
 ## Examples
 
@@ -43,6 +43,9 @@ sqb check +check_orders_exported
 
 # Run checks by tag
 sqb check tag:exports
+
+# Rerun the checks that failed in a past run
+sqb check failed:20261125T1426
 
 # Print results as JSON
 sqb check --json

@@ -1,7 +1,9 @@
+pub mod audit_selector_error;
 pub mod check_exit_code;
 pub mod check_group_header;
 pub mod check_group_label;
 pub mod check_json;
+pub mod no_checks_error;
 pub mod render_check_row;
 pub mod render_check_summary;
 pub mod validate_check_selection;
