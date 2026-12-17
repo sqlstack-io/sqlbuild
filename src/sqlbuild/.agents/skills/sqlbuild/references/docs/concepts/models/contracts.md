@@ -46,7 +46,9 @@ Do this when column lists may not match the SQL, such as lists carried over from
 migration. Models that need a contract then opt in with `contract enforced`.
 
 Declared types are checked and cast whatever the contract; see
-[Type Enforcement](type-enforcement.md).
+[Type Enforcement](type-enforcement.md). Declared nullability is stored and a
+`NULL` in a `nullable false` column fails the build whatever the contract; see
+[Declaring nullability](schemas.md#declaring-nullability).
 
 ## What fails and when
 
@@ -83,8 +85,8 @@ dynamic models are checked right after they are created or changed, by column na
 
 Runtime checks accept the type synonyms and defaults that compile time accepts, such as `DATETIME`
 listed as `TIMESTAMP` or `DECIMAL` as `DECIMAL(18,3)` on DuckDB. A declared timestamp precision isn't
-checked when the warehouse lists the column without one, as PostgreSQL does. Runtime checks don't
-look at nulls. Add a `not_null` audit to check for nulls at runtime.
+checked when the warehouse lists the column without one, as PostgreSQL does. Runtime contract
+checks don't look at nulls; `nullable false` refuses them on every build.
 
 ## Starting from an existing warehouse
 

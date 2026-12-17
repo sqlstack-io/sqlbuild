@@ -25,7 +25,6 @@ use crate::build_progress::_helpers::transient_status::progress_spinners_disable
 use crate::build_progress::constants::CLEAR_LINE;
 use crate::build_progress::constants::HIDE_CURSOR;
 use crate::build_progress::constants::SHOW_CURSOR;
-use crate::build_progress::constants::SPINNER_FRAMES;
 use crate::build_progress::constants::SPINNER_TICK_SECONDS;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
@@ -41,6 +40,7 @@ use pyo3::pymethods;
 use pyo3::types::PyDict;
 use pyo3::types::PyTuple;
 use sqlbuild_core::cli_text::models::CliStyle;
+use sqlbuild_core::constants::SPINNER_FRAMES;
 use sqlbuild_core::progress::main::claim_progress_terminal::claim_progress_terminal;
 use sqlbuild_core::progress::main::close_progress_projection::close_progress_projection;
 use sqlbuild_core::progress::main::completion_phase_line::completion_phase_line;

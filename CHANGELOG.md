@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.376.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.375.1...v0.376.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlserver:** on SQL Server, new tables and seeds store bare VARCHAR, STRING and TEXT declarations as NVARCHAR(MAX).
+* **load:** a connection on a warehouse other than Snowflake or MotherDuck that sets load_method, such as a DuckDB connection, now fails before anything runs. Remove load_method from that connection; SQLLoad picks each table's route itself, and sqb plan shows it.
+
+### Features
+
+* **load:** take session calls from the pinned SQLLoad and refuse a load_method it can't use ([#2456](https://github.com/sqlstack-io/sqlbuild/issues/2456)) ([79188cc](https://github.com/sqlstack-io/sqlbuild/commit/79188cc01fcdab800933dac526a1ceb1e624da42))
+
+
+### Bug Fixes
+
+* **sqlserver:** store bare VARCHAR, STRING and TEXT declarations as NVARCHAR(MAX) ([#2463](https://github.com/sqlstack-io/sqlbuild/issues/2463)) ([cb8efb8](https://github.com/sqlstack-io/sqlbuild/commit/cb8efb8ca0c73c0f786b1aafd755e0ea0bd45579))
+* **ui:** end lost runs, plan cursor windows and nightly_all as the server does ([#2462](https://github.com/sqlstack-io/sqlbuild/issues/2462)) ([8702804](https://github.com/sqlstack-io/sqlbuild/commit/8702804dfceb93b36e63d9330bacb4e9d93bea6c))
+
 ## [0.375.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.375.0...v0.375.1) (2026-12-17)
 
 

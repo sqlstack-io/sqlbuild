@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use crate::compiler::_helpers::sql_tests::cte_sql::keyword_end;
 use sqlbuild_sqltext::sql_scan::main::comment_end::comment_end;
+use sqlbuild_sqltext::sql_scan::main::matching_paren_with::matching_paren_with;
 use sqlbuild_sqltext::sql_scan::main::non_code_end::non_code_end;
 use sqlbuild_sqltext::sql_scan::main::quote_policy::quote_policy;
 use sqlbuild_sqltext::sql_scan::main::skip_whitespace::skip_whitespace;
@@ -234,27 +235,9 @@ fn skip_ignorable(sql: &str, mut index: usize) -> Result<usize, Unclosed> {
 }
 
 fn matching_paren(sql: &str, open: usize, dialect: SliceDialect) -> Result<usize, Unclosed> {
-    let bytes = sql.as_bytes();
-    let mut depth = 0usize;
-    let mut index = open;
-    while index < bytes.len() {
-        if let Some(end) = opaque_end(bytes, index, dialect)? {
-            index = end;
-            continue;
-        }
-        match bytes[index] {
-            b'(' => depth += 1,
-            b')' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Ok(index);
-                }
-            }
-            _ => {}
-        }
-        index += 1;
-    }
-    Err(Unclosed::Parenthesis)
+    matching_paren_with(sql.as_bytes(), open, |bytes, index| {
+        opaque_end(bytes, index, dialect)
+    })
 }
 
 /// Return the end of the comment, string or quoted identifier at `index`, if one starts there.
