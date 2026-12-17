@@ -3,6 +3,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
+use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::_helpers::health::sync_completions::sync_completed_at;
 use crate::platform::constants::SYNC_STALL_SECONDS;
 use crate::platform::models::{
@@ -11,7 +12,6 @@ use crate::platform::models::{
     WarehouseSyncState,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// The sync of `target` from its newest report, with the newest request for one the location hasn't started.

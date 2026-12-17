@@ -4,10 +4,10 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 #[derive(Deserialize)]

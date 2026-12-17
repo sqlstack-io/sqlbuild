@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::credentials::models::ReleaseRefusal;
+use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::constants::RELEASE_REFUSED;
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// The newest refusal of `location_id` after the target's newest check-in, or after the location was created when it never checked in.
