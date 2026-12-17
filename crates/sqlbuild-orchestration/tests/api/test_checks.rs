@@ -99,7 +99,13 @@ fn given_checks_sharing_an_audit_name_when_people_read_them_then_binding_keys_an
                 keys,
                 [
                     (customers_key, "error", "not_null", true, json!(["error"])),
-                    (orders_key, "pass", "not_null", false, json!(["fail", "pass"])),
+                    (
+                        orders_key,
+                        "pass",
+                        "not_null",
+                        false,
+                        json!(["fail", "pass"])
+                    ),
                     (archived_key, "pass", "not_null", false, json!(["pass"]))
                 ],
                 "one entry per binding key, each its newest result with its recent outcomes oldest first, marked when its build ignored it"
