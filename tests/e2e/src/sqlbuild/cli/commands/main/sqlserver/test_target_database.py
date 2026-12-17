@@ -24,15 +24,17 @@ _VIEW: str = (
 )
 _TABLE: str = (
     "MODEL (description 'Orders with half amounts.', materialized table{migration});\n\n"
-    'SELECT order_id, __udf("half_amount")(amount) AS half_amount FROM __ref("stg_orders")\n'
+    'SELECT order_id, __udf("half_amount")(amount) AS {columns} FROM __ref("stg_orders")\n'
 )
-# Each build: the function's divisor, the view's extra column, then the table's name and header.
-# The second replaces the view and function; the third renames the table, leaving a view at its
-# old name.
-_BUILDS: tuple[tuple[int, str, str, str], ...] = (
-    (2, "", "fct_orders", ""),
-    (5, ", amount AS amount_again", "fct_orders", ""),
-    (5, ", amount AS amount_again", "fact_orders", ", migrate_from fct_orders"),
+_RENAMED: str = ", migrate_from fct_orders, columns (half (migrate_from half_amount))"
+# Each build: the function's divisor, the view's extra column, then the table's name, header and
+# columns. The second replaces the view and function; the third renames the table and a column,
+# leaving a view at the old names; the fourth adds a column, so that view is altered.
+_BUILDS: tuple[tuple[int, str, str, str, str], ...] = (
+    (2, "", "fct_orders", "", "half_amount"),
+    (5, ", amount AS amount_again", "fct_orders", "", "half_amount"),
+    (5, ", amount AS amount_again", "fact_orders", _RENAMED, "half"),
+    (5, ", amount AS amount_again", "fact_orders", _RENAMED, "half, order_id AS order_key"),
 )
 
 
@@ -66,7 +68,8 @@ def test_given_a_target_naming_a_database_when_building_views_and_functions_then
         view_extra: str
         table: str
         migration: str
-        for divisor, view_extra, table, migration in _BUILDS:
+        columns: str
+        for divisor, view_extra, table, migration, columns in _BUILDS:
             (project_dir / "sql" / "models" / "fct_orders.sql").unlink(missing_ok=True)
             prepare_inline_project(
                 tmp_path=tmp_path,
@@ -78,7 +81,7 @@ def test_given_a_target_naming_a_database_when_building_views_and_functions_then
                     f"    schema: {schema}\n    table: raw_orders\n",
                     "sql/functions/sql/half_amount.sql": _FUNCTION.format(divisor=divisor),
                     "sql/models/stg_orders.sql": _VIEW.format(extra=view_extra),
-                    f"sql/models/{table}.sql": _TABLE.format(migration=migration),
+                    f"sql/models/{table}.sql": _TABLE.format(migration=migration, columns=columns),
                 },
             )
             builds.append(run_sqb(command=("--no-color", "build"), project_dir=project_dir))

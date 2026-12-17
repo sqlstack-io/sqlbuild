@@ -2146,7 +2146,7 @@ class SqlServerAdapter(
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
     ) -> tuple[str, ...] | None:
-        return (f"ALTER VIEW {destination} AS {sql}",)
+        return (self._in_database(destination, lambda name: f"ALTER VIEW {name} AS {sql}"),)
 
     def read_view_definition(
         self, *, connection: Any, database: str | None, schema: str, name: str
