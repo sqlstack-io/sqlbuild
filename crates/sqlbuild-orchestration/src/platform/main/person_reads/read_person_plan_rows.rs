@@ -82,5 +82,6 @@ fn page_section(section: PlanRowSection) -> PlanPageSection {
         PlanRowSection::HeldBack => PlanPageSection::HeldBack,
         PlanRowSection::Unchanged => PlanPageSection::Unchanged,
         PlanRowSection::Warnings => PlanPageSection::Warnings,
+        PlanRowSection::Notes => PlanPageSection::Notes,
     }
 }

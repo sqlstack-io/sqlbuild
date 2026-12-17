@@ -153,7 +153,8 @@ const SECTION_LIST: Record<PlanPageSection, keyof PlanDocument | 'held_back' | '
 	python_nodes: 'python_nodes',
 	held_back: 'held_back',
 	unchanged: 'unchanged',
-	warnings: 'warnings'
+	warnings: 'warnings',
+	notes: 'warnings'
 };
 
 /** A warning once, however many pages bring it. */
@@ -167,7 +168,7 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	const pages = { ...plan.pages, [section]: page.section_total ?? page.total };
 	const loaded = { ...plan.loaded, [section]: (plan.loaded?.[section] ?? 0) + page.rows.length };
 	const seen = new Set(plan.warnings.map(warningKey));
-	const extra = [...(page.warnings ?? []), ...(section === 'warnings' ? (page.rows as PlanWarning[]) : [])].filter((w) => !seen.has(warningKey(w)) && (seen.add(warningKey(w)), true));
+	const extra = [...(page.warnings ?? []), ...(section === 'warnings' || section === 'notes' ? (page.rows as PlanWarning[]) : [])].filter((w) => !seen.has(warningKey(w)) && (seen.add(warningKey(w)), true));
 	const starts = page.cursor_window_starts ?? {};
 	const synced_copy = plan.synced_copy && Object.keys(starts).length ? { ...plan.synced_copy, cursor_window_starts: { ...plan.synced_copy.cursor_window_starts, ...starts } } : plan.synced_copy;
 	const runs = plan.changed && page.runs.length ? { ...plan.changed, runs: [...plan.changed.runs, ...page.runs] } : plan.changed;
