@@ -169,8 +169,8 @@ Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` 
 applies one window across selected cursor models, clamped per model to `cursor_start`. The window
 includes its start. An end written as a date includes that whole day at every `cursor_grain`; an
 end written with a time stops just before it, even when that splits a grain. An integer end is
-included in a model's window, unlike a [loader's](python-nodes/loaders.md), which stops
-before it:
+included, as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window)
+window:
 
 - A window that would build nothing fails planning with `P001` before anything runs: an end before
   the start, or a time end equal to it. A date end on the start date covers that day, and an
