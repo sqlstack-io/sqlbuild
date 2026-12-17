@@ -16,7 +16,7 @@ import { freePort } from '../real/server';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const PYTHON = process.env.SQB_PYTHON || join(REPO, '.venv', 'bin', 'python');
-const HARNESS = 'tests.e2e.src.sqlbuild.cli.commands.main.plan.serve_duckshop_10k';
+const HARNESS = 'tests.e2e.src.sqlbuild.cli.commands.main.plan.helpers';
 const COMMAND = 'sqb build --changed';
 /** The longest a warm plan may take, from asking to its rows on screen: the median of `WARM_PLANS`. */
 const WARM_BUDGET_MS = 10_000;
