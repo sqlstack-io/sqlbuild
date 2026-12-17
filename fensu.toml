@@ -1886,6 +1886,7 @@ rule_modules = [
 custom_host_timeout_seconds = 60
 select = [
     "FPRS",
+    "FPRSL107",
     "XSB072",
     "XSB073",
     "XSB075",
