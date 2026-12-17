@@ -425,10 +425,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		getRunEdges: (scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]> => runEdges(scope, runId, nodeCount),
 		listQueue: (scope: Scope): Promise<QueueEntry[]> => queueEntries(scope),
-		async navCounts(scope: Scope): Promise<NavCounts> {
+		async navCounts(scope: Scope, newVersion = false): Promise<NavCounts> {
 			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
 			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
-			const nodes = listings.get(scope.locationId)?.nodes ?? (await implemented.listCatalogNodes(scope));
+			const held = newVersion ? undefined : listings.get(scope.locationId)?.nodes;
+			const nodes = held ?? (await implemented.listCatalogNodes(scope));
 			const [checks, runs, triggers] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope)]);
 			return {
 				catalogNodes: nodes.length,

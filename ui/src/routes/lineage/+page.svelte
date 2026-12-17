@@ -67,7 +67,7 @@
 
 	// The graph is the catalog: every node in the current snapshot with its
 	// build state. Later refreshes update card data in place so positions,
-	// selection and focus survive.
+	// selection and focus survive; a new version that adds or removes a card or edge is drawn again.
 	const catalog = useCatalogNodes();
 	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	// `?focus=key` opens on one node. Older links put the node's key in `select`: a key such as
@@ -131,9 +131,13 @@
 		const held = new Set(graph.nodes.filter((n) => n.type === 'stub' && holdsTerms(selection.select, termsOf(String(n.data.folder)))).map((n) => n.id));
 		return held.size ? { nodes: graph.nodes.filter((n) => !held.has(n.id)), edges: graph.edges.filter((e) => !held.has(e.source) && !held.has(e.target)) } : graph;
 	};
+	/** The cards and edges a graph draws, so a new version that adds or removes one is drawn again rather than updated in place. */
+	const shapeOf = (graph: { nodes: Node[]; edges: Edge[] }) => [...graph.nodes.map((n) => n.id), '', ...graph.edges.map((e) => e.id)].join('\n');
+	let drawnShape = '';
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. Opens that didn't fit are dropped, with a note. */
 	function draw(graph: { nodes: Node[]; edges: Edge[]; fit?: FolderFit }, selected: ReadonlySet<string>) {
 		const { fit } = graph;
+		drawnShape = shapeOf(graph);
 		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
 		tooManyCount = fit?.count ?? graph.nodes.length;
 		({ asked: expanded, note: expandNote } = settleOpens(tree, expanded, fit));
@@ -176,8 +180,11 @@
 				);
 				return;
 			}
+			const graph = graphOf(data);
+			// A node added or removed, or lineage that moved, is drawn again where the view is, keeping the selection.
+			if (shapeOf(graph) !== drawnShape) return regroup({});
 			if (tooMany) return;
-			const fresh = new Map(graphOf(data).nodes.map((n) => [n.id, n.data]));
+			const fresh = new Map(graph.nodes.map((n) => [n.id, n.data]));
 			flow.nodes = flow.nodes.map((n) => {
 				const card = fresh.get(n.id);
 				return card ? { ...n, data: { ...card, dimmed: n.data.dimmed } } : n;

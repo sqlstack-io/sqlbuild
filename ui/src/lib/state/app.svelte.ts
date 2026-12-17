@@ -148,8 +148,12 @@ class AppState {
 		this.client.changes.subscribe((signal) => {
 			if (channelMatches(signal.channel, ['platform_events', 'warehouse_sync', 'location_health'])) this.#platformEvents.request();
 			if (channelMatches(signal.channel, ['warehouse_sync'])) void this.#loadWarehouseSync();
-			if (channelMatches(signal.channel, ['snapshot'])) void this.#loadSnapshot();
-			if (channelMatches(signal.channel, ['runs', 'triggers', 'checks'])) this.#navCounts.request();
+			if (channelMatches(signal.channel, ['snapshot'])) {
+				void this.#loadSnapshot();
+				// A new version can add or remove nodes, which the Catalog count shows.
+				this.#navCountsNewVersion = true;
+			}
+			if (channelMatches(signal.channel, ['runs', 'triggers', 'checks', 'snapshot'])) this.#navCounts.request();
 		});
 		await this.#boot();
 	}
@@ -234,6 +238,8 @@ class AppState {
 	 * stream of changes reloads them at most every `NAV_COUNTS_MS`, and once more after the last change.
 	 */
 	#navCounts = throttled(() => this.#loadNavCounts(), NAV_COUNTS_MS);
+	/** A new version arrived since the counts were last read, so the next read takes the node listing again. */
+	#navCountsNewVersion = false;
 
 	/** Live problems, reloaded at once on a signal and then at most every `PROBLEMS_MS`, once more after the last. */
 	#platformEvents = throttled(() => this.#loadPlatformEvents(), PROBLEMS_MS);
@@ -261,7 +267,9 @@ class AppState {
 		const scope = this.scope;
 		if (!scope) return;
 		try {
-			const counts = await this.client.navCounts(scope);
+			const newVersion = this.#navCountsNewVersion;
+			this.#navCountsNewVersion = false;
+			const counts = await this.client.navCounts(scope, newVersion);
 			if (this.scope === scope) this.navCounts = counts;
 		} catch {
 			// Counts are decoration; the pages report their own errors.
