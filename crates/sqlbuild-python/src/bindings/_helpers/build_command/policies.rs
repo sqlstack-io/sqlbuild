@@ -174,7 +174,7 @@ fn plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<PlanSafetyFacts> {
     Ok(facts)
 }
 
-fn read_gates(value: &Bound<'_, PyAny>) -> PyResult<PlanSafetyGates> {
+pub(crate) fn read_gates(value: &Bound<'_, PyAny>) -> PyResult<PlanSafetyGates> {
     Ok(PlanSafetyGates {
         allow_missing_migration_origin: flag(value, "allow_missing_migration_origin")?,
         allow_snapshot_full_refresh: flag(value, "allow_snapshot_full_refresh")?,
@@ -279,7 +279,22 @@ pub(crate) fn enforce_model_execution_limit_binding<'py>(
         &arguments.value("target_name")?,
         &arguments.value("limits")?,
     )?;
-    match model_limit_error(arguments.value("model_count")?.extract()?, &limit, &note) {
+    enforce_model_execution_limit(
+        py,
+        arguments.value("model_count")?.extract()?,
+        &limit,
+        &note,
+    )
+}
+
+/// Reject a build whose expanded model count exceeds `limit`.
+pub(crate) fn enforce_model_execution_limit(
+    py: Python<'_>,
+    model_count: usize,
+    limit: &ModelLimit,
+    note: &str,
+) -> Result<(), PyErr> {
+    match model_limit_error(model_count, limit, note) {
         Some(error) => Err(build_command_error(py, error)),
         None => Ok(()),
     }

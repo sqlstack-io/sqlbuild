@@ -11,7 +11,9 @@ use sqlbuild_core::build_command::main::render_phase_timings::render_phase_timin
 use sqlbuild_core::build_command::models::PhaseTimings;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_host::models::BuildExecutionResult;
 use sqlbuild_host::models::BuildStatus;
+use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_state::runs::models::{RunEnding, RunNodeCounts};
 
 use crate::bindings::_helpers::build_command::execution::Outcome;
@@ -52,7 +54,9 @@ use sqlbuild_python_front::native_host::main::reports_cost_capability::reports_c
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_output::build_progress::main::build_result_text::build_result_text;
 use sqlbuild_python_output::build_progress::main::format_build_footer_with::format_build_footer_with;
-use sqlbuild_python_output::result_output::main::results::format_build_execution_json::format_build_execution_json;
+use sqlbuild_python_output::result_output::main::results::format_build_execution_json::{
+    BuildJsonOptions, format_build_execution_json,
+};
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json_with::format_build_execution_json_with;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
 use sqlbuild_python_planner::planner_strategy::main::audit_entries::audit_is_selected::audit_is_selected;
@@ -429,16 +433,16 @@ fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> 
     )?;
     let payload: Bound<'_, PyAny> = format_build_execution_json(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("result", result),
-                ("plan", plan),
-                ("command", text(py, &context.command_name()?)),
-                ("run_id", run_id_for(pipeline, &record)?),
-                ("cost", cost_payload(py, &record)?),
-            ],
-        )?),
+        &BuildExecutionResult::read(&result)?,
+        &BuildJsonOptions {
+            plan,
+            command: Some(context.command_name()?),
+            python_node_results: None,
+            python_check_results: None,
+            run_id: Some(run_id_for(pipeline, &record)?).filter(|value| !value.is_none()),
+            cost: Some(cost_payload(py, &record)?).filter(|value| !value.is_none()),
+            execution_succeeded: false,
+        },
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     write_json(context, payload)?;

@@ -206,6 +206,41 @@ pub(crate) fn passed<'py>(
     Ok((!value.is_none()).then_some(value))
 }
 
+/// What the build JSON document renders beside the executor result.
+pub struct BuildJsonOptions<'py> {
+    pub plan: Bound<'py, PyAny>,
+    /// The command name, `build` when not given.
+    pub command: Option<String>,
+    pub python_node_results: Option<Bound<'py, PyAny>>,
+    pub python_check_results: Option<Bound<'py, PyAny>>,
+    pub run_id: Option<Bound<'py, PyAny>>,
+    pub cost: Option<Bound<'py, PyAny>>,
+    pub execution_succeeded: bool,
+}
+
+impl<'py> BuildJsonOptions<'py> {
+    /// The options a keyword entry was passed; absent and `None` values read as not given.
+    pub(crate) fn read(arguments: &KeywordArguments<'py>) -> PyResult<Self> {
+        Ok(Self {
+            plan: arguments.value("plan")?,
+            command: if arguments.passed("command")? {
+                Some(arguments.value("command")?.extract()?)
+            } else {
+                None
+            },
+            python_node_results: passed(arguments, "python_node_results")?,
+            python_check_results: passed(arguments, "python_check_results")?,
+            run_id: passed(arguments, "run_id")?,
+            cost: passed(arguments, "cost")?,
+            execution_succeeded: arguments.flag("execution_succeeded")?,
+        })
+    }
+
+    fn command(&self) -> String {
+        self.command.clone().unwrap_or_else(|| "build".to_owned())
+    }
+}
+
 /// A sequence argument that defaults to empty.
 fn sequence<'py>(py: Python<'py>, value: Option<Bound<'py, PyAny>>) -> Bound<'py, PyAny> {
     value.unwrap_or_else(|| PyTuple::empty(py).into_any())
@@ -225,15 +260,15 @@ pub(crate) fn format_degradable_build_execution_json<'py>(
         DEGRADABLE_BUILD_OPTIONS,
     )?;
     let result = BuildExecutionResult::read(&arguments.value("result")?)?;
-    degradable_build_json(py, &arguments, &result)
+    degradable_build_json(py, &BuildJsonOptions::read(&arguments)?, &result)
 }
 
 pub(crate) fn degradable_build_json<'py>(
     py: Python<'py>,
-    arguments: &KeywordArguments<'py>,
+    options: &BuildJsonOptions<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
 ) -> PyResult<String> {
-    let execution_succeeded: bool = arguments.flag("execution_succeeded")?;
+    let execution_succeeded: bool = options.execution_succeeded;
     let rendered: PyResult<String> = audit_projection(
         py,
         (
@@ -242,7 +277,7 @@ pub(crate) fn degradable_build_json<'py>(
             result.audit_result_projection_failed_count,
         ),
     )
-    .and_then(|trailing| build_json(py, arguments, result, trailing));
+    .and_then(|trailing| build_json(py, options, result, trailing));
     let error: pyo3::PyErr = match rendered {
         Ok(payload) => return Ok(payload),
         Err(error) => error,
@@ -256,11 +291,7 @@ pub(crate) fn degradable_build_json<'py>(
     if !degradable {
         return Err(error);
     }
-    let command: String = if arguments.passed("command")? {
-        arguments.value("command")?.extract()?
-    } else {
-        "build".to_owned()
-    };
+    let command: String = options.command();
     degraded_document(
         py,
         (command, if execution_succeeded { SUCCESS } else { FAILED }),
@@ -271,21 +302,16 @@ pub(crate) fn degradable_build_json<'py>(
 
 pub(crate) fn build_json<'py>(
     py: Python<'py>,
-    arguments: &KeywordArguments<'py>,
+    options: &BuildJsonOptions<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
     trailing: Vec<(&'static str, Bound<'py, PyAny>)>,
 ) -> PyResult<String> {
-    let plan: Bound<'py, PyAny> = arguments.value("plan")?;
-    let command: String = if arguments.passed("command")? {
-        arguments.value("command")?.extract()?
-    } else {
-        "build".to_owned()
-    };
+    let plan: &Bound<'py, PyAny> = &options.plan;
+    let command: String = options.command();
     let projection: Projection<'py> = Projection::installed(py)?;
-    let python_node_results: Bound<'py, PyAny> =
-        sequence(py, passed(arguments, "python_node_results")?);
+    let python_node_results: Bound<'py, PyAny> = sequence(py, options.python_node_results.clone());
     let python_check_results: Bound<'py, PyAny> =
-        sequence(py, passed(arguments, "python_check_results")?);
+        sequence(py, options.python_check_results.clone());
     let retained = RetainedBuildResults::new(result, &projection)?;
     let nodes: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_node_results)?;
     let checks_run: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_check_results)?;
@@ -388,8 +414,8 @@ pub(crate) fn build_json<'py>(
             checks,
         },
         Extras {
-            run_id: passed(arguments, "run_id")?,
-            cost: passed(arguments, "cost")?,
+            run_id: options.run_id.clone(),
+            cost: options.cost.clone(),
             trailing,
             ..Extras::default()
         },

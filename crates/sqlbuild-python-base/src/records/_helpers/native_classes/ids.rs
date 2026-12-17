@@ -660,7 +660,6 @@ native_id_names! {
 native_id_names! {
     NativeAttr {
         NativeAttr::AnalyzeCompileProject => "analyze_compile_project",
-        NativeAttr::ApplyCommandWarehouse => "apply_command_warehouse",
         NativeAttr::ApplyMaximumStartPolicy => "apply_maximum_start_policy",
         NativeAttr::ApplyTypedCursorReplayPolicy => "apply_typed_cursor_replay_policy",
         NativeAttr::AssembleProject => "assemble_project",
@@ -862,7 +861,6 @@ native_id_names! {
         NativeAttr::RenderDbtExecutionSummaryFooter => "render_dbt_execution_summary_footer",
         NativeAttr::RenderDbtInteropPlan => "render_dbt_interop_plan",
         NativeAttr::RenderDbtNodeResult => "render_dbt_node_result",
-        NativeAttr::RenderDiffErrorJson => "render_diff_error_json",
         NativeAttr::RenderProjectVarText => "render_project_var_text",
         NativeAttr::RenderSourceRelation => "render_source_relation",
         NativeAttr::ReportCompileDiagnostic => "report_compile_diagnostic",

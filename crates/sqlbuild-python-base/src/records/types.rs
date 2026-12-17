@@ -653,7 +653,6 @@ pub enum ErrorId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeAttr {
     AnalyzeCompileProject,
-    ApplyCommandWarehouse,
     ApplyMaximumStartPolicy,
     ApplyTypedCursorReplayPolicy,
     AssembleProject,
@@ -855,7 +854,6 @@ pub enum NativeAttr {
     RenderDbtExecutionSummaryFooter,
     RenderDbtInteropPlan,
     RenderDbtNodeResult,
-    RenderDiffErrorJson,
     RenderProjectVarText,
     RenderSourceRelation,
     ReportCompileDiagnostic,

@@ -1,7 +1,7 @@
 //! Production build completion already owns the converted executor result.
 
 use crate::result_output::_helpers::results::documents::TYPED_BUILD_OPTIONS;
-use crate::result_output::_helpers::results::documents::degradable_build_json;
+use crate::result_output::_helpers::results::documents::{BuildJsonOptions, degradable_build_json};
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_host::models::BuildExecutionResult;
@@ -19,5 +19,5 @@ pub fn format_build_execution_json_with<'py>(
         options,
         TYPED_BUILD_OPTIONS,
     )?;
-    degradable_build_json(py, &arguments, result)
+    degradable_build_json(py, &BuildJsonOptions::read(&arguments)?, result)
 }

@@ -7,7 +7,7 @@ use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyCFunction, PyDict, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
-use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_core::build_command::constants::EXECUTION_LIMIT_BUILD_NOTE;
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
@@ -21,7 +21,9 @@ use crate::bindings::_helpers::build_command::completion::{
 };
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::build_command_error;
-use crate::bindings::_helpers::build_command::policies::enforce_model_execution_limit_binding;
+use crate::bindings::_helpers::build_command::policies::{
+    enforce_model_execution_limit, model_limit,
+};
 use crate::bindings::_helpers::clone::clone_execution::forget_replaced_consumption;
 use crate::bindings::_helpers::clone::clone_pipeline::run_clone_pipeline_with_options;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -599,25 +601,15 @@ pub(crate) fn run_defer_clone_boundary_prephase(
     )?;
     let (boundary, view_chain, model_count): (Vec<String>, Vec<String>, usize) =
         defer_clone_selection(&scope)?;
-    enforce_model_execution_limit_binding(
+    enforce_model_execution_limit(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("model_count", model_count.into_pyobject(py)?.into_any()),
-                (
-                    "target_name",
-                    native_field(invocation, "effective_target_name")?,
-                ),
-                ("limits", native_field(invocation, "execution_limits")?),
-                (
-                    "refusal_note",
-                    EXECUTION_LIMIT_BUILD_NOTE.into_bound_py_any(py)?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+        model_count,
+        &model_limit(
+            &native_field(invocation, "effective_target_name")?,
+            &native_field(invocation, "execution_limits")?,
+        )?,
+        EXECUTION_LIMIT_BUILD_NOTE,
+    )?;
     let audited: bool = native_field(request, "run_audits")?.extract::<bool>()? && {
         let data = scope_data(&scope)?;
         selects_audits(&project, (&data.selected, &data.audits))?

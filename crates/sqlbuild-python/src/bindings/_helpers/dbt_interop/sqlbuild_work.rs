@@ -10,7 +10,9 @@ use sqlbuild_core::build_command::constants::{
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus};
 
-use crate::bindings::_helpers::build_command::policies::enforce_plan_safety_policies_binding;
+use crate::bindings::_helpers::build_command::policies::{
+    enforce_plan_policies, model_limit, read_gates,
+};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -20,7 +22,6 @@ use sqlbuild_python_base::build_command::main::joined::joined;
 use sqlbuild_python_base::build_command::main::keyword_relay::keyword_relay;
 use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
-use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
@@ -97,33 +98,18 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
     let plan = native_field(&context, "plan_output")?;
     let output = native_field(&context, "output_stream")?;
     let color = native_field(&context, "use_color")?;
-    enforce_plan_safety_policies_binding(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", plan.clone()),
-                ("gates", dbt_interop_plan_safety_gates(py)?),
-                (
-                    "snapshots_config",
-                    native_field(&context, "snapshots_config")?,
-                ),
-                (
-                    "target_name",
-                    native_field(&project, "effective_target_name")?,
-                ),
-                (
-                    "execution_limits",
-                    native_field(&context, "execution_limits")?,
-                ),
-                (
-                    "streams",
-                    tuple(py, &[py.import("sys")?.getattr("stdin")?, output.clone()])?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    enforce_plan_policies(
+        &plan,
+        (
+            &read_gates(&dbt_interop_plan_safety_gates(py)?)?,
+            &native_field(&context, "snapshots_config")?,
+        ),
+        &model_limit(
+            &native_field(&project, "effective_target_name")?,
+            &native_field(&context, "execution_limits")?,
+        )?,
+        (&py.import("sys")?.getattr("stdin")?, &output),
+    )?;
     let callbacks = BuildProgressCallbacks::new(
         py,
         Some(keywords(
