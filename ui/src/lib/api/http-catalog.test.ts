@@ -216,6 +216,11 @@ describe('catalog node detail', () => {
 		expect(withSql.sql).toEqual({ raw: 'select {{ x }}', compiled: 'select {{ x }}' });
 	});
 
+	it("shows a Python node's file as its code", () => {
+		const python = nodeDetailOf(nodes, nodes[0], null, { node_key: 'asset:scores', snapshot_id: 'snap', raw_sql: null, compiled_sql: null, python_source: 'def scores(): ...', path: 'assets/scores.py' }, []);
+		expect([python.code, python.sql]).toEqual([{ file: 'assets/scores.py', source: 'def scores(): ...' }, null]);
+	});
+
 	it('builds the warehouse object from the synced relation and its newest sample, and counts coverage holes', () => {
 		const [stored] = toCatalogNodes([node('model:orders', { materialization: 'table', relation: { schema: 'main', name: 'orders' } })]);
 		const sample = (observed_at: string, row_count: number | null, byte_count: number | null): W['WarehouseStatisticsRecord'] => ({ name: 'orders', state_schema: 'main', observed_at, row_count, byte_count });

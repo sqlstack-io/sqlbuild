@@ -4117,7 +4117,7 @@ export interface components {
              */
             table_rows?: number | null;
         };
-        /** @description SQL inspection never returns Python source, execution artifacts or unrelated node metadata. */
+        /** @description Source inspection returns a node's SQL or Python source and its file, never execution artifacts or other node metadata. */
         NodeSql: {
             compiled_sql?: string | null;
             /** @description Each placed column's defining expression as a `[start, end)` byte range of `compiled_sql`. */
@@ -4125,6 +4125,10 @@ export interface components {
                 [key: string]: number[];
             };
             node_key: string;
+            /** @description The node's file, relative to the project. */
+            path?: string | null;
+            /** @description The whole Python file of a Python node, such as an asset, loader or Python function. */
+            python_source?: string | null;
             raw_sql?: string | null;
             /** Format: uuid */
             snapshot_id: string;
