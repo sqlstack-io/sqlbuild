@@ -351,3 +351,5 @@ class PostgresMixedCaseSchemaE2ETestCase:
     materialized: str
     rebuilt_columns: str
     expected_rows: tuple[tuple[object, ...], ...]
+    # Objects created first in a quoted schema of the configured name, which SQLBuild never uses.
+    quoted_schema_objects: str = ""

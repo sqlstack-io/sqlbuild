@@ -490,7 +490,7 @@ class PostgresAdapter(
         cursor: Any = connection.execute(
             "SELECT 1 FROM information_schema.tables "
             f"WHERE table_name IN ({', '.join(_quote_sql_string(stored) for stored in reachable)})"
-            + _build_schemas_filter(schemas=(schema,) if schema else None, fold_unquoted=True)
+            + (f" AND table_schema = {_quote_sql_string(_stored_schema(schema))}" if schema else "")
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         return cursor.fetchone() is not None
@@ -506,7 +506,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas, fold_unquoted=True)
+            + _build_schemas_filter(schemas=_stored_schemas(schemas))
             + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
@@ -540,9 +540,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT routine_name, routine_schema, routine_type "
             "FROM information_schema.routines WHERE 1=1"
-            + _build_schemas_filter(
-                schemas=schemas, column_name="routine_schema", fold_unquoted=True
-            )
+            + _build_schemas_filter(schemas=_stored_schemas(schemas), column_name="routine_schema")
             + _build_names_filter(names=names, column_name="routine_name", fold_unquoted=True)
             + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
         )
@@ -567,12 +565,7 @@ class PostgresAdapter(
     ) -> tuple[ColumnInfo, ...]:
         cursor: Any = connection.execute(
             information_schema_columns_sql(
-                database=database,
-                schema=None,
-                name=name,
-                guard=_build_schemas_filter(
-                    schemas=(schema,) if schema else None, fold_unquoted=True
-                ),
+                database=database, schema=schema and _stored_schema(schema), name=name
             )
         )
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
@@ -605,7 +598,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas, fold_unquoted=True)
+            + _build_schemas_filter(schemas=_stored_schemas(schemas))
             + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
@@ -904,7 +897,7 @@ class PostgresAdapter(
             "AND dependency.refclassid = 'pg_class'::regclass "
             "AND dependent.relkind = 'v' "
             "AND dependent.oid <> referenced.oid "
-            f"AND {_schema_in(column='referenced_namespace.nspname', schema=schema)} "
+            f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
             "ORDER BY 1, 2"
         )
@@ -939,7 +932,7 @@ class PostgresAdapter(
             "AND dependency.refclassid = 'pg_class'::regclass "
             "AND dependent.relkind IN ('v', 'm') "
             "AND dependent.oid <> referenced.oid "
-            f"AND {_schema_in(column='referenced_namespace.nspname', schema=schema)} "
+            f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
             "ORDER BY 1, 2"
         )
@@ -961,7 +954,7 @@ class PostgresAdapter(
             "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
         )
         where: str = (
-            f"WHERE {_schema_in(column='namespace.nspname', schema=schema)} "
+            f"WHERE namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND relation.relname = {_quote_sql_string(name)} "
             "AND acl.grantee <> relation.relowner "
         )
@@ -1007,7 +1000,7 @@ class PostgresAdapter(
             "SELECT pg_get_viewdef(relation.oid) FROM pg_class AS relation "
             "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
             "WHERE relation.relkind = 'v' "
-            f"AND {_schema_in(column='namespace.nspname', schema=schema)} "
+            f"AND namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND relation.relname = {_quote_sql_string(name)}"
         ).fetchall()
         return None if not rows else str(rows[0][0])
@@ -2681,7 +2674,7 @@ class PostgresAdapter(
         schema_filter: str = (
             "namespace.nspname = current_schema()"
             if schema is None
-            else f"{_schema_in(column='namespace.nspname', schema=schema)}"
+            else f"namespace.nspname = {_quote_sql_string(_stored_schema(schema))}"
         )
         row: tuple[Any, ...] | None = self.execute(
             connection=connection,
@@ -2710,7 +2703,7 @@ class PostgresAdapter(
                     "SELECT relation.relname, relation.relkind, relation.reltuples, "
                     "pg_relation_size(relation.oid) FROM pg_class AS relation "
                     "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
-                    f"WHERE {_schema_in(column='namespace.nspname', schema=schema)} "
+                    f"WHERE namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
                     f"AND relation.relname IN ({listed})"
                 ),
             ).fetchall(),
@@ -3139,9 +3132,11 @@ class PostgresAdapter(
         )
 
 
-def _schema_in(*, column: str, schema: str) -> str:
-    """Match ``schema`` as configured or as PostgreSQL stores it unquoted, in lowercase."""
+def _stored_schema(schema: str) -> str:
+    """The schema as PostgreSQL stores it: SQLBuild renders schemas unquoted, which folds them."""
 
-    return _build_schemas_filter(
-        schemas=(schema,), column_name=column, fold_unquoted=True
-    ).removeprefix(" AND ")
+    return schema.lower()
+
+
+def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
+    return None if schemas is None else tuple(_stored_schema(schema) for schema in schemas)

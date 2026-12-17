@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     build_ok,
     build_unique_schema_name,
     cleanup_postgres_schema,
+    execute_postgres_sql,
     fetch_postgres_rows,
     load_raw_orders,
     old_name_model_sql,
@@ -43,6 +44,13 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
             rebuilt_columns="order_id, order_date, amount_cents + 0 AS amount_cents",
             expected_rows=((1, 101), (2, 102), (3, 103), (4, 104), (5, 105)),
         ),
+        PostgresMixedCaseSchemaE2ETestCase(
+            description="an incremental model ignores a same-named table in a quoted schema",
+            materialized="incremental",
+            rebuilt_columns="order_id, order_date, amount_cents + 0 AS amount_cents",
+            expected_rows=((1, 101), (2, 102), (3, 103), (4, 104), (5, 105)),
+            quoted_schema_objects="CREATE TABLE orders (other_id INTEGER, note TEXT)",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -55,6 +63,10 @@ def test_given_mixed_case_target_schema_when_rebuilding_on_postgres_then_model_i
     raw_schema_name: str = f"{schema_name.lower()}_raw"
     load_raw_orders(raw_schema_name=raw_schema_name, config=postgres_e2e_config)
     try:
+        execute_postgres_sql(
+            sql=f'CREATE SCHEMA "{schema_name}" {test_case.quoted_schema_objects}',
+            config=postgres_e2e_config,
+        )
         project_dir: Path = write_migration_project(
             tmp_path=tmp_path,
             schema_name=schema_name,
@@ -89,4 +101,5 @@ def test_given_mixed_case_target_schema_when_rebuilding_on_postgres_then_model_i
         )
     finally:
         cleanup_postgres_schema(schema_name=schema_name.lower(), config=postgres_e2e_config)
+        cleanup_postgres_schema(schema_name=f'"{schema_name}"', config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)
