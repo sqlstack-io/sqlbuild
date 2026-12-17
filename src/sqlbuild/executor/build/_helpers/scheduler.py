@@ -52,7 +52,7 @@ from sqlbuild.executor.build.models import (
     FunctionExecutionResult,
     NodeCompletion,
 )
-from sqlbuild.executor.build.types import BuildNodeResult, ScheduledPythonNodes
+from sqlbuild.executor.build.types import ScheduledPythonNodes, ScheduledResult
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
@@ -91,7 +91,7 @@ _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
 
 def _build_worker_success_completion(
-    *, key: CompiledObjectKey, result: BuildNodeResult
+    *, key: CompiledObjectKey, result: ScheduledResult
 ) -> NodeCompletion:
     return NodeCompletion(key=key, result=result)
 

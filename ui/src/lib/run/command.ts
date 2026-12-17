@@ -269,26 +269,6 @@ export function windowOf(parts: CommandParts, cursorType: CursorWindow['type'] |
 	return flagged('timestamp', WINDOW_FLAGS.timestamp) ?? flagged('integer', WINDOW_FLAGS.integer) ?? (cursorType && flagged(cursorType, PLAIN_WINDOW_FLAGS));
 }
 
-/** The command with its cursor window replaced by `window`, or removed when it is null. */
-export function withWindow(text: string, window: CursorWindow | null): string {
-	const parts = parseCommand(text);
-	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flag === '--full-refresh' || !JOB_RUN_FLAGS.includes(flag)));
-	if (window) {
-		const [startFlag, endFlag] = WINDOW_FLAGS[window.type];
-		if (window.start) flags[startFlag] = window.start;
-		if (window.end) flags[endFlag] = window.end;
-	}
-	return buildCommand({ ...parts, flags });
-}
-
-/** The command with `--full-refresh` set or removed. */
-export function withFullRefresh(text: string, on: boolean): string {
-	const parts = parseCommand(text);
-	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flag !== '--full-refresh'));
-	if (on) flags['--full-refresh'] = true;
-	return buildCommand({ ...parts, flags });
-}
-
 /** Options a job run takes, for telling an option still being typed from one it can't take. */
 const JOB_OPTIONS = ['--select', '--exclude', ...JOB_RUN_FLAGS];
 

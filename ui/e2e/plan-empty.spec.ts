@@ -59,6 +59,33 @@ test('the command’s first words keep the page empty and list the commands, pic
 	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
 });
 
+test('a word that names no command keeps its list open on Enter, and once closed is underlined with why', async ({ page }) => {
+	await page.goto('/plan?mock');
+	await expect(page.getByTestId('plan-starter')).toHaveCount(5, { timeout: 30_000 });
+	await command(page).click();
+	await command(page).pressSequentially('sqb xyz');
+	await command(page).press('Enter');
+	await expect(page.getByRole('listbox')).toContainText('No command sqb xyz');
+	await expect(page.getByTestId('plan-starter')).toHaveCount(5);
+	await expect(page.getByText('Enter a command to plan').last()).toBeVisible();
+	await command(page).press('Escape');
+	await expect(page.getByTestId('adhoc-error')).toContainText('No command sqb xyz here', { timeout: 20_000 });
+	await expect(page.locator('.squiggle u > [aria-hidden]')).toHaveText('xyz');
+});
+
+test('Enter on a selector still being typed keeps its list open and asks for it to be finished', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build --select ')}`);
+	await expect(command(page)).toHaveValue(/^sqb build --select/, { timeout: 20_000 });
+	await command(page).click();
+	await command(page).press('End');
+	await command(page).pressSequentially('ord');
+	await expect(page.getByTestId('assist-list').getByRole('option').first()).toBeVisible();
+	await command(page).press('Enter');
+	await expect(command(page)).toHaveValue('sqb build --select ord');
+	await expect(page.getByTestId('assist-list').getByRole('option').first()).toBeVisible();
+	await expect(page.getByText('Finish the option you are typing').last()).toBeVisible();
+});
+
 test('a link carrying the command plans it at once', async ({ page }) => {
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build')}`);
 	await expect(page.locator('.summary')).toBeVisible({ timeout: 30_000 });

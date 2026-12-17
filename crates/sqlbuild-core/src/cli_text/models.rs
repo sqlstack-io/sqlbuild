@@ -373,6 +373,8 @@ pub struct LoadPlanText {
     pub is_reload: bool,
     /// SQLLoad's plan of the load, as `sqlload plan` prints it.
     pub lines: Vec<String>,
+    /// Whether SQLLoad's plan lists no Errors.
+    pub ready: bool,
 }
 
 /// One planned Python node, with its rendered identity diffs.
@@ -475,6 +477,8 @@ pub struct PlanTextReport {
     pub audits: Vec<String>,
     /// End-of-build audits that won't run, each with the reads that don't exist in the target, sorted.
     pub audits_not_run: Vec<(String, Vec<String>)>,
+    /// End-of-build audits that hold back the planned models built from every relation they read until they pass, each with those models in build order, sorted.
+    pub audit_gates: Vec<(String, Vec<String>)>,
     /// Python functions the build registers on each of its connections without creating or claiming them, sorted.
     pub connection_functions: Vec<String>,
 }

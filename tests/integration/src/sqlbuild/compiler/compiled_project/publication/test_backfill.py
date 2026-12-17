@@ -222,7 +222,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
         ),
         GroupBackfillWindowTestCase(
             description="a group with a loader that has cursor_column runs every member in the "
-            "window, which ends before payment 4",
+            "window, which includes payment 4",
             group="payments_job_group",
             launches=[
                 GroupLaunch(
@@ -234,7 +234,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
                 )
             ],
             table_query="SELECT payment_total FROM payment_totals",
-            expected_rows=[(2 + 3,)],
+            expected_rows=[(2 + 3 + 4,)],
         ),
         GroupBackfillWindowTestCase(
             description="a group whose loader no source declares runs in the window, as its "
@@ -250,7 +250,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
                 )
             ],
             table_query="SELECT sum(refund_seq) FROM __loader__staged_refunds",
-            expected_rows=[(2 + 3,)],
+            expected_rows=[(2 + 3 + 4,)],
         ),
         GroupBackfillWindowTestCase(
             description="a group of only a Python asset runs in the window, which the asset may read",
@@ -266,7 +266,7 @@ def test_given_explicit_backfill_bounds_when_running_and_rerunning_a_group_then_
             ],
             table_query="SELECT 1",
             expected_rows=[(1,)],
-            expected_windows="2|4\n",
+            expected_windows="2|5\n",
         ),
     ],
     ids=lambda case: case.description,
@@ -310,7 +310,7 @@ def test_given_a_group_backfill_when_requested_then_only_a_group_with_a_cursor_n
             select=("refund_window", "order_flags"),
             expected_return_code=0,
             expected_output="",
-            expected_windows="2|4\n",
+            expected_windows="2|5\n",
         ),
         WindowedBuildTestCase(
             description="an asset declared for another target doesn't take the window",

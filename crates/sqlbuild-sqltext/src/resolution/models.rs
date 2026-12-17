@@ -17,6 +17,8 @@ pub struct CursorFilter<'a> {
     pub end: &'a str,
     pub lower_inclusive: bool,
     pub typed: bool,
+    /// Whether rows whose cursor is NULL pass too, as when a build creates the table.
+    pub keep_nulls: bool,
 }
 
 /// One source projection whose identifiers and type are rendered by the adapter.

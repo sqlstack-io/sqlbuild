@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.374.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.373.1...v0.374.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* an integer --end-cursor (or --end-cursor-int) now includes that value for loaders and Python assets, so ctx.cursor_end is one more than the flag. A loader window whose integer start equals its end loads that value instead of nothing.
+
+### Features
+
+* **ui:** suggest whole UTC days after the Plan command's cursor flags ([#2439](https://github.com/sqlstack-io/sqlbuild/issues/2439)) ([c8f2d25](https://github.com/sqlstack-io/sqlbuild/commit/c8f2d25b6195609da50f952825c924673f3a1170))
+
+
+### Bug Fixes
+
+* a first incremental build keeps rows whose cursor is NULL ([#2450](https://github.com/sqlstack-io/sqlbuild/issues/2450)) ([0edd017](https://github.com/sqlstack-io/sqlbuild/commit/0edd0170fb3d477e6de90f85cbd902742f831441))
+* an integer end cursor includes that value for loaders ([#2443](https://github.com/sqlstack-io/sqlbuild/issues/2443)) ([53676a4](https://github.com/sqlstack-io/sqlbuild/commit/53676a467b19185ba93aea5f01928ec1aa72b6b2))
+* sqb plan exits 1 when SQLLoad's plan of a load lists errors ([#2446](https://github.com/sqlstack-io/sqlbuild/issues/2446)) ([acfaf03](https://github.com/sqlstack-io/sqlbuild/commit/acfaf03bd962f48dd020d8fbc3a8d6737eacf88d))
+
+## [0.373.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.373.0...v0.373.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* run a cross-table audit as soon as its reads are built and hold back only what it gates ([#2441](https://github.com/sqlstack-io/sqlbuild/issues/2441)) ([ce5474a](https://github.com/sqlstack-io/sqlbuild/commit/ce5474a029731d9bb271f0dd1e6b1303eb4467cb))
+
 ## [0.373.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.372.0...v0.373.0) (2026-12-16)
 
 

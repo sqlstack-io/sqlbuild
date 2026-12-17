@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import type { SelectionVocabulary, SnapshotNode } from '$lib/api';
-import { changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, tokenize, windowOf, withFullRefresh, withVerb, withWindow } from './command';
+import { buildCommand, changedBuildCounts, changedBuildLabel, commandJob, commandUnits, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, mergeVars, parseCommand, planHref, selectionHref, settledJobCommand, shellQuote, tokenize, windowOf, withVerb } from './command';
 import { applyItem, assist } from './assist';
 import { groupedCount } from '$lib/format/plural';
 import { flagSpec, VERBS } from './command-table';
@@ -49,8 +49,8 @@ describe('the plan page command line', () => {
 	it('keeps each --vars value exactly as typed and in order, so a rebuilt command passes the CLI the same words', () => {
 		const typed = `sqb build orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
 		expect(parseCommand(typed).vars).toEqual(['{"id": 12345678901234567890}', 'f=1.10', 'note=late run', 'f=2']);
-		const rebuilt = withFullRefresh(typed, true);
-		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--full-refresh', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
+		const rebuilt = buildCommand(parseCommand(typed));
+		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
 		expect(commandJob(parseCommand('sqb build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
 		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
@@ -268,27 +268,12 @@ describe('the plan page command line', () => {
 		expect(jobRunProblem(mixed, 'timestamp')).toMatch(/cannot be combined with the -ts or -int cursor flags/);
 		const integer = parseCommand('sqb build --select job:events --start-cursor 100 --end-cursor 2026-12-15');
 		expect(jobRunProblem(integer, 'integer')).toBe('Range bounds are whole numbers.');
-		// Picking a range in the Data control writes the typed pair in place of the plain one.
-		expect(withWindow('sqb build --select job:orders_daily --start-cursor 1 --end-cursor 2', { type: 'integer', start: '5', end: '9' })).toBe(
-			'sqb build --select job:orders_daily --start-cursor-int 5 --end-cursor-int 9'
-		);
-	});
-
-	it('switches a job run between the latest data, a date range and a full refresh in the command', () => {
-		const ranged = 'sqb build --select orders --start-cursor-ts 2026-11-03T00:00:00Z --end-cursor-ts 2026-11-10T00:00:00Z';
-		const scratch = withFullRefresh(withWindow(ranged, null), true);
-		expect(scratch).toBe('sqb build --select orders --full-refresh');
-		expect(jobRunProblem(parseCommand(scratch))).toBeNull();
-		expect(withFullRefresh(scratch, false)).toBe('sqb build --select orders');
 	});
 
 	it('keeps a job run\'s date range in the command as its cursor-window flags', () => {
-		const ranged = withWindow('sqb build orders --full-refresh --start-cursor-int 5', { type: 'timestamp', start: '2026-11-03T00:00:00Z', end: '2026-11-10T00:00:00Z' });
-		// A new window replaces the old one of either type and leaves the other options alone.
-		expect(ranged).toBe('sqb build --select orders --full-refresh --start-cursor-ts 2026-11-03T00:00:00Z --end-cursor-ts 2026-11-10T00:00:00Z');
+		const ranged = 'sqb build --select orders --full-refresh --start-cursor-ts 2026-11-03T00:00:00Z --end-cursor-ts 2026-11-10T00:00:00Z';
 		expect(windowOf(parseCommand(ranged))).toEqual({ type: 'timestamp', start: '2026-11-03T00:00:00Z', end: '2026-11-10T00:00:00Z' });
 		expect(windowOf(parseCommand('sqb build --end-cursor-int 1500'))).toEqual({ type: 'integer', start: null, end: '1500' });
-		expect(withWindow(ranged, null)).toBe('sqb build --select orders --full-refresh');
 		expect(jobRunProblem(parseCommand('sqb build --start-cursor-ts 2026-11-03T00:00:00Z --end-cursor-ts 2026-11-10T00:00:00Z'))).toBeNull();
 		expect(jobRunProblem(parseCommand(ranged))).toMatch(/not both/);
 		// The server reads a job run's window as two full timestamps, so a half or date-only range is refused before planning.

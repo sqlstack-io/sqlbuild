@@ -163,14 +163,24 @@ half-open interval `[start, end)`:
 | `cursor_start` | Lower-bound floor; never replays before this value |
 | `cursor_inputs` | Map of upstream refs/sources to their cursor columns (required with multiple inputs; uses the minimum of their maxima so faster inputs do not outrun slower ones) |
 
+### Rows with a NULL cursor
+
+A build that creates the table, such as a first build or `--full-refresh`, loads the rows in its
+window and also each filtered input's rows whose cursor is NULL. Later runs never pick up a row
+whose cursor is NULL, and neither do microbatch models, `delete_insert` models without a
+`unique_key` or `replace_key` (they replace rows by window), builds given an explicit cursor window
+or a bounded backfill, or a model that filters with `__cursor_start()` and `__cursor_end()` itself.
+Rebuild with `--full-refresh` to load rows a later run left out, unless the model sets
+`full_refresh false`.
+
 ### Explicit cursor windows
 
 Passing `--start-cursor-ts` / `--end-cursor-ts` (or `-int`, or `--start-cursor` / `--end-cursor`)
 applies one window across selected cursor models, clamped per model to `cursor_start`. The window
 includes its start. An end written as a date includes that whole day at every `cursor_grain`; an
 end written with a time stops just before it, even when that splits a grain. An integer end is
-included in a model's window, unlike a [loader's](python-nodes/loaders.md), which stops
-before it:
+included, as it is in a [loader's](python-nodes/loaders.md#loading-a-chosen-window)
+window:
 
 - A window that would build nothing fails planning with `P001` before anything runs: an end before
   the start, or a time end equal to it. A date end on the start date covers that day, and an
