@@ -50,6 +50,7 @@ _CURSOR_BATCH_SIZE: int = 50
 _PLAN_MODEL_ENTRIES: str = "plan_model_entries"
 _SYNCED_CATALOG_LOOKUPS: str = "synced_catalog_lookups"
 _SYNCED_FINGERPRINT_READS: str = "synced_fingerprint_reads"
+_SCOPE_EDGE_PROJECTIONS: str = "scope_edge_projections"
 
 
 @pytest.mark.performance
@@ -160,6 +161,9 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
     )
     assert warm_work[_SYNCED_FINGERPRINT_READS] == test_case.expected_fingerprint_reads, (
         "a warm preview reads the synced fingerprints once per state schema, not per model"
+    )
+    assert warm_work[_SCOPE_EDGE_PROJECTIONS] == 2, (
+        "a warm preview builds its scope's upstream and downstream edges once each, however many steps read them"
     )
     assert reused["timings"]["reused_from"] and reused == document | {
         "timings": document["timings"] | {"reused_from": reused["timings"]["reused_from"]}

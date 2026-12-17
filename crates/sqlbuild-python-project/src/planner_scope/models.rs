@@ -2,6 +2,7 @@
 
 use crate::graph::main::project::edge_dict::edge_dict;
 use crate::graph::models::KeyCache;
+use crate::group_plan::constants::SCOPE_EDGE_PROJECTIONS;
 use crate::native_host::models::ModelHandle;
 use crate::planner_scope::_helpers::retained::project_scope;
 use pyo3::IntoPyObjectExt;
@@ -18,6 +19,8 @@ use pyo3::types::PyDictMethods;
 use pyo3::types::PyFrozenSet;
 use pyo3::types::PyTuple;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
+use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::models::NativeRecord;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -47,6 +50,13 @@ pub struct ScopeData {
 pub struct RetainedScope {
     pub data: Arc<ScopeData>,
     pub(crate) projection: PyOnceLock<Py<NativeRecord>>,
+}
+
+impl RetainedScope {
+    /// One public field, read from the scope's public record, which is built once; planning reads the edges several times.
+    pub fn field<'py>(slf: &Bound<'py, Self>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        field(&project_scope(slf.as_any())?, name)
+    }
 }
 
 impl std::fmt::Debug for RetainedScope {
@@ -105,8 +115,14 @@ impl ScopeData {
             )
         };
         match name {
-            "upstream_deps" => Ok(edge_dict(&cache, &self.upstream)?.into_any()),
-            "downstream_deps" => Ok(edge_dict(&cache, &self.downstream)?.into_any()),
+            "upstream_deps" => {
+                count_stage(py, SCOPE_EDGE_PROJECTIONS, 1)?;
+                Ok(edge_dict(&cache, &self.upstream)?.into_any())
+            }
+            "downstream_deps" => {
+                count_stage(py, SCOPE_EDGE_PROJECTIONS, 1)?;
+                Ok(edge_dict(&cache, &self.downstream)?.into_any())
+            }
             "selected_keys" => key_set(&self.selected),
             "user_selected_keys" => key_set(&self.user_selected),
             "end_audit_source_keys" => key_set(&self.end_audit_sources),
