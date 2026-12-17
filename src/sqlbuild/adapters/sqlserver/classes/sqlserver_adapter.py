@@ -278,6 +278,8 @@ class SqlServerAdapter(
         )
 
     def connect(self, config: dict[str, Any]) -> _SqlServerConnection:
+        if "dbname" in config:
+            raise AdapterUserError("Unknown SQL Server connection key 'dbname'. Use 'database'.")
         user: Any = config.get("user", config.get("username"))
         if user is None or not str(user).strip():
             raise AdapterUserError("SQL Server requires a user. Set user or username.")
@@ -312,7 +314,7 @@ class SqlServerAdapter(
                 server=_server_address(host=host, port=str(config.get("port", 1433))),
                 uid=str(user),
                 pwd=str(password),
-                database=str(config.get("database", config.get("dbname", "master"))),
+                database=str(config.get("database", "master")),
                 app=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
                 encrypt=ENCRYPTION_MODES[encrypt],
                 trustservercertificate=DRIVER_BOOLEANS[trust],
