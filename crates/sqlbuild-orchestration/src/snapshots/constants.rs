@@ -30,11 +30,14 @@ pub(crate) const JOBS_DOCUMENT: &str = "jobs";
 pub const JANITOR_DOCUMENT: &str = "janitor";
 /// The project's variables for the target, a `PublishedVariables`.
 pub const VARIABLES_DOCUMENT: &str = "variables";
+/// Each job's, group's and trigger's source as written, a `PublishedDeclarations`.
+pub const DECLARATIONS_DOCUMENT: &str = "declarations";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 12] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 13] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
     VARIABLES_DOCUMENT,
+    DECLARATIONS_DOCUMENT,
     "groups",
     "triggers",
     "roles",

@@ -3090,6 +3090,17 @@ export interface components {
             };
             record: components["schemas"]["SnapshotRecord"];
         };
+        /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
+        DeclarationSource: {
+            code: string;
+            /**
+             * Format: int32
+             * @description The line `code` starts on.
+             */
+            line: number;
+            /** @description Relative to the project root. */
+            source_file: string;
+        };
         /** @description Where a declaration was written, relative to the project root. */
         DeclaredAt: {
             /** Format: int32 */
@@ -3458,6 +3469,7 @@ export interface components {
             concurrency?: number | null;
             /** @description The cursor type every selected cursor node shares; absent when none has a cursor or types differ. */
             cursor_type?: string | null;
+            declaration?: null | components["schemas"]["DeclarationSource"];
             declared_at?: null | components["schemas"]["DeclaredAt"];
             description: string;
             exclude?: string | null;
@@ -3602,6 +3614,10 @@ export interface components {
             error?: string | null;
             /** Format: int64 */
             generation: number;
+            /** @description The commit the location's project was at; absent outside Git and from older locations. */
+            git_revision?: string | null;
+            /** @description The image the location runs in; absent without one, as under `sqb dev`, and from older locations. */
+            image_id?: string | null;
             /** @enum {string} */
             kind: "compile_failed";
             rules?: null | components["schemas"]["LocationRuleFailure"];
@@ -3620,10 +3636,6 @@ export interface components {
         } | {
             /** Format: int64 */
             generation: number;
-            /** @description The commit the location's project was at; absent outside Git and from older locations. */
-            git_revision?: string | null;
-            /** @description The image the location runs in; absent without one, as under `sqb dev`, and from older locations. */
-            image_id?: string | null;
             /** @enum {string} */
             kind: "provider_secrets";
             /**
@@ -4632,6 +4644,7 @@ export interface components {
         };
         /** @description A trigger as people list it, with its newest tick so a list needs no read per trigger. */
         PersonTriggerRecord: components["schemas"]["TriggerRecord"] & {
+            declaration?: null | components["schemas"]["DeclarationSource"];
             latest_sensor_tick?: null | components["schemas"]["PersonSensorEvaluation"];
             latest_tick?: null | components["schemas"]["TickRecord"];
             sensor_failing?: null | components["schemas"]["SensorFailing"];

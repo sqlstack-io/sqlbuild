@@ -6,12 +6,16 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::declarations::_helpers::documents::decode_declarations;
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
 use crate::declarations::models::PersonTriggerRecord;
 use crate::sensors::main::newest_ticks_in::newest_ticks_in;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::SensorFailing;
+use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
+use crate::snapshots::main::reads::read_current_record::read_current_record;
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
@@ -42,7 +46,20 @@ pub async fn list_person_triggers(
         (transaction, streak) = sensor_failing(transaction, trigger.trigger_id).await?;
         failing.extend(streak.map(|streak| (trigger.trigger_id, streak)));
     }
+    let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
+    let (transaction, documents) = match snapshot {
+        Some(snapshot) => {
+            read_snapshot_documents(
+                transaction,
+                snapshot.snapshot_id,
+                Some(&[DECLARATIONS_DOCUMENT]),
+            )
+            .await?
+        }
+        None => (transaction, BTreeMap::new()),
+    };
     commit(transaction).await?;
+    let mut declarations = decode_declarations(&documents)?.triggers;
     let mut latest: BTreeMap<Uuid, _> = ticks
         .into_iter()
         .map(|tick| (tick.trigger_id, tick))
@@ -55,6 +72,7 @@ pub async fn list_person_triggers(
                 latest_sensor_tick: newest.remove(&trigger.trigger_id),
                 sensor_failing: failing.remove(&trigger.trigger_id),
                 upcoming: upcoming_times(&trigger.definition_json, trigger.next_due_at)?,
+                declaration: declarations.remove(&trigger.name),
                 trigger,
             })
         })
