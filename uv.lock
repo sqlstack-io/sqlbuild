@@ -3774,6 +3774,7 @@ dagster = [
     { name = "dagster-webserver" },
 ]
 databricks = [
+    { name = "databricks-sdk" },
     { name = "databricks-sql-connector", extra = ["pyarrow"] },
 ]
 dbt = [
@@ -3820,6 +3821,7 @@ requires-dist = [
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.15" },
     { name = "dagster", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
     { name = "dagster-webserver", marker = "extra == 'dagster'", specifier = ">=1.13.0" },
+    { name = "databricks-sdk", marker = "extra == 'databricks'", specifier = ">=0.47.0" },
     { name = "databricks-sql-connector", extras = ["pyarrow"], marker = "extra == 'databricks'", specifier = ">=4.2.6" },
     { name = "duckdb", specifier = "==2.0.0" },
     { name = "filelock", specifier = ">=3.20.3" },

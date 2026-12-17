@@ -1,5 +1,8 @@
 """Databricks adapter constants."""
 
+RENAMED_CONNECTION_KEYS: dict[str, str] = {"host": "server_hostname", "warehouse_id": "http_path"}
+OAUTH_CLIENT_KEYS: tuple[str, str] = ("client_id", "client_secret")
+TOKEN_KEY: str = "token"
 NON_ROW_RESULT_COLUMN_NAMES: frozenset[str] = frozenset({"status", "result"})
 TABLE_RELATION_METADATA_TYPES: frozenset[str] = frozenset({"managed", "external", "base table"})
 DELTA_RELATION_FORMAT: str = "delta"

@@ -35,6 +35,7 @@ bigquery = [
   "google-cloud-bigquery>=3.37.0",
 ]
 databricks = [
+  "databricks-sdk>=0.47.0",
   "databricks-sql-connector[pyarrow]>=4.2.6",
 ]
 dagster = [

@@ -6,9 +6,17 @@
 
 Online: https://sqlbuild.com/docs/concepts/adapters/databricks/
 
+## Contents
+
+- Connection config
+- Loading data
+- Session initialization
+- Reading tables outside Databricks
+- Functions in unit tests
+
 The Databricks adapter is in beta: builds, tests and plans work, but it has had less production use so far. Please [report issues](https://github.com/sqlstack-io/sqlbuild/issues).
 
-Databricks requires the optional `databricks-sql-connector` dependency:
+Install the Databricks SQL connector and SDK with the `databricks` extra:
 
 ```bash
 pip install 'sqlbuild[databricks]'
@@ -38,19 +46,29 @@ schema = "my_schema"
 |-------|-------------|
 | `server_hostname` | Databricks workspace hostname (required) |
 | `http_path` | SQL warehouse or cluster HTTP path (required) |
-| `token` | Personal access token (required) |
+| `token` | Personal access token. Omit it for OAuth. |
+| `client_id`, `client_secret` | Service principal application ID and OAuth secret. Set both instead of `token`. |
 | `catalog` | Unity Catalog catalog the session starts in (required) |
 | `schema` | Schema the session starts in, when it exists (optional) |
 | `volume` | Unity Catalog volume loads stage their files in, as `CATALOG.SCHEMA.VOLUME` (required to load data) |
 
 By default, models build in the target's `database` (the catalog) and `schema`.
 
+For machine-to-machine OAuth, replace the `token` line with these two settings:
+
+```toml
+client_id = "${ENV:DATABRICKS_CLIENT_ID}"
+client_secret = "${ENV:DATABRICKS_CLIENT_SECRET}"
+```
+
+Use `server_hostname` instead of `host`. For `http_path`, copy the full HTTP path from the warehouse connection details, not just the `warehouse_id`.
+
 ## Loading data
 
 `load:` sources and `@loader` nodes stage their files in the connection's `volume`, then
 `COPY INTO` the table from there, as SQLLoad's own Databricks target does. SQLBuild `PUT`s each
 file from a temporary file on the machine running the build and removes it after its batch
-commits. The token needs `READ VOLUME` and `WRITE VOLUME` on the volume. Without a `volume`, a
+commits. The user or service principal needs `READ VOLUME` and `WRITE VOLUME` on the volume. Without a `volume`, a
 load fails with the reason.
 
 ## Session initialization
