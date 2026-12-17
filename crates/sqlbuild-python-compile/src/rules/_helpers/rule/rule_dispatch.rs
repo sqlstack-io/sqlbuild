@@ -19,12 +19,12 @@ use crate::rules::_helpers::checking::early_builtin_rules::EarlyRulesReport;
 use crate::rules::_helpers::checking::early_builtin_rules::take_early_rules;
 use crate::rules::_helpers::checking::results::rule_finding;
 use crate::rules::_helpers::checking::rows::NativeRulesRequest;
+use crate::rules::_helpers::checking::rows::build_rules_request;
 use crate::rules::_helpers::checking::rows::evaluate_rules_request;
 use crate::rules::_helpers::checking::rows::evaluate_rules_request_with;
 use crate::rules::_helpers::checking::rows::finalize_rule_findings_rows;
 use crate::rules::_helpers::checking::rows::rules_request_over;
 use crate::rules::_helpers::checking::rows::selectionless_rules_request;
-use crate::rules::_helpers::checking::rows::{RulesRequestInputs, build_rules_request};
 use crate::rules::_helpers::configuration::catalogue::resolved_ignore_selectors;
 use crate::rules::_helpers::configuration::catalogue::rule_catalogue;
 use crate::rules::_helpers::configuration::catalogue::select_rules;
@@ -591,8 +591,9 @@ fn native_request<'py>(
             ],
         )?,
     };
+    let (core, extras, flags) = request_options(run, &payloads)?;
     let request: Bound<'py, NativeRulesRequest> =
-        Bound::new(py, build_rules_request(request_options(run, &payloads)?)?)?;
+        Bound::new(py, build_rules_request(core, extras, flags)?)?;
     Ok((payloads, request))
 }
 
@@ -600,26 +601,35 @@ fn native_request<'py>(
 fn request_options<'py>(
     run: &NativeRun<'py>,
     payloads: &Bound<'py, PyAny>,
-) -> PyResult<RulesRequestInputs<'py>> {
+) -> PyResult<RequestOptions<'py>> {
     let py: Python<'py> = run.project.py();
     let mut include_type_proof: bool = false;
     for code in TYPE_PROOF_RULE_CODES {
         include_type_proof = include_type_proof || rule_selected(&run.config, code)?;
     }
-    Ok(RulesRequestInputs {
-        project: run.project.clone(),
-        config: run.config.clone(),
-        project_dir: run.project_dir.clone(),
-        dialect: run.dialect.clone().into_bound_py_any(py)?,
-        cache_directory: None,
-        custom_payloads: payloads.clone(),
-        include_type_proof,
-        initial_findings: run
-            .initial_findings
-            .clone()
-            .unwrap_or_else(|| PyTuple::empty(py).into_any()),
-    })
+    Ok((
+        (
+            run.project.clone(),
+            run.config.clone(),
+            run.project_dir.clone(),
+        ),
+        (
+            run.dialect.clone().into_bound_py_any(py)?,
+            payloads.clone(),
+            run.initial_findings
+                .clone()
+                .unwrap_or_else(|| PyTuple::empty(py).into_any()),
+        ),
+        (None, include_type_proof),
+    ))
 }
+
+/// The project, config and directory; the dialect, custom-rule payloads and initial findings; and the cache directory and type-proof flag of one rules request.
+type RequestOptions<'py> = (
+    (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (Option<String>, bool),
+);
 
 /// The request `evaluate_rules` would build for `plan`, reading model facts from `facts`.
 pub(crate) fn speculative_rules_request<'py>(
@@ -637,10 +647,8 @@ pub(crate) fn speculative_rules_request<'py>(
         initial_findings: None,
         cancel: HostCancel::default(),
     };
-    rules_request_over(
-        request_options(&run, &field(plan, "custom_payloads")?)?,
-        facts,
-    )
+    let (core, extras, flags) = request_options(&run, &field(plan, "custom_payloads")?)?;
+    rules_request_over(core, extras, flags, facts)
 }
 
 /// Start the selected custom rules on their thread after digesting installed code here.

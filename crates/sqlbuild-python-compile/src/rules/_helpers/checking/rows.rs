@@ -120,18 +120,6 @@ impl NativeRulesRequest {
     }
 }
 
-/// The arguments of one built-in rules request.
-pub(crate) struct RulesRequestInputs<'py> {
-    pub(crate) project: Bound<'py, PyAny>,
-    pub(crate) config: Bound<'py, PyAny>,
-    pub(crate) project_dir: Bound<'py, PyAny>,
-    pub(crate) dialect: Bound<'py, PyAny>,
-    pub(crate) cache_directory: Option<String>,
-    pub(crate) custom_payloads: Bound<'py, PyAny>,
-    pub(crate) include_type_proof: bool,
-    pub(crate) initial_findings: Bound<'py, PyAny>,
-}
-
 /// Build the built-in rules request natively from the compiled project's rows.
 #[pyfunction]
 #[pyo3(name = "build_rules_request", signature = (**options))]
@@ -139,41 +127,73 @@ pub(crate) fn build_rules_request_keywords(
     options: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<NativeRulesRequest> {
     let options = Request::new("build_rules_request", options)?;
-    let read = || -> PyResult<RulesRequestInputs<'_>> {
-        Ok(RulesRequestInputs {
-            project: options.get("project")?,
-            config: options.get("config")?,
-            project_dir: options.get("project_dir")?,
-            dialect: options.get("dialect")?,
-            cache_directory: match options.optional("cache_directory")? {
-                Some(directory) if !directory.is_none() => Some(directory.extract()?),
-                _ => None,
-            },
-            custom_payloads: options.get("custom_payloads")?,
-            include_type_proof: options.get("include_type_proof")?.is_truthy()?,
-            initial_findings: options.get("initial_findings")?,
-        })
+    let read = || -> PyResult<_> {
+        Ok((
+            (
+                options.get("project")?,
+                options.get("config")?,
+                options.get("project_dir")?,
+            ),
+            (
+                options.get("dialect")?,
+                options.get("custom_payloads")?,
+                options.get("initial_findings")?,
+            ),
+            (
+                match options.optional("cache_directory")? {
+                    Some(directory) if !directory.is_none() => Some(directory.extract()?),
+                    _ => None,
+                },
+                options.get("include_type_proof")?.is_truthy()?,
+            ),
+        ))
     };
-    build_rules_request(as_rules_error(options.py(), read())?)
+    let (core, extras, flags) = as_rules_error(options.py(), read())?;
+    build_rules_request(core, extras, flags)
 }
 
 /// Build the built-in rules request natively from the compiled project's rows.
-pub(crate) fn build_rules_request(inputs: RulesRequestInputs<'_>) -> PyResult<NativeRulesRequest> {
-    let py: Python<'_> = inputs.project.py();
+pub(crate) fn build_rules_request<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+) -> PyResult<NativeRulesRequest> {
+    let py: Python<'py> = project.py();
     as_rules_error(
         py,
-        built_request(inputs, None).map(|request| NativeRulesRequest {
+        built_request(
+            (project, config, project_dir),
+            (dialect, custom_payloads, initial_findings),
+            (cache_directory, include_type_proof),
+            None,
+        )
+        .map(|request| NativeRulesRequest {
             request: Mutex::new(Some(request)),
         }),
     )
 }
 
 /// `build_rules_request`'s request, reading model facts from `facts` instead of the project.
-pub(crate) fn rules_request_over(
-    inputs: RulesRequestInputs<'_>,
-    facts: &Bound<'_, NativeCompiledProject>,
+pub(crate) fn rules_request_over<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+    facts: &Bound<'py, NativeCompiledProject>,
 ) -> PyResult<RowsRequest> {
-    built_request(inputs, Some(facts))
+    built_request(
+        (project, config, project_dir),
+        (dialect, custom_payloads, initial_findings),
+        (cache_directory, include_type_proof),
+        Some(facts),
+    )
 }
 
 /// The built request `request` holds, which only one evaluation may take.
@@ -251,21 +271,17 @@ fn request_header(
     Ok(header)
 }
 
-fn built_request(
-    inputs: RulesRequestInputs<'_>,
-    facts: Option<&Bound<'_, NativeCompiledProject>>,
+fn built_request<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+    facts: Option<&Bound<'py, NativeCompiledProject>>,
 ) -> PyResult<RowsRequest> {
-    let RulesRequestInputs {
-        project,
-        config,
-        project_dir,
-        dialect,
-        cache_directory,
-        custom_payloads,
-        include_type_proof,
-        initial_findings,
-    } = inputs;
-    let py: Python<'_> = project.py();
+    let py: Python<'py> = project.py();
     let header: Value = request_header(
         &config,
         &project_dir,
