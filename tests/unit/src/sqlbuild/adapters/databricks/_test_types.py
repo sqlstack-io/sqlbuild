@@ -271,3 +271,17 @@ class DatabricksTypeWideningTestCase:
     property_rows: tuple[tuple[object, ...], ...]
     expected_in_place: bool
     expected_sql: str
+
+
+@dataclass(frozen=True)
+class DatabricksRebuildLossesTestCase:
+    """What the live table has, what its rebuilt copy has, and the losses a rebuild names."""
+
+    description: str
+    live: str
+    masks: list[tuple[str, str]]
+    filters: list[tuple[str, str]]
+    live_properties: list[tuple[str, str]]
+    rebuilt_properties: list[tuple[str, str]]
+    expected_losses: tuple[str, ...]
+    expected_mask_sql: str

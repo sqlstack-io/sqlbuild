@@ -145,3 +145,15 @@ class DatabricksDecimalWideningE2ETestCase:
     expected_rows: tuple[tuple[object, ...], ...]
     expected_type_widening: str
     expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class DatabricksWideningGovernanceE2ETestCase:
+    """A model layout, settings made between two builds, and whether a widening may rebuild."""
+
+    description: str
+    layout: str
+    setup_sql: tuple[str, ...]
+    expected_return_code: int
+    expected_fragments: tuple[str, ...]
+    expected_type: str

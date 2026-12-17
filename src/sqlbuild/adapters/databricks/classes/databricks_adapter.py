@@ -131,6 +131,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
     render_databricks_view_revokes,
     show_grants_object_kind,
 )
+from sqlbuild.adapters.databricks._helpers.rebuild_losses import name_parts, property_losses
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
 from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
@@ -2759,6 +2760,46 @@ class DatabricksAdapter(
         finally:
             cursor.close()
         return any(str(row[1]).lower() == "true" for row in rows)
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """A clone cannot replace a table that has a column mask or row filter, and keeps none of
+        the live table's own properties; Unity Catalog tags stay with the table."""
+
+        catalog: str | None
+        schema: str
+        name: str
+        catalog, schema, name = name_parts(live)
+        information_schema: str = (
+            "information_schema" if catalog is None else self._information_schema(catalog)
+        )
+        where: str = (
+            f"WHERE table_schema = {self._string_literal(schema.lower())} "
+            f"AND table_name = {self._string_literal(name.lower())}"
+        )
+        masks: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT column_name, mask_name FROM {information_schema}.column_masks {where}",
+        ).fetchall()
+        filters: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT filter_name FROM {information_schema}.row_filters {where}",
+        ).fetchall()
+        properties: tuple[dict[str, str], ...] = tuple(
+            {
+                str(row[0]): str(row[1])
+                for row in self.execute(
+                    connection=connection, sql=f"SHOW TBLPROPERTIES {relation}"
+                ).fetchall()
+            }
+            for relation in (live, rebuilt)
+        )
+        return (
+            *(f"column mask {row[1]} on column {row[0]}" for row in masks),
+            *(f"row filter {row[0]}" for row in filters),
+            *property_losses(live=properties[0], rebuilt=properties[1]),
+        )
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
