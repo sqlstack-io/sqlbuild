@@ -1,5 +1,7 @@
 //! The errors Python's macro call scan raises.
 
+use sqlbuild_sqltext::sql_scan::models::Unclosed;
+
 /// An error Python's macro call scan raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScanError {
@@ -24,6 +26,16 @@ impl ScanError {
             Self::MissingParenthesis => "expected opening parenthesis",
             Self::BareCall => "macro call does not say which kind of macro it calls",
             Self::SqlCall => "SQL macro calls are not expanded here",
+        }
+    }
+}
+
+impl From<Unclosed> for ScanError {
+    fn from(unclosed: Unclosed) -> Self {
+        match unclosed {
+            Unclosed::BlockComment => Self::UnclosedComment,
+            Unclosed::Quote => Self::UnclosedQuote,
+            Unclosed::Parenthesis => Self::UnclosedParenthesis,
         }
     }
 }

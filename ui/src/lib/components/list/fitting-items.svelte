@@ -8,19 +8,28 @@
 	let {
 		items,
 		item,
-		label
+		label,
+		title
 	}: {
 		items: readonly T[];
 		item: Snippet<[T]>;
 		/** What the items are, for the badge, e.g. "selectors". */
 		label: string;
+		/**
+		 * Inside a control, such as a list's option, the badge is plain text with this hover title instead of a popup,
+		 * and a click or tap on it shows every item in place, wrapping, until the next one.
+		 */
+		title?: string;
 	} = $props();
 
 	const GAP = 4;
 	let box = $state<HTMLDivElement>();
 	let measure = $state<HTMLDivElement>();
 	let shown = $state(Number.MAX_SAFE_INTEGER);
+	// In a flex row the box starts as wide as every item needs, so it grows back when the row widens.
+	let whole = $state<number>();
 	let open = $state(false);
+	let expanded = $state(false);
 
 	/** How many items fit `width` with room for the badge when some are left out; at least one. */
 	function fitting(widths: number[], more: number, width: number): number {
@@ -44,6 +53,7 @@
 			if (!box || !measure) return;
 			const widths = [...measure.querySelectorAll<HTMLElement>(':scope > .fit-item')].map((e) => e.getBoundingClientRect().width);
 			const more = measure.querySelector<HTMLElement>(':scope > .fit-more')?.getBoundingClientRect().width ?? 0;
+			whole = Math.ceil(widths.reduce((sum, w, i) => sum + w + (i ? GAP : 0), 0));
 			shown = fitting(widths, more, box.clientWidth);
 		};
 		fit();
@@ -53,11 +63,22 @@
 	});
 </script>
 
-<div class="fit" bind:this={box}>
+<div class="fit" class:all={expanded} bind:this={box} style:flex-basis={whole === undefined ? undefined : `${whole}px`}>
 	{#each items as entry, i (i)}
-		<span class="fit-item" class:first={i === 0} hidden={i >= shown}>{@render item(entry)}</span>
+		<span class="fit-item" class:first={i === 0} hidden={!expanded && i >= shown}>{@render item(entry)}</span>
 	{/each}
-	{#if shown < items.length}
+	{#if title !== undefined && (expanded || shown < items.length)}
+		<!-- The control around it takes keys and focus; its screen reader text names every item, so a click only shows them. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<span
+			class="fit-more-badge"
+			{title}
+			onclick={(e) => {
+				e.stopPropagation();
+				expanded = !expanded;
+			}}>{expanded ? 'Less' : `+${items.length - shown}`}<span class="sr-only">, all {items.length} {label}: {title}</span></span
+		>
+	{:else if shown < items.length}
 		<Popover.Root bind:open>
 			<Popover.Trigger
 				openOnHover
@@ -101,6 +122,9 @@
 	}
 	.fit-item[hidden] {
 		display: none;
+	}
+	.fit.all {
+		flex-wrap: wrap;
 	}
 	.fit-measure {
 		position: absolute;

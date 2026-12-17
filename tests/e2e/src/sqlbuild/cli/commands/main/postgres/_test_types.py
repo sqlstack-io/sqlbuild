@@ -344,6 +344,26 @@ class PostgresWarehouseCommentsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class PostgresDeclaredNameTestCase:
+    description: str
+    contract: str
+    columns: str
+    select: str
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
 class PostgresMixedCaseSchemaE2ETestCase:
     """A model built twice in a target schema whose configured name has capitals."""
 

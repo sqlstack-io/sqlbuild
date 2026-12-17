@@ -131,7 +131,11 @@ sources:
   renders that name). Python functions (`A707`) and SQL table functions (`A708`) are not deployed.
 - **Clones:** `sqb clone` creates the table and attaches partitions via `ATTACH PARTITION ALL FROM`
   (zero-copy hard-linked parts, independent after origin drop).
-- **Nullable columns:** When an incremental run introduces `NULL` into a non-nullable column:
+- **Declared columns:** A declared column is stored as `Nullable(T)`, and a `nullable false` column
+  as `T`. Sorting, partition and primary key columns keep the type the model's query produces,
+  because ClickHouse can't change a key column's type. See [Declaring nullability](/docs/concepts/models/schemas#declaring-nullability).
+- **Nullable columns:** When an incremental run introduces `NULL` into a non-nullable column that
+  isn't `nullable false`:
   `append_new_columns` and `sync_all_columns` alter the column to `Nullable` (unless it is in a key
   without `allow_nullable_key`, which fails with `A712`), `fail` aborts the schema change, and
   `ignore` fails with `A713` rather than substituting ClickHouse defaults (`0`, `''`, epoch).

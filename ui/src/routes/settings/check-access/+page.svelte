@@ -10,7 +10,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 
 	const canCheckOthers = $derived(app.can('role.assign') || app.can('audit.view'));
-	const accounts = createResource((client) => (app.can('user.manage') ? client.listAccounts() : Promise.resolve([])));
+	const accounts = createResource((client) => (client.supports('explainAccess') && app.can('user.manage') ? client.listAccounts() : Promise.resolve([])));
 
 	const initial = $derived.by((): CheckInput | null => {
 		const q = page.url.searchParams;
@@ -29,13 +29,21 @@
 <AppTopbar title="Check access" />
 
 <PageBody padding="20px 24px 32px">
-	<div class="max-w-[1100px]" title={canCheckOthers ? undefined : 'Checking others needs “Give roles” or “See the audit log”'}>
-		<AccessChecker principals={canCheckOthers ? (accounts.data ?? []) : []} {initial} />
-	</div>
+	{#if app.client.supports('explainAccess')}
+		<div class="max-w-[1100px]" title={canCheckOthers ? undefined : 'Checking others needs “Give roles” or “See the audit log”'}>
+			<AccessChecker principals={canCheckOthers ? (accounts.data ?? []) : []} {initial} />
+		</div>
+	{:else}
+		<p class="unavailable" data-testid="check-access-unavailable">This server can't check access yet.</p>
+	{/if}
 	<p class="back"><a href={to(`/settings/people`)}>← People</a></p>
 </PageBody>
 
 <style>
+	.unavailable {
+		color: var(--sb-text-faint);
+		font-size: 13px;
+	}
 	.back {
 		margin-top: 24px;
 		font-size: 12.5px;

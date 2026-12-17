@@ -1,10 +1,10 @@
 //! Dialect-aware comment and quoted-text boundaries, mirroring Python `dialect_non_code_end`.
 
 use crate::sql_scan::_helpers::dollar::{continues_dollar_word, dollar_quote_end};
-use crate::sql_scan::_helpers::parens::matching_paren_with;
 use crate::sql_scan::constants::{
     STRING_PREFIX_CHARACTERS, STRING_PREFIX_MAX_LENGTH, TRIPLE_QUOTE_LENGTH,
 };
+use crate::sql_scan::main::matching_paren_with::matching_paren_with;
 use crate::sql_scan::models::{LexicalSyntax, Unclosed};
 
 /// Return the end of a comment or quoted text starting at `index` under the dialect's rules.
