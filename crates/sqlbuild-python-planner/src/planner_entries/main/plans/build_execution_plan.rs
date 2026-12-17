@@ -3,7 +3,7 @@
 use crate::planner_entries::_helpers::plans::execution_plan::planned_output;
 use crate::planner_entries::_helpers::plans::execution_plan::scopes_and_cursor_overrides;
 use crate::planner_entries::_helpers::plans::test_planning::start_scope_planning;
-use crate::planner_entries::types::SchemaLocation;
+use crate::planner_entries::types::{ProjectConfigs, SchemaLocation};
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::models::PlannerRuntime;
 use crate::planner_warehouse::models::PlannerReads;
@@ -20,8 +20,11 @@ pub fn build_execution_plan<'py>(
         &Bound<'py, PlannerReads>,
     ),
     (selection, overrides, policies): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (deferral, on_progress): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (project_config, local_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (deferral, on_progress, (project_config, local_config)): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        ProjectConfigs<'_, 'py>,
+    ),
     (node_results_locations, own_tables_location): (
         Option<Vec<SchemaLocation>>,
         Option<SchemaLocation>,

@@ -231,10 +231,13 @@ pub(crate) fn pipeline_result<'py>(
     let plan_output: Bound<'py, PyAny> = build_execution_plan(
         (project, &Dialect::of(inputs.adapter)?, inputs.reads),
         (&selection, &overrides, &policies),
-        (&deferral, on_progress),
         (
-            &native_field(discovered, "project_config")?,
-            &native_field(discovered, "local_config")?,
+            &deferral,
+            on_progress,
+            (
+                &native_field(discovered, "project_config")?,
+                &native_field(discovered, "local_config")?,
+            ),
         ),
         (
             Some(inputs.node_results_locations.clone()),

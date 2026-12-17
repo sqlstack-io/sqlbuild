@@ -137,8 +137,11 @@ pub(crate) fn build_dbt_interop_plan<'py>(
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
     ),
-    (sqlbuild_command_argvs, sqlbuild_plan_output): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    warnings: Bound<'py, PyAny>,
+    (sqlbuild_command_argvs, sqlbuild_plan_output, warnings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = command.py();
     let command: Bound<'py, PyAny> = enum_from_value(py, RecordId::DbtInteropCommand, command)?;

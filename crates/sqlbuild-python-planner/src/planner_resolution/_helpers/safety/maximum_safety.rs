@@ -1,11 +1,9 @@
 //! Maximum automatic-start recovery and evidence boundary.
 
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::apply_typed_cursor_replay_policy;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::optional_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::scalars;
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
-    ReplayInputs, apply_typed_cursor_replay_policy,
-};
 use crate::planner_resolution::_helpers::cursor::cursor_safety::horizon;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_duration;
@@ -14,6 +12,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_grain;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::timestamp_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::references::values::string;
+use crate::planner_resolution::types::ReplayValues;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
@@ -54,8 +53,7 @@ const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
 /// `bounds` with its start held at or below the maximum automatic start of `policy`.
 #[python_entry("apply_maximum_start_policy", keywords = APPLY_MAXIMUM_START_POLICY_OPTIONS)]
 pub(crate) fn apply_maximum_start_policy<'py>(
-    (bounds, snapshot): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    policy: Bound<'py, PyAny>,
+    (bounds, snapshot, policy): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
     (cursor_start, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (cursor_type, lookback, backfill_duration): (
         &Bound<'py, PyAny>,
@@ -65,6 +63,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     has_start_override: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = bounds.py();
+    let replay: ReplayValues<'_, 'py> = (cursor_type, lookback, backfill_duration);
     let physical = native_field(&snapshot, "physical_target_max")?;
     let physical = if physical.is_truthy()? {
         physical
@@ -75,7 +74,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     let clock = native_field(&policy, "invocation_time")?;
     if config.is_none()
         || native_field(&config, "max_ahead")?.is_none()
-        || !cursor_type.eq("timestamp")?
+        || !replay.0.eq("timestamp")?
         || clock.is_none()
         || has_start_override
         || physical.is_none()
@@ -133,10 +132,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                 &session.python_scalar(eligible)?,
                 &native_field(&bounds, "end")?,
             ),
-            (
-                cursor_start,
-                &ReplayInputs::new(cursor_type, lookback, backfill_duration)?,
-            ),
+            (cursor_start, replay),
             false,
         )?
     } else {

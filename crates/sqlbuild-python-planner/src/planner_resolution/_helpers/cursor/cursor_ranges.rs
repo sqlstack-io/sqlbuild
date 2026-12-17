@@ -330,8 +330,11 @@ pub(crate) fn snapshot_bounds<'py>(
             &request.lookback,
             &backfill_duration(&inputs.backfill)?,
         ),
-        (inputs.overrides.0.clone(), inputs.overrides.1.clone()),
-        request.is_microbatch,
+        (
+            inputs.overrides.0.clone(),
+            inputs.overrides.1.clone(),
+            request.is_microbatch,
+        ),
     )?;
     let bounds = apply_future_safety(
         bounds,

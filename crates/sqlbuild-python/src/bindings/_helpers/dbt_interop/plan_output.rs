@@ -206,10 +206,13 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
                 &overrides,
                 &new_record(py, RecordId::PlannerPolicies, (), None)?,
             ),
-            (&deferral, &native_field(hooks, "on_progress")?),
             (
-                &native_field(&discovered, "project_config")?,
-                &native_field(&discovered, "local_config")?,
+                &deferral,
+                &native_field(hooks, "on_progress")?,
+                (
+                    &native_field(&discovered, "project_config")?,
+                    &native_field(&discovered, "local_config")?,
+                ),
             ),
             (None, None),
         );

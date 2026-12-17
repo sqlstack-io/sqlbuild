@@ -8,13 +8,17 @@ use pyo3::types::PyTuple;
 
 /// Compile both environments and resolve selected diffable model names.
 pub fn run_diff_pipeline<'py>(
-    (discovered_inputs, adapter): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (discovered_inputs, adapter, resolved_connection): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     (from_target, to_target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (resolved_connection, no_sql_validation): (&Bound<'py, PyAny>, bool),
     (select, exclude): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (cli_vars, external_sql_reference_resolver): (
+    (cli_vars, external_sql_reference_resolver, no_sql_validation): (
         Option<&Bound<'py, PyAny>>,
         Option<&Bound<'py, PyAny>>,
+        bool,
     ),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = adapter.py();

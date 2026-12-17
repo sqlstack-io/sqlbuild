@@ -200,7 +200,7 @@ pub(crate) fn plan_dbt_interop_command<'py>(
         (
             argv_tuples(py, argvs.sqlbuild_command_argvs)?,
             py.None().into_bound(py),
+            py.None().into_bound(py),
         ),
-        py.None().into_bound(py),
     )
 }
