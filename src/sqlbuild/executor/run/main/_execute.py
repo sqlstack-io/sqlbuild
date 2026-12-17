@@ -407,14 +407,20 @@ def _immediate_lifecycle(
     statement_recorder: StatementRecorder = state.statement_recorder
     hook_results: list[HookExecutionResult] = state.hook_results
     reuse_origin_fingerprint: Fingerprint | None = None
-    if entry.type_enforcement and declared_columns:
+    staged_reason: str | None = (
+        "type enforcement requires staged promotion mode for runtime column inspection"
+        if entry.type_enforcement and declared_columns
+        else "nullable false columns need staged promotion mode to refuse NULLs before writing"
+        if entry.not_null_columns
+        else None
+    )
+    if staged_reason is not None:
         return build_failed_result(
             entry=entry,
             phase=ExecutionPhase.TYPE_ENFORCEMENT,
             error=(
-                f"model '{entry.name}': type enforcement requires staged promotion mode "
-                "for runtime column inspection, and [settings] table_promotion_mode is not "
-                '"staged"; '
+                f"model '{entry.name}': {staged_reason}, and [settings] table_promotion_mode "
+                'is not "staged"; '
                 + setting_help(
                     purpose="to inspect columns before promotion",
                     file_name=PROJECT_CONFIG_FILENAME,
