@@ -47,6 +47,17 @@ class PublishedJobRunTestCase:
 
 
 @dataclass(frozen=True)
+class CompiledVarsTestCase:
+    description: str
+    # A build whose --vars leave some of its job's variables to the job.
+    command: tuple[str, ...]
+    # The same build with every applied variable typed out.
+    typed_command: tuple[str, ...]
+    # Whether the run's recorded compile equals the typed build's, and differs from the published.
+    expected_compiled: tuple[bool, bool]
+
+
+@dataclass(frozen=True)
 class FrozenJobSelectorsTestCase:
     description: str
     # The published job's settings, and its select in the workers' newer copy of the project.

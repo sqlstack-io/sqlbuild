@@ -133,7 +133,7 @@ def test_given_recorded_column_renames_when_composing_then_old_names_map_to_curr
                 "CREATE VIEW analytics.revenue AS SELECT [ORDER_ID], [REVENUE] AS [amount] "
                 "FROM analytics.daily_revenue",
             ),
-            expected_state_table_prefix="IF NOT EXISTS (SELECT 1 FROM information_schema.tables",
+            expected_state_table_prefix="IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES",
             expected_transactional=True,
         ),
     ],
