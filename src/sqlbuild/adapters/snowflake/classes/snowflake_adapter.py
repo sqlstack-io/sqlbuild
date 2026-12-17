@@ -151,6 +151,7 @@ from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
+from sqlbuild.adapters.snowflake._helpers.governance import ddl_attachments
 from sqlbuild.adapters.snowflake._helpers.grants import (
     catalog_name,
     has_secondary_roles,
@@ -1516,6 +1517,18 @@ class SnowflakeAdapter(
             == normalize_type(type_sql=column.type, dialect=self.sql_analysis_dialect_name).scale
             for stored, column in changes
         )
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """Policies and tags set on the table or its columns stay with it when a rebuild swaps it
+        out; tags inherited from its schema or database apply to the rebuild too."""
+
+        del rebuilt
+        ddl: object = self.execute(
+            connection=connection, sql=f"SELECT GET_DDL('TABLE', '{live.replace("'", "''")}')"
+        ).fetchone()[0]
+        return ddl_attachments(str(ddl))
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

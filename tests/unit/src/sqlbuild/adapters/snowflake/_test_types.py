@@ -668,3 +668,12 @@ class SnowflakeTypeWideningTestCase:
     stored_type: str
     widened_type: str
     expected_in_place: bool
+
+
+@dataclass(frozen=True)
+class SnowflakeRebuildLossesTestCase:
+    """A table's GET_DDL and what a rebuild that swaps the table out would drop."""
+
+    description: str
+    ddl: str
+    expected_losses: tuple[str, ...]

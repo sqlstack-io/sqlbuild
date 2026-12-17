@@ -219,3 +219,14 @@ class SnowflakeDecimalWideningE2ETestCase:
     expected_rows: tuple[tuple[object, ...], ...]
     expected_grants: tuple[str, ...]
     expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class SnowflakeWideningGovernanceE2ETestCase:
+    """Policies or tags set between two builds, and whether a scale widening may rebuild."""
+
+    description: str
+    setup_sql: tuple[str, ...]
+    expected_return_code: int
+    expected_fragments: tuple[str, ...]
+    expected_column: tuple[object, ...]
