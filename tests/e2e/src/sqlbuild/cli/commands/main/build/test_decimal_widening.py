@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     timestamp_microbatch_model_sql,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     execute_duckdb,
     prepare_inline_project,
     query_duckdb,
@@ -26,14 +27,25 @@ _PROJECT_TOML: str = (
 )
 _MODEL_PATH: str = "sql/models/arrivals.sql"
 _MODEL: str = (
-    "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append,\n"
-    "  on_schema_change {on_schema_change}{columns_config});\n\n"
-    "SELECT {value} AS amount\n"
-)
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/decimal_widening" / _MODEL_PATH
+).read_text(encoding="utf-8")
 _TYPE_SQL: str = (
     "SELECT data_type FROM information_schema.columns "
     "WHERE table_name = '{table}' AND column_name = '{column}'"
 )
+
+
+def _arrivals_model(test_case: DecimalWideningE2ETestCase, *, value: str) -> str:
+    """The DuckShop fixture model with the case's policy, declared columns and value."""
+
+    for fixture_text in ("  on_schema_change append_new_columns,\n", "SELECT 1.5 AS amount"):
+        assert fixture_text in _MODEL, (
+            f"the decimal widening fixture no longer holds {fixture_text!r}"
+        )
+    return _MODEL.replace(
+        "  on_schema_change append_new_columns,\n",
+        f"  on_schema_change {test_case.on_schema_change},\n{test_case.columns_config}",
+    ).replace("SELECT 1.5 AS amount", f"SELECT {value} AS amount")
 
 
 @pytest.mark.parametrize(
@@ -112,7 +124,7 @@ _TYPE_SQL: str = (
             expected_exit_code=0,
             expected_type="DECIMAL(4,1)",
             expected_rows=((Decimal("1.5"),), (Decimal("12.3"),)),
-            columns_config=",\n  columns (amount (type DECIMAL(4,1)))",
+            columns_config="  columns (amount (type DECIMAL(4,1))),\n",
         ),
     ],
     ids=lambda case: case.description,
@@ -127,26 +139,12 @@ def test_given_incremental_decimal_when_new_values_need_more_room_then_it_widens
     )
     model: Path = project_dir / _MODEL_PATH
     model.parent.mkdir(parents=True, exist_ok=True)
-    _ = model.write_text(
-        _MODEL.format(
-            on_schema_change=test_case.on_schema_change,
-            columns_config=test_case.columns_config,
-            value=test_case.first_value,
-        ),
-        encoding="utf-8",
-    )
+    _ = model.write_text(_arrivals_model(test_case, value=test_case.first_value), encoding="utf-8")
     first: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
     assert first.returncode == 0, first.stdout + first.stderr
-    _ = model.write_text(
-        _MODEL.format(
-            on_schema_change=test_case.on_schema_change,
-            columns_config=test_case.columns_config,
-            value=test_case.second_value,
-        ),
-        encoding="utf-8",
-    )
+    _ = model.write_text(_arrivals_model(test_case, value=test_case.second_value), encoding="utf-8")
 
     second: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
