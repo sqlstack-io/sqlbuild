@@ -1637,6 +1637,13 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} ${{ matrix.shard }} --reporter=line
+      - name: Keep the server logs and failure context of a failed spec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-real-server-logs-${{ strategy.job-index }}
+          path: ui/test-results/
+          retention-days: 14
 
 
   ui_faults:
