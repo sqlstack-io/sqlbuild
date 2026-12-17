@@ -11,6 +11,7 @@ from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.run._helpers.validation.contracts import stored_declared_names
 from sqlbuild.executor.run.constants import RUN_NULL_IN_NOT_NULL_COLUMN_CODE
 
 
@@ -26,19 +27,33 @@ def apply_declared_nullability(
 
     if not entry.contract_columns:
         return
-    not_null: frozenset[str] = not_null_names(entry)
-    _refuse_nulls(
+    refuse_declared_nulls(adapter=adapter, connection=connection, entry=entry, qualified=qualified)
+    store_declared_nullability(
         adapter=adapter,
         connection=connection,
-        model=entry.name,
+        entry=entry,
         qualified=qualified,
-        columns=tuple(entry.not_null_columns),
+        statement_recorder=statement_recorder,
     )
+
+
+def store_declared_nullability(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    entry: ModelPlanEntry,
+    qualified: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Store each declared column of a table whose NULLs were already refused as declared."""
+
+    if not entry.contract_columns:
+        return
     adapter.apply_declared_nullability(
         connection=connection,
         destination=qualified,
-        columns=tuple(column.name for column in entry.contract_columns),
-        not_null=not_null,
+        columns=tuple(stored_declared_names(adapter=adapter, entry=entry).values()),
+        not_null=not_null_names(entry),
         statement_recorder=statement_recorder,
     )
 
@@ -48,12 +63,15 @@ def refuse_declared_nulls(
 ) -> None:
     """Fail naming each nullable false column of a staged table that holds a NULL."""
 
+    if not entry.not_null_columns:
+        return
+    stored: dict[str, str] = stored_declared_names(adapter=adapter, entry=entry)
     _refuse_nulls(
         adapter=adapter,
         connection=connection,
         model=entry.name,
         qualified=qualified,
-        columns=tuple(entry.not_null_columns),
+        columns=tuple(stored[column_name_key(name)] for name in entry.not_null_columns),
     )
 
 

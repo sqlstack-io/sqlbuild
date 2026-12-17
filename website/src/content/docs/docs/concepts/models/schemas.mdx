@@ -33,8 +33,8 @@ In incremental and snapshot models, an inline column can also declare `migrate_f
 
 ## Declaring nullability
 
-A declared column is nullable unless it says `nullable false`. SQLBuild stores that on the tables it
-builds, with or without a contract:
+A declared column is nullable unless it says `nullable false`. SQLBuild stores that on the table,
+incremental and microbatch models it builds, with or without a contract:
 
 ```sql
 MODEL (
@@ -47,17 +47,25 @@ MODEL (
 ```
 
 `order_id` is stored `NOT NULL` and `coupon_code` is stored nullable. A build whose output holds a
-`NULL` in a `nullable false` column fails with `R017` and writes nothing. Filter or `COALESCE` the
-`NULL` rows in the model's query, or remove `nullable false`.
+`NULL` in a `nullable false` column fails with `R017` and writes nothing. Snapshots refuse such a
+`NULL` the same way. Filter or `COALESCE` the `NULL` rows in the model's query, or remove
+`nullable false`.
 
 | Adapter | `nullable false` column | Other declared columns |
 |---------|-------------------------|------------------------|
-| ClickHouse | `T` | `Nullable(T)` |
+| ClickHouse | `T`, except key columns | `Nullable(T)`, except key columns |
+| SQL Server | `NOT NULL` | nullable, except identity columns, which stay `NOT NULL` |
 | BigQuery | `NULLABLE`; a `NULL` still fails with `R017` | `NULLABLE` |
 | Every other adapter | `NOT NULL` | nullable |
 
-An existing table keeps its stored nullability until it is rebuilt, for example with
-`--full-refresh`. Until then a `NULL` in a `nullable false` column still fails the build.
+Details:
+
+- A ClickHouse key column keeps the type the model's query produces, because ClickHouse can't change
+  a key column's type.
+- An existing table keeps its stored nullability until it is rebuilt, for example with
+  `--full-refresh`. Until then a `NULL` in a `nullable false` column still fails the build.
+- A table model with a `nullable false` column needs `table_promotion_mode = "staged"`, the default.
+  With `"immediate"` it fails before writing.
 
 ## Reusable schemas
 

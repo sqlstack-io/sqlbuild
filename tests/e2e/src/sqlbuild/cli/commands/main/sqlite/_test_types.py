@@ -125,3 +125,11 @@ class DeclaredNullabilityTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class SqliteDeclaredDecimalTestCase:
+    description: str
+    materialized: str
+    runs: int
+    expected_rows: tuple[tuple[object, ...], ...]

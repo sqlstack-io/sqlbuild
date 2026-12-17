@@ -1514,14 +1514,19 @@ class SqliteAdapter(
         if not any(column_name_key(column) in not_null for column in columns):
             return
         table: str = destination.strip('"').replace('""', '"')
-        stored: tuple[ColumnInfo, ...] = relation_columns(connection=connection, table_name=table)
+        stored: tuple[tuple[str, str], ...] = tuple(
+            (str(row[1]), str(row[2] or ""))
+            for row in self.execute(
+                connection=connection, sql=f"PRAGMA table_xinfo({destination})"
+            ).fetchall()
+        )
         rebuilt: str = self.render_identifier(f"{table}{DECLARED_NULLABILITY_SUFFIX}")
         definitions: str = ", ".join(
-            f"{self.render_identifier(column.name)} {column.type}".rstrip()
-            + (" NOT NULL" if column_name_key(column.name) in not_null else "")
-            for column in stored
+            f"{self.render_identifier(name)} {declared}".rstrip()
+            + (" NOT NULL" if column_name_key(name) in not_null else "")
+            for name, declared in stored
         )
-        names: str = ", ".join(self.render_identifier(column.name) for column in stored)
+        names: str = ", ".join(self.render_identifier(name) for name, _ in stored)
         statements: tuple[str, ...] = (
             f"CREATE TABLE {rebuilt} ({definitions})",
             f"INSERT INTO {rebuilt} ({names}) SELECT {names} FROM {destination}",

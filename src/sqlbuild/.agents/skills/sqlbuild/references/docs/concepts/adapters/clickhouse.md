@@ -142,7 +142,8 @@ sources:
 - **Clones:** `sqb clone` creates the table and attaches partitions via `ATTACH PARTITION ALL FROM`
   (zero-copy hard-linked parts, independent after origin drop).
 - **Declared columns:** A declared column is stored as `Nullable(T)`, and a `nullable false` column
-  as `T`. See [Declaring nullability](../models/schemas.md#declaring-nullability).
+  as `T`. Sorting, partition and primary key columns keep the type the model's query produces,
+  because ClickHouse can't change a key column's type. See [Declaring nullability](../models/schemas.md#declaring-nullability).
 - **Nullable columns:** When an incremental run introduces `NULL` into a non-nullable column that
   isn't `nullable false`:
   `append_new_columns` and `sync_all_columns` alter the column to `Nullable` (unless it is in a key

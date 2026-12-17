@@ -2210,10 +2210,10 @@ class ClickHouseAdapter(
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
-        """Retype declared columns to ``T`` when nullable false, else ``Nullable(T)``."""
+        """Retype declared non-key columns to ``T`` if nullable false, else ``Nullable(T)``."""
 
         declared: frozenset[str] = frozenset(column_name_key(name) for name in columns)
-        statements: list[str] = []
+        retyped: list[tuple[str, str]] = []
         column: ColumnInfo
         for column in self.describe_relation(connection=connection, relation=destination):
             if column_name_key(column.name) not in declared:
@@ -2223,18 +2223,29 @@ class ClickHouseAdapter(
                 if column_name_key(column.name) in not_null
                 else nullable_type(column.type)
             )
-            if wanted == column.type:
+            if wanted != column.type:
+                retyped.append((column.name, wanted))
+        keys: frozenset[str] = (
+            self._key_columns(connection=connection, destination=destination)[0]
+            if retyped
+            else frozenset()
+        )
+        statements: list[str] = []
+        column_name: str
+        new_type: str
+        for column_name, new_type in retyped:
+            if column_name in keys:
                 continue
             modify: str = (
-                f"ALTER TABLE {destination} MODIFY COLUMN {self.render_identifier(column.name)}"
+                f"ALTER TABLE {destination} MODIFY COLUMN {self.render_identifier(column_name)}"
             )
-            if is_nullable_type(wanted):
-                statements.append(f"{modify} {wanted}")
+            if is_nullable_type(new_type):
+                statements.append(f"{modify} {new_type}")
                 continue
             statements.extend(
                 (
-                    f"{modify} {wanted} DEFAULT defaultValueOfTypeName("
-                    f"'{wanted.replace("'", "''")}')",
+                    f"{modify} {new_type} DEFAULT defaultValueOfTypeName("
+                    f"'{new_type.replace("'", "''")}')",
                     f"{modify} REMOVE DEFAULT",
                 )
             )
@@ -2280,10 +2291,8 @@ class ClickHouseAdapter(
         by_name: dict[str, ColumnInfo] = {column.name: column for column in widened}
         return tuple(by_name.get(column.name, column) for column in target_columns)
 
-    def _refuse_nullable_key_columns(
-        self, *, connection: Any, destination: str, columns: tuple[str, ...]
-    ) -> None:
-        """Explain a key column that cannot become ``Nullable`` before ClickHouse refuses it."""
+    def _key_columns(self, *, connection: Any, destination: str) -> tuple[frozenset[str], bool]:
+        """The table's key columns, and whether its settings allow them to be ``Nullable``."""
 
         schema, name = _split_relation(destination)
         row: Any = self.execute(
@@ -2291,11 +2300,19 @@ class ClickHouseAdapter(
             sql="SELECT sorting_key, partition_key, primary_key, create_table_query "
             f"FROM system.tables WHERE {_database_filter(schema)} AND name = {quote_string(name)}",
         ).fetchone()
-        if row is None or NULLABLE_KEY_SETTING in str(row[3]):
+        if row is None:
+            return frozenset(), False
+        return key_identifiers(tuple(map(str, row[:3]))), NULLABLE_KEY_SETTING in str(row[3])
+
+    def _refuse_nullable_key_columns(
+        self, *, connection: Any, destination: str, columns: tuple[str, ...]
+    ) -> None:
+        """Explain a key column that cannot become ``Nullable`` before ClickHouse refuses it."""
+
+        keys, nullable_keys = self._key_columns(connection=connection, destination=destination)
+        if nullable_keys:
             return
-        keyed: tuple[str, ...] = tuple(
-            column for column in columns if column in key_identifiers(tuple(map(str, row[:3])))
-        )
+        keyed: tuple[str, ...] = tuple(column for column in columns if column in keys)
         if not keyed:
             return
         raise AdapterUserError(

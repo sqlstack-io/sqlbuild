@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
+    ClickHouseKeyNullabilityE2ETestCase,
     ClickHouseMicrobatchNullabilityE2ETestCase,
     DeclaredNullabilityTestCase,
 )
@@ -175,5 +176,66 @@ def test_given_microbatch_target_when_amount_is_declared_nullable_false_then_win
             )
             == test_case.expected_types
         )
+    finally:
+        cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseKeyNullabilityE2ETestCase(
+            description="a sorting key column declared without nullable false stays non-nullable",
+            materialized="table, clickhouse (order_by [id])",
+            runs=1,
+            expected_types=(("amount", "UInt64"), ("id", "Int32"), ("note", "Nullable(String)")),
+        ),
+        ClickHouseKeyNullabilityE2ETestCase(
+            description="an incremental model's key column stays non-nullable on later runs",
+            materialized="incremental, incremental_strategy append, clickhouse (order_by [id])",
+            runs=2,
+            expected_types=(("amount", "UInt64"), ("id", "Int32"), ("note", "Nullable(String)")),
+        ),
+        ClickHouseKeyNullabilityE2ETestCase(
+            description="a key column keeps its type even when the table allows nullable keys",
+            materialized="table, clickhouse (order_by [id], "
+            "table_settings (allow_nullable_key true))",
+            runs=1,
+            expected_types=(("amount", "UInt64"), ("id", "Int32"), ("note", "Nullable(String)")),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_declared_key_column_when_building_on_clickhouse_then_the_key_stays_buildable(
+    test_case: ClickHouseKeyNullabilityE2ETestCase,
+    tmp_path: Path,
+    clickhouse_e2e_config: dict[str, object],
+) -> None:
+    schema: str = build_unique_schema_name(prefix="declared_keys")
+    create_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
+    try:
+        result: subprocess.CompletedProcess[str] = run_declared_nullability_builds(
+            materialized=test_case.materialized,
+            contract="",
+            builds=(
+                (
+                    "id (type Int32), amount (type UInt64, nullable false), note (type String)",
+                    "CAST(7 AS Int32) AS id, CAST(5 AS UInt64) AS amount, 'first' AS note",
+                ),
+            )
+            * test_case.runs,
+            project_toml=build_clickhouse_project_toml(
+                project_name="declared_keys", schema_name=schema, config=clickhouse_e2e_config
+            ),
+            types={},
+            tmp_path=tmp_path,
+        )
+        stored: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
+            config=clickhouse_e2e_config,
+            sql="SELECT name, type FROM system.columns "
+            f"WHERE database = '{schema}' AND table = 'orders' ORDER BY name",
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert stored == test_case.expected_types, result.stdout + result.stderr
     finally:
         cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)

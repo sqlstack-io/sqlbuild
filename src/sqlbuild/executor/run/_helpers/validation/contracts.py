@@ -65,6 +65,23 @@ def declared_order_sql(
     )
 
 
+def stored_declared_names(*, adapter: BaseAdapter, entry: ModelPlanEntry) -> dict[str, str]:
+    """Each declared column's name key, and the name the warehouse stores that column under."""
+
+    declared: dict[str, str] = {
+        column_name_key(column.name): _stored_name(adapter=adapter, name=column.name)
+        for column in entry.contract_columns
+    }
+    if entry.contract_enforced and not entry.contract_dynamic_columns:
+        return declared
+    inferred: tuple[str, ...] = _inferred_stored_names(
+        adapter=adapter, inferred=entry.expected_output_columns or (), declared=declared
+    )
+    return declared | {
+        column_name_key(name): name for name in inferred if column_name_key(name) in declared
+    }
+
+
 def _inferred_stored_names(
     *, adapter: BaseAdapter, inferred: tuple[str, ...], declared: dict[str, str]
 ) -> tuple[str, ...]:

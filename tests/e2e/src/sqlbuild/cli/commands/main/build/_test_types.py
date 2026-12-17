@@ -2534,3 +2534,13 @@ class DeclaredNullabilityTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbDeclaredNullabilityModelTestCase:
+    description: str
+    settings: str
+    model_sql: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]

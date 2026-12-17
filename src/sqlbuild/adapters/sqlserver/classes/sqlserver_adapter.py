@@ -1133,25 +1133,31 @@ class SqlServerAdapter(
     def _describe_relation_for_diff(
         self, *, connection: Any, relation: str
     ) -> tuple[ColumnInfo, ...]:
+        return tuple(
+            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
+            for row in self._catalog_column_rows(connection=connection, relation=relation)
+        )
+
+    def _catalog_column_rows(self, *, connection: Any, relation: str) -> list[Any]:
+        """Each column's name, type parts, nullability, collation and whether it is an identity."""
+
         parts: list[str] = [part.strip("[]") for part in relation.split(".")]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = self.execute(
+        return self.execute(
             connection=connection,
             sql=(
                 "SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, "
-                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE "
+                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE, "
+                "COLLATION_NAME, COLUMNPROPERTY(OBJECT_ID(QUOTENAME(TABLE_SCHEMA) + '.' + "
+                "QUOTENAME(TABLE_NAME)), COLUMN_NAME, 'IsIdentity') "
                 "FROM INFORMATION_SCHEMA.COLUMNS "
                 f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
                 + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
                 + " ORDER BY ORDINAL_POSITION"
             ),
-        )
-        return tuple(
-            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
-            for row in cursor.fetchall()
-        )
+        ).fetchall()
 
     def _format_diff_column_type(self, *, row: Any) -> str:
         data_type: str = str(row[1]).lower()
@@ -1195,26 +1201,26 @@ class SqlServerAdapter(
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
-        """Alter each declared column whose stored nullability differs from its declaration."""
+        """Alter declared columns whose nullability differs, keeping collation; skip identities."""
 
-        described: dict[str, str] = {
-            column_name_key(column.name): column.type
-            for column in self._describe_relation_for_diff(
-                connection=connection, relation=destination
-            )
-        }
+        declared: frozenset[str] = frozenset(column_name_key(column) for column in columns)
         statements: list[str] = []
-        column: str
-        for column in columns:
-            stored: str | None = described.get(column_name_key(column))
-            not_null_wanted: bool = column_name_key(column) in not_null
-            if stored is None or stored.endswith(" NOT NULL") == not_null_wanted:
+        row: Any
+        for row in self._catalog_column_rows(connection=connection, relation=destination):
+            key: str = column_name_key(str(row[0]))
+            not_null_wanted: bool = key in not_null
+            stored: str = self._format_diff_column_type(row=row)
+            if (
+                key not in declared
+                or row[8] == 1
+                or stored.endswith(" NOT NULL") == not_null_wanted
+            ):
                 continue
-            wanted: str = "NOT NULL" if not_null_wanted else "NULL"
             data_type: str = stored.removesuffix(" NOT NULL").removesuffix(" NULL")
+            collation: str = f" COLLATE {row[7]}" if row[7] else ""
             statements.append(
-                f"ALTER TABLE {destination} ALTER COLUMN "
-                f"{self.render_identifier(column)} {data_type} {wanted}"
+                f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(str(row[0]))} "
+                f"{data_type}{collation} {'NOT NULL' if not_null_wanted else 'NULL'}"
             )
         statement_recorder.record_many(statements)
         statement: str

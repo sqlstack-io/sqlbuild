@@ -351,3 +351,12 @@ class DeclaredNullabilityTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class PostgresDeclaredNameTestCase:
+    description: str
+    contract: str
+    columns: str
+    select: str
+    expected_nullable: tuple[tuple[str, bool], ...]
