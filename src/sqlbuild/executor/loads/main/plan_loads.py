@@ -88,4 +88,6 @@ def _planned_entry(
             code=MISSING_LOAD_TABLE_CODE,
             help=missing_help(lines=planned["lines"]),
         )
-    return dataclasses.replace(entry, plan_lines=tuple(planned["lines"]))
+    return dataclasses.replace(
+        entry, plan_lines=tuple(planned["lines"]), plan_ready=planned["ready"]
+    )

@@ -870,13 +870,3 @@ pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     }
     Ok(findings.into_any())
 }
-
-/// Whether any plan warning has error severity, which `sqb build` refuses (a refused load isn't).
-pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
