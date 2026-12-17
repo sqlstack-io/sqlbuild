@@ -14,6 +14,7 @@ Online: https://sqlbuild.com/docs/concepts/models/materializations/
 - Snapshot
 - Dynamic
 - Custom
+- Access on rebuilt tables
 - When a build fails
 
 The `materialized` field selects how a model becomes a warehouse relation.
@@ -125,6 +126,28 @@ WHERE ordered_at >= @@@partition_start
 The `config` block is passed to the Python function through `ctx.config`. Runtime-owned `@@@placeholder` values remain unresolved until materialization execution.
 
 The custom function owns staging, runtime type or contract enforcement, audit timing, promotion, and rollback. Copy rows between relations with an explicit column list, such as `INSERT INTO target (a, b) SELECT a, b FROM staging`, because a relation's column order can differ from the model's `SELECT`. Framework final audits run after the function returns unless `MaterializationResult.audit_results` is populated. A custom materialization can call `ctx.run_audits` against a staging relation before applying changes and return those results through `MaterializationResult.audit_results`.
+
+## Access on rebuilt tables
+
+When a build or full refresh replaces a table, the new table goes live with the access granted on
+the old one, so readers you granted keep working without a post-hook.
+
+| Warehouse | What the rebuilt table keeps |
+|-----------|------------------------------|
+| Snowflake | Every privilege `SHOW GRANTS` lists, with `WITH GRANT OPTION`, and the owning role |
+| PostgreSQL | Table and column privileges, including `PUBLIC` and `WITH GRANT OPTION`, and the owner |
+| SQL Server | Object and column permissions, including `DENY` and `WITH GRANT OPTION`, and an explicit owner |
+| ClickHouse | Grants stay on the table name |
+
+Details:
+
+- A column grant is kept only when the rebuilt table still has that column.
+- When the build's role can't read or give back a grant, the build fails with `R007`. Give the
+  build's role the right to manage grants on the table, or run the build as the role that owns it.
+- With staged promotion, that failure leaves the live table in place. With immediate promotion, the
+  table is already rebuilt and may lack some of its grants.
+- On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
+  `R007` before it replaces the table.
 
 ## When a build fails
 
