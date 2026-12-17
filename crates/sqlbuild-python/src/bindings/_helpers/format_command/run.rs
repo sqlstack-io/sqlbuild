@@ -26,7 +26,6 @@ use crate::bindings::_helpers::format_command::stages::{
     QuoteFix, each_file, format_header_text, lint_header_text, on_format_workers, parse_faults,
     quote_fixed_text,
 };
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::compile_driver::constants::FORMAT_CACHE_HITS;
 use sqlbuild_python_base::compile_driver::constants::FORMAT_CACHE_MISSES;
@@ -208,24 +207,12 @@ impl<'py> Run<'_, '_, 'py> {
         let none = || py.None().into_bound(py);
         let result: Bound<'py, PyAny> =
             sqlbuild_python_compile::rules::main::fix::plan_rule_fixes::plan_rule_fixes(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("project_dir", request.project_dir.clone()),
-                        (
-                            "files",
-                            self.safe_dictionary(&Rewrites::default())?.into_any(),
-                        ),
-                        ("config", request.config.clone()),
-                        ("adapter", request.adapter.map_or_else(none, Clone::clone)),
-                        (
-                            "discovered_inputs",
-                            request.discovered.map_or_else(none, Clone::clone),
-                        ),
-                        ("enabled", PyBool::new(py, true).to_owned().into_any()),
-                    ],
-                )?),
+                &request.project_dir,
+                &self.safe_dictionary(&Rewrites::default())?.into_any(),
+                &request.config,
+                &request.adapter.map_or_else(none, Clone::clone),
+                &request.discovered.map_or_else(none, Clone::clone),
+                &PyBool::new(py, true).to_owned().into_any(),
             )?;
         let mut safe: Vec<usize> = Vec::new();
         for (path, contents) in result.get_item(0)?.cast_into::<PyDict>()?.iter() {

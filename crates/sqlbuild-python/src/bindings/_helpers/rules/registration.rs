@@ -19,7 +19,6 @@ use sqlbuild_python_compile::rules::main::custom::register_custom_rule_evidence:
 use sqlbuild_python_compile::rules::main::fact::register_fact_encoder::register_fact_encoder;
 use sqlbuild_python_compile::rules::main::fix::compile_facts_function::compile_facts_function;
 use sqlbuild_python_compile::rules::main::fix::fix_verdict_function::fix_verdict_function;
-use sqlbuild_python_compile::rules::main::fix::plan_rule_fixes_function::plan_rule_fixes_function;
 use sqlbuild_python_compile::rules::main::lint::lint_file_role_function::lint_file_role_function;
 use sqlbuild_python_compile::rules::main::lint::prepare_lint_body_function::prepare_lint_body_function;
 use sqlbuild_python_compile::rules::main::lint::register_early_sql_lint::register_early_sql_lint;
@@ -42,7 +41,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_project_tree_queries(module)?;
     module.add_function(lint_file_role_function(module)?)?;
     module.add_function(prepare_lint_body_function(module)?)?;
-    module.add_function(plan_rule_fixes_function(module)?)?;
     module.add_function(compile_facts_function(module)?)?;
     module.add_function(fix_verdict_function(module)?)?;
     register_evaluation(module)?;
