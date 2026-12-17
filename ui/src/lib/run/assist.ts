@@ -3,7 +3,7 @@
 // vocabulary, whole UTC days after the cursor flags, and a flag's own choices. Each value says who set it: the project, the target, a job or this command.
 // Pure: the page draws the result and applies a pick with `applyItem`.
 
-import { WITHHELD, type Capability, type EffectiveWarehouse, type LaunchVerb, type SelectionVariable, type SelectionVariables, type SelectionVocabulary, type SnapshotNode } from '$lib/api';
+import { WITHHELD, type Capability, type EffectiveWarehouse, type LaunchVerb, type RunVariable, type SelectionVariable, type SelectionVariables, type SelectionVocabulary, type SnapshotNode } from '$lib/api';
 import { commandJob, mergeVars, parseCommand, selectorOf, settledJobCommand, shellQuote, tokenAt, tokenize, type CommandParts } from './command';
 import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
 import { suggest as suggestSelection, typedFragment, VALUES_OF, type NameEntry } from '$lib/selection/suggest';
@@ -87,6 +87,8 @@ export type AssistData = {
 	warehouses?: { names: Readonly<Record<string, string>>; effective: readonly EffectiveWarehouse[] };
 	/** The project's variables on the target; null where the server doesn't list them. */
 	variables?: SelectionVariables | null;
+	/** The variables the job the command runs sets in its settings, which `--vars` merges over. */
+	jobVariables?: { job: string; variables: readonly RunVariable[] } | null;
 	target: string;
 	can: (action: Capability) => boolean;
 	/** The page starts with no command, so the commands are suggested while the command's own word is typed. */
@@ -152,7 +154,7 @@ function placeAt(text: string, caret: number): Place {
 }
 
 /** The job the command would run without its `--warehouse` and `--vars`, which make it a command started by hand. */
-function jobWithout(parts: CommandParts): { job: string; group: boolean } | null {
+export function jobWithout(parts: CommandParts): { job: string; group: boolean } | null {
 	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flag !== '--warehouse' && flag !== '--vars'));
 	const run = parts.verb === 'build' ? commandJob(settledJobCommand({ ...parts, flags, vars: undefined }).parts) : null;
 	return run && { job: run.job, group: run.jobGroup };
@@ -194,8 +196,23 @@ function layers(v: SelectionVariable, job: string | null, inCommand: Record<stri
 /** A value as a fact or a row shows it: a withheld one says so, without its text. */
 const shownValue = (value: unknown) => (hidden(value) ? { text: 'Hidden', code: false, title: 'Needs view.sql' } : { text: valueText(value), code: true });
 
+/**
+ * The target's variables, then those the command's job sets that the target's list doesn't hold, such as one only
+ * the job's settings name: of those, the job's value is all that is known. Null when there are neither.
+ */
+function variablesFor(data: AssistData, job: string | null): SelectionVariable[] | null {
+	const listed = data.variables?.variables ?? [];
+	const own = job && data.jobVariables?.job === job ? data.jobVariables.variables : [];
+	const extra = own
+		.filter((v) => !listed.some((l) => l.name === v.name))
+		.map((v): SelectionVariable => ({ name: v.name, declared: false, description: null, allowed: null, projectDefault: null, targetValue: null, jobs: [{ job: job!, value: 'value' in v ? valueText(v.value) : WITHHELD }], readBy: 0 }));
+	return data.variables || extra.length ? [...listed, ...extra] : null;
+}
+
 function variableItem(v: SelectionVariable, job: string | null, inCommand: Record<string, unknown>, data: AssistData): Item {
 	const { target } = data;
+	// Only the job's settings name it: whether SQL reads it, and how many nodes do, isn't known.
+	const jobOnly = !data.variables?.variables.includes(v);
 	const [inForce, ...under] = layers(v, job, inCommand, target);
 	const others = v.jobs.filter((j) => j.job !== job);
 	const tag: Record<From, string> = { run: 'This run', job: `Job ${job}`, target, project: '' };
@@ -205,16 +222,16 @@ function variableItem(v: SelectionVariable, job: string | null, inCommand: Recor
 		label: v.name,
 		insert: `${v.name}=`,
 		next: true,
-		about: v.description ?? (v.declared ? undefined : 'Read in SQL, declared nowhere.'),
+		about: jobOnly ? (data.variables ? `Not in the project's [vars]; only ${job}'s settings set it.` : undefined) : (v.description ?? (v.declared ? undefined : 'Read in SQL, declared nowhere.')),
 		facts: [inForce ? { ...shownValue(inForce.value), from: inForce.from, title: `${fromTitle(inForce.from, target)} · ${inForce.where}` } : { text: 'Not set' }],
-		tags: [...(inForce && tag[inForce.from] ? [{ text: tag[inForce.from], from: inForce.from, title: fromTitle(inForce.from, target) }] : []), ...(v.declared && v.projectDefault === null ? [{ text: 'Required' }] : []), ...(v.declared ? [] : [{ text: 'Not declared' }])],
+		tags: [...(inForce && tag[inForce.from] ? [{ text: tag[inForce.from], from: inForce.from, title: fromTitle(inForce.from, target) }] : []), ...(jobOnly ? [] : [...(v.declared && v.projectDefault === null ? [{ text: 'Required' }] : []), ...(v.declared ? [] : [{ text: 'Not declared' }])])],
 		detail: [
 			inForce ? { label: 'Value', ...shownValue(inForce.value), from: inForce.from, help: inForce.from === 'project' ? undefined : fromTitle(inForce.from, target) } : { label: 'Value', text: 'Not set' },
 			...under.map((l) => ({ label: l.label, ...shownValue(l.value), from: l.from })),
 			...(v.allowed ? [{ label: 'Allowed', text: v.allowed.join(' · '), code: true }] : []),
 			...(inForce ? [{ label: 'Set in', text: inForce.where, code: true, from: inForce.from }] : []),
 			...(others.length ? [{ label: others.length === v.jobs.length ? 'Jobs' : 'Other jobs', text: others.map((j) => `${j.job} = ${hidden(j.value) ? 'hidden' : j.value}`).join(' · '), code: true, from: 'job' as const }] : []),
-			{ label: 'Used by', text: `${v.readBy} SQL ${v.readBy === 1 ? 'node' : 'nodes'}`, help: anyReaders ? `and ${anyReaders} Python ${anyReaders === 1 ? 'node' : 'nodes'} may read any variable` : undefined },
+			...(jobOnly ? [] : [{ label: 'Used by', text: `${v.readBy} SQL ${v.readBy === 1 ? 'node' : 'nodes'}`, help: anyReaders ? `and ${anyReaders} Python ${anyReaders === 1 ? 'node' : 'nodes'} may read any variable` : undefined }]),
 			{ label: 'Read as', text: `@@${v.name}`, code: true, help: 'In SQL' }
 		]
 	};
@@ -416,14 +433,14 @@ export function assist(text: string, caret: number, data: AssistData): Assist | 
 		const hits = byStart(all.filter((item) => item.label.toLowerCase().includes(q) || item.facts[0].text.toLowerCase().includes(q)), strong);
 		return { kind: 'warehouse', from: place.from, start: place.start, end: place.end, title: `Warehouses on ${data.target}`, typed: place.query, unsure: !!q && !!hits.length && !strong(hits[0]), items: hits.length ? hits : all, miss: hits.length ? null : `No warehouse named \`${place.query}\` on \`${data.target}\``, notes: notesFor('warehouse', parts, data) };
 	}
-	const variables = data.variables?.variables;
+	const varsJob = jobWithout(parts);
+	const own = varsJob && !varsJob.group ? varsJob.job : null;
+	const variables = variablesFor(data, own);
 	if (place && place.kind !== 'warehouse' && takes('--vars') && variables) {
 		// What the command already sets, without the value being typed: that one isn't set until it is picked.
 		const settled = parseCommand(`${text.slice(0, place.from)}${text.slice(place.end)}`).vars ?? [];
 		const merged = mergeVars(settled.filter((v) => v.trimStart().startsWith('{') || (v.indexOf('=') > 0 && !v.endsWith('='))));
 		const inCommand = 'vars' in merged ? merged.vars : {};
-		const job = jobWithout(parts);
-		const own = job && !job.group ? job.job : null;
 		if (place.kind === 'var-name') {
 			const q = place.query.toLowerCase();
 			const all = variables.map((v) => variableItem(v, own, inCommand, data));

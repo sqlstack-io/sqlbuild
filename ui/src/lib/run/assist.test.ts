@@ -67,6 +67,21 @@ describe('the Plan command’s suggestions', () => {
 		expect(value('sqb build --select job:core_build --vars lookback_days=3 --vars ')).toMatchObject({ text: '3', from: 'run' });
 	});
 
+	it('lists the variables only a job’s settings set while that job runs, with the job’s value', () => {
+		const jobVariables = { job: 'core_build', variables: [{ name: 'lookback_days', value: 7 }, { name: 'batch_size', value: 500 }, { name: 'api_token' }] };
+		const names = (text: string, over?: Partial<AssistData>) => at(text, { jobVariables, ...over })!.items.map((i) => i.label);
+		const listed = ['lookback_days', 'region', 'currency', 'secret_prefix'];
+		expect(names('sqb build --select job:core_build --vars ')).toEqual([...listed, 'batch_size', 'api_token']);
+		expect(names('sqb build --select job:core_build --vars region=us --vars '), 'past a finished --vars too').toEqual([...listed, 'batch_size', 'api_token']);
+		expect(names('sqb build --select job:other --vars '), 'not for another job').toEqual(listed);
+		expect(names('sqb build --select job:core_build --vars ', { variables: null }), 'on a server that lists no variables').toEqual(['lookback_days', 'batch_size', 'api_token']);
+		const [batch, token] = at('sqb build --select job:core_build --vars ', { jobVariables })!.items.slice(-2);
+		expect(batch.facts[0]).toMatchObject({ text: '500', from: 'job' });
+		expect(batch.tags.map((t) => t.text), 'nothing known says it is required or undeclared').toEqual(['Job core_build']);
+		expect(token.facts[0].text, 'a withheld value stays hidden').toBe('Hidden');
+		expect(at('sqb build --select job:core_build --vars batch_size=', { jobVariables })!.items.map((i) => [i.label, i.facts[0].text])).toEqual([['500', 'Job core_build']]);
+	});
+
 	it('offers only a variable’s allowed values, and refuses one outside them', () => {
 		const values = at('sqb build --vars lookback_days=')!;
 		expect(values.items.map((i) => i.label)).toEqual(['14', '3', '7']);
