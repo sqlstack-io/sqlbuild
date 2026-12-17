@@ -47,6 +47,7 @@ const CURSOR_TYPE_KEY: &str = "cursor_type";
 const PLACEHOLDERS_KEY: &str = "placeholders";
 const INTEGER_CURSOR: &str = "integer";
 const INTEGER_LITERAL: &str = "CAST(0 AS BIGINT)";
+const TEXT_LITERAL: &str = "'2000-01-01'";
 const TIMESTAMP_LITERAL: &str = "CAST('2000-01-01 00:00:00' AS TIMESTAMP)";
 const INTRINSIC_CONTEXT: &str = "Model SQL";
 const GENERIC_DIALECT: &str = "generic";
@@ -509,6 +510,13 @@ pub(crate) fn reject_unparseable_query(
 /// `cursor_intrinsics_analysis_sql`: the query with each cursor intrinsic as a typed literal.
 fn analysis_sql(context: &LoopContext<'_, '_>, model: &OptOutModel<'_, '_>) -> PyResult<String> {
     let literal: &str = match model.values.get_item(CURSOR_TYPE_KEY)? {
+        _ if model
+            .values
+            .get_item("cursor_format")?
+            .is_some_and(|value| !value.is_none()) =>
+        {
+            TEXT_LITERAL
+        }
         Some(value) if value.eq(INTEGER_CURSOR)? => INTEGER_LITERAL,
         _ => TIMESTAMP_LITERAL,
     };

@@ -160,6 +160,11 @@ pub(crate) fn project_promotion_conflicts(
     for model in models {
         rows.push(PromotionModel {
             name: model.name.clone(),
+            formatted_cursor: model
+                .config
+                .values
+                .get("cursor_format")
+                .is_some_and(|value| value.is_string()),
             contract: model.config.contract.clone(),
             materialized: model.config.materialized.clone(),
             incremental_mode: model.config.incremental_mode.clone(),

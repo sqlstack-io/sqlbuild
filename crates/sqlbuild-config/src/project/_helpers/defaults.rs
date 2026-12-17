@@ -171,6 +171,7 @@ pub(crate) fn load_defaults(payload: Option<&ConfigValue>, file: ConfigFile) -> 
             "incremental_mode",
             "microbatch_strategy",
             "cursor_watermark_mode",
+            "cursor_format",
         ],
     )?);
     fields.push(("merge_exclude_columns", merge_exclude));

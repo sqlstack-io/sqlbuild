@@ -12470,6 +12470,7 @@ class DefaultsConfig(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     merge_exclude_columns: tuple[str, ...]
     full_refresh: bool | None
     append_cursor_inclusive: object | None
@@ -12510,6 +12511,7 @@ class DefaultsConfig(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
         full_refresh: bool | None = ...,
         append_cursor_inclusive: object | None = ...,
@@ -14268,6 +14270,7 @@ class ModelPlanEntry(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     cursor_column: str | None
     cursor_type: str | None
     cursor_grain: str | None
@@ -14372,6 +14375,7 @@ class ModelPlanEntry(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         cursor_column: str | None = ...,
         cursor_type: str | None = ...,
         cursor_grain: str | None = ...,
