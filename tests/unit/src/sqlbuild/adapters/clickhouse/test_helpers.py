@@ -13,10 +13,12 @@ from sqlbuild.adapters.clickhouse._helpers.type_text import (
     nullable_type,
     quote_string,
 )
+from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.clickhouse.models import SnapshotWorkspace
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
     ArtifactRelationTestCase,
     CanonicalTypeTestCase,
+    NullabilityOnlyTestCase,
     NullableOffsetWindowTestCase,
     NullableTypeTestCase,
     QuoteStringTestCase,
@@ -50,6 +52,40 @@ def test_given_clickhouse_type_when_canonicalizing_then_shared_spelling_returns(
     test_case: CanonicalTypeTestCase,
 ) -> None:
     assert canonical_type(test_case.type_sql) == test_case.expected_type
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NullabilityOnlyTestCase("nullable target", "Nullable(Int64)", "Int64", True),
+        NullabilityOnlyTestCase("nullable incoming", "Int64", "Nullable(Int64)", True),
+        NullabilityOnlyTestCase(
+            "low cardinality", "LowCardinality(Nullable(String))", "LowCardinality(String)", True
+        ),
+        NullabilityOnlyTestCase("decimal", "Nullable(Decimal(18, 2))", "Decimal(18, 2)", True),
+        NullabilityOnlyTestCase("integer width", "Nullable(UInt32)", "Int64", False),
+        NullabilityOnlyTestCase(
+            "timestamp precision", "Nullable(DateTime64(3))", "DateTime", False
+        ),
+        NullabilityOnlyTestCase("fixed string", "Nullable(FixedString(4))", "String", False),
+        NullabilityOnlyTestCase(
+            "low cardinality dropped", "LowCardinality(Nullable(String))", "String", False
+        ),
+        NullabilityOnlyTestCase(
+            "decimal scale", "Nullable(Decimal(18, 2))", "Decimal(18, 4)", False
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_stored_and_incoming_types_when_ignoring_nullability_then_only_nullable_differs(
+    test_case: NullabilityOnlyTestCase,
+) -> None:
+    assert (
+        ClickHouseAdapter().types_equal_apart_from_nullability(
+            left=test_case.target_type, right=test_case.incoming_type
+        )
+        is test_case.expected_equal
+    )
 
 
 @pytest.mark.parametrize(

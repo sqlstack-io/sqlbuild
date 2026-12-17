@@ -2,6 +2,7 @@
 
 use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::location_command::snapshot_lineage::column_lineage_document;
+use crate::bindings::_helpers::location_command::snapshot_variables::variables_document;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -14,7 +15,7 @@ use sqlbuild_discovery::project_validation::main::validate_orchestration_names::
 use sqlbuild_orchestration::discovered_sets::constants::{
     DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT,
 };
-use sqlbuild_orchestration::snapshots::constants::JANITOR_DOCUMENT;
+use sqlbuild_orchestration::snapshots::constants::{JANITOR_DOCUMENT, VARIABLES_DOCUMENT};
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::orchestration_reads::main::environment_hash::environment_hash;
@@ -175,6 +176,16 @@ pub(crate) fn orchestration_snapshot<'py>(
     }
     input.nodes = identity_nodes(project.as_any(), input.nodes)?;
     input.nodes = load_nodes(project.as_any(), input.nodes)?;
+    if let Some(variables) = variables_document(
+        (
+            &field(&discovered_inputs, "project_config")?,
+            &field(&discovered_inputs, "local_config")?,
+        ),
+        &input.target,
+        &input.nodes,
+    )? {
+        input.documents.insert(VARIABLES_DOCUMENT.into(), variables);
+    }
     Ok(NativeOrchestrationSnapshot { input })
 }
 

@@ -636,6 +636,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("inferred_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("contract_enforced", FieldDefault::False),
         FieldSpec::new("contract_columns", FieldDefault::EmptyTuple),
+        FieldSpec::new("not_null_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("contract_dynamic_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("pre_hooks", FieldDefault::None),
         FieldSpec::new("post_hooks", FieldDefault::None),

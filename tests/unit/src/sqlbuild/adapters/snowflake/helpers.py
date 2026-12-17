@@ -941,3 +941,20 @@ class FakeCostCursor:
 
     def close(self) -> None:
         return None
+
+
+def show_grants_row(
+    privilege: str, granted_to: str, grantee: str, grant_option: str = "false"
+) -> tuple[object, ...]:
+    """One SHOW GRANTS ON TABLE row for ANALYTICS.MARTS.ORDERS."""
+
+    return (
+        "2026-12-16",
+        privilege,
+        "TABLE",
+        "ANALYTICS.MARTS.ORDERS",
+        granted_to,
+        grantee,
+        grant_option,
+        "TRANSFORMER",
+    )

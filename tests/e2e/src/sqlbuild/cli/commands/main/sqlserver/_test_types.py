@@ -62,11 +62,89 @@ class SqlServerLoaderRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SqlServerTableIndexE2ETestCase:
+    description: str
+    rerun_sql: str
+    expected_indexes: tuple[tuple[str, str], ...]
+    expected_rows_after_rerun: tuple[tuple[str, int, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerColumnstoreRefusalE2ETestCase:
+    description: str
+    expected_failure_fragments: tuple[str, ...]
+    expected_index_after_heap: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerMigratedIndexE2ETestCase:
+    description: str
+    expected_indexes: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSnapshotIndexChangeE2ETestCase:
+    description: str
+    expected_plan_codes: tuple[str, ...]
+    expected_full_refresh_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SqlServerKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, amount_cents, status"
+    extra_config: str = ""
+
+
+@dataclass(frozen=True)
 class SqlServerTargetDatabaseE2ETestCase:
     description: str
     builds: tuple[tuple[int, str, str, str, str], ...]
     expected_old_name_rows: tuple[tuple[object, ...], ...]
     expected_views: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDecimalWideningE2ETestCase:
+    """An incremental decimal built from one value, then from another that may need more room."""
+
+    description: str
+    on_schema_change: str
+    first_value: str
+    second_value: str
+    expected_exit_code: int
+    expected_column: tuple[object, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_fragment: str = ""
+    # Statements run on the table between the builds; `{table}` names it and `{schema}` its schema.
+    table_setup_sql: tuple[str, ...] = ()
+    # Statements run before the schema is dropped, each allowed to fail.
+    cleanup_sql: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDeclaredColumnTestCase:
+    description: str
+    columns: str
+    select: str
+    expected_columns: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)

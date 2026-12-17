@@ -150,7 +150,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 36] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 76] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 77] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -218,6 +218,7 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 76] = [
     "snowflake",
     "sql_analysis",
     "sql_validation",
+    "sqlserver",
     "table_type",
     "tags",
     "time_travel_retention",

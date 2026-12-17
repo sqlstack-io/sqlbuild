@@ -205,7 +205,7 @@ function variableItem(v: SelectionVariable, job: string | null, inCommand: Recor
 		label: v.name,
 		insert: `${v.name}=`,
 		next: true,
-		about: v.description ?? (v.declared ? undefined : 'Read in SQL, declared nowhere.'),
+		about: v.description ?? (v.declared ? undefined : v.readBy ? 'Read in SQL, declared nowhere.' : "Not in the project's [vars]; only a target or job sets it."),
 		facts: [inForce ? { ...shownValue(inForce.value), from: inForce.from, title: `${fromTitle(inForce.from, target)} · ${inForce.where}` } : { text: 'Not set' }],
 		tags: [...(inForce && tag[inForce.from] ? [{ text: tag[inForce.from], from: inForce.from, title: fromTitle(inForce.from, target) }] : []), ...(v.declared && v.projectDefault === null ? [{ text: 'Required' }] : []), ...(v.declared ? [] : [{ text: 'Not declared' }])],
 		detail: [

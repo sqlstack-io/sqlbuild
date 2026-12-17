@@ -126,7 +126,7 @@ pub(crate) fn bigquery(output: &Output<'_>) -> Result<NormalizedProfile, DbtProf
             ConnectionSource::Entry(index),
         ));
     }
-    connection.extend(renamed(output, ("location", "location")));
+    connection.extend(copied(output, &["location", "impersonate_service_account"]));
     connection.extend(renamed(output, ("keyfile", "credentials_path")));
     if let Some(method) = &method
         && !BIGQUERY_SUPPORTED_METHODS.contains(&method.as_str())

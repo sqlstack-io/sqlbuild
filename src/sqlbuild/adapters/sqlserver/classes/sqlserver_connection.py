@@ -14,8 +14,9 @@ from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 class _SqlServerConnection:
     """Thin wrapper exposing a cursor-based execute interface over pymssql."""
 
-    def __init__(self, raw_connection: Any) -> None:
+    def __init__(self, raw_connection: Any, *, table_index: str) -> None:
         self.raw_connection: Any = raw_connection
+        self.table_index: str = table_index
         self._running: int = 0
         self._running_lock: threading.Lock = threading.Lock()
 

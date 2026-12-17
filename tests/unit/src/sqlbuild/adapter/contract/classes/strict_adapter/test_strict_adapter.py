@@ -89,6 +89,7 @@ def test_given_first_class_adapters_when_checking_contract_then_no_method_comes_
                 {
                     "apply_declared_keys",
                     "create_sql_test_output",
+                    "create_table_index",
                     "cursor_type_range",
                     "drop_sql_test_output",
                     "dynamic_listing",

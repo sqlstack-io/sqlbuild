@@ -566,3 +566,32 @@ class SnowflakeColumnCommentsTestCase:
     listed_columns: tuple[str, ...]
     comments_changed: bool
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildFailureTestCase:
+    """Whether a failed promotion of a widened copy dropped the live table, and what remains."""
+
+    description: str
+    promotion_sql: str
+    expected_tables: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DecimalWideningSplitTestCase:
+    """A stored ClickHouse decimal, the incoming one, and the type it widens to, if any."""
+
+    description: str
+    stored_type: str
+    incoming_type: str
+    expected_widened_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildLossTestCase:
+    """A loss read from the live table alone or from its copy, and whether a copy was made."""
+
+    description: str
+    live_losses: tuple[str, ...]
+    compared_losses: tuple[str, ...]
+    expected_copies: int

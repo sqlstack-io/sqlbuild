@@ -357,3 +357,41 @@ Controls how schema differences between the incremental delta and target table a
 
 [Column migrations](models/column-migrations.md) rename warehouse columns in place
 before `on_schema_change` runs so renamed columns keep their history.
+
+#### Wider decimals
+
+When new rows need more decimal digits than the target column holds, SQLBuild widens the column so
+it holds both. A column stored as `DECIMAL(10,2)` that receives `DECIMAL(9,4)` values becomes
+`DECIMAL(12,4)`, and its existing rows keep their values.
+
+| Warehouse | How the column widens |
+| --- | --- |
+| Snowflake | `ALTER` in place when the scale stays the same; otherwise the table is rebuilt |
+| Databricks | `ALTER` in place when the table sets `delta.enableTypeWidening`; otherwise the table is rebuilt |
+| ClickHouse | `ALTER` in place; fails when the table's sorting, primary, partition or sampling key uses the column |
+| SQL Server | `ALTER` in place; fails when an index other than a clustered columnstore index, a partition scheme, user statistics, a foreign key, a computed column or a schema-bound object uses the column |
+| Other warehouses | `ALTER` in place |
+
+A rebuild copies the table with the wider column and replaces it the way a table build does, so the
+table keeps its grants, owner and comments; see
+[Access on rebuilt tables](models/materializations.md#access-on-rebuilt-tables).
+When the rebuild would drop something in the middle column below, the build fails with `R003`
+before it replaces the table, and names each one:
+
+| Warehouse | What refuses a rebuild | What a rebuild keeps |
+| --- | --- | --- |
+| Snowflake | Any policy, such as a masking, row access or storage lifecycle policy, and tags set on the table or its columns | Tags inherited from the schema or database |
+| Databricks | Column masks, row filters, and table properties the model doesn't declare | Unity Catalog tags, and properties the model declares |
+
+To get past an `R003` widening error, cast the column in the model to the type it should store, or
+rebuild the table with `sqb build --full-refresh --select <model>` and reapply what it drops.
+
+Details:
+
+- Widening runs with every `on_schema_change` value except `fail`.
+- A column whose type the model declares with
+  [type enforcement](models/type-enforcement.md) never widens. With
+  `append_new_columns`, the build fails instead.
+- A widening that needs more than 38 digits fails with `R003`.
+- On Snowflake, a rebuilt table has the default data retention and no search optimization. Set
+  them again after the build.
