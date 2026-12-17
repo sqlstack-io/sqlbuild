@@ -1624,11 +1624,11 @@ def test_given_cursor_input_refreshed_in_run_when_formatting_plan_then_bounds_li
             expected_message="format_plan() takes 0 positional arguments but 1 was given",
         ),
     ],
-    ids=lambda test_case: test_case.description,
+    ids=lambda case: case.description,
 )
 def test_given_bad_keywords_when_formatting_plan_then_type_error_names_the_problem(
     test_case: KeywordCallErrorTestCase,
 ) -> None:
-    entry = cast("Callable[..., object]", format_plan)
+    entry: Callable[..., object] = cast("Callable[..., object]", format_plan)
     with pytest.raises(TypeError, match=f"^{re.escape(test_case.expected_message)}$"):
         entry(*test_case.arguments, **test_case.keywords)

@@ -162,11 +162,11 @@ def test_given_unresolved_sql_when_rendering_then_returns_expected(
             expected_message="render_audit_sql() takes 0 positional arguments but 1 was given",
         ),
     ],
-    ids=lambda test_case: test_case.description,
+    ids=lambda case: case.description,
 )
 def test_given_bad_keywords_when_rendering_audit_sql_then_type_error_names_the_problem(
     test_case: KeywordCallErrorTestCase,
 ) -> None:
-    entry = cast("Callable[..., object]", render_audit_sql)
+    entry: Callable[..., object] = cast("Callable[..., object]", render_audit_sql)
     with pytest.raises(TypeError, match=f"^{re.escape(test_case.expected_message)}$"):
         entry(*test_case.arguments, **test_case.keywords)
