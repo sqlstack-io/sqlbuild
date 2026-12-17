@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
+    ClickHouseMicrobatchNullabilityE2ETestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     build_clickhouse_project_toml,
     build_unique_schema_name,
     cleanup_clickhouse_schema,
     create_clickhouse_schema,
+    execute_clickhouse_sql,
     fetch_clickhouse_rows,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
@@ -19,7 +24,27 @@ from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     DECLARED_NULLABILITY_CASES,
+    prepare_inline_project,
     run_declared_nullability_case,
+    run_sqb,
+)
+
+_MICROBATCH_MODEL: str = (
+    'MODEL (description "Hourly orders.",\n'
+    "  materialized incremental,\n"
+    "  incremental_strategy delete_insert,\n"
+    "  incremental_mode microbatch,\n"
+    "  microbatch_strategy watermark,\n"
+    "  cursor_watermark_mode all,\n"
+    "  cursor event_time,\n"
+    "  cursor_type timestamp,\n"
+    "  cursor_grain hour,\n"
+    "  cursor_inputs (raw_orders (column event_time, roles [filter, watermark])),\n"
+    "  batch_size 1h,\n"
+    "  columns (id (type Int32), amount (type UInt64{amount})),\n"
+    ");\n\n"
+    'SELECT id, amount, event_time FROM __source("raw_orders")\n'
+    "WHERE event_time >= __cursor_start() AND event_time < __cursor_end()\n"
 )
 
 
@@ -48,5 +73,97 @@ def test_given_declared_columns_when_building_on_clickhouse_then_nullability_fol
 
     try:
         run_declared_nullability_case(test_case=test_case, warehouse=warehouse, tmp_path=tmp_path)
+    finally:
+        cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseMicrobatchNullabilityE2ETestCase(
+            description="an existing nullable microbatch table keeps its nullability",
+            first_amount="",
+            expected_types=(("amount", "Nullable(UInt64)"), ("id", "Nullable(Int32)")),
+        ),
+        ClickHouseMicrobatchNullabilityE2ETestCase(
+            description="a later microbatch window keeps a nullable false column non-nullable",
+            first_amount=", nullable false",
+            expected_types=(("amount", "UInt64"), ("id", "Nullable(Int32)")),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_microbatch_target_when_amount_is_declared_nullable_false_then_windows_append(
+    test_case: ClickHouseMicrobatchNullabilityE2ETestCase,
+    tmp_path: Path,
+    clickhouse_e2e_config: dict[str, object],
+) -> None:
+    schema: str = build_unique_schema_name(prefix="microbatch_nullability")
+    create_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
+    execute_clickhouse_sql(
+        config=clickhouse_e2e_config,
+        statements=(
+            f"CREATE TABLE {schema}.raw_orders (id Int32, amount UInt64, "
+            "event_time DateTime64(6, 'UTC')) ENGINE = MergeTree ORDER BY id",
+            f"INSERT INTO {schema}.raw_orders VALUES (1, 5, '2026-01-01 00:10:00')",
+        ),
+    )
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": build_clickhouse_project_toml(
+            project_name="microbatch_nullability", schema_name=schema, config=clickhouse_e2e_config
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+            f"    schema: {schema}\n    table: raw_orders\n"
+        ),
+    }
+
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"),
+            project_dir=prepare_inline_project(
+                tmp_path=tmp_path,
+                project_name="microbatch_nullability",
+                repo_files={
+                    **files,
+                    "sql/models/orders.sql": _MICROBATCH_MODEL.replace(
+                        "{amount}", test_case.first_amount
+                    ),
+                },
+            ),
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        execute_clickhouse_sql(
+            config=clickhouse_e2e_config,
+            statements=(f"INSERT INTO {schema}.raw_orders VALUES (2, 6, '2026-01-01 01:10:00')",),
+        )
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"),
+            project_dir=prepare_inline_project(
+                tmp_path=tmp_path,
+                project_name="microbatch_nullability",
+                repo_files={
+                    **files,
+                    "sql/models/orders.sql": _MICROBATCH_MODEL.replace(
+                        "{amount}", ", nullable false"
+                    ),
+                },
+            ),
+        )
+
+        assert second.returncode == 0, second.stdout + second.stderr
+        assert fetch_clickhouse_rows(
+            config=clickhouse_e2e_config,
+            sql=f"SELECT id, amount FROM {schema}.orders ORDER BY id",
+        ) == ((1, 5), (2, 6))
+        assert (
+            fetch_clickhouse_rows(
+                config=clickhouse_e2e_config,
+                sql="SELECT name, type FROM system.columns "
+                f"WHERE database = '{schema}' AND table = 'orders' AND name IN ('id', 'amount') "
+                "ORDER BY name",
+            )
+            == test_case.expected_types
+        )
     finally:
         cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)

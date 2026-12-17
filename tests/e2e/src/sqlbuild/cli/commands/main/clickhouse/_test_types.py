@@ -453,3 +453,10 @@ class ClickHouseRecallWithoutEnvFileTestCase:
     description: str
     command: tuple[str, ...]
     expected_stdout_fragment: str
+
+
+@dataclass(frozen=True)
+class ClickHouseMicrobatchNullabilityE2ETestCase:
+    description: str
+    first_amount: str
+    expected_types: tuple[tuple[str, str], ...]

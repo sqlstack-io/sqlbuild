@@ -124,7 +124,9 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 )
 from sqlbuild.executor.run._helpers.validation.declared_nullability import (
     apply_declared_nullability,
+    match_target_nullability,
     not_null_names,
+    refuse_declared_nulls,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
@@ -1450,6 +1452,7 @@ def _prepare_microbatch_batch(
     type_failure: ModelExecutionResult | None = _enforce_microbatch_types(
         context=context,
         declared_columns=declared_columns,
+        creates_target=not merges,
         batch=batch,
         window_text=window_text,
         targets=targets,
@@ -3058,6 +3061,15 @@ def _apply_microbatch_schema_change(
                 ),
                 statement_recorder=state.statement_recorder,
             )
+            delta_columns = match_target_nullability(
+                adapter=context.adapter,
+                connection=context.connection,
+                entry=context.entry,
+                delta_qualified=targets.delta_qualified,
+                delta_columns=delta_columns,
+                target_columns=target_columns,
+                statement_recorder=state.statement_recorder,
+            )
             schema_warnings: tuple[str, ...] = _apply_schema_change(
                 adapter=context.adapter,
                 connection=context.connection,
@@ -3092,6 +3104,7 @@ def _enforce_microbatch_types(
     *,
     context: ModelMaterializationContext,
     declared_columns: tuple[ColumnInfo, ...],
+    creates_target: bool,
     batch: BatchWindow,
     window_text: str,
     targets: MicrobatchTargets,
@@ -3115,13 +3128,21 @@ def _enforce_microbatch_types(
                     table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
                     statement_recorder=state.statement_recorder,
                 )
-            apply_declared_nullability(
-                adapter=context.adapter,
-                connection=context.connection,
-                entry=context.entry,
-                qualified=targets.delta_qualified,
-                statement_recorder=state.statement_recorder,
-            )
+            if creates_target:
+                apply_declared_nullability(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    entry=context.entry,
+                    qualified=targets.delta_qualified,
+                    statement_recorder=state.statement_recorder,
+                )
+            else:
+                refuse_declared_nulls(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    entry=context.entry,
+                    qualified=targets.delta_qualified,
+                )
     except Exception as exc:
         return build_failed_result(
             entry=context.entry,

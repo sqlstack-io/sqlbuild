@@ -898,6 +898,15 @@ _DECLARED_ORDER_COLUMNS: str = (
     "id (type {int}), qty (type {big}), order_ref (type {text}, nullable false), "
     "amount (type {big}, nullable false)"
 )
+_NULLABLE_ORDER_COLUMNS: str = (
+    "id (type {int}), qty (type {big}), order_ref (type {text}), amount (type {big})"
+)
+_ALL_NULLABLE: tuple[tuple[str, bool], ...] = (
+    ("amount", True),
+    ("id", True),
+    ("order_ref", True),
+    ("qty", True),
+)
 _ORDER_VALUES: str = "CAST(7 AS {int}) AS id, 2 AS qty, 'O-1' AS order_ref, {amount} AS amount"
 _NULLABLE_DEFAULTS: tuple[tuple[str, bool], ...] = (
     ("amount", False),
@@ -966,6 +975,26 @@ DECLARED_NULLABILITY_CASES: tuple[DeclaredNullabilityE2ETestCase, ...] = (
         expected_fragments=("amount",),
         expected_nullable=_NULLABLE_DEFAULTS,
     ),
+    DeclaredNullabilityE2ETestCase(
+        description="an existing nullable table keeps its nullability after nullable false",
+        materialized="incremental, incremental_strategy append",
+        contract="",
+        selects=(_ORDER_VALUES.replace("{amount}", "5"), _ORDER_VALUES.replace("{amount}", "6")),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_ALL_NULLABLE,
+        earlier_columns=_NULLABLE_ORDER_COLUMNS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="an existing nullable table keeps its nullability under a contract",
+        materialized="incremental, incremental_strategy append",
+        contract=", contract enforced",
+        selects=(_ORDER_VALUES.replace("{amount}", "5"), _ORDER_VALUES.replace("{amount}", "6")),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_ALL_NULLABLE,
+        earlier_columns=_NULLABLE_ORDER_COLUMNS,
+    ),
 )
 
 
@@ -975,8 +1004,14 @@ def run_declared_nullability_case(
     """Build a model with declared columns once per select, then check the stored nullability."""
 
     builds: list[subprocess.CompletedProcess[str]] = []
+    index: int
     select_sql: str
-    for select_sql in test_case.selects:
+    for index, select_sql in enumerate(test_case.selects):
+        columns: str = (
+            test_case.earlier_columns
+            if test_case.earlier_columns and index < len(test_case.selects) - 1
+            else _DECLARED_ORDER_COLUMNS
+        )
         project_dir: Path = prepare_inline_project(
             tmp_path=tmp_path,
             project_name="declared_nullability",
@@ -984,7 +1019,7 @@ def run_declared_nullability_case(
                 "sqlbuild_project.toml": warehouse.project_toml,
                 "sql/models/orders.sql": 'MODEL (description "One order.", materialized '
                 f"{test_case.materialized}{test_case.contract}, "
-                f"columns ({_DECLARED_ORDER_COLUMNS}));\n\n"
+                f"columns ({columns}));\n\n"
                 f"SELECT {select_sql}\n".format(**warehouse.types),
             },
         )

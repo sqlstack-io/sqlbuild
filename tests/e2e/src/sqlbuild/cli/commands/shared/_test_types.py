@@ -36,6 +36,7 @@ class DeclaredNullabilityE2ETestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+    earlier_columns: str = ""
 
 
 @dataclass(frozen=True)

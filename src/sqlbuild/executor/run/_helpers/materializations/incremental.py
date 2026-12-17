@@ -71,8 +71,9 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.declared_nullability import (
-    apply_declared_nullability,
+    match_target_nullability,
     not_null_names,
+    refuse_declared_nulls,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import (
@@ -723,19 +724,23 @@ def _prepare_incremental_delta_types(
             statement_recorder=statement_recorder,
         )
 
-    apply_declared_nullability(
+    refuse_declared_nulls(
+        adapter=adapter, connection=connection, entry=entry, qualified=inputs.delta_qualified
+    )
+    prepared_columns: tuple[ColumnInfo, ...] = match_target_nullability(
         adapter=adapter,
         connection=connection,
         entry=entry,
-        qualified=inputs.delta_qualified,
+        delta_qualified=inputs.delta_qualified,
+        delta_columns=inspect_runtime_relation_schema(
+            adapter=adapter,
+            connection=connection,
+            database=inputs.target_database,
+            schema=inputs.target_schema,
+            name=inputs.delta_table,
+        ),
+        target_columns=inputs.target_columns,
         statement_recorder=statement_recorder,
-    )
-    prepared_columns: tuple[ColumnInfo, ...] = inspect_runtime_relation_schema(
-        adapter=adapter,
-        connection=connection,
-        database=inputs.target_database,
-        schema=inputs.target_schema,
-        name=inputs.delta_table,
     )
     warnings: tuple[str, ...] = tuple(
         f"model '{entry.name}' preserved existing target type for "
