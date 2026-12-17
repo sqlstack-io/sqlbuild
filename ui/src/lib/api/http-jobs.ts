@@ -242,7 +242,6 @@ export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[])
 		concurrency: wire.concurrency ?? null,
 		resolvedConcurrency: wire.resolved_concurrency ?? null,
 		ignoreAuditFailures: wire.ignore_audit_failures ?? null,
-		priority: null,
 		owner: wire.owner?.trim() || null,
 		sourceFile: wire.declared_at ? `${wire.declared_at.path}:${wire.declared_at.line}` : null,
 		triggerIds: triggers.filter((t) => t.jobKey === wire.job_key).map((t) => t.id),

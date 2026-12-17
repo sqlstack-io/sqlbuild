@@ -153,7 +153,7 @@
 	const pools = $derived(def?.pools ?? []);
 	/** Runs holding a pool's slots now, where the server reports them. */
 	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
-	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
+	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
 	function toggleTrigger(trigger: Trigger) {
@@ -443,7 +443,6 @@
 							<InspectorSection title="Settings">
 								<dl>
 									{#if def.onFailure}<div><dt>Retries</dt><dd title="[retry] attempts = {def.onFailure.retries + 1}, delay_seconds = {def.onFailure.retryDelaySeconds}{def.memberOf?.length ? '. Inside a group run, the group retries this job while the jobs that depend on it wait' : ''}">{onFailureText(def.onFailure)}</dd></div>{/if}
-									{#if def.priority !== null}<div><dt>Priority</dt><dd>{def.priority}</dd></div>{/if}
 									{#if def.targets}<div><dt>Targets</dt><dd>{def.targets.join(', ')}</dd></div>{/if}
 								</dl>
 								{#if def.ignoreAuditFailures}<p class="audits" data-testid="job-ignores-audit-failures" title="ignore_audit_failures = true: an error-severity audit that fails is recorded, and the run goes on">Audit failures don't stop runs</p>{/if}

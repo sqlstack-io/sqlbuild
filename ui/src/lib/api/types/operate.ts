@@ -1348,7 +1348,7 @@ export type Job = {
 	nodeCount: number;
 	/** The nodes the job selects, by catalog key; a group's are its members' together. */
 	nodes: string[];
-	/** Null where the server doesn't report it (also `onFailure`, `priority`, `sourceFile`). */
+	/** Null where the server doesn't report it (also `onFailure`, `sourceFile`). */
 	overlap: OverlapPolicy | null;
 	onFailure: OnFailure | null;
 	/** Each pool the job takes: its slots, the pool's limit and the other jobs and groups taking it, as published. */
@@ -1359,7 +1359,6 @@ export type Job = {
 	resolvedConcurrency: ResolvedConcurrency | null;
 	/** The job's own `ignore_audit_failures` setting: failing audits don't stop its runs; null uses the target's, then the project's. */
 	ignoreAuditFailures: boolean | null;
-	priority: number | null;
 	owner: string | null;
 	sourceFile: string | null;
 	triggerIds: string[];

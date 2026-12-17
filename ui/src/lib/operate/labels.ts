@@ -104,9 +104,9 @@ export function onFailureText(policy: OnFailure): string {
 	return `${policy.retries} × ${policy.retryDelaySeconds ? delayText(policy.retryDelaySeconds) : 'immediate'}`;
 }
 
-/** A job's overlap, retries and priority for a list cell; empty when it uses the defaults. */
-export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null; priority: number | null }): string {
-	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null, job.priority ? `priority ${job.priority}` : null].filter(Boolean).join(' · ');
+/** A job's overlap and retries for a list cell; empty when it uses the defaults. */
+export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null }): string {
+	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null].filter(Boolean).join(' · ');
 }
 
 export type WaitPart = { text: string; href?: string; code?: boolean };

@@ -901,10 +901,10 @@ export class MockOperate {
 			const members = job.members.map((m) => ({ key: m, nodes: kept(jobNodes(m)) })).filter((m) => m.nodes.length);
 			if (!members.length) throw new ApiError("invalid control-plane data: the selectors leave none of the group's nodes", 400);
 			const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
-			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
+			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: [], exclude: [], flags, nodes: [], priority: 0 });
 			members.forEach(({ key: m, nodes }, i) => {
 				const member = jobDef(m)!;
-				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes, priority: job.priority });
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes, priority: 0 });
 			});
 			parent.run.childRunCount = members.length;
 			this.#ctx.changes.emit('runs');
@@ -914,7 +914,7 @@ export class MockOperate {
 		const nodes = kept(jobNodes(key));
 		if (narrowed && !nodes.length) throw new ApiError("invalid control-plane data: the selectors leave none of the job's nodes", 400);
 		const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
-		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: job.priority });
+		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: 0 });
 		if (job.work) rec.run.work = job.work;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));

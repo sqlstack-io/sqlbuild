@@ -42,7 +42,7 @@ type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> 
 
 type JobDef = Known<
 	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
-	'members' | 'overlap' | 'priority' | 'sourceFile' | 'declaration' | 'settings'
+	'members' | 'overlap' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
 	pools: Record<string, number>;
@@ -79,7 +79,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 300 },
 		pools: { supplier_api: 1 },
-		priority: 5,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -91,7 +90,6 @@ export const JOB_DEFS: JobDef[] = [
     "load_sources",
     description="Ingest partner order files into raw__orders",
     select="tag:ingest",
-    priority=5,
     owner="ingest",
 )`
 		)
@@ -106,7 +104,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'skip',
 		onFailure: { retries: 2, retryDelaySeconds: 600 },
 		pools: { warehouse_heavy: 1 },
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -139,7 +136,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'skip',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -165,7 +161,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -191,7 +186,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: ['prod', 'staging'],
@@ -218,7 +212,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/activity.py',
 		settings: { '--max-microbatches': '4' },
 		variables: [{ name: 'lookback_days', value: '7' }],
@@ -248,7 +241,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/finance.py',
 		settings: { '--fail-fast': true },
 		targets: ['prod'],
@@ -277,7 +269,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/finance.py',
 		settings: {},
 		targets: null,
@@ -303,7 +294,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs/copy_customers.toml',
 		// As the server reads a clone job: the flags its run executes with.
 		settings: { from_target: 'prod', hard_copy: true, concurrency: '4' },
@@ -334,7 +324,6 @@ concurrency = 4`
 		overlap: 'queue',
 		onFailure: null,
 		pools: { warehouse_heavy: 1, supplier_api: 1 },
-		priority: 10,
 		sourceFile: 'orchestration/reporting.py',
 		settings: {},
 		targets: ['prod'],
@@ -347,7 +336,6 @@ concurrency = 4`
     description="Reporting tables and the revenue export",
     select=["path:sql/models/reporting", "export_revenue_csv"],
     pools={"warehouse_heavy": 1},
-    priority=10,
     targets=["prod"],
 )`
 		)
@@ -362,7 +350,6 @@ concurrency = 4`
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/job_groups/nightly_all.toml',
 		settings: {},
 		targets: ['prod'],
@@ -392,7 +379,6 @@ on_failure = "skip"`
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 900 },
 		pools: { warehouse_heavy: 3 },
-		priority: 20,
 		sourceFile: 'orchestration/groups.py',
 		settings: {},
 		targets: ['prod'],
@@ -406,7 +392,6 @@ on_failure = "skip"`
     jobs=[revenue_refresh, activity_microbatch, customer_segments],
     on_failure=on_failure(retries=1, retry_delay_seconds=900),
     pools={"warehouse_heavy": 1},
-    priority=20,
     targets=["prod"],
 )`
 		)
@@ -427,7 +412,6 @@ JOB_DEFS.push(
 			overlap: 'queue',
 			onFailure: null,
 			pools: {},
-			priority: 0,
 			sourceFile: bigGroupFile(key),
 			settings: {},
 			targets: null,
@@ -445,7 +429,6 @@ JOB_DEFS.push(
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/warehouse.py',
 		settings: {},
 		targets: null,
@@ -467,7 +450,6 @@ JOB_DEFS.push(
 			overlap: 'skip',
 			onFailure: null,
 			pools: {},
-			priority: 0,
 			sourceFile: `src/forecast_pipelines/definitions/models/regions/${p.region.toLowerCase()}/jobs.py`,
 			settings: {},
 			targets: null,
@@ -1001,7 +983,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			work: { command: 'build', cloneFrom: null },
 			window: null,
 			requestedBy: seed.by,
-			priority: seed.priority ?? job?.priority ?? 0,
+			priority: seed.priority ?? 0,
 			rewriteHistory: '--full-refresh' in flags || Object.keys(flags).some((f) => f.includes('cursor')) || '--reload' in flags,
 			locationId: '',
 			target: 'prod',
