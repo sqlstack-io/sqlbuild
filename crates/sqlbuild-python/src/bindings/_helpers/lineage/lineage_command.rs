@@ -9,7 +9,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::lineage_command::constants::{
     BOTH_DIRECTIONS, COLUMN_TARGET_SEPARATOR, DOWNSTREAM_DIRECTION, MODEL_RESOURCE_TYPE,
     RICH_STATUS_MODEL_THRESHOLD, SELECTOR_INTERSECTION_MARKER, UPSTREAM_DIRECTION,
@@ -47,6 +47,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::lineage::main::build_direct_semantic_uses::build_direct_semantic_uses;
 use sqlbuild_python_compile::lineage::main::graph_index::graph_index;
 use sqlbuild_python_compile::lineage::main::index_views::index_views;
@@ -154,11 +155,12 @@ fn discover<'py>(
     project_dir: &Bound<'py, PyAny>,
     analysis_override: Option<bool>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let options: Bound<'py, PyDict> = PyDict::new(py);
-    options.set_item("project_dir", project_dir)?;
-    options.set_item("sql_analysis_enabled_override", analysis_override)?;
-    options.set_item("extract_output_column_locations", false)?;
-    discover_project_inputs(py, Some(options))
+    let request: DiscoveryRequest = DiscoveryRequest {
+        sql_analysis_enabled_override: analysis_override.into_py_any(py)?,
+        extract_output_column_locations: false,
+        ..DiscoveryRequest::of(project_dir)
+    };
+    discover_project_inputs(py, &request)
 }
 
 fn reject_unit_tests(request: &Bound<'_, PyAny>, discovered: &Bound<'_, PyAny>) -> PyResult<()> {

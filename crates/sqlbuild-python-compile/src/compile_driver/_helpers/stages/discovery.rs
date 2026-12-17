@@ -2,7 +2,8 @@
 
 use crate::compile_driver::_helpers::stages::implicit_sources::with_implicit_load_sources;
 use crate::compile_driver::_helpers::stages::loader_settings::with_loader_settings;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
+use crate::compile_driver::models::DiscoveryRequest;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PySet, PySetMethods, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_python_front::discovery::main::sources::invocation_target::invocation_target;
@@ -189,14 +190,6 @@ pub(crate) fn lifecycle<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py,
             ("operation_name", name.into_pyobject(py)?.into_any()),
         ],
     )
-}
-
-/// The keyword arguments of one discovery, kept for the frontier stage.
-pub(crate) struct DiscoveryRequest {
-    pub(crate) project_dir: Py<PyAny>,
-    pub(crate) sql_analysis_enabled_override: Py<PyAny>,
-    pub(crate) extract_output_column_locations: bool,
-    pub(crate) secret_policy: SecretPolicy,
 }
 
 /// Whether `--allow-missing-secrets`, `SQLBUILD_ALLOW_MISSING_SECRETS` or the local `allow_missing_secrets` setting lets a static command run without provider secrets.

@@ -53,6 +53,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
@@ -144,7 +145,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
     checked_step(DISCOVERING)?;
     let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
         supplied if !supplied.is_none() => supplied,
-        _ => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
+        _ => discover_project_inputs(py, &DiscoveryRequest::of(&&project_dir))?,
     };
     let as_target: Bound<'py, PyAny> = native_field(request, "as_target")?;
     validate_preview_target(

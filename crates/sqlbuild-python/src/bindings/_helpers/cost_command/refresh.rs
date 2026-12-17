@@ -23,6 +23,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::compile_attachment::main::build_effective_target_config::build_effective_target_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
@@ -116,10 +117,8 @@ fn refresh(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
         return Ok(());
     }
     let target_name: Bound<'_, PyAny> = native_field(&record, "target_name")?;
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'_, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
     let target_config: Bound<'_, PyAny> = build_effective_target_config(
         &discovered.clone(),
         Some(target_name.clone()).filter(|value| !value.is_none()),

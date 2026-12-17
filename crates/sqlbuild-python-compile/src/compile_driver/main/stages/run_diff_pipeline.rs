@@ -2,10 +2,10 @@
 
 use crate::compile_driver::_helpers::stages::diff::diff_model_names;
 use crate::compile_driver::main::setup::build_compiled_project::build_compiled_project;
+use crate::compile_driver::models::CompiledProjectRequest;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Compile both environments and resolve selected diffable model names.
@@ -34,27 +34,20 @@ pub fn run_diff_pipeline<'py>(
         ),
     )?;
     let compile = |target: &str| -> PyResult<Bound<'py, PyAny>> {
-        build_compiled_project(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", arguments.value("discovered_inputs")?),
-                    ("adapter", arguments.value("adapter")?),
-                    ("selected_target", arguments.value(target)?),
-                    (
-                        "resolved_connection",
-                        arguments.value("resolved_connection")?,
-                    ),
-                    ("no_sql_validation", arguments.value("no_sql_validation")?),
-                    ("cli_vars", arguments.value("cli_vars")?),
-                    (
-                        "external_sql_reference_resolver",
-                        arguments.value("external_sql_reference_resolver")?,
-                    ),
-                ],
-            )?),
-        )
+        let request: CompiledProjectRequest = CompiledProjectRequest {
+            selected_target: arguments.value(target)?.unbind(),
+            resolved_connection: arguments.value("resolved_connection")?.unbind(),
+            no_sql_validation: arguments.flag("no_sql_validation")?,
+            cli_vars: arguments.value("cli_vars")?.unbind(),
+            external_sql_reference_resolver: arguments
+                .value("external_sql_reference_resolver")?
+                .unbind(),
+            ..CompiledProjectRequest::of(
+                &arguments.value("discovered_inputs")?,
+                &arguments.value("adapter")?,
+            )?
+        };
+        build_compiled_project(py, request)
     };
     let left: Bound<'py, PyAny> = compile("from_target")?;
     let right: Bound<'py, PyAny> = compile("to_target")?;

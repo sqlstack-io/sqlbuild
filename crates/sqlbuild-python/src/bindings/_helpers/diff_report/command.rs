@@ -39,6 +39,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_compile::compile_driver::main::stages::run_diff_pipeline::run_diff_pipeline;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_front::discovery::main::project::discover_project_configuration::discover_project_configuration;
@@ -91,10 +92,7 @@ fn resolve_invocation<'py>(
     let discovered: Bound<'py, PyAny> = if query_mode {
         discover_project_configuration(py, &project_dir)?
     } else {
-        discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        )?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
     };
     reject_unit_test_selectors(
         &native_field(request, "select")?,

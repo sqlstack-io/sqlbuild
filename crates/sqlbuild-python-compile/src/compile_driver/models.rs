@@ -21,9 +21,12 @@ use sqlbuild_analysis::assembly::target_checks::errors::TargetError;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
 use sqlbuild_analysis::job_settings::models::NodeJobSettings;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::discovery::models::SecretPolicy;
+use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::collections::BTreeMap;
 
 /// Semantic analysis cache outcome counts for one invocation.
@@ -331,4 +334,60 @@ pub struct UnbuiltFunctions {
     pub keys: Vec<ObjectKey>,
     /// Each source that decided (`--no-functions`, `job <name>`, `target <name>`, the project) with its value.
     pub(crate) sources: BTreeMap<String, bool>,
+}
+
+/// What one project discovery reads: the project directory and the options callers may set.
+pub struct DiscoveryRequest {
+    pub project_dir: Py<PyAny>,
+    pub sql_analysis_enabled_override: Py<PyAny>,
+    pub extract_output_column_locations: bool,
+    pub secret_policy: SecretPolicy,
+}
+
+impl DiscoveryRequest {
+    /// Discovery of `project_dir` with every option at its default.
+    pub fn of(project_dir: &Bound<'_, PyAny>) -> Self {
+        Self {
+            project_dir: project_dir.clone().unbind(),
+            sql_analysis_enabled_override: project_dir.py().None(),
+            extract_output_column_locations: true,
+            secret_policy: SecretPolicy::Require,
+        }
+    }
+}
+
+/// What one compiled-project build reads: its inputs, its adapter and the options callers may set.
+pub struct CompiledProjectRequest {
+    pub discovered_inputs: Py<PyAny>,
+    pub adapter: Py<PyAny>,
+    pub selected_target: Py<PyAny>,
+    pub no_sql_validation: bool,
+    pub skip_column_inference: bool,
+    pub column_lineage_mode: Py<PyAny>,
+    pub cli_vars: Py<PyAny>,
+    pub external_sql_reference_resolver: Py<PyAny>,
+    pub resolved_connection: Py<PyAny>,
+    pub analysis_selection: Py<PyAny>,
+    /// Rules the project's SQL is authored in where they differ from the adapter's, as in replay.
+    pub source_lexical_syntax: Option<LexicalSyntax>,
+}
+
+impl CompiledProjectRequest {
+    /// A build of `discovered_inputs` with `adapter` and every option at its default.
+    pub fn of(discovered_inputs: &Bound<'_, PyAny>, adapter: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let py: Python<'_> = adapter.py();
+        Ok(Self {
+            discovered_inputs: discovered_inputs.clone().unbind(),
+            adapter: adapter.clone().unbind(),
+            selected_target: py.None(),
+            no_sql_validation: false,
+            skip_column_inference: false,
+            column_lineage_mode: enum_member(py, RecordId::ColumnLineageMode, "FAST")?.unbind(),
+            cli_vars: py.None(),
+            external_sql_reference_resolver: py.None(),
+            resolved_connection: py.None(),
+            analysis_selection: py.None(),
+            source_lexical_syntax: None,
+        })
+    }
 }

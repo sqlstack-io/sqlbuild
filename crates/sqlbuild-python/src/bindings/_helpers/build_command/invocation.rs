@@ -25,6 +25,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
 use sqlbuild_python_front::compile_attachment::main::build_effective_settings_config::build_effective_settings_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -130,17 +131,11 @@ pub(crate) fn resolve_build_context<'py>(
         or_none(native_field(request, "discovered_inputs")?, || {
             discover_project_inputs(
                 py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("project_dir", project_dir.clone()),
-                        ("extract_output_column_locations", boolean(py, false)),
-                        (
-                            "secret_policy",
-                            pyo3::types::PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                        ),
-                    ],
-                )?),
+                &DiscoveryRequest {
+                    extract_output_column_locations: false,
+                    secret_policy: SecretPolicy::Defer,
+                    ..DiscoveryRequest::of(&project_dir)
+                },
             )
         })?;
     let selected_target: Bound<'py, PyAny> = native_field(request, "selected_target")?;

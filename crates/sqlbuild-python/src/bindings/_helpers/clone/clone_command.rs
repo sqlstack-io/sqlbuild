@@ -47,6 +47,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
@@ -147,10 +148,7 @@ fn invocation<'py>(
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
     let discovered: Bound<'py, PyAny> = if supplied.is_none() {
-        discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        )?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
     } else {
         supplied
     };

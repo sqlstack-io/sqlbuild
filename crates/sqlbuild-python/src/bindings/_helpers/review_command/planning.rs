@@ -31,6 +31,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_front::discovery::main::project::configured_git_base_ref::configured_git_base_ref;
@@ -189,10 +190,8 @@ pub(crate) fn discover<'py>(
         directory if !directory.is_none() => directory,
         _ => std::env::current_dir()?.into_pyobject(py)?,
     };
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
     Ok((project_dir, discovered))
 }
 

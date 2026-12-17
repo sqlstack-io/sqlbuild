@@ -17,7 +17,7 @@ use std::sync::Arc;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python, pyfunction,
 };
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods, PyString};
+use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods};
 use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_core::plan_display::constants::{
@@ -49,6 +49,7 @@ use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::provider_check::main::cant_run_json::cant_run_json;
 use sqlbuild_python_compile::provider_check::main::cant_run_text::cant_run_text;
 use sqlbuild_python_compile::provider_check::main::selection_secret_blocks::selection_secret_blocks;
@@ -184,15 +185,12 @@ fn resolve_invocation<'py>(
     let discovered: Bound<'py, PyAny> = match project {
         PlanProject::Held { discovered, .. } => discovered.clone(),
         PlanProject::Compiled => timed(DISCOVERING, || {
-            let options: [(&str, Bound<'py, PyAny>); 3] = [
-                ("project_dir", project_dir.clone()),
-                ("extract_output_column_locations", flag(py, false)),
-                (
-                    "secret_policy",
-                    PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                ),
-            ];
-            discover_project_inputs(py, Some(keywords(py, &options)?))
+            let request: DiscoveryRequest = DiscoveryRequest {
+                extract_output_column_locations: false,
+                secret_policy: SecretPolicy::Defer,
+                ..DiscoveryRequest::of(&project_dir)
+            };
+            discover_project_inputs(py, &request)
         })?,
     };
     validate_preview_target(

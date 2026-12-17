@@ -1,7 +1,6 @@
 pub mod attached_inputs;
 pub mod build_compiled_project;
 pub mod build_project_graph;
-pub mod build_project_graph_from_compiled_project;
 pub mod build_project_relation_targets;
 pub mod build_python_relation_targets;
 pub mod build_python_run_plan_outputs;

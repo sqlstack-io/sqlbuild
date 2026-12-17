@@ -25,6 +25,7 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
 use sqlbuild_python_planner::freshness::main::observe_freshness::observe_freshness;
@@ -303,7 +304,7 @@ pub(crate) fn run_freshness_command<'py>(
     };
     let discovered: Bound<'_, PyAny> = match verified_inputs {
         Some(discovered) => discovered.clone(),
-        None => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
+        None => discover_project_inputs(py, &DiscoveryRequest::of(&&project_dir))?,
     };
     let select: Bound<'_, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'_, PyAny> = native_field(request, "exclude")?;

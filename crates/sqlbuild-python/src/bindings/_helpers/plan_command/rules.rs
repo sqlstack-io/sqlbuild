@@ -19,6 +19,7 @@ use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_key
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
 use sqlbuild_python_compile::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
 use sqlbuild_python_compile::rules::main::configuration::build_rule_catalogue::build_rule_catalogue;
@@ -146,10 +147,8 @@ fn rule_inputs<'py>(
     project_dir: &Bound<'py, PyAny>,
 ) -> PyResult<RuleInputs<'py>> {
     let py: Python<'py> = request.py();
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
     let select: Bound<'py, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&select, &exclude, &discovered)?;

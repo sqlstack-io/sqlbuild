@@ -4,34 +4,34 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 
-use std::collections::BTreeMap;
+use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
-use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
-use sqlbuild_python_compile::compile_driver::main::jobs::model_warehouses::model_warehouses;
-use sqlbuild_python_compile::compile_driver::main::jobs::node_query_tags::node_query_tags;
-use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
-use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
-use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
-use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
-use sqlbuild_python_compile::compile_driver::main::setup::build_python_run_plan_outputs::build_python_run_plan_outputs;
-use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_names_for::python_read_source_names_for;
-use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
-use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
-use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
-use sqlbuild_python_compile::compile_driver::main::jobs::unbuilt_functions::unbuilt_functions;
-use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions::with_unbuilt_functions;
-use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
-use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
-use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
+use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
+use sqlbuild_python_compile::compile_driver::main::jobs::model_warehouses::model_warehouses;
+use sqlbuild_python_compile::compile_driver::main::jobs::node_query_tags::node_query_tags;
+use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
+use sqlbuild_python_compile::compile_driver::main::jobs::unbuilt_functions::unbuilt_functions;
+use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions::with_unbuilt_functions;
+use sqlbuild_python_compile::compile_driver::main::setup::build_python_run_plan_outputs::build_python_run_plan_outputs;
+use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
+use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_names_for::python_read_source_names_for;
+use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
+use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
+use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
+use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
+use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::KeyCache;
+use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
+use std::collections::BTreeMap;
 use std::collections::HashSet;
 
 use pyo3::exceptions::PyException;
@@ -147,10 +147,7 @@ pub(crate) fn pipeline_result<'py>(
     if !native_field(&sql_test_selection, "models_selected")?.is_truthy()? {
         selected_sql_keys = empty()?;
     } else if native_field(options, "resolve_python_run_selectors")?.is_truthy()? {
-        let graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
-            py,
-            Some(keywords(py, &[("project", project.clone())])?),
-        )?;
+        let graph: Bound<'py, PyAny> = project_graph(&project)?;
         run_selection =
             run_selection_from_inputs((select.extract()?, exclude.extract()?), &graph, discovered)?;
         (selected_python_node_names, selected_sql_keys) = without_loaders(

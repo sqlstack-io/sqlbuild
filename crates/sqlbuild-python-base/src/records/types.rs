@@ -691,7 +691,6 @@ pub enum NativeAttr {
     BuildProgressCallbacks,
     BuildProjectColumnLineage,
     BuildProjectGraph,
-    BuildProjectGraphFromCompiledProject,
     BuildProjectRelationTargets,
     BuildPythonRelationTargets,
     BuildPythonRunPlanOutputs,

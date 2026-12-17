@@ -12,6 +12,7 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use std::time::Instant;
 
@@ -112,21 +113,14 @@ pub(crate) fn compile_janitor_project<'py>(
             status.call_method1("on_progress", ("Compiling project...",))?;
             let project: Bound<'py, PyAny> = build_compiled_project(
                 py,
-                Some(keywords(
-                    py,
-                    &[
-                        (
-                            "discovered_inputs",
-                            native_field(invocation, "discovered_inputs")?,
-                        ),
-                        ("adapter", native_field(&context, "adapter")?),
-                        ("selected_target", target),
-                        (
-                            "resolved_connection",
-                            native_field(&context, "connection_config")?,
-                        ),
-                    ],
-                )?),
+                CompiledProjectRequest {
+                    selected_target: target.unbind(),
+                    resolved_connection: native_field(&context, "connection_config")?.unbind(),
+                    ..CompiledProjectRequest::of(
+                        &native_field(invocation, "discovered_inputs")?,
+                        &native_field(&context, "adapter")?,
+                    )?
+                },
             )?;
             status.call_method1(
                 "on_progress",

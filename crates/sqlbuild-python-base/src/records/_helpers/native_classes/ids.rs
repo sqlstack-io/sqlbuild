@@ -698,7 +698,6 @@ native_id_names! {
         NativeAttr::BuildProgressCallbacks => "BuildProgressCallbacks",
         NativeAttr::BuildProjectColumnLineage => "build_project_column_lineage",
         NativeAttr::BuildProjectGraph => "build_project_graph",
-        NativeAttr::BuildProjectGraphFromCompiledProject => "build_project_graph_from_compiled_project",
         NativeAttr::BuildProjectRelationTargets => "build_project_relation_targets",
         NativeAttr::BuildPythonRelationTargets => "build_python_relation_targets",
         NativeAttr::BuildPythonRunPlanOutputs => "build_python_run_plan_outputs",

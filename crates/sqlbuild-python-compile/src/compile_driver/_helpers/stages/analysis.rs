@@ -3,6 +3,7 @@
 use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::build_project_graph_with_analysis_selection;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::DiscoveryRequest;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
 use crate::rules::constants::RULE_FIX_AVAILABLE_NOTE;
 use crate::rules::constants::RULES_PHASE;
@@ -367,26 +368,20 @@ impl<'py> Driver<'_, 'py> {
     fn discover(&self) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let py: Python<'py> = self.py;
         let started: Instant = Instant::now();
-        let false_value: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
-        let override_analysis: Bound<'py, PyAny> =
+        let override_analysis: Py<PyAny> =
             if native_field(&self.options.profile_flags, "skip_discovery_sql_analysis")?
                 .is_truthy()?
             {
-                false_value.clone()
+                PyBool::new(py, false).to_owned().into_any().unbind()
             } else {
-                py.None().into_bound(py)
+                py.None()
             };
-        let discovered: Bound<'py, PyAny> = discover_project_inputs(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project_dir", self.options.project_dir.clone()),
-                    ("extract_output_column_locations", false_value),
-                    ("sql_analysis_enabled_override", override_analysis),
-                ],
-            )?),
-        )?;
+        let request: DiscoveryRequest = DiscoveryRequest {
+            sql_analysis_enabled_override: override_analysis,
+            extract_output_column_locations: false,
+            ..DiscoveryRequest::of(&self.options.project_dir)
+        };
+        let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
         reject_unit_test_selectors(&self.select, &self.exclude, &discovered)?;
         let discover_ms: u64 = elapsed_ms(started);
         Ok((discovered, discover_ms))

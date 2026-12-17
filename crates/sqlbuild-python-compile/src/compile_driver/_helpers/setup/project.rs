@@ -7,7 +7,7 @@ use crate::compile_driver::main::setup::project_graph::project_graph;
 use crate::compile_driver::main::stages::monotonic::monotonic;
 use std::collections::HashSet;
 
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyCFunction, PyDict, PyTuple};
 
@@ -24,6 +24,7 @@ use crate::compile_driver::_helpers::setup::targets::managed_write_schemas;
 use crate::compile_driver::_helpers::setup::targets::named_target_schema_strategy;
 use crate::compile_driver::_helpers::setup::targets::project_targets;
 use crate::compile_driver::_helpers::setup::targets::requires_explicit_targets;
+use crate::compile_driver::models::CompiledProjectRequest;
 use crate::compile_driver::models::InputsRequest;
 use crate::frontier::main::bridged::bridged;
 use crate::frontier::main::produced::produced;
@@ -33,7 +34,6 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_front::sqltext::main::optional_record_syntax::optional_record_syntax;
 use sqlbuild_python_front::sqltext::main::syntax_record::syntax_record;
-use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 use crate::compile_driver::_helpers::stages::assembly::assemble_project;
 use crate::compile_driver::_helpers::stages::selection_phases::resolve_analysis_model_names;
@@ -60,22 +60,6 @@ pub(crate) const GRAPH_OPTIONAL: [&str; 7] = [
     "on_progress",
 ];
 
-/// The keyword arguments of one compiled-project build.
-pub(crate) struct ProjectRequest {
-    discovered_inputs: Py<PyAny>,
-    adapter: Py<PyAny>,
-    selected_target: Py<PyAny>,
-    no_sql_validation: bool,
-    skip_column_inference: bool,
-    column_lineage_mode: Py<PyAny>,
-    cli_vars: Py<PyAny>,
-    external_sql_reference_resolver: Py<PyAny>,
-    resolved_connection: Py<PyAny>,
-    analysis_selection: Py<PyAny>,
-    /// Rules the project's SQL is authored in where they differ from the adapter's, as in replay.
-    source_lexical_syntax: Option<LexicalSyntax>,
-}
-
 /// `column_lineage_mode`, defaulting to `ColumnLineageMode.FAST` when not passed.
 pub(crate) fn lineage_mode<'py>(arguments: &KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
     let mode: Bound<'py, PyAny> = arguments.value("column_lineage_mode")?;
@@ -90,7 +74,7 @@ pub(crate) fn py_bool(py: Python<'_>, value: bool) -> Bound<'_, PyAny> {
     PyBool::new(py, value).to_owned().into_any()
 }
 
-impl ProjectRequest {
+impl CompiledProjectRequest {
     /// The request named by keyword `arguments`.
     pub(crate) fn read(arguments: &KeywordArguments<'_>) -> PyResult<Self> {
         Ok(Self {
@@ -113,7 +97,7 @@ impl ProjectRequest {
     }
 }
 
-impl ProjectRequest {
+impl CompiledProjectRequest {
     /// The lexical rules the project's SQL is read with: the source syntax, else the adapter's.
     fn lexical_syntax<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         match &self.source_lexical_syntax {
@@ -126,7 +110,7 @@ impl ProjectRequest {
 /// The compiled project produced through the `COMPILED_PROJECT` frontier.
 pub(crate) fn compiled_project(
     py: Python<'_>,
-    request: ProjectRequest,
+    request: CompiledProjectRequest,
 ) -> PyResult<Bound<'_, PyAny>> {
     let project: Bound<'_, PyAny> = produced(
         FrontierStage::CompiledProject,
@@ -139,7 +123,7 @@ pub(crate) fn compiled_project(
 /// `_build_python_compiled_project`.
 fn python_compiled_project<'py>(
     py: Python<'py>,
-    request: &ProjectRequest,
+    request: &CompiledProjectRequest,
 ) -> PyResult<Bound<'py, PyAny>> {
     let discovered: &Bound<'py, PyAny> = request.discovered_inputs.bind(py);
     let adapter: &Bound<'py, PyAny> = request.adapter.bind(py);
@@ -195,7 +179,7 @@ fn python_compiled_project<'py>(
 /// The assembled project with target defaults, target checks and promotion conflicts applied.
 fn targeted_project<'py>(
     py: Python<'py>,
-    request: &ProjectRequest,
+    request: &CompiledProjectRequest,
     project: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let discovered: &Bound<'py, PyAny> = request.discovered_inputs.bind(py);
@@ -288,7 +272,7 @@ fn targeted_project<'py>(
 /// The compile inputs produced through the `COMPILE_PROJECT_INPUTS` frontier.
 fn frontier_compile_inputs<'py>(
     py: Python<'py>,
-    request: &ProjectRequest,
+    request: &CompiledProjectRequest,
     no_cache: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let discovered: &Bound<'py, PyAny> = request.discovered_inputs.bind(py);
@@ -351,7 +335,7 @@ pub(crate) fn selected_graph<'py>(
         on_progress.call1(("Compiling project...",))?;
     }
     let started: f64 = monotonic(py)?;
-    let mut request: ProjectRequest = ProjectRequest::read(arguments)?;
+    let mut request: CompiledProjectRequest = CompiledProjectRequest::read(arguments)?;
     request.analysis_selection = analysis_selection.unbind();
     let project: Bound<'py, PyAny> = compiled_project(py, request)?;
     if !on_progress.is_none() {

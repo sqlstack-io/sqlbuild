@@ -6,7 +6,6 @@ use pyo3::IntoPyObject;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyString;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -15,6 +14,7 @@ use sqlbuild_python_front::discovery::models::SecretPolicy;
 
 use crate::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::DiscoveryRequest;
 
 /// The project in `project_dir`, discovered leaving missing provider secrets to the runs that use them, and its compiled phase for `target`; `None` once a project that fails to compile has said why on stderr.
 pub fn discovered_target_project<'py>(
@@ -38,14 +38,11 @@ fn compiled_target_project<'py>(
     (project_dir, target): (&Path, &str),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let project_dir: Bound<'py, PyAny> = project_dir.into_pyobject(py)?.into_any();
-    let options: [(&str, Bound<'py, PyAny>); 2] = [
-        ("project_dir", project_dir.clone()),
-        (
-            "secret_policy",
-            PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-        ),
-    ];
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, Some(keywords(py, &options)?))?;
+    let request: DiscoveryRequest = DiscoveryRequest {
+        secret_policy: SecretPolicy::Defer,
+        ..DiscoveryRequest::of(&project_dir)
+    };
+    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(
         &resolve_effective_adapter_name(
             &native_field(&discovered, "project_config")?,

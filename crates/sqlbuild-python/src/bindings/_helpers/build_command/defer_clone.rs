@@ -35,6 +35,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_project::planner_scope::main::build_planner_scope::build_planner_scope;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
@@ -567,31 +568,19 @@ pub(crate) fn run_defer_clone_boundary_prephase(
     let project_dir: Bound<'_, PyAny> = native_field(invocation, "effective_project_dir")?;
     let project: Bound<'_, PyAny> = build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("selected_target", native_field(request, "selected_target")?),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                (
-                    "analysis_selection",
-                    new_record_with(
-                        py,
-                        RecordId::CompileAnalysisSelection,
-                        &[("no_cache", native_field(request, "no_cache")?)],
-                    )?,
-                ),
-                ("cli_vars", native_field(request, "cli_vars")?),
-                (
-                    "external_sql_reference_resolver",
-                    external_resolver(&project_dir, &discovered)?,
-                ),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.unbind(),
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            analysis_selection: new_record_with(
+                py,
+                RecordId::CompileAnalysisSelection,
+                &[("no_cache", native_field(request, "no_cache")?)],
+            )?
+            .unbind(),
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            external_sql_reference_resolver: external_resolver(&project_dir, &discovered)?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let scope: Bound<'_, PyAny> = build_planner_scope(
         py,

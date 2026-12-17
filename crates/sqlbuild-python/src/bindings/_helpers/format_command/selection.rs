@@ -25,6 +25,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::project::load_local_config_file::load_local_config_file;
 use sqlbuild_python_front::discovery::main::project::load_project_config_file::load_project_config_file;
@@ -333,18 +334,12 @@ pub(crate) fn resolve_lint_inputs<'py>(
     if let Some(paths) = resolve_lint_paths(&directory, (select, exclude)) {
         return path_scoped_inputs(project_dir, &directory, paths);
     }
-    let disabled: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_dir", project_dir.clone()),
-                ("sql_analysis_enabled_override", disabled.clone()),
-                ("extract_output_column_locations", disabled),
-            ],
-        )?),
-    )?;
+    let request: DiscoveryRequest = DiscoveryRequest {
+        sql_analysis_enabled_override: PyBool::new(py, false).to_owned().into_any().unbind(),
+        extract_output_column_locations: false,
+        ..DiscoveryRequest::of(project_dir)
+    };
+    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     reject_unit_test_selectors(
         &selectors(py, select)?,
         &selectors(py, exclude)?,

@@ -5,16 +5,16 @@ use pyo3::types::{PyDict, PyFrozenSet};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_python_base::native_host::models::Dialect;
 
-use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
-use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
-use sqlbuild_python_compile::compile_driver::main::setup::compile_project_phase::compile_project_phase;
-use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
-use sqlbuild_python_compile::compile_driver::main::stages::unit_test_selectors_applied::unit_test_selectors_applied;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::main::setup::compile_project_phase::compile_project_phase;
+use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
+use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
+use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
+use sqlbuild_python_compile::compile_driver::main::stages::unit_test_selectors_applied::unit_test_selectors_applied;
 use sqlbuild_python_planner::planner_entries::main::plans::resolve_static_command_scope::resolve_static_command_scope;
 use sqlbuild_python_planner::planner_entries::main::plans::resolve_static_relation_context::resolve_static_relation_context;
 use sqlbuild_python_project::graph::main::python_nodes::run_selection_from_inputs::run_selection_from_inputs;
@@ -111,10 +111,7 @@ pub(crate) fn compile_static_command_context<'py>(
         && selective
         && native_field(&options, "resolve_python_run_selectors")?.is_truthy()?
     {
-        let graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
-            py,
-            Some(keywords(py, &[("project", project.clone())])?),
-        )?;
+        let graph: Bound<'py, PyAny> = project_graph(&project)?;
         let selection: Bound<'py, PyAny> = run_selection_from_inputs(
             (
                 native_field(&options, "select")?.extract()?,

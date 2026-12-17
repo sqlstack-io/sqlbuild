@@ -33,6 +33,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::failures::sql_analysis_guidance::sql_analysis_guidance;
 use sqlbuild_python_output::build_progress::main::write_execution_header::write_execution_header;
@@ -109,10 +110,8 @@ pub(crate) fn discover_project<'py>(
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
     let selectors: Bound<'py, PyAny> = native_field(request, "selectors")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&selectors.clone(), &exclude.clone(), &discovered.clone())?;

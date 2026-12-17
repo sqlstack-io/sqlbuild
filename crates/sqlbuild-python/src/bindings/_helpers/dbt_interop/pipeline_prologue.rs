@@ -17,6 +17,8 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::DbtCompileReferenceResolver;
@@ -89,10 +91,7 @@ pub(crate) fn resolve_dbt_execution_invocation<'py>(
     let parsed = parse_dbt_execution_args(&command, &native_field(request, "args")?)?;
     let routed = route_dbt_interop_args(py, &command, &parsed)?;
     let project_dir = native_field(request, "project_dir")?;
-    let discovered = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
     let dbt_args: Vec<String> = native_field(&routed, "dbt_args")?
         .try_iter()?
         .map(|arg| arg?.extract())
@@ -199,16 +198,12 @@ pub(crate) fn compile_dbt_interop_project<'py>(
     .into_any();
     let project = build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("adapter", adapter.clone()),
-                ("no_sql_validation", args.value("no_sql_validation")?),
-                ("cli_vars", args.value("dbt_vars")?),
-                ("external_sql_reference_resolver", resolver),
-            ],
-        )?),
+        CompiledProjectRequest {
+            no_sql_validation: args.value("no_sql_validation")?.is_truthy()?,
+            cli_vars: args.value("dbt_vars")?.unbind(),
+            external_sql_reference_resolver: resolver.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     completed(&callback, "Compiled SQLBuild project.", start)?;
     new_record_with(

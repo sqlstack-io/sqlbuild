@@ -21,6 +21,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::compile_attachment::constants::UNCHECKED_DECLARATION;
 
 /// The extension of the file beside the snapshot that holds notes for the run's output.
@@ -89,7 +90,7 @@ fn write_base_definition_snapshot(
     let vars: Bound<'_, PyAny> = arguments.value("cli_vars")?;
     let discovered: Bound<'_, PyAny> = unchecked_declarations(&discover_project_inputs(
         py,
-        Some(keywords(py, &[("project_dir", directory.clone())])?),
+        &DiscoveryRequest::of(&directory),
     )?)?;
     let target: Bound<'_, PyAny> = if target_defined(&discovered, &target)? {
         target

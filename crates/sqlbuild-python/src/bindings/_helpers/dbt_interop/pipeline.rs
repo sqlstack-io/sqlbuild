@@ -34,6 +34,7 @@ use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::plan_has_executable_work::plan_has_executable_work;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 
 const PLAN_OPTIONS: (&[&str], &[&str]) = (
@@ -345,13 +346,8 @@ pub(crate) fn debug_dbt_from_project(
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<i64> {
     let args = KeywordArguments::read(py, "debug_dbt_from_project", options, DEBUG_OPTIONS)?;
-    let discovered = discover_project_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[("project_dir", args.value("project_dir")?)],
-        )?),
-    )?;
+    let discovered =
+        discover_project_inputs(py, &DiscoveryRequest::of(&args.value("project_dir")?))?;
     let dbt_args: Vec<String> = args
         .value("args")?
         .try_iter()?

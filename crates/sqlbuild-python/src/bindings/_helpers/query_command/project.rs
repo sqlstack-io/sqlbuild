@@ -3,10 +3,10 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::project::discover_connection_configuration::discover_connection_configuration;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
@@ -39,22 +39,15 @@ pub(crate) fn project_adapter<'py>(
         None => imported(py, "pathlib", "Path")?.call_method0("cwd")?,
     };
     let discovered: Bound<'py, PyAny> = match inputs {
-        ProjectInputs::Discovered => discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        )?,
+        ProjectInputs::Discovered => {
+            discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
+        }
         ProjectInputs::DiscoveredDeferringSecrets => discover_project_inputs(
             py,
-            Some(keywords(
-                py,
-                &[
-                    ("project_dir", project_dir.clone()),
-                    (
-                        "secret_policy",
-                        pyo3::types::PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                    ),
-                ],
-            )?),
+            &DiscoveryRequest {
+                secret_policy: SecretPolicy::Defer,
+                ..DiscoveryRequest::of(&project_dir)
+            },
         )?,
         ProjectInputs::Configuration => discover_connection_configuration(py, &project_dir)?,
     };
