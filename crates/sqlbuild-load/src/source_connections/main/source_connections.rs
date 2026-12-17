@@ -20,7 +20,16 @@ pub fn source_connections(
     );
     let text: String = toml::to_string(&project).map_err(|error| error.to_string())?;
     match parse_project(&text, &|_| None) {
-        Ok(project) => Ok(project.connections),
+        Ok(project) => {
+            for (name, connection) in &project.connections {
+                if matches!(connection, ConnectionConfig::Odbc { .. }) {
+                    return Err(format!(
+                        "SQLBuild does not support ODBC source connection '{name}'. Use a supported source kind."
+                    ));
+                }
+            }
+            Ok(project.connections)
+        }
         Err(ProjectError::Syntax(message)) => Err(message),
         Err(error) => Err(error.to_string()),
     }
