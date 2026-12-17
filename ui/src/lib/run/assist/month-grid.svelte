@@ -168,6 +168,31 @@
 	}
 	/** The day the focus goes to in a month just picked: the day drawn when it is there, else its first that can be picked. */
 	const dayToFocus = (month: string) => (start && monthStart(start) === month && !off(start) ? start : min && month < min ? min : month);
+	/**
+	 * A click while the keys' focus is in the calendar. What held the focus is redrawn, so the focus is kept in the
+	 * calendar and the keys go on working: on the heading after the heading or an arrow, on the day or the tile the
+	 * keys would land on after a month or a year. With the focus elsewhere, as in the command box, a click moves none;
+	 * nor does one on an arrow that has the focus itself, which isn't redrawn.
+	 */
+	const held = () => {
+		const on = document.activeElement;
+		return !!el && on instanceof HTMLElement && el.contains(on) && !on.classList.contains('nav');
+	};
+	const top = () => heading() ?? stopTile();
+	const clickZoom = () => (held() ? void refocus(zoomOut, top) : void zoomOut());
+	const clickStep = (n: number) => (held() ? void refocus(() => step(n), top) : step(n));
+	const clickYear = (year: number) => (held() ? void refocus(() => pickYear(year), stopTile) : void pickYear(year));
+	function clickMonth(month: string) {
+		if (!held()) return pickMonth(month);
+		const day = dayToFocus(month);
+		void refocus(
+			() => {
+				at = day;
+				pickMonth(month);
+			},
+			() => el?.querySelector<HTMLElement>(`[data-day="${day}"]`)
+		);
+	}
 	async function onkeydown(e: KeyboardEvent) {
 		if (!keys || !(e.target instanceof HTMLElement) || e.altKey || e.ctrlKey || e.metaKey) return;
 		const target = e.target;
@@ -243,26 +268,26 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="cal" bind:this={el} role="group" aria-label="Calendar, UTC days" data-testid="month-grid" tabindex="-1" {onkeydown} onfocusout={(e) => !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && ((at = null), (moved = { base: '', by: 0 }))}>
 	<!-- raw-button: the calendar's earlier arrow -->
-	<button class="nav prev" type="button" tabindex={keys && !zoom ? 0 : -1} aria-label="Earlier" title="Earlier" class:off={earlierOff} aria-disabled={earlierOff} onclick={() => !earlierOff && step(-1)}><ChevronLeftIcon size={14} /></button>
+	<button class="nav prev" type="button" tabindex={keys && !zoom ? 0 : -1} aria-label="Earlier" title="Earlier" class:off={earlierOff} aria-disabled={earlierOff} onclick={() => !earlierOff && clickStep(-1)}><ChevronLeftIcon size={14} /></button>
 	<!-- raw-button: the calendar's later arrow -->
-	<button class="nav next" type="button" tabindex={keys && !zoom ? 0 : -1} aria-label="Later" title="Later" class:off={laterOff} aria-disabled={laterOff} onclick={() => !laterOff && step(1)}><ChevronRightIcon size={14} /></button>
+	<button class="nav next" type="button" tabindex={keys && !zoom ? 0 : -1} aria-label="Later" title="Later" class:off={laterOff} aria-disabled={laterOff} onclick={() => !laterOff && clickStep(1)}><ChevronRightIcon size={14} /></button>
 	{#if view !== 'days'}
 		<div class="month">
 			<div class="title">
 				<!-- raw-button: the calendar's month heading, which opens its months and years -->
-				{#if view === 'months'}<button class="zoom" type="button" tabindex={keys ? 0 : -1} title="Pick a year" data-testid="month-grid-zoom" onclick={zoomOut}>{zoomed.year}<ChevronDownIcon size={12} /></button>
+				{#if view === 'months'}<button class="zoom" type="button" tabindex={keys ? 0 : -1} title="Pick a year" data-testid="month-grid-zoom" onclick={clickZoom}>{zoomed.year}<ChevronDownIcon size={12} /></button>
 				{:else}{years[0]} – {years[11]}{/if}
 			</div>
 			<div class="tiles" role="group" aria-label={view === 'months' ? `Months of ${zoomed.year}` : 'Years'} data-testid="month-grid-tiles" data-view={view}>
 				{#if view === 'months'}
 					{#each yearMonths as month (month)}
 						<!-- raw-button: a month or a year, as large as the days it stands in for -->
-						<button type="button" class="tile" class:cur={month === first} tabindex={keys && month === monthStop ? 0 : -1} class:off={monthOff(month)} aria-disabled={monthOff(month)} aria-label={monthLabel(month)} data-month={month} onclick={() => !monthOff(month) && pickMonth(month)}>{monthShort(month)}</button>
+						<button type="button" class="tile" class:cur={month === first} tabindex={keys && month === monthStop ? 0 : -1} class:off={monthOff(month)} aria-disabled={monthOff(month)} aria-label={monthLabel(month)} data-month={month} onclick={() => !monthOff(month) && clickMonth(month)}>{monthShort(month)}</button>
 					{/each}
 				{:else}
 					{#each years as year (year)}
 						<!-- raw-button: a month or a year, as large as the days it stands in for -->
-						<button type="button" class="tile" class:cur={year === yearOf(first)} tabindex={keys && year === yearStop ? 0 : -1} class:off={yearOff(year)} aria-disabled={yearOff(year)} data-year={year} onclick={() => !yearOff(year) && pickYear(year)}>{year}</button>
+						<button type="button" class="tile" class:cur={year === yearOf(first)} tabindex={keys && year === yearStop ? 0 : -1} class:off={yearOff(year)} aria-disabled={yearOff(year)} data-year={year} onclick={() => !yearOff(year) && clickYear(year)}>{year}</button>
 					{/each}
 				{/if}
 			</div>
@@ -272,7 +297,7 @@
 		<div class="month">
 			<div class="title">
 				<!-- raw-button: the calendar's month heading, which opens its months and years -->
-				{#if zoom}<button class="zoom" type="button" tabindex={keys ? 0 : -1} title="Pick a month or year" data-testid="month-grid-zoom" onclick={zoomOut}>{monthLabel(month)}<ChevronDownIcon size={12} /></button>{:else}{monthLabel(month)}{/if}</div>
+				{#if zoom}<button class="zoom" type="button" tabindex={keys ? 0 : -1} title="Pick a month or year" data-testid="month-grid-zoom" onclick={clickZoom}>{monthLabel(month)}<ChevronDownIcon size={12} /></button>{:else}{monthLabel(month)}{/if}</div>
 			<div class="days" role="grid" aria-label={monthLabel(month)}>
 				{#each ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as weekday (weekday)}<span class="weekday" aria-hidden="true">{weekday}</span>{/each}
 				{#each cells(month) as day, i (i)}

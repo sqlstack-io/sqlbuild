@@ -46,6 +46,30 @@
 	const about = $derived(keyed ? null : result.items[index]?.facts.find((fact, f) => f > 0 && !/^\d/.test(fact.text)) ?? null);
 
 	let rowsEl = $state<HTMLElement>();
+	/**
+	 * The list never ends below the screen: it is no taller than the room under the command box, above an on-screen
+	 * keyboard too, and its body scrolls within that. Measured again when the command box or the screen changes size.
+	 */
+	let acEl = $state<HTMLElement>();
+	let roomBelow = $state<number | null>(null);
+	$effect(() => {
+		const list = acEl;
+		if (!list) return;
+		const fit = () => {
+			const view = window.visualViewport;
+			roomBelow = Math.max(160, Math.floor((view ? view.offsetTop + view.height : window.innerHeight) - list.getBoundingClientRect().top - 8));
+		};
+		fit();
+		const box = list.offsetParent ? new ResizeObserver(fit) : null;
+		if (list.offsetParent) box?.observe(list.offsetParent);
+		window.addEventListener('resize', fit);
+		window.visualViewport?.addEventListener('resize', fit);
+		return () => {
+			box?.disconnect();
+			window.removeEventListener('resize', fit);
+			window.visualViewport?.removeEventListener('resize', fit);
+		};
+	});
 	// The arrows' row stays in view; a new list starts at its top.
 	$effect(() => {
 		void result.items;
@@ -83,7 +107,7 @@
 	});
 </script>
 
-<div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {onkeydown} onfocusin={(e) => ((holding = true), e.target instanceof HTMLElement && e.target.dataset.day && (keyed = e.target.dataset.day))} {onfocusout} {@attach withinWindow}>
+<div class="ac" bind:this={acEl} class:right={room < 600} style:max-height={roomBelow === null ? undefined : `${roomBelow}px`} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-dates" onmousedown={(e) => e.preventDefault()} {onkeydown} onfocusin={(e) => ((holding = true), e.target instanceof HTMLElement && e.target.dataset.day && (keyed = e.target.dataset.day))} {onfocusout} {@attach withinWindow}>
 	<Head {result} />
 	<div class="body">
 		<div class="rows" bind:this={rowsEl}>
@@ -141,7 +165,9 @@
 		top: 100%;
 		left: 0;
 		z-index: 60;
+		display: flex;
 		width: 540px;
+		flex-direction: column;
 		margin-top: 4px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
@@ -155,6 +181,8 @@
 	}
 	.body {
 		display: grid;
+		min-height: 0;
+		overflow-y: auto;
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
 	.rows {

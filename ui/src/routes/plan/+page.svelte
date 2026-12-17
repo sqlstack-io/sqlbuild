@@ -1380,6 +1380,10 @@
 		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
 		font-size: 12px;
 	}
+	/* The icon keeps its width beside a message of any length. */
+	.run-why :global(svg) {
+		flex: none;
+	}
 	.no-plan {
 		display: flex;
 		max-width: 760px;
