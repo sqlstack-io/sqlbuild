@@ -19,6 +19,14 @@ class NullableTypeTestCase:
 
 
 @dataclass(frozen=True)
+class NullabilityOnlyTestCase:
+    description: str
+    target_type: str
+    incoming_type: str
+    expected_equal: bool
+
+
+@dataclass(frozen=True)
 class QuoteStringTestCase:
     description: str
     value: str

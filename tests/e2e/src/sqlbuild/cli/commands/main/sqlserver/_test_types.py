@@ -83,6 +83,25 @@ class SqlServerTargetDatabaseE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDeclaredColumnTestCase:
+    description: str
+    columns: str
+    select: str
+    expected_columns: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class SqlServerBareTextSeedE2ETestCase:
     description: str
     column_type: str
