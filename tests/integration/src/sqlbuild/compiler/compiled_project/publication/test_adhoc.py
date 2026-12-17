@@ -596,7 +596,7 @@ def test_given_ad_hoc_loads_and_variables_when_launched_then_only_permitted_peop
                 'name = "orders"\nadapter = "duckdb"\n'
                 '[connections.local]\ndatabase = "warehouse.duckdb"\n'
                 '[targets.development]\nschema = "main"\n'
-                '[vars]\nday = "0"\n'
+                '[vars]\nday = 0\n'
             ),
             "sql/models/daily_customers.sql": (
                 "MODEL (description 'Customers of one day.', materialized table);\n"
