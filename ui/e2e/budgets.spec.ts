@@ -669,16 +669,16 @@ const BUDGETS: Record<string, Budget> = {
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// restyles 69/73/66, relayouts 1,050/781/1,011, forced 0, widest 268/251/324, mutations 115/116/112.
-	// The Plan page's head allows 140, its count of 136 plus 4: its command shares the selection bar's suggestion
+	// The Plan page's head allows 136, its measured count: its command shares the selection bar's suggestion
 	// code (the menu keys, selector syntax, chips and selector row) and its stylesheet, and its suggestion rows share
 	// the jobs page's fitting tags and their popover, which the bundler splits into files of their own.
-	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 140, drawn: 50, reads: 1 },
-	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 140, drawn: 50, reads: 1 },
+	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 136, drawn: 50, reads: 1 },
+	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 136, drawn: 50, reads: 1 },
 	// Changed's node count includes the sidebar's Plan entry.
-	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2733, head: 140, drawn: 50, reads: 0 },
+	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2733, head: 136, drawn: 50, reads: 0 },
 	// Show more reads the next page once and adds its 50 rows. Measured restyles 68, relayouts 366,
 	// forced 0, widest 251, mutations 54.
-	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 140, drawn: 100, reads: 1 },
+	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 136, drawn: 100, reads: 1 },
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run. The folder tree windows its rows like any long list; drawing every folder or node
 	// instead adds thousands of rows.
