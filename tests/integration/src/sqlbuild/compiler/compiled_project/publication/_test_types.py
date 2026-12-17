@@ -1661,6 +1661,16 @@ class CronScheduleTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimePlanCollectorTestCase:
+    description: str
+    # A line the project's Python asset module runs once it has recorded the collector's state,
+    # such as a raise that fails the plan's compile.
+    asset_tail: str
+    # Whether the runtime replies with a plan rather than a failure.
+    expected_plan: bool
+
+
+@dataclass(frozen=True)
 class RuntimePlanStepsTestCase:
     description: str
     # The command line the location plans after `--project-dir`, and the command it previews.
