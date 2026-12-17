@@ -43,28 +43,13 @@ fn deferred_locations<'py>(
     .into_any())
 }
 
-/// What one audit, check, seed or test command compiles its static context from.
-pub(crate) struct StaticContextRequest<'py> {
-    pub(crate) discovered: Bound<'py, PyAny>,
-    pub(crate) adapter: Bound<'py, PyAny>,
-    pub(crate) options: Bound<'py, PyAny>,
-    pub(crate) selected_keys: Option<Bound<'py, PyAny>>,
-    pub(crate) relation_keys: Option<Bound<'py, PyAny>>,
-    pub(crate) on_progress: Option<Bound<'py, PyAny>>,
-}
-
 /// Run canonical compile, selector, and relation phases without build planning.
 pub(crate) fn compile_static_command_context<'py>(
-    request: StaticContextRequest<'py>,
+    (discovered, adapter): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    options: Bound<'py, PyAny>,
+    (selected_keys, relation_keys): (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
+    on_progress: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let StaticContextRequest {
-        discovered,
-        adapter,
-        options,
-        selected_keys,
-        relation_keys,
-        on_progress,
-    } = request;
     let py: Python<'py> = discovered.py();
     let none = || py.None().into_bound(py);
     let options: Bound<'py, PyAny> = unit_test_selectors_applied(&options, &discovered)?;

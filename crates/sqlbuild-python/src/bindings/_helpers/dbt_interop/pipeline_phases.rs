@@ -13,9 +13,7 @@ use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan;
 use crate::bindings::_helpers::dbt_interop::plan_output::build_sqlbuild_plan_output;
 use crate::bindings::_helpers::dbt_interop::plan_output::connection_config;
 use crate::bindings::_helpers::dbt_interop::plan_output::connection_hooks;
-use crate::bindings::_helpers::dbt_interop::runtime_execution::{
-    DbtCommandsRun, execute_dbt_commands,
-};
+use crate::bindings::_helpers::dbt_interop::runtime_execution::execute_dbt_commands;
 use crate::bindings::_helpers::dbt_interop::sqlbuild_work::execute_dbt_sqlbuild_work;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -137,18 +135,20 @@ pub(crate) fn execute_dbt_without_state_tracking<'py>(
     let args = KeywordArguments::read(py, "execute_dbt_without_state_tracking", options, OPTIONS)?;
     let request = args.value("request")?;
     let invocation = args.value("invocation")?;
-    execute_dbt_commands(&DbtCommandsRun {
-        runner: native_field(&invocation, "runner")?,
-        options: native_field(&invocation, "dbt_options")?,
-        merged_argv: args.value("merged_dbt_argv")?,
-        progress_stream: native_field(&invocation, "output_stream")?,
-        stdout_stream: native_field(&invocation, "dbt_output_stream")?,
-        use_color: native_field(&request, "use_color")?,
-        skip_message: text(py, "Skipping dbt: no dbt work selected."),
-        expected_nodes: none(py),
-        on_node_result: none(py),
-        on_progress: native_field(&request, "on_progress")?,
-    })
+    execute_dbt_commands(
+        (
+            native_field(&invocation, "runner")?,
+            native_field(&invocation, "dbt_options")?,
+            args.value("merged_dbt_argv")?,
+        ),
+        (
+            native_field(&invocation, "output_stream")?,
+            native_field(&invocation, "dbt_output_stream")?,
+            native_field(&request, "use_color")?,
+        ),
+        (text(py, "Skipping dbt: no dbt work selected."), none(py)),
+        (none(py), native_field(&request, "on_progress")?),
+    )
 }
 
 /// Write the summary of actual dbt execution events.

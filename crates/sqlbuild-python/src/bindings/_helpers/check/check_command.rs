@@ -5,9 +5,7 @@ use std::collections::BTreeSet;
 use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
-use crate::bindings::_helpers::compile_driver::static_context::{
-    StaticContextRequest, compile_static_command_context,
-};
+use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
@@ -328,14 +326,12 @@ fn compile_pipeline<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
-        discovered,
-        adapter: native_field(invocation, "adapter")?,
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, native_field(invocation, "adapter")?),
         options,
-        selected_keys: Some(keys.clone()),
-        relation_keys: Some(keys),
-        on_progress: Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
-    })?;
+        (Some(keys.clone()), Some(keys)),
+        Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    )?;
     let plan_output: Bound<'py, PyAny> = build_relation_command_plan(
         &native_field(&context, "project")?,
         &native_field(&context, "scope")?,

@@ -4,9 +4,7 @@ use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_executable;
 use crate::bindings::_helpers::dbt_interop::cli::route_dbt_interop_args;
 use crate::bindings::_helpers::dbt_interop::graph::build_dbt_combined_graph;
 use crate::bindings::_helpers::dbt_interop::manifest::load_dbt_manifest_index;
-use crate::bindings::_helpers::dbt_interop::orchestration::{
-    DbtInteropCommandInputs, plan_dbt_interop_command,
-};
+use crate::bindings::_helpers::dbt_interop::orchestration::plan_dbt_interop_command;
 use crate::bindings::_helpers::dbt_interop::plan_output::dbt_failure_detail;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
 use pyo3::prelude::{
@@ -263,15 +261,14 @@ pub(crate) fn resolve_dbt_interop_plan<'py>(
             ("sqlbuild_executable", args.value("sqlbuild_executable")?),
         ],
     )?;
-    let plan = plan_dbt_interop_command(&DbtInteropCommandInputs {
-        command: args.value("command")?,
-        project,
-        manifest: args.value("manifest")?,
-        graph: graph.clone(),
-        dbt_runner: native_field(&invocation, "runner")?,
-        dbt_options: native_field(&invocation, "dbt_options")?,
-        command_args,
-    })?;
+    let plan = plan_dbt_interop_command(
+        (args.value("command")?, command_args),
+        (project, args.value("manifest")?, graph.clone()),
+        (
+            native_field(&invocation, "runner")?,
+            native_field(&invocation, "dbt_options")?,
+        ),
+    )?;
     completed(&callback, "Resolved dbt and SQLBuild selection.", start)?;
     new_record_with(
         py,

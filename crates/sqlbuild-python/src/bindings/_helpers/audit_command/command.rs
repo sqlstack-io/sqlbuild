@@ -17,9 +17,7 @@ use sqlbuild_host::models::{AuditExecutionResult, AuditOutcome};
 
 use crate::bindings::_helpers::build_command::completion::AUDIT_HISTORY_TABLES;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
-use crate::bindings::_helpers::compile_driver::static_context::{
-    StaticContextRequest, compile_static_command_context,
-};
+use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -177,14 +175,12 @@ fn compile_audits<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
-        discovered,
-        adapter: adapter.clone(),
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, adapter.clone()),
         options,
-        selected_keys: None,
-        relation_keys: None,
-        on_progress: Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
-    })?;
+        (None, None),
+        Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    )?;
     let plan_output: Bound<'py, PyAny> = build_audit_command_plan(
         &native_field(&context, "project")?,
         &Dialect::of(&adapter)?,

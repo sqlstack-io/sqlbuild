@@ -62,9 +62,7 @@ use crate::bindings::_helpers::change_selection::selection::changed_project;
 use crate::bindings::_helpers::change_selection::selection::tests_and_models;
 use crate::bindings::_helpers::change_selection::selection::with_since_section;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
-use crate::bindings::_helpers::compile_driver::static_context::{
-    StaticContextRequest, compile_static_command_context,
-};
+use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::native_host::statement_report::StatementReport;
 use crate::bindings::_helpers::sql_test_command::python_tests::PYTHON_TESTS_INPUT_CODE;
@@ -476,17 +474,15 @@ fn compile_tests<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
-        discovered,
-        adapter: adapter.clone(),
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, adapter.clone()),
         options,
-        selected_keys: None,
-        relation_keys: None,
-        on_progress: Some(native_field(
+        (None, None),
+        Some(native_field(
             &native_field(invocation, "planning_progress")?,
             "on_progress",
         )?),
-    })?;
+    )?;
     let case_name: Bound<'py, PyAny> = request.getattr("case_name")?;
     let plan_output: Bound<'py, PyAny> = within_phase(
         invocation,
