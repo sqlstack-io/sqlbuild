@@ -3,6 +3,7 @@ import type { components } from '$control/schema.d.ts';
 import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeStates } from './http-catalog';
 import { toCheck } from './http-checks';
 import type { NodeBuildCost } from './types/operate';
+import type { MigrationEvent } from './types/platform';
 
 type W = components['schemas'];
 
@@ -255,6 +256,13 @@ describe('catalog node detail', () => {
 		const now = Date.parse('2026-11-08T00:00:00Z');
 		expect(nodeDetailOf([stored], stored, null, null, [], { costs, now }).cost).toEqual({ perBuild: 0.4, last24h: 0.65, unit: 'credits' });
 		expect(nodeDetailOf([stored], stored, null, null, [], { costs: [cost('2026-11-07T22:00:00Z', 9, 'pending')], now }).cost).toBeNull();
+		// A declared rename names its old model; a move found in the warehouse only its old table, and a move within the model's own name is no former name.
+		const rel = (schema: string, name: string) => ({ database: null, schema, name });
+		const move = (eventId: string, originModel: string | null, origin: string, schema = 'main'): MigrationEvent => ({ eventId, targetName: 'development', originModel, origin: rel(schema, origin), destinationModel: 'orders', destination: rel('main', 'orders'), discovery: 'manual', decision: 'renamed', runId: 'r1', createdAt: '2026-11-07T01:00:00Z' });
+		const moves = [move('m1', 'sales_orders', 'sales_orders'), move('m2', null, 'ORDERS_V1'), move('m3', null, 'orders', 'staging'), move('m4', 'sales_orders', 'sales_orders')];
+		const history = nodeDetailOf([stored], stored, null, null, [], { moves: { migrations: moves, oldNameViews: [], janitorEvents: [] } }).history;
+		expect([history?.formerNames, history?.migrations.map((m) => m.eventId)]).toEqual([['sales_orders', 'orders_v1'], ['m1', 'm2', 'm3', 'm4']]);
+		expect(nodeDetailOf([stored], stored, null, null, []).history).toBeNull();
 		const unsynced = nodeDetailOf([stored], stored, status({ status: 'matched', local_hash: 'a' }, { status: 'unavailable', reason: 'no catalog' }), null, [], { statistics });
 		expect([unsynced.warehouse, unsynced.microbatch]).toEqual([null, null]);
 	});

@@ -4,6 +4,7 @@ import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
 import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
 import type { NodeBuildCost, NodeKind } from './types/operate';
+import type { MaintenanceHistory } from './types/platform';
 
 type Wire = components['schemas'];
 
@@ -224,9 +225,9 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * A listed node with its status, SQL, run history, jobs, checks, build costs and synced warehouse
- * object. The server keeps no migrations per node, so those stay empty and the pages hide them. `sql` is null when the person may not see SQL; `runs` and `jobs` are null when their
- * reads failed.
+ * A listed node with its status, SQL, run history, jobs, checks, build costs, synced warehouse
+ * object, and the renames and moves into it (`moves`). `sql` is null when the person may not see
+ * SQL; `runs`, `jobs` and `history` are null when their reads failed.
  */
 export function nodeDetailOf(
 	nodes: CatalogNode[],
@@ -234,7 +235,7 @@ export function nodeDetailOf(
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
 	checks: Check[] | null,
-	{ runs = null, jobs = null, statistics = [], microbatch = null, costs = null, now = Date.now() }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null; costs?: NodeBuildCost[] | null; now?: number } = {}
+	{ runs = null, jobs = null, statistics = [], microbatch = null, costs = null, now = Date.now(), moves = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null; costs?: NodeBuildCost[] | null; now?: number; moves?: MaintenanceHistory | null } = {}
 ): CatalogNodeDetail {
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
 	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
@@ -266,7 +267,11 @@ export function nodeDetailOf(
 		uncheckedAudits: checks === null ? [] : audits.filter((a) => !evaluated.has(a.key)),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
-		history: null
+		history: moves && {
+			formerNames: [...new Set(moves.migrations.flatMap((m) => { const name = m.originModel ?? m.origin.name.toLowerCase(); return name === m.destinationModel ? [] : [name]; }))],
+			migrations: moves.migrations,
+			oldNameViews: moves.oldNameViews
+		}
 	};
 }
 
