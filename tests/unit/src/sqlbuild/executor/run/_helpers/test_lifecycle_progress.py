@@ -71,6 +71,7 @@ def test_given_schema_drift_when_sync_blocks_then_start_is_already_dispatched(
 
     with dispatcher_scope(dispatcher):
         _apply_schema_change(
+            context=Mock(),
             adapter=adapter,
             connection=object(),
             target_qualified="analytics.orders",
@@ -238,6 +239,7 @@ def test_given_partial_schema_mutation_when_later_call_fails_then_operation_fail
 
     with dispatcher_scope(dispatcher), pytest.raises(RuntimeError, match="reconciliation failed"):
         _apply_schema_change(
+            context=Mock(),
             adapter=adapter,
             connection=object(),
             target_qualified="analytics.orders",

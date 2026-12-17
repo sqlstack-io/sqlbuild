@@ -147,6 +147,7 @@ from sqlbuild.adapter.type_system.main.conditional_result_nullability import (
 )
 from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nullability
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
+from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
@@ -1499,6 +1500,22 @@ class SnowflakeAdapter(
         statement: str = f"DROP TABLE IF EXISTS {destination}"
         statement_recorder.record(statement)
         self.execute(connection=connection, sql=statement)
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """ALTER only raises a number's precision; a new scale needs the table rebuilt."""
+
+        del connection, destination
+        return all(
+            normalize_type(type_sql=stored.type, dialect=self.sql_analysis_dialect_name).scale
+            == normalize_type(type_sql=column.type, dialect=self.sql_analysis_dialect_name).scale
+            for stored, column in changes
+        )
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

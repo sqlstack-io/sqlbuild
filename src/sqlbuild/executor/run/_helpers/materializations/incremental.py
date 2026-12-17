@@ -51,6 +51,7 @@ from sqlbuild.executor.run._helpers.execution.hook_phases import (
     run_post_hook_phase,
     run_pre_hook_phase,
 )
+from sqlbuild.executor.run._helpers.execution.promotion import promote_relation_to_destination
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
@@ -58,7 +59,11 @@ from sqlbuild.executor.run._helpers.execution.results import (
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
-from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.execution.table_config import (
+    model_output_config,
+    model_table_config,
+)
+from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table_targets
 from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
@@ -89,6 +94,7 @@ from sqlbuild.executor.run.models import (
     ModelMaterializationContext,
     PostHookPhaseOutcome,
     TableLifecycleState,
+    TableTargets,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -279,6 +285,7 @@ def execute_incremental_entry(
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
             warnings.extend(
                 _apply_schema_change(
+                    context=context,
                     adapter=adapter,
                     connection=connection,
                     target_qualified=target_qualified,
@@ -756,6 +763,7 @@ def untyped_side(*, adapter: BaseAdapter, types: tuple[str, str]) -> bool:
 
 def _apply_schema_change(
     *,
+    context: ModelMaterializationContext,
     adapter: BaseAdapter,
     connection: Any,
     target_qualified: str,
@@ -816,16 +824,15 @@ def _apply_schema_change(
             f"schema change detected and on_schema_change is set to fail: {'; '.join(diff_parts)}"
         )
 
-    if on_schema_change != OnSchemaChange.SYNC_ALL_COLUMNS:
-        _widen_columns(
-            adapter=adapter,
-            connection=connection,
-            target_qualified=target_qualified,
-            columns=tuple(widened),
-            on_schema_change=on_schema_change,
-            statement_recorder=statement_recorder,
-            guard=guard,
-        )
+    _widen_columns(
+        context=context,
+        target_qualified=target_qualified,
+        target_columns=target_columns,
+        columns=tuple(widened),
+        on_schema_change=on_schema_change,
+        statement_recorder=statement_recorder,
+        guard=guard,
+    )
 
     if on_schema_change == OnSchemaChange.IGNORE:
         ignored_warnings: list[str] = []
@@ -886,7 +893,6 @@ def _apply_schema_change(
             ) as lifecycle,
             guard.transaction(),
         ):
-            type_changed = [*type_changed, *widened]
             if removed or type_changed:
                 _ = guard.release()
             if added:
@@ -976,42 +982,108 @@ def _split_decimal_widenings(
 
 def _widen_columns(
     *,
-    adapter: BaseAdapter,
-    connection: Any,
+    context: ModelMaterializationContext,
     target_qualified: str,
+    target_columns: tuple[ColumnInfo, ...],
     columns: tuple[ColumnInfo, ...],
     on_schema_change: OnSchemaChange,
     statement_recorder: StatementRecorder,
     guard: BoundViewGuard,
 ) -> None:
+    """Widen `columns` in place, or rebuild the table with them where the warehouse cannot."""
+
     if not columns:
         return
-    with (
-        OperationLifecycle(
-            operation_kind="warehouse",
-            operation_name="schema_synchronization",
-            attributes=OperationAttributes(
-                phase="apply",
-                strategy=(
-                    on_schema_change.value
-                    if on_schema_change.value in OPERATION_STRATEGIES
-                    else None
-                ),
-                adapter=canonicalize_operation_adapter(adapter.adapter_name),
-                target_kind="relation",
+    adapter: BaseAdapter = context.adapter
+    stored: dict[str, ColumnInfo] = {column_name_key(c.name): c for c in target_columns}
+    in_place: bool = adapter.alters_column_types_in_place(
+        connection=context.connection,
+        destination=target_qualified,
+        changes=tuple((stored[column_name_key(c.name)], c) for c in columns),
+    )
+    with OperationLifecycle(
+        operation_kind="warehouse",
+        operation_name="schema_synchronization",
+        attributes=OperationAttributes(
+            phase="apply",
+            strategy=(
+                on_schema_change.value if on_schema_change.value in OPERATION_STRATEGIES else None
             ),
-        ) as lifecycle,
-        guard.transaction(),
-    ):
-        _ = guard.release()
-        adapter.alter_column_types(
-            connection=connection,
-            destination=target_qualified,
-            columns=columns,
-            statement_recorder=statement_recorder,
-        )
-        _ = guard.rebind()
+            adapter=canonicalize_operation_adapter(adapter.adapter_name),
+            target_kind="relation",
+        ),
+    ) as lifecycle:
+        if in_place:
+            with guard.transaction():
+                _ = guard.release()
+                adapter.alter_column_types(
+                    connection=context.connection,
+                    destination=target_qualified,
+                    columns=columns,
+                    statement_recorder=statement_recorder,
+                )
+                _ = guard.rebind()
+        else:
+            _rebuild_widened(
+                context=context,
+                target_columns=target_columns,
+                columns=columns,
+                statement_recorder=statement_recorder,
+                guard=guard,
+            )
         lifecycle.completed(metadata={"changed_count": len(columns), "altered_count": len(columns)})
+
+
+def _rebuild_widened(
+    *,
+    context: ModelMaterializationContext,
+    target_columns: tuple[ColumnInfo, ...],
+    columns: tuple[ColumnInfo, ...],
+    statement_recorder: StatementRecorder,
+    guard: BoundViewGuard,
+) -> None:
+    """Copy the table into staging with `columns` cast wider, then promote it like a table build,
+    which keeps the live table's grants and owner, and write its comments again."""
+
+    adapter: BaseAdapter = context.adapter
+    targets: TableTargets = resolve_table_targets(
+        adapter=adapter, destination=context.entry.destination
+    )
+    widened: dict[str, str] = {column_name_key(c.name): c.type for c in columns}
+    selected: str = ", ".join(
+        (
+            f"CAST({adapter.render_identifier(c.name)} AS {widened[column_name_key(c.name)]}) "
+            f"AS {adapter.render_identifier(c.name)}"
+        )
+        if column_name_key(c.name) in widened
+        else adapter.render_identifier(c.name)
+        for c in target_columns
+    )
+    adapter.create_table_as(
+        connection=context.connection,
+        destination=targets.staging_qualified,
+        sql=f"SELECT {selected} FROM {targets.target_qualified}",
+        config=model_table_config(context.entry),
+        statement_recorder=statement_recorder,
+    )
+    promote_relation_to_destination(
+        adapter=adapter,
+        connection=context.connection,
+        origin_relation=targets.staging_qualified,
+        destination_relation=targets.target_qualified,
+        destination_database=targets.target_database,
+        destination_schema=targets.target_schema,
+        destination_name=targets.target_table,
+        statement_recorder=statement_recorder,
+        bound_views=guard,
+    )
+    write_model_comments(
+        context=context,
+        name=targets.target_table,
+        is_view=False,
+        created=True,
+        statement_recorder=statement_recorder,
+    )
 
 
 def _cursor_replacement_key(

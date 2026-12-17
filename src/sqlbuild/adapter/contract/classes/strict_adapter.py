@@ -213,6 +213,18 @@ class StrictAdapter(
         del connection, grants, destination
         return ()
 
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """Optional: whether ALTER gives each stored column its new type; else the table rebuilds."""
+
+        del connection, destination, changes
+        return True
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:

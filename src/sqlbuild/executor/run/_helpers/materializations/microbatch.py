@@ -3051,6 +3051,7 @@ def _apply_microbatch_schema_change(
                 statement_recorder=state.statement_recorder,
             )
             schema_warnings: tuple[str, ...] = _apply_schema_change(
+                context=context,
                 adapter=context.adapter,
                 connection=context.connection,
                 target_qualified=targets.target_qualified,

@@ -470,6 +470,7 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
     adapter.sql_analysis_dialect_name = "sqlite"
     adapter.untyped_column_type = test_case.untyped_column_type
     statements: tuple[str, ...] = _apply_schema_change(
+        context=Mock(),
         adapter=adapter,
         connection=object(),
         target_qualified="analytics.daily_revenue",

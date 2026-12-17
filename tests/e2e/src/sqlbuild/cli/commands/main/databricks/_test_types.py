@@ -133,3 +133,15 @@ class DatabricksWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class DatabricksDecimalWideningE2ETestCase:
+    """An incremental decimal built, granted, then built from a value needing more room."""
+
+    description: str
+    table_setup_sql: tuple[str, ...]
+    expected_type: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_type_widening: str
+    expected_comments: dict[str, object]

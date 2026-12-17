@@ -206,3 +206,16 @@ class SnowflakeKeptGrantsE2ETestCase:
     description: str
     grant_sql: tuple[str, ...]
     expected_grants: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeDecimalWideningE2ETestCase:
+    """An incremental number built from one value, then from one needing more room."""
+
+    description: str
+    first_value: str
+    second_value: str
+    expected_column: tuple[object, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_grants: tuple[str, ...]
+    expected_comments: dict[str, object]

@@ -261,3 +261,13 @@ class DatabricksRebuiltRowsTestCase:
     description: str
     operations: tuple[str, ...]
     expected_rows: int | None
+
+
+@dataclass(frozen=True)
+class DatabricksTypeWideningTestCase:
+    """A table's type widening property and whether its columns widen in place."""
+
+    description: str
+    property_rows: tuple[tuple[object, ...], ...]
+    expected_in_place: bool
+    expected_sql: str

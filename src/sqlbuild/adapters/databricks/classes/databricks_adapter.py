@@ -164,6 +164,8 @@ from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.databricks")
 
+_TYPE_WIDENING_PROPERTY: str = "delta.enableTypeWidening"
+
 
 class DatabricksAdapter(
     CommentOnMixin,
@@ -2739,6 +2741,24 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """Delta widens a type in place only on a table that already enables type widening."""
+
+        del changes
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SHOW TBLPROPERTIES {destination} ('{_TYPE_WIDENING_PROPERTY}')")
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        return any(str(row[1]).lower() == "true" for row in rows)
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
