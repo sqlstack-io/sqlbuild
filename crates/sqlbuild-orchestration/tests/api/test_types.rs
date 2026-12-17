@@ -292,6 +292,8 @@ pub(crate) struct CheckListRebuildTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_listed: (&'static str, &'static str),
     pub(crate) expected_revalidated: u16,
+    /// The held tag's status once a late older result arrives.
+    pub(crate) expected_late: u16,
 }
 
 pub(crate) struct MirrorConflictTestCase {
