@@ -90,6 +90,19 @@ class FutureCursorPlannerTestCase:
 
 
 @dataclass(frozen=True)
+class FutureCursorWarnAfterTestCase:
+    """A future end days ahead, capped at 1d, against the project's and model's `warn_after`."""
+
+    description: str
+    days_ahead: int
+    project_warn_after: str
+    expected_outcome: str
+    """The cap's severity, or a fragment of the model's planning error."""
+    model_values: dict[str, str] = field(default_factory=dict)
+    action: str = "cap"
+
+
+@dataclass(frozen=True)
 class FutureCursorPlannerErrorTestCase:
     description: str
     expected_error_fragment: str

@@ -76,6 +76,8 @@ pub struct ModelResultText {
     pub replay_requirement_state: Option<String>,
     pub audits: Vec<AuditResultText>,
     pub warnings: Vec<String>,
+    /// Each cursor cap applied within its `warn_after`: noted under the row, not counted as a warning.
+    pub cap_notes: Vec<String>,
     pub events: Vec<LifecycleEventText>,
     pub hooks: Vec<HookResultText>,
     pub skip: SkipText,

@@ -100,6 +100,7 @@ class FutureCursorConfigTestCase:
     future_toml: str
     expected_max_distance: str
     expected_action: str
+    expected_warn_after: str | None = None
 
 
 @dataclass(frozen=True)

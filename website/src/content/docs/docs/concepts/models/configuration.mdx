@@ -342,6 +342,8 @@ Details:
 | `cursor_start_max_action` | `cap` or `error` when the start exceeds `cursor_start_max_ahead` |
 | `cursor_future_max_distance` | Largest distance a discovered cursor watermark may sit in the future, or `disabled` |
 | `cursor_future_action` | `cap` or `error` when a watermark exceeds `cursor_future_max_distance` |
+| `cursor_start_warn_after` | With `cursor_start_max_action cap`, how far ahead a start may be and its cap still shows as a note, not a warning; at least `cursor_start_max_ahead`. Unset, every cap warns |
+| `cursor_future_warn_after` | With `cursor_future_action cap`, how far in the future a watermark may be and its cap still shows as a note, not a warning; at least `cursor_future_max_distance`. Unset, every cap warns |
 | `cursor_inputs` | Upstream names mapped to cursor columns |
 | `unique_key` | Row identity. `merge` and `delete_insert` replace rows with a matching key; `append` and microbatch `delete_insert` use it only to match rows in diff and review |
 | `replace_key` | `delete_insert` only: replaces every row whose `replace_key` values appear in the delta. Use it instead of `unique_key` when one key value covers several rows |
@@ -361,6 +363,23 @@ Details:
 | `migrate_from` | Old model name (or `schema.name`) whose data this model takes over; see [Model migrations](/docs/concepts/models/migrations). Also valid on snapshot, table, and view models |
 | `migrate_force` | `true` replaces a destination that already has its own build history during a migration. Incremental and snapshot models only |
 | `old_name_view` | How long a [compatibility view](/docs/concepts/models/migrations#old-names) keeps the old name working after a migration, such as `7d`, or `false` for none. Overrides `[migrations] old_name_views`; valid on every model |
+
+A source that stamps rows a few days ahead caps the watermark on every run. To keep that out of the
+warnings, cap it at one day and only warn when it is more than a week ahead:
+
+```sql
+MODEL (
+  materialized incremental,
+  cursor event_at,
+  cursor_type timestamp,
+  cursor_future_max_distance 1d,
+  cursor_future_action cap,
+  cursor_future_warn_after 7d,
+);
+```
+
+A watermark three days ahead is still capped to one day, and `sqb plan` lists it under Cursor caps
+as a note. One nine days ahead is capped and warns.
 
 See [Incremental](/docs/concepts/incremental) for full semantics.
 
