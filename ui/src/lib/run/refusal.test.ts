@@ -14,6 +14,11 @@ describe('a refused command', () => {
 		]);
 	});
 
+	it('says an unknown selector name as what nothing matches, once the word is known', () => {
+		expect(refusalOf(REFUSALS.unknownName.error!, { start: 0, end: 3 }, 'zzz')).toMatchObject({ code: 'S007', text: 'Nothing matches `zzz`' });
+		expect(refusalOf("limited_job: S007: unknown selector name 'zzz'", null, 'zzz').text, 'a group member keeps sqb’s words').toBe("limited_job: Unknown selector name 'zzz'");
+	});
+
 	it("keeps sqb's words as they are when it gives no code", () => {
 		expect([said('unknownVerb'), said('noSeeds')].map((r) => [r.code, r.text])).toEqual([
 			[null, REFUSALS.unknownVerb.error],
