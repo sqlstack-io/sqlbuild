@@ -16,9 +16,7 @@ pub fn register_render(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Render audit SQL from unresolved markers, applying relation overrides first.
 #[pyfunction]
 #[pyo3(name = "render_audit_sql", signature = (**request))]
-pub(crate) fn render_audit_sql_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
-) -> PyResult<String> {
+fn render_audit_sql_keywords<'py>(request: Option<&Bound<'py, PyDict>>) -> PyResult<String> {
     let request = Request::new("render_audit_sql", request)?;
     render_audit_sql(
         &request.get("unresolved_sql")?,

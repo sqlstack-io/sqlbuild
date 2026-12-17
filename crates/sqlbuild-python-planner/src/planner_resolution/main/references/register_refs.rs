@@ -23,7 +23,7 @@ pub fn register_refs(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// The model and seed locations with unselected deferred relations applied.
 #[pyfunction]
 #[pyo3(name = "apply_deferred_locations", signature = (*, model_locations, seed_locations, deferred_locations, selected_keys))]
-pub(crate) fn apply_deferred_locations_keywords<'py>(
+fn apply_deferred_locations_keywords<'py>(
     model_locations: &Bound<'py, PyDict>,
     seed_locations: &Bound<'py, PyDict>,
     deferred_locations: &Bound<'py, PyDict>,

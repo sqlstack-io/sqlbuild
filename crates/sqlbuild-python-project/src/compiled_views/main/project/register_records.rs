@@ -45,7 +45,7 @@ pub fn register_records(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// The compile inputs with `changes`; a native view shares its owner's model inputs.
 #[pyfunction]
 #[pyo3(name = "inputs_with", signature = (*, inputs, **changes))]
-pub(crate) fn inputs_with_keywords<'py>(
+fn inputs_with_keywords<'py>(
     inputs: &Bound<'py, PyAny>,
     changes: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -55,7 +55,7 @@ pub(crate) fn inputs_with_keywords<'py>(
 /// The project with `changes`; a native view shares its owner's models.
 #[pyfunction]
 #[pyo3(name = "project_with", signature = (*, project, **changes))]
-pub(crate) fn project_with_keywords<'py>(
+fn project_with_keywords<'py>(
     project: &Bound<'py, PyAny>,
     changes: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

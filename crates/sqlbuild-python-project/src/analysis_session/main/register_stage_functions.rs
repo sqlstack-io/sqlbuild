@@ -1,9 +1,9 @@
 //! Register the stage functions functions and classes.
 
+use crate::analysis_session::_helpers::stage_functions::expression_source_shapes;
 use crate::analysis_session::_helpers::stage_functions::infer_native_query_column_rows;
 use crate::analysis_session::_helpers::stage_functions::or_empty;
 use crate::analysis_session::_helpers::stage_functions::prove_native_dynamic_contracts;
-use crate::analysis_session::main::infer_native_expression_source_shapes::infer_native_expression_source_shapes;
 use crate::analysis_session::main::infer_native_query_columns::infer_native_query_columns;
 use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult};
 use pyo3::pyfunction;
@@ -29,7 +29,7 @@ pub fn register_stage_functions(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Each query's columns as `NativeQueryColumns`; a native internal failure raises.
 #[pyfunction]
 #[pyo3(name = "infer_native_query_columns", signature = (**request))]
-pub(crate) fn infer_native_query_columns_keywords<'py>(
+fn infer_native_query_columns_keywords<'py>(
     request: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let request = Request::new("infer_native_query_columns", request)?;
@@ -42,4 +42,14 @@ pub(crate) fn infer_native_query_columns_keywords<'py>(
         &request.get("profile")?,
         (&types, &nullability),
     )
+}
+
+/// One shape per expression, cached on the profile's binding catalog; a failure raises.
+#[pyfunction]
+#[pyo3(signature = (**request))]
+fn infer_native_expression_source_shapes<'py>(
+    request: Option<&Bound<'py, PyDict>>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let request = Request::new("infer_native_expression_source_shapes", request)?;
+    expression_source_shapes(&request.get("expressions")?, &request.get("profile")?)
 }

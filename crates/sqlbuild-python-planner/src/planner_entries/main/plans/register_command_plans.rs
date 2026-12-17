@@ -51,7 +51,7 @@ pub fn register_command_plans(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Resolve canonical locations and source routing without warehouse inventory.
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
-pub fn resolve_static_relation_context<'py>(
+fn resolve_static_relation_context<'py>(
     py: Python<'py>,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

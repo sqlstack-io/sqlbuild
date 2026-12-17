@@ -17,7 +17,7 @@ pub fn register_fixture_formatting(module: &Bound<'_, PyModule>) -> PyResult<()>
 /// `format_redundant_fixture_nulls` for Python callers.
 #[pyfunction]
 #[pyo3(name = "format_redundant_fixture_nulls", signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
-pub(crate) fn format_redundant_fixture_nulls_keywords<'py>(
+fn format_redundant_fixture_nulls_keywords<'py>(
     files: &Bound<'py, PyDict>,
     project_dir: &Bound<'py, PyAny>,
     discovered_inputs: &Bound<'py, PyAny>,

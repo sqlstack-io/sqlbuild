@@ -17,10 +17,7 @@ pub fn register_plan_text(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Python entry for `format_plan`; options not passed take their defaults.
 #[pyfunction]
 #[pyo3(name = "format_plan", signature = (**options))]
-pub fn format_plan_keywords(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
-) -> PyResult<String> {
+fn format_plan_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<String> {
     let arguments: KeywordArguments<'_> =
         KeywordArguments::read(py, "format_plan", options, PLAN_OPTIONS)?;
     let flag_or = |name: &str, default: bool| -> PyResult<bool> {

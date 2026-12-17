@@ -24,7 +24,7 @@ pub fn register_staleness(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Warn for selected models stale through changed upstreams outside the run set.
 #[pyfunction]
 #[pyo3(name = "build_stale_out_of_selection_warnings", signature = (**options))]
-pub(crate) fn build_stale_out_of_selection_warnings_keywords<'py>(
+fn build_stale_out_of_selection_warnings_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {

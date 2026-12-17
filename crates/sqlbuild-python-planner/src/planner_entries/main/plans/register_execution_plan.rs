@@ -17,7 +17,7 @@ pub fn register_execution_plan(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Python entry for `build_execution_plan`.
 #[pyfunction]
 #[pyo3(name = "build_execution_plan", signature = (**kwargs))]
-pub fn build_execution_plan_keywords<'py>(
+fn build_execution_plan_keywords<'py>(
     py: Python<'py>,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

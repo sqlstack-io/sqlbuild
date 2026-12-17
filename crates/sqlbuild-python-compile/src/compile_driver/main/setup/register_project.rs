@@ -53,7 +53,7 @@ pub fn register_project(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Build the static dependency graph for a compiled project.
 #[pyfunction]
 #[pyo3(name = "build_project_graph", signature = (**options))]
-pub(crate) fn build_project_graph_keywords<'py>(
+fn build_project_graph_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

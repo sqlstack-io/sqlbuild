@@ -25,7 +25,7 @@ pub fn register_progress_text(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Python entry for `write_execution_header`.
 #[pyfunction]
 #[pyo3(name = "write_execution_header", signature = (**options))]
-pub fn write_execution_header_keywords(
+fn write_execution_header_keywords(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<()> {

@@ -359,6 +359,7 @@ impl DiscoveryRequest {
 }
 
 /// What one compiled-project build reads: its inputs, its adapter and the options callers may set.
+#[derive(Debug)]
 pub struct CompiledProjectRequest {
     pub discovered_inputs: Py<PyAny>,
     pub adapter: Py<PyAny>,

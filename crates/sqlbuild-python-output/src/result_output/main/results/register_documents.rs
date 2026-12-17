@@ -42,7 +42,7 @@ pub fn register_documents(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Python entry for `format_build_execution_json`.
 #[pyfunction]
 #[pyo3(name = "format_build_execution_json", signature = (**options))]
-pub fn format_build_execution_json_keywords<'py>(
+fn format_build_execution_json_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<String> {
@@ -56,7 +56,7 @@ pub fn format_build_execution_json_keywords<'py>(
 /// Format direct clone command execution results as JSON.
 #[pyfunction]
 #[pyo3(name = "format_clone_execution_json", signature = (*, result, resource_types_by_name, phase_timings = None))]
-pub(crate) fn format_clone_execution_json_keywords<'py>(
+fn format_clone_execution_json_keywords<'py>(
     py: Python<'py>,
     result: Bound<'py, PyAny>,
     resource_types_by_name: Bound<'py, PyAny>,

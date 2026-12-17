@@ -382,6 +382,7 @@ pub struct Prepared<'a, 'py> {
 }
 
 /// The text compile report's own options.
+#[derive(Debug)]
 pub struct CompileTextOptions {
     pub use_color: bool,
     pub default_rules_notice: Option<String>,

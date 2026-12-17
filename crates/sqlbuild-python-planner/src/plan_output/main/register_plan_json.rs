@@ -17,7 +17,7 @@ pub fn register_plan_json(module: &Bound<'_, PyModule>) -> PyResult<()> {
 /// Python entry for `format_plan_json`; options not passed take their defaults.
 #[pyfunction]
 #[pyo3(name = "format_plan_json", signature = (**options))]
-pub fn format_plan_json_keywords(
+fn format_plan_json_keywords(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<String> {
