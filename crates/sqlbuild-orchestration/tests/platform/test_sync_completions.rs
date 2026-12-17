@@ -26,16 +26,47 @@ use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
+/// What a target's last full sync must survive, each named by what it checks.
+const EXPECTED_OUTCOMES: &[(&str, bool)] = &[
+    ("a first sync still running has no completion", true),
+    ("a completed sync that delivered no rows still counts", true),
+    (
+        "another target of the location stays without a completion",
+        true,
+    ),
+    ("the completion is now a month old", true),
+    ("the replayed report is a duplicate", true),
+    (
+        "a replay, a failed, partial or halted sync and a running one keep the last completion",
+        true,
+    ),
+    (
+        "once failures fill the window, the sync and its failure still name the last completion",
+        true,
+    ),
+    (
+        "an upgraded store has no completion until the next one",
+        true,
+    ),
+    ("the next completed sync after an upgrade is recorded", true),
+    (
+        "another target of the location still has no completion",
+        true,
+    ),
+];
+
 #[test]
 fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then_its_time_stays_per_target()
  {
     let test_cases = [
         SyncCompletionTestCase {
             description: "SQLite store",
+            expected_outcomes: EXPECTED_OUTCOMES,
             backend: Backend::Sqlite,
         },
         SyncCompletionTestCase {
             description: "PostgreSQL store",
+            expected_outcomes: EXPECTED_OUTCOMES,
             backend: Backend::Postgres,
         },
     ];
@@ -45,7 +76,7 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
                 return;
             };
             let store = &fixture.store;
-            let description = test_case.description;
+            let mut outcomes: Vec<(&str, bool)> = Vec::new();
             migrate_store(store).await.expect("migrate");
             let context = AuditContext {
                 actor: "control-store-owner".into(),
@@ -97,24 +128,22 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             };
 
             send(page(None, (None, false, false))).await;
-            assert_eq!(
-                completed_at("development").await,
-                None,
-                "{description}: a first sync still running has no completion"
-            );
+            outcomes.push((
+                "a first sync still running has no completion",
+                completed_at("development").await.is_none(),
+            ));
 
             let completed = page(None, (None, false, true));
             send(completed.clone()).await;
             let first: Option<DateTime<Utc>> = completed_at("development").await;
-            assert!(
+            outcomes.push((
+                "a completed sync that delivered no rows still counts",
                 first.is_some(),
-                "{description}: a completed sync that delivered no rows still counts"
-            );
-            assert_eq!(
-                completed_at("production").await,
-                None,
-                "{description}: another target of the location stays without a completion"
-            );
+            ));
+            outcomes.push((
+                "another target of the location stays without a completion",
+                completed_at("production").await.is_none(),
+            ));
 
             let transaction = begin(store, TransactionMode::Write).await.expect("age");
             let aged = transaction.now - TimeDelta::days(30);
@@ -127,14 +156,8 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             .expect("aged completion");
             commit(transaction).await.expect("aged");
             let kept: Option<DateTime<Utc>> = completed_at("development").await;
-            assert!(
-                kept < first,
-                "{description}: the completion is now a month old"
-            );
-            assert!(
-                !send(completed).await,
-                "{description}: the replayed report is a duplicate"
-            );
+            outcomes.push(("the completion is now a month old", kept < first));
+            outcomes.push(("the replayed report is a duplicate", !send(completed).await));
             for (failure, partial) in [
                 (Some(WarehouseSyncFailure::Read), (None, false, true)),
                 (
@@ -146,11 +169,10 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             ] {
                 send(page(failure, partial)).await;
             }
-            assert_eq!(
-                completed_at("development").await,
-                kept,
-                "{description}: a replay, a failed, partial or halted sync and a running one keep the last completion"
-            );
+            outcomes.push((
+                "a replay, a failed, partial or halted sync and a running one keep the last completion",
+                completed_at("development").await == kept,
+            ));
 
             for _ in 0..101 {
                 send(page(
@@ -175,7 +197,8 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             )
             .await
             .expect("problems");
-            assert_eq!(
+            outcomes.push((
+                "once failures fill the window, the sync and its failure still name the last completion",
                 (
                     window_success,
                     health.warehouse_sync.completed_at,
@@ -184,10 +207,8 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
                         .iter()
                         .map(|sync| (sync.target.as_str(), sync.last_success_at))
                         .collect::<Vec<_>>(),
-                ),
-                (false, kept, vec![("development", kept)]),
-                "{description}: once failures fill the window, the sync and its failure still name the last completion"
-            );
+                ) == (false, kept, vec![("development", kept)]),
+            ));
 
             let transaction = begin(store, TransactionMode::Write).await.expect("upgrade");
             let (transaction, _) = query(
@@ -198,20 +219,23 @@ fn given_a_completed_sync_when_later_reports_fail_replay_or_fill_the_window_then
             .await
             .expect("store from before completions");
             commit(transaction).await.expect("upgraded");
-            assert_eq!(
-                completed_at("development").await,
-                None,
-                "{description}: an upgraded store has no completion until the next one"
-            );
+            outcomes.push((
+                "an upgraded store has no completion until the next one",
+                completed_at("development").await.is_none(),
+            ));
             send(page(None, (None, false, true))).await;
-            assert!(
+            outcomes.push((
+                "the next completed sync after an upgrade is recorded",
                 completed_at("development").await > kept,
-                "{description}: the next completed sync after an upgrade is recorded"
-            );
+            ));
+            outcomes.push((
+                "another target of the location still has no completion",
+                completed_at("production").await.is_none(),
+            ));
             assert_eq!(
-                completed_at("production").await,
-                None,
-                "{description}: another target of the location still has no completion"
+                outcomes, test_case.expected_outcomes,
+                "{}: each outcome names what it checks",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

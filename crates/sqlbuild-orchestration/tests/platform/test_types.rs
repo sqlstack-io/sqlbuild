@@ -166,6 +166,8 @@ pub(crate) struct SyncHealthTestCase {
 pub(crate) struct SyncCompletionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    /// Each check of the scenario, by what it checks, and whether it holds.
+    pub(crate) expected_outcomes: &'static [(&'static str, bool)],
 }
 
 pub(crate) struct ProblemVerdictTestCase {
