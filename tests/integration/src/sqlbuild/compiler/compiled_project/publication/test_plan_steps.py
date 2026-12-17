@@ -1,5 +1,6 @@
 """A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,28 @@ _HELD_STEPS: list[dict[str, object]] = [
 _REFUSED: str = (
     "the location published a newer version than version 7 while this plan waited; plan again"
 )
+
+
+_FRESHNESS_FILES: dict[str, str] = {
+    **_PROJECT_FILES,
+    "sql/sources/raw.yml": (
+        "sources:\n"
+        + "".join(
+            f"  - name: raw_{name}\n    description: Synthetic {name}.\n    schema: raw\n"
+            f"    table: {name}\n    freshness:\n      strategy: column\n"
+            "      column: load_id\n      type: integer\n"
+            for name in ("orders", "refunds")
+        )
+    ),
+    "sql/models/staged_orders.sql": (
+        "MODEL (description 'Staged orders.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_orders")\n'
+    ),
+    "sql/models/staged_refunds.sql": (
+        "MODEL (description 'Staged refunds.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_refunds")\n'
+    ),
+}
 
 
 @pytest.mark.parametrize(
@@ -295,28 +318,6 @@ def test_given_a_plan_on_a_version_the_runtime_never_compiled_and_without_its_se
     ), stderr
 
 
-_FRESHNESS_FILES: dict[str, str] = {
-    **_PROJECT_FILES,
-    "sql/sources/raw.yml": (
-        "sources:\n"
-        + "".join(
-            f"  - name: raw_{name}\n    description: Synthetic {name}.\n    schema: raw\n"
-            f"    table: {name}\n    freshness:\n      strategy: column\n"
-            "      column: load_id\n      type: integer\n"
-            for name in ("orders", "refunds")
-        )
-    ),
-    "sql/models/staged_orders.sql": (
-        "MODEL (description 'Staged orders.', materialized table);\n"
-        'SELECT load_id FROM __source("raw_orders")\n'
-    ),
-    "sql/models/staged_refunds.sql": (
-        "MODEL (description 'Staged refunds.', materialized table);\n"
-        'SELECT load_id FROM __source("raw_refunds")\n'
-    ),
-}
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -346,6 +347,6 @@ def test_given_a_group_whose_members_check_source_freshness_when_the_runtime_pla
         }
     }
     _, reply, stderr = runtime_plan_replies(project, group)
-    lines: list[str] = [line for line in stderr.splitlines() if "reshness" in line]
+    lines: list[str] = re.findall(r"^.*reshness.*$", stderr, flags=re.MULTILINE)
 
     assert (len(reply["members"]), lines) == (len(test_case.jobs), test_case.expected_lines), stderr

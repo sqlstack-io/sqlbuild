@@ -1140,38 +1140,46 @@ async fn fake_group_runtime(
     ),
     steps: &'static [&'static str],
 ) {
+    use futures_util::StreamExt;
     use std::sync::atomic::Ordering::SeqCst;
     let pause = || tokio::time::sleep(std::time::Duration::from_millis(10));
-    while let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
-        received.recv().await
-    {
-        peak.fetch_max(planning.fetch_add(1, SeqCst) + 1, SeqCst);
-        let members: Vec<serde_json::Value> = request.request
-            [sqlbuild_orchestration::platform::constants::GROUP_PLAN_REQUEST]["members"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        shares.lock().expect("shares").push(members.len());
-        for (index, member) in members.iter().enumerate() {
-            let _ = request.progress.send(
+    futures_util::stream::poll_fn(move |context| received.poll_recv(context))
+        .for_each(|request| {
+            let (planning, peak, shares) = (planning.clone(), peak.clone(), shares.clone());
+            async move {
+                let crate::native_commands::models::LocationRuntimeRequest::Plan(request) = request
+                else {
+                    return;
+                };
+                peak.fetch_max(planning.fetch_add(1, SeqCst) + 1, SeqCst);
+                let members: Vec<serde_json::Value> = request.request
+                    [sqlbuild_orchestration::platform::constants::GROUP_PLAN_REQUEST]["members"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                shares.lock().expect("shares").push(members.len());
+                for (index, member) in members.iter().enumerate() {
+                    let _ = request.progress.send(
                 serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
             );
-            for step in steps {
-                pause().await;
-                let _ = request.progress.send(serde_json::json!({"step": step}));
-                pause().await;
-            }
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        planning.fetch_sub(1, SeqCst);
-        let replies: Vec<serde_json::Value> = members
+                    for step in steps {
+                        pause().await;
+                        let _ = request.progress.send(serde_json::json!({"step": step}));
+                        pause().await;
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                planning.fetch_sub(1, SeqCst);
+                let replies: Vec<serde_json::Value> = members
         .iter()
         .map(|member| serde_json::json!({"failed": {"code": "planned", "message": member["job"]}}))
         .collect();
-        let _ = request
-            .reply
-            .send(Ok(serde_json::json!({"members": replies})));
-    }
+                let _ = request
+                    .reply
+                    .send(Ok(serde_json::json!({"members": replies})));
+            }
+        })
+        .await;
 }
 
 /// Writes `body` to `path` as an executable script from a child process, as the launcher tests copy their forwarder: this process never holds a write handle to it, so a test forking in parallel can't inherit one and make the script's launch fail with ETXTBSY.

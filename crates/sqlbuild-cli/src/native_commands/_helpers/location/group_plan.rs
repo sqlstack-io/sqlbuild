@@ -174,7 +174,8 @@ pub(crate) async fn plan_members(
             }
             if !ready.is_empty() {
                 let among: usize = ready.len() + pool.polling.load(Ordering::SeqCst);
-                let shares: Vec<Vec<usize>> = deal(&mut unstarted, ready.len(), among);
+                let shares: Vec<Vec<usize>>;
+                (shares, unstarted) = deal(unstarted, ready.len(), among);
                 if rounds == 0 {
                     drop(write_output(&[(
                         Stream::Stderr,
@@ -223,18 +224,17 @@ pub(crate) async fn plan_members(
     ))
 }
 
-/// Deal `unstarted`, in group order, in turn among `among` runtimes, of which the first `takers` take their shares now; what the others would take stays unstarted, in order. Each share in group order, none empty while `takers` is at most the unstarted count.
-fn deal(unstarted: &mut Vec<usize>, takers: usize, among: usize) -> Vec<Vec<usize>> {
+/// Deal `unstarted`, in group order, in turn among `among` runtimes, of which the first `takers` take their shares now: the shares, each in group order and none empty while `takers` is at most the unstarted count, and what the others would take, still unstarted, in order.
+fn deal(unstarted: Vec<usize>, takers: usize, among: usize) -> (Vec<Vec<usize>>, Vec<usize>) {
     let mut shares: Vec<Vec<usize>> = vec![Vec::new(); takers];
     let mut kept: Vec<usize> = Vec::new();
-    for (place, index) in unstarted.drain(..).enumerate() {
+    for (place, index) in unstarted.into_iter().enumerate() {
         match shares.get_mut(place % among.max(1)) {
             Some(share) => share.push(index),
             None => kept.push(index),
         }
     }
-    *unstarted = kept;
-    shares
+    (shares, kept)
 }
 
 /// One runtime's share of a group plan, the members at `share` of `total`, planned in `held`'s runtime: each member it starts numbered by `started` across the group. A member's steps show only while no later member has started, so the member shown never goes back. The runtime, to plan another share or go back to its pool, and the share with its plans in its order.
