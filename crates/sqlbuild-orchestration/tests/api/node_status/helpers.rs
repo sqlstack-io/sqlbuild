@@ -170,16 +170,24 @@ pub(crate) async fn node_status_reads(
         };
         async move {
             json!(
-                read_person_node_status(store, credentials, (location, "development", &options), DefaultRole::None)
-                    .await
-                    .expect("declared columns")
-                    .expect("current node")
-                    .declared_columns
+                read_person_node_status(
+                    store,
+                    credentials,
+                    (location, "development", &options),
+                    DefaultRole::None
+                )
+                .await
+                .expect("declared columns")
+                .expect("current node")
+                .declared_columns
             )
         }
     };
     assert_eq!(
-        (declared("source:raw_orders").await, declared("model:orders").await),
+        (
+            declared("source:raw_orders").await,
+            declared("model:orders").await
+        ),
         (
             json!([{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
                 {"name": "note", "data_type": null, "description": null}]),
@@ -259,7 +267,9 @@ pub(crate) async fn node_status_reads(
         .await
         .expect("source observation");
     assert_eq!(
-        json!(node_states(store, credentials, location).await["source:raw_orders"].source_freshness),
+        json!(
+            node_states(store, credentials, location).await["source:raw_orders"].source_freshness
+        ),
         json!({"status": null, "loaded_at": null, "checked_at": data["freshness"]["observed_at"],
             "warn_after_seconds": 3600, "error_after_seconds": null}),
         "a source's state carries its newest observation; an integer version has no load time to judge"
