@@ -7,11 +7,9 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
 use sqlbuild_core::check_command::main::audit_selector_error::audit_selector_error;
@@ -54,6 +52,7 @@ use crate::bindings::_helpers::check::check_results::check_result_text;
 use crate::bindings::_helpers::check::check_results::results_json;
 use crate::bindings::_helpers::check::check_results::write_results;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -742,6 +741,6 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_check_command, module)?)?;
+    add_functions!(module, [run_check_command]);
     Ok(())
 }

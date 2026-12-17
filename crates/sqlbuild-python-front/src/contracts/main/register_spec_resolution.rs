@@ -7,20 +7,22 @@ use crate::contracts::main::resolve_effective_collection_rendering::resolve_effe
 use crate::contracts::main::resolve_effective_scenario_config::resolve_effective_scenario_config;
 use crate::contracts::main::resolve_target_config::resolve_target_config;
 use crate::contracts::main::resolve_target_name::resolve_target_name;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the spec resolution functions and classes.
 pub fn register_spec_resolution(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_target_name, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_target_config, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_effective_adapter_name, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_effective_collection_rendering,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(resolve_effective_scenario_config, module)?)?;
-    module.add_function(wrap_pyfunction!(loader_destination_parts, module)?)?;
-    module.add_function(wrap_pyfunction!(matching_dynamic_families, module)?)?;
+    add_functions!(
+        module,
+        [
+            resolve_target_name,
+            resolve_target_config,
+            resolve_effective_adapter_name,
+            resolve_effective_collection_rendering,
+            resolve_effective_scenario_config,
+            loader_destination_parts,
+            matching_dynamic_families
+        ]
+    );
     Ok(())
 }

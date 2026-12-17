@@ -2,14 +2,17 @@
 
 use crate::native_host::_helpers::observations_state::build_observations_create_table_sql;
 use crate::native_host::_helpers::observations_state::build_observations_prune_sql;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the observations state functions and classes.
 pub fn register_observations_state(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        build_observations_create_table_sql,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(build_observations_prune_sql, module)?)
+    add_functions!(
+        module,
+        [
+            build_observations_create_table_sql,
+            build_observations_prune_sql
+        ]
+    );
+    Ok(())
 }

@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use pyo3::exceptions::PyKeyError;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::seed_command::main::render_seed_completion::render_seed_completion;
 use sqlbuild_core::seed_command::main::render_seed_ready::render_seed_ready;
@@ -27,6 +27,7 @@ use crate::bindings::_helpers::command_runtime::invocation::resolve_command_invo
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
@@ -577,6 +578,6 @@ pub(crate) fn run_seed<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_seed_command, module)?)?;
+    add_functions!(module, [run_seed_command]);
     Ok(())
 }

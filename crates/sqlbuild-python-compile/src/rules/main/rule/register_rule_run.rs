@@ -3,16 +3,14 @@
 use crate::rules::_helpers::rule::rule_dispatch::evaluate_rules_keywords;
 use crate::rules::_helpers::rule::rule_run::finish_rule_run;
 use crate::rules::_helpers::rule::rule_run::rules_bulk_cache_path;
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 
 /// Register the rule run functions and classes.
 pub fn register_rule_run(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(finish_rule_run, module)?)?;
-    module.add_function(wrap_pyfunction!(run_rules, module)?)?;
-    module.add_function(wrap_pyfunction!(rules_bulk_cache_path, module)?)?;
+    add_functions!(module, [finish_rule_run, run_rules, rules_bulk_cache_path]);
     Ok(())
 }
 

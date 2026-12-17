@@ -5,21 +5,26 @@ use crate::discovery::_helpers::failures::guidance::snippet_help;
 use crate::discovery::_helpers::failures::guidance::sql_analysis_off_guidance;
 use crate::discovery::main::failures::explicit_references_help::explicit_references_help;
 use crate::discovery::main::failures::microbatch_guidance::microbatch_guidance;
-use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
 use sqlbuild_config::project::main::setting_help_text::setting_help_text;
 use sqlbuild_config::project::models::SettingSite;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Register the guidance functions and classes.
 pub fn register_guidance(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(setting_help, module)?)?;
-    module.add_function(wrap_pyfunction!(snippet_help, module)?)?;
-    module.add_function(wrap_pyfunction!(sql_analysis_off_guidance, module)?)?;
-    module.add_function(wrap_pyfunction!(microbatch_guidance, module)?)?;
-    module.add_function(wrap_pyfunction!(explicit_references_help, module)?)?;
+    add_functions!(
+        module,
+        [
+            setting_help,
+            snippet_help,
+            sql_analysis_off_guidance,
+            microbatch_guidance,
+            explicit_references_help
+        ]
+    );
     Ok(())
 }
 

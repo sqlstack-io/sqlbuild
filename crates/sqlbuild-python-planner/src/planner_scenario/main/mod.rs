@@ -9,5 +9,6 @@ pub mod local_scenario_table_name_function;
 pub mod parse_scenario_artifact_physical_name_function;
 pub mod plan_scenario_graph;
 pub mod plan_scenario_graph_function;
+pub mod register_scenario_artifacts;
 pub mod resolve_scenario_check_sql_function;
 pub mod scenario_artifact_physical_name_check_function;

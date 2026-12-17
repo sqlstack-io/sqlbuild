@@ -1,8 +1,8 @@
 //! Best-effort delayed cost refresh of one pending or partial persisted run.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_core::cost_command::constants::{
     HISTORY_SELECTOR, LATEST_SELECTOR, REFRESHABLE_STATUSES,
 };
@@ -15,6 +15,7 @@ use crate::bindings::_helpers::command_runtime::connection::project_connection_c
 use crate::bindings::_helpers::cost_report::functions::read_cost_run;
 use crate::bindings::_helpers::cost_report::functions::resolve_cost_run;
 use crate::bindings::_helpers::cost_report::functions::write_cost_run;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
@@ -189,6 +190,6 @@ pub(crate) fn refresh_pending_cost_run(py: Python<'_>, request: &Bound<'_, PyAny
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(refresh_pending_cost_run, module)?)?;
+    add_functions!(module, [refresh_pending_cost_run]);
     Ok(())
 }

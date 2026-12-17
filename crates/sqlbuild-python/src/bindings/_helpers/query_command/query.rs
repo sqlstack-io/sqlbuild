@@ -5,11 +5,9 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::time::Duration;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::query_command::main::render_query_json::render_query_json;
@@ -25,6 +23,7 @@ use crate::bindings::_helpers::query_command::query_values::{
     decimal_instance, display_text, json_cell, python_json_rows, strict_width,
 };
 use crate::bindings::_helpers::query_command::text_output::{LONG_FORMAT, render_text};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::transient_status::delayed_status::delayed_status;
@@ -398,6 +397,6 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_query_command_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(render_query_result, module)?)
+    add_functions!(module, [run_query_command_entry, render_query_result]);
+    Ok(())
 }

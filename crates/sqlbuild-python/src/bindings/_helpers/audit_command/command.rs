@@ -4,9 +4,9 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyInt, PyString};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::audit_command::main::audit_exit_code::audit_exit_code;
 use sqlbuild_core::audit_command::main::render_audit_header::render_audit_header;
 use sqlbuild_core::audit_command::main::render_audit_summary::render_audit_summary;
@@ -19,6 +19,7 @@ use crate::bindings::_helpers::build_command::completion::AUDIT_HISTORY_TABLES;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -550,6 +551,6 @@ pub(crate) fn run_audit<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_audit_command, module)?)?;
+    add_functions!(module, [run_audit_command]);
     Ok(())
 }

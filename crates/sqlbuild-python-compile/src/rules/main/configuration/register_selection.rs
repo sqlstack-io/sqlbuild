@@ -2,11 +2,11 @@
 
 use crate::rules::_helpers::configuration::selection::rule_selected;
 use crate::rules::_helpers::configuration::selection::selected_rule_codes;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the selection functions and classes.
 pub fn register_selection(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(selected_rule_codes, module)?)?;
-    module.add_function(wrap_pyfunction!(rule_selected, module)?)
+    add_functions!(module, [selected_rule_codes, rule_selected]);
+    Ok(())
 }

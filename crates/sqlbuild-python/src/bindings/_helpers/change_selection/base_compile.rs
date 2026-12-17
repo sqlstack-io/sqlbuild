@@ -2,17 +2,16 @@
 
 use std::path::PathBuf;
 
-use pyo3::prelude::{
-    Bound, IntoPyObject, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, IntoPyObject, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::definition_changes::main::definition_snapshot_json::definition_snapshot_json;
 use sqlbuild_analysis::definition_changes::models::DefinitionSnapshot;
 
 use crate::bindings::_helpers::change_selection::definition_snapshot::definition_snapshot;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -142,5 +141,6 @@ fn write_base_definition_snapshot(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(write_base_definition_snapshot, module)?)
+    add_functions!(module, [write_base_definition_snapshot]);
+    Ok(())
 }

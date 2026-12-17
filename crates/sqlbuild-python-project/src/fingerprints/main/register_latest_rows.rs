@@ -6,19 +6,21 @@ use crate::fingerprints::_helpers::storage_io::read_latest_fingerprints_keywords
 use crate::fingerprints::_helpers::storage_io::write_fingerprint;
 use crate::fingerprints::_helpers::storage_io::write_fingerprints;
 use crate::fingerprints::main::select_latest_fingerprints::select_latest_fingerprints;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the latest rows functions and classes.
 pub fn register_latest_rows(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_create_table_sql, module)?)?;
-    module.add_function(wrap_pyfunction!(build_read_latest_sql, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        read_latest_fingerprints_keywords_entry,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(write_fingerprint, module)?)?;
-    module.add_function(wrap_pyfunction!(write_fingerprints, module)?)?;
-    module.add_function(wrap_pyfunction!(select_latest_fingerprints, module)?)?;
+    add_functions!(
+        module,
+        [
+            build_create_table_sql,
+            build_read_latest_sql,
+            read_latest_fingerprints_keywords_entry,
+            write_fingerprint,
+            write_fingerprints,
+            select_latest_fingerprints
+        ]
+    );
     Ok(())
 }

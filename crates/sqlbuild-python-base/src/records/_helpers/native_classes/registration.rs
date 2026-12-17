@@ -24,6 +24,14 @@ use crate::records::models::{
 };
 use crate::records::models::{GetterEntry, RecordBehaviours};
 
+/// Add each `#[pyfunction]` in the list to `module`, as one `add_function` call per name.
+#[macro_export]
+macro_rules! add_functions {
+    ($module:expr, [$($function:path),+ $(,)?]) => {
+        $(::pyo3::prelude::PyModuleMethods::add_function($module, ::pyo3::wrap_pyfunction!($function, $module)?)?;)+
+    };
+}
+
 pub(crate) fn register(
     module: &Bound<'_, PyModule>,
     getter_tables: &'static [&'static [GetterEntry]],

@@ -17,6 +17,7 @@ use sqlbuild_core::event_export::constants::DEFAULT_EVENT_EXPORT_SHUTDOWN_TIMEOU
 use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
 
 use crate::bindings::_helpers::native_host::setup_context::invocation_setup_context;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -627,5 +628,6 @@ pub(crate) fn cli_observability_scope(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CliObservabilityScope>()?;
-    module.add_function(wrap_pyfunction!(cli_observability_scope, module)?)
+    add_functions!(module, [cli_observability_scope]);
+    Ok(())
 }

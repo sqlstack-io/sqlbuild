@@ -1,11 +1,10 @@
 //! Shared validation for inspection-only `--as` target previews.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use sqlbuild_config::command_connection::main::check_preview_target::check_preview_target;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 
@@ -39,5 +38,6 @@ pub(crate) fn validate_preview_target(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(validate_preview_target, module)?)
+    add_functions!(module, [validate_preview_target]);
+    Ok(())
 }

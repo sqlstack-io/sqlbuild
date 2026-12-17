@@ -7,11 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::lineage_command::models::LineageKey;
 use sqlbuild_core::cli_text::main::format_count_noun::format_count_noun;
 use sqlbuild_core::cli_text::models::CliStyle;
@@ -38,6 +36,7 @@ use sqlbuild_refactor::refactoring::models::{
 use sqlbuild_refactor::refactoring::types::Originals;
 
 use crate::bindings::_helpers::refactor::offline_compile::{OfflineCompile, compile_for_refactor};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::native_compiler_error::native_compiler_error;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
@@ -588,6 +587,6 @@ pub(crate) fn run_refactor_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_refactor_command, module)?)?;
+    add_functions!(module, [run_refactor_command]);
     Ok(())
 }

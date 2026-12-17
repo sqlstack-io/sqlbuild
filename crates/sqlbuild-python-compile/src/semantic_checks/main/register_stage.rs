@@ -2,11 +2,14 @@
 
 use crate::semantic_checks::_helpers::session::stage::complete_semantic_project;
 use crate::semantic_checks::_helpers::session::stage::semantic_metadata_diagnostics;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the stage functions and classes.
 pub fn register_stage(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(complete_semantic_project, module)?)?;
-    module.add_function(wrap_pyfunction!(semantic_metadata_diagnostics, module)?)
+    add_functions!(
+        module,
+        [complete_semantic_project, semantic_metadata_diagnostics]
+    );
+    Ok(())
 }

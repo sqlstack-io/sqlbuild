@@ -2,17 +2,16 @@
 
 use std::collections::BTreeSet;
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_scopes::scope_report::models::ScopeResult;
 use sqlbuild_scopes::scope_text::main::render_scope_text::render_scope_text;
 use sqlbuild_scopes::scope_text::main::scope_result_failed::scope_result_failed;
 use sqlbuild_scopes::scope_text::models::ScopeTextRequest;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -408,6 +407,6 @@ fn render_scope_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_scope_command, module)?)?;
-    module.add_function(wrap_pyfunction!(render_scope_result, module)?)
+    add_functions!(module, [run_scope_command, render_scope_result]);
+    Ok(())
 }

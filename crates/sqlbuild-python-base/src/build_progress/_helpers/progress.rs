@@ -3,13 +3,14 @@
 use crate::build_progress::models::NativeProgressProjector;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyMapping, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::progress::main::machine_output_mode::machine_output_mode as output_mode;
 use sqlbuild_core::progress::models::{OutputModeFacts, ProgressEvent, ProgressPayload};
 use sqlbuild_core::terminal_events::models::TerminalRequest;
 
+use crate::add_functions;
 use crate::boundary::models::KeywordArguments;
 use crate::build_progress::_helpers::transient_lines::shared_transient_line_coordinator;
 use crate::records::main::fields::field::field as native_field;
@@ -214,8 +215,11 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py: Python<'_> = module.py();
     module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
     module.add_class::<NativeProgressProjector>()?;
-    module.add_function(wrap_pyfunction!(machine_output_mode, module)?)?;
-    module.add_function(wrap_pyfunction!(current_native_progress_projector, module)?)
+    add_functions!(
+        module,
+        [machine_output_mode, current_native_progress_projector]
+    );
+    Ok(())
 }
 
 /// The projector installed for this invocation, when there is one.

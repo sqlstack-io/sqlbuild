@@ -3,11 +3,9 @@
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::path::PathBuf;
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::PyString;
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME as PROJECT_FILE;
 use sqlbuild_core::init_command::main::init_project_name::init_project_name;
@@ -16,6 +14,7 @@ use sqlbuild_core::init_command::main::render_init_summary::render_init_summary;
 
 use crate::bindings::_helpers::init_command::scaffold::scaffold_blank_project;
 use crate::bindings::_helpers::workspace_commands::commands::{install, skill_request};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -64,6 +63,6 @@ pub(crate) fn run_init_command(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_init_command, module)?)?;
+    add_functions!(module, [run_init_command]);
     Ok(())
 }

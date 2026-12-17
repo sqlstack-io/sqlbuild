@@ -1,10 +1,8 @@
 //! Public project pipelines for dbt plan, execution and debug.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_cli::main::dbt_debug_args::dbt_debug_args;
 use sqlbuild_python_base::python_entry;
 use std::time::Instant;
@@ -19,6 +17,7 @@ use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
 use crate::bindings::_helpers::dbt_interop::plan_output::connection_config;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
 use crate::bindings::_helpers::dbt_interop::runtime_config::config_overrides;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -370,8 +369,13 @@ pub(crate) fn debug_dbt_from_project(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(debug_dbt_from_project_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(execute_dbt_interop_from_project, module)?)?;
-    module.add_function(wrap_pyfunction!(plan_dbt_interop_from_project, module)?)?;
+    add_functions!(
+        module,
+        [
+            debug_dbt_from_project_entry,
+            execute_dbt_interop_from_project,
+            plan_dbt_interop_from_project
+        ]
+    );
     Ok(())
 }

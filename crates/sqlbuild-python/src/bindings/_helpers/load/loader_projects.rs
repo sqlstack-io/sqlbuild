@@ -1,8 +1,8 @@
 //! `loader_projects`: each `@loader`'s compiled SQLLoad project, for runtimes built outside a command.
 
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult, pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyModule, PyResult, pyfunction};
 use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
 
 /// `{loader: (project text, Python source JSON)}` of `discovered_inputs`'s loaders, into `target` with its default `schema`.
@@ -18,5 +18,6 @@ fn loader_projects<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(loader_projects, module)?)
+    add_functions!(module, [loader_projects]);
+    Ok(())
 }

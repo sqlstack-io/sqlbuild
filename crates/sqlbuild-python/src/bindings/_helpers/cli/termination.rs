@@ -10,9 +10,10 @@ use pyo3::exceptions::PyKeyboardInterrupt;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::pyfunction;
 use sqlbuild_host::entries::models::ExecutorHost;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::WakeHandler;
@@ -224,5 +225,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "CommandTerminated",
         module.py().get_type::<CommandTerminated>(),
     )?;
-    module.add_function(wrap_pyfunction!(termination_requested, module)?)
+    add_functions!(module, [termination_requested]);
+    Ok(())
 }

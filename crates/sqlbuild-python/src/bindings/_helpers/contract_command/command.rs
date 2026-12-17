@@ -4,13 +4,11 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::time::Instant;
 
 use pyo3::exceptions::{PyException, PyValueError};
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple, PyTupleMethods,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::contract_command::main::contract_exit_code::contract_exit_code;
 use sqlbuild_core::contract_command::main::contract_progress_message::contract_progress_message;
 use sqlbuild_core::contract_command::main::render_contract_json::render_contract_json;
@@ -21,6 +19,7 @@ use sqlbuild_core::contract_command::models::{
 
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::contract_command::write::{ContractWrite, write_contracts};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -419,6 +418,6 @@ pub(crate) fn run_contract_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_contract_command, module)?)?;
+    add_functions!(module, [run_contract_command]);
     Ok(())
 }

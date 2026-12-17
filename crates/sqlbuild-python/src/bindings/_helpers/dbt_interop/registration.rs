@@ -36,63 +36,46 @@ use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan_entry;
 use crate::bindings::_helpers::dbt_interop::profile;
 use crate::bindings::_helpers::dbt_interop::profile_connection::raw_dbt_profile_connection_entry;
 use crate::bindings::_helpers::dbt_interop::runtime_execution::execute_dbt_commands_entry;
-use pyo3::prelude::PyModuleMethods;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_compile_dbt_manifest_index, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_command_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_compile_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_debug_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_deps_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_interop_plan_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_ls_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_manifest_index, module)?)?;
-    module.add_function(wrap_pyfunction!(build_failed_sqlbuild_model_names, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        build_merged_dbt_execution_argv_entry,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(dbt_execution_ls_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(execute_dbt_commands_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        execute_dbt_json_event_stream_keywords_entry,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(
-        execute_dbt_without_state_tracking,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(load_dbt_manifest_index, module)?)?;
-    module.add_function(wrap_pyfunction!(parse_dbt_ls_json_lines, module)?)?;
-    module.add_function(wrap_pyfunction!(plan_dbt_interop_command_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(raw_dbt_profile_connection_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        render_dbt_execution_summary_footer,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(render_dbt_interop_plan_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_config_entry, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_executable, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_dbt_interop_sqlbuild_selection_entry,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_manifest_model, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_sqlbuild_execution_plan_output,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(resolve_sqlbuild_model_dbt_refs, module)?)?;
-    module.add_function(wrap_pyfunction!(route_dbt_interop_args, module)?)?;
-    module.add_function(wrap_pyfunction!(validate_compile_dbt_model_names, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        validate_compile_dbt_model_reference,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(write_dbt_execution_plan_text, module)?)?;
-    module.add_function(wrap_pyfunction!(write_dbt_execution_summary, module)?)?;
-    module.add_function(wrap_pyfunction!(write_sqlbuild_skip_notice, module)?)?;
+    add_functions!(
+        module,
+        [
+            build_compile_dbt_manifest_index,
+            build_dbt_command_argv,
+            build_dbt_compile_argv,
+            build_dbt_debug_argv,
+            build_dbt_deps_argv,
+            build_dbt_interop_plan_entry,
+            build_dbt_ls_argv,
+            build_dbt_manifest_index,
+            build_failed_sqlbuild_model_names,
+            build_merged_dbt_execution_argv_entry,
+            dbt_execution_ls_argv,
+            execute_dbt_commands_entry,
+            execute_dbt_json_event_stream_keywords_entry,
+            execute_dbt_without_state_tracking,
+            load_dbt_manifest_index,
+            parse_dbt_ls_json_lines,
+            plan_dbt_interop_command_entry,
+            raw_dbt_profile_connection_entry,
+            render_dbt_execution_summary_footer,
+            render_dbt_interop_plan_entry,
+            resolve_dbt_config_entry,
+            resolve_dbt_executable,
+            resolve_dbt_interop_sqlbuild_selection_entry,
+            resolve_dbt_manifest_model,
+            resolve_sqlbuild_execution_plan_output,
+            resolve_sqlbuild_model_dbt_refs,
+            route_dbt_interop_args,
+            validate_compile_dbt_model_names,
+            validate_compile_dbt_model_reference,
+            write_dbt_execution_plan_text,
+            write_dbt_execution_summary,
+            write_sqlbuild_skip_notice
+        ]
+    );
     graph::register(module)?;
     profile::register(module)?;
     super::profile_coercion::register(module)?;

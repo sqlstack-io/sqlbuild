@@ -7,17 +7,22 @@ use crate::rules::_helpers::rule::rule_api::validate_project_relative;
 use crate::rules::_helpers::rule::rule_dispatch::evaluate_custom_rules;
 use crate::rules::_helpers::rule::rule_dispatch::evaluate_native_rules;
 use crate::rules::_helpers::rule::rule_dispatch::evaluate_project_rules;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the rule api functions and classes.
 pub fn register_rule_api(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(evaluate_custom_rules, module)?)?;
-    module.add_function(wrap_pyfunction!(evaluate_native_rules, module)?)?;
-    module.add_function(wrap_pyfunction!(evaluate_project_rules, module)?)?;
-    module.add_function(wrap_pyfunction!(finding_position, module)?)?;
-    module.add_function(wrap_pyfunction!(rule_option_toml_value, module)?)?;
-    module.add_function(wrap_pyfunction!(validate_project_relative, module)?)?;
-    module.add_function(wrap_pyfunction!(project_tree_paths, module)?)?;
+    add_functions!(
+        module,
+        [
+            evaluate_custom_rules,
+            evaluate_native_rules,
+            evaluate_project_rules,
+            finding_position,
+            rule_option_toml_value,
+            validate_project_relative,
+            project_tree_paths
+        ]
+    );
     Ok(())
 }

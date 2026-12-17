@@ -22,7 +22,7 @@ use sqlbuild_core::dbt_graph::models::{
 use sqlbuild_core::dbt_graph::types::DbtSelectorResolver;
 
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt_refs;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
@@ -318,7 +318,6 @@ fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<Str
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_dbt_combined_graph, module)?)?;
-    module.add_function(wrap_pyfunction!(dbt_fqn_selector_term, module)?)?;
+    add_functions!(module, [build_dbt_combined_graph, dbt_fqn_selector_term]);
     module.add_class::<DbtCombinedGraph>()
 }

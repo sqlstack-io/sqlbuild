@@ -2,15 +2,16 @@
 
 use crate::discovery::main::records::discovered_model_files::discovered_model_files;
 use crate::discovery::models::ModelFileSelection;
-use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Register the model records functions and classes.
 pub fn register_model_records(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(discover_model_files, module)?)
+    add_functions!(module, [discover_model_files]);
+    Ok(())
 }
 
 /// Discover the (selected) model files natively, reporting failing files to `on_fault`.

@@ -1,8 +1,8 @@
 //! Register planner identity, pruning and graph-order bindings.
 
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_planner::planner_identity::main::register_identities::register_identities;
 use sqlbuild_python_planner::planner_identity::main::register_metadata::register_metadata;
 use sqlbuild_python_planner::planner_identity::main::register_staleness::register_staleness;
@@ -13,7 +13,7 @@ use sqlbuild_python_project::planner_identity::main::register_hashing::register_
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_graph(module)?;
     register_hashing(module)?;
-    module.add_function(wrap_pyfunction!(python_imported_files, module)?)?;
+    add_functions!(module, [python_imported_files]);
     register_identities(module)?;
     register_metadata(module)?;
     register_staleness(module)

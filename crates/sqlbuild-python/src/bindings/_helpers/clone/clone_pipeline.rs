@@ -1,11 +1,12 @@
 //! Compile the origin and destination environments of a clone and plan it.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::invocation_phases::constants::COMPILED_PHASE;
@@ -221,6 +222,6 @@ pub(crate) fn run_clone_pipeline_with_options<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_clone_pipeline_with_options, module)?)?;
+    add_functions!(module, [run_clone_pipeline_with_options]);
     Ok(())
 }

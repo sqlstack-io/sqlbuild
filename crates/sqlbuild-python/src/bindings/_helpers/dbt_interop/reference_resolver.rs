@@ -4,7 +4,7 @@ use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PySet, PySetMethods, PyString, PyTuple, PyTupleMethods};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_host::entries::models::ExecutorHost;
 use std::collections::HashSet;
 
@@ -12,6 +12,7 @@ use crate::bindings::_helpers::dbt_interop::manifest::build_compile_dbt_manifest
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_dbt_reference_relation;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_names;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_reference;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -366,9 +367,12 @@ pub(crate) fn resolve_external_sql_reference_resolver<'py>(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<DbtCompileReferenceResolver>()?;
-    module.add_function(wrap_pyfunction!(build_compile_reference_resolver, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_external_sql_reference_resolver,
-        module
-    )?)
+    add_functions!(
+        module,
+        [
+            build_compile_reference_resolver,
+            resolve_external_sql_reference_resolver
+        ]
+    );
+    Ok(())
 }

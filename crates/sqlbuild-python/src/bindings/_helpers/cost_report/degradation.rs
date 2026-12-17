@@ -3,11 +3,9 @@
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTypeMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cost_report::main::format_cost_breakdown::format_cost_breakdown;
 use sqlbuild_core::cost_report::models::BreakdownOptions;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -15,6 +13,7 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use crate::bindings::_helpers::cost_report::attribution::report_cost_status;
 use crate::bindings::_helpers::cost_report::publication::publish_resource_costs;
 use crate::bindings::_helpers::cost_report::store;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -387,7 +386,13 @@ pub(crate) fn render_build_cost(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(finalize_build_cost, module)?)?;
-    module.add_function(wrap_pyfunction!(persist_cost_run, module)?)?;
-    module.add_function(wrap_pyfunction!(write_build_cost_breakdown, module)?)
+    add_functions!(
+        module,
+        [
+            finalize_build_cost,
+            persist_cost_run,
+            write_build_cost_breakdown
+        ]
+    );
+    Ok(())
 }

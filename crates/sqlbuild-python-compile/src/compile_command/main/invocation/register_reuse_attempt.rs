@@ -8,7 +8,7 @@ use crate::compile_command::constants::RACY_WINDOW_NS;
 use crate::compile_command::main::invocation::run_compile::run_compile;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyFrozenSet;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 
 /// Register the reuse attempt functions and classes.
 pub fn register_reuse_attempt(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -18,6 +18,6 @@ pub fn register_reuse_attempt(module: &Bound<'_, PyModule>) -> PyResult<()> {
         EXCLUDED_ROOT_ATTRIBUTE,
         PyFrozenSet::new(py, EXCLUDED_ROOT_DIRECTORIES)?,
     )?;
-    module.add_function(wrap_pyfunction!(attempt_compile_reuse, module)?)?;
-    module.add_function(wrap_pyfunction!(run_compile, module)?)
+    add_functions!(module, [attempt_compile_reuse, run_compile]);
+    Ok(())
 }

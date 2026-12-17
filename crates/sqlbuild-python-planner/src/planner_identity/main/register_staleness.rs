@@ -3,18 +3,16 @@
 use crate::planner_identity::_helpers::staleness::classify_selection_staleness_warnings;
 use crate::planner_identity::constants::BUILD_STALE_OUT_OF_SELECTION_WARNINGS_OPTIONS;
 use crate::planner_identity::main::build_stale_out_of_selection_warnings::build_stale_out_of_selection_warnings;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
+use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::types::PyTuple;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 
 /// Register the staleness functions and classes.
 pub fn register_staleness(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        classify_selection_staleness_warnings,
-        module
-    )?)
+    add_functions!(module, [classify_selection_staleness_warnings]);
+    Ok(())
 }
 
 /// Warn for selected models stale through changed upstreams outside the run set.

@@ -1,12 +1,11 @@
 //! Canonical snake_case resource identity checks and SQL function node types.
 
+use crate::add_functions;
 use crate::records::main::construct::error_class::error_class;
 use crate::records::types::ErrorId;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyString, PyStringMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_model_config::resource_identities::main::resource_identity_failure::resource_identity_failure;
 
 const TABLE_FUNCTION_NODE_TYPE: &str = "table_fn";
@@ -50,6 +49,6 @@ fn function_node_type(return_columns: &Bound<'_, PyAny>) -> PyResult<&'static st
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(validate_resource_identity, module)?)?;
-    module.add_function(wrap_pyfunction!(function_node_type, module)?)
+    add_functions!(module, [validate_resource_identity, function_node_type]);
+    Ok(())
 }

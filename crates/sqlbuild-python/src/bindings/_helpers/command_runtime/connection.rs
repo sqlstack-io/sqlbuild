@@ -5,11 +5,9 @@ use sqlbuild_python_base::native_host::main::host_error::host_error;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
     DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
@@ -25,6 +23,7 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
 };
 use crate::bindings::_helpers::dbt_interop::profile_connection::raw_dbt_profile_connection;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
@@ -531,7 +530,13 @@ pub(crate) fn resolve_target_connection_config<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_connection_config, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_project_connection_config, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_target_connection_config, module)?)
+    add_functions!(
+        module,
+        [
+            resolve_connection_config,
+            resolve_project_connection_config,
+            resolve_target_connection_config
+        ]
+    );
+    Ok(())
 }

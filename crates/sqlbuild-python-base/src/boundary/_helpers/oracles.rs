@@ -1,8 +1,9 @@
 //! Internal hooks that let Python tests compare native foundations with Python byte for byte.
 
+use crate::add_functions;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::{PyErr, pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use pyo3::{PyErr, pyfunction};
 use serde_json::{Value, json};
 use sqlbuild_config::errors::ConfigError;
 use sqlbuild_config::models::{ConfigDate, ConfigTime, ConfigValue};
@@ -198,9 +199,14 @@ fn _oracle_toml_load(text: &str) -> String {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(_oracle_json_dumps, module)?)?;
-    module.add_function(wrap_pyfunction!(_oracle_text_positions, module)?)?;
-    module.add_function(wrap_pyfunction!(_oracle_yaml_load, module)?)?;
-    module.add_function(wrap_pyfunction!(_oracle_toml_load, module)?)?;
+    add_functions!(
+        module,
+        [
+            _oracle_json_dumps,
+            _oracle_text_positions,
+            _oracle_yaml_load,
+            _oracle_toml_load
+        ]
+    );
     Ok(())
 }

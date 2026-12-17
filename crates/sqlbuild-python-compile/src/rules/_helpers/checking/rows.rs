@@ -37,7 +37,7 @@ use crate::rules::_helpers::fact::fact_replay::project_models;
 use crate::rules::_helpers::rule::rule_run::bulk_cache_file;
 use crate::rules::_helpers::sql::sql_test_objects::scenario_fact;
 use crate::rules::_helpers::sql::sql_test_objects::sql_test_fact;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -644,8 +644,10 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
-    module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
+    add_functions!(
+        module,
+        [evaluate_rules_request, finalize_rule_findings_rows]
+    );
     module.add_class::<NativeRulesRequest>()
 }
 

@@ -4,8 +4,8 @@ use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::
 use std::sync::Arc;
 use std::time::Instant;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use sqlbuild_cli::person_login::main::sync_after_build::sync_after_build;
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost, UserCodeHost};
 use sqlbuild_state::runs::constants::BUILD_COMMAND;
@@ -21,6 +21,7 @@ use crate::bindings::_helpers::build_command::planning::{
     write_compile_target, write_plan_text,
 };
 use crate::bindings::_helpers::check::check_core::relevant_check_functions;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
@@ -308,6 +309,6 @@ pub(crate) fn run_build(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_build_command, module)?)?;
+    add_functions!(module, [run_build_command]);
     Ok(())
 }

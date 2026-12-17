@@ -3,13 +3,18 @@
 use crate::rules::_helpers::configuration::catalogue::resolve_rule_ignore_selectors;
 use crate::rules::_helpers::configuration::catalogue::select_catalogue_rules;
 use crate::rules::main::configuration::build_rule_catalogue::build_rule_catalogue;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the catalogue functions and classes.
 pub fn register_catalogue(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_rule_catalogue, module)?)?;
-    module.add_function(wrap_pyfunction!(select_catalogue_rules, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_rule_ignore_selectors, module)?)?;
+    add_functions!(
+        module,
+        [
+            build_rule_catalogue,
+            select_catalogue_rules,
+            resolve_rule_ignore_selectors
+        ]
+    );
     Ok(())
 }

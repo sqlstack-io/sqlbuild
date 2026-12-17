@@ -4,11 +4,9 @@ use crate::bindings::_helpers::dbt_interop::profile_connection::profile_error;
 use std::io;
 
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::dbt_process::main::run_dbt_process::run_dbt_process;
 use sqlbuild_core::dbt_process::models::DbtProcessOutput;
 use sqlbuild_core::text::main::python_strip::python_strip;
@@ -28,6 +26,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::types::CompilerDetach;
 
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME as PROJECT_FILE;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -337,6 +336,6 @@ fn is_value_error(py: Python<'_>, error: &PyErr) -> bool {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_dbt_init_project, module)?)?;
-    module.add_function(wrap_pyfunction!(validate_dbt_init_project, module)?)
+    add_functions!(module, [build_dbt_init_project, validate_dbt_init_project]);
+    Ok(())
 }

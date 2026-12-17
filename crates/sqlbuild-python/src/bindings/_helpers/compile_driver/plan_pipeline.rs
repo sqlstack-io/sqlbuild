@@ -1,8 +1,8 @@
 //! The compile-and-plan pipeline of execution commands: compile, rules gate, then planning.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{IntoPyObject, PyErr, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObject, PyErr, pyfunction};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 use sqlbuild_python_planner::planner_phases::constants::{COMPILING, CONNECTING, EVALUATING_RULES};
@@ -17,6 +17,7 @@ use crate::bindings::_helpers::compile_driver::plan_result::PlanningInputs;
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use crate::bindings::_helpers::compile_driver::plan_result::pipeline_result;
 use crate::bindings::_helpers::compile_driver::rules_at_load::rules_ran_at_load;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
@@ -418,6 +419,6 @@ fn planned<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_compile_pipeline, module)?)?;
+    add_functions!(module, [run_compile_pipeline]);
     Ok(())
 }

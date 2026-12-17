@@ -1,7 +1,7 @@
 //! Display facts of the executor's janitor plan and execution result.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
+use pyo3::pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::main::render_janitor_completion::render_janitor_completion;
 use sqlbuild_core::janitor_text::main::render_janitor_plan::render_janitor_plan;
@@ -9,6 +9,7 @@ use sqlbuild_core::janitor_text::models::{
     ArchiveCandidateText, ArchivedRelationText, JanitorPlanText, JanitorResultCounts,
     OldNameViewText, RelationUsageText, SourceSchemaText, UsageCheckText,
 };
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
@@ -310,6 +311,9 @@ fn render_janitor_completion_text(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(render_janitor_plan_text, module)?)?;
-    module.add_function(wrap_pyfunction!(render_janitor_completion_text, module)?)
+    add_functions!(
+        module,
+        [render_janitor_plan_text, render_janitor_completion_text]
+    );
+    Ok(())
 }

@@ -1,5 +1,6 @@
 //! The public authoring records enter native compilation here, never scheduler execution.
 
+use crate::add_functions;
 use crate::native_host::constants::AUTHORING_MODULE;
 use crate::native_host::constants::CALENDAR_CLASS;
 use crate::native_host::constants::CONSTRUCTING_MODULES;
@@ -9,11 +10,9 @@ use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyModule;
-use pyo3::prelude::PyModuleMethods;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
-use pyo3::wrap_pyfunction;
 use serde_json::Value;
 use sqlbuild_discovery::orchestration_files::models::{self as files, RunFile};
 use sqlbuild_host::entries::models::UserCodeHost;
@@ -188,7 +187,8 @@ pub(crate) fn module_declarations<'py>(
 
 /// Register `declaration_site` on the native module.
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(declaration_site, module)?)
+    add_functions!(module, [declaration_site]);
+    Ok(())
 }
 
 /// Each published member whose `[dependencies] on_failure`, its override or else the group's, is not `partial`.

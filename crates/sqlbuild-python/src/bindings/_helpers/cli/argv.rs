@@ -1,11 +1,11 @@
 //! `sqb`'s argument parsing: the native parser with Python converters and output.
 
 use pyo3::exceptions::{PyAttributeError, PyOSError, PyValueError};
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyList, PyListMethods, PyString,
 };
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_analysis::review_command::constants::{JSON_OPTION, REVIEW_PROG, USAGE_ERROR_CODE};
 use sqlbuild_analysis::review_command::main::render_review_json::render_review_json;
 use sqlbuild_analysis::review_command::models::{ReviewFailure, ReviewReport};
@@ -18,6 +18,7 @@ use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::bindings::_helpers::cli::namespace::new_cli_namespace;
 use crate::bindings::_helpers::cli::surrogates::{python_text, rust_text, uses_placeholders};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -305,6 +306,6 @@ pub(crate) fn parse_cli_invocation<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse_cli_invocation, module)?)?;
+    add_functions!(module, [parse_cli_invocation]);
     Ok(())
 }

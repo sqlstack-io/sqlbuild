@@ -1,7 +1,8 @@
 //! Terminal colour capability of the active output stream.
 
-use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::{pyfunction, wrap_pyfunction};
+use crate::add_functions;
+use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 
 const NO_COLOR_VARIABLE: &str = "NO_COLOR";
 
@@ -29,5 +30,6 @@ fn color_support(py: Python<'_>) -> PyResult<bool> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(color_support, module)?)
+    add_functions!(module, [color_support]);
+    Ok(())
 }

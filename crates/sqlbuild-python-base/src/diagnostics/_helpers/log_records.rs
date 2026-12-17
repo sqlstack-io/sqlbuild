@@ -1,11 +1,11 @@
 //! Structured diagnostic record fields, destination routing and compute log retention.
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods, PyTuple,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::diagnostic_routing::constants::{
     DIAGNOSTIC_PRODUCER, DIAGNOSTIC_SOURCE, FIELD_PREFIX, FORMATTER_RECORD_FIELDS, IDENTITY_FIELDS,
     INVOCATION_ID_FIELD, LOGGER_PREFIX, LOGGER_ROOT_NAME, REDACTED_SQL_LOG_MESSAGE, SAFE_FIELDS,
@@ -25,6 +25,7 @@ use sqlbuild_core::diagnostic_routing::models::{RecordFacts, RouteOptions, Third
 use sqlbuild_core::redaction::main::redact_text::redact_text;
 use sqlbuild_host::entries::models::ExecutorHost;
 
+use crate::add_functions;
 use crate::boundary::main::imported::imported;
 use crate::boundary::models::Request;
 use crate::diagnostics::_helpers::redaction::redacted_value;
@@ -421,9 +422,15 @@ fn compute_diagnostic_log_fields<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(sql_log_record, module)?)?;
-    module.add_function(wrap_pyfunction!(debug_event_record_fields, module)?)?;
-    module.add_function(wrap_pyfunction!(route_diagnostic_log_record, module)?)?;
-    module.add_function(wrap_pyfunction!(safe_diagnostic_extra_fields, module)?)?;
-    module.add_function(wrap_pyfunction!(compute_diagnostic_log_fields, module)?)
+    add_functions!(
+        module,
+        [
+            sql_log_record,
+            debug_event_record_fields,
+            route_diagnostic_log_record,
+            safe_diagnostic_extra_fields,
+            compute_diagnostic_log_fields
+        ]
+    );
+    Ok(())
 }

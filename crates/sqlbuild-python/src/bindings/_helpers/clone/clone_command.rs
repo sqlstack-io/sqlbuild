@@ -7,11 +7,9 @@ use std::time::Instant;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use pyo3::IntoPyObject;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::main::format_phase_line::format_phase_line;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::clone_text::errors::CloneTargetError;
@@ -31,6 +29,7 @@ use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clon
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
 use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -452,6 +451,6 @@ pub(crate) fn clone_plan_document(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_clone_command, module)?)?;
+    add_functions!(module, [run_clone_command]);
     Ok(())
 }

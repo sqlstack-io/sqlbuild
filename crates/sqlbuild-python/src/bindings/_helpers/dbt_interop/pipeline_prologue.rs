@@ -7,9 +7,7 @@ use crate::bindings::_helpers::dbt_interop::manifest::load_dbt_manifest_index;
 use crate::bindings::_helpers::dbt_interop::orchestration::plan_dbt_interop_command;
 use crate::bindings::_helpers::dbt_interop::plan_output::dbt_failure_detail;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -25,7 +23,8 @@ use crate::bindings::_helpers::dbt_interop::reference_resolver::DbtCompileRefere
 use crate::bindings::_helpers::dbt_interop::runtime_config::{
     interop_adapter, manifest_path, parse_dbt_execution_args, plan_options, vars_mapping,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::pyfunction;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -278,8 +277,14 @@ pub(crate) fn resolve_dbt_interop_plan<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_dbt_execution_invocation, module)?)?;
-    module.add_function(wrap_pyfunction!(load_compiled_dbt_manifest, module)?)?;
-    module.add_function(wrap_pyfunction!(compile_dbt_interop_project, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_interop_plan, module)?)
+    add_functions!(
+        module,
+        [
+            resolve_dbt_execution_invocation,
+            load_compiled_dbt_manifest,
+            compile_dbt_interop_project,
+            resolve_dbt_interop_plan
+        ]
+    );
+    Ok(())
 }

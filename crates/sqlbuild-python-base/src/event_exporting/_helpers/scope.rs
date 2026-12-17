@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python, pyclass,
-    pyfunction, pymethods, wrap_pyfunction,
+    pyfunction, pymethods,
 };
 use pyo3::sync::PyOnceLock;
 
@@ -15,6 +15,7 @@ use crate::event_exporting::constants::UNNAMED_TEARDOWN_FAILURE;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyTuple};
 use sqlbuild_host::entries::models::ExecutorHost;
 
+use crate::add_functions;
 use crate::boundary::main::call_with::call_with;
 use crate::boundary::main::context_variable::context_variable;
 use crate::event_exporting::constants::SCOPE_CONTEXT_VARIABLE;
@@ -243,10 +244,13 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventExporterCommandScope>()?;
     module.add_class::<ProviderSessionCloser>()?;
     module.add_class::<EventExporterScopeContext>()?;
-    module.add_function(wrap_pyfunction!(event_exporter_command_scope, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        current_event_exporter_command_scope,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(cached_event_exporter_extensions, module)?)
+    add_functions!(
+        module,
+        [
+            event_exporter_command_scope,
+            current_event_exporter_command_scope,
+            cached_event_exporter_extensions
+        ]
+    );
+    Ok(())
 }

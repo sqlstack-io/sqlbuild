@@ -1,11 +1,9 @@
 //! `sqb dbt` execution flags, routed dbt config overrides, vars, plan options and the adapter.
 
 use pyo3::exceptions::PySystemExit;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_cli::argv::main::parse_dbt_execution_arguments::parse_dbt_execution_arguments;
 use sqlbuild_cli::argv::models::{ArgvSettings, DbtExecutionFailure, DbtExecutionOutcome, Stream};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
@@ -15,6 +13,7 @@ use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::cli::{raised, resolved_path};
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -373,6 +372,6 @@ pub(crate) fn interop_adapter<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse_dbt_execution_args, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_vars_mapping, module)?)
+    add_functions!(module, [parse_dbt_execution_args, resolve_dbt_vars_mapping]);
+    Ok(())
 }

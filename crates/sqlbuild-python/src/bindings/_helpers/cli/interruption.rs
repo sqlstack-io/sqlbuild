@@ -1,9 +1,10 @@
 //! The `sqb` process's Ctrl+C handling around the whole command, and what its exit must not wait for.
 
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 
 use crate::bindings::_helpers::cli::termination::terminated;
+use sqlbuild_python_base::add_functions;
 
 /// Call `run` as the `sqb` process's command and return its exit code, 130 once Ctrl+C stopped it.
 #[pyfunction]
@@ -27,7 +28,13 @@ fn exit_past_recall_delivery(py: Python<'_>, code: i64) -> PyResult<i64> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_interruptible, module)?)?;
-    module.add_function(wrap_pyfunction!(interrupt_observed, module)?)?;
-    module.add_function(wrap_pyfunction!(exit_past_recall_delivery, module)?)
+    add_functions!(
+        module,
+        [
+            run_interruptible,
+            interrupt_observed,
+            exit_past_recall_delivery
+        ]
+    );
+    Ok(())
 }

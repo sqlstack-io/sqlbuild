@@ -2,12 +2,14 @@
 
 use crate::relation_naming::_helpers::fitting::fit_artifact_logical_name;
 use crate::relation_naming::_helpers::fitting::fit_auxiliary_relation_name;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_python_base::add_functions;
 
 /// Register the fitting functions and classes.
 pub fn register_fitting(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(fit_artifact_logical_name, module)?)?;
-    module.add_function(wrap_pyfunction!(fit_auxiliary_relation_name, module)?)?;
+    add_functions!(
+        module,
+        [fit_artifact_logical_name, fit_auxiliary_relation_name]
+    );
     Ok(())
 }

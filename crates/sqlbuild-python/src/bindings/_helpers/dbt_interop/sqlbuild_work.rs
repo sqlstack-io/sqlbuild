@@ -1,7 +1,7 @@
 //! Enforce interop plan safety before entering the Python build executor.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::build_command::constants::{
     EXECUTION_LIMIT_DBT_NOTE, MISSING_ORIGIN_DBT_HELP, RETENTION_DECREASE_DBT_HELP,
     SNAPSHOT_FULL_REFRESH_DBT_HELP, TABLE_TYPE_DOWNGRADE_DBT_HELP,
@@ -12,6 +12,7 @@ use sqlbuild_host::models::{BuildExecutionResult, BuildStatus};
 use crate::bindings::_helpers::build_command::policies::{
     enforce_plan_policies, model_limit, read_gates,
 };
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
@@ -239,5 +240,6 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(dbt_interop_plan_safety_gates, module)?)
+    add_functions!(module, [dbt_interop_plan_safety_gates]);
+    Ok(())
 }

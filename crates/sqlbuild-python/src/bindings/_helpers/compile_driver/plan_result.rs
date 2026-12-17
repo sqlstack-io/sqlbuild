@@ -34,10 +34,11 @@ use std::collections::BTreeMap;
 use std::collections::HashSet;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet};
-use pyo3::{pyfunction, wrap_pyfunction};
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -382,5 +383,6 @@ fn open_connection_with_hooks<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(open_connection_with_hooks, module)?)
+    add_functions!(module, [open_connection_with_hooks]);
+    Ok(())
 }

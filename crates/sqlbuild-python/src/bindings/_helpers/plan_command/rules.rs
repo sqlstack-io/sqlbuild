@@ -1,15 +1,13 @@
 //! `sqb rules`: list, show, install skills for, or run a selection of compiler rules.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python, pyfunction,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python, pyfunction};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use pyo3::wrap_pyfunction;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
 use sqlbuild_rules::rule_catalogue::main::render_rule_list::render_rule_list;
 use sqlbuild_rules::rule_catalogue::models::RuleListing;
 use std::time::Instant;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -301,5 +299,6 @@ pub(crate) fn run_rules_command(request: &Bound<'_, PyAny>) -> PyResult<i32> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_rules_command, module)?)
+    add_functions!(module, [run_rules_command]);
+    Ok(())
 }

@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pyo3::exceptions::PyOSError;
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyModule, PyResult, Python};
+use pyo3::{IntoPyObject, pyfunction};
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 
 use crate::bindings::_helpers::format_command::stages::on_format_workers;
+use sqlbuild_python_base::add_functions;
 
 const LINE_FEED: &str = "\n";
 const CARRIAGE_RETURN_LINE_FEED: &str = "\r\n";
@@ -112,7 +113,8 @@ pub(crate) fn write_file_atomically(path: PathBuf, contents: &str) -> PyResult<(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(write_file_atomically, module)?)
+    add_functions!(module, [write_file_atomically]);
+    Ok(())
 }
 
 /// The changed files of `writes` in order, replaced in that order when `write` is set.

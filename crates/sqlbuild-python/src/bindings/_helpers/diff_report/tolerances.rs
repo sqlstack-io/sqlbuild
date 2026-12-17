@@ -1,12 +1,11 @@
 //! Row-diff tolerance and sampling configuration from model config and CLI overrides.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -344,9 +343,14 @@ fn merge_row_diff_tolerances<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse_row_diff_tolerances, module)?)?;
-    module.add_function(wrap_pyfunction!(parse_cli_tolerance_overrides, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_row_diff_sampling, module)?)?;
-    module.add_function(wrap_pyfunction!(merge_row_diff_tolerances, module)?)?;
+    add_functions!(
+        module,
+        [
+            parse_row_diff_tolerances,
+            parse_cli_tolerance_overrides,
+            resolve_row_diff_sampling,
+            merge_row_diff_tolerances
+        ]
+    );
     Ok(())
 }

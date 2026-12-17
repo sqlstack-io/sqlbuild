@@ -2,10 +2,10 @@
 
 use crate::analysis::main::locate_model_binding_diagnostics::locate_model_binding_diagnostics;
 use crate::analysis::models::LocatedRow;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyModule, PyResult};
 use sqlbuild_analysis::binding_locations::models::LocatedDiagnostic;
 
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_project::analysis::models::Positional;
 
 pub(crate) fn located_row(item: LocatedDiagnostic) -> LocatedRow {
@@ -20,6 +20,6 @@ pub(crate) fn located_row(item: LocatedDiagnostic) -> LocatedRow {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(locate_model_binding_diagnostics, module)?)?;
+    add_functions!(module, [locate_model_binding_diagnostics]);
     Ok(())
 }

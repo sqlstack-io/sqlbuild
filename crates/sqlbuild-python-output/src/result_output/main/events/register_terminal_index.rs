@@ -9,7 +9,7 @@ use crate::result_output::models::TerminalEventIndex;
 use crate::result_output::models::TerminalEventIndexScope;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::add_functions;
 
 /// Register the terminal index functions and classes.
 pub fn register_terminal_index(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -25,6 +25,9 @@ pub fn register_terminal_index(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<TerminalEventIndex>()?;
     module.add_class::<TerminalEventClaim>()?;
     module.add_class::<TerminalEventIndexScope>()?;
-    module.add_function(wrap_pyfunction!(current_terminal_event_index, module)?)?;
-    module.add_function(wrap_pyfunction!(terminal_event_index_scope, module)?)
+    add_functions!(
+        module,
+        [current_terminal_event_index, terminal_event_index_scope]
+    );
+    Ok(())
 }

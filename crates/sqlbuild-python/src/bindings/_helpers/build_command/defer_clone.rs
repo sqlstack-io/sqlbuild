@@ -3,11 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_core::build_command::constants::EXECUTION_LIMIT_BUILD_NOTE;
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
@@ -27,6 +25,7 @@ use crate::bindings::_helpers::build_command::policies::{
 use crate::bindings::_helpers::clone::clone_execution::forget_replaced_consumption;
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, prepared_clone_pipeline};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
+use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -622,5 +621,6 @@ pub(crate) fn run_defer_clone_boundary_prephase(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_defer_clone_selection, module)?)
+    add_functions!(module, [resolve_defer_clone_selection]);
+    Ok(())
 }
