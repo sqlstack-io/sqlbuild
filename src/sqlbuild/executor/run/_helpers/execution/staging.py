@@ -15,6 +15,9 @@ from sqlbuild.executor.run._helpers.materializations.comments import (
     write_model_comments,
     write_promoted_model_comments,
 )
+from sqlbuild.executor.run._helpers.validation.declared_nullability import (
+    apply_declared_nullability,
+)
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.models import (
     ModelExecutionResult,
@@ -119,6 +122,14 @@ def finish_staging(
                     },
                     statement_recorder=state.statement_recorder,
                 )
+        apply_declared_nullability(
+            context=context,
+            database=targets.target_database,
+            schema=targets.target_schema,
+            name=targets.staging_table,
+            qualified=targets.staging_qualified,
+            statement_recorder=state.statement_recorder,
+        )
         phase = ExecutionPhase.STAGING
         write_model_comments(
             context=context,

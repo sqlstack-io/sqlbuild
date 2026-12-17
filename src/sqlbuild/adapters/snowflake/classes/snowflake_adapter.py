@@ -67,6 +67,7 @@ from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.read_seed_csv_rows import read_seed_csv_rows
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
+from sqlbuild.adapter.contract.main.set_declared_not_null import set_declared_not_null
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -4061,6 +4062,26 @@ class SnowflakeAdapter(
             if str(row.get("name")) == stored_name:
                 return row
         return None
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[ColumnInfo, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when named in ``not_null``."""
+
+        set_declared_not_null(
+            adapter=self,
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
 
     def widen_target_nullability(
         self,

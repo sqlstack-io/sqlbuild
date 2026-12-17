@@ -57,6 +57,7 @@ from sqlbuild.adapter.contract.exceptions import (
     RunStatementsUnconfirmedError,
     UnsupportedTypedSqlRenderingError,
 )
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
     columns_of_existing_relation,
 )
@@ -1168,6 +1169,44 @@ class SqlServerAdapter(
         statement_recorder: StatementRecorder,
     ) -> None:
         raise AdapterUserError(message="add_columns requires an engine-specific implementation")
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[ColumnInfo, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Alter each declared column whose stored nullability differs from its declaration."""
+
+        described: dict[str, str] = {
+            column_name_key(column.name): column.type
+            for column in self._describe_relation_for_diff(
+                connection=connection, relation=destination
+            )
+        }
+        statements: list[str] = []
+        column: ColumnInfo
+        for column in columns:
+            stored: str | None = described.get(column_name_key(column.name))
+            wanted: str = "NOT NULL" if column_name_key(column.name) in not_null else "NULL"
+            if (
+                stored is None
+                or stored.endswith(f" {wanted}")
+                and (wanted == "NOT NULL" or not stored.endswith(" NOT NULL"))
+            ):
+                continue
+            data_type: str = stored.removesuffix(" NOT NULL").removesuffix(" NULL")
+            statements.append(
+                f"ALTER TABLE {destination} ALTER COLUMN "
+                f"{self.render_identifier(column.name)} {data_type} {wanted}"
+            )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def widen_target_nullability(
         self,

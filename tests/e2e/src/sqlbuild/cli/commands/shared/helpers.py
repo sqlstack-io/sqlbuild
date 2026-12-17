@@ -19,6 +19,11 @@ from pathlib import Path
 from shutil import copytree
 from typing import Any, cast
 
+from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
+    DeclaredNullabilityE2ETestCase,
+    NullabilityWarehouse,
+)
+
 REPO_ROOT: Path = Path(__file__).resolve().parents[7]
 WAFFLE_SHOP_DIR: Path = REPO_ROOT / "tests" / "e2e" / "fixtures" / "waffle_shop"
 SPINNER_GLYPHS: tuple[str, ...] = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
@@ -887,3 +892,68 @@ def snapshot_versions_sql(relation: str) -> str:
         "ON later.customer_id = earlier.customer_id AND later.valid_from = earlier.valid_to), "
         f"CAST(CAST(MIN(valid_from) AS DATE) AS VARCHAR) FROM {relation}"
     )
+
+
+_DECLARED_ORDER_COLUMNS: str = (
+    "id (type {int}), qty (type {big}), order_ref (type {text}, nullable false), "
+    "amount (type {big}, nullable false)"
+)
+_ORDER_VALUES: str = "CAST(7 AS {int}) AS id, 2 AS qty, 'O-1' AS order_ref, {amount} AS amount"
+_NULLABLE_DEFAULTS: tuple[tuple[str, bool], ...] = (
+    ("amount", False),
+    ("id", True),
+    ("order_ref", False),
+    ("qty", True),
+)
+DECLARED_NULLABILITY_CASES: tuple[DeclaredNullabilityE2ETestCase, ...] = (
+    DeclaredNullabilityE2ETestCase(
+        description="declared columns are nullable unless nullable false, without a contract",
+        contract="",
+        select_sql=_ORDER_VALUES.replace("{amount}", "5"),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="declared columns are nullable unless nullable false, under a contract",
+        contract=", contract enforced",
+        select_sql=_ORDER_VALUES.replace("{amount}", "5"),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a NULL in a nullable false column fails the build and writes no table",
+        contract=", contract none",
+        select_sql=_ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),
+        expected_exit_code=1,
+        expected_fragments=("amount",),
+        expected_nullable=(),
+    ),
+)
+
+
+def run_declared_nullability_case(
+    *, test_case: DeclaredNullabilityE2ETestCase, warehouse: NullabilityWarehouse, tmp_path: Path
+) -> None:
+    """Build one table model with declared columns and check the nullability it stores."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="declared_nullability",
+        repo_files={
+            "sqlbuild_project.toml": warehouse.project_toml,
+            "sql/models/orders.sql": 'MODEL (description "One order.", materialized table'
+            f"{test_case.contract}, columns ({_DECLARED_ORDER_COLUMNS}));\n\n"
+            f"SELECT {test_case.select_sql}\n".format(**warehouse.types),
+        },
+    )
+    build: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    output: str = build.stdout + build.stderr
+    assert build.returncode == test_case.expected_exit_code, output
+    fragment: str
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output
+    assert warehouse.nullable_columns() == test_case.expected_nullable, output

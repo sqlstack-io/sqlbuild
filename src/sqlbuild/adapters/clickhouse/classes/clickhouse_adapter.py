@@ -45,6 +45,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_RIGHT_SIDE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
@@ -120,6 +121,7 @@ from sqlbuild.adapters.clickhouse._helpers.table_layout import render_table_layo
 from sqlbuild.adapters.clickhouse._helpers.type_text import (
     canonical_type,
     is_nullable_type,
+    non_nullable_type,
     nullable_type,
     quote_string,
 )
@@ -2194,6 +2196,49 @@ class ClickHouseAdapter(
         statements: tuple[str, ...] = self.render_add_columns(
             destination=destination, columns=columns
         )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[ColumnInfo, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Retype declared columns to ``T`` when nullable false, else ``Nullable(T)``.
+
+        Retyping ``Nullable(T)`` to ``T`` must name a DEFAULT. Its NULLs were already refused, so
+        the default fills nothing, and it is removed straight after.
+        """
+
+        statements: list[str] = []
+        column: ColumnInfo
+        for column in columns:
+            wanted: str = (
+                non_nullable_type(column.type)
+                if column_name_key(column.name) in not_null
+                else nullable_type(column.type)
+            )
+            if wanted == column.type:
+                continue
+            modify: str = (
+                f"ALTER TABLE {destination} MODIFY COLUMN {self.render_identifier(column.name)}"
+            )
+            if is_nullable_type(wanted):
+                statements.append(f"{modify} {wanted}")
+                continue
+            statements.extend(
+                (
+                    f"{modify} {wanted} DEFAULT defaultValueOfTypeName("
+                    f"'{wanted.replace("'", "''")}')",
+                    f"{modify} REMOVE DEFAULT",
+                )
+            )
         statement_recorder.record_many(statements)
         statement: str
         for statement in statements:

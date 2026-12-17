@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
 )
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
+from sqlbuild.adapter.contract.main.set_declared_not_null import set_declared_not_null
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -1632,6 +1633,26 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         exclude_columns: tuple[str, ...] = (),
     ) -> int | None:
         raise AdapterUserError(message="merge requires an engine-specific implementation")
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[ColumnInfo, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when named in ``not_null``."""
+
+        set_declared_not_null(
+            adapter=self,
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
 
     def widen_target_nullability(
         self,

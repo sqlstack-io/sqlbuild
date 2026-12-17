@@ -14307,6 +14307,7 @@ class ModelPlanEntry(NativeRecord):
     inferred_columns: tuple[ColumnInfo, ...]
     contract_enforced: bool
     contract_columns: tuple[ColumnInfo, ...]
+    not_null_columns: tuple[str, ...]
     contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...]
     pre_hooks: object
     post_hooks: object
@@ -14410,6 +14411,7 @@ class ModelPlanEntry(NativeRecord):
         inferred_columns: tuple[ColumnInfo, ...] = ...,
         contract_enforced: bool = ...,
         contract_columns: tuple[ColumnInfo, ...] = ...,
+        not_null_columns: tuple[str, ...] = ...,
         contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...] = ...,
         pre_hooks: object = ...,
         post_hooks: object = ...,

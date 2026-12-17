@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -22,3 +23,24 @@ class FinishedCommandTestCase:
     script: str
     input_text: str | None
     expected_result: tuple[int, str, str]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityE2ETestCase:
+    """A table model's declared columns and the nullability the warehouse must store for them."""
+
+    description: str
+    contract: str
+    select_sql: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class NullabilityWarehouse:
+    """A warehouse to build on: its project, declared type names and column catalog read."""
+
+    project_toml: str
+    types: dict[str, str]
+    nullable_columns: Callable[[], tuple[tuple[str, bool], ...]]
