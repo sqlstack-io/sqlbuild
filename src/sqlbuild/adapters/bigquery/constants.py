@@ -1,5 +1,8 @@
 """BigQuery adapter constants."""
 
+SERVICE_ACCOUNT_KEY: str = "service_account_key"
+IMPERSONATE_SERVICE_ACCOUNT: str = "impersonate_service_account"
+
 BOOLEAN_METADATA_TYPE_NAME: str = "BOOLEAN"
 BOOLEAN_WIRE_TYPE_NAME: str = "BOOL"
 DATE_TYPE_NAME: str = "DATE"

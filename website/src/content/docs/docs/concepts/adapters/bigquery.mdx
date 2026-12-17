@@ -37,13 +37,13 @@ schema = "analytics_dev"
 |-------|-------------|
 | `project` | GCP project ID (required) |
 | `location` | BigQuery dataset location - a region (`europe-west2`, `us-east1`) or multi-region (`US`, `EU`) |
-| `credentials_path` | Path to a service account JSON key file. If omitted, uses Application Default Credentials (ADC). |
+| `credentials_path` | Path to a service account JSON key file. |
+| `service_account_key` | Service account JSON as a string. Do not combine it with `credentials_path`. |
+| `impersonate_service_account` | Email of the service account that runs your queries. |
 
 ## Authentication
 
-BigQuery supports two authentication methods:
-
-**Application Default Credentials (default):** Uses the credentials from `gcloud auth application-default login` or the environment's service account. No config needed beyond `project`.
+If you omit both key settings, SQLBuild uses Application Default Credentials (ADC) from `gcloud auth application-default login` or the environment's service account. Set `project` even if your credentials specify a project.
 
 **Service account file:**
 
@@ -52,6 +52,10 @@ BigQuery supports two authentication methods:
 project = "my-gcp-project"
 credentials_path = "/path/to/service-account.json"
 ```
+
+To read the JSON from an environment variable instead, set `service_account_key = "${ENV:BIGQUERY_KEY_JSON}"` in place of `credentials_path`.
+
+To run as another service account, set `impersonate_service_account` to its email. Grant the source identity Service Account Token Creator on that account. The target needs permission to run jobs in `project` and access the data. If impersonation fails, SQLBuild does not fall back to the source identity.
 
 ## Typed constants
 
