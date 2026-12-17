@@ -57,6 +57,8 @@ describe('preparing span', () => {
 		// An inspection inside planning: once the inspection finishes, planning is still under way.
 		const planning = span(...compiled, event('invocation_phase_started', at(6), phase('planned')), event('invocation_phase_started', at(7), phase('inspected')), event('invocation_phase', at(9), phase('inspected')));
 		expect(planning.under).toBe('planning');
+		// A finished plan leaves nothing under way, even a step a fallback started and never finished.
+		expect(span(...compiled, event('invocation_phase_started', at(6), phase('inspected')), event('invocation_phase_started', at(7), phase('planned')), event('invocation_phase', at(9), phase('planned'))).under).toBeNull();
 		// Every step started has finished, or the worker reports only finished steps: none is under way.
 		expect([span(...compiled).under, span(event('invocation_phase', at(5), phase('compiled'))).under]).toEqual([null, null]);
 		// A run that ended while a step was open is no longer preparing.

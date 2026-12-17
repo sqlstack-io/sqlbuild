@@ -259,7 +259,7 @@
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
 	/** Which jobs have a Preparing line and how many steps it opens to: the lines change with these, not with each event the jobs' preparations are read from. */
-	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}${p.under ? '+' : ''}`).join(' ') : '');
+	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}${p.under && p.firstStart === null && !p.ended ? '+' : ''}`).join(' ') : '');
 	const lines = $derived.by(() => {
 		const shaped = prepShape ? untrack(() => prepared) : null;
 		return visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked, prepared: shaped });

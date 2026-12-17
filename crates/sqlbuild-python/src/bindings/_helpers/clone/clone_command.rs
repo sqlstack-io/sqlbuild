@@ -307,6 +307,7 @@ fn prepare<'py>(
                     ("cli_vars", native_field(request, "cli_vars")?),
                 ],
             )?;
+            start_phase(py, PLANNED_PHASE)?;
             let prepared: (Bound<'py, PyAny>, PhaseTimings) = timed_clone_pipeline(
                 &ClonePipeline {
                     discovered: invocation.discovered.clone(),

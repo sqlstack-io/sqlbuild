@@ -133,8 +133,9 @@ def test_given_scenario_compile_failure_when_running_then_lifecycle_fails_and_pr
 
     assert test_case.expected_fragment in stream.getvalue()
     assert test_case.unexpected_fragment not in stream.getvalue()
-    assert tuple(event.event_type for event in events[-2:]) == (
+    assert tuple(event.event_type for event in events[-3:]) == (
         "operation_started",
+        "invocation_phase_started",
         test_case.expected_terminal,
     )
 

@@ -88,7 +88,9 @@ function prepared(own: readonly RunEvent[], firstStart: number | null): Preparat
 		else if (e.type === 'invocation_phase' && e.phase) {
 			phases.push(e);
 			const started = open.findLastIndex((s) => s.phase!.phase === e.phase!.phase);
-			if (started >= 0) open.splice(started, 1);
+			// Planning encloses every other step, so a finished plan leaves none under way, even one a fallback never finished.
+			if (e.phase.phase === 'planned') open.length = 0;
+			else if (started >= 0) open.splice(started, 1);
 		}
 		last = Math.max(last, Date.parse(e.occurredAt));
 	}
