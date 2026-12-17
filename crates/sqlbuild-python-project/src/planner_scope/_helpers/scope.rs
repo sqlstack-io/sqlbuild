@@ -4,6 +4,8 @@ use crate::compiled_views::main::compiled_models::name_object::name_object;
 use crate::compiled_views::main::project::compiled_models::compiled_models;
 use crate::compiled_views::main::project::sources::sources;
 use crate::graph::models::NativeProjectGraph;
+use crate::group_plan::constants::{SCOPE_GRAPH_BUILDS, SCOPE_ORDER_BUILDS};
+use crate::group_plan::main::group_shared::group_shared;
 use crate::native_host::models::ModelHandle;
 use crate::planner_identity::main::execution_deps_with::execution_deps_with;
 use crate::planner_identity::main::execution_order::execution_order;
@@ -27,6 +29,7 @@ use sqlbuild_analysis::planner_scope::main::{
     source_selectors::source_selectors,
 };
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -36,6 +39,29 @@ use sqlbuild_selector_syntax::selector::constants::{
 use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 use std::collections::{BTreeSet, HashSet};
+use uuid::Uuid;
+
+/// A project's execution dependencies before any loader expansion, by its lineage graph.
+#[derive(Debug)]
+struct HeldUpstream {
+    graph: Uuid,
+    upstream: Vec<(ObjectKey, Vec<ObjectKey>)>,
+}
+
+/// A project's injected-edge descriptions, by its lineage graph.
+#[derive(Debug)]
+struct HeldOrigins {
+    graph: Uuid,
+    origins: Vec<((ObjectKey, ObjectKey), String)>,
+}
+
+/// A project's execution order and downstream edges over its unexpanded dependencies, by its lineage graph.
+#[derive(Debug)]
+struct HeldOrder {
+    graph: Uuid,
+    order: Vec<ObjectKey>,
+    downstream: Vec<(ObjectKey, Vec<ObjectKey>)>,
+}
 
 pub(crate) fn build_planner_scope<'py>(
     py: Python<'py>,
@@ -63,10 +89,21 @@ pub(crate) fn build_planner_scope<'py>(
     let exclude = default_tuple(&args.value("exclude")?);
     let auto_load = args.value("auto_load_sources")?.is_truthy()?;
     let gates: ExecutionGates = native_execution_gate_edges(&project)?;
-    let mut upstream = execution_deps_with(&project, &gates)?;
     let lineage: Bound<'py, NativeProjectGraph> =
         native_field(&project, "lineage_graph")?.cast_into()?;
     let lineage = lineage.borrow();
+    let graph: Uuid = lineage.id();
+    let base: std::rc::Rc<HeldUpstream> = group_shared(
+        |held: &HeldUpstream| held.graph == graph,
+        || {
+            count_stage(py, SCOPE_GRAPH_BUILDS, 1)?;
+            Ok(HeldUpstream {
+                graph,
+                upstream: execution_deps_with(&project, &gates)?,
+            })
+        },
+    )?;
+    let mut upstream = base.upstream.clone();
     let selected = args.value("selected_keys")?;
     let caller_resolved_loader_upstream: bool = !selected.is_none();
     let (mut selected, audits) = if selected.is_none() {
@@ -134,7 +171,34 @@ pub(crate) fn build_planner_scope<'py>(
         .filter(|key| key.0 == SOURCE && (!auto_load || named_sources.contains(key)))
         .cloned()
         .collect();
-    let order = execution_order(py, &upstream, &execution_origins_with(&project, &gates)?)?;
+    let origins = group_shared(
+        |held: &HeldOrigins| held.graph == graph,
+        || {
+            Ok(HeldOrigins {
+                graph,
+                origins: execution_origins_with(&project, &gates)?,
+            })
+        },
+    )?;
+    let (order, downstream) = if upstream == base.upstream {
+        let held = group_shared(
+            |held: &HeldOrder| held.graph == graph,
+            || {
+                count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
+                Ok(HeldOrder {
+                    graph,
+                    order: execution_order(py, &upstream, &origins.origins)?,
+                    downstream: downstream_edges(&upstream),
+                })
+            },
+        )?;
+        (held.order.clone(), held.downstream.clone())
+    } else {
+        (
+            execution_order(py, &upstream, &origins.origins)?,
+            downstream_edges(&upstream),
+        )
+    };
     let selected: HashSet<_> = selected.into_iter().collect();
     let mut models: std::collections::HashMap<String, ModelHandle> =
         std::collections::HashMap::new();
@@ -156,7 +220,7 @@ pub(crate) fn build_planner_scope<'py>(
         tests = new_record(py, RecordId::SqlTestSelection, (), None)?;
     }
     ScopeData {
-        downstream: downstream_edges(&upstream),
+        downstream,
         upstream,
         names: names.clone(),
         models,
