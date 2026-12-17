@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pyo3::PyErr;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyList, PyString};
+use pyo3::types::{PyList, PyModule, PyString};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::discovered_sets::types::DiscoveredSets;
 use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
@@ -93,7 +93,7 @@ pub(super) fn plan_reply<'py>(
 ) -> PyResult<Value> {
     match plan_project(py, (held, planned), request) {
         Ok(project) if group => runtime_group_plan(py, project, request),
-        Ok(project) => runtime_plan(py, project, request),
+        Ok(project) => collecting_after(py, || runtime_plan(py, project, request))?,
         Err(error) if error.is_instance_of::<PyException>(py) => {
             let failure = failure(py, &error)?;
             let message: &str = failure["message"].as_str().unwrap_or_default();
@@ -106,6 +106,18 @@ pub(super) fn plan_reply<'py>(
         }
         Err(error) => Err(error),
     }
+}
+
+/// Run `body` with Python's cyclic garbage collector paused, then resume it if it ran before. A plan allocates many short-lived objects beside the large project the runtime holds, and each collection while it plans walks that project again; the runtime lives on, so the collector resumes rather than freezing as a one-shot command's compile does.
+fn collecting_after<T>(py: Python<'_>, body: impl FnOnce() -> T) -> PyResult<T> {
+    let gc: Bound<'_, PyModule> = py.import("gc")?;
+    let running: bool = gc.call_method0("isenabled")?.is_truthy()?;
+    gc.call_method0("disable")?;
+    let result: T = body();
+    if running {
+        gc.call_method0("enable")?;
+    }
+    Ok(result)
 }
 
 /// The project a plan uses: the one this runtime published, else the one it compiled from the request's published `generation` and that generation's `discovered` sets, compiled once per generation; a request without a generation, such as a clone or janitor preview, compiles nothing here. A request for a generation this runtime hasn't compiled that comes without its sets is refused, as the location has published a newer one since.
