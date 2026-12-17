@@ -1,0 +1,153 @@
+"""SQL Server E2E: an incremental decimal column widens to hold new values and never narrows."""
+
+from __future__ import annotations
+
+import subprocess
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
+    SqlServerDecimalWideningE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
+    build_sqlserver_config,
+    build_sqlserver_project_toml,
+    build_unique_schema_name,
+    cleanup_sqlserver_schema,
+    ensure_sqlserver_schema_ready,
+    fetch_sqlserver_rows,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+
+_MODEL: str = (
+    "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append,\n"
+    "  on_schema_change {on_schema_change});\n\n"
+    "SELECT {value} AS amount\n"
+)
+_COLUMN_SQL: str = (
+    "SELECT DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE, IS_NULLABLE "
+    "FROM INFORMATION_SCHEMA.COLUMNS "
+    "WHERE TABLE_SCHEMA = '{schema}' AND TABLE_NAME = 'arrivals' AND COLUMN_NAME = 'amount'"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerDecimalWideningE2ETestCase(
+            description="ignore widens a one-digit decimal to hold 12.25 and keeps it NOT NULL",
+            on_schema_change="ignore",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_column=("decimal", 4, 2, "NO"),
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="append_new_columns widens a one-digit decimal to hold 12.25",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_column=("decimal", 4, 2, "NO"),
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="sync_all_columns widens a one-digit decimal to hold 12.25",
+            on_schema_change="sync_all_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_column=("decimal", 4, 2, "NO"),
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="a wider scale keeps the stored integer digits",
+            on_schema_change="append_new_columns",
+            first_value="12.5",
+            second_value="1.25",
+            expected_exit_code=0,
+            expected_column=("decimal", 4, 2, "NO"),
+            expected_rows=((Decimal("1.25"),), (Decimal("12.50"),)),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="sync_all_columns never narrows a decimal that holds the new values",
+            on_schema_change="sync_all_columns",
+            first_value="12.25",
+            second_value="1.5",
+            expected_exit_code=0,
+            expected_column=("numeric", 4, 2, "NO"),
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="fail still stops on a decimal that needs more room",
+            on_schema_change="fail",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=1,
+            expected_column=("numeric", 2, 1, "NO"),
+            expected_rows=((Decimal("1.5"),),),
+            expected_fragment="on_schema_change is set to fail",
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="a widening past 38 digits is refused, not rounded",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="CAST(7 AS DECIMAL(38,0))",
+            expected_exit_code=1,
+            expected_column=("numeric", 2, 1, "NO"),
+            expected_rows=((Decimal("1.5"),),),
+            expected_fragment="it would need 39 digits with 1 after the point, more than 38",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_then_it_widens(
+    test_case: SqlServerDecimalWideningE2ETestCase, tmp_path: Path
+) -> None:
+    config: dict[str, object] = build_sqlserver_config()
+    schema_name: str = build_unique_schema_name(prefix="sqlbuild_decimal_widening")
+    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="sqlserver_decimal_widening",
+        repo_files={
+            "sqlbuild_project.toml": build_sqlserver_project_toml(
+                project_name="sqlserver_decimal_widening", schema_name=schema_name, config=config
+            ),
+            "sql/models/arrivals.sql": _MODEL.format(
+                on_schema_change=test_case.on_schema_change, value=test_case.first_value
+            ),
+        },
+    )
+    try:
+        first: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        assert first.returncode == 0, first.stdout + first.stderr
+        _ = (project_dir / "sql" / "models" / "arrivals.sql").write_text(
+            _MODEL.format(
+                on_schema_change=test_case.on_schema_change, value=test_case.second_value
+            ),
+            encoding="utf-8",
+        )
+
+        second: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+
+        assert second.returncode == test_case.expected_exit_code, second.stdout + second.stderr
+        assert test_case.expected_fragment in second.stdout + second.stderr
+        assert fetch_sqlserver_rows(sql=_COLUMN_SQL.format(schema=schema_name), config=config) == (
+            test_case.expected_column,
+        )
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"SELECT amount FROM [{schema_name}].[arrivals] ORDER BY amount", config=config
+            )
+            == test_case.expected_rows
+        )
+    finally:
+        cleanup_sqlserver_schema(schema_name=schema_name, config=config)

@@ -1207,9 +1207,25 @@ class SqlServerAdapter(
         columns: tuple[ColumnInfo, ...],
         statement_recorder: StatementRecorder,
     ) -> None:
-        raise AdapterUserError(
-            message="alter_column_types requires an engine-specific implementation"
+        """ALTER COLUMN each column, restating whether it allows NULL, which it otherwise resets."""
+
+        nullable: dict[str, bool] = {
+            str(row[0]).lower(): bool(row[1])
+            for row in self.execute(
+                connection=connection,
+                sql="SELECT name, is_nullable FROM sys.columns "
+                f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
+            ).fetchall()
+        }
+        statements: tuple[str, ...] = tuple(
+            f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(column.name)} "
+            f"{column.type} {'NULL' if nullable[column.name.lower()] else 'NOT NULL'}"
+            for column in columns
         )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def append(
         self,
@@ -1806,12 +1822,28 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
+        """Columns in order, decimals with their precision and scale so a widening is seen."""
+
         cursor: Any = connection.execute(
             information_schema_columns_sql(
-                database=database, schema=schema, name=name, uppercase_catalog=True
+                database=database,
+                schema=schema,
+                name=name,
+                uppercase_catalog=True,
+                numeric_detail=True,
             )
         )
-        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+        return tuple(
+            ColumnInfo(
+                name=row[0],
+                type=(
+                    f"{row[1]}({row[2]},{row[3]})"
+                    if str(row[1]).lower() in DIFF_NUMERIC_PRECISION_TYPES
+                    else row[1]
+                ),
+            )
+            for row in cursor.fetchall()
+        )
 
     def existing_relation_columns(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

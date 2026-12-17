@@ -67,3 +67,17 @@ class SqlServerTargetDatabaseE2ETestCase:
     builds: tuple[tuple[int, str, str, str, str], ...]
     expected_old_name_rows: tuple[tuple[object, ...], ...]
     expected_views: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerDecimalWideningE2ETestCase:
+    """An incremental decimal built from one value, then from another that may need more room."""
+
+    description: str
+    on_schema_change: str
+    first_value: str
+    second_value: str
+    expected_exit_code: int
+    expected_column: tuple[object, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_fragment: str = ""

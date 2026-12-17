@@ -10,14 +10,19 @@ def information_schema_columns_sql(
     name: str,
     guard: str = "",
     uppercase_catalog: bool = False,
+    numeric_detail: bool = False,
 ) -> str:
-    """Select ``name``'s columns in order; ``uppercase_catalog`` suits case-sensitive catalogs."""
+    """Select ``name``'s columns in order; ``uppercase_catalog`` suits case-sensitive catalogs.
+    ``numeric_detail`` also selects each column's numeric precision and scale."""
 
     def word(text: str) -> str:
         return text.upper() if uppercase_catalog else text
 
+    detail: str = (
+        f", {word('numeric_precision')}, {word('numeric_scale')}" if numeric_detail else ""
+    )
     return (
-        f"SELECT {word('column_name')}, {word('data_type')} "
+        f"SELECT {word('column_name')}, {word('data_type')}{detail} "
         f"FROM {word('information_schema.columns')} "
         f"WHERE {word('table_name')} = {_string_literal(name)}"
         + (f" AND {word('table_schema')} = {_string_literal(schema)}" if schema else "")
