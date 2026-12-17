@@ -7,8 +7,14 @@ pub fn cursor_subquery(relation: &str, filter: &CursorFilter<'_>, alias: bool) -
     let lower = if filter.lower_inclusive { ">=" } else { ">" };
     let upper = if filter.typed { "<" } else { "<=" };
     let suffix = if alias { " AS __cursor_ref" } else { "" };
-    format!(
-        "(SELECT * FROM {relation} WHERE {} {lower} {} AND {} {upper} {}){suffix}",
+    let window = format!(
+        "{} {lower} {} AND {} {upper} {}",
         filter.column, filter.start, filter.column, filter.end
-    )
+    );
+    let condition = if filter.keep_nulls {
+        format!("({window}) OR {} IS NULL", filter.column)
+    } else {
+        window
+    };
+    format!("(SELECT * FROM {relation} WHERE {condition}){suffix}")
 }

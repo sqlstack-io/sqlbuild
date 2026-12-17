@@ -1,5 +1,6 @@
 //! Plan-entry cursor windows: overrides, planner-owned bounds and microbatch ranges.
 
+use crate::planner_resolution::constants::BOUNDED_BACKFILL;
 use crate::planner_resolution::main::cursor::config_str::config_str;
 use crate::planner_resolution::main::cursor::model_cursor_overrides::model_cursor_overrides;
 use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bounds;
@@ -56,7 +57,6 @@ pub(crate) const MICROBATCH: &str = "microbatch";
 pub(crate) const ROLLING_WINDOW: &str = "rolling_window";
 pub(crate) const TIMESTAMP: &str = "timestamp";
 pub(crate) const INTEGER: &str = "integer";
-const BOUNDED_BACKFILL: &str = "bounded";
 pub(crate) const FULL_BACKFILL: &str = "full";
 const WINDOW_REQUIRED: [&str; 7] = [
     "model",
