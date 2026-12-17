@@ -355,6 +355,8 @@ Details:
 | `lookback` | Backward replay extension |
 | `append_cursor_inclusive` | Include (`true`, default) or exclude (`false`) the current append-cursor boundary |
 | `merge_exclude_columns` | Columns left unchanged by matched-row merge updates |
+| `on_duplicate_keys` | `fail` (default) or `dedupe`: what a `merge` or keyed `delete_insert` does when a run repeats a `unique_key`; see [Repeated keys](/docs/concepts/incremental#repeated-keys) |
+| `newest_by` | `merge` only: columns whose highest value marks the row to keep for a repeated key, and that stop an older row overwriting a newer one |
 | `full_refresh` | Optional model execution override: `false` always runs incrementally, `true` always full-refreshes, and omission follows the command |
 | `on_schema_change` | `append_new_columns`, `sync_all_columns`, `ignore`, or `fail` |
 | `replay_on_change` | `forward`, `full`, or `bounded-<duration>` |

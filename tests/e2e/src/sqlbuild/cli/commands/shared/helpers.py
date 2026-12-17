@@ -964,6 +964,16 @@ REPEATED_KEY_CASES: tuple[RepeatedKeyBuildE2ETestCase, ...] = (
         expected_rows=(("O-1", 1, "packed"),),
     ),
     RepeatedKeyBuildE2ETestCase(
+        description="a first build creates a merge model's table with every repeated row",
+        header="incremental_strategy merge, unique_key order_id",
+        first_rows="('O-1', 1, 'packed'), ('O-1', 2, 'shipped')",
+        second_rows="('O-2', 1, 'packed')",
+        second_flags=(),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_rows=(("O-1", 1, "packed"), ("O-1", 2, "shipped"), ("O-2", 1, "packed")),
+    ),
+    RepeatedKeyBuildE2ETestCase(
         description="an append writes every repeated row",
         header="incremental_strategy append",
         first_rows="('O-1', 1, 'packed')",

@@ -137,6 +137,50 @@ keeps those rows; on a microbatch model it does so for the first batch only and 
 Fix it by filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to
 `delete_insert`, which replaces rows whose key holds a NULL.
 
+### Repeated keys
+
+A `merge`, or a `delete_insert` keyed by `unique_key`, writes one row per key. When a run's output
+holds the same key more than once, the run fails with `R016` before writing anything. The message
+names up to five of the repeated keys and how many rows each has. To keep each key's newest row
+instead, set `newest_by` on a `merge` model:
+
+```sql
+MODEL (
+  description "Latest status per order",
+  materialized incremental,
+  incremental_strategy merge,
+  unique_key [order_id],
+  newest_by [status_version, updated_at],
+);
+
+SELECT order_id, status, status_version, updated_at
+FROM __ref("stg_order_status_events")
+```
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `on_duplicate_keys` | `fail` refuses a run that repeats a key; `dedupe` keeps each key's newest row by `newest_by` | `fail`, or `dedupe` when `newest_by` is set |
+| `newest_by` | Columns compared in order: the highest value wins, a later column breaks a tie, and a NULL loses | none |
+
+`newest_by` also guards the existing table: a row older than the one already stored for its key is
+skipped, so a late or replayed row never overwrites newer data. A row that ties with the stored row
+overwrites it. The run reports what it left out as warnings, such as
+`2 rows of repeated order_id values left out: newest_by status_version` and
+`1 older rows skipped: newest_by status_version`.
+
+Both settings work in `MODEL()` headers, `[defaults]` and `[path_defaults]`. A default applies only
+to `merge` models, and a model that sets one of the two drops the other default.
+
+Details:
+
+- A key whose newest rows tie on every `newest_by` column fails with `R016`, because a query's rows
+  have no order to pick one by. Add a column to `newest_by` that breaks the tie.
+- `newest_by` requires `merge`, and can't include a `unique_key` column.
+- `on_duplicate_keys dedupe` requires `newest_by`. `on_duplicate_keys fail` with `newest_by` still
+  refuses repeated keys, and still skips rows older than the table's.
+- `append` models, microbatch `delete_insert` models, a first build and `--full-refresh` write every
+  row, as before.
+
 ## Full-refresh overrides
 
 | Model setting | Normal build | With `--full-refresh` |
