@@ -87,10 +87,11 @@ pub(crate) async fn follow_plan_wakes(
     claims: &PlanSlotClaims,
 ) -> Result<(), ControlError> {
     let wake = || {
-        *claims
+        let mut idle_until = claims
             .idle_until
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+            .unwrap_or_else(PoisonError::into_inner);
+        *idle_until = None;
         claims.wakes.send_modify(|count| *count += 1);
     };
     loop {
@@ -111,7 +112,7 @@ fn next_poll(claims: &PlanSlotClaims) -> tokio::time::Instant {
         .unwrap_or(now + LOCATION_WORK_IDLE_POLL)
 }
 
-/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan.
+/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan, unless the location was woken while that poll was under way.
 async fn claim_plan(
     client: &LocationWorkClient,
     poll: &LocationWorkPoll,
@@ -134,14 +135,16 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
+    let woken: u64 = *claims.wakes.borrow();
     let (claim, counted) = poll_work(client, &poll, *refusals).await?;
     *refusals = counted;
-    *claims
+    let mut idle_until = claims
         .idle_until
         .lock()
-        .unwrap_or_else(PoisonError::into_inner) = claim
-        .is_none()
+        .unwrap_or_else(PoisonError::into_inner);
+    *idle_until = (claim.is_none() && *claims.wakes.borrow() == woken)
         .then(|| tokio::time::Instant::now() + LOCATION_WORK_IDLE_POLL);
+    drop(idle_until);
     if let Some(claim) = &claim {
         claims
             .held

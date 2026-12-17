@@ -23,7 +23,7 @@ use crate::warehouse_metadata::models::{
 };
 
 impl LocationWorkClient {
-    /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends. A notice it cannot read wakes it too, since it may have been about work.
+    /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.
     pub async fn follow_work_wakes(
         &self,
         target: &str,
@@ -48,28 +48,21 @@ impl LocationWorkClient {
         if !response.status().is_success() {
             return Err(client_refusal(response).await);
         }
-        let mut pending: Vec<u8> = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(reqwest::Error::without_url)?
-        {
-            pending.extend_from_slice(&chunk);
-            while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = pending.drain(..=end).collect();
-                let Some(data) = line.strip_prefix(b"data:") else {
-                    continue;
-                };
-                let wakes = match serde_json::from_slice::<ChangeNotice>(data) {
-                    Ok(notice) => WORK_WAKE_TOPICS.contains(&notice.topic.as_str()),
-                    Err(_) => true,
-                };
-                if wakes {
-                    wake();
-                }
+        let mut feed: FeedRead = Default::default();
+        loop {
+            let chunk = match response.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => return Ok(()),
+                Err(error) if error.is_timeout() => return Ok(()),
+                Err(error) => return Err(error.without_url().into()),
+            };
+            feed.0.extend_from_slice(&chunk);
+            let (read, woken) = work_woken(feed);
+            feed = read;
+            if woken {
+                wake();
             }
         }
-        Ok(())
     }
 
     pub async fn statistics_due(
@@ -318,4 +311,30 @@ impl LocationWorkClient {
         .await?;
         Ok(response.applied)
     }
+}
+
+/// A change feed's unread bytes, and the event and data of the frame under way.
+pub(crate) type FeedRead = (Vec<u8>, Vec<u8>, Vec<u8>);
+
+/// Reads each whole line of a change feed's unread bytes into the frame under way (its event and data), giving back what is left of all three and whether a frame it finished should wake the location: a change notice naming work queued for it or a feed that may have missed some, or a change notice it cannot read.
+pub(crate) fn work_woken((mut pending, mut event, mut data): FeedRead) -> (FeedRead, bool) {
+    let mut woken = false;
+    while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
+        let line: Vec<u8> = pending.drain(..=end).collect();
+        let line: &[u8] = line.trim_ascii_end();
+        if let Some(field) = line.strip_prefix(b"event:") {
+            event = field.trim_ascii().to_vec();
+        } else if let Some(field) = line.strip_prefix(b"data:") {
+            data.extend_from_slice(field);
+        } else if line.is_empty() {
+            woken |= event == b"changed"
+                && match serde_json::from_slice::<ChangeNotice>(&data) {
+                    Ok(notice) => WORK_WAKE_TOPICS.contains(&notice.topic.as_str()),
+                    Err(_) => true,
+                };
+            event.clear();
+            data.clear();
+        }
+    }
+    ((pending, event, data), woken)
 }
