@@ -963,6 +963,7 @@ export class MockOperate {
 		const modelKinds = new Set(['view', 'table', 'incremental']);
 		const models = check.selection.filter((key) => modelKinds.has(snapshotNode(key)?.kind ?? '')).map((key) => {
 			const incremental = snapshotNode(key)?.kind === 'incremental';
+			const integer = snapshotNode(key)?.cursor === 'integer';
 			return {
 				name: key,
 				materialization_type: incremental ? 'incremental' : 'table',
@@ -970,14 +971,14 @@ export class MockOperate {
 				reason: changed?.get(key) === 'definition changed' && reason === 'no_change' ? 'query_changed' : incremental && reason === 'no_change' ? 'normal_incremental' : reason,
 				backfill: { action: reason === 'full_refresh' ? 'full' : 'forward', duration: null },
 				qualified_name: `main.${key}`,
-				...(incremental ? { incremental_strategy: 'append', cursor_column: 'updated_at', cursor_type: 'timestamp' } : {})
+				...(incremental ? { incremental_strategy: 'append', cursor_column: integer ? 'movement_id' : 'updated_at', cursor_type: integer ? 'integer' : 'timestamp' } : {})
 			};
 		});
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
 			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
-			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
+			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, m.cursor_type === 'integer' ? '48211' : windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
 		return this.#ctx.reply({
