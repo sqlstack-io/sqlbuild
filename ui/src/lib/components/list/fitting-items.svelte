@@ -64,7 +64,7 @@
 		<span class="fit-item" class:first={i === 0} hidden={i >= shown}>{@render item(entry)}</span>
 	{/each}
 	{#if shown < items.length && title !== undefined}
-		<span class="fit-more-badge" {title}>+{items.length - shown}</span>
+		<span class="fit-more-badge" {title}>+{items.length - shown}<span class="sr-only">, all {items.length} {label}: {title}</span></span>
 	{:else if shown < items.length}
 		<Popover.Root bind:open>
 			<Popover.Trigger
