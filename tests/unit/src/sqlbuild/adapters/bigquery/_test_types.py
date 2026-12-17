@@ -139,6 +139,13 @@ class BigQueryConnectErrorTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryCredentialsTestCase:
+    description: str
+    config: dict[str, object]
+    expected_target: str
+
+
+@dataclass(frozen=True)
 class BigQueryExecutionErrorTestCase:
     description: str
     error_message: str

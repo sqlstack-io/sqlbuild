@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.377.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.376.0...v0.377.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* store declared column nullability on every warehouse ([#2458](https://github.com/sqlstack-io/sqlbuild/issues/2458))
+
+### Bug Fixes
+
+* store declared column nullability on every warehouse ([#2458](https://github.com/sqlstack-io/sqlbuild/issues/2458)) ([288f2a6](https://github.com/sqlstack-io/sqlbuild/commit/288f2a6d143f099e18e52897627a8c49b04e2dc0))
+* **ui:** fit a suggestion's tags with a tappable +N, and say when the server can't check access ([#2464](https://github.com/sqlstack-io/sqlbuild/issues/2464)) ([9eeba68](https://github.com/sqlstack-io/sqlbuild/commit/9eeba68272e1e3490d82a3e58fc60d0cb7ad1aa2))
+
 ## [0.376.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.375.1...v0.376.0) (2026-12-17)
 
 

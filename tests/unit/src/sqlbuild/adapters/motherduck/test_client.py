@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.motherduck.classes.motherduck_adapter import MotherDuckAdapter
 from sqlbuild.adapters.motherduck.constants import MOTHERDUCK_UNSUPPORTED_DUCKDB_HELP
 from tests.unit.src.sqlbuild.adapters.motherduck._test_types import (
@@ -9,6 +10,7 @@ from tests.unit.src.sqlbuild.adapters.motherduck._test_types import (
     MotherDuckConnectErrorTestCase,
     MotherDuckConnectionDatabaseTestCase,
     MotherDuckPruneSqlTestCase,
+    MotherDuckReadOnlyTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.motherduck.helpers import (
     FakeDuckDbModule,
@@ -20,6 +22,34 @@ from tests.unit.src.sqlbuild.adapters.motherduck.helpers import (
 @pytest.mark.parametrize(
     "test_case",
     [
+        MotherDuckReadOnlyTestCase(
+            description="refuses read-only access before opening a writable session",
+            config={"database": "analytics", "read_only": True},
+            expected_error="read_only",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_read_only_when_connecting_then_refuses_before_opening_motherduck(
+    test_case: MotherDuckReadOnlyTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_duckdb: FakeDuckDbModule = install_fake_duckdb_module(monkeypatch)
+
+    with pytest.raises(AdapterUserError, match=test_case.expected_error):
+        MotherDuckAdapter().connect(test_case.config)
+
+    assert fake_duckdb.connected_databases == []
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MotherDuckConnectionDatabaseTestCase(
+            description="explicit writable access opens the named database",
+            config={"database": "analytics", "read_only": False},
+            expected_database="md:analytics",
+        ),
         MotherDuckConnectionDatabaseTestCase(
             description="defaults to the MotherDuck account connection",
             config={},
