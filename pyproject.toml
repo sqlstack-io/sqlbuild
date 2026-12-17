@@ -46,7 +46,7 @@ postgres = [
   "psycopg[binary]>=3.2.0",
 ]
 sqlserver = [
-  "pymssql>=2.3.0",
+  "mssql-python>=1.19.0,<2",
 ]
 clickhouse = [
   "clickhouse-connect>=0.15",

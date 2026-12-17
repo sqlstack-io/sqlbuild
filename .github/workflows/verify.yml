@@ -1484,6 +1484,48 @@ jobs:
           -m "real_warehouse and clickhouse"
           -vv --color=yes -n auto --dist loadfile
 
+  sqlserver:
+    name: SQL Server integration and E2E tests
+    needs: native_build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Sqlbuild!2026
+        ports:
+          - 127.0.0.1:1433:1433
+        options: >-
+          --health-cmd "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q 'SELECT 1' -b"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install the ODBC driver for dbt-sqlserver
+        run: |
+          curl -fsSLo packages-microsoft-prod.deb https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
+          sudo dpkg -i packages-microsoft-prod.deb
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+      - name: Install dependencies without building the packages
+        run: uv sync --python 3.12 --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
+      - name: Run SQL Server tests
+        run: >-
+          uv run --no-sync pytest tests/integration/src/sqlbuild/adapters/sqlserver
+          tests/e2e/src/sqlbuild/cli/commands/main/sqlserver -vv --color=yes
+
   wheels:
     name: Wheels
     needs: [changes]
@@ -1911,6 +1953,7 @@ jobs:
         rules_performance,
         postgres,
         clickhouse,
+        sqlserver,
         wheels,
         compose,
         podman,
@@ -1946,6 +1989,7 @@ jobs:
           RULES_PERFORMANCE_RESULT: ${{ needs.rules_performance.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           CLICKHOUSE_RESULT: ${{ needs.clickhouse.result }}
+          SQLSERVER_RESULT: ${{ needs.sqlserver.result }}
           WHEELS_RESULT: ${{ needs.wheels.result }}
           COMPOSE_RESULT: ${{ needs.compose.result }}
           PODMAN_RESULT: ${{ needs.podman.result }}
@@ -1982,6 +2026,10 @@ jobs:
           fi
           if [[ "${CHANGES_RESULT}" != "success" || "${LOCKFILE_RESULT}" != "success" ]]; then
             echo "Required classification or lockfile checks did not pass" >&2
+            exit 1
+          fi
+          if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ) && "$SQLSERVER_RESULT" != success ]]; then
+            echo "SQL Server tests did not pass: ${SQLSERVER_RESULT}" >&2
             exit 1
           fi
           for result in "${NATIVE_BUILD_RESULT}" "${CHECKS_RESULT}" "${TESTS_RESULT}" "${NATIVE_CHECKS_RESULT}"; do

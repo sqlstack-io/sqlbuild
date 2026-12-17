@@ -170,6 +170,7 @@ def test_given_sqlserver_targets_when_running_diff_then_all_modes_execute_end_to
                 f"port = {config['port']}\n"
                 f'database = "{config["database"]}"\n'
                 f'user = "{config["user"]}"\n'
+                "trust_server_certificate = true\n"
                 f'password = "{config["password"]}"\n\n'
                 "[targets.prod]\n"
                 f'schema = "{prod_schema}"\n\n'

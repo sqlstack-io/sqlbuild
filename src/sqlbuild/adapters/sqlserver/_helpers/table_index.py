@@ -79,19 +79,13 @@ def columnstore_refusal(*, error: BaseException, sql: str) -> AdapterUserError |
         return None
     link: object
     for link in (error, error.__cause__, getattr(error, "original_error", None)):
-        args: tuple[object, ...] = tuple(getattr(link, "args", ()))
-        if args[:1] and args[0] in COLUMNSTORE_REFUSAL_ERRORS:
+        if getattr(link, "native_error", None) in COLUMNSTORE_REFUSAL_ERRORS:
             return AdapterUserError(
                 message="SQL Server refused the clustered columnstore index: "
-                + _text(args[1] if len(args) > 1 else ""),
+                + (getattr(link, "ddbc_error", None) or str(link)),
                 code=COLUMNSTORE_REFUSAL_CODE,
                 help="set sqlserver (index 'heap') on the model, table_index = 'heap' on its "
                 "connection, or a clustered index on its columns such as "
                 "sqlserver (index [order_id])",
             )
     return None
-
-
-def _text(value: object) -> str:
-    raw: str = value.decode(errors="replace") if isinstance(value, bytes) else str(value)
-    return raw.split("DB-Lib error message")[0].strip()

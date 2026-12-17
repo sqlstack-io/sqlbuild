@@ -44,6 +44,7 @@ def build_sqlserver_config() -> dict[str, object]:
         "database": os.environ.get("SQLBUILD_SQLSERVER_DATABASE", "tempdb"),
         "user": os.environ.get("SQLBUILD_SQLSERVER_USER", "sa"),
         "password": os.environ.get("SQLBUILD_SQLSERVER_PASSWORD", "Sqlbuild!2026"),
+        "trust_server_certificate": True,
     }
 
 
@@ -59,6 +60,7 @@ def build_sqlserver_project_toml(
         f"port = {config['port']}\n"
         f'database = "{config["database"]}"\n'
         f'user = "{config["user"]}"\n'
+        "trust_server_certificate = true\n"
         f'password = "{config["password"]}"\n\n'
         "[targets.dev]\n"
         f'schema = "{schema_name}"\n'
