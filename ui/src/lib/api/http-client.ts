@@ -1490,7 +1490,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		if (unknown.length && !ticksRefused.has(scope.locationId)) {
 			// A tick is due before the run it queued; a day's margin covers a scheduler catching up late.
 			const since = new Date(Math.min(...unknown.map((r) => Date.parse(r.queuedAt))) - 86_400_000).toISOString();
-			const ticks = await targetTicksOf(scope, since).catch((error: unknown) => {
+			const ticks = await targetTicksOf(scope, since, 1000).catch((error: unknown) => {
 				if (error instanceof ApiError && error.status === 403) ticksRefused.add(scope.locationId);
 				return null;
 			});
@@ -1505,11 +1505,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		});
 	}
 
-	/** Each schedule's newest 200 ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's markers. */
-	async function targetTicksOf(scope: Scope, since: string) {
+	/**
+	 * Each schedule's newest `limit` ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's
+	 * markers. A run's due time reads up to the server's cap, so a schedule every few minutes still reaches a day back.
+	 */
+	async function targetTicksOf(scope: Scope, since: string, limit = 200) {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/ticks', {
-			params: { path: { location_id: locationId, target }, query: { since, limit: 200 } }
+			params: { path: { location_id: locationId, target }, query: { since, limit } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!data) throw new ApiError(errorText(error, response), response.status);

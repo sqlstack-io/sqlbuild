@@ -256,12 +256,12 @@ describe('catalog node detail', () => {
 		const now = Date.parse('2026-11-08T00:00:00Z');
 		expect(nodeDetailOf([stored], stored, null, null, [], { costs, now }).cost).toEqual({ perBuild: 0.4, last24h: 0.65, unit: 'credits' });
 		expect(nodeDetailOf([stored], stored, null, null, [], { costs: [cost('2026-11-07T22:00:00Z', 9, 'pending')], now }).cost).toBeNull();
-		// A declared rename names its old model; a move found in the warehouse only its old table, and a move within the model's own name is no former name.
+		// A declared rename names its old model; a move found in the warehouse only its old table, and a move within the model's own name, or its aliased table's, is no former name.
 		const rel = (schema: string, name: string) => ({ database: null, schema, name });
-		const move = (eventId: string, originModel: string | null, origin: string, schema = 'main'): MigrationEvent => ({ eventId, targetName: 'development', originModel, origin: rel(schema, origin), destinationModel: 'orders', destination: rel('main', 'orders'), discovery: 'manual', decision: 'renamed', runId: 'r1', createdAt: '2026-11-07T01:00:00Z' });
-		const moves = [move('m1', 'sales_orders', 'sales_orders'), move('m2', null, 'ORDERS_V1'), move('m3', null, 'orders', 'staging'), move('m4', 'sales_orders', 'sales_orders')];
+		const move = (eventId: string, originModel: string | null, origin: string, schema = 'main', table = 'orders'): MigrationEvent => ({ eventId, targetName: 'development', originModel, origin: rel(schema, origin), destinationModel: 'orders', destination: rel('main', table), discovery: 'manual', decision: 'renamed', runId: 'r1', createdAt: '2026-11-07T01:00:00Z' });
+		const moves = [move('m1', 'sales_orders', 'sales_orders'), move('m2', null, 'ORDERS_V1'), move('m3', null, 'orders', 'staging'), move('m4', 'sales_orders', 'sales_orders'), move('m5', null, 'SHOP_ORDERS', 'staging', 'shop_orders')];
 		const history = nodeDetailOf([stored], stored, null, null, [], { moves: { migrations: moves, oldNameViews: [], janitorEvents: [] } }).history;
-		expect([history?.formerNames, history?.migrations.map((m) => m.eventId)]).toEqual([['sales_orders', 'orders_v1'], ['m1', 'm2', 'm3', 'm4']]);
+		expect([history?.formerNames, history?.migrations.map((m) => m.eventId)]).toEqual([['sales_orders', 'orders_v1'], ['m1', 'm2', 'm3', 'm4', 'm5']]);
 		expect(nodeDetailOf([stored], stored, null, null, []).history).toBeNull();
 		const unsynced = nodeDetailOf([stored], stored, status({ status: 'matched', local_hash: 'a' }, { status: 'unavailable', reason: 'no catalog' }), null, [], { statistics });
 		expect([unsynced.warehouse, unsynced.microbatch]).toEqual([null, null]);
@@ -343,7 +343,7 @@ describe('column lineage mapping', () => {
 		const sql: W['NodeSql'] = { node_key: 'model:orders', snapshot_id: 's', raw_sql: '{{ x }}', compiled_sql: compiled, expression_ranges: { amount_cents: [start, start + bytes('amount * 100')], id: [9999, 10_000] } };
 		const read = { snapshot_id: 's', nodes: [{ node_key: 'model:orders', kind: 'model', columns: [] }], edges: [edge('amount', 'amount_cents', 'arithmetic')] };
 		const lineage = toColumnLineage(read, nodes, [sql, { node_key: 'model:raw_orders', snapshot_id: 's', compiled_sql: null }]);
-		expect([lineage?.sql, lineage?.expressions]).toEqual([{ 'model:orders': compiled }, { 'model:orders': { amount_cents: 'amount * 100' } }]);
+		expect([lineage?.sql, lineage?.expressions]).toEqual([{ 'model:orders': compiled }, { 'model:orders': { amount_cents: { text: 'amount * 100', at: 18 } } }]);
 	});
 
 	it('has nothing to show when no lineage reaches the node', () => {

@@ -618,7 +618,7 @@ describe('listing requests', () => {
 			vi.fn(async (request: Request) => {
 				const path = new URL(request.url).pathname;
 				if (path.endsWith('/ticks')) {
-					tickReads.push(`${path}?since=${new URL(request.url).searchParams.get('since')}`);
+					tickReads.push(`${path}?since=${new URL(request.url).searchParams.get('since')}&limit=${new URL(request.url).searchParams.get('limit')}`);
 					if (refuse) return Response.json({ error: 'refused' }, { status: 403 });
 					// The second run's tick is older than the newest ticks the server returns.
 					return Response.json([{ tick_id: 'tick-1', scheduled_for: '2026-11-08T09:30:00Z', epoch: 1, evaluated_at: '2026-11-08T09:30:01Z', outcome: 'launched' }]);
@@ -636,7 +636,7 @@ describe('listing requests', () => {
 			]);
 		}
 		// From a day before the oldest run whose tick is unknown.
-		expect(tickReads).toEqual(['/api/control/locations/0191f0aa-orders/targets/development/ticks?since=2026-11-07T10:00:00.000Z']);
+		expect(tickReads).toEqual(['/api/control/locations/0191f0aa-orders/targets/development/ticks?since=2026-11-07T10:00:00.000Z&limit=1000']);
 		refuse = true;
 		tickReads.length = 0;
 		const refused = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });

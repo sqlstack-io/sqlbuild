@@ -268,7 +268,15 @@ export function nodeDetailOf(
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
 		history: moves && {
-			formerNames: [...new Set(moves.migrations.flatMap((m) => { const name = m.originModel ?? m.origin.name.toLowerCase(); return name === m.destinationModel ? [] : [name]; }))],
+			// A move found in the warehouse names only its old table; one between schemas keeps the model's table name, which an alias makes differ from the model's.
+			formerNames: [
+				...new Set(
+					moves.migrations.flatMap((m) => {
+						const name = m.originModel ?? m.origin.name.toLowerCase();
+						return name === m.destinationModel || (!m.originModel && name === m.destination.name.toLowerCase()) ? [] : [name];
+					})
+				)
+			],
 			migrations: moves.migrations,
 			oldNameViews: moves.oldNameViews
 		}
@@ -323,8 +331,11 @@ export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogN
 }
 
 /** Each column's defining expression, cut from the compiled SQL by the server's `[start, end)` UTF-8 byte ranges. */
-function expressionsOf(sql: string, ranges: Record<string, number[]>): Record<string, string> {
+function expressionsOf(sql: string, ranges: Record<string, number[]>): Record<string, { text: string; at: number }> {
 	const bytes = new TextEncoder().encode(sql);
 	const text = new TextDecoder();
-	return Object.fromEntries(Object.entries(ranges).flatMap(([column, [start, end]]) => (end > start && end <= bytes.length ? [[column, text.decode(bytes.subarray(start, end))]] : [])));
+	// The ranges count UTF-8 bytes; the UI slices the SQL by character, so the start is counted again in characters.
+	return Object.fromEntries(
+		Object.entries(ranges).flatMap(([column, [start, end]]) => (end > start && end <= bytes.length ? [[column, { text: text.decode(bytes.subarray(start, end)), at: text.decode(bytes.subarray(0, start)).length }]] : []))
+	);
 }
