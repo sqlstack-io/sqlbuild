@@ -204,6 +204,13 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	};
 }
 
+/** The person who asked to cancel a run, by display name and principal ID; other actors aren't named. */
+function cancellerOf(wire: Wire['RunRecord']): Principal | null {
+	if (!wire.cancelled_by?.startsWith(PERSON)) return null;
+	const id = wire.cancelled_by.slice(PERSON.length);
+	return { kind: 'user', name: id, displayName: wire.canceller_name ?? id };
+}
+
 /** Who requested a run: a person by display name and principal ID, otherwise the trigger or system actor. */
 export function requesterOf(wire: Wire['RunRecord']): Principal {
 	if (wire.requested_by.startsWith(PERSON)) {
@@ -494,8 +501,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
 		invocations: [],
-		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		// The server reports when a cancel was requested and by whom, not how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {

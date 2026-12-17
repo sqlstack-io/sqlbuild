@@ -254,12 +254,14 @@ describe('run detail', () => {
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});
 
-	it('carries a cancel requested on a run still under way, and none once the run has ended', () => {
+	it('carries a cancel requested on a run still under way, naming the person who asked, and none once the run has ended', () => {
 		const at = '2026-11-29T21:00:00Z';
-		const live = wire('live', { status: 'running', cancel_requested_at: at });
+		const live = wire('live', { status: 'running', cancel_requested_at: at, cancelled_by: `principal:${PERSON_ID}`, canceller_name: 'Ada Admin' });
+		const byGroup = wire('member', { status: 'running', cancel_requested_at: at, cancelled_by: 'system:group' });
 		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
-		const [running, cancelled] = toRuns([live, ended], LOCATION);
-		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		const [running, member, cancelled] = toRuns([live, byGroup, ended], LOCATION);
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: { kind: 'user', name: PERSON_ID, displayName: 'Ada Admin' }, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(member, byGroup, [member], []).cancel?.requestedBy).toBeNull();
 		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
 	});
 });
