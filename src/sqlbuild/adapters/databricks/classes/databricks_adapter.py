@@ -131,6 +131,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
     render_databricks_view_revokes,
     show_grants_object_kind,
 )
+from sqlbuild.adapters.databricks._helpers.rebuild_losses import name_parts, property_losses
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
 from sqlbuild.adapters.databricks._helpers.sign_in import databricks_sign_in
@@ -143,6 +144,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_COLUMN_MAPPING_PROPERTY,
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
+    DELTA_ENABLED_PROPERTY_VALUE,
     DELTA_RELATION_FORMAT,
     DESCRIBE_COMMENT_LABEL,
     DESCRIBE_DETAIL_ROW_WIDTH,
@@ -165,6 +167,8 @@ from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.databricks")
+
+_TYPE_WIDENING_PROPERTY: str = "delta.enableTypeWidening"
 
 
 class DatabricksAdapter(
@@ -2765,6 +2769,67 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """Delta widens a type in place only on a table that already enables type widening."""
+
+        del changes
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SHOW TBLPROPERTIES {destination} ('{_TYPE_WIDENING_PROPERTY}')")
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        return any(str(row[1]).lower() == DELTA_ENABLED_PROPERTY_VALUE for row in rows)
+
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """The column masks and row filter a clone cannot carry; Unity Catalog tags stay."""
+
+        catalog: str | None
+        schema: str
+        name: str
+        catalog, schema, name = name_parts(live)
+        information_schema: str = (
+            "information_schema" if catalog is None else self._information_schema(catalog)
+        )
+        where: str = (
+            f"WHERE table_schema = {self._string_literal(schema.lower())} "
+            f"AND table_name = {self._string_literal(name.lower())}"
+        )
+        masks: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT column_name, mask_name FROM {information_schema}.column_masks {where}",
+        ).fetchall()
+        filters: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT filter_name FROM {information_schema}.row_filters {where}",
+        ).fetchall()
+        return (
+            *(f"column mask {row[1]} on column {row[0]}" for row in masks),
+            *(f"row filter {row[0]}" for row in filters),
+        )
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """A clone keeps none of the live table's own properties."""
+
+        return property_losses(
+            live=self._table_properties(connection=connection, relation=live),
+            rebuilt=self._table_properties(connection=connection, relation=rebuilt),
+        )
+
+    def _table_properties(self, *, connection: Any, relation: str) -> dict[str, str]:
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW TBLPROPERTIES {relation}"
+        ).fetchall()
+        return {str(row[0]): str(row[1]) for row in rows}
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

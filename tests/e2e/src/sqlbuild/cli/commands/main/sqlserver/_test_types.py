@@ -111,6 +111,24 @@ class SqlServerTargetDatabaseE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SqlServerDecimalWideningE2ETestCase:
+    """An incremental decimal built from one value, then from another that may need more room."""
+
+    description: str
+    on_schema_change: str
+    first_value: str
+    second_value: str
+    expected_exit_code: int
+    expected_column: tuple[object, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_fragment: str = ""
+    # Statements run on the table between the builds; `{table}` names it and `{schema}` its schema.
+    table_setup_sql: tuple[str, ...] = ()
+    # Statements run before the schema is dropped, each allowed to fail.
+    cleanup_sql: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class DeclaredNullabilityTestCase:
     description: str
     materialized: str

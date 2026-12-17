@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
+    OPERATION_STRATEGIES,
     CursorBounds,
     CursorType,
     IncrementalMode,
@@ -28,12 +30,16 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo, ReplacementKey
+from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
+from sqlbuild.adapter.relations.main.invalidate_cached_relations import invalidate_cached_relations
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
+from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
@@ -48,6 +54,7 @@ from sqlbuild.executor.run._helpers.execution.hook_phases import (
     run_post_hook_phase,
     run_pre_hook_phase,
 )
+from sqlbuild.executor.run._helpers.execution.promotion import promote_relation_to_destination
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
@@ -55,7 +62,11 @@ from sqlbuild.executor.run._helpers.execution.results import (
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
-from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.execution.table_config import (
+    model_output_config,
+    model_table_config,
+)
+from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table_targets
 from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
@@ -82,7 +93,9 @@ from sqlbuild.executor.run._helpers.validation.type_enforcement import (
 from sqlbuild.executor.run.constants import (
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
+    RUN_SCHEMA_CHANGE_FAILED_CODE,
     RUN_STAGING_FAILED_CODE,
+    STAGING_KEPT,
 )
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import (
@@ -93,6 +106,7 @@ from sqlbuild.executor.run.models import (
     ModelMaterializationContext,
     PostHookPhaseOutcome,
     TableLifecycleState,
+    TableTargets,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -287,6 +301,7 @@ def execute_incremental_entry(
         with diagnostics_context(sqlbuild_phase="schema_change", sqlbuild_action_name="inspect"):
             warnings.extend(
                 _apply_schema_change(
+                    context=context,
                     adapter=adapter,
                     connection=connection,
                     target_qualified=target_qualified,
@@ -294,6 +309,7 @@ def execute_incremental_entry(
                     delta_columns=delta_columns,
                     on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
                     statement_recorder=statement_recorder,
+                    declared_columns=declared_columns,
                     bound_views=context.bound_views,
                 )
             )
@@ -720,6 +736,13 @@ def _prepare_incremental_delta_types(
                     right=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
+                and _decimal_widening(
+                    adapter=adapter,
+                    model_name=entry.name,
+                    stored=target_column,
+                    incoming=incoming_column,
+                )
+                in (None, target_column)
                 and not (
                     column_name_key(target_column.name) in declared_names
                     and adapter.types_equal_apart_from_nullability(
@@ -787,6 +810,7 @@ def untyped_side(*, adapter: BaseAdapter, types: tuple[str, str]) -> bool:
 
 def _apply_schema_change(
     *,
+    context: ModelMaterializationContext,
     adapter: BaseAdapter,
     connection: Any,
     target_qualified: str,
@@ -794,6 +818,7 @@ def _apply_schema_change(
     delta_columns: tuple[ColumnInfo, ...],
     on_schema_change: OnSchemaChange,
     statement_recorder: StatementRecorder,
+    declared_columns: tuple[ColumnInfo, ...],
     bound_views: BoundViewGuard | None = None,
 ) -> tuple[str, ...]:
     """Inspect runtime schema diff, apply on_schema_change policy, return new warnings."""
@@ -824,7 +849,20 @@ def _apply_schema_change(
         if col_lower not in delta_map:
             removed.append(col.name)
 
-    has_diff: bool = bool(added or removed or type_changed)
+    widened: list[ColumnInfo] = []
+    if on_schema_change != OnSchemaChange.FAIL:
+        type_changed, widened = _split_decimal_widenings(
+            adapter=adapter,
+            target_map=target_map,
+            type_changed=type_changed,
+            model_name=context.entry.name,
+            declared_names=frozenset(
+                column_name_key(column.name)
+                for column in (declared_columns if context.entry.type_enforcement else ())
+            ),
+        )
+
+    has_diff: bool = bool(added or removed or type_changed or widened)
 
     if not has_diff:
         return ()
@@ -840,6 +878,22 @@ def _apply_schema_change(
         raise ExecutorInputError(
             f"schema change detected and on_schema_change is set to fail: {'; '.join(diff_parts)}"
         )
+
+    if on_schema_change == OnSchemaChange.APPEND_NEW_COLUMNS and type_changed:
+        raise ExecutorInputError(
+            f"append_new_columns does not support type changes: "
+            f"{', '.join(c.name for c in type_changed)}"
+        )
+
+    _widen_columns(
+        context=context,
+        target_qualified=target_qualified,
+        target_columns=target_columns,
+        columns=tuple(widened),
+        on_schema_change=on_schema_change,
+        statement_recorder=statement_recorder,
+        guard=guard,
+    )
 
     if on_schema_change == OnSchemaChange.IGNORE:
         ignored_warnings: list[str] = []
@@ -860,11 +914,6 @@ def _apply_schema_change(
         return tuple(ignored_warnings)
 
     if on_schema_change == OnSchemaChange.APPEND_NEW_COLUMNS:
-        if type_changed:
-            raise ExecutorInputError(
-                f"append_new_columns does not support type changes: "
-                f"{', '.join(c.name for c in type_changed)}"
-            )
         if not added:
             return ()
         with OperationLifecycle(
@@ -935,6 +984,273 @@ def _apply_schema_change(
         return ()
 
     return ()
+
+
+def _decimal_widening(
+    *, adapter: BaseAdapter, model_name: str, stored: ColumnInfo, incoming: ColumnInfo
+) -> ColumnInfo | None:
+    """The decimal type `stored` widens to so it also holds `incoming`, or None if not decimals."""
+
+    union: tuple[int, int] | None = decimal_union(
+        stored=stored.type, incoming=incoming.type, dialect=adapter.sql_analysis_dialect_name
+    )
+    if union is None:
+        return None
+    precision, scale = union
+    if decimal_union(
+        stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
+    ) == (precision, scale):
+        return stored
+    if precision > MAX_DECIMAL_PRECISION:
+        raise ExecutorInputError(
+            f"column '{stored.name}' cannot widen from {stored.type} to hold {incoming.type}: "
+            f"it would need {precision} digits with {scale} after the point, more than "
+            f"{MAX_DECIMAL_PRECISION}",
+            code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+            help=(
+                "cast the column in the model to the decimal type it should store, or rebuild "
+                f"the table with `sqb build --full-refresh --select {model_name}`"
+            ),
+        )
+    return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
+
+
+def _split_decimal_widenings(
+    *,
+    adapter: BaseAdapter,
+    target_map: dict[str, str],
+    type_changed: list[ColumnInfo],
+    declared_names: frozenset[str],
+    model_name: str,
+) -> tuple[list[ColumnInfo], list[ColumnInfo]]:
+    """Type changes that are not decimal widenings, then the target columns to widen."""
+
+    remaining: list[ColumnInfo] = []
+    widened: list[ColumnInfo] = []
+    column: ColumnInfo
+    for column in type_changed:
+        if column_name_key(column.name) in declared_names:
+            remaining.append(column)
+            continue
+        stored: ColumnInfo = ColumnInfo(
+            name=column.name, type=target_map[column_name_key(column.name)]
+        )
+        widening: ColumnInfo | None = _decimal_widening(
+            adapter=adapter, model_name=model_name, stored=stored, incoming=column
+        )
+        if widening is None:
+            remaining.append(column)
+        elif widening is not stored:
+            widened.append(widening)
+    return remaining, widened
+
+
+def _widen_columns(
+    *,
+    context: ModelMaterializationContext,
+    target_qualified: str,
+    target_columns: tuple[ColumnInfo, ...],
+    columns: tuple[ColumnInfo, ...],
+    on_schema_change: OnSchemaChange,
+    statement_recorder: StatementRecorder,
+    guard: BoundViewGuard,
+) -> None:
+    """Widen `columns` in place, or rebuild the table with them where the warehouse cannot."""
+
+    if not columns:
+        return
+    adapter: BaseAdapter = context.adapter
+    stored: dict[str, ColumnInfo] = {column_name_key(c.name): c for c in target_columns}
+    in_place: bool = adapter.alters_column_types_in_place(
+        connection=context.connection,
+        destination=target_qualified,
+        changes=tuple((stored[column_name_key(c.name)], c) for c in columns),
+    )
+    with OperationLifecycle(
+        operation_kind="warehouse",
+        operation_name="schema_synchronization",
+        attributes=OperationAttributes(
+            phase="apply",
+            strategy=(
+                on_schema_change.value if on_schema_change.value in OPERATION_STRATEGIES else None
+            ),
+            adapter=canonicalize_operation_adapter(adapter.adapter_name),
+            target_kind="relation",
+        ),
+    ) as lifecycle:
+        if in_place:
+            blockers: tuple[str, ...] = adapter.column_alter_blockers(
+                connection=context.connection,
+                destination=target_qualified,
+                column_names=tuple(c.name for c in columns),
+            )
+            if blockers:
+                raise ExecutorInputError(
+                    f"{_widening_subject(context=context, columns=columns)}, and the warehouse "
+                    f"cannot alter them in place: {'; '.join(blockers)}",
+                    code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+                    help=_widening_help(context=context),
+                )
+            with guard.transaction():
+                _ = guard.release()
+                adapter.alter_column_types(
+                    connection=context.connection,
+                    destination=target_qualified,
+                    columns=columns,
+                    statement_recorder=statement_recorder,
+                )
+                _ = guard.rebind()
+        else:
+            _rebuild_widened(
+                context=context,
+                target_columns=target_columns,
+                columns=columns,
+                statement_recorder=statement_recorder,
+                guard=guard,
+            )
+        lifecycle.completed(metadata={"changed_count": len(columns), "altered_count": len(columns)})
+
+
+def _rebuild_widened(
+    *,
+    context: ModelMaterializationContext,
+    target_columns: tuple[ColumnInfo, ...],
+    columns: tuple[ColumnInfo, ...],
+    statement_recorder: StatementRecorder,
+    guard: BoundViewGuard,
+) -> None:
+    """Copy the table with `columns` cast wider, then promote it like a table build."""
+
+    adapter: BaseAdapter = context.adapter
+    targets: TableTargets = resolve_table_targets(
+        adapter=adapter, destination=context.entry.destination
+    )
+    widened: dict[str, str] = {column_name_key(c.name): c.type for c in columns}
+    selected: str = ", ".join(
+        (
+            f"CAST({adapter.render_identifier(c.name)} AS {widened[column_name_key(c.name)]}) "
+            f"AS {adapter.render_identifier(c.name)}"
+        )
+        if column_name_key(c.name) in widened
+        else adapter.render_identifier(c.name)
+        for c in target_columns
+    )
+    _refuse_rebuild_losses(
+        context=context,
+        columns=columns,
+        losses=adapter.table_rebuild_losses(
+            connection=context.connection, live=targets.target_qualified
+        ),
+    )
+    create_intermediate_table(
+        adapter=adapter,
+        connection=context.connection,
+        destination=targets.staging_qualified,
+        sql=f"SELECT {selected} FROM {targets.target_qualified}",
+        config=model_table_config(context.entry),
+        statement_recorder=statement_recorder,
+    )
+    try:
+        _refuse_rebuild_losses(
+            context=context,
+            columns=columns,
+            losses=adapter.widened_rebuild_losses(
+                connection=context.connection,
+                live=targets.target_qualified,
+                rebuilt=targets.staging_qualified,
+            ),
+        )
+        promote_relation_to_destination(
+            adapter=adapter,
+            connection=context.connection,
+            origin_relation=targets.staging_qualified,
+            destination_relation=targets.target_qualified,
+            destination_database=targets.target_database,
+            destination_schema=targets.target_schema,
+            destination_name=targets.target_table,
+            statement_recorder=statement_recorder,
+            bound_views=guard,
+        )
+    except Exception:
+        _discard_rebuilt_copy(
+            context=context, targets=targets, statement_recorder=statement_recorder
+        )
+        raise
+    write_model_comments(
+        context=context,
+        name=targets.target_table,
+        is_view=False,
+        created=True,
+        statement_recorder=statement_recorder,
+    )
+
+
+def _refuse_rebuild_losses(
+    *,
+    context: ModelMaterializationContext,
+    columns: tuple[ColumnInfo, ...],
+    losses: tuple[str, ...],
+) -> None:
+    """Refuse a widening whose rebuild would drop `losses` from the live table."""
+
+    if losses:
+        raise ExecutorInputError(
+            f"{_widening_subject(context=context, columns=columns)}, which rebuilds the table, "
+            f"and the rebuild would drop {'; '.join(losses)}",
+            code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+            help=_widening_help(context=context),
+        )
+
+
+def _discard_rebuilt_copy(
+    *,
+    context: ModelMaterializationContext,
+    targets: TableTargets,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Drop the rebuilt copy beside a live table that remains, else say it is kept."""
+
+    adapter: BaseAdapter = context.adapter
+    dropped: bool = False
+    with suppress(Exception):
+        invalidate_cached_relations(adapter=adapter, qualified_names=(targets.target_qualified,))
+        if cached_relation_exists(
+            adapter=adapter,
+            connection=context.connection,
+            database=targets.target_database,
+            schema=targets.target_schema,
+            name=targets.target_table,
+        ):
+            adapter.drop_table(
+                connection=context.connection,
+                destination=targets.staging_qualified,
+                statement_recorder=statement_recorder,
+            )
+            dropped = True
+    if dropped:
+        return
+    statement_recorder.log(message=f"{STAGING_KEPT}: {targets.staging_qualified}")
+
+
+def _widening_subject(
+    *, context: ModelMaterializationContext, columns: tuple[ColumnInfo, ...]
+) -> str:
+    """The opening of an error refusing to widen `columns` of the model."""
+
+    return (
+        f"model '{context.entry.name}' needs wider types for "
+        f"{', '.join(f'{c.name} ({c.type})' for c in columns)}"
+    )
+
+
+def _widening_help(*, context: ModelMaterializationContext) -> str:
+    """How to get past a refused widening."""
+
+    return (
+        f"rebuild the table deliberately with `sqb build --full-refresh --select "
+        f"{context.entry.name}` and reapply anything it drops, or cast the column in the model "
+        "to the type it stores"
+    )
 
 
 def _cursor_replacement_key(

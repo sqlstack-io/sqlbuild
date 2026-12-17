@@ -658,3 +658,22 @@ class SnowflakeKeptTableGrantsMissingTestCase:
     error_message: str
     errno: int
     expected_statements: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeTypeWideningTestCase:
+    """A stored and a widened number type, and whether ALTER can apply the widening."""
+
+    description: str
+    stored_type: str
+    widened_type: str
+    expected_in_place: bool
+
+
+@dataclass(frozen=True)
+class SnowflakeRebuildLossesTestCase:
+    """A table's GET_DDL and what a rebuild that swaps the table out would drop."""
+
+    description: str
+    ddl: str
+    expected_losses: tuple[str, ...]
