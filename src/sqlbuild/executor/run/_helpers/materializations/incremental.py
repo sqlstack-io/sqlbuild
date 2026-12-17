@@ -1275,7 +1275,7 @@ def _window_tokens(bounds: CursorBounds | None) -> tuple[str | None, str | None]
 
 
 def _check_text_cursors(*, context: ModelMaterializationContext, relation: str) -> None:
-    """Inspect distinct staged values: MIN and MAX alone can hide a malformed date."""
+    """Check each row because warehouse collations can treat malformed text as equal."""
 
     entry: ModelPlanEntry = context.entry
     if entry.cursor_format is None or entry.cursor_column is None:
@@ -1283,7 +1283,7 @@ def _check_text_cursors(*, context: ModelMaterializationContext, relation: str) 
     column: str = context.adapter.render_identifier(entry.cursor_column)
     cursor: Any = context.adapter.execute(
         connection=context.connection,
-        sql=f"SELECT DISTINCT {column} FROM {relation} WHERE {column} IS NOT NULL",
+        sql=f"SELECT {column} FROM {relation} WHERE {column} IS NOT NULL",
     )
     while (row := cursor.fetchone()) is not None:
         parse_text_cursor(value=row[0], cursor_format=entry.cursor_format)

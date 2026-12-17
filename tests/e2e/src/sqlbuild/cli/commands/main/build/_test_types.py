@@ -438,6 +438,7 @@ class TextCursorWindowTestCase:
     promotion: str
     query: str
     command: tuple[str, ...]
+    expected_exit_code: int
     expected_fragment: str
     expected_ids: tuple[int, ...]
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -37,8 +39,46 @@ _PROJECT: str = (
             promotion="staged",
             query=_QUERY + " WHERE o.ds >= __cursor_start() AND o.ds < __cursor_end()",
             command=_WINDOW,
+            expected_exit_code=0,
             expected_fragment="Completed successfully",
             expected_ids=(1, 2, 3),
+        ),
+        TextCursorWindowTestCase(
+            description="unbounded intrinsics retain every date on full refresh",
+            cursor_format="%Y-%m-%d",
+            promotion="staged",
+            query=_QUERY + " WHERE o.ds >= __cursor_start() AND o.ds < __cursor_end()",
+            command=("build", "--full-refresh"),
+            expected_exit_code=0,
+            expected_fragment="Completed successfully",
+            expected_ids=(0, 1, 2, 3, 4),
+        ),
+        TextCursorWindowTestCase(
+            description="a backfill replaces its overlap and preserves later days",
+            cursor_format="%Y-%m-%d",
+            promotion="staged",
+            query=_QUERY,
+            command=("build", "--start-cursor", "2026-11-30", "--end-cursor", "2026-12-01"),
+            expected_exit_code=0,
+            expected_fragment="Completed successfully",
+            expected_ids=(0, 1, 2, 3),
+        ),
+        TextCursorWindowTestCase(
+            description="noon bounds exclude the start date and include the end date",
+            cursor_format="%Y-%m-%d",
+            promotion="staged",
+            query=_QUERY,
+            command=(
+                "build",
+                "--full-refresh",
+                "--start-cursor",
+                "2026-12-01T12:00:00",
+                "--end-cursor",
+                "2026-12-03T12:00:00",
+            ),
+            expected_exit_code=0,
+            expected_fragment="Completed successfully",
+            expected_ids=(2, 3),
         ),
         TextCursorWindowTestCase(
             description="an out-of-format value below the maximum cannot replace the target",
@@ -46,6 +86,7 @@ _PROJECT: str = (
             promotion="staged",
             query=_QUERY + " UNION ALL SELECT 9, '12/02/2026'",
             command=(*_WINDOW, "--full-refresh"),
+            expected_exit_code=1,
             expected_fragment="does not match cursor_format",
             expected_ids=(1, 2, 3),
         ),
@@ -55,6 +96,7 @@ _PROJECT: str = (
             promotion="immediate",
             query=_QUERY,
             command=("plan",),
+            expected_exit_code=1,
             expected_fragment="cursor_format requires staged table promotion",
             expected_ids=(1, 2, 3),
         ),
@@ -64,6 +106,7 @@ _PROJECT: str = (
             promotion="staged",
             query=_QUERY,
             command=("plan",),
+            expected_exit_code=1,
             expected_fragment="must sort chronologically as text",
             expected_ids=(1, 2, 3),
         ),
@@ -87,7 +130,7 @@ def test_given_text_dates_when_replaying_then_only_valid_windows_publish(
             "sql/models/daily_orders.sql": _MODEL.format(cursor_format="%Y-%m-%d", query=_QUERY),
         },
     )
-    first = run_sqb(command=_WINDOW, project_dir=project)
+    first: subprocess.CompletedProcess[str] = run_sqb(command=_WINDOW, project_dir=project)
     assert first.returncode == 0, first.stdout + first.stderr
     (project / "sqlbuild_project.toml").write_text(
         _PROJECT.format(promotion=test_case.promotion), encoding="utf-8"
@@ -97,12 +140,14 @@ def test_given_text_dates_when_replaying_then_only_valid_windows_publish(
         encoding="utf-8",
     )
 
-    result = run_sqb(command=test_case.command, project_dir=project)
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command, project_dir=project
+    )
 
     output: str = result.stdout + result.stderr
-    assert (result.returncode == 0) == (test_case.command == _WINDOW), output
+    assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_fragment in output, output
-    rows = query_duckdb(
+    rows: list[tuple[Any, ...]] = query_duckdb(
         db_path=project / "shop.duckdb", sql="SELECT order_id FROM daily_orders ORDER BY order_id"
     )
     assert tuple(row[0] for row in rows) == test_case.expected_ids

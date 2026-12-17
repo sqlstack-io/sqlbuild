@@ -3,6 +3,7 @@
 use crate::planner_resolution::main::cursor::normalize_cursor_snapshot_grain::normalize_cursor_snapshot_grain;
 use crate::planner_resolution::main::cursor::resolve_effective_timestamp_grain::resolve_effective_timestamp_grain;
 use crate::planner_resolution::main::cursor::resolve_start_cursor_config::resolve_start_cursor_config;
+use crate::planner_resolution::main::cursor::text_bound::text_bound;
 use crate::planner_resolution::main::safety::maximum_allowed_start::maximum_allowed_start;
 use crate::planner_strategy::main::lineage::resolve_lineage_reference::resolve_lineage_reference;
 use crate::planner_warehouse::_helpers::inspection::snapshot::lower;
@@ -845,6 +846,15 @@ fn eligible_target_maxes<'py>(
         if order <= 0 {
             continue;
         }
+        let maximum = render(&horizon)?;
+        let (maximum, kind) = if let Some(format) = &info.cursor_format {
+            (
+                text(py, &text_bound(&maximum.extract::<String>()?, format)?),
+                Some("text"),
+            )
+        } else {
+            (maximum, info.cursor_type.as_deref())
+        };
         let sql = call_with(
             &request.dialect.syntax("render_max_cursor_at_or_before")?,
             &[
@@ -853,18 +863,15 @@ fn eligible_target_maxes<'py>(
                     optional_text(py, info.target_relation.as_deref()),
                 ),
                 ("cursor_column", text(py, info.physical_cursor_column())),
-                ("maximum_allowed", render(&horizon)?),
-                (
-                    "cursor_type",
-                    optional_text(py, info.cursor_type.as_deref()),
-                ),
+                ("maximum_allowed", maximum),
+                ("cursor_type", optional_text(py, kind)),
                 (
                     "is_date",
-                    horizon
-                        .is_instance(&record_class(py, DATE_VALUE)?)?
-                        .into_pyobject(py)?
-                        .to_owned()
-                        .into_any(),
+                    (info.cursor_format.is_none()
+                        && horizon.is_instance(&record_class(py, DATE_VALUE)?)?)
+                    .into_pyobject(py)?
+                    .to_owned()
+                    .into_any(),
                 ),
             ],
         )?;
@@ -900,7 +907,11 @@ fn eligible_target_maxes<'py>(
             .as_deref()
             .filter(|value| !value.is_empty())
             .unwrap_or(CURSOR_TYPE_TIMESTAMP);
-        let value = parse(py, &first, cursor_type)?;
+        let value = if info.cursor_format.is_some() {
+            parse_warehouse_cursor(&first, info.cursor_format.as_deref())?
+        } else {
+            parse(py, &first, cursor_type)?
+        };
         let normalized = normalize_cursor_snapshot_grain(
             &planner_model(
                 py,

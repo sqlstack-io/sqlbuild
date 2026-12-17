@@ -261,9 +261,15 @@ fn full_build_bounds<'py>(
     };
     let start = match floor {
         Some(floor) => literal(&render_value(&floor)?)?,
+        None if filtering.cursor_format.is_some() => format!("'0000' {UNBOUNDED_CURSOR_MARK}"),
         None => format!("{} {UNBOUNDED_CURSOR_MARK}", literal(&lowest)?),
     };
-    let end = format!("{} {UNBOUNDED_CURSOR_MARK}", literal(&highest)?);
+    let ceiling = if filtering.cursor_format.is_some() {
+        "'999999999999999'".to_owned()
+    } else {
+        literal(&highest)?
+    };
+    let end = format!("{ceiling} {UNBOUNDED_CURSOR_MARK}");
     Ok(resolve_cursor_intrinsics(py, sql, Some(&start), Some(&end))?.0)
 }
 

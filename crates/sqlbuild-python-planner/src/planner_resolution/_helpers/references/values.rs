@@ -1,8 +1,7 @@
 //! Boundary calls shared by reference and source resolution.
 
+use crate::planner_resolution::main::cursor::text_bound::text_bound;
 use crate::planner_resolution::models::CursorFiltering;
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -35,17 +34,7 @@ pub(crate) fn text_literal(token: &str, format: &str) -> PyResult<String> {
     if matches!(token, MICROBATCH_START_SENTINEL | MICROBATCH_END_SENTINEL) {
         return Ok(format!("'{token}'"));
     }
-    let iso = token.replace(' ', "T");
-    let value = iso
-        .parse::<NaiveDateTime>()
-        .or_else(|_| DateTime::parse_from_rfc3339(&iso).map(|stamp| stamp.naive_utc()))
-        .or_else(|_| iso.parse::<NaiveDate>().map(|day| day.into()))
-        .map_err(|_| {
-            PyValueError::new_err(format!(
-                "invalid timestamp bound '{token}' for cursor_format '{format}'"
-            ))
-        })?;
-    Ok(format!("'{}'", value.format(format)))
+    Ok(format!("'{}'", text_bound(token, format)?))
 }
 
 pub(crate) fn cursor_wrap(

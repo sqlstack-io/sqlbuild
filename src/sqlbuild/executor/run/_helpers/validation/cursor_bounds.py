@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
@@ -54,9 +54,11 @@ from sqlbuild._native import cursor_sentinel_from_token as sentinel_from_token
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild._native import resolve_future_cursor_safety as apply_future_cursor_safety
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.types import CursorKind
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.cursor_algebra.types import BoundSentinel, CursorScalar
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.run.constants import CURSOR_HOUR_DIRECTIVE
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import RuntimeCursorInputRelation, RuntimeCursorSpec
 from sqlbuild.executor.run.types import RuntimeCursorWatermarkMode, WatermarkResolver
@@ -551,6 +553,10 @@ def cursor_text(*, value: str, cursor_format: str | None) -> str:
     stamp: datetime = datetime.fromisoformat(value)
     if stamp.tzinfo is not None:
         stamp = stamp.astimezone(UTC)
+    if CURSOR_HOUR_DIRECTIVE not in cursor_format and stamp.time() != datetime.min.time():
+        stamp += timedelta(days=1)
+    elif stamp.microsecond:
+        stamp += timedelta(seconds=1)
     return stamp.strftime(cursor_format)
 
 
@@ -811,20 +817,23 @@ def _query_eligible_target_max(
     eligible_sql: str = adapter.render_max_cursor_at_or_before(
         relation=target_relation,
         cursor_column=cursor_column,
-        maximum_allowed=render(value=horizon),
-        cursor_type=cursor_type,
-        is_date=isinstance(target_max, DateValue),
+        maximum_allowed=cursor_text(value=render(value=horizon), cursor_format=spec.cursor_format),
+        cursor_type=CursorKind.TEXT if spec.cursor_format else cursor_type,
+        is_date=spec.cursor_format is None and isinstance(target_max, DateValue),
     )
     cursor: Any = adapter.execute(
         connection=connection,
         sql=eligible_sql,
     )
     row: Any = cursor.fetchone()
-    return (
-        None
-        if row is None or row[0] is None
-        else parse(raw=row[0], cursor_type=CursorType.TIMESTAMP)
+    if row is None or row[0] is None:
+        return None
+    raw: Any = (
+        parse_text_cursor(value=row[0], cursor_format=spec.cursor_format)
+        if spec.cursor_format
+        else row[0]
     )
+    return parse(raw=raw, cursor_type=CursorType.TIMESTAMP)
 
 
 def _maximum_allowed_start(
