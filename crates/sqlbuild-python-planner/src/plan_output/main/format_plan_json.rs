@@ -24,7 +24,6 @@ use crate::plan_output::constants::{
 use crate::plan_output::main::any::any;
 use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
-use crate::plan_output::models::PlanJsonOptions;
 use crate::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
@@ -66,25 +65,29 @@ pub fn format_plan_json_keywords(
             Ok(None)
         }
     };
-    format_plan_json(&PlanJsonOptions {
-        plan: arguments.value("plan")?,
-        python_plan_entries: passed("python_plan_entries")?,
-        synced_copy: passed(SYNCED_COPY_KEY)?,
-        changed: passed(CHANGED_KEY)?,
-    })
+    format_plan_json(
+        arguments.value("plan")?,
+        passed("python_plan_entries")?,
+        passed(SYNCED_COPY_KEY)?,
+        passed(CHANGED_KEY)?,
+    )
 }
 
 /// The plan as one JSON document, `json.dumps(indent=2)`.
-pub fn format_plan_json(options: &PlanJsonOptions<'_>) -> PyResult<String> {
-    let py: Python<'_> = options.plan.py();
-    let plan: Bound<'_, PyAny> = options.plan.clone();
-    let python_entries: Vec<Bound<'_, PyAny>> = match &options.python_plan_entries {
+pub fn format_plan_json<'py>(
+    plan: Bound<'py, PyAny>,
+    python_plan_entries: Option<Bound<'py, PyAny>>,
+    synced_copy: Option<Bound<'py, PyAny>>,
+    changed: Option<Bound<'py, PyAny>>,
+) -> PyResult<String> {
+    let py: Python<'_> = plan.py();
+    let python_entries: Vec<Bound<'_, PyAny>> = match &python_plan_entries {
         Some(entries) => items(entries)?,
         None => Vec::new(),
     };
     let length = |field: &str| -> PyResult<usize> { native_field(&plan, field)?.len() };
     let synced_copy: Option<&Bound<'_, PyAny>> =
-        options.synced_copy.as_ref().filter(|copy| !copy.is_none());
+        synced_copy.as_ref().filter(|copy| !copy.is_none());
     let location_plan: bool = synced_copy.is_some();
     let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
         .iter()
@@ -169,7 +172,7 @@ pub fn format_plan_json(options: &PlanJsonOptions<'_>) -> PyResult<String> {
     if let Some(synced_copy) = synced_copy {
         result.set_item(SYNCED_COPY_KEY, synced_copy)?;
     }
-    if let Some(changed) = &options.changed {
+    if let Some(changed) = &changed {
         result.set_item(CHANGED_KEY, changed)?;
     }
     if native_field(&plan, IGNORE_AUDIT_FAILURES_KEY)?.is_truthy()? {

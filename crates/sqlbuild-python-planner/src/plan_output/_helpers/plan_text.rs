@@ -33,7 +33,7 @@ use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
-use crate::plan_output::models::PlanTextOptions;
+use crate::plan_output::models::PlanTextFlags;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -537,14 +537,17 @@ pub(crate) fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit
     })
 }
 
-pub(crate) fn report(options: &PlanTextOptions<'_>) -> PyResult<PlanTextReport> {
-    let plan: &Bound<'_, PyAny> = &options.plan;
+pub(crate) fn report(
+    plan: &Bound<'_, PyAny>,
+    (display_options, python_plan_entries): (Option<Bound<'_, PyAny>>, Option<Bound<'_, PyAny>>),
+    options: &PlanTextFlags,
+) -> PyResult<PlanTextReport> {
     let py: Python<'_> = plan.py();
-    let display_options: Bound<'_, PyAny> = match &options.display_options {
-        Some(given) if !given.is_none() => given.clone(),
+    let display_options: Bound<'_, PyAny> = match display_options {
+        Some(given) if !given.is_none() => given,
         _ => new_record(py, RecordId::DisplayOptions, (), None)?,
     };
-    let python_entries: Vec<Bound<'_, PyAny>> = match &options.python_plan_entries {
+    let python_entries: Vec<Bound<'_, PyAny>> = match &python_plan_entries {
         Some(entries) => items(entries)?,
         None => Vec::new(),
     };

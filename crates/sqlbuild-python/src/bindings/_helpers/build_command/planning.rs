@@ -39,7 +39,7 @@ use sqlbuild_python_front::compile_attachment::main::build_effective_connection_
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::refuse_unusable_windows::refuse_unusable_windows;
-use sqlbuild_python_planner::plan_output::models::PlanTextOptions;
+use sqlbuild_python_planner::plan_output::models::PlanTextFlags;
 use sqlbuild_python_project::graph::main::project::native_graph_from_edges::native_graph_from_edges;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
@@ -219,17 +219,18 @@ pub(crate) fn write_plan_text(
     let stream: Bound<'_, PyAny> =
         py.import("sys")?
             .getattr(if machine { "stderr" } else { "stdout" })?;
-    let plan_text: String = format_plan(&PlanTextOptions {
-        plan: native_field(pipeline, "plan_output")?,
-        full_refresh: native_field(&context.request, "full_refresh")?.is_truthy()?,
-        use_color: context.use_color,
-        include_header: true,
-        display_options: None,
-        python_plan_entries: Some(native_field(pipeline, "python_plan_entries")?),
-        include_direct_freshness_diagnostics: false,
-        include_completion: false,
-        changed_sections: None,
-    })?;
+    let plan_text: String = format_plan(
+        native_field(pipeline, "plan_output")?,
+        (None, Some(native_field(pipeline, "python_plan_entries")?)),
+        &PlanTextFlags {
+            full_refresh: native_field(&context.request, "full_refresh")?.is_truthy()?,
+            use_color: context.use_color,
+            include_header: true,
+            include_direct_freshness_diagnostics: false,
+            include_completion: false,
+            changed_sections: None,
+        },
+    )?;
     emit(&stream, &format!("\n{plan_text}\n\n"))
 }
 

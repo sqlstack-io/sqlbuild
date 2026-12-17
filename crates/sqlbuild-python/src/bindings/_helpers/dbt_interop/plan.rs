@@ -17,7 +17,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
-use sqlbuild_python_planner::plan_output::models::PlanTextOptions;
+use sqlbuild_python_planner::plan_output::models::PlanTextFlags;
 
 const BUILD_OPTIONS: (&[&str], &[&str]) = (
     &[
@@ -263,17 +263,18 @@ pub(crate) fn render_dbt_interop_plan(
         if text.sqlbuild_skip_reason.is_some() || plan_output.is_none() {
             None
         } else {
-            Some(format_plan(&PlanTextOptions {
-                plan: plan_output,
-                full_refresh: false,
-                use_color,
-                include_header: true,
-                display_options: Some(display.clone()),
-                python_plan_entries: None,
-                include_direct_freshness_diagnostics: true,
-                include_completion: false,
-                changed_sections: None,
-            })?)
+            Some(format_plan(
+                plan_output,
+                (Some(display.clone()), None),
+                &PlanTextFlags {
+                    full_refresh: false,
+                    use_color,
+                    include_header: true,
+                    include_direct_freshness_diagnostics: true,
+                    include_completion: false,
+                    changed_sections: None,
+                },
+            )?)
         };
     Ok(format!(
         "\n{}",
