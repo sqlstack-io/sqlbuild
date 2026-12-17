@@ -231,7 +231,11 @@ pub(crate) fn required_scalar<'py>(
 #[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
 pub(crate) fn compute_cursor_bounds<'py>(
     (cursor_snapshot, maximum_start_policy): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    (cursor_start, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
+    (cursor_start, (cursor_type, lookback, backfill_duration), cursor_grain): (
+        &Bound<'py, PyAny>,
+        (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        &Bound<'py, PyAny>,
+    ),
     (start_cursor_override, end_cursor_override): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     is_microbatch: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -250,6 +254,8 @@ pub(crate) fn compute_cursor_bounds<'py>(
     if !native_field(&cursor_snapshot, "watermarks_available")?.is_truthy()? {
         return Ok(py.None().into_bound(py));
     }
+    let replay_values = (cursor_type, lookback, backfill_duration);
+    let replay = &ReplayInputs::new(cursor_type, lookback, backfill_duration)?;
     let session = CursorSession::new(py)?;
     let cursor_type: Option<&str> = replay.cursor_type.as_deref();
     let grain = session.grain(cursor_grain)?;
@@ -291,7 +297,7 @@ pub(crate) fn compute_cursor_bounds<'py>(
     apply_maximum_start_policy(
         (bounds, cursor_snapshot),
         policy,
-        (cursor_start, replay, cursor_grain),
+        (cursor_start, replay_values, cursor_grain),
         !start_cursor_override.is_none(),
     )
 }

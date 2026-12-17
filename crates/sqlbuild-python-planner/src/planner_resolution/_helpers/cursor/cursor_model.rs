@@ -5,9 +5,7 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_phases::main::inputs::class_field::class_field;
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
-    ReplayInputs, compute_cursor_bounds,
-};
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::future_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::start_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_windows::cursor_inputs_without_rows;
@@ -225,7 +223,7 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
         (cursor_snapshot.clone(), policy),
         (
             &config(&model, "cursor_start")?,
-            &ReplayInputs::new(&cursor_type, &config(&model, "lookback")?, &duration)?,
+            (&cursor_type, &config(&model, "lookback")?, &duration),
             &cursor_grain,
         ),
         (start_override.clone(), end_override.clone()),

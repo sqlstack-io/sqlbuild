@@ -10,10 +10,8 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::duration;
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
-    ReplayInputs, compute_cursor_bounds,
-};
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::cursor::cursor_windows::normalize_cursor_snapshot_grain;
@@ -328,11 +326,11 @@ pub(crate) fn snapshot_bounds<'py>(
         (request.cursor_snapshot.clone(), policy),
         (
             &config_bound(model, "cursor_start")?,
-            &ReplayInputs::new(
+            (
                 &request.typing.0,
                 &request.lookback,
                 &backfill_duration(&inputs.backfill)?,
-            )?,
+            ),
             &request.typing.1,
         ),
         (inputs.overrides.0.clone(), inputs.overrides.1.clone()),

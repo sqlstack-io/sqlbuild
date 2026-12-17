@@ -56,7 +56,11 @@ const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
 pub(crate) fn apply_maximum_start_policy<'py>(
     (bounds, snapshot): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     policy: Bound<'py, PyAny>,
-    (cursor_start, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
+    (cursor_start, (cursor_type, lookback, backfill_duration), cursor_grain): (
+        &Bound<'py, PyAny>,
+        (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        &Bound<'py, PyAny>,
+    ),
     has_start_override: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = bounds.py();
@@ -70,7 +74,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     let clock = native_field(&policy, "invocation_time")?;
     if config.is_none()
         || native_field(&config, "max_ahead")?.is_none()
-        || replay.cursor_type.as_deref() != Some("timestamp")
+        || !cursor_type.eq("timestamp")?
         || clock.is_none()
         || has_start_override
         || physical.is_none()
@@ -130,7 +134,10 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                 &session.python_scalar(eligible)?,
                 &native_field(&bounds, "end")?,
             ),
-            (cursor_start, replay),
+            (
+                cursor_start,
+                &ReplayInputs::new(cursor_type, lookback, backfill_duration)?,
+            ),
             false,
         )?
     } else {
