@@ -141,10 +141,14 @@ pub(crate) fn build_dbt_interop_plan_keywords<'py>(
     build_dbt_interop_plan(
         (arguments.value("command")?, arguments.value("selection")?),
         (
-            arguments.value("dbt_command_argv")?,
-            arguments.value("dbt_ls_nodes")?,
-            arguments.value("dbt_required_selector_terms")?,
-            arguments.value("supplemental_dbt_command_argvs")?,
+            (
+                arguments.value("dbt_command_argv")?,
+                arguments.value("dbt_ls_nodes")?,
+            ),
+            (
+                arguments.value("dbt_required_selector_terms")?,
+                arguments.value("supplemental_dbt_command_argvs")?,
+            ),
         ),
         (
             arguments.value("sqlbuild_command_argvs")?,
@@ -157,11 +161,12 @@ pub(crate) fn build_dbt_interop_plan_keywords<'py>(
 /// Build a display-ready selection plan without dbt model state.
 pub(crate) fn build_dbt_interop_plan<'py>(
     (command, selection): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    (dbt_command_argv, dbt_ls_nodes, dbt_required_selector_terms, supplemental_dbt_command_argvs): (
-        Bound<'py, PyAny>,
-        Bound<'py, PyAny>,
-        Bound<'py, PyAny>,
-        Bound<'py, PyAny>,
+    (
+        (dbt_command_argv, dbt_ls_nodes),
+        (dbt_required_selector_terms, supplemental_dbt_command_argvs),
+    ): (
+        (Bound<'py, PyAny>, Bound<'py, PyAny>),
+        (Bound<'py, PyAny>, Bound<'py, PyAny>),
     ),
     (sqlbuild_command_argvs, sqlbuild_plan_output): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     warnings: Bound<'py, PyAny>,

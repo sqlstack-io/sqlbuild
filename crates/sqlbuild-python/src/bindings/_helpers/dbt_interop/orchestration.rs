@@ -218,10 +218,14 @@ pub(crate) fn plan_dbt_interop_command<'py>(
     build_dbt_interop_plan(
         (command, selection),
         (
-            PyTuple::new(py, argvs.dbt_command_argv)?.into_any(),
-            native_field(&full_listing, "nodes")?,
-            PyTuple::new(py, required_selector_terms)?.into_any(),
-            argv_tuples(py, argvs.supplemental_dbt_command_argvs)?,
+            (
+                PyTuple::new(py, argvs.dbt_command_argv)?.into_any(),
+                native_field(&full_listing, "nodes")?,
+            ),
+            (
+                PyTuple::new(py, required_selector_terms)?.into_any(),
+                argv_tuples(py, argvs.supplemental_dbt_command_argvs)?,
+            ),
         ),
         (
             argv_tuples(py, argvs.sqlbuild_command_argvs)?,

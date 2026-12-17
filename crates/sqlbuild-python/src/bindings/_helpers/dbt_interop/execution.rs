@@ -20,6 +20,8 @@ use crate::bindings::_helpers::dbt_interop::graph::{DbtCombinedGraph, texts};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 
+const MERGED_OPTIONS: (&[&str], &[&str]) = (&["command", "options", "routed_args", "plan"], &[]);
+
 /// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
 #[pyo3::pyfunction]
 #[pyo3(name = "build_merged_dbt_execution_argv", signature = (**options))]
@@ -41,8 +43,6 @@ fn build_merged_dbt_execution_argv_keywords<'py>(
         &arguments.value("options")?,
     )
 }
-
-const MERGED_OPTIONS: (&[&str], &[&str]) = (&["command", "options", "routed_args", "plan"], &[]);
 
 /// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
 pub(crate) fn build_merged_dbt_execution_argv<'py>(

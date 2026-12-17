@@ -9,8 +9,7 @@ use crate::references::main::render_source_read::render_source_read;
 use crate::references::main::render_source_relation::render_source_relation;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_analysis::auditing::main::replace_reference_calls::replace_reference_calls;
-/// Render audit SQL from unresolved markers over the model, seed and source locations,
-/// applying relation overrides first and reading sources through `adapter` when given.
+/// Render audit SQL from unresolved markers over the model, seed and source locations, applying relation overrides first and reading sources through `adapter` when given.
 pub fn render_audit_sql<'py>(
     unresolved_sql: &Bound<'py, PyAny>,
     (model_locations, seed_locations, source_map): (
