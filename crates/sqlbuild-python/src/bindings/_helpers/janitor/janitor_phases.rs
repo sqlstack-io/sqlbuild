@@ -114,7 +114,7 @@ pub(crate) fn compile_janitor_project<'py>(
             let project: Bound<'py, PyAny> = build_compiled_project(
                 py,
                 CompiledProjectRequest {
-                    selected_target: target.unbind(),
+                    selected_target: target.extract()?,
                     resolved_connection: native_field(&context, "connection_config")?.unbind(),
                     ..CompiledProjectRequest::of(
                         &native_field(invocation, "discovered_inputs")?,

@@ -391,26 +391,18 @@ impl<'py> Driver<'_, 'py> {
             &options.analysis_selection.clone(),
             &[("on_inputs_ready", on_inputs_ready)],
         )?;
-        let lineage_mode: Bound<'py, PyAny> = column_lineage_mode(
-            py,
-            if options.lineage_mode.eq(RICH_LINEAGE)? {
-                RICH_COLUMN_LINEAGE
-            } else {
-                FAST_COLUMN_LINEAGE
-            },
-        )?;
         let built: PyResult<Bound<'py, PyAny>> = within(&lifecycle, |_| {
             compiled_project_graph(
                 py,
                 CompiledProjectRequest {
-                    selected_target: options.selected_target.clone().unbind(),
+                    selected_target: options.selected_target.extract()?,
                     no_sql_validation: options.no_sql_validation.is_truthy()?,
                     skip_column_inference: native_field(
                         &options.profile_flags,
                         "skip_column_inference",
                     )?
                     .is_truthy()?,
-                    column_lineage_mode: lineage_mode.unbind(),
+                    rich_column_lineage: options.lineage_mode.eq(RICH_LINEAGE)?,
                     cli_vars: options.cli_vars.clone().unbind(),
                     analysis_selection: analysis_selection.unbind(),
                     ..CompiledProjectRequest::of(&discovered, &adapter)?

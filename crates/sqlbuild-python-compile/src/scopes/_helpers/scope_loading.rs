@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use pyo3::exceptions::{PyImportError, PyOSError, PyUnicodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyTuple};
+use pyo3::types::{PyCFunction, PyDict, PyTuple};
 
 use sqlbuild_host::entries::models::{AdapterHost, UserCodeHost};
 
@@ -79,14 +79,14 @@ pub(crate) fn compiled_index<'py>(
     let inputs: InputsRequest = InputsRequest {
         discovered_inputs: discovered.unbind(),
         adapter_context: adapter_context.unbind(),
-        selected_target: py.None(),
+        selected_target: None,
         cli_vars: py.None(),
-        run_id: py.None(),
-        no_sql_validation: PyBool::new(py, true).to_owned().into_any().unbind(),
-        defer_model_sql_validation: PyBool::new(py, true).to_owned().into_any().unbind(),
+        run_id: None,
+        no_sql_validation: true,
+        defer_model_sql_validation: true,
         external_sql_reference_resolver: py.None(),
         resolved_connection: PyDict::new(py).into_any().unbind(),
-        no_cache: PyBool::new(py, true).to_owned().into_any().unbind(),
+        no_cache: true,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

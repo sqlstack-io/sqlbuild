@@ -16,7 +16,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 /// Store a reusable full compile, or drop the stored one when it cannot be reused.
 pub fn write_reusable_compile<'py>(
     (attempt, output): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    outcome: &CommandOutcome<'py>,
+    outcome: &CommandOutcome,
     (input_reads, artifact_writes): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     json_output: Bound<'py, PyAny>,
 ) -> PyResult<()> {

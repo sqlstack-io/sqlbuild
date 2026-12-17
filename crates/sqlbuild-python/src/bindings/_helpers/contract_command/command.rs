@@ -90,7 +90,7 @@ fn select_resources<'py>(
     let project: Bound<'py, PyAny> = build_compiled_project(
         py,
         CompiledProjectRequest {
-            selected_target: native_field(request, "from_target")?.unbind(),
+            selected_target: native_field(request, "from_target")?.extract()?,
             cli_vars: native_field(request, "cli_vars")?.unbind(),
             resolved_connection: native_field(context, "connection_config")?.unbind(),
             analysis_selection: analysis.unbind(),

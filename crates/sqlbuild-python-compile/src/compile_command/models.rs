@@ -369,7 +369,7 @@ pub struct CompileFacts<'py> {
     pub(crate) artifact_writes: Bound<'py, PyAny>,
     pub(crate) compile_cache_enabled: bool,
     pub(crate) artifacts_written: bool,
-    pub(crate) dag_artifact_path: Bound<'py, PyAny>,
+    pub(crate) dag_artifact_path: Option<std::path::PathBuf>,
     pub(crate) json_output: Bound<'py, PyAny>,
 }
 

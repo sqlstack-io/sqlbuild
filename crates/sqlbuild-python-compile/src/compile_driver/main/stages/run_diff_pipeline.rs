@@ -3,7 +3,7 @@
 use crate::compile_driver::_helpers::stages::diff::diff_model_names;
 use crate::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use crate::compile_driver::models::CompiledProjectRequest;
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
 
 /// Compile both environments and resolve selected diffable model names.
@@ -23,7 +23,7 @@ pub fn run_diff_pipeline<'py>(
     };
     let compile = |target: &Bound<'py, PyAny>| -> PyResult<Bound<'py, PyAny>> {
         let request: CompiledProjectRequest = CompiledProjectRequest {
-            selected_target: target.clone().unbind(),
+            selected_target: target.extract()?,
             resolved_connection: resolved_connection.clone().unbind(),
             no_sql_validation,
             cli_vars: optional(cli_vars),

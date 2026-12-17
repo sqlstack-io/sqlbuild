@@ -75,7 +75,7 @@ fn compiled_environment<'py>(
     build_compiled_project(
         py,
         CompiledProjectRequest {
-            selected_target: target_name.clone().unbind(),
+            selected_target: target_name.extract()?,
             resolved_connection: native_field(&pipeline.connection, "config")?.unbind(),
             no_sql_validation: true,
             skip_column_inference: true,

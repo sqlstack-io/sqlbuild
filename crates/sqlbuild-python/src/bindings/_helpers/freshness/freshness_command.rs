@@ -310,7 +310,7 @@ pub(crate) fn run_freshness_command<'py>(
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
         CompiledProjectRequest {
-            selected_target: native_field(request, "selected_target")?.unbind(),
+            selected_target: native_field(request, "selected_target")?.extract()?,
             no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
             cli_vars: native_field(request, "cli_vars")?.unbind(),
             ..CompiledProjectRequest::of(&discovered, &adapter)?

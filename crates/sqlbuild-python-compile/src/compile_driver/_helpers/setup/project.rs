@@ -5,6 +5,7 @@ use crate::compile_driver::main::setup::attached_inputs::attached_inputs;
 use crate::compile_driver::main::setup::compile_adapter_context::compile_adapter_context;
 use crate::compile_driver::main::setup::project_graph::project_graph;
 use crate::compile_driver::main::stages::monotonic::monotonic;
+use pyo3::IntoPyObject;
 use std::collections::HashSet;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -78,10 +79,13 @@ impl CompiledProjectRequest {
         Ok(Self {
             discovered_inputs: arguments.value("discovered_inputs")?.unbind(),
             adapter: arguments.value("adapter")?.unbind(),
-            selected_target: arguments.value("selected_target")?.unbind(),
+            selected_target: arguments.value("selected_target")?.extract()?,
             no_sql_validation: arguments.flag("no_sql_validation")?,
             skip_column_inference: arguments.flag("skip_column_inference")?,
-            column_lineage_mode: lineage_mode(arguments)?.unbind(),
+            rich_column_lineage: {
+                let mode: Bound<'_, PyAny> = lineage_mode(arguments)?;
+                mode.eq(enum_member(mode.py(), RecordId::ColumnLineageMode, "RICH")?)?
+            },
             cli_vars: arguments.value("cli_vars")?.unbind(),
             external_sql_reference_resolver: arguments
                 .value("external_sql_reference_resolver")?
@@ -128,7 +132,10 @@ fn python_compiled_project<'py>(
     named_target_schema_strategy(
         discovered,
         adapter,
-        (request.selected_target.bind(py), request.cli_vars.bind(py)),
+        (
+            &request.selected_target.as_deref().into_pyobject(py)?,
+            request.cli_vars.bind(py),
+        ),
     )?;
     managed_loader_target_isolation(discovered, adapter, request.resolved_connection.bind(py))?;
     let selection: &Bound<'py, PyAny> = request.analysis_selection.bind(py);
@@ -153,7 +160,16 @@ fn python_compiled_project<'py>(
             inputs: compile_inputs.clone().unbind(),
             inference_profile: inference_profile.unbind(),
             skip_column_inference: py_bool(py, request.skip_column_inference).unbind(),
-            column_lineage_mode: request.column_lineage_mode.clone_ref(py),
+            column_lineage_mode: enum_member(
+                py,
+                RecordId::ColumnLineageMode,
+                if request.rich_column_lineage {
+                    "RICH"
+                } else {
+                    "FAST"
+                },
+            )?
+            .unbind(),
             analysis_cache_dir: native_field(&compile_inputs, "compile_cache_dir")?.unbind(),
             analysis_model_names: analysis_model_names.unbind(),
             stop: None,
@@ -181,7 +197,7 @@ fn targeted_project<'py>(
     preserved_loader_schemas(
         discovered,
         (
-            request.selected_target.bind(py),
+            &request.selected_target.as_deref().into_pyobject(py)?,
             &native_field(project, "effective_vars")?,
         ),
         &intermediate_loaders,
@@ -265,14 +281,14 @@ fn frontier_compile_inputs<'py>(
     let inputs: InputsRequest = InputsRequest {
         discovered_inputs: discovered.clone().unbind(),
         adapter_context: adapter_context.unbind(),
-        selected_target: request.selected_target.clone_ref(py),
+        selected_target: request.selected_target.clone(),
         cli_vars: request.cli_vars.clone_ref(py),
-        run_id: py.None(),
-        no_sql_validation: py_bool(py, request.no_sql_validation).unbind(),
-        defer_model_sql_validation: py_bool(py, true).unbind(),
+        run_id: None,
+        no_sql_validation: request.no_sql_validation,
+        defer_model_sql_validation: true,
         external_sql_reference_resolver: request.external_sql_reference_resolver.clone_ref(py),
         resolved_connection: request.resolved_connection.clone_ref(py),
-        no_cache: py_bool(py, no_cache).unbind(),
+        no_cache,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

@@ -2,8 +2,10 @@
 
 use crate::compile_driver::main::setup::attached_inputs::attached_inputs;
 use crate::compile_driver::models::InputsRequest;
+use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
+use pyo3::types::PyBool;
 use pyo3::types::{PyDict, PyTuple};
 use sqlbuild_host::entries::models::UserCodeHost;
 
@@ -88,7 +90,7 @@ pub(crate) fn compile_inputs<'py>(
     let discovered: Bound<'py, PyAny> = request.discovered_inputs.bind(py).clone();
     let adapter_context: Bound<'py, PyAny> = request.adapter_context.bind(py).clone();
     let target: TargetContext<'py> = target_context(request, &discovered, &adapter_context)?;
-    let run_id: Bound<'py, PyAny> = run_id(&request.run_id.bind(py).clone())?;
+    let run_id: Bound<'py, PyAny> = run_id(&request.run_id.as_deref().into_pyobject(py)?)?;
     let loaded_macros: Bound<'py, PyAny> = host_entry(py, UserCodeHost::LoadProjectMacros)?
         .call1((native_field(&discovered, "macro_files")?,))?;
     let syntax: Bound<'py, PyAny> = native_field(&adapter_context, "sql_lexical_syntax")?;
@@ -161,7 +163,9 @@ pub(crate) fn compile_inputs<'py>(
             ("effective_settings", target.settings.clone()),
             (
                 "no_sql_validation",
-                request.no_sql_validation.bind(py).clone(),
+                PyBool::new(py, request.no_sql_validation)
+                    .to_owned()
+                    .into_any(),
             ),
             (
                 "local_database_path_key",
@@ -205,8 +209,14 @@ fn target_context<'py>(
         &host_entry(py, UserCodeHost::TargetContextWithMacroCallStore)?,
         &[
             ("discovered_inputs", discovered.clone()),
-            ("selected_target", request.selected_target.bind(py).clone()),
-            ("no_cache", request.no_cache.bind(py).clone()),
+            (
+                "selected_target",
+                request.selected_target.as_deref().into_pyobject(py)?,
+            ),
+            (
+                "no_cache",
+                PyBool::new(py, request.no_cache).to_owned().into_any(),
+            ),
         ],
     )?;
     let target_name: Bound<'py, PyAny> = selected.get_item(0)?;
@@ -293,8 +303,12 @@ fn model_build<'py>(
         &discovered,
         &model_context,
         &native_project,
-        &request.no_sql_validation.bind(py),
-        &request.defer_model_sql_validation.bind(py),
+        &PyBool::new(py, request.no_sql_validation)
+            .to_owned()
+            .into_any(),
+        &PyBool::new(py, request.defer_model_sql_validation)
+            .to_owned()
+            .into_any(),
         &request.external_sql_reference_resolver.bind(py),
         &compile_cache_dir,
     )?
@@ -345,7 +359,9 @@ fn attached_resources<'py>(
             ],
         )?
         .into_any(),
-        &request.no_sql_validation.bind(py),
+        &PyBool::new(py, request.no_sql_validation)
+            .to_owned()
+            .into_any(),
         &native_field(
             adapter_context,
             "python_functions_inherit_default_namespace",

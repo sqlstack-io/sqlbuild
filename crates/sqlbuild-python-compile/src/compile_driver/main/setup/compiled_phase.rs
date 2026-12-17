@@ -53,7 +53,7 @@ pub fn compiled_phase<'py>(
             None => selection,
         };
         let request: CompiledProjectRequest = CompiledProjectRequest {
-            selected_target: native_field(&options, "selected_target")?.unbind(),
+            selected_target: native_field(&options, "selected_target")?.extract()?,
             no_sql_validation: native_field(&options, "no_sql_validation")?.is_truthy()?,
             cli_vars: native_field(&options, "cli_vars")?.unbind(),
             external_sql_reference_resolver: native_field(

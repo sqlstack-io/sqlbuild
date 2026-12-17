@@ -560,7 +560,7 @@ pub(crate) fn run_defer_clone_boundary_prephase(
     let project: Bound<'_, PyAny> = build_compiled_project(
         py,
         CompiledProjectRequest {
-            selected_target: native_field(request, "selected_target")?.unbind(),
+            selected_target: native_field(request, "selected_target")?.extract()?,
             no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
             analysis_selection: new_record_with(
                 py,

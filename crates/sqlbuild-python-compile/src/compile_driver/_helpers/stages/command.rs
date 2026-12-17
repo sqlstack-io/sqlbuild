@@ -174,7 +174,7 @@ pub(crate) fn compile_phases<'py>(
     let staging: bool = !skip_write
         && sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none();
     let (outcome, input_reads, artifact_writes): (
-        CommandOutcome<'py>,
+        CommandOutcome,
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
     ) = collect_compile_timings(|detailed_timings| {
@@ -202,7 +202,7 @@ pub(crate) fn compile_phases<'py>(
                     };
                     let reuse_timings: Bound<'py, PyAny> =
                         compile_reuse_timings(attempt)?.into_any();
-                    let outcome: CommandOutcome<'py> = compiled_with_status(
+                    let outcome: CommandOutcome = compiled_with_status(
                         (request, &recorders),
                         (status, output),
                         (total_start, &reuse_timings),
@@ -224,7 +224,7 @@ fn compiled_with_status<'py>(
     (request, recorders): (&Bound<'py, PyAny>, &Recorders<'py>),
     (status, output): (&Status<'py>, &Bound<'py, PyAny>),
     (total_start, reuse_timings): (f64, &Bound<'py, PyAny>),
-) -> PyResult<CommandOutcome<'py>> {
+) -> PyResult<CommandOutcome> {
     let py: Python<'py> = request.py();
     let project_dir: Bound<'py, PyAny> = native_field(request, "project_dir")?;
     let project_dir: Bound<'py, PyAny> = if project_dir.is_none() {
@@ -328,13 +328,13 @@ fn compiled_with_status<'py>(
     for skipped_note in skipped_notes.into_iter().flatten() {
         output.call_method1("print_stderr_line", (format!("note: {skipped_note}"),))?;
     }
-    let dag_artifact_path: Bound<'py, PyAny> =
+    let dag_artifact_path: Option<PathBuf> =
         if rules_failed || native_field(request, "dag_path")?.is_none() {
-            py.None().into_bound(py)
+            None
         } else {
-            resolved_dag_path(&project_dir, &native_field(request, "dag_path")?)?
+            Some(resolved_dag_path(&project_dir, &native_field(request, "dag_path")?)?.extract()?)
         };
-    let outcome: CommandOutcome<'py> = CommandOutcome {
+    let outcome: CommandOutcome = CommandOutcome {
         exit_code,
         compile_cache_enabled: !native_field(&analysis, "graph")?
             .getattr("project")?

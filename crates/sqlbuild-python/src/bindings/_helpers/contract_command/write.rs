@@ -151,7 +151,7 @@ fn applied<'py>(
     build_compiled_project(
         py,
         CompiledProjectRequest {
-            selected_target: native_field(result, "from_target")?.unbind(),
+            selected_target: native_field(result, "from_target")?.extract()?,
             resolved_connection: write.resolved_connection.clone().unbind(),
             cli_vars: write.cli_vars.clone().unbind(),
             analysis_selection: selection.unbind(),
