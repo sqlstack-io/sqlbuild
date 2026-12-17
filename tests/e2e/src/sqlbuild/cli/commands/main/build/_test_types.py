@@ -869,6 +869,16 @@ class StatelessSerialMicrobatchE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MicrobatchDeclaredTypeE2ETestCase:
+    """A microbatch model declaring a type its source does not produce, built over two loads."""
+
+    description: str
+    on_schema_change: str
+    expected_rows: tuple[tuple[object, ...], ...] = ((1, "a"), (2, "b"))
+    expected_id_type: str = "BIGINT"
+
+
+@dataclass(frozen=True)
 class MicrobatchReconciliationPolicyE2ETestCase:
     """Expected state facts after rebuilding with missing completion history."""
 

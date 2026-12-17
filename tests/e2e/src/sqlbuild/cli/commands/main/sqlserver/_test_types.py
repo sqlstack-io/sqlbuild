@@ -94,3 +94,25 @@ class SqlServerDecimalWideningE2ETestCase:
     expected_column: tuple[object, ...]
     expected_rows: tuple[tuple[object, ...], ...]
     expected_fragment: str = ""
+
+
+@dataclass(frozen=True)
+class SqlServerBareTextSeedE2ETestCase:
+    description: str
+    column_type: str
+    expected_type: tuple[str, int]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerBareTextModelE2ETestCase:
+    description: str
+    config: str
+    column_type: str
+    select_sql: str
+    stored_type_sql: str
+    expected_types: tuple[tuple[str, int], ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    # Schema finding kinds a plan after the builds reports; a sized declaration still reads as
+    # changed, since the catalog lists no lengths.
+    expected_plan_findings: tuple[str, ...] = ()

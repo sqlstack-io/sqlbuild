@@ -5,6 +5,9 @@ use std::collections::HashSet;
 use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
 
 use crate::analysis_route::main::stored_column_name::stored_column_name;
+use crate::planner_changes::constants::{
+    BARE_TEXT_DECLARATIONS, STORED_BARE_TEXT_DIALECT, STORED_BARE_TEXT_TYPE,
+};
 use crate::planner_changes::models::{
     BackfillFacts, SchemaChangeKind, SchemaColumnSource, SchemaColumns, SchemaFindingRow,
 };
@@ -83,6 +86,8 @@ pub(crate) struct Comparer<'a, 'b, E> {
     /// The name as the dialect compares it, so names it treats as one column match.
     pub(crate) key: fn(&str) -> String,
     pub(crate) findings: Vec<SchemaFindingRow>,
+    /// The adapter's analysis dialect.
+    pub(crate) dialect: Option<&'a str>,
     /// Whether an expected column type, then a warehouse-listed one, name the same type.
     pub(crate) types_equal: &'b mut dyn FnMut(&str, &str) -> Result<bool, E>,
 }
@@ -111,6 +116,8 @@ impl<E> Comparer<'_, '_, E> {
                 )),
                 Some((_, actual)) => {
                     if let Some(expected_type) = kind
+                        && !(source == SchemaColumnSource::Yml
+                            && stores_bare_text(self.dialect, expected_type, actual))
                         && !(self.types_equal)(expected_type, actual)?
                     {
                         self.findings.push(finding(
@@ -181,4 +188,16 @@ fn finding(
         expected_type,
         actual_type,
     }
+}
+
+/// Whether `dialect` stores the bare text `declared` as the `listed` type, as its Python adapter creates it.
+fn stores_bare_text(dialect: Option<&str>, declared: &str, listed: &str) -> bool {
+    dialect == Some(STORED_BARE_TEXT_DIALECT)
+        && BARE_TEXT_DECLARATIONS
+            .iter()
+            .any(|bare| declared.trim().eq_ignore_ascii_case(bare))
+        && listed
+            .split('(')
+            .next()
+            .is_some_and(|base| base.trim().eq_ignore_ascii_case(STORED_BARE_TEXT_TYPE))
 }

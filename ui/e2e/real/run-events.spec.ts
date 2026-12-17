@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { RealServer } from './server';
 
-// What a real server sends of a finished, failed, blocked, skipped, audited and cancelled run, recorded here: each run's status,
+// What a real server sends of a finished, failed, blocked, skipped, audited, lost and cancelled run, recorded here: each run's status,
 // why, and who cancelled it, and its events of the kinds the run log words for itself. It must match
 // src/lib/api/mock/run-events.json, which the run log's reading and the mock are checked against. When the server
 // changes what it sends this fails; record it again with SQB_RECORD_RUN_EVENTS=1 and review the diff.
@@ -49,6 +49,15 @@ test('the run log and the mock read runs as the server sends them', async () => 
 	await server.until('the audited run to end', async () => ended(await server.status(audited)));
 	const gated = server.startGroupRun('gated_job_group');
 	await server.until('the gated group run to end', async () => ended(await server.status(gated)));
+	// A worker stopped mid-build, as an out-of-memory kill would, loses its run.
+	const crashed = server.startGroupRun('crash_job_group');
+	let crashRun = '';
+	await server.until('crash_wait to start building', async () => {
+		crashRun = (await server.members(crashed)).find((m) => m.job_key === 'crash_job')?.run_id ?? '';
+		return !!crashRun && (await server.nodes(crashRun)).some((n) => n.node_key.endsWith('crash_wait') && n.status === 'running');
+	});
+	server.stopWorker(crashRun);
+	await server.until('the crashed group run to end', async () => ended(await server.status(crashed)));
 	// A person cancels the group while its hold job runs, which the group's cancel then stops.
 	const nightly = server.startGroupRun('nightly_job_group');
 	// Once its node has started, so the cancel stops the command itself, not the worker before it starts it.
@@ -72,8 +81,9 @@ test('the run log and the mock read runs as the server sends them', async () => 
 		answered[String(run.job_key)] = {
 			status: run.status,
 			// A group's reason gathers its members' errors, cut short at a length that depends on where the project's folder
-			// is; only what each part is about is kept. A job's reason is kept whole.
-			status_reason: typeof run.status_reason !== 'string' ? null : run.kind === 'job_group' ? run.status_reason.split('; ').map((part) => part.split(':')[0]).filter((part) => /^(\S+ (failed|was blocked|was skipped)|the group was cancelled by \S+)$/.test(part)).join('; ') : run.status_reason,
+			// is; only what each part is about is kept. A job's reason is kept whole, but for how a lost worker ended (its
+			// exit code, or none), which depends on how fast it is stopped.
+			status_reason: typeof run.status_reason !== 'string' ? null : run.kind === 'job_group' ? run.status_reason.split('; ').map((part) => part.split(':')[0]).filter((part) => /^(\S+ (failed|was blocked|was skipped)|the group was cancelled by \S+)$/.test(part)).join('; ') : run.status_reason.replace(/^the worker (exited with code \d+|stopped) without/, 'the worker <ended> without'),
 			cancelled_by: typeof run.cancelled_by === 'string' ? run.cancelled_by.replace(/^principal:.*/, 'principal:<tester>') : null,
 			canceller_name: run.canceller_name ?? null,
 			cancel_reason: run.cancel_reason ?? null,

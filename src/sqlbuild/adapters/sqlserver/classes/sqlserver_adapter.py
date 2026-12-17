@@ -119,6 +119,7 @@ from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelation
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
+from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapters.sqlserver._helpers.grants import (
     render_sqlserver_grants,
     render_sqlserver_view_revokes,
@@ -191,6 +192,7 @@ class SqlServerAdapter(
     adapter_name: ClassVar[str] = BuiltinAdapter.SQLSERVER.value
     comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
+    stored_bare_text_type: ClassVar[str | None] = "NVARCHAR(MAX)"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
@@ -2763,9 +2765,11 @@ class SqlServerAdapter(
         return True
 
     def render_seed_column_type(self, column_type: str) -> str:
-        """Seed columns load as their declared type."""
+        """Seed columns load as their declared type; a bare text type is NVARCHAR(MAX)."""
 
-        return column_type
+        return stored_declared_type(
+            declared=column_type, bare_text_type=self.stored_bare_text_type, stored=None
+        )
 
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
@@ -3340,7 +3344,8 @@ class SqlServerAdapter(
                 statement_recorder=statement_recorder,
             )
         column_defs: str = ", ".join(
-            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+            f"{self.render_identifier(col.name)} {self.render_seed_column_type(col.type)}"
+            for col in columns
         )
         create_sql: str = f"CREATE TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
