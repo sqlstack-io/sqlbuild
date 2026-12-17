@@ -31,6 +31,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedFailedBuildOutcome,
     ChangedInFlightOutcome,
     ChangedWarehouse,
+    DecimalWideningE2ETestCase,
     DeferCloneBuildE2ETestCase,
     PythonFanOutBuild,
     PythonItemFanOutBuild,
@@ -49,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 RAW_DATA_SCRIPT: str = "seed_raw_data.sql"
+DECIMAL_WIDENING_MODEL_PATH: str = "sql/models/arrivals.sql"
 DECLARED_ORDER_COLUMNS: str = (
     "ordered_at (type TIMESTAMP), order_id (type BIGINT), amount (type DECIMAL(18,3))"
 )
@@ -59,6 +61,24 @@ DECLARED_ORDER_SOURCE_SQL: str = (
 _FINGERPRINT_TABLE_DDL: str = DuckDbAdapter().render_create_fingerprint_table_sql(
     database=None, schema="main"
 )
+
+
+def decimal_widening_model(
+    test_case: DecimalWideningE2ETestCase, *, value: str, columns_config: str
+) -> str:
+    """The DuckShop fixture model with the case's policy, declared columns and value."""
+
+    model: str = (
+        REPO_ROOT / "benchmarks/duckshop/edge_cases/decimal_widening" / DECIMAL_WIDENING_MODEL_PATH
+    ).read_text(encoding="utf-8")
+    for fixture_text in ("  on_schema_change append_new_columns,\n", "SELECT 1.5 AS amount"):
+        assert fixture_text in model, (
+            f"the decimal widening fixture no longer holds {fixture_text!r}"
+        )
+    return model.replace(
+        "  on_schema_change append_new_columns,\n",
+        f"  on_schema_change {test_case.on_schema_change},\n{columns_config}",
+    ).replace("SELECT 1.5 AS amount", f"SELECT {value} AS amount")
 
 
 def take_raw_data_sql(project_dir: Path) -> str:

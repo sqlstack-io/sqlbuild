@@ -1,8 +1,9 @@
-"""Read Snowflake grants: replayed onto a view or a rebuilt table, and judged for loads."""
+"""Read Snowflake grants and governance: what a view or rebuilt table keeps, and loads."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from sqlbuild.adapter.contract.constants import OWNER_PRIVILEGE
@@ -18,6 +19,10 @@ _VIEW_PRIVILEGES: frozenset[str] = frozenset({"SELECT", "REFERENCES"})
 _GRANTEE_KEYWORDS: dict[str, str] = {"ROLE": "ROLE", "DATABASE_ROLE": "DATABASE ROLE"}
 _PRIVILEGE_COLUMN: int = 1
 _GRANTED_TO_COLUMN: int = 4
+_POLICY: re.Pattern[str] = re.compile(r"WITH ([A-Z]+(?: [A-Z]+)*?) POLICY (\S+?)(?=[\s,;)]|$)")
+_TAG: re.Pattern[str] = re.compile(r"WITH TAG \(((?:[^)']|'(?:[^']|'')*')*)\)")
+_HIDDEN_POLICY: str = "#unknown_policy"
+_HIDDEN_TAG: str = "#UNKNOWN_TAG"
 _GRANTEE_COLUMN: int = 5
 _GRANT_OPTION_COLUMN: int = 6
 _GRANT_OPTIONS: dict[str, bool] = {"true": True}
@@ -227,3 +232,37 @@ def has_secondary_roles(*, value: object) -> bool:
     except ValueError:
         return True
     return not isinstance(parsed, dict) or bool(parsed.get("roles") or parsed.get("value"))
+
+
+def ddl_attachments(ddl: str) -> tuple[str, ...]:
+    """Each policy and tag GET_DDL lists on the table or its columns, hidden ones included."""
+
+    found: list[str] = []
+    line: str
+    for line in ddl.splitlines():
+        where: str = f" on column {_column_name(line)}" if line.startswith("\t") else ""
+        kind: str
+        name: str
+        for kind, name in _POLICY.findall(line):
+            found.append(
+                f"a {kind.lower()} policy{where} this role cannot see"
+                if name.lower() == _HIDDEN_POLICY
+                else f"{kind.lower()} policy {name}{where}"
+            )
+        tags: str
+        for tags in _TAG.findall(line):
+            found.append(
+                f"tags{where} this role cannot see"
+                if _HIDDEN_TAG in tags
+                else f"tags ({tags}){where}"
+            )
+    return tuple(found)
+
+
+def _column_name(line: str) -> str:
+    """The column a GET_DDL column line defines, as it spells it."""
+
+    text: str = line.strip()
+    if text.startswith('"'):
+        return text[: text.index('"', 1) + 1]
+    return text.split(maxsplit=1)[0]

@@ -151,9 +151,9 @@ from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
-from sqlbuild.adapters.snowflake._helpers.governance import ddl_attachments
 from sqlbuild.adapters.snowflake._helpers.grants import (
     catalog_name,
+    ddl_attachments,
     has_secondary_roles,
     load_catalog,
     load_catalog_queries,
@@ -1519,8 +1519,7 @@ class SnowflakeAdapter(
         )
 
     def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
-        """Policies and tags set on the table or its columns stay with it when a rebuild swaps it
-        out; tags inherited from its schema or database apply to the rebuild too."""
+        """The policies and tags set on the table or its columns, which a rebuild leaves behind."""
 
         ddl: object = self.execute(
             connection=connection, sql=f"SELECT GET_DDL('TABLE', {self._quote_sql_string(live)})"

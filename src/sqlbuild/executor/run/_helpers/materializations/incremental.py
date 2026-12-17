@@ -821,8 +821,7 @@ def _apply_schema_change(
     declared_columns: tuple[ColumnInfo, ...],
     bound_views: BoundViewGuard | None = None,
 ) -> tuple[str, ...]:
-    """Inspect runtime schema diff, apply on_schema_change policy, return new warnings. A column
-    whose type the model declares and enforces is never widened to another type."""
+    """Inspect runtime schema diff, apply on_schema_change policy, return new warnings."""
 
     guard: BoundViewGuard = bound_views or BoundViewGuard()
 
@@ -990,8 +989,7 @@ def _apply_schema_change(
 def _decimal_widening(
     *, adapter: BaseAdapter, model_name: str, stored: ColumnInfo, incoming: ColumnInfo
 ) -> ColumnInfo | None:
-    """The decimal type `stored` widens to so it also holds `incoming`, or None when it is not two
-    decimals. A stored decimal that already holds the incoming values is returned unchanged."""
+    """The decimal type `stored` widens to so it also holds `incoming`, or None if not decimals."""
 
     union: tuple[int, int] | None = decimal_union(
         stored=stored.type, incoming=incoming.type, dialect=adapter.sql_analysis_dialect_name
@@ -1025,8 +1023,7 @@ def _split_decimal_widenings(
     declared_names: frozenset[str],
     model_name: str,
 ) -> tuple[list[ColumnInfo], list[ColumnInfo]]:
-    """Type changes that are not decimal widenings, then the target columns to widen. A target
-    decimal that already holds the incoming values is neither, so it is never narrowed."""
+    """Type changes that are not decimal widenings, then the target columns to widen."""
 
     remaining: list[ColumnInfo] = []
     widened: list[ColumnInfo] = []
@@ -1122,9 +1119,7 @@ def _rebuild_widened(
     statement_recorder: StatementRecorder,
     guard: BoundViewGuard,
 ) -> None:
-    """Copy the table into staging with `columns` cast wider, then promote it like a table build,
-    which keeps the live table's grants and owner, and write its comments again. A failed promotion
-    drops the copy while the live table remains."""
+    """Copy the table with `columns` cast wider, then promote it like a table build."""
 
     adapter: BaseAdapter = context.adapter
     targets: TableTargets = resolve_table_targets(
@@ -1213,8 +1208,7 @@ def _discard_rebuilt_copy(
     targets: TableTargets,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Drop the rebuilt copy beside a live table that remains, else say it is kept; a failure here
-    never replaces the error that stopped the rebuild."""
+    """Drop the rebuilt copy beside a live table that remains, else say it is kept."""
 
     adapter: BaseAdapter = context.adapter
     dropped: bool = False

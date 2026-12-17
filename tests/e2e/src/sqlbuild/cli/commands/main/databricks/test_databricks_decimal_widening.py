@@ -33,6 +33,12 @@ _COMMENTS: dict[str, object] = {"arrivals": "Arrivals.", "arrivals.amount": "Amo
 _WIDENING: str = "delta.enableTypeWidening"
 
 
+_GOVERNED_MODEL: str = (
+    "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append{layout});\n\n"
+    "SELECT 1 AS order_id, CAST({value} AS DECIMAL({precision},{scale})) AS amount\n"
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -127,12 +133,6 @@ def test_given_delta_decimal_when_new_values_need_more_room_then_it_widens_keepi
         assert databricks_relation_comments(schema_name) == test_case.expected_comments
     finally:
         cleanup_databricks_schema(schema_name=schema_name)
-
-
-_GOVERNED_MODEL: str = (
-    "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append{layout});\n\n"
-    "SELECT 1 AS order_id, CAST({value} AS DECIMAL({precision},{scale})) AS amount\n"
-)
 
 
 @pytest.mark.parametrize(

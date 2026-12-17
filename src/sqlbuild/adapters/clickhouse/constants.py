@@ -145,5 +145,4 @@ RUN_QUERIES_SQL: str = (
 CLUSTER_PROCESSES: str = "clusterAllReplicas({cluster}, system.processes)"
 LOCAL_PROCESSES: str = "system.processes"
 KILL_RUN_QUERY_SQL: str = "KILL QUERY{on_cluster} WHERE query_id = {query_id} ASYNC"
-# The table keys system.columns flags a column in, in its column order.
 TABLE_KEY_KINDS: tuple[str, ...] = ("sorting key", "primary key", "partition key", "sampling key")

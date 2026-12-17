@@ -1275,9 +1275,7 @@ class SqlServerAdapter(
     def column_alter_blockers(
         self, *, connection: Any, destination: str, column_names: tuple[str, ...]
     ) -> tuple[str, ...]:
-        """Indexes other than a clustered columnstore, the partition scheme of a partitioned heap,
-        user statistics, foreign keys, computed columns and schema-bound objects on a column each
-        refuse ALTER COLUMN."""
+        """The indexes, statistics, keys and bound objects that block ALTER COLUMN on a column."""
 
         table: str = f"OBJECT_ID(N'{destination.replace("'", "''")}')"
         names: str = ", ".join(f"N'{name.replace("'", "''")}'" for name in column_names)

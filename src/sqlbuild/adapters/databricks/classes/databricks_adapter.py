@@ -143,6 +143,7 @@ from sqlbuild.adapters.databricks.constants import (
     DELTA_COLUMN_MAPPING_PROPERTY,
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
+    DELTA_ENABLED_PROPERTY_VALUE,
     DELTA_RELATION_FORMAT,
     DESCRIBE_COMMENT_LABEL,
     DESCRIBE_DETAIL_ROW_WIDTH,
@@ -2778,11 +2779,10 @@ class DatabricksAdapter(
             rows: list[tuple[Any, ...]] = cursor.fetchall()
         finally:
             cursor.close()
-        return any(str(row[1]).lower() == "true" for row in rows)
+        return any(str(row[1]).lower() == DELTA_ENABLED_PROPERTY_VALUE for row in rows)
 
     def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
-        """A clone cannot replace a table that has a column mask or row filter; Unity Catalog tags
-        stay with the table."""
+        """The column masks and row filter a clone cannot carry; Unity Catalog tags stay."""
 
         catalog: str | None
         schema: str
@@ -2813,16 +2813,16 @@ class DatabricksAdapter(
     ) -> tuple[str, ...]:
         """A clone keeps none of the live table's own properties."""
 
-        properties: tuple[dict[str, str], ...] = tuple(
-            {
-                str(row[0]): str(row[1])
-                for row in self.execute(
-                    connection=connection, sql=f"SHOW TBLPROPERTIES {relation}"
-                ).fetchall()
-            }
-            for relation in (live, rebuilt)
+        return property_losses(
+            live=self._table_properties(connection=connection, relation=live),
+            rebuilt=self._table_properties(connection=connection, relation=rebuilt),
         )
-        return property_losses(live=properties[0], rebuilt=properties[1])
+
+    def _table_properties(self, *, connection: Any, relation: str) -> dict[str, str]:
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW TBLPROPERTIES {relation}"
+        ).fetchall()
+        return {str(row[0]): str(row[1]) for row in rows}
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

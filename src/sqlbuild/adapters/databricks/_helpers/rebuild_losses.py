@@ -1,5 +1,4 @@
-"""What replacing a live Databricks table with a rebuilt copy would drop: its column masks, its
-row filter, and the table properties set on it that the copy does not have."""
+"""The table properties a rebuilt copy of a live Databricks table would drop."""
 
 from __future__ import annotations
 
@@ -24,8 +23,7 @@ _MANAGED_PROPERTIES: frozenset[str] = frozenset(
 
 
 def property_losses(*, live: dict[str, str], rebuilt: dict[str, str]) -> tuple[str, ...]:
-    """Each property set on the live table that the copy lacks or sets differently, skipping the
-    ones Delta and Unity Catalog write with a value of their own for each table."""
+    """Each user-set live table property that the copy lacks or sets differently."""
 
     return tuple(
         f"table property '{name}' = '{value}'"
@@ -37,10 +35,11 @@ def property_losses(*, live: dict[str, str], rebuilt: dict[str, str]) -> tuple[s
 def name_parts(qualified: str) -> tuple[str | None, str, str]:
     """The catalog, schema and table of a backtick-quoted two- or three-part name."""
 
-    parts: list[str] = qualified.strip("`").split("`.`")
-    if len(parts) == 2:
-        return None, parts[0], parts[1]
-    return parts[0], parts[1], parts[2]
+    catalog: list[str]
+    schema: str
+    table: str
+    *catalog, schema, table = qualified.strip("`").split("`.`")
+    return (catalog[0] if catalog else None), schema, table
 
 
 def _managed(name: str) -> bool:

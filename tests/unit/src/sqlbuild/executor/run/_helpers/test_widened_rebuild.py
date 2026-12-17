@@ -47,12 +47,12 @@ class _PromotionFailedError(Exception):
     [
         WidenedRebuildFailureTestCase(
             description="a live table that survives the failure keeps no copy beside it",
-            promotion_drops_live=False,
+            promotion_sql="SELECT 1",
             expected_tables=("arrivals",),
         ),
         WidenedRebuildFailureTestCase(
             description="the copy is kept when the failed promotion left no live table",
-            promotion_drops_live=True,
+            promotion_sql="DROP TABLE main.arrivals",
             expected_tables=("arrivals__staging",),
         ),
     ],
@@ -66,8 +66,7 @@ def test_given_failed_promotion_when_rebuilding_a_widened_table_then_copy_is_dro
     connection.execute("CREATE TABLE main.arrivals AS SELECT CAST(1.5 AS DECIMAL(2,1)) AS amount")
 
     def failing_promotion(**_: Any) -> None:
-        if test_case.promotion_drops_live:
-            connection.execute("DROP TABLE main.arrivals")
+        connection.execute(test_case.promotion_sql)
         raise _PromotionFailedError
 
     monkeypatch.setattr(incremental_module, "promote_relation_to_destination", failing_promotion)

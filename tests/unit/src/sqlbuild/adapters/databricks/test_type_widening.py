@@ -17,6 +17,18 @@ from tests.unit.src.sqlbuild.adapters.helpers import FetchedRows
 _SQL: str = "SHOW TBLPROPERTIES main.mart.orders ('delta.enableTypeWidening')"
 
 
+_MASK_SQL: str = (
+    "SELECT column_name, mask_name FROM `main`.information_schema.column_masks "
+    "WHERE table_schema = 'mart' AND table_name = 'orders'"
+)
+_MANAGED: list[tuple[str, str]] = [
+    ("delta.minWriterVersion", "7"),
+    ("delta.rowTracking.materializedRowIdColumnName", "_row-id-col-1"),
+    ("io.unitycatalog.tableId", "table-1"),
+    ("clusteringColumns", "[]"),
+]
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -66,18 +78,6 @@ def test_given_delta_table_when_widening_a_decimal_then_the_property_decides_in_
         test_case.expected_sql,
         True,
     )
-
-
-_MASK_SQL: str = (
-    "SELECT column_name, mask_name FROM `main`.information_schema.column_masks "
-    "WHERE table_schema = 'mart' AND table_name = 'orders'"
-)
-_MANAGED: list[tuple[str, str]] = [
-    ("delta.minWriterVersion", "7"),
-    ("delta.rowTracking.materializedRowIdColumnName", "_row-id-col-1"),
-    ("io.unitycatalog.tableId", "table-1"),
-    ("clusteringColumns", "[]"),
-]
 
 
 @pytest.mark.parametrize(
@@ -160,7 +160,7 @@ def test_given_live_delta_table_when_widening_rebuilds_it_then_names_what_the_cl
 ) -> None:
     rebuilt: str = "`main`.`mart`.`orders__sqb_staging`"
     rows: dict[str, list[tuple[str, str]]] = {
-        "SELECT column_name": test_case.masks,
+        "SELECT column_name, mask_name": test_case.masks,
         "SELECT filter_name": test_case.filters,
         f"SHOW TBLPROPERTIES {test_case.live}": test_case.live_properties,
         f"SHOW TBLPROPERTIES {rebuilt}": test_case.rebuilt_properties,
@@ -170,7 +170,7 @@ def test_given_live_delta_table_when_widening_rebuilds_it_then_names_what_the_cl
     def execute(*, connection: object, sql: str) -> FetchedRows:
         del connection
         executed.append(sql)
-        return FetchedRows(next(found for start, found in rows.items() if sql.startswith(start)))
+        return FetchedRows(rows[sql.split(" FROM ", 1)[0]])
 
     adapter: DatabricksAdapter = DatabricksAdapter()
     monkeypatch.setattr(adapter, "execute", execute)

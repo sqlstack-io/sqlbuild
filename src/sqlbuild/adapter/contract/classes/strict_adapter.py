@@ -249,8 +249,7 @@ class StrictAdapter(
         return ()
 
     def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
-        """Optional: what replacing `live` with any rebuilt copy would drop beyond the grants,
-        owner and comments a rebuild keeps, such as a security policy; read before the copy."""
+        """Optional: what any rebuilt copy of `live` drops beyond grants, owner and comments."""
 
         del connection, live
         return ()
@@ -258,8 +257,7 @@ class StrictAdapter(
     def widened_rebuild_losses(
         self, *, connection: Any, live: str, rebuilt: str
     ) -> tuple[str, ...]:
-        """Optional: what replacing `live` with its `rebuilt` copy would drop that only a
-        comparison of the two shows, such as a table property the copy sets differently."""
+        """Optional: what swapping `live` for `rebuilt` drops that only comparing them shows."""
 
         del connection, live, rebuilt
         return ()

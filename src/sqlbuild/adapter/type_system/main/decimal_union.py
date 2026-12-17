@@ -8,8 +8,7 @@ from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 def decimal_union(
     *, stored: str, incoming: str, dialect: TypeDialect | str | None
 ) -> tuple[int, int] | None:
-    """`(precision, scale)` keeping the larger integer digits and scale, or None unless both are
-    decimals of known precision and scale. The precision may exceed what the warehouse allows."""
+    """`(precision, scale)` keeping both types' larger integer digits and scale, else None."""
 
     left: NormalizedType = normalize_type(type_sql=stored, dialect=dialect)
     right: NormalizedType = normalize_type(type_sql=incoming, dialect=dialect)

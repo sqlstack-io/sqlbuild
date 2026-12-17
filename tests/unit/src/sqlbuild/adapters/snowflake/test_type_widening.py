@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from sqlbuild.adapter.contract.models import ColumnInfo
-from sqlbuild.adapters.snowflake._helpers.governance import ddl_attachments
+from sqlbuild.adapters.snowflake._helpers.grants import ddl_attachments
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeRebuildLossesTestCase,

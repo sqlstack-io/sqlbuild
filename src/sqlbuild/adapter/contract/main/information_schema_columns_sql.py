@@ -12,8 +12,7 @@ def information_schema_columns_sql(
     uppercase_catalog: bool = False,
     numeric_detail: bool = False,
 ) -> str:
-    """Select ``name``'s columns in order; ``uppercase_catalog`` suits case-sensitive catalogs.
-    ``numeric_detail`` also selects each column's numeric precision and scale."""
+    """Select ``name``'s columns in order, with numeric precision and scale on request."""
 
     def word(text: str) -> str:
         return text.upper() if uppercase_catalog else text
