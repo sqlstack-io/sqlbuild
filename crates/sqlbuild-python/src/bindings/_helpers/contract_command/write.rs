@@ -136,7 +136,7 @@ fn applied<'py>(
     let py: Python<'py> = result.py();
     write_all(updates)?;
     let discovered: Bound<'py, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&write.project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&write.project_dir)?)?;
     if write.adapter.is_none() {
         return Ok(());
     }

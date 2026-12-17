@@ -135,7 +135,7 @@ pub(crate) fn resolve_build_context<'py>(
                 &DiscoveryRequest {
                     extract_output_column_locations: false,
                     secret_policy: SecretPolicy::Defer,
-                    ..DiscoveryRequest::of(&project_dir)
+                    ..DiscoveryRequest::of(&project_dir)?
                 },
             )
         })?;

@@ -148,7 +148,7 @@ fn invocation<'py>(
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
     let discovered: Bound<'py, PyAny> = if supplied.is_none() {
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?
     } else {
         supplied
     };

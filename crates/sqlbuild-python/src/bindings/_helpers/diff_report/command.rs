@@ -92,7 +92,7 @@ fn resolve_invocation<'py>(
     let discovered: Bound<'py, PyAny> = if query_mode {
         discover_project_configuration(py, &project_dir)?
     } else {
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?
     };
     reject_unit_test_selectors(
         &native_field(request, "select")?,

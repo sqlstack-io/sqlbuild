@@ -53,7 +53,7 @@ pub(crate) fn project_adapter<'py>(
     let py: Python<'py> = project_dir.py();
     let request: DiscoveryRequest = DiscoveryRequest {
         extract_output_column_locations: false,
-        ..DiscoveryRequest::of(project_dir)
+        ..DiscoveryRequest::of(project_dir)?
     };
     let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     let adapter_name: Bound<'py, PyAny> = resolve_effective_adapter_name(

@@ -30,8 +30,15 @@ fn discover_project_inputs_keywords<'py>(
         ),
     )?;
     let request: DiscoveryRequest = DiscoveryRequest {
-        project_dir: arguments.value("project_dir")?.unbind(),
-        sql_analysis_enabled_override: arguments.value("sql_analysis_enabled_override")?.unbind(),
+        project_dir: arguments.value("project_dir")?.extract()?,
+        sql_analysis_enabled_override: {
+            let value: Bound<'py, PyAny> = arguments.value("sql_analysis_enabled_override")?;
+            if value.is_none() {
+                None
+            } else {
+                Some(value.is_truthy()?)
+            }
+        },
         extract_output_column_locations: !arguments.passed("extract_output_column_locations")?
             || arguments.flag("extract_output_column_locations")?,
         secret_policy: if arguments.passed("secret_policy")? {

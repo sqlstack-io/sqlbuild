@@ -40,13 +40,13 @@ pub(crate) fn project_adapter<'py>(
     };
     let discovered: Bound<'py, PyAny> = match inputs {
         ProjectInputs::Discovered => {
-            discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?
+            discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?
         }
         ProjectInputs::DiscoveredDeferringSecrets => discover_project_inputs(
             py,
             &DiscoveryRequest {
                 secret_policy: SecretPolicy::Defer,
-                ..DiscoveryRequest::of(&project_dir)
+                ..DiscoveryRequest::of(&project_dir)?
             },
         )?,
         ProjectInputs::Configuration => discover_connection_configuration(py, &project_dir)?,

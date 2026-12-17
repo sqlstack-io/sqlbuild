@@ -40,7 +40,7 @@ fn compiled_target_project<'py>(
     let project_dir: Bound<'py, PyAny> = project_dir.into_pyobject(py)?.into_any();
     let request: DiscoveryRequest = DiscoveryRequest {
         secret_policy: SecretPolicy::Defer,
-        ..DiscoveryRequest::of(&project_dir)
+        ..DiscoveryRequest::of(&project_dir)?
     };
     let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(

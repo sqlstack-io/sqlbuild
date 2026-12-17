@@ -325,18 +325,14 @@ impl<'py> Driver<'_, 'py> {
     fn discover(&self) -> PyResult<(Bound<'py, PyAny>, u64)> {
         let py: Python<'py> = self.py;
         let started: Instant = Instant::now();
-        let override_analysis: Py<PyAny> =
-            if native_field(&self.options.profile_flags, "skip_discovery_sql_analysis")?
+        let override_analysis: Option<bool> =
+            native_field(&self.options.profile_flags, "skip_discovery_sql_analysis")?
                 .is_truthy()?
-            {
-                PyBool::new(py, false).to_owned().into_any().unbind()
-            } else {
-                py.None()
-            };
+                .then_some(false);
         let request: DiscoveryRequest = DiscoveryRequest {
             sql_analysis_enabled_override: override_analysis,
             extract_output_column_locations: false,
-            ..DiscoveryRequest::of(&self.options.project_dir)
+            ..DiscoveryRequest::of(&self.options.project_dir)?
         };
         let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
         reject_unit_test_selectors(&self.select, &self.exclude, &discovered)?;

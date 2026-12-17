@@ -111,7 +111,7 @@ pub(crate) fn discover_project<'py>(
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
     let discovered: Bound<'py, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let selectors: Bound<'py, PyAny> = native_field(request, "selectors")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&selectors.clone(), &exclude.clone(), &discovered.clone())?;

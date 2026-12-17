@@ -95,11 +95,8 @@ pub(crate) fn sql_expansion_inputs(sources: ExpansionSources<'_>) -> PyResult<Sq
         None => discover_project_inputs(
             py,
             &DiscoveryRequest {
-                sql_analysis_enabled_override: PyBool::new(py, false)
-                    .to_owned()
-                    .into_any()
-                    .unbind(),
-                ..DiscoveryRequest::of(&sources.project_dir)
+                sql_analysis_enabled_override: Some(false),
+                ..DiscoveryRequest::of(&sources.project_dir)?
             },
         )?,
     };

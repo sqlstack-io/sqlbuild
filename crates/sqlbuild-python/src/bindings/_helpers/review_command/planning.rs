@@ -191,7 +191,7 @@ pub(crate) fn discover<'py>(
         _ => std::env::current_dir()?.into_pyobject(py)?,
     };
     let discovered: Bound<'py, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     Ok((project_dir, discovered))
 }
 

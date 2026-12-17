@@ -332,7 +332,7 @@ pub(crate) fn debug_dbt_from_project(
     (stdout, stderr): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
 ) -> PyResult<i64> {
     let py: Python<'_> = project_dir.py();
-    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(project_dir))?;
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?)?;
     let dbt_args: Vec<String> = dbt_argv
         .try_iter()?
         .map(|arg| arg?.extract())

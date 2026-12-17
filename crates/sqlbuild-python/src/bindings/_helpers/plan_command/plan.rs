@@ -188,7 +188,7 @@ fn resolve_invocation<'py>(
             let request: DiscoveryRequest = DiscoveryRequest {
                 extract_output_column_locations: false,
                 secret_policy: SecretPolicy::Defer,
-                ..DiscoveryRequest::of(&project_dir)
+                ..DiscoveryRequest::of(&project_dir)?
             };
             discover_project_inputs(py, &request)
         })?,

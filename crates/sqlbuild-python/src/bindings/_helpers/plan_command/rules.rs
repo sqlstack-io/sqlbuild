@@ -149,7 +149,7 @@ fn rule_inputs<'py>(
 ) -> PyResult<RuleInputs<'py>> {
     let py: Python<'py> = request.py();
     let discovered: Bound<'py, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let select: Bound<'py, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&select, &exclude, &discovered)?;

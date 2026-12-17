@@ -80,7 +80,7 @@ fn invocation_context<'py>(
             py,
             &DiscoveryRequest {
                 secret_policy: SecretPolicy::Defer,
-                ..DiscoveryRequest::of(&project_dir)
+                ..DiscoveryRequest::of(&project_dir)?
             },
         )?,
     };

@@ -366,7 +366,7 @@ pub(crate) fn run_contract_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
         imported(py, "pathlib", "Path")?.call_method0("cwd")?
     };
     let discovered: Bound<'_, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     reject_unit_test_selectors(
         &native_field(request, "select")?,
         &native_field(request, "exclude")?,

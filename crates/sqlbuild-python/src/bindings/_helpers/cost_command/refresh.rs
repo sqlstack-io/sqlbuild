@@ -118,7 +118,7 @@ fn refresh(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     }
     let target_name: Bound<'_, PyAny> = native_field(&record, "target_name")?;
     let discovered: Bound<'_, PyAny> =
-        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let target_config: Bound<'_, PyAny> = build_effective_target_config(
         &discovered.clone(),
         Some(target_name.clone()).filter(|value| !value.is_none()),

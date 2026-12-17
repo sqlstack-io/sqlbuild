@@ -326,9 +326,9 @@ pub(crate) fn resolve_lint_inputs<'py>(
         return path_scoped_inputs(project_dir, &directory, paths);
     }
     let request: DiscoveryRequest = DiscoveryRequest {
-        sql_analysis_enabled_override: PyBool::new(py, false).to_owned().into_any().unbind(),
+        sql_analysis_enabled_override: Some(false),
         extract_output_column_locations: false,
-        ..DiscoveryRequest::of(project_dir)
+        ..DiscoveryRequest::of(project_dir)?
     };
     let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     reject_unit_test_selectors(

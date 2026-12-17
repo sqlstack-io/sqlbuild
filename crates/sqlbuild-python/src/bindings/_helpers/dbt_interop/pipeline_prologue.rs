@@ -91,7 +91,7 @@ pub(crate) fn resolve_dbt_execution_invocation<'py>(
     let parsed = parse_dbt_execution_args(&command, &native_field(request, "args")?)?;
     let routed = route_dbt_interop_args(py, &command, &parsed)?;
     let project_dir = native_field(request, "project_dir")?;
-    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(&project_dir))?;
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let dbt_args: Vec<String> = native_field(&routed, "dbt_args")?
         .try_iter()?
         .map(|arg| arg?.extract())

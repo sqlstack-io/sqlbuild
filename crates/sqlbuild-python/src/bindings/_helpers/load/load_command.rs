@@ -57,7 +57,7 @@ pub(crate) fn run_load_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> Py
     let discovery: DiscoveryRequest = DiscoveryRequest {
         extract_output_column_locations: false,
         secret_policy: SecretPolicy::Defer,
-        ..DiscoveryRequest::of(&project_dir)
+        ..DiscoveryRequest::of(&project_dir)?
     };
     let discovered: Bound<'_, PyAny> = discover_project_inputs(py, &discovery)?;
     let select: Bound<'_, PyAny> = native_field(request, "select")?;

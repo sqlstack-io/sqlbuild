@@ -9,7 +9,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_analysis::lineage_command::constants::{
     BOTH_DIRECTIONS, COLUMN_TARGET_SEPARATOR, DOWNSTREAM_DIRECTION, MODEL_RESOURCE_TYPE,
     RICH_STATUS_MODEL_THRESHOLD, SELECTOR_INTERSECTION_MARKER, UPSTREAM_DIRECTION,
@@ -146,9 +146,9 @@ fn discover<'py>(
     analysis_override: Option<bool>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let request: DiscoveryRequest = DiscoveryRequest {
-        sql_analysis_enabled_override: analysis_override.into_py_any(py)?,
+        sql_analysis_enabled_override: analysis_override,
         extract_output_column_locations: false,
-        ..DiscoveryRequest::of(project_dir)
+        ..DiscoveryRequest::of(project_dir)?
     };
     discover_project_inputs(py, &request)
 }

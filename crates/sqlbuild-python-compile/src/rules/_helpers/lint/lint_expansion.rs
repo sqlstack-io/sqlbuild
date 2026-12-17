@@ -2,7 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::{PyBool, PyDict};
+use pyo3::types::PyDict;
 use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::compile_attachment::main::present::present;
@@ -82,12 +82,9 @@ fn expansion_inputs(sources: LintExpansionSources<'_>) -> PyResult<SqlExpansionI
         Some(discovered) => discovered,
         None => {
             let request: DiscoveryRequest = DiscoveryRequest {
-                sql_analysis_enabled_override: PyBool::new(py, false)
-                    .to_owned()
-                    .into_any()
-                    .unbind(),
+                sql_analysis_enabled_override: Some(false),
                 extract_output_column_locations: false,
-                ..DiscoveryRequest::of(&project_dir)
+                ..DiscoveryRequest::of(&project_dir)?
             };
             discover_project_inputs(py, &request)?
         }

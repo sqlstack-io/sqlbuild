@@ -145,7 +145,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
     checked_step(DISCOVERING)?;
     let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
         supplied if !supplied.is_none() => supplied,
-        _ => discover_project_inputs(py, &DiscoveryRequest::of(&&project_dir))?,
+        _ => discover_project_inputs(py, &DiscoveryRequest::of(&&project_dir)?)?,
     };
     let as_target: Bound<'py, PyAny> = native_field(request, "as_target")?;
     validate_preview_target(

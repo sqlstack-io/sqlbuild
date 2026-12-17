@@ -89,7 +89,7 @@ fn write_base_definition_snapshot(
     let vars: Bound<'_, PyAny> = arguments.value("cli_vars")?;
     let discovered: Bound<'_, PyAny> = unchecked_declarations(&discover_project_inputs(
         py,
-        &DiscoveryRequest::of(&directory),
+        &DiscoveryRequest::of(&directory)?,
     )?)?;
     let target: Bound<'_, PyAny> = if target_defined(&discovered, &target)? {
         target

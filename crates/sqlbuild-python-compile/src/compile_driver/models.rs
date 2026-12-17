@@ -28,6 +28,7 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// Semantic analysis cache outcome counts for one invocation.
 #[derive(Debug)]
@@ -337,22 +338,24 @@ pub struct UnbuiltFunctions {
 }
 
 /// What one project discovery reads: the project directory and the options callers may set.
+#[derive(Debug)]
 pub struct DiscoveryRequest {
-    pub project_dir: Py<PyAny>,
-    pub sql_analysis_enabled_override: Py<PyAny>,
+    pub project_dir: PathBuf,
+    /// Whether SQL analysis runs during discovery, or `None` to follow the project's settings.
+    pub sql_analysis_enabled_override: Option<bool>,
     pub extract_output_column_locations: bool,
     pub secret_policy: SecretPolicy,
 }
 
 impl DiscoveryRequest {
     /// Discovery of `project_dir` with every option at its default.
-    pub fn of(project_dir: &Bound<'_, PyAny>) -> Self {
-        Self {
-            project_dir: project_dir.clone().unbind(),
-            sql_analysis_enabled_override: project_dir.py().None(),
+    pub fn of(project_dir: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Ok(Self {
+            project_dir: project_dir.extract()?,
+            sql_analysis_enabled_override: None,
             extract_output_column_locations: true,
             secret_policy: SecretPolicy::Require,
-        }
+        })
     }
 }
 
