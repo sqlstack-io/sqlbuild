@@ -9,9 +9,25 @@ use sqlbuild_core::progress::main::execution_header_text::execution_header_text;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// Write an execution header for command progress output.
+pub fn write_execution_header(
+    stream: &Bound<'_, PyAny>,
+    style: CliStyle,
+    (command, target, concurrency): (&str, Option<&str>, i64),
+    engines: Option<&str>,
+) -> PyResult<()> {
+    let text: String = execution_header_text(style, (command, target, concurrency), engines);
+    stream.call_method1("write", (text,))?;
+    stream.call_method0("flush")?;
+    Ok(())
+}
+
+/// Python entry for `write_execution_header`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn write_execution_header(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<()> {
+#[pyo3(name = "write_execution_header", signature = (**options))]
+pub fn write_execution_header_keywords(
+    py: Python<'_>,
+    options: Option<Bound<'_, PyDict>>,
+) -> PyResult<()> {
     let arguments: KeywordArguments<'_> =
         KeywordArguments::read(py, "write_execution_header", options, HEADER_OPTIONS)?;
     let command: String = arguments.value("command")?.extract()?;
@@ -24,13 +40,10 @@ pub fn write_execution_header(py: Python<'_>, options: Option<Bound<'_, PyDict>>
         true => arguments.value("engines")?.extract()?,
         false => None,
     };
-    let text: String = execution_header_text(
+    write_execution_header(
+        &arguments.value("stream")?,
         style,
         (&command, target.as_deref(), concurrency),
         engines.as_deref(),
-    );
-    let stream: Bound<'_, PyAny> = arguments.value("stream")?;
-    stream.call_method1("write", (text,))?;
-    stream.call_method0("flush")?;
-    Ok(())
+    )
 }

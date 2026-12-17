@@ -29,15 +29,35 @@ pub fn resolve_static_relation_context<'py>(
             ],
         ),
     )?;
+    static_relation_context(
+        (
+            args.value("project")?,
+            Dialect::passed(args.value("dialect")?)?,
+            args.value("scope")?,
+        ),
+        args.value("deferral")?,
+        (args.value("project_config")?, args.value("local_config")?),
+        args.value("relation_keys")?,
+    )
+}
+
+/// Canonical locations and source routing for one static command scope.
+pub fn static_relation_context<'py>(
+    (project, dialect, scope): (Bound<'py, PyAny>, Bound<'py, Dialect>, Bound<'py, PyAny>),
+    deferral: Bound<'py, PyAny>,
+    (project_config, local_config): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    relation_keys: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = project.py();
     planner_relations_context(RelationsRequest {
-        project: args.value("project")?,
-        dialect: Dialect::passed(args.value("dialect")?)?,
+        project,
+        dialect,
         reads: None,
-        scope: args.value("scope")?,
-        deferral: args.value("deferral")?,
-        project_config: args.value("project_config")?,
-        local_config: args.value("local_config")?,
+        scope,
+        deferral,
+        project_config,
+        local_config,
         known_source_columns: PyDict::new(py).into_any(),
-        relation_keys: args.value("relation_keys")?,
+        relation_keys,
     })
 }

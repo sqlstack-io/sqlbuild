@@ -62,7 +62,9 @@ use crate::bindings::_helpers::change_selection::selection::changed_project;
 use crate::bindings::_helpers::change_selection::selection::tests_and_models;
 use crate::bindings::_helpers::change_selection::selection::with_since_section;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
-use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
+use crate::bindings::_helpers::compile_driver::static_context::{
+    StaticContextRequest, compile_static_command_context,
+};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::native_host::statement_report::StatementReport;
 use crate::bindings::_helpers::sql_test_command::python_tests::PYTHON_TESTS_INPUT_CODE;
@@ -474,21 +476,17 @@ fn compile_tests<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-            (
-                "on_progress",
-                native_field(
-                    &native_field(invocation, "planning_progress")?,
-                    "on_progress",
-                )?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
+        discovered,
+        adapter: adapter.clone(),
+        options,
+        selected_keys: None,
+        relation_keys: None,
+        on_progress: Some(native_field(
+            &native_field(invocation, "planning_progress")?,
+            "on_progress",
+        )?),
+    })?;
     let case_name: Bound<'py, PyAny> = request.getattr("case_name")?;
     let plan_output: Bound<'py, PyAny> = within_phase(
         invocation,
@@ -1587,18 +1585,14 @@ fn run_sql_tests<'py>(
             )
         ),),
     )?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", invocation.getattr("use_color")?)?;
+    let use_color: bool = invocation.getattr("use_color")?.extract()?;
     let adapter_name: String = native_field(invocation, "adapter_name")?.extract()?;
-    header.set_item(
-        "engines",
-        execution_engines(&decisions, mode, &adapter_name),
+    write_execution_header(
+        &stream,
+        CliStyle { use_color },
+        (EXECUTION_COMMAND, None, concurrency),
+        execution_engines(&decisions, mode, &adapter_name).as_deref(),
     )?;
-    write_execution_header(py, Some(header))?;
     let timeout: RunTimeout = resolve_run_timeout(
         (
             &native_field(&pipeline, "project")?,

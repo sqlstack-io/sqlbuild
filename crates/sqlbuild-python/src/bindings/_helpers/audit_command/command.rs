@@ -17,7 +17,9 @@ use sqlbuild_host::models::{AuditExecutionResult, AuditOutcome};
 
 use crate::bindings::_helpers::build_command::completion::AUDIT_HISTORY_TABLES;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
-use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
+use crate::bindings::_helpers::compile_driver::static_context::{
+    StaticContextRequest, compile_static_command_context,
+};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -175,18 +177,14 @@ fn compile_audits<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-            (
-                "on_progress",
-                native_field(invocation, "planning_progress")?.getattr("on_progress")?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
+        discovered,
+        adapter: adapter.clone(),
+        options,
+        selected_keys: None,
+        relation_keys: None,
+        on_progress: Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    })?;
     let plan_output: Bound<'py, PyAny> = build_audit_command_plan(
         &native_field(&context, "project")?,
         &Dialect::of(&adapter)?,
@@ -273,18 +271,18 @@ fn write_headers(
     pipeline: &Bound<'_, PyAny>,
     concurrency: i64,
 ) -> PyResult<()> {
-    let py: Python<'_> = invocation.py();
+    let _py: Python<'_> = invocation.py();
     let stream: Bound<'_, PyAny> = native_field(invocation, "progress_stream")?;
     let use_color: Bound<'_, PyAny> = native_field(invocation, "use_color")?;
     stream.call_method1("write", ("\n",))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", &use_color)?;
-    write_execution_header(py, Some(header.clone()))
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: use_color.extract()?,
+        },
+        (EXECUTION_COMMAND, None, concurrency),
+        None,
+    )?;
     let entries: Bound<'_, PyAny> =
         native_field(pipeline, "plan_output")?.getattr("audit_entries")?;
     let mut models: BTreeSet<String> = BTreeSet::new();

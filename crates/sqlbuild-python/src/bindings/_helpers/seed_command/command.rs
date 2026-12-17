@@ -25,7 +25,9 @@ use sqlbuild_state::runs::models::{RunEnding, RunNodeCounts};
 
 use crate::bindings::_helpers::command_runtime::invocation::resolve_command_invocation;
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
-use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
+use crate::bindings::_helpers::compile_driver::static_context::{
+    StaticContextRequest, compile_static_command_context,
+};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -237,14 +239,14 @@ fn compile_seeds<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
+        discovered,
+        adapter: adapter.clone(),
+        options,
+        selected_keys: None,
+        relation_keys: None,
+        on_progress: None,
+    })?;
     let project: Bound<'py, PyAny> = native_field(&context, "project")?;
     let scope: Bound<'py, PyAny> = native_field(&context, "scope")?;
     let selected_keys: Bound<'py, PyAny> = native_field(&scope, "selected_keys")?;
@@ -312,20 +314,21 @@ fn write_header(
     pipeline: &Bound<'_, PyAny>,
     concurrency: i64,
 ) -> PyResult<()> {
-    let py: Python<'_> = invocation.py();
+    let _py: Python<'_> = invocation.py();
     let stream: Bound<'_, PyAny> = native_field(invocation, "progress_stream")?;
     let use_color: Bound<'_, PyAny> = native_field(invocation, "use_color")?;
     let style: CliStyle = CliStyle {
         use_color: use_color.is_truthy()?,
     };
     stream.call_method1("write", (render_seed_ready(&seed_names(pipeline)?, style),))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", use_color)?;
-    write_execution_header(py, Some(header))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: use_color.extract()?,
+        },
+        (EXECUTION_COMMAND, None, concurrency),
+        None,
+    )?;
     Ok(())
 }
 

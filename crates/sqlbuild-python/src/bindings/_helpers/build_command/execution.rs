@@ -275,22 +275,17 @@ pub(crate) fn prepare_build_execution<'py>(
         write_run_context(context, pipeline)?;
     } else {
         write_execution_header(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("stream", context.stream.clone()),
-                    (
-                        "command",
-                        text(py, &format!("sqb {}", context.command_name()?)),
-                    ),
-                    ("target", none(py)),
-                    ("concurrency", concurrency.into_pyobject(py)?.into_any()),
-                    ("use_color", boolean(py, context.use_color)),
-                ],
-            )?),
-        )
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+            &context.stream,
+            CliStyle {
+                use_color: context.use_color,
+            },
+            (
+                &format!("sqb {}", context.command_name()?),
+                None,
+                concurrency,
+            ),
+            None,
+        )?;
     }
     let connection_progress: Bound<'py, PyAny> = ConnectionProgressReporter::new(
         py,

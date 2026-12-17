@@ -709,7 +709,6 @@ pub enum NativeAttr {
     CompileFrontier,
     CompileReuseExcludedRootDirectories,
     CompileReuseRacyWindowNs,
-    CompileStaticCommandContext,
     CompiledCodeIdentity,
     CompiledProjectFacts,
     CompiledProjectRecord,

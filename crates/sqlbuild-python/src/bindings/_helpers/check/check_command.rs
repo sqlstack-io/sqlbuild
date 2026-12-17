@@ -5,12 +5,14 @@ use std::collections::BTreeSet;
 use sqlbuild_host::entries::models::{ExecutorHost, UserCodeHost};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
-use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
+use crate::bindings::_helpers::compile_driver::static_context::{
+    StaticContextRequest, compile_static_command_context,
+};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
 use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
@@ -21,7 +23,6 @@ use sqlbuild_core::check_command::main::render_check_summary::render_check_summa
 use sqlbuild_core::check_command::main::validate_check_selection::validate_check_selection;
 use sqlbuild_core::check_command::models::CheckResultText;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -327,20 +328,14 @@ fn compile_pipeline<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", native_field(invocation, "adapter")?),
-            ("options", options),
-            ("selected_keys", keys.clone()),
-            ("relation_keys", keys),
-            (
-                "on_progress",
-                native_field(invocation, "planning_progress")?.getattr("on_progress")?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(StaticContextRequest {
+        discovered,
+        adapter: native_field(invocation, "adapter")?,
+        options,
+        selected_keys: Some(keys.clone()),
+        relation_keys: Some(keys),
+        on_progress: Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    })?;
     let plan_output: Bound<'py, PyAny> = build_relation_command_plan(
         &native_field(&context, "project")?,
         &native_field(&context, "scope")?,
@@ -713,13 +708,14 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
     )?;
     let stream: Bound<'_, PyAny> = native_field(&invocation, "progress_stream")?;
     stream.call_method1("write", ("\n",))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", PyInt::new(py, 1))?;
-    header.set_item("use_color", native_field(&invocation, "use_color")?)?;
-    write_execution_header(py, Some(header))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: native_field(&invocation, "use_color")?.extract()?,
+        },
+        (EXECUTION_COMMAND, None, 1),
+        None,
+    )?;
     let prepared: Prepared<'_> = prepare(request, &invocation)?;
     let discovered: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?;
     let mut uses: Vec<(String, String)> = consumer_uses(&prepared.check_functions)?;

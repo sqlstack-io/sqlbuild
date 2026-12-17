@@ -716,7 +716,6 @@ native_id_names! {
         NativeAttr::CompileFrontier => "compile_frontier",
         NativeAttr::CompileReuseExcludedRootDirectories => "COMPILE_REUSE_EXCLUDED_ROOT_DIRECTORIES",
         NativeAttr::CompileReuseRacyWindowNs => "COMPILE_REUSE_RACY_WINDOW_NS",
-        NativeAttr::CompileStaticCommandContext => "compile_static_command_context",
         NativeAttr::CompiledCodeIdentity => "compiled_code_identity",
         NativeAttr::CompiledProjectFacts => "compiled_project_facts",
         NativeAttr::CompiledProjectRecord => "compiled_project_record",

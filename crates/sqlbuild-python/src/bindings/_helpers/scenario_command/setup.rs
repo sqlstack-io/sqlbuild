@@ -22,7 +22,6 @@ use sqlbuild_python_front::contracts::models::ConnectionRole;
 use crate::bindings::_helpers::command_runtime::connection;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -249,23 +248,15 @@ pub(crate) fn write_execution<'py>(
     project: &ScenarioProject<'py>,
     (command, (concurrency, engines), style): (&str, (i64, Option<String>), CliStyle),
 ) -> PyResult<()> {
-    let py: Python<'py> = stream.py();
+    let _py: Python<'py> = stream.py();
     let selectors: Vec<String> = project.selectors.extract()?;
     write(stream, "\n")?;
     let target: Option<String> = (!selectors.is_empty()).then(|| selectors.join(" "));
     write_execution_header(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("stream", stream.clone()),
-                ("command", text(py, command)),
-                ("target", optional_text(py, target.as_deref())),
-                ("concurrency", int(py, concurrency)),
-                ("use_color", boolean(py, style.use_color)),
-                ("engines", optional_text(py, engines.as_deref())),
-            ],
-        )?),
+        stream,
+        style,
+        (command, target.as_deref(), concurrency),
+        engines.as_deref(),
     )
 }
 
