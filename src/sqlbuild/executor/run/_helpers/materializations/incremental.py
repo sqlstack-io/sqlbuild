@@ -997,6 +997,10 @@ def _decimal_widening(
     if union is None:
         return None
     precision, scale = union
+    if decimal_union(
+        stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
+    ) == (precision, scale):
+        return stored
     if precision > MAX_DECIMAL_PRECISION:
         raise ExecutorInputError(
             f"column '{stored.name}' cannot widen from {stored.type} to hold {incoming.type}: "
@@ -1008,10 +1012,6 @@ def _decimal_widening(
                 f"the table with `sqb build --full-refresh --select {model_name}`"
             ),
         )
-    if decimal_union(
-        stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
-    ) == (precision, scale):
-        return stored
     return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
 
 

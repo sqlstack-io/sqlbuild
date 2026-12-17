@@ -578,6 +578,16 @@ class WidenedRebuildFailureTestCase:
 
 
 @dataclass(frozen=True)
+class DecimalWideningSplitTestCase:
+    """A stored ClickHouse decimal, the incoming one, and the type it widens to, if any."""
+
+    description: str
+    stored_type: str
+    incoming_type: str
+    expected_widened_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class WidenedRebuildLossTestCase:
     """A loss read from the live table alone or from its copy, and whether a copy was made."""
 

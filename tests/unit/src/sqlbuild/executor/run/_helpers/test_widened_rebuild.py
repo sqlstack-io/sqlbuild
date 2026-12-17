@@ -1,4 +1,4 @@
-"""Tests for the staging copy a decimal widening by rebuild leaves when its promotion fails."""
+"""Tests for widening a stored decimal: wide columns kept, and the copy a failed rebuild leaves."""
 
 from __future__ import annotations
 
@@ -20,12 +20,17 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run._helpers.materializations import incremental as incremental_module
-from sqlbuild.executor.run._helpers.materializations.incremental import _apply_schema_change
+from sqlbuild.executor.run._helpers.materializations.incremental import (
+    _apply_schema_change,
+    _split_decimal_widenings,
+)
 from sqlbuild.executor.run.models import ModelMaterializationContext
 from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
+    DecimalWideningSplitTestCase,
     WidenedRebuildFailureTestCase,
     WidenedRebuildLossTestCase,
 )
@@ -217,3 +222,46 @@ def test_given_rebuild_that_would_drop_a_policy_when_widening_then_it_is_refused
     assert connection.execute(
         "SELECT table_name, data_type FROM information_schema.columns ORDER BY 1"
     ).fetchall() == [("arrivals", "DECIMAL(2,1)")]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DecimalWideningSplitTestCase(
+            description="a 50-digit column holding an 18-digit decimal is kept",
+            stored_type="Decimal(50, 2)",
+            incoming_type="Decimal(18, 2)",
+            expected_widened_types=(),
+        ),
+        DecimalWideningSplitTestCase(
+            description="a 76-digit column holding a 38-digit decimal is kept",
+            stored_type="Decimal(76, 10)",
+            incoming_type="Decimal(38, 10)",
+            expected_widened_types=(),
+        ),
+        DecimalWideningSplitTestCase(
+            description="a 10-digit column widens to hold more decimal places",
+            stored_type="Decimal(10, 2)",
+            incoming_type="Decimal(9, 4)",
+            expected_widened_types=("DECIMAL(12,4)",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_stored_decimal_when_splitting_type_changes_then_only_columns_needing_room_widen(
+    test_case: DecimalWideningSplitTestCase,
+) -> None:
+    remaining: list[ColumnInfo]
+    widened: list[ColumnInfo]
+    remaining, widened = _split_decimal_widenings(
+        adapter=ClickHouseAdapter(),
+        target_map={"amount": test_case.stored_type},
+        type_changed=[ColumnInfo(name="amount", type=test_case.incoming_type)],
+        declared_names=frozenset(),
+        model_name="arrivals",
+    )
+
+    assert (remaining, tuple(column.type for column in widened)) == (
+        [],
+        test_case.expected_widened_types,
+    )
