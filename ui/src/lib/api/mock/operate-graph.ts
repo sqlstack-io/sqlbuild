@@ -290,9 +290,11 @@ function matchPart(part: string): Set<string> | null {
 	const run = type === 'run' || type === 'failed' || type === 'skipped' ? resolveRunId(value) : null;
 	const results = run && 'id' in run ? runResultsOf(run.id) : null;
 	const jobKeys = type === 'job' || type === 'job_group' ? new Set(jobNodesOf(value)) : results ? new Set(type === 'run' ? results.selected : type === 'failed' ? results.failed : results.skipped) : null;
+	// As sqb reads a bare name: `*` and `?` make it a glob.
+	const name = /[*?]/.test(value) ? new RegExp(`^${value.replace(/[.^$()|\\[\]{}]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`) : null;
 	const base = SNAPSHOT_NODES.filter((n) =>
 		jobKeys ? jobKeys.has(n.key) :
-		type === 'tag' ? n.tags.includes(value) : type === 'kind' ? selectorKind(n) === value : type === 'path' ? inDir(n, value) : n.key === value
+		type === 'tag' ? n.tags.includes(value) : type === 'kind' ? selectorKind(n) === value : type === 'path' ? inDir(n, value) : name ? name.test(n.key) : n.key === value
 	);
 	if (!base.length) return null;
 	const out = new Set(base.map((n) => n.key));

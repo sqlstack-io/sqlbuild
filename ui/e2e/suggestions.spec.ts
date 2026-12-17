@@ -37,38 +37,45 @@ test('the selection bar completes the far end of a path between and the part aft
 	await expect(chips(page)).toHaveText([/stg_orders~fact_orders/]);
 });
 
-test('the one match a word has is picked by Enter', async ({ page }) => {
+test('the one match a word has is picked by the arrows and Enter, and Enter alone selects the names containing the word', async ({ page }) => {
 	await openLineage(page);
 	await field(page).pressSequentially('stg_or');
 	await expect(options(page)).toHaveCount(1);
-	await expect(options(page).first()).toHaveAttribute('aria-selected', 'true');
-	await expect(page.locator('.sg-count')).toHaveCount(0);
+	// Plain text is a search: no row starts highlighted, and the list says what Enter selects.
+	await expect(options(page).first()).toHaveAttribute('aria-selected', 'false');
+	await expect(page.locator('.sg-search')).toContainText('Names containing stg_or');
+	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
-	await expect(chips(page)).toHaveText([/stg_orders/]);
+	await expect(chips(page)).toHaveText([/^\s*stg_orders\s*/]);
+	await field(page).pressSequentially('stg_or');
+	await page.keyboard.press('Enter');
+	await expect(chips(page)).toHaveText([/stg_orders/, /^\s*\*stg_or\*\s*/]);
 });
 
-test('in the selection bar, a prefix several names share waits for a row: Enter keeps it as typed until the arrows choose, and Tab leaves with it as typed', async ({ page }) => {
+test('in the selection bar, Enter on a prefix several names share selects the names containing it, the arrows pick one exactly, and Tab leaves with the search', async ({ page }) => {
 	await openLineage(page);
 	await field(page).pressSequentially('ord');
-	// The count line agrees with the rows once every source has answered.
-	await expect.poll(async () => (await page.locator('.sg-count').textContent())?.trim() === `${await options(page).count()} matches · ↑↓`, { timeout: 20_000 }).toBe(true);
-	expect(await options(page).count()).toBeGreaterThan(1);
+	await expect(page.locator('.sg-search')).toContainText('Names containing ord');
+	await expect.poll(() => options(page).count()).toBeGreaterThan(1);
 	await expect(page.locator('.sg-row[aria-selected="true"]')).toHaveCount(0);
 	await page.keyboard.press('Enter');
-	await expect(field(page)).toHaveValue('ord');
+	await expect(chips(page)).toHaveText([/^\s*\*ord\*\s*/]);
+	await expect(field(page)).toHaveValue('');
 	await expect(field(page)).toBeFocused();
-	await expect(chips(page)).toHaveCount(0);
+	await field(page).pressSequentially('ord');
+	await expect(page.locator('.sg-search')).toContainText('Names containing ord');
+	await expect.poll(() => options(page).count()).toBeGreaterThan(1);
 	await page.keyboard.press('ArrowDown');
 	await expect(options(page).first()).toHaveAttribute('aria-selected', 'true');
 	const first = (await options(page).first().locator('.syntax').innerText()).trim();
 	await page.keyboard.press('Enter');
-	await expect(chips(page)).toHaveText([new RegExp(first)]);
-	// Tab never traps the keyboard: focus moves on, with the word taken as typed, as clicking away takes it.
+	await expect(chips(page).nth(1)).toHaveText(new RegExp(`^\\s*${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`));
+	// Tab never traps the keyboard: focus moves on, and leaving finishes the search as Enter does.
 	await field(page).pressSequentially('ord');
-	await expect(page.locator('.sg-count')).toHaveText(/^\d+ matches/);
 	await page.keyboard.press('Tab');
 	await expect(field(page)).not.toBeFocused();
-	await expect(chips(page)).toHaveText([new RegExp(first), /^\s*ord\s*$/]);
+	await expect(chips(page)).toHaveCount(3);
+	await expect(chips(page).nth(2)).toHaveText(/^\s*\*ord\*\s*$/);
 });
 
 test('in the Plan page’s command, a word that begins a name highlights it, and a loose match waits: Enter keeps the text and Tab takes the top row', async ({ page }) => {
