@@ -121,7 +121,9 @@ find new ones, and reads them to work out their columns.
   masked columns, still load through SQLLoad.
 - A table with masked columns or checks loads through SQLLoad, which has to see its rows; the plan
   says why.
-- On MotherDuck, `load_method` takes only `{ type = "local" }`; other warehouses have none.
+- On MotherDuck, `load_method` takes only `{ type = "local" }`. Warehouses other than Snowflake
+  and MotherDuck have no `load_method`: SQLLoad picks each table's route itself, and a connection
+  that sets one fails before anything runs.
 
 See [SQLLoad's Snowflake target](https://sqlload.io/docs/targets/snowflake/) for the stage's
 grants.
