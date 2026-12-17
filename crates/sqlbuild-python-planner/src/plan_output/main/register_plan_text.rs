@@ -1,25 +1,15 @@
-//! Register the plan text functions and classes.
+//! The Python entry for `format_plan`.
 
 use crate::plan_output::_helpers::plan_text::PLAN_OPTIONS;
 use crate::plan_output::main::format_plan::format_plan;
 use crate::plan_output::models::PlanTextFlags;
-use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyAnyMethods, PyResult};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
-
-/// Register the plan text functions and classes.
-pub fn register_plan_text(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(format_plan_keywords, module)?)
-}
+use sqlbuild_python_base::python_entry;
 
 /// Python entry for `format_plan`; options not passed take their defaults.
-#[pyfunction]
-#[pyo3(name = "format_plan", signature = (**options))]
-fn format_plan_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> =
-        KeywordArguments::read(py, "format_plan", options, PLAN_OPTIONS)?;
+#[python_entry("format_plan", keywords = PLAN_OPTIONS)]
+fn format_plan_entry(arguments: KeywordArguments<'_>) -> PyResult<String> {
     let flag_or = |name: &str, default: bool| -> PyResult<bool> {
         if arguments.passed(name)? {
             arguments.flag(name)

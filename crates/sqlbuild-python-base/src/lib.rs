@@ -2,6 +2,11 @@
 
 #![forbid(unsafe_code)]
 
+/// Expands `#[python_entry]` registrations; binding crates do not name it.
+#[doc(hidden)]
+pub use inventory;
+pub use sqlbuild_python_entry::python_entry;
+
 pub mod boundary;
 pub mod build_command;
 pub mod build_progress;

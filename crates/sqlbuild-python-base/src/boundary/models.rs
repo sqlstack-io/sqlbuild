@@ -1,11 +1,17 @@
 //! Keyword arguments of native entry points and the transient status line they report to.
 
 use pyo3::exceptions::PyTypeError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
 
 use crate::boundary::_helpers::python_calls::call_with;
 use crate::build_progress::models::{PhaseProgress, PhaseRecorder, TransientStatusReporter};
+
+/// A `#[python_entry]` function's registration in `sqlbuild._native`.
+#[derive(Debug)]
+pub struct PythonEntry(pub fn(&Bound<'_, PyModule>) -> PyResult<()>);
+
+inventory::collect!(PythonEntry);
 
 /// Keyword arguments of one call, each required.
 #[derive(Debug)]

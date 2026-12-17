@@ -2998,6 +2998,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71dd52191aae121e8611f1e8dc3e324dd0dd1dee1e6dd91d10ee07a3cfb4d9d8"
 
 [[package]]
+name = "inventory"
+version = "0.3.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6824,6 +6833,7 @@ name = "sqlbuild-python-base"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "inventory",
  "mimalloc",
  "pyo3",
  "rayon",
@@ -6840,6 +6850,7 @@ dependencies = [
  "sqlbuild-host",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
+ "sqlbuild-python-entry",
  "sqlbuild-rules",
  "sqlbuild-selector-syntax",
  "sqlbuild-state",
@@ -6876,6 +6887,15 @@ dependencies = [
  "sqlbuild-sqltext",
  "sqlclean",
  "sqlload",
+]
+
+[[package]]
+name = "sqlbuild-python-entry"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
