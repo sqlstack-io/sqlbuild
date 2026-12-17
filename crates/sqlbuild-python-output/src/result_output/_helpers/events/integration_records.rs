@@ -34,6 +34,9 @@ use sqlbuild_python_planner::plan_output::main::any::any;
 use sqlbuild_python_planner::plan_output::main::future_cursor_safety::future_cursor_safety;
 use sqlbuild_python_planner::plan_output::main::maximum_start_safety::maximum_start_safety;
 
+/// Cap evidence keys that say whether the cap warns: plan display, not part of the integration record schema.
+const CAP_DISPLAY_KEYS: [&str; 2] = ["warn_after", "warns"];
+
 const FAILED_EVENT: &str = "resource_attempt_failed";
 const SKIPPED_EVENT: &str = "resource_attempt_skipped";
 
@@ -144,6 +147,10 @@ fn asset<'py>(result: &Bound<'py, PyAny>, plan: &Bound<'py, PyAny>) -> Checked<O
                 let evidence: Bound<'py, PyAny> = if evidence.is_none() {
                     pyo3::types::PyDict::new(py).into_any()
                 } else {
+                    let mapping = evidence.cast::<PyDict>()?;
+                    for key in CAP_DISPLAY_KEYS {
+                        mapping.del_item(key)?;
+                    }
                     evidence
                 };
                 converted.push((key.to_owned(), bounded_metadata(&evidence)?));

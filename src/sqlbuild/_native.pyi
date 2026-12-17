@@ -12401,10 +12401,12 @@ class FutureCursorsConfig(NativeRecord):
 
     max_distance: str | None
     action: FutureCursorAction
+    warn_after: str | None
     def __init__(
         self,
         max_distance: str | None = ...,
         action: FutureCursorAction = ...,
+        warn_after: str | None = ...,
     ) -> None: ...
 
 class StartCursorsConfig(NativeRecord):
@@ -12412,10 +12414,12 @@ class StartCursorsConfig(NativeRecord):
 
     max_ahead: str | None
     action: FutureCursorAction
+    warn_after: str | None
     def __init__(
         self,
         max_ahead: str | None = ...,
         action: FutureCursorAction = ...,
+        warn_after: str | None = ...,
     ) -> None: ...
 
 class CursorsConfig(NativeRecord):
@@ -12473,6 +12477,8 @@ class DefaultsConfig(NativeRecord):
     cursor_start_max_action: str | None
     cursor_future_max_distance: str | None
     cursor_future_action: str | None
+    cursor_start_warn_after: str | None
+    cursor_future_warn_after: str | None
     lookback: str | None
     batch_size: str | int | None
     batch_concurrency: int | None
@@ -12511,6 +12517,8 @@ class DefaultsConfig(NativeRecord):
         cursor_start_max_action: str | None = ...,
         cursor_future_max_distance: str | None = ...,
         cursor_future_action: str | None = ...,
+        cursor_start_warn_after: str | None = ...,
+        cursor_future_warn_after: str | None = ...,
         lookback: str | None = ...,
         batch_size: str | int | None = ...,
         batch_concurrency: int | None = ...,
@@ -13944,6 +13952,8 @@ class FutureCursorSafetyEvidence(NativeRecord):
     determining_relation: str | None
     determining_cursor_column: str | None
     inputs: tuple[CursorInputEvidence, ...]
+    warn_after: str | None
+    warns: bool
     def __init__(self, **values: Any) -> None: ...
 
 class MaximumStartSafetyEvidence(NativeRecord):
@@ -13958,6 +13968,8 @@ class MaximumStartSafetyEvidence(NativeRecord):
     maximum_allowed_start: CursorScalar
     target_relation: str
     cursor_column: str
+    warn_after: str | None
+    warns: bool
     def __init__(
         self,
         *,
@@ -13970,6 +13982,8 @@ class MaximumStartSafetyEvidence(NativeRecord):
         maximum_allowed_start: CursorScalar | str,
         target_relation: str,
         cursor_column: str,
+        warn_after: str | None = ...,
+        warns: bool = ...,
     ) -> None: ...
 
 class CursorInputRelation(NativeRecord):

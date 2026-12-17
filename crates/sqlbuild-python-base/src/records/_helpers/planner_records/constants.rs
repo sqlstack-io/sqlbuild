@@ -393,6 +393,8 @@ const R_FUTURE_CURSOR_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
         FieldSpec::required("determining_relation"),
         FieldSpec::required("determining_cursor_column"),
         FieldSpec::new("inputs", FieldDefault::EmptyTuple),
+        FieldSpec::new("warn_after", FieldDefault::None),
+        FieldSpec::new("warns", FieldDefault::True),
     ],
 };
 const R_MAXIMUM_START_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
@@ -408,6 +410,8 @@ const R_MAXIMUM_START_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
         FieldSpec::required("maximum_allowed_start"),
         FieldSpec::required("target_relation"),
         FieldSpec::required("cursor_column"),
+        FieldSpec::new("warn_after", FieldDefault::None),
+        FieldSpec::new("warns", FieldDefault::True),
     ],
 };
 const R_CURSOR_INPUT_RELATION: RecordSpec = RecordSpec {

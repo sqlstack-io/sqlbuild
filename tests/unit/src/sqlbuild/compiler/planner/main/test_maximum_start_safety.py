@@ -14,6 +14,7 @@ from sqlbuild._native import (
     ModelCursorSnapshot,
     StartCursorsConfig,
     compute_cursor_bounds,
+    maximum_start_cap_warning,
     normalize_cursor_snapshot_grain,
 )
 from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
@@ -24,6 +25,7 @@ from tests.unit.src.sqlbuild.compiler.planner.main._test_types import (
     MaximumStartFutureEndInteractionTestCase,
     MaximumStartGrainTestCase,
     MaximumStartUnsafeFallbackTestCase,
+    MaximumStartWarnAfterTestCase,
 )
 
 _CAP_CASES: tuple[MaximumStartCapTestCase, ...] = (
@@ -201,7 +203,9 @@ def test_given_target_cursor_when_computing_automatic_start_then_applies_eligibi
 def test_given_unsafe_automatic_start_when_policy_cannot_recover_then_fails_closed(
     test_case: MaximumStartErrorTestCase,
 ) -> None:
-    with pytest.raises(MaximumAutomaticStartError, match=test_case.expected_error_fragment):
+    with pytest.raises(
+        MaximumAutomaticStartError, match=test_case.expected_error_fragment
+    ) as refused:
         compute_cursor_bounds(
             cursor_snapshot=ModelCursorSnapshot(
                 target_max="2026-09-03",
@@ -221,13 +225,16 @@ def test_given_unsafe_automatic_start_when_policy_cannot_recover_then_fails_clos
             cursor_grain="day",
             maximum_start_policy=MaximumStartPolicyInputs(
                 config=StartCursorsConfig(
-                    max_ahead="0d", action=FutureCursorAction(test_case.action)
+                    max_ahead="0d", action=FutureCursorAction(test_case.action), warn_after="30d"
                 ),
                 invocation_time=datetime(2026, 9, 1, 12, tzinfo=UTC),
                 incremental_strategy=test_case.incremental_strategy,
                 incremental_mode=test_case.incremental_mode,
             ),
         )
+
+    # A refusal caps nothing, so it warns even when its start is within warn_after.
+    assert refused.value.evidence.warns is True
 
 
 @pytest.mark.parametrize(
@@ -402,3 +409,64 @@ def test_given_target_max_in_the_horizon_bucket_when_planning_then_the_start_is_
     assert bounds is not None
     assert sentinel_to_token(sentinel=bounds.start) == test_case.expected_start
     assert (bounds.maximum_start_safety is not None) is test_case.expected_capped
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MaximumStartWarnAfterTestCase(
+            description="seven days ahead is within warn_after 7d, so the cap is a note",
+            target_max="2026-09-08",
+            warn_after="7d",
+            expected_warns=False,
+        ),
+        MaximumStartWarnAfterTestCase(
+            description="eight days ahead is past warn_after 7d, so the cap warns",
+            target_max="2026-09-09",
+            warn_after="7d",
+            expected_warns=True,
+        ),
+        MaximumStartWarnAfterTestCase(
+            description="without warn_after every cap warns",
+            target_max="2026-09-08",
+            warn_after=None,
+            expected_warns=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_warn_after_when_capping_automatic_start_then_only_caps_past_it_warn(
+    test_case: MaximumStartWarnAfterTestCase,
+) -> None:
+    bounds: CursorBounds | None = compute_cursor_bounds(
+        cursor_snapshot=ModelCursorSnapshot(
+            target_max=test_case.target_max,
+            upstream_mins=("2026-08-01",),
+            upstream_maxes=(test_case.target_max,),
+            target_eligible_max="2026-09-01",
+            target_relation="analytics.events",
+            destination_cursor_column="event_at",
+        ),
+        cursor_type="timestamp",
+        cursor_start=None,
+        lookback=None,
+        backfill_duration=None,
+        start_cursor_override=None,
+        end_cursor_override=None,
+        is_microbatch=False,
+        cursor_grain="day",
+        maximum_start_policy=MaximumStartPolicyInputs(
+            config=StartCursorsConfig(
+                max_ahead="0d", action=FutureCursorAction.CAP, warn_after=test_case.warn_after
+            ),
+            invocation_time=datetime(2026, 9, 1, 12, tzinfo=UTC),
+            incremental_strategy="delete_insert",
+        ),
+    )
+
+    assert bounds is not None
+    assert sentinel_to_token(sentinel=bounds.start) == "2026-09-01"
+    assert bounds.maximum_start_safety is not None
+    assert bounds.maximum_start_safety.warns is test_case.expected_warns
+    warning: str | None = maximum_start_cap_warning(bounds)
+    assert (warning is not None) is test_case.expected_warns

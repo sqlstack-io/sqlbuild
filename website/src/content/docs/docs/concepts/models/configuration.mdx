@@ -343,6 +343,8 @@ Details:
 | `cursor_start_max_action` | `cap` or `error` when the start exceeds `cursor_start_max_ahead` |
 | `cursor_future_max_distance` | Largest distance a discovered cursor watermark may sit in the future, or `disabled` |
 | `cursor_future_action` | `cap` or `error` when a watermark exceeds `cursor_future_max_distance` |
+| `cursor_start_warn_after` | With `cursor_start_max_action cap`, how far ahead a start may be and its cap still shows as a note, not a warning; at least `cursor_start_max_ahead`. Unset, every cap warns |
+| `cursor_future_warn_after` | With `cursor_future_action cap`, how far in the future a watermark may be and its cap still shows as a note, not a warning; at least `cursor_future_max_distance`. Unset, every cap warns |
 | `cursor_inputs` | Upstream names mapped to cursor columns |
 | `unique_key` | Row identity. `merge` and `delete_insert` replace rows with a matching key; `append` and microbatch `delete_insert` use it only to match rows in diff and review |
 | `replace_key` | `delete_insert` only: replaces every row whose `replace_key` values appear in the delta. Use it instead of `unique_key` when one key value covers several rows |

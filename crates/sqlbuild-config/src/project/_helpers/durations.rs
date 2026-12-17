@@ -36,6 +36,21 @@ impl Duration {
         self.amounts[DAY_INDEX].decimal()
     }
 
+    /// Whether this is a shorter span than `other`, a year counted as 12 months and a month as 30 days.
+    pub(crate) fn is_shorter_than(&self, other: &Self) -> bool {
+        let (mine, theirs) = (self.approximate_seconds(), other.approximate_seconds());
+        (mine.len(), &mine) < (theirs.len(), &theirs)
+    }
+
+    /// The span in whole seconds as decimal digits, a year counted as 12 months and a month as 30 days.
+    fn approximate_seconds(&self) -> String {
+        let months = self.amounts[0].times_plus(12, 0).plus(&self.amounts[1]);
+        months
+            .times_plus(30 * 86_400, 0)
+            .plus(&self.fixed_seconds())
+            .decimal()
+    }
+
     /// `fixed_seconds`: days and smaller units as whole seconds.
     pub(crate) fn fixed_seconds(&self) -> Natural {
         let mut total = Natural::default();

@@ -45,6 +45,9 @@ use crate::project::models::{
 use crate::project::types::{Entries, Fields, Loaded};
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
 
+/// The `[cursors.start]` and `[cursors.future]` key that sets how far past the cap a capped bound only notes.
+const WARN_AFTER_KEY: &str = "warn_after";
+
 fn place(file: ConfigFile, label: &str) -> Place<'_> {
     Place { file, label }
 }
@@ -396,22 +399,27 @@ pub(crate) fn setting_overrides(mapping: &Entries) -> Vec<String> {
     overrides
 }
 
-fn cursor_limit(
-    mapping: &Entries,
-    keys: (&str, &str),
-    label: &str,
-) -> Loaded<(Option<String>, Built)> {
-    let limit = optional_str(mapping, keys.0)?;
+/// The duration at `key`, or `None` when it is absent; anything else is refused.
+fn cursor_duration(mapping: &Entries, key: &str, label: &str) -> Loaded<Option<String>> {
+    let limit = optional_str(mapping, key)?;
     let invalid = match limit.as_deref() {
         Some(text) if text != ZERO_DAY_DURATION => parse_duration(text)?.is_none(),
         _ => false,
     };
     if invalid {
         return Err(ConfigFailure::plain(format!(
-            "{label}.{} must be a duration like 0d, 7d, 12h, or 1mo",
-            keys.0
+            "{label}.{key} must be a duration like 0d, 7d, 12h, or 1mo"
         )));
     }
+    Ok(limit)
+}
+
+fn cursor_limit(
+    mapping: &Entries,
+    keys: (&str, &str),
+    label: &str,
+) -> Loaded<(Option<String>, Built)> {
+    let limit = cursor_duration(mapping, keys.0, label)?;
     let action = optional_str(mapping, keys.1)?;
     let action = action.as_deref().unwrap_or("error");
     if !FUTURE_CURSOR_ACTIONS.contains(&action) {
@@ -422,6 +430,32 @@ fn cursor_limit(
     Ok((limit, member("FutureCursorAction", action)))
 }
 
+/// Refuses a capping policy whose `warn_after` is shorter than its cap distance, which would note no cap.
+fn refuse_short_warn_after(
+    mapping: &Entries,
+    (label, distance_key): (&str, &str),
+    distance: &Option<String>,
+    warn_after: &Option<String>,
+) -> Loaded<()> {
+    let (Some(distance), Some(warn_after)) = (distance, warn_after) else {
+        return Ok(());
+    };
+    if optional_str(mapping, "action")?.as_deref() != Some("cap") {
+        return Ok(());
+    }
+    let shorter = match (parse_duration(warn_after)?, parse_duration(distance)?) {
+        (Some(warn), Some(cap)) => warn.is_shorter_than(&cap),
+        (None, cap) => cap.is_some(),
+        (Some(_), None) => false,
+    };
+    if shorter {
+        return Err(ConfigFailure::plain(format!(
+            "{label}.{WARN_AFTER_KEY} '{warn_after}' must be at least {label}.{distance_key} '{distance}'"
+        )));
+    }
+    Ok(())
+}
+
 /// `_load_cursors`.
 pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "cursors"))?;
@@ -429,18 +463,38 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
     let future = coerce_mapping(get(mapping, "future"), place(file, "cursors.future"))?;
     validate_allowed_keys(
         future,
-        &["max_distance", "action"],
+        &["max_distance", "action", WARN_AFTER_KEY],
         place(file, "cursors.future"),
     )?;
     let (max_distance, action) =
         cursor_limit(future, ("max_distance", "action"), "cursors.future")?;
+    let future_warn_after = cursor_duration(future, WARN_AFTER_KEY, "cursors.future")?;
     let start = coerce_mapping(get(mapping, "start"), place(file, "cursors.start"))?;
     validate_allowed_keys(
         start,
-        &["max_ahead", "action"],
+        &["max_ahead", "action", WARN_AFTER_KEY],
         place(file, "cursors.start"),
     )?;
     let (max_ahead, start_action) = cursor_limit(start, ("max_ahead", "action"), "cursors.start")?;
+    let start_warn_after = cursor_duration(start, WARN_AFTER_KEY, "cursors.start")?;
+    for (mapping, label, distance_key, distance, warn_after) in [
+        (
+            future,
+            "cursors.future",
+            "max_distance",
+            &max_distance,
+            &future_warn_after,
+        ),
+        (
+            start,
+            "cursors.start",
+            "max_ahead",
+            &max_ahead,
+            &start_warn_after,
+        ),
+    ] {
+        refuse_short_warn_after(mapping, (label, distance_key), distance, warn_after)?;
+    }
     Ok(object(
         "CursorsConfig",
         vec![
@@ -451,6 +505,7 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                     vec![
                         ("max_distance", text_or_none(max_distance)),
                         ("action", action),
+                        (WARN_AFTER_KEY, text_or_none(future_warn_after)),
                     ],
                 ),
             ),
@@ -461,6 +516,7 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                     vec![
                         ("max_ahead", text_or_none(max_ahead)),
                         ("action", start_action),
+                        (WARN_AFTER_KEY, text_or_none(start_warn_after)),
                     ],
                 ),
             ),
