@@ -1,9 +1,10 @@
 //! The live spinner row of the running build node.
 
 use crate::build_progress::_helpers::text::{counter_text, head, pad, truncate_name};
-use crate::build_progress::constants::{MIN_NAME_WIDTH, SPINNER_FRAMES, TYPE_WIDTH};
+use crate::build_progress::constants::{MIN_NAME_WIDTH, TYPE_WIDTH};
 use crate::build_progress::models::{ProgressLayout, SpinnerRow};
 use crate::cli_text::models::CliStyle;
+use crate::constants::SPINNER_FRAMES;
 
 /// The cleared line with the position, kind, name, message and spinner frame `frame`.
 #[must_use]
