@@ -3229,6 +3229,14 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        FailedDeploy: {
+            /** Format: date-time */
+            attempted_at: string;
+            error?: string | null;
+            git_revision?: string | null;
+            image_id?: string | null;
+            rules?: null | components["schemas"]["LocationRuleFailure"];
+        };
         /** @description An event webhook this server can't deliver to: since when, and why; its events stay queued. */
         FailingForwarding: {
             /** Format: date-time */
@@ -3611,6 +3619,10 @@ export interface components {
         } | {
             /** Format: int64 */
             generation: number;
+            /** @description The commit the location's project was at; absent outside Git and from older locations. */
+            git_revision?: string | null;
+            /** @description The image the location runs in; absent without one, as under `sqb dev`, and from older locations. */
+            image_id?: string | null;
             /** @enum {string} */
             kind: "provider_secrets";
             /**
@@ -4462,6 +4474,7 @@ export interface components {
         };
         /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
         PersonLocationHealth: {
+            failed_deploy?: null | components["schemas"]["FailedDeploy"];
             /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
             observations: components["schemas"]["LocationHealthObservation"][];
             release_refusal?: null | components["schemas"]["ReleaseRefusal"];

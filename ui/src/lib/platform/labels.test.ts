@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformEvent } from '$lib/api';
-import { openProblems } from './labels';
+import { healthWords, openProblems } from './labels';
 
 const event = (id: string, extra: Partial<PlatformEvent> = {}): PlatformEvent => ({
 	id,
@@ -43,5 +43,15 @@ describe('openProblems', () => {
 		expect(openProblems([event('critical', { severity: 'critical' })], () => true).red).toBe(false);
 		expect(openProblems([event('stops', { stopsRuns: true })], () => true).red).toBe(true);
 		expect(openProblems([event('server', { severity: 'critical', locationId: null })], () => true).red).toBe(true);
+	});
+});
+
+describe('healthWords', () => {
+	const failedDeploy = { gitRevision: '9c4b2d1', imageId: null, attemptedAt: '2026-12-01T10:00:00Z', error: 'job x: unknown' };
+	const snapshot = { id: 's', generation: 17, gitRevision: '', gitDirty: false, gitAuthor: '', publishedAt: '2026-12-01T09:00:00Z', sqbVersion: '0.300.0' };
+
+	it('names the version still running after a failed deploy unless runs wait for a working one, also where the server names no policy', () => {
+		expect(healthWords({ health: 'falling_back', failedDeploy, brokenDeployPolicy: null, snapshot })).toBe('Deploy failed · on version 17');
+		expect(healthWords({ health: 'falling_back', failedDeploy, brokenDeployPolicy: 'queue', snapshot })).toBe('Deploy failed · runs held');
 	});
 });
