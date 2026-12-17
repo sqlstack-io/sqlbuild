@@ -245,6 +245,8 @@ export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	lastDurationMs: number | null;
 	cost: NodeCost | null;
 	columns: ColumnDef[];
+	/** The columns the current snapshot's query returns, declared or inferred; the last build's may differ. */
+	queryColumns: { name: string; type: string }[];
 	/** Current snapshot SQL; null for sources and Python nodes. */
 	sql: { raw: string; compiled: string } | null;
 	/** Python node source, stored by content hash for display. */

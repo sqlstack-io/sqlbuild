@@ -296,6 +296,7 @@ export function nodeDetailOf(
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
 		cost: nodeCostOf(costs ?? [], now),
 		columns: columnsOf(physical?.columns ?? null, status?.declared_columns ?? [], audits),
+		queryColumns: (status?.declared_columns ?? []).map((c) => ({ name: c.name, type: c.data_type ?? '' })),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
 		code: sql?.python_source ? { file: sql.path ?? '', source: sql.python_source } : null,
 		builds: [],

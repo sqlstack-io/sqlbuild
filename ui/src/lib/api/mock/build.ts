@@ -129,6 +129,7 @@ export class MockBuild {
 			lastDurationMs: latest?.durationMs ?? null,
 			cost: costed && builtEntries.length ? { last24h: round(recent.reduce((s, e) => s + perBuild(e), 0)), perBuild: round(perBuild(builtEntries[0])), unit: 'credits' } : null,
 			columns: (spec?.columns ?? []).map((c) => ({ name: c.name, type: c.type, description: c.description, audits: c.audits ?? [] })),
+			queryColumns: (spec?.columns ?? []).map((c) => ({ name: c.name, type: c.type })),
 			sql: raw ? { raw, compiled: compileSql(raw) } : null,
 			code: PYTHON_SOURCE[key] ?? null,
 			builds: raw ? this.#builtDefinitions(sn, builtEntries) : [],

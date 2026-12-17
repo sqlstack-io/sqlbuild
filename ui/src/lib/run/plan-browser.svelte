@@ -11,6 +11,9 @@
 	import { plural } from '$lib/format/plural';
 	import { planSectionCounts, planTotals } from './plan-totals';
 	import { migrationSteps } from './plan-steps';
+	import PreviewModal from './preview-modal.svelte';
+	import { previewInputs, type PreviewItem } from './preview-rows';
+	import { app } from '$lib/state/app.svelte';
 	import { MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, planGroups, selectedGroup, withoutRows, type PlanGroupKey, type PlanRow, type WarningGroup } from './plan-index';
 	import PlanRenames from './plan-renames.svelte';
 	import PlanCantRun from './plan-cant-run.svelte';
@@ -33,7 +36,8 @@
 		diff,
 		refresh = (job: string) => `job ${job}`,
 		kindOf,
-		upstreamOf
+		upstreamOf,
+		previewTarget
 	}: {
 		plan: PlanDocument;
 		section?: string | null;
@@ -45,6 +49,8 @@
 		/** A node's kind and its upstream keys, from the catalog, for the Can't run pane. */
 		kindOf?: (key: string) => string;
 		upstreamOf?: (key: string) => string[];
+		/** The target a changed model's preview rows run on; none, and rows offer no preview. */
+		previewTarget?: string;
 	} = $props();
 
 	/** The pane of nodes a provider's missing secrets stop; shown first when the plan has any. */
@@ -254,6 +260,22 @@
 			if (r.fetch === 'diff') readDiff(r.name);
 		}
 	}
+	/** Groups of models the build runs, whose rows can preview the rows their query returns. */
+	const PREVIEW_GROUPS = new Set<PlanGroupKey>(['changed', 'full_refresh', 'first_run']);
+	const previewable = (r: PlanRow) => !!previewTarget && !!group && PREVIEW_GROUPS.has(group.key) && r.linked && !/^\d+$/.test(r.name);
+	let previewing = $state<{ name: string; rows: PlanRow[] } | null>(null);
+	/** What the preview dialog shows beside a row's rows: its query diff, or one line saying why there is none. */
+	function previewItem(r: PlanRow): PreviewItem {
+		const query = r.diff && (r.diffOf === 'query' || r.diffOf === null);
+		return {
+			name: r.name,
+			codeLabel: 'Code change',
+			detail: r.detail,
+			lines: query ? r.diff : null,
+			// A first run has no earlier query to compare with.
+			noCode: r.fetch === 'diff' && !r.diff ? 'Reading the diff…' : group?.key === 'first_run' ? 'New model: no earlier query to compare' : `No query change${r.detail ? `: ${r.detail}` : ''}`
+		};
+	}
 	const href = (r: PlanRow) => (r.linked && !/^\d+$/.test(r.name) ? to(`/catalog/model:${r.name}`) : null);
 	// Once every page is in, the group holds all it can show, even when the server sent fewer rows than it counted.
 	const remaining = $derived((nextPage ? rowCount : Math.min(rowCount, shownGroup?.rows.length ?? 0)) - visible.length);
@@ -379,7 +401,7 @@
 							<div class="row">
 								{#if link}<a class="name" href={link} title={r.name}>{r.name}</a>{:else}<span class="name" title={r.name}>{r.name}</span>{/if}
 								<span class="action" title={r.action}>{r.action}</span>
-								<span class="detail">{r.detail}{#if r.diff || r.fetch}{r.detail ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleDiff(r)}>{open ? 'hide diff' : 'diff'}</Button>{/if}</span>
+								<span class="detail">{r.detail}{#if r.diff || r.fetch}{r.detail ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleDiff(r)}>{open ? 'hide diff' : 'diff'}</Button>{/if}{#if previewable(r)}{r.detail || r.diff || r.fetch ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => (previewing = { name: r.name, rows: visible.filter(previewable) })} data-testid="plan-preview-rows">preview rows</Button>{/if}</span>
 							</div>
 							{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}
 							{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'} class:note={w.severity === 'info'}>{warningText(w)}</p>{/each}
@@ -408,6 +430,18 @@
 		</section>
 	{/if}
 </div>
+
+{#if previewing && previewTarget && app.scope}
+	{@const scope = app.scope}
+	<PreviewModal
+		items={previewing.rows.map((r) => previewItem(groups.flatMap((g) => g.rows).find((x) => x.name === r.name) ?? r))}
+		start={previewing.name}
+		target={previewTarget}
+		inputsOf={(model) => previewInputs(app.client, scope, model)}
+		onshow={(model) => groups.flatMap((g) => g.rows).find((x) => x.name === model)?.fetch === 'diff' && readDiff(model)}
+		onclose={() => (previewing = null)}
+	/>
+{/if}
 
 <style>
 	/* The pane stops at 1,100 px, as wide lines read badly; the page's toolbar ends with it. */

@@ -37,6 +37,10 @@
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { upstreamNote, type Tab } from './utils';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import TableIcon from '@lucide/svelte/icons/table-2';
+	import PreviewModal from '$lib/run/preview-modal.svelte';
+	import { previewInputs } from '$lib/run/preview-rows';
 
 	// `name` is this node's while the page is mounted: the page mounts afresh for another node, so reads take it
 	// untracked, and settling a bare name on the node's key reads nothing again.
@@ -86,6 +90,8 @@
 		return client.getCatalogNode(scope, untrack(() => name), untrack(() => catalog.data), untrack(() => checks.data));
 	});
 	const n = $derived(res.data ?? null);
+	/** Whether the preview dialog of this model's rows is open. */
+	let previewing = $state(false);
 	// Checks and migrations link nodes by bare name; settle on the node key so the graph and links agree.
 	$effect(() => {
 		if (n && n.key !== name) {
@@ -170,7 +176,8 @@
 					{@const s = statusLabel(n)!}
 					<StatusLabel tone={s.tone} label={s.label} muted={n.status === 'not_built'} />
 				{/if}
-				<StaleBadges reasons={n.stale} />
+				<!-- The status label already says Changed; a plain changed reason would repeat it. -->
+				<StaleBadges reasons={n.status === 'changed' ? n.stale.filter((r) => r.reason !== 'changed') : n.stale} />
 			{/if}
 			<div class="header-actions">
 				<a class="btn-ghost" href={to(`/lineage?focus=${encodeURIComponent(name)}`)}>View in lineage</a>
@@ -206,7 +213,20 @@
 				</DataTable>
 			{:else if tab === 'sql'}
 				{#if n.sql}
-					<SqlViewer name={shortName(n.key)} raw={n.sql.raw} compiled={n.sql.compiled} bind:mode={viewerMode} {versions} upstreamNote={upstreamNote(n)} onRef={(m) => goto(to(`/catalog/${m}?tab=sql`))} />
+					<SqlViewer name={shortName(n.key)} raw={n.sql.raw} compiled={n.sql.compiled} bind:mode={viewerMode} {versions} upstreamNote={upstreamNote(n)} onRef={(m) => goto(to(`/catalog/${m}?tab=sql`))}>
+						{#snippet actions()}<Button variant="outline" size="sm" onclick={() => (previewing = true)} data-testid="catalog-preview-rows"><TableIcon /> Preview rows</Button>{/snippet}
+					</SqlViewer>
+					{#if previewing && app.scope}
+						{@const scope = app.scope}
+						{@const model = n.key.replace(/^model:/, '')}
+						<PreviewModal
+							items={[{ name: model, codeLabel: 'SQL', lines: n.sql.compiled.split('\n').map((text) => ({ text })), noCode: '' }]}
+							start={model}
+							target={app.target?.name ?? ''}
+							inputsOf={(m) => previewInputs(app.client, scope, m)}
+							onclose={() => (previewing = false)}
+						/>
+					{/if}
 				{:else if n.code}
 					<div class="p-5"><CodePreview file={n.code.file} code={n.code.source} language="text" maxLines={200} /></div>
 				{/if}
