@@ -103,6 +103,14 @@ class GroupPreviewTestCase:
 
 
 @dataclass(frozen=True)
+class GroupAloneTestCase:
+    description: str
+    command: tuple[str, ...]
+    # The members' jobs, in the group's order, each also previewed alone.
+    expected_jobs: list[str]
+
+
+@dataclass(frozen=True)
 class AdhocGroupRefusalTestCase:
     description: str
     # Every spelling here gets the same dry run and launch.
