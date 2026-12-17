@@ -138,7 +138,7 @@ function planCursor(type: 'timestamp' | 'integer', flags: CommandParts['flags'])
 	const [startFlag, endFlag] = WINDOW_FLAGS[type];
 	const start = value(startFlag) ?? value(PLAIN_WINDOW_FLAGS[0]);
 	const end = value(endFlag) ?? value(PLAIN_WINDOW_FLAGS[1]);
-	const reads = (bound: string) => (type === 'integer' ? /^-?\d+$/ : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/).test(bound);
+	const reads = (bound: string) => (type === 'integer' ? /^-?\d+$/ : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/).test(bound);
 	const resolvedEnd = (end: string) =>
 		type === 'integer' ? String(BigInt(end) + 1n) : /^\d{4}-\d{2}-\d{2}$/.test(end) ? new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : end;
 	const { models } = CURSOR_WINDOWS.none;
