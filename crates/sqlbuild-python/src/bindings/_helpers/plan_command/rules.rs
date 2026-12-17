@@ -5,6 +5,7 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use pyo3::wrap_pyfunction;
+use sqlbuild_python_compile::rules::models::RuleRunRequest;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
 use sqlbuild_rules::rule_catalogue::main::render_rule_list::render_rule_list;
 use sqlbuild_rules::rule_catalogue::models::RuleListing;
@@ -26,7 +27,7 @@ use sqlbuild_python_compile::rules::main::configuration::build_rule_catalogue::b
 use sqlbuild_python_compile::rules::main::configuration::format_rule::format_rule;
 use sqlbuild_python_compile::rules::main::configuration::install_rules_skills::install_rules_skills;
 use sqlbuild_python_compile::rules::main::configuration::load_rules_config::load_rules_config;
-use sqlbuild_python_compile::rules::main::rule::run_rules::run_rules;
+use sqlbuild_python_compile::rules::main::rule::evaluate_rules::evaluate_rules;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
@@ -208,34 +209,24 @@ fn run_rule_selection(
     replaced.set_item("ignore", PyTuple::empty(py))?;
     let dialect: Bound<'_, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
     let started: Instant = Instant::now();
-    let result: Bound<'_, PyAny> = run_rules(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("graph", graph),
-                ("discovered_inputs", discovered),
-                ("config", replaced_keywords(config, &replaced)?),
-                ("project_dir", project_dir.clone()),
-                (
-                    "dialect",
-                    if dialect.is_truthy()? {
-                        dialect
-                    } else {
-                        pyo3::types::PyString::new(py, GENERIC_DIALECT).into_any()
-                    },
-                ),
-                (
-                    "selected_keys",
-                    if narrowed {
-                        selected
-                    } else {
-                        py.None().into_bound(py)
-                    },
-                ),
-            ],
-        )?),
-    )?;
+    let result: Bound<'_, PyAny> = evaluate_rules(&RuleRunRequest {
+        graph: graph,
+        discovered_inputs: discovered,
+        config: replaced_keywords(config, &replaced)?,
+        project_dir: project_dir.clone(),
+        dialect: if dialect.is_truthy()? {
+            dialect
+        } else {
+            pyo3::types::PyString::new(py, GENERIC_DIALECT).into_any()
+        },
+        selected_keys: if narrowed {
+            selected
+        } else {
+            py.None().into_bound(py)
+        },
+        early_lint: py.None().into_bound(py),
+        no_sql_analysis: false,
+    })?;
     let elapsed_ms: i64 = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     if let Some(note) = format_skipped_type_proof_rules(
         native_field(&result, "skipped_type_proof_rules")?.extract()?,

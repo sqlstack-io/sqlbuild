@@ -646,3 +646,17 @@ impl InvalidRulesConfig {
         }
     }
 }
+
+/// What one rules run reads: the project graph, its inputs, the rules config and the run's options.
+pub struct RuleRunRequest<'py> {
+    pub graph: Bound<'py, PyAny>,
+    pub discovered_inputs: Bound<'py, PyAny>,
+    pub config: Bound<'py, PyAny>,
+    pub project_dir: Bound<'py, PyAny>,
+    pub dialect: Bound<'py, PyAny>,
+    /// The compiled object keys the run narrows to, or `None` for the whole project.
+    pub selected_keys: Bound<'py, PyAny>,
+    /// The `EarlySqlLint` started during compile, or `None`.
+    pub early_lint: Bound<'py, PyAny>,
+    pub no_sql_analysis: bool,
+}

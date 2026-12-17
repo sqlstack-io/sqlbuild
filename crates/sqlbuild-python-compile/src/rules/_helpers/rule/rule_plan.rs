@@ -1,8 +1,7 @@
 //! Plan one rules run: the catalogue, selected rules, project slice and settings it evaluates.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyFrozenSet, PySet, PySetMethods, PyTuple};
+use pyo3::types::{PyFrozenSet, PySet, PySetMethods, PyTuple};
 use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_rules::project_tree::main::pure_path_posix::pure_path_posix;
 use std::path::Path;
@@ -19,7 +18,6 @@ use crate::rules::constants::SQL_RULE_PREFIX;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -30,25 +28,17 @@ use sqlbuild_python_project::compiled_views::main::project::project_with::projec
 const MODEL_RESOURCE_TYPE: &str = "model";
 
 /// Build the catalogue and select the rules, project slice and settings one run evaluates.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn plan_rule_run<'py>(
-    options: Option<&Bound<'py, PyDict>>,
+    (graph, config, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    selected_keys: &Bound<'py, PyAny>,
+    no_sql_analysis: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let options = Request::new("plan_rule_run", options)?;
-    let py: Python<'py> = options.py();
-    let graph: Bound<'py, PyAny> = options.get("graph")?;
-    let project: Bound<'py, PyAny> = field(&graph, "project")?;
-    freed_memory_released(py)?;
-    let selected_keys: Bound<'py, PyAny> = options.get("selected_keys")?;
+    let project: Bound<'py, PyAny> = field(graph, "project")?;
+    freed_memory_released(graph.py())?;
     rule_run_plan(
-        (
-            &project,
-            &options.get("config")?,
-            &options.get("project_dir")?,
-        ),
-        Some((&graph, &selected_keys)),
-        options.get("no_sql_analysis")?.is_truthy()?,
+        (&project, config, project_dir),
+        Some((graph, selected_keys)),
+        no_sql_analysis,
     )
 }
 
