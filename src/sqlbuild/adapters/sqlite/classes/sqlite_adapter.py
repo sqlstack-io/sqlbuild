@@ -1505,13 +1505,13 @@ class SqliteAdapter(
         *,
         connection: Any,
         destination: str,
-        columns: tuple[ColumnInfo, ...],
+        columns: tuple[str, ...],
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
         """Rebuild the table with NOT NULL columns; SQLite can't alter a column's nullability."""
 
-        if not any(column_name_key(column.name) in not_null for column in columns):
+        if not any(column_name_key(column) in not_null for column in columns):
             return
         table: str = destination.strip('"').replace('""', '"')
         stored: tuple[ColumnInfo, ...] = relation_columns(connection=connection, table_name=table)

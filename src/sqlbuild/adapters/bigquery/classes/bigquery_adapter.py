@@ -935,7 +935,7 @@ class BigQueryAdapter(
         *,
         connection: Any,
         destination: str,
-        columns: tuple[ColumnInfo, ...],
+        columns: tuple[str, ...],
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:

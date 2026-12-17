@@ -3119,9 +3119,6 @@ def _enforce_microbatch_types(
                 adapter=context.adapter,
                 connection=context.connection,
                 entry=context.entry,
-                database=targets.target_database,
-                schema=targets.target_schema,
-                name=targets.delta_table,
                 qualified=targets.delta_qualified,
                 statement_recorder=state.statement_recorder,
             )

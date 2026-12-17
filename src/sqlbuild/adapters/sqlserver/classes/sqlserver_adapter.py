@@ -1175,7 +1175,7 @@ class SqlServerAdapter(
         *,
         connection: Any,
         destination: str,
-        columns: tuple[ColumnInfo, ...],
+        columns: tuple[str, ...],
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
@@ -1188,20 +1188,17 @@ class SqlServerAdapter(
             )
         }
         statements: list[str] = []
-        column: ColumnInfo
+        column: str
         for column in columns:
-            stored: str | None = described.get(column_name_key(column.name))
-            wanted: str = "NOT NULL" if column_name_key(column.name) in not_null else "NULL"
-            if (
-                stored is None
-                or stored.endswith(f" {wanted}")
-                and (wanted == "NOT NULL" or not stored.endswith(" NOT NULL"))
-            ):
+            stored: str | None = described.get(column_name_key(column))
+            not_null_wanted: bool = column_name_key(column) in not_null
+            if stored is None or stored.endswith(" NOT NULL") == not_null_wanted:
                 continue
+            wanted: str = "NOT NULL" if not_null_wanted else "NULL"
             data_type: str = stored.removesuffix(" NOT NULL").removesuffix(" NULL")
             statements.append(
                 f"ALTER TABLE {destination} ALTER COLUMN "
-                f"{self.render_identifier(column.name)} {data_type} {wanted}"
+                f"{self.render_identifier(column)} {data_type} {wanted}"
             )
         statement_recorder.record_many(statements)
         statement: str

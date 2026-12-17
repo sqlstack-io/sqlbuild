@@ -727,9 +727,6 @@ def _prepare_incremental_delta_types(
         adapter=adapter,
         connection=connection,
         entry=entry,
-        database=inputs.target_database,
-        schema=inputs.target_schema,
-        name=inputs.delta_table,
         qualified=inputs.delta_qualified,
         statement_recorder=statement_recorder,
     )

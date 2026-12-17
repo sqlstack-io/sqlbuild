@@ -6,7 +6,6 @@ from typing import Any
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
-from sqlbuild.adapter.contract.models import ColumnInfo
 
 
 def set_declared_not_null(
@@ -14,17 +13,16 @@ def set_declared_not_null(
     adapter: Any,
     connection: Any,
     destination: str,
-    columns: tuple[ColumnInfo, ...],
+    columns: tuple[str, ...],
     not_null: frozenset[str],
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Run ``ALTER COLUMN ... SET NOT NULL`` for each of ``columns`` named in ``not_null``."""
+    """Run ``ALTER COLUMN ... SET NOT NULL`` for each of ``columns`` in ``not_null``."""
 
     statements: tuple[str, ...] = tuple(
-        f"ALTER TABLE {destination} ALTER COLUMN {adapter.render_identifier(column.name)} "
-        "SET NOT NULL"
+        f"ALTER TABLE {destination} ALTER COLUMN {adapter.render_identifier(column)} SET NOT NULL"
         for column in columns
-        if column_name_key(column.name) in not_null
+        if column_name_key(column) in not_null
     )
     statement_recorder.record_many(statements)
     statement: str

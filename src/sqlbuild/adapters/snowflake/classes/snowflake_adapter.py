@@ -4068,11 +4068,11 @@ class SnowflakeAdapter(
         *,
         connection: Any,
         destination: str,
-        columns: tuple[ColumnInfo, ...],
+        columns: tuple[str, ...],
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
-        """Store a new table's declared ``columns`` NOT NULL when named in ``not_null``."""
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
 
         set_declared_not_null(
             adapter=self,

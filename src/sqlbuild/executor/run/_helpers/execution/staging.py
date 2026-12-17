@@ -126,9 +126,6 @@ def finish_staging(
             adapter=context.adapter,
             connection=context.connection,
             entry=entry,
-            database=targets.target_database,
-            schema=targets.target_schema,
-            name=targets.staging_table,
             qualified=targets.staging_qualified,
             statement_recorder=state.statement_recorder,
         )

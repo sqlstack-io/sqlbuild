@@ -2206,7 +2206,7 @@ class ClickHouseAdapter(
         *,
         connection: Any,
         destination: str,
-        columns: tuple[ColumnInfo, ...],
+        columns: tuple[str, ...],
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
@@ -2216,9 +2216,12 @@ class ClickHouseAdapter(
         the default fills nothing, and it is removed straight after.
         """
 
+        declared: frozenset[str] = frozenset(column_name_key(name) for name in columns)
         statements: list[str] = []
         column: ColumnInfo
-        for column in columns:
+        for column in self.describe_relation(connection=connection, relation=destination):
+            if column_name_key(column.name) not in declared:
+                continue
             wanted: str = (
                 non_nullable_type(column.type)
                 if column_name_key(column.name) in not_null
