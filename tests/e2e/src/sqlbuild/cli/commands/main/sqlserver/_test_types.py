@@ -87,3 +87,11 @@ class SqlServerSnapshotIndexChangeE2ETestCase:
     description: str
     expected_plan_codes: tuple[str, ...]
     expected_full_refresh_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SqlServerTargetDatabaseE2ETestCase:
+    description: str
+    builds: tuple[tuple[int, str, str, str, str], ...]
+    expected_old_name_rows: tuple[tuple[object, ...], ...]
+    expected_views: tuple[tuple[object, ...], ...]
