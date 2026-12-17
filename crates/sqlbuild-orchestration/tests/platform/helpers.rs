@@ -583,6 +583,7 @@ pub(crate) fn sync_now(
             stalled,
         }),
         failing,
+        completed_at: None,
     }
 }
 
