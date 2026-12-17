@@ -54,11 +54,10 @@ use sqlbuild_python_front::native_host::main::reports_cost_capability::reports_c
 use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_python_output::build_progress::main::build_result_text::build_result_text;
 use sqlbuild_python_output::build_progress::main::format_build_footer_with::format_build_footer_with;
-use sqlbuild_python_output::result_output::main::results::format_build_execution_json::{
-    BuildJsonOptions, format_build_execution_json,
-};
+use sqlbuild_python_output::result_output::main::results::format_build_execution_json::format_build_execution_json;
 use sqlbuild_python_output::result_output::main::results::format_build_execution_json_with::format_build_execution_json_with;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
+use sqlbuild_python_output::result_output::models::BuildJsonOptions;
 use sqlbuild_python_planner::planner_strategy::main::audit_entries::audit_is_selected::audit_is_selected;
 use sqlbuild_python_project::compiled_views::main::project::audits::audits;
 use sqlbuild_python_project::native_host::main::runs_in_own_tables::runs_in_own_tables;
@@ -432,17 +431,19 @@ fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> 
         )],
     )?;
     let payload: Bound<'_, PyAny> = format_build_execution_json(
-        py,
         &BuildExecutionResult::read(&result)?,
         &BuildJsonOptions {
-            plan,
             command: Some(context.command_name()?),
-            python_node_results: None,
-            python_check_results: None,
-            run_id: Some(run_id_for(pipeline, &record)?).filter(|value| !value.is_none()),
-            cost: Some(cost_payload(py, &record)?).filter(|value| !value.is_none()),
             execution_succeeded: false,
         },
+        (
+            plan,
+            (None, None),
+            (
+                Some(run_id_for(pipeline, &record)?).filter(|value| !value.is_none()),
+                Some(cost_payload(py, &record)?).filter(|value| !value.is_none()),
+            ),
+        ),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     write_json(context, payload)?;
