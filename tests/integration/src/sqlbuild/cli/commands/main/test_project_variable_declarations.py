@@ -69,7 +69,7 @@ _DISALLOWED: str = "which is not one of its allowed values: '7', '14', '30'"
         DeclaredVariableCliTestCase(
             description="a plain decimal default accepts an integer over a local value",
             declaration="lookback_days = 7.5\n",
-            local_toml='[vars]\nlookback_days = "seven"\n',
+            local_toml="[vars]\nlookback_days = 14.5\n",
             argv=("build", "--vars", "lookback_days=30"),
             expected_schema="dev",
             expected_order_rows=((30, "eu"),),
