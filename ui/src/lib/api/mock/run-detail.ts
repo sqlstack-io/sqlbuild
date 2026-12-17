@@ -418,7 +418,7 @@ export function invocations(record: RunRecord): RunInvocation[] {
 		: run.status === 'cancelled'
 			? 143
 			: record.script.end === 'worker_lost'
-				? 137
+				? LOST_EXIT_CODE
 				: run.status === 'success' || run.status === 'warn'
 					? 0
 					: 1;
@@ -577,7 +577,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 
 	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
-	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code 137`);
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts

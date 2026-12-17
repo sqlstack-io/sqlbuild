@@ -91,6 +91,7 @@ describe("the mock's runs", () => {
 		let checked = 0;
 		let skipped = 0;
 		let lost = 0;
+		let workerLost = 0;
 		for (const run of listed) {
 			const { events: { events } } = await client.followRun(scope, run.id, { eventsAfter: null, eventLimit: 5000, eventTypes: types, statementsAfter: null, output: false, outputAfter: null });
 			for (const e of events) {
@@ -101,12 +102,15 @@ describe("the mock's runs", () => {
 			}
 			if (run.status === 'skipped' && run.statusReason) (expect(run.statusReason, run.id).toMatch(SKIPPED), skipped++);
 			if (run.failure?.phase === 'worker_start') (expect(run.failure.message, run.id).toMatch(LOST), lost++);
+			// A run whose worker was lost has no failure of its own, as a failed node explains it; its reason is the server's.
+			if (run.status === 'failed' && !run.failure && !run.parentRunId && LOST.test(run.statusReason ?? '')) workerLost++;
 			if (!run.parentRunId || run.kind === 'job_group' || !['failed', 'blocked'].includes(run.status) || run.failure || !run.statusReason) continue;
 			expect(REASONS.some((re) => re.test(run.statusReason!)), `${run.id}: ${run.statusReason}`).toBe(true);
 		}
 		expect(checked).toBeGreaterThan(20);
 		expect(skipped).toBeGreaterThan(0);
 		expect(lost).toBeGreaterThan(0);
+		expect(workerLost).toBeGreaterThan(0);
 	});
 
 	it("refuse a viewer's launches as the server does", async () => {

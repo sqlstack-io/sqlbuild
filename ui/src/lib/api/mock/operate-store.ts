@@ -127,19 +127,27 @@ const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = 
  * An incremental model's cursor in a plan, as a real server gives it (cursor-windows.json, recorded by
  * e2e/real/plan-cursor-warnings.spec.ts): the window as typed, and the range it resolves to, whose end takes in a
  * date's whole day and an integer's value. With one bound or none the server reads the rest from the warehouse,
- * which the mock doesn't have, so it resolves nothing.
+ * which the mock doesn't have, so it resolves nothing; nor does a bound that doesn't read as the cursor's type.
+ * A timestamp cursor declares no grain here, so its effective grain is the server's default, a second.
  */
 function planCursor(type: 'timestamp' | 'integer', flags: CommandParts['flags']) {
-	const value = (flag: string) => (typeof flags[flag] === 'string' ? (flags[flag] as string) : null);
+	const value = (flag: string) => {
+		const typed = flags[flag];
+		return typeof typed === 'string' ? typed : null;
+	};
 	const [startFlag, endFlag] = WINDOW_FLAGS[type];
 	const start = value(startFlag) ?? value(PLAIN_WINDOW_FLAGS[0]);
 	const end = value(endFlag) ?? value(PLAIN_WINDOW_FLAGS[1]);
+	const reads = (bound: string) => (type === 'integer' ? /^-?\d+$/ : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$/).test(bound);
 	const resolvedEnd = (end: string) =>
 		type === 'integer' ? String(BigInt(end) + 1n) : /^\d{4}-\d{2}-\d{2}$/.test(end) ? new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : end;
+	const { models } = CURSOR_WINDOWS.none;
+	const base = (models.find((m) => m.cursor_type === type) ?? models[0]).cursor;
 	return {
-		...CURSOR_WINDOWS.none.models.find((m) => m.cursor_type === 'integer')!.cursor,
+		...base,
+		...(type === 'timestamp' ? { declared_grain: null, effective_grain: 'second' } : {}),
 		requested_bounds: { start, end },
-		...(start && end ? { resolved_bounds: { start, end: resolvedEnd(end) }, resolution_status: 'resolved' } : {})
+		...(start && end && reads(start) && reads(end) ? { resolved_bounds: { start, end: resolvedEnd(end) }, resolution_status: 'resolved' } : {})
 	};
 }
 
@@ -171,8 +179,6 @@ import {
 } from './run-detail';
 
 const MIN = 60_000;
-/** Members that start by a time of day in a group run a schedule or sensor starts, as `[dependencies.<member>] start_by` sets it. */
-const MEMBER_START_BY: Record<string, { time: string; timezone: string }> = { 'nightly_all/reporting_exports': { time: '05:00', timezone: 'Europe/London' } };
 
 function plainTick(t: TickRecord): Tick {
 	const { triggerName, ...tick } = t;
@@ -1690,7 +1696,7 @@ export class MockOperate {
 			stage.set(m, s);
 			return s;
 		};
-		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: MEMBER_START_BY[`${key}/${m}`] ?? null }));
+		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: null }));
 		// Published as the server publishes them: node by node, from the snapshot's lineage.
 		const info = new Map(job.members.map((m) => [m, { nodeCount: null, lastRun: null, nodes: jobNodes(m) }]));
 		const links = memberLinks(members, info, SNAPSHOT_NODES as unknown as CatalogNode[]);

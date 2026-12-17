@@ -367,7 +367,7 @@ concurrency = 4`
 		settings: {},
 		targets: ['prod'],
 		owner: 'data-platform',
-		// As its runs go: the activity models build even when the core build fails, and reporting is skipped then.
+		// As its runs go: after a failure the activity models build what they can, as by default, and reporting is skipped.
 		declaration: decl(
 			'orchestration/job_groups/nightly_all.toml',
 			1,
@@ -377,9 +377,6 @@ jobs = ["load_sources", "core_build", "activity_microbatch", "reporting_exports"
 targets = ["prod"]
 owner = "data-platform"
 schedule = { cron = "{cron:nightly_all}", timezone = "UTC" }
-
-[dependencies.activity_microbatch]
-on_failure = "run"
 
 [dependencies.reporting_exports]
 on_failure = "skip"`
@@ -1062,6 +1059,14 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		record({ ...seed, startedAgo: parentStart, durationMin: offset + 0.3 });
 	}
 
+	/** nightly_all's reporting_exports never starts after `upstream` failed: the group skips it, as its declaration's `on_failure = "skip"` says. */
+	function skipReporting(groupId: string, upstream: string): void {
+		const last = records.find((r) => r.run.id === `${groupId}-rep`)!;
+		const before = Date.parse(records.find((r) => r.run.id === `${groupId}-act`)!.run.endedAt!);
+		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(before).toISOString(), statusReason: `skipped because ${upstream} did not succeed` });
+		last.script.end = 'never_started';
+	}
+
 	// ---- fixture runs: the ones the overview, checks and queue point at ----
 
 	const at = (name: string, index: number, delaySec = 8) => {
@@ -1111,6 +1116,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		},
 		nightlyStages
 	);
+	skipReporting('run-b7a0', 'core_build');
 	groupRun(
 		{ id: 'run-77b3', origin: 'schedule', job: 'nightly_all', trigger: 'nightly_all', tick: 1, by: SCHEDULER, queuedAgo: at('nightly_all', 1, 0), startedAgo: at('nightly_all', 1, 9) },
 		{ load_sources: { durationMin: 3 }, core_build: { durationMin: 8 }, activity_microbatch: { durationMin: 6 }, reporting_exports: { durationMin: 3 } },
@@ -1136,13 +1142,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		},
 		nightlyStages
 	);
-	{
-		// The last member never starts: the group skips it, as its declaration says, after core_build failed.
-		const last = records.find((r) => r.run.id === 'run-pg40-rep')!;
-		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
-		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'skipped because core_build did not succeed' });
-		last.script.end = 'never_started';
-	}
+	skipReporting('run-pg40', 'core_build');
 
 	// Two group runs under way, started 8 minutes ago. run-pvskip takes the newest version for each job it starts:
 	// it passed over the next version, which removes one of its jobs, and activity_microbatch read a node that
@@ -1267,6 +1267,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				const childSeeds: Partial<Record<string, Partial<Seed>>> = Object.fromEntries(stages.flat().map((m) => [m, { durationMin: 2 + rand() * 5 }]));
 				if (failing) childSeeds.activity_microbatch = { ...childSeeds.activity_microbatch, fail: ['daily_activity_rollup'], errors: { daily_activity_rollup: 'Statement timed out after max_duration' } };
 				groupRun({ id, origin: 'schedule', job: t.jobKey, trigger: t.name, by: SCHEDULER, queuedAgo: ageMin, startedAgo: ageMin - 0.15 }, childSeeds, stages);
+				if (failing && t.jobKey === 'nightly_all') skipReporting(id, 'activity_microbatch');
 			} else {
 				record({ id, origin: 'schedule', job: t.jobKey, trigger: t.name, by: SCHEDULER, queuedAgo: ageMin, startedAgo: ageMin - 0.15, durationMin: typical * (0.7 + rand() * 0.6), ...pick(rand, t.jobKey) });
 			}
