@@ -11,7 +11,7 @@ use crate::platform::models::{
     WarehouseSyncState,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
+use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// The sync of `target` from its newest report, with the newest request for one the location hasn't started.
@@ -34,7 +34,7 @@ async fn pending_sync(
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, Option<SyncRequest>), ControlError> {
     let now = transaction.now;
-    let (transaction, requests) = query_records::<SyncRequest>(
+    query_first_record::<SyncRequest>(
         transaction,
         "SELECT w.requested_at, COALESCE(p.name, w.requested_by) AS requested_by FROM sqb_location_work w \
          LEFT JOIN sqb_principals p ON 'principal:' || p.principal_id = w.requested_by \
@@ -46,8 +46,7 @@ async fn pending_sync(
             Parameter::Time(now),
         ],
     )
-    .await?;
-    Ok((transaction, requests.into_iter().next()))
+    .await
 }
 
 /// The sync of `target` at `now` from its newest report: running since when and stalled, or failing; not the request.

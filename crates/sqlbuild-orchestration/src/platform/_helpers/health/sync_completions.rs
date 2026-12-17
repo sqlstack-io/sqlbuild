@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
+use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 #[derive(Deserialize)]
@@ -54,7 +54,7 @@ pub(crate) async fn sync_completed_at(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, Option<DateTime<Utc>>), ControlError> {
-    let (transaction, rows) = query_records::<Completion>(
+    let (transaction, completion) = query_first_record::<Completion>(
         transaction,
         "SELECT completed_at FROM sqb_warehouse_sync_completions WHERE location_id=$1 AND target=$2",
         vec![
@@ -63,8 +63,5 @@ pub(crate) async fn sync_completed_at(
         ],
     )
     .await?;
-    Ok((
-        transaction,
-        rows.into_iter().next().map(|row| row.completed_at),
-    ))
+    Ok((transaction, completion.map(|row| row.completed_at)))
 }

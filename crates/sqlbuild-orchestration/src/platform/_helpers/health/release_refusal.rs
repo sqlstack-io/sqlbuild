@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::credentials::models::ReleaseRefusal;
 use crate::platform::constants::RELEASE_REFUSED;
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
+use crate::store::main::query_records::query_first_record;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// The newest refusal of `location_id` after the target's newest check-in, or after the location was created when it never checked in.
@@ -13,7 +13,7 @@ pub(crate) async fn release_refusal(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, Option<ReleaseRefusal>), ControlError> {
-    let (transaction, refusals) = query_records::<ReleaseRefusal>(
+    query_first_record::<ReleaseRefusal>(
         transaction,
         "SELECT a.occurred_at AS refused_at, a.after_json ->> 'reason' AS reason FROM sqb_security_audit a \
          WHERE a.action=$1 AND a.scope_json ->> 'location_id'=$2 AND a.occurred_at > COALESCE(\
@@ -27,6 +27,5 @@ pub(crate) async fn release_refusal(
             Parameter::Text(target.to_owned()),
         ],
     )
-    .await?;
-    Ok((transaction, refusals.into_iter().next()))
+    .await
 }
