@@ -5,7 +5,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
-use crate::planner_resolution::constants::CURSOR_START;
+use crate::planner_resolution::constants::{BOUNDED_BACKFILL, CURSOR_START};
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
 use crate::planner_resolution::models::{CursorFiltering, ModelSqlRequest};
@@ -108,6 +108,7 @@ pub(crate) fn resolve_model_sql<'py>(
         cursor_type: cursor_type.clone(),
         lower_bound_inclusive: append_cursor_inclusive(model)?
             || !starts_at_target_watermark(request)?,
+        keep_null_cursor: creates_table(request)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -158,6 +159,35 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     }
     let cursor_snapshot = model_cursor_snapshot(&request.model, &request.snapshot)?;
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
+}
+
+/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches, a keyless delete_insert replaces rows by window and refuses rows without a cursor, and an explicit cursor window or bounded backfill loads only its window.
+fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+    let model = &request.model;
+    let (start_override, end_override) = &request.cursor_overrides;
+    if !request.replaces_relation
+        || !start_override.is_none()
+        || !end_override.is_none()
+        || native_field(&request.backfill, "action")?.eq(BOUNDED_BACKFILL)?
+    {
+        return Ok(false);
+    }
+    let values = model_values(model)?;
+    let py = model.py();
+    let keyless_delete_insert =
+        config_text_is(py, &values, "incremental_strategy", "delete_insert")?
+            && !has_key(&*config_node_of(&values, "unique_key")?)
+            && !has_key(&*config_node_of(&values, "replace_key")?);
+    Ok(!keyless_delete_insert && !config_text_is(py, &values, "incremental_mode", "microbatch")?)
+}
+
+/// Whether a key setting names at least one column.
+fn has_key<H>(node: &ConfigNode<H>) -> bool {
+    match node {
+        ConfigNode::Str(column) => !column.is_empty(),
+        ConfigNode::List(columns) | ConfigNode::Tuple(columns) => !columns.is_empty(),
+        _ => false,
+    }
 }
 
 /// `__cursor_start()` / `__cursor_end()` replaced with the adapter's typed bound literals.

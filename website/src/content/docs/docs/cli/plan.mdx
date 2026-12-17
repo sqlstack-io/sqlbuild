@@ -91,7 +91,8 @@ and writing the plan).
 
 `sqb plan` exits `0` when the plan succeeds (including warnings) and `1` when any error would block
 `sqb build` (such as `M114` name claims, `S203` `full_refresh false` violations, `S302` cursor
-errors, or compile/source errors).
+errors, or compile/source errors), or when SQLLoad's plan of a `load:` lists Errors, such as an
+in-place route Snowflake can't take.
 
 Per-model planning errors do not abort planning for other models—they appear under **Planning
 failed** (`"action": "error"`, `"reason": "planning_error"` in `--json`) while `sqb build` refuses

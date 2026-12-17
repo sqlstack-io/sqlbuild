@@ -102,6 +102,7 @@ load:
   path: orders/
   format: parquet
   write_strategy: append
+  table_name: lake__orders
 sources:
   - name: lake__orders
     description: Orders exported to the lake
@@ -110,7 +111,7 @@ sources:
 `sqb plan` checks the stage through the target's session and shows the route under the table:
 
 ```text
-└── ORDERS   append   12 new of 40 files
+└── LAKE__ORDERS   append   12 new of 40 files
     └── route  Snowflake COPYs directly from s3://orders-lake/orders/ (nothing through the loader)
 ```
 

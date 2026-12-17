@@ -40,6 +40,8 @@ class InPlaceRouteTestCase:
     description: str
     connection_config: dict[str, object]
     expected_line_fragment: str
+    expected_exit_code: int
+    expected_completion: str
 
 
 @dataclass(frozen=True)

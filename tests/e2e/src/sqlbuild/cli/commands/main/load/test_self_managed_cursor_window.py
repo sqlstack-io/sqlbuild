@@ -40,7 +40,7 @@ _DATABASE: str = "source_loader_schema_behavior.duckdb"
             expected_windows=((1, "None", "None"), (2, "1", "None")),
         ),
         SelfManagedCursorWindowE2ETestCase(
-            description="--start-cursor and --end-cursor set the window",
+            description="--start-cursor and --end-cursor set the window, the end included",
             cursor_column="load_seq",
             first_command=("--no-color", "load", "--select", "raw_events"),
             second_command=(
@@ -53,7 +53,7 @@ _DATABASE: str = "source_loader_schema_behavior.duckdb"
                 "--end-cursor",
                 "9",
             ),
-            expected_windows=((1, "None", "None"), (2, "7", "9")),
+            expected_windows=((1, "None", "None"), (2, "7", "10")),
         ),
         SelfManagedCursorWindowE2ETestCase(
             description="a cursor column that needs quoting is read as one name",
