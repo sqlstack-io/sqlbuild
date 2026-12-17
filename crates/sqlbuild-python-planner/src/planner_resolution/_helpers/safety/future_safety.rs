@@ -6,19 +6,18 @@ use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_duration;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_error;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::timestamp_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
+use pyo3::IntoPyObject;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::{PyDict, PyTuple};
-use pyo3::{IntoPyObject, pyfunction};
+use pyo3::types::PyTuple;
 use sqlbuild_cursor::algebra::main::compare::compare;
 use sqlbuild_cursor::algebra::main::next_boundary::next_boundary;
 use sqlbuild_cursor::algebra::main::render::render;
 use sqlbuild_cursor::algebra::models::{Grain, Scalar};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -27,36 +26,24 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::models::CursorSession;
 use std::cmp::Ordering;
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
 pub(crate) fn resolve_future_cursor_safety<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    bounds: &Bound<'py, PyAny>,
+    cursor_type: &Bound<'py, PyAny>,
+    cursor_grain: &Bound<'py, PyAny>,
+    config: &Bound<'py, PyAny>,
+    invocation_time: &Bound<'py, PyAny>,
+    has_complete_override: &Bound<'py, PyAny>,
+    input_evidence: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "resolve_future_cursor_safety",
-        kwargs,
-        (
-            &[
-                "bounds",
-                "cursor_type",
-                "cursor_grain",
-                "config",
-                "invocation_time",
-                "has_complete_override",
-            ],
-            &["input_evidence"],
-        ),
-    )?;
-    let bounds = args.value("bounds")?;
-    let config = args.value("config")?;
-    let clock = args.value("invocation_time")?;
+    let py: Python<'py> = bounds.py();
+    let bounds = bounds.clone();
+    let config = config.clone();
+    let clock = invocation_time.clone();
     if config.is_none()
         || native_field(&config, "max_distance")?.is_none()
-        || !args.value("cursor_type")?.eq("timestamp")?
+        || !cursor_type.clone().eq("timestamp")?
         || clock.is_none()
-        || args.flag("has_complete_override")?
+        || has_complete_override.is_truthy()?
     {
         return Ok(bounds);
     }
@@ -68,7 +55,7 @@ pub(crate) fn resolve_future_cursor_safety<'py>(
         return Ok(bounds);
     }
     let session = CursorSession::new(py)?;
-    let grain = args.value("cursor_grain")?;
+    let grain = cursor_grain.clone();
     let allowed_start = horizon(&session, &end, (&clock, &grain), &duration)?;
     let grain = if grain.is_truthy()? {
         session.grain(&grain)?.unwrap_or(Grain::Second)
@@ -85,7 +72,7 @@ pub(crate) fn resolve_future_cursor_safety<'py>(
     if !future_start && !future_end {
         return Ok(bounds);
     }
-    let evidence = args.value("input_evidence")?;
+    let evidence = input_evidence.clone();
     let evidence = if evidence.is_none() {
         PyTuple::empty(py).into_any()
     } else {

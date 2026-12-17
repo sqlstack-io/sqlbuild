@@ -2,51 +2,33 @@
 
 use crate::planner_changes::_helpers::detect::model_change;
 use crate::planner_changes::models::ModelPass;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 
 /// One model's change and backfill.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub fn detect_model_changes<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    model: &Bound<'py, PyAny>,
+    snapshot: &Bound<'py, PyAny>,
+    _sql_analysis_enabled: &Bound<'py, PyAny>,
+    query_change_tracking: &Bound<'py, PyAny>,
+    full_refresh: &Bound<'py, PyAny>,
+    function_local_hashes: &Bound<'py, PyAny>,
+    hook_version_hashes: &Bound<'py, PyAny>,
+    expected_version_hash: &Bound<'py, PyAny>,
+    expected_metadata_json: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "detect_model_changes",
-        options,
-        (
-            &[
-                "model",
-                "snapshot",
-                "sql_analysis_enabled",
-                "query_change_tracking",
-                "full_refresh",
-            ],
-            &[
-                "function_local_hashes",
-                "hook_version_hashes",
-                "expected_version_hash",
-                "expected_metadata_json",
-            ],
-        ),
-    )?;
     let pass = ModelPass {
-        snapshot: arguments.value("snapshot")?,
-        query_change_tracking: arguments.flag("query_change_tracking")?,
-        full_refresh: arguments.flag("full_refresh")?,
-        function_local_hashes: arguments.value("function_local_hashes")?,
-        hook_version_hashes: arguments.value("hook_version_hashes")?,
+        snapshot: snapshot.clone(),
+        query_change_tracking: query_change_tracking.is_truthy()?,
+        full_refresh: full_refresh.is_truthy()?,
+        function_local_hashes: function_local_hashes.clone(),
+        hook_version_hashes: hook_version_hashes.clone(),
     };
     model_change(
         &pass,
-        &arguments.value("model")?,
+        model,
         (
-            arguments.value("expected_version_hash")?.extract()?,
-            arguments.value("expected_metadata_json")?.extract()?,
+            expected_version_hash.clone().extract()?,
+            expected_metadata_json.clone().extract()?,
         ),
     )
 }

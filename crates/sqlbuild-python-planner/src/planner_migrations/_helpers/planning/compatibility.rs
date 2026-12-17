@@ -9,7 +9,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::planner_migrations::main::compatibility_findings::compatibility_findings;
 use sqlbuild_analysis::planner_migrations::models::CompatibilityFinding;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -104,23 +103,15 @@ pub(crate) fn check_migration_compatibility<'py>(
         ],
     )?;
     let change = detect_model_changes(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("model", model.clone()),
-                ("snapshot", snapshot),
-                ("sql_analysis_enabled", check.sql_analysis_enabled.clone()),
-                (
-                    "query_change_tracking",
-                    false.into_pyobject(py)?.to_owned().into_any(),
-                ),
-                (
-                    "full_refresh",
-                    false.into_pyobject(py)?.to_owned().into_any(),
-                ),
-            ],
-        )?),
+        &model,
+        &snapshot,
+        &check.sql_analysis_enabled,
+        &false.into_pyobject(py)?.to_owned().into_any(),
+        &false.into_pyobject(py)?.to_owned().into_any(),
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
     )?;
     let schema = native_field(&model, "schema_entry")?;
     let mut has_columns = inferred_rows(&model)?.is_some_and(|rows| !rows.is_empty());

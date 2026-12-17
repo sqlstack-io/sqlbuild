@@ -7,7 +7,6 @@ use crate::planner_entries::_helpers::entries::model_entries::plan_model_from_ch
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -40,20 +39,15 @@ pub fn plan_model<'py>(
     let model = args.value("model")?;
     let snapshot = args.value("snapshot")?;
     let change_result = detect_model_changes(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("model", model.clone()),
-                ("snapshot", snapshot.clone()),
-                ("sql_analysis_enabled", args.value("sql_analysis_enabled")?),
-                (
-                    "query_change_tracking",
-                    args.value("query_change_tracking")?,
-                ),
-                ("full_refresh", args.value("full_refresh")?),
-            ],
-        )?),
+        &model,
+        &snapshot,
+        &args.value("sql_analysis_enabled")?,
+        &args.value("query_change_tracking")?,
+        &args.value("full_refresh")?,
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
+        &py.None().into_bound(py),
     )?;
     let overrides = args.value("cursor_overrides")?;
     plan_model_from_change(&ModelPlanRequest {

@@ -1,9 +1,11 @@
 //! Maximum automatic-start recovery and evidence boundary.
 
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::apply_typed_cursor_replay_policy;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::optional_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::scalars;
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
+    ReplayInputs, apply_typed_cursor_replay_policy,
+};
 use crate::planner_resolution::_helpers::cursor::cursor_safety::horizon;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_duration;
@@ -18,13 +20,12 @@ use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyErr;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
+use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_cursor::algebra::main::compare::compare;
 use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use sqlbuild_cursor::planner::main::eligible_start::eligible_start;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -38,8 +39,8 @@ use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 
 #[pyfunction]
-#[pyo3(signature = (**kwargs))]
-pub(crate) fn apply_maximum_start_policy<'py>(
+#[pyo3(name = "apply_maximum_start_policy", signature = (**kwargs))]
+pub(crate) fn apply_maximum_start_policy_keywords<'py>(
     py: Python<'py>,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -62,22 +63,37 @@ pub(crate) fn apply_maximum_start_policy<'py>(
             &[],
         ),
     )?;
-    let bounds = args.value("bounds")?;
-    let snapshot = args.value("snapshot")?;
+    apply_maximum_start_policy(
+        args.value("bounds")?,
+        args.value("snapshot")?,
+        args.value("policy")?,
+        (&ReplayInputs::read(&args)?, &args.value("cursor_grain")?),
+        args.flag("has_start_override")?,
+    )
+}
+
+/// `bounds` with its start held at or below the maximum automatic start of `policy`.
+pub(crate) fn apply_maximum_start_policy<'py>(
+    bounds: Bound<'py, PyAny>,
+    snapshot: Bound<'py, PyAny>,
+    policy: Bound<'py, PyAny>,
+    (replay, cursor_grain): (&ReplayInputs<'py>, &Bound<'py, PyAny>),
+    has_start_override: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = bounds.py();
     let physical = native_field(&snapshot, "physical_target_max")?;
     let physical = if physical.is_truthy()? {
         physical
     } else {
         native_field(&snapshot, "target_max")?
     };
-    let policy = args.value("policy")?;
     let config = native_field(&policy, "config")?;
     let clock = native_field(&policy, "invocation_time")?;
     if config.is_none()
         || native_field(&config, "max_ahead")?.is_none()
-        || !args.value("cursor_type")?.eq("timestamp")?
+        || !replay.cursor_type.eq("timestamp")?
         || clock.is_none()
-        || args.flag("has_start_override")?
+        || has_start_override
         || physical.is_none()
     {
         return Ok(bounds);
@@ -96,7 +112,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         ));
     }
     let session = CursorSession::new(py)?;
-    let grain = args.value("cursor_grain")?;
+    let grain = cursor_grain.clone();
     let horizon = horizon(&session, &physical, (&clock, &grain), &duration)?;
     let bucket = floor_to_grain(
         &session.scalar(&physical)?,
@@ -118,7 +134,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         &session,
     ))?;
     if eligible.is_none() {
-        let floor = args.value("cursor_start")?;
+        let floor = replay.cursor_start.clone();
         if !floor.is_none() {
             let floor = if timestamp_bound(&floor)? {
                 session.scalar(&floor)?
@@ -131,23 +147,14 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         }
     }
     let effective = if let Some(eligible) = &eligible {
-        let mut replay = vec![
-            ("start", session.python_scalar(eligible)?),
-            ("end", native_field(&bounds, "end")?),
+        apply_typed_cursor_replay_policy(
             (
-                "has_start_override",
-                false.into_pyobject(py)?.to_owned().into_any(),
+                &session.python_scalar(eligible)?,
+                &native_field(&bounds, "end")?,
             ),
-        ];
-        for key in [
-            "cursor_start",
-            "cursor_type",
-            "lookback",
-            "backfill_duration",
-        ] {
-            replay.push((key, args.value(key)?));
-        }
-        apply_typed_cursor_replay_policy(py, Some(keywords(py, &replay)?))?
+            replay,
+            false,
+        )?
     } else {
         native_field(&bounds, "start")?
     };

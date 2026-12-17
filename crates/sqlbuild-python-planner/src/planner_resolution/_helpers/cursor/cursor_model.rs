@@ -5,7 +5,9 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_phases::main::inputs::class_field::class_field;
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
+    CursorBoundsRequest, ReplayInputs, compute_cursor_bounds,
+};
 use crate::planner_resolution::_helpers::cursor::cursor_policies::future_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::start_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_windows::cursor_inputs_without_rows;
@@ -20,7 +22,6 @@ use crate::planner_resolution::models::ModelSqlRequest;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::{IntoPyObject, PyErr};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -222,53 +223,33 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
     )?;
     let bounds = compute_cursor_bounds(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("cursor_snapshot", cursor_snapshot.clone()),
-                ("cursor_type", cursor_type.clone()),
-                ("cursor_start", config(&model, "cursor_start")?),
-                ("lookback", config(&model, "lookback")?),
-                ("backfill_duration", duration),
-                ("start_cursor_override", start_override.clone()),
-                ("end_cursor_override", end_override.clone()),
-                (
-                    "is_microbatch",
-                    false.into_pyobject(py)?.to_owned().into_any(),
-                ),
-                ("cursor_grain", cursor_grain.clone()),
-                ("maximum_start_policy", policy),
-            ],
-        )?),
+        CursorBoundsRequest {
+            snapshot: cursor_snapshot.clone(),
+            replay: ReplayInputs {
+                cursor_start: config(&model, "cursor_start")?,
+                cursor_type: cursor_type.clone(),
+                lookback: config(&model, "lookback")?,
+                backfill_duration: duration,
+            },
+            cursor_grain: cursor_grain.clone(),
+            overrides: (start_override.clone(), end_override.clone()),
+            is_microbatch: false,
+            maximum_start_policy: policy,
+        },
     )?;
     if bounds.is_none() {
         return Ok(bounds);
     }
     resolve_future_cursor_safety(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("bounds", bounds),
-                ("cursor_type", cursor_type),
-                ("cursor_grain", cursor_grain),
-                ("config", future_config),
-                (
-                    "invocation_time",
-                    class_field(context, |c: &ModelPlanContext| &c.invocation_time)?,
-                ),
-                (
-                    "has_complete_override",
-                    (!start_override.is_none() && !end_override.is_none())
-                        .into_pyobject(py)?
-                        .to_owned()
-                        .into_any(),
-                ),
-                (
-                    "input_evidence",
-                    native_field(&cursor_snapshot, "input_evidence")?,
-                ),
-            ],
-        )?),
+        &bounds,
+        &cursor_type,
+        &cursor_grain,
+        &future_config,
+        &class_field(context, |c: &ModelPlanContext| &c.invocation_time)?,
+        &(!start_override.is_none() && !end_override.is_none())
+            .into_pyobject(py)?
+            .to_owned()
+            .into_any(),
+        &native_field(&cursor_snapshot, "input_evidence")?,
     )
 }

@@ -10,8 +10,10 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
-use crate::planner_resolution::_helpers::cursor::cursor_bounds::compute_cursor_bounds;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::duration;
+use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
+    CursorBoundsRequest, ReplayInputs, compute_cursor_bounds,
+};
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::cursor::cursor_windows::normalize_cursor_snapshot_grain;
@@ -34,7 +36,6 @@ use sqlbuild_cursor::planner::main::rolling_window::rolling_window;
 use sqlbuild_cursor::planner::models::CursorEndClamp;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -261,25 +262,16 @@ fn apply_future_safety<'py>(
         return Ok(bounds);
     }
     resolve_future_cursor_safety(
-        py,
-        Some(keywords(
+        &bounds,
+        &typing.0,
+        &typing.1,
+        &inputs.policies.0,
+        &inputs.invocation_time,
+        &boolean(
             py,
-            &[
-                ("bounds", bounds),
-                ("cursor_type", typing.0.clone()),
-                ("cursor_grain", typing.1.clone()),
-                ("config", inputs.policies.0.clone()),
-                ("invocation_time", inputs.invocation_time.clone()),
-                (
-                    "has_complete_override",
-                    boolean(
-                        py,
-                        !inputs.overrides.0.is_none() && !inputs.overrides.1.is_none(),
-                    )?,
-                ),
-                ("input_evidence", input_evidence),
-            ],
-        )?),
+            !inputs.overrides.0.is_none() && !inputs.overrides.1.is_none(),
+        )?,
+        &input_evidence,
     )
 }
 
@@ -334,21 +326,19 @@ pub(crate) fn snapshot_bounds<'py>(
     )?;
     let bounds = compute_cursor_bounds(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("cursor_snapshot", request.cursor_snapshot.clone()),
-                ("cursor_type", request.typing.0.clone()),
-                ("cursor_start", config_bound(model, "cursor_start")?),
-                ("lookback", request.lookback),
-                ("backfill_duration", backfill_duration(&inputs.backfill)?),
-                ("start_cursor_override", inputs.overrides.0.clone()),
-                ("end_cursor_override", inputs.overrides.1.clone()),
-                ("is_microbatch", boolean(py, request.is_microbatch)?),
-                ("cursor_grain", request.typing.1.clone()),
-                ("maximum_start_policy", policy),
-            ],
-        )?),
+        CursorBoundsRequest {
+            snapshot: request.cursor_snapshot.clone(),
+            replay: ReplayInputs {
+                cursor_start: config_bound(model, "cursor_start")?,
+                cursor_type: request.typing.0.clone(),
+                lookback: request.lookback,
+                backfill_duration: backfill_duration(&inputs.backfill)?,
+            },
+            cursor_grain: request.typing.1.clone(),
+            overrides: (inputs.overrides.0.clone(), inputs.overrides.1.clone()),
+            is_microbatch: request.is_microbatch,
+            maximum_start_policy: policy,
+        },
     )?;
     let bounds = apply_future_safety(
         bounds,
