@@ -22,7 +22,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type JobDetail, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -32,7 +32,7 @@
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
 	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
-	import { applyItem, assist, jobWithout, refusedRange, spans, type Item } from '$lib/run/assist';
+	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
@@ -60,7 +60,7 @@
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';
-	import { createResource, type Resource } from '$lib/state/resource.svelte';
+	import { createResource } from '$lib/state/resource.svelte';
 	import { nextRow } from '$lib/browser/menu';
 	import { vocabularyFor } from '$lib/state/selection.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
@@ -120,18 +120,9 @@
 	});
 	/** Today's UTC day, which changes at midnight; the clock itself ticks every second and would rebuild every list. */
 	const today = $derived(dayOf(app.now));
-	/**
-	 * The job the command names, else the job a build runs without its `--vars` and `--warehouse`, whose own variables
-	 * `--vars` merges over. Typed, since what it reads depends on the suggestions, which list the job's variables.
-	 */
-	const varsJob = $derived.by((): string | null => {
-		const run = jobWithout(settled.parts);
-		return run && !run.group ? run.job : null;
-	});
-	const jobDetail: Resource<JobDetail | null> = createResource((client, scope) => (namedJob || varsJob ? client.getJob(scope, namedJob?.job ?? varsJob!) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const assisted = $derived(
 		acOpen
-			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, jobVariables: jobDetail.data ? { job: jobDetail.data.key, variables: jobDetail.data.variables } : null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: Date.parse(today), cursors: cursorKind })
+			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: Date.parse(today), cursors: cursorKind })
 			: null
 	);
 	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
@@ -176,6 +167,7 @@
 	const settled = $derived(settledJobCommand(typed));
 	/** The job the command names, whose kind decides whether a clone naming it is its run. */
 	const namedJob = $derived(commandJob(settled.parts));
+	const jobDetail = createResource((client, scope) => (namedJob ? client.getJob(scope, namedJob.job) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
 	/**
 	 * The job the command runs, and what it selects within it; null for an ad-hoc command. A `sqb clone` naming a job
