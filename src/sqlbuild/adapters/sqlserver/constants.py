@@ -3,6 +3,10 @@
 BOOLEAN_RETURN_TYPE: str = "BIT"
 LOGIN_TIMEOUT_KEY: str = "login_timeout"
 DEFAULT_LOGIN_TIMEOUT_SECONDS: int = 30
+LOCAL_SERVER_NAMES: frozenset[str] = frozenset({".", "(local)"})
+CERTIFICATE_ERROR: str = "certificate"
+DRIVER_BOOLEANS: dict[str, str] = {"true": "yes", "false": "no"}
+ENCRYPTION_MODES: dict[str, str] = {**DRIVER_BOOLEANS, "on": "yes", "off": "no", "required": "yes"}
 TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}
@@ -16,8 +20,9 @@ INFORMATION_SCHEMA_NULLABLE_VALUE: str = "YES"
 INTEGER_TYPE_TOKEN: str = "INT"
 USER_TABLE_OBJECT_TYPE: str = "U"
 ISO8601_CONVERT_STYLE: int = 126
-PROGRAM_NAME_CHARACTERS: int = 128
-RUN_SESSION_PREFIX: str = "sqlbuild-"
+DRIVER_PREFIX: str = "MSSQL-Python|"
+PROGRAM_NAME_CHARACTERS: int = 128 - len(DRIVER_PREFIX)
+RUN_SESSION_PREFIX: str = f"{DRIVER_PREFIX}sqlbuild-"
 SEES_ALL_SESSIONS_SQL: str = (
     "SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1 THEN 1 "
     "WHEN SERVERPROPERTY('EngineEdition') = 5 "

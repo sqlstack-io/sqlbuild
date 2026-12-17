@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import mssql_python
 import pytest
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -55,7 +56,11 @@ from tests.unit.src.sqlbuild.adapter.contract.main.helpers import (
         RelationProbeClassificationTestCase(
             description="sql server 208 invalid object name is missing",
             adapter_name="sqlserver",
-            errors=(Exception(208, b"Invalid object name 'raw.orders'."),),
+            errors=(
+                mssql_python.ProgrammingError(
+                    "Invalid object name 'raw.orders'.", "", native_error=208
+                ),
+            ),
             expected_status=RelationReadStatus.MISSING,
         ),
         RelationProbeClassificationTestCase(
@@ -132,7 +137,11 @@ def test_given_probe_outcome_when_checking_relation_then_classifies_not_found(
         RelationProbeClassificationTestCase(
             description="sql server permission error is re-raised",
             adapter_name="sqlserver",
-            errors=(Exception(229, b"The SELECT permission was denied"),),
+            errors=(
+                mssql_python.ProgrammingError(
+                    "The SELECT permission was denied", "", native_error=229
+                ),
+            ),
             expected_status=None,
         ),
         RelationProbeClassificationTestCase(

@@ -138,12 +138,16 @@ from sqlbuild.adapters.sqlserver._helpers.table_index import (
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
+    CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
     DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
+    DRIVER_BOOLEANS,
+    DRIVER_PREFIX,
+    ENCRYPTION_MODES,
     ENDED_SESSION_ERROR,
     HIDDEN_SESSIONS_MESSAGE,
     INDEX_FIELD,
@@ -151,6 +155,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
+    LOCAL_SERVER_NAMES,
     LOGIN_TIMEOUT_KEY,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
@@ -186,7 +191,7 @@ class SqlServerAdapter(
     UnkeyedDiffMixin,
     BaseAdapter,
 ):
-    """Microsoft SQL Server adapter backed by pymssql."""
+    """Microsoft SQL Server adapter backed by mssql-python."""
 
     def get_columns_for_relations(
         self,
@@ -228,7 +233,7 @@ class SqlServerAdapter(
     @staticmethod
     def _classify_relation_not_found(error: BaseException) -> RelationReadStatus | None:
         invalid_object_name: int = 208
-        not_found: bool = bool(error.args) and error.args[0] == invalid_object_name
+        not_found: bool = getattr(error, "native_error", None) == invalid_object_name
         return RelationReadStatus.MISSING if not_found else None
 
     def get_table_freshness_metadata(
@@ -273,26 +278,56 @@ class SqlServerAdapter(
         )
 
     def connect(self, config: dict[str, Any]) -> _SqlServerConnection:
+        user: Any = config.get("user", config.get("username"))
+        if user is None or not str(user).strip():
+            raise AdapterUserError("SQL Server requires a user. Set user or username.")
+        password: Any = config.get("password", "")
+        if password is None:
+            raise AdapterUserError("SQL Server password cannot be null.")
+
+        encrypt: str = str(config.get("encrypt", True)).lower()
+        if encrypt not in ENCRYPTION_MODES:
+            raise AdapterUserError("Set encrypt to true, false, 'on', 'off' or 'required'.")
+        trust: str = str(config.get("trust_server_certificate", False)).lower()
+        if trust not in DRIVER_BOOLEANS:
+            raise AdapterUserError("Set trust_server_certificate to true or false.")
         try:
-            import pymssql
-        except ImportError as error:
+            import mssql_python
+            from mssql_python.pooling import PoolingManager
+        except (ImportError, OSError) as error:
             raise AdapterUserError(
-                message="SQL Server adapter requires optional dependency pymssql. "
-                "Install with: pip install sqlbuild[sqlserver]",
+                message="SQL Server needs mssql-python. Install with: pip install "
+                "'sqlbuild[sqlserver]'. Use macOS 15 or later, Linux x64 or ARM64 with "
+                "glibc 2.28 or later, or Windows x64.",
                 code="A401",
             ) from error
 
         default_index: str = table_index(config)
-        raw_connection: Any = pymssql.connect(
-            server=str(config.get("host", config.get("server", "localhost"))),
-            port=str(config.get("port", 1433)),
-            user=str(config.get("user", config.get("username", "sa"))),
-            password=str(config.get("password", "")),
-            database=str(config.get("database", config.get("dbname", "master"))),
-            appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
-            login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
-            autocommit=True,
-        )
+        # A host that already uses the driver owns its process-wide pooling policy.
+        if not PoolingManager.is_initialized():
+            mssql_python.pooling(enabled=False)
+        host: str = str(config.get("host", config.get("server", "localhost")))
+        timeout: int = _login_timeout(config.get(LOGIN_TIMEOUT_KEY))
+        try:
+            raw_connection: Any = mssql_python.connect(
+                server=_server_address(host=host, port=str(config.get("port", 1433))),
+                uid=str(user),
+                pwd=str(password),
+                database=str(config.get("database", config.get("dbname", "master"))),
+                app=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
+                encrypt=ENCRYPTION_MODES[encrypt],
+                trustservercertificate=DRIVER_BOOLEANS[trust],
+                attrs_before={mssql_python.SQL_ATTR_LOGIN_TIMEOUT: timeout},
+                autocommit=True,
+            )
+        except mssql_python.OperationalError as error:
+            if CERTIFICATE_ERROR not in str(error).lower():
+                raise
+            raise AdapterUserError(
+                "SQL Server certificate verification failed. Use a trusted certificate matching "
+                "the server name. Only for a server you trust, set trust_server_certificate = true "
+                "to skip certificate verification."
+            ) from error
         return _SqlServerConnection(raw_connection, table_index=default_index)
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
@@ -3217,6 +3252,11 @@ class SqlServerAdapter(
 
         del principal
         program_name: str = f"{RUN_SESSION_PREFIX}{run_id}"
+        if len(program_name) >= PROGRAM_NAME_CHARACTERS + len(DRIVER_PREFIX):
+            return RunStatementsCancellation(
+                confirmed=False,
+                reason="Cannot identify SQL Server sessions uniquely: the run ID is too long.",
+            )
         return self._stop_run_statements(
             untagged_statements=untagged_statements,
             run_id=run_id,
@@ -3255,7 +3295,9 @@ class SqlServerAdapter(
                 error.__cause__,
                 getattr(error, "original_error", None),
             )
-            if not any(getattr(link, "args", ())[:1] == (ENDED_SESSION_ERROR,) for link in links):
+            if not any(
+                getattr(link, "native_error", None) == ENDED_SESSION_ERROR for link in links
+            ):
                 raise
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
@@ -3405,7 +3447,7 @@ class SqlServerAdapter(
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(col.name for col in columns)
-        placeholders: str = ", ".join(["%s"] * len(column_names))
+        placeholders: str = ", ".join(["?"] * len(column_names))
         column_sql: str = ", ".join(self.render_identifier(col) for col in column_names)
         insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[object, ...]] = []
@@ -3453,6 +3495,18 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     if str(row[0]).strip().upper() != USER_TABLE_OBJECT_TYPE or row[1] is None:
         return RelationRowCountEstimate(row_count=None, detail="no row count (view)")
     return RelationRowCountEstimate(row_count=int(row[1]))
+
+
+def _server_address(*, host: str, port: str) -> str:
+    """Keep named instances and embedded ports when translating to driver syntax."""
+    server, separator, instance = host.partition("\\")
+    if server in LOCAL_SERVER_NAMES:
+        server = "localhost"
+    if separator:
+        return f"{server}\\{instance}"
+    if server.count(":") == 1 and server.rpartition(":")[2].isdigit():
+        return server.replace(":", ",")
+    return f"{server},{port}"
 
 
 def _login_timeout(configured: Any) -> int:

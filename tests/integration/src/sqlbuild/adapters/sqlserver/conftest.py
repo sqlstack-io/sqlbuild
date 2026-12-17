@@ -28,6 +28,7 @@ def sqlserver_container_config() -> dict[str, object]:
         "database": os.environ.get("SQLBUILD_SQLSERVER_DATABASE", "tempdb"),
         "user": os.environ.get("SQLBUILD_SQLSERVER_USER", "sa"),
         "password": os.environ.get("SQLBUILD_SQLSERVER_PASSWORD", "Sqlbuild!2026"),
+        "trust_server_certificate": True,
     }
 
 

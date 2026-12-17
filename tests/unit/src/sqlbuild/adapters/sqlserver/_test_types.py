@@ -214,3 +214,17 @@ class SqlServerTableIndexSettingTestCase:
     description: str
     config: dict[str, object]
     expected_outcome: str
+
+
+@dataclass(frozen=True)
+class SqlServerConnectionErrorTestCase:
+    description: str
+    config: dict[str, object]
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SqlServerEndpointTestCase:
+    description: str
+    config: dict[str, object]
+    expected_server: str
