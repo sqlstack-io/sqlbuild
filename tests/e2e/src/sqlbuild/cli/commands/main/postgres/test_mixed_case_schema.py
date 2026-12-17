@@ -51,6 +51,13 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
             expected_rows=((1, 101), (2, 102), (3, 103), (4, 104), (5, 105)),
             quoted_schema_objects="CREATE TABLE orders (other_id INTEGER, note TEXT)",
         ),
+        PostgresMixedCaseSchemaE2ETestCase(
+            description="a table model rebuilds in a schema with a non-ASCII capital",
+            materialized="table",
+            rebuilt_columns="order_id, amount_cents",
+            expected_rows=((1, 101), (2, 102), (3, 103), (4, 104), (5, 105)),
+            schema_prefix="SqlbuildÜnits",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -59,7 +66,7 @@ def test_given_mixed_case_target_schema_when_rebuilding_on_postgres_then_model_i
     test_case: PostgresMixedCaseSchemaE2ETestCase,
     postgres_e2e_config: dict[str, object],
 ) -> None:
-    schema_name: str = build_unique_schema_name(prefix="SqlbuildMixedCase")
+    schema_name: str = build_unique_schema_name(prefix=test_case.schema_prefix)
     raw_schema_name: str = f"{schema_name.lower()}_raw"
     load_raw_orders(raw_schema_name=raw_schema_name, config=postgres_e2e_config)
     try:
@@ -94,12 +101,12 @@ def test_given_mixed_case_target_schema_when_rebuilding_on_postgres_then_model_i
         assert rebuild.returncode == 0, rebuild.stdout + rebuild.stderr
         assert (
             fetch_postgres_rows(
-                sql=f"SELECT order_id, amount_cents FROM {schema_name.lower()}.orders ORDER BY 1",
+                sql=f"SELECT order_id, amount_cents FROM {schema_name}.orders ORDER BY 1",
                 config=postgres_e2e_config,
             )
             == test_case.expected_rows
         )
     finally:
-        cleanup_postgres_schema(schema_name=schema_name.lower(), config=postgres_e2e_config)
+        cleanup_postgres_schema(schema_name=schema_name, config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=f'"{schema_name}"', config=postgres_e2e_config)
         cleanup_postgres_schema(schema_name=raw_schema_name, config=postgres_e2e_config)

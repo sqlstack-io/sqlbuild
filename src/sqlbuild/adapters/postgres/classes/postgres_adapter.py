@@ -6,6 +6,7 @@ import csv
 import json
 import logging
 import os
+import string
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -3132,10 +3133,13 @@ class PostgresAdapter(
         )
 
 
-def _stored_schema(schema: str) -> str:
-    """The schema as PostgreSQL stores it: SQLBuild renders schemas unquoted, which folds them."""
+_ASCII_FOLD: dict[int, int] = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
-    return schema.lower()
+
+def _stored_schema(schema: str) -> str:
+    """The schema as PostgreSQL stores it unquoted: ASCII capitals folded, others such as Ü kept."""
+
+    return schema.translate(_ASCII_FOLD)
 
 
 def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
