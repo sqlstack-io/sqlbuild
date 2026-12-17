@@ -33,6 +33,12 @@ pub(crate) type LocationPlan = (serde_json::Value, LocationPlanDiffs);
 /// A group plan's members whose plans are reused, with those plans, and its other members as runtime requests, each by place in the group.
 pub(crate) type MemberRequests = (Vec<(usize, LocationPlan)>, Vec<(usize, serde_json::Value)>);
 
+/// The runtime a group plan's share is planned in, and the hold on it when the group borrowed it from its location's plan runtimes.
+pub(crate) type SharePlanner<'p> = (
+    tokio::sync::mpsc::Sender<crate::native_commands::models::LocationRuntimeRequest>,
+    Option<crate::native_commands::models::LentRuntimes<'p>>,
+);
+
 /// The model diffs a plan document left out, by model.
 pub(crate) type LocationPlanDiffs =
     std::collections::BTreeMap<String, sqlbuild_orchestration::platform::models::PlanModelDiff>;
