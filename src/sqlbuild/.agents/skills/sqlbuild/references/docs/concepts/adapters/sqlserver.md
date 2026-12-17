@@ -53,7 +53,7 @@ schema = "analytics_dev"
 | `port` | SQL Server port (default: `1433`) |
 | `user` | Required database user. Also accepts `username` as an alias. |
 | `password` | Database password. Use an empty string for a blank password, not `null`. |
-| `database` | Database name (default: `master`). Also accepts `dbname` as an alias. |
+| `database` | Database name (default: `master`). |
 | `login_timeout` | Seconds a connection attempt waits before it fails (default: `30`) |
 | `table_index` | Index of new model tables whose `sqlserver (...)` block sets none: `clustered_columnstore` (default) or `heap`. See [Table layout](#table-layout). |
 | `encrypt` | `true` (default), `"on"` and `"required"` require TLS. `false` and `"off"` let the server decide whether to encrypt the session. |

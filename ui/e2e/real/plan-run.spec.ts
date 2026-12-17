@@ -137,3 +137,47 @@ test('a plan that arrives while Run asks keeps the question open, as Run of the 
 		['source:raw_orders', 'success']
 	]);
 });
+
+test('the empty Plan page draws its starting points with its heading, and the job count fills in without moving them', async ({ page }) => {
+	// The job list and the project's nodes are held back, so the page has only what it draws without reading.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/targets\/[^/]+\/(jobs|nodes)(\?.*)?$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.goto(`${server.uiUrl}/plan`);
+	const heading = page.getByRole('heading', { name: 'Enter a command to plan' });
+	await expect(heading).toBeVisible({ timeout: 30_000 });
+	const starters = page.getByTestId('plan-starter');
+	await expect(starters).toHaveText([/Build what changed/, /Run a job\s*A job, whole or narrowed/, /Build a selection/, /Test a selection/]);
+	// Measured from the heading: a banner above the page, such as history syncing, moves both.
+	const below = async () => (await starters.nth(3).boundingBox())!.y - (await heading.boundingBox())!.y;
+	const before = await below();
+
+	release();
+	await expect(starters.nth(1)).toContainText(/One of \d+ jobs?, whole or narrowed/, { timeout: 30_000 });
+	expect(await below(), 'the rows stay where they were drawn').toBe(before);
+});
+
+test('Run a job picked before the jobs it lists have arrived plans nothing until one is picked', async ({ page }) => {
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/selection\/vocabulary(\?.*)?$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	const checked: string[] = [];
+	page.on('request', (r) => r.url().includes('/runs/adhoc/check') && checked.push(r.postData() ?? ''));
+	await page.goto(`${server.uiUrl}/plan`);
+	await page.getByTestId('plan-starter').filter({ hasText: 'Run a job' }).click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build --select job:');
+	// Longer than the check's 250 ms wait.
+	await page.waitForTimeout(1_000);
+	await expect(page.getByTestId('plan-empty'), 'the page stays empty').toBeVisible();
+
+	release();
+	await expect(page.getByRole('listbox')).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByTestId('plan-empty')).toBeVisible();
+	expect(checked, 'no plan was checked for a job not yet picked').toEqual([]);
+});

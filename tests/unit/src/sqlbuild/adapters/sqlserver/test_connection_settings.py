@@ -36,7 +36,7 @@ def test_given_endpoint_when_connecting_then_driver_uses_requested_server(
 
     monkeypatch.setattr(mssql_python, "connect", connect)
     SqlServerAdapter().connect(
-        {"user": "reader", "dbname": "orders", "encrypt": "off", **test_case.config}
+        {"user": "reader", "database": "orders", "encrypt": "off", **test_case.config}
     )
     assert received["server"] == test_case.expected_server
     assert received["database"] == "orders"
@@ -49,6 +49,14 @@ def test_given_endpoint_when_connecting_then_driver_uses_requested_server(
         SqlServerConnectionErrorTestCase("missing user never selects sa", {}, "user"),
         SqlServerConnectionErrorTestCase("blank alias", {"username": " "}, "user"),
         SqlServerConnectionErrorTestCase("null user", {"user": None}, "user"),
+        SqlServerConnectionErrorTestCase(
+            "unknown database key", {"user": "reader", "dbname": "orders"}, "dbname.*database"
+        ),
+        SqlServerConnectionErrorTestCase(
+            "database does not hide an unknown key",
+            {"user": "reader", "database": "orders", "dbname": "archive"},
+            "dbname.*database",
+        ),
         SqlServerConnectionErrorTestCase(
             "null password", {"user": "reader", "password": None}, "password"
         ),
