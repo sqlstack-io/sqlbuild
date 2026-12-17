@@ -51,12 +51,14 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
     RunStatementsUnconfirmedError,
     UnsupportedTypedSqlRenderingError,
 )
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
     columns_of_existing_relation,
 )
@@ -120,7 +122,7 @@ from sqlbuild.adapter.relations.main.get_columns_for_relations import (
 )
 from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapters.sqlserver._helpers.grants import (
-    render_sqlserver_view_grants,
+    render_sqlserver_grants,
     render_sqlserver_view_revokes,
     sqlserver_relation_grants,
 )
@@ -1134,25 +1136,31 @@ class SqlServerAdapter(
     def _describe_relation_for_diff(
         self, *, connection: Any, relation: str
     ) -> tuple[ColumnInfo, ...]:
+        return tuple(
+            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
+            for row in self._catalog_column_rows(connection=connection, relation=relation)
+        )
+
+    def _catalog_column_rows(self, *, connection: Any, relation: str) -> list[Any]:
+        """Each column's name, type parts, nullability, collation and whether it is an identity."""
+
         parts: list[str] = [part.strip("[]") for part in relation.split(".")]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = self.execute(
+        return self.execute(
             connection=connection,
             sql=(
                 "SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, "
-                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE "
+                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE, "
+                "COLLATION_NAME, COLUMNPROPERTY(OBJECT_ID(QUOTENAME(TABLE_SCHEMA) + '.' + "
+                "QUOTENAME(TABLE_NAME)), COLUMN_NAME, 'IsIdentity') "
                 "FROM INFORMATION_SCHEMA.COLUMNS "
                 f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
                 + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
                 + " ORDER BY ORDINAL_POSITION"
             ),
-        )
-        return tuple(
-            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
-            for row in cursor.fetchall()
-        )
+        ).fetchall()
 
     def _format_diff_column_type(self, *, row: Any) -> str:
         data_type: str = str(row[1]).lower()
@@ -1186,6 +1194,41 @@ class SqlServerAdapter(
         statement_recorder: StatementRecorder,
     ) -> None:
         raise AdapterUserError(message="add_columns requires an engine-specific implementation")
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Alter declared columns whose nullability differs, keeping collation; skip identities."""
+
+        declared: frozenset[str] = frozenset(column_name_key(column) for column in columns)
+        statements: list[str] = []
+        row: Any
+        for row in self._catalog_column_rows(connection=connection, relation=destination):
+            key: str = column_name_key(str(row[0]))
+            not_null_wanted: bool = key in not_null
+            stored: str = self._format_diff_column_type(row=row)
+            if (
+                key not in declared
+                or row[8] == 1
+                or stored.endswith(" NOT NULL") == not_null_wanted
+            ):
+                continue
+            data_type: str = stored.removesuffix(" NOT NULL").removesuffix(" NULL")
+            collation: str = f" COLLATE {row[7]}" if row[7] else ""
+            statements.append(
+                f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(str(row[0]))} "
+                f"{data_type}{collation} {'NOT NULL' if not_null_wanted else 'NULL'}"
+            )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def widen_target_nullability(
         self,
@@ -2131,7 +2174,69 @@ class SqlServerAdapter(
         del relation_type
         relation: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part
-        ).replace("'", "''")
+        )
+        return sqlserver_relation_grants(
+            rows=self._permission_rows(connection=connection, relation=relation)
+        )
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's explicit owner, then every grant and deny on it."""
+
+        relation: str = ".".join(
+            self.render_identifier(part) for part in (database, schema, name) if part
+        )
+        live: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql="SELECT USER_NAME(principal_id) FROM sys.objects "
+            f"WHERE object_id = OBJECT_ID(N'{relation.replace("'", "''")}', N'U')",
+        ).fetchall()
+        if not live:
+            return ()
+        owners: tuple[RelationGrant, ...] = tuple(
+            RelationGrant(privilege=OWNER_PRIVILEGE, grantee=str(row[0]))
+            for row in live
+            if row[0] is not None
+        )
+        return (
+            *owners,
+            *sqlserver_relation_grants(
+                rows=self._permission_rows(connection=connection, relation=relation),
+                every_permission=True,
+            ),
+        )
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """The owner first, because changing it drops permissions, then grants on kept columns."""
+
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in self.execute(
+                connection=connection,
+                sql="SELECT name FROM sys.columns "
+                f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
+            ).fetchall()
+        )
+        return (
+            *(
+                f"ALTER AUTHORIZATION ON OBJECT::{destination} "
+                f"TO {self.render_identifier(grant.grantee or '')}"
+                for grant in grants
+                if grant.privilege == OWNER_PRIVILEGE
+            ),
+            *render_sqlserver_grants(
+                grants=tuple(grant for grant in grants if grant.privilege != OWNER_PRIVILEGE),
+                destination=destination,
+                columns=columns,
+            ),
+        )
+
+    def _permission_rows(self, *, connection: Any, relation: str) -> list[tuple[Any, ...]]:
+        """Object and column permission rows on ``relation``, decoded by the grants helper."""
+
         query: str = (
             "SELECT permission.state_desc, permission.permission_name, grantee.name, "
             "COL_NAME(permission.major_id, NULLIF(permission.minor_id, 0)) "
@@ -2139,16 +2244,15 @@ class SqlServerAdapter(
             "JOIN sys.database_principals AS grantee "
             "ON grantee.principal_id = permission.grantee_principal_id "
             "WHERE permission.class = 1 "
-            f"AND permission.major_id = OBJECT_ID(N'{relation}') "
+            f"AND permission.major_id = OBJECT_ID(N'{relation.replace("'", "''")}') "
             "ORDER BY permission.minor_id, grantee.name, permission.permission_name"
         )
-        rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
-        return sqlserver_relation_grants(rows)
+        return self.execute(connection=connection, sql=query).fetchall()
 
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
-        return render_sqlserver_view_grants(grants=grants, destination=destination, columns=columns)
+        return render_sqlserver_grants(grants=grants, destination=destination, columns=columns)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str

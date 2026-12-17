@@ -114,3 +114,22 @@ class SqliteTemporalCastE2ETestCase:
     description: str
     expression: str
     expected_warning_count: int
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class SqliteDeclaredDecimalTestCase:
+    description: str
+    materialized: str
+    runs: int
+    expected_rows: tuple[tuple[object, ...], ...]

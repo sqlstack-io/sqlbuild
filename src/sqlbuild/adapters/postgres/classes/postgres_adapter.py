@@ -65,6 +65,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
     QUALIFIED_NAME_SEPARATOR,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError, RunStatementsUnconfirmedError
@@ -977,6 +978,62 @@ class PostgresAdapter(
             + "ORDER BY attribute.attnum, 3 NULLS FIRST, 2"
         ).fetchall()
         return postgres_relation_grants(relation_rows=relation_rows, column_rows=column_rows)
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Table and column grants on the live table, then its owner when not the build's user."""
+
+        table_schema: str = schema or str(
+            connection.execute("SELECT current_schema()").fetchone()[0]
+        )
+        live: list[tuple[Any, ...]] = connection.execute(
+            "SELECT pg_get_userbyid(relation.relowner), current_user FROM pg_class AS relation "
+            "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+            "WHERE relation.relkind IN ('r', 'p') "
+            f"AND namespace.nspname = {_quote_sql_string(_stored_schema(table_schema))} "
+            f"AND relation.relname = {_quote_sql_string(name)}"
+        ).fetchall()
+        if not live:
+            return ()
+        owner, user = (str(value) for value in live[0])
+        grants: tuple[RelationGrant, ...] = self.read_relation_grants(
+            connection=connection,
+            database=database,
+            schema=table_schema,
+            name=name,
+            relation_type="TABLE",
+        )
+        if owner == user:
+            return grants
+        return (*grants, RelationGrant(privilege=OWNER_PRIVILEGE, grantee=owner))
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Grants on columns ``destination`` still has, then its owner."""
+
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in connection.execute(
+                "SELECT attname FROM pg_attribute "
+                f"WHERE attrelid = to_regclass({_quote_sql_string(destination)}) "
+                "AND attnum > 0 AND NOT attisdropped"
+            ).fetchall()
+        )
+        return (
+            *render_postgres_grants(
+                grants=tuple(grant for grant in grants if grant.privilege != OWNER_PRIVILEGE),
+                destination=destination,
+                columns=columns,
+                render_identifier=self.render_identifier,
+            ),
+            *(
+                f"ALTER TABLE {destination} OWNER TO {self.render_identifier(grant.grantee or '')}"
+                for grant in grants
+                if grant.privilege == OWNER_PRIVILEGE
+            ),
+        )
 
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
@@ -2613,6 +2670,25 @@ class PostgresAdapter(
     def column_rename_unavailable_reason(self, *, connection: Any, destination: str) -> str | None:
         del connection, destination
         return None
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
 
     def widen_target_nullability(
         self,

@@ -634,3 +634,27 @@ class SnowflakeExpiredLoginTestCase:
     expiries: tuple[str, ...]
     expected_logins: int
     expected_last_login_sql: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    current_role: str
+    expected_statements: tuple[str, ...]
+    staged_grants_rows: tuple[tuple[object, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsRefusalTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsMissingTestCase:
+    description: str
+    error_message: str
+    errno: int
+    expected_statements: tuple[str, ...] = ()

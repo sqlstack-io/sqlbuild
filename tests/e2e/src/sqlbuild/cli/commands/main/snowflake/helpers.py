@@ -518,3 +518,29 @@ def snowflake_relation_comments(schema_name: str) -> dict[str, object]:
         ),
     )
     return {str(row[0]): row[1] for row in rows}
+
+
+def fetch_snowflake_rows_as_role(
+    *, schema_name: str, role: str, sql: str
+) -> tuple[tuple[object, ...], ...]:
+    """Fetch rows in a session holding only ``role``, as a reader granted just that role would."""
+
+    adapter: SnowflakeAdapter = SnowflakeAdapter()
+    config: dict[str, object] = build_snowflake_connection_config(schema=schema_name)
+    connection: Any = adapter.connect(config)
+    try:
+        adapter.execute(connection=connection, sql=f'USE ROLE "{role}"')
+        adapter.execute(connection=connection, sql="USE SECONDARY ROLES NONE")
+        return fetch_rows(adapter=adapter, connection=connection, sql=sql)
+    finally:
+        adapter.close(connection)
+
+
+def snowflake_table_grants(*, schema_name: str, name: str) -> tuple[tuple[str, str, str], ...]:
+    """Each (privilege, granted to, grantee) SHOW GRANTS lists on a table, sorted."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_snowflake_rows(
+        schema_name=schema_name,
+        sql=f"SHOW GRANTS ON TABLE {relation_name(schema_name=schema_name, name=name)}",
+    )
+    return tuple(sorted((str(row[1]), str(row[4]), str(row[5])) for row in rows))

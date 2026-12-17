@@ -58,6 +58,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_RIGHT_SIDE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
@@ -144,6 +145,7 @@ from sqlbuild.adapters.sqlite.constants import (
     BOOLEAN_TYPE_MARKER,
     CONNECTION_KEYS,
     CURSOR_TEXT_FUNCTION_NAME,
+    DECLARED_NULLABILITY_SUFFIX,
     DEFAULT_BUSY_TIMEOUT_SECONDS,
     HASH_FUNCTION_NAME,
     INSERT_KEYWORD,
@@ -1497,6 +1499,44 @@ class SqliteAdapter(
     def column_rename_unavailable_reason(self, *, connection: Any, destination: str) -> str | None:
         del connection, destination
         return None
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Rebuild the table with NOT NULL columns; SQLite can't alter a column's nullability."""
+
+        if not any(column_name_key(column) in not_null for column in columns):
+            return
+        table: str = destination.strip('"').replace('""', '"')
+        stored: tuple[tuple[str, str], ...] = tuple(
+            (str(row[1]), str(row[2] or ""))
+            for row in self.execute(
+                connection=connection, sql=f"PRAGMA table_xinfo({destination})"
+            ).fetchall()
+        )
+        rebuilt: str = self.render_identifier(f"{table}{DECLARED_NULLABILITY_SUFFIX}")
+        definitions: str = ", ".join(
+            f"{self.render_identifier(name)} {declared}".rstrip()
+            + (" NOT NULL" if column_name_key(name) in not_null else "")
+            for name, declared in stored
+        )
+        names: str = ", ".join(self.render_identifier(name) for name, _ in stored)
+        statements: tuple[str, ...] = (
+            f"CREATE TABLE {rebuilt} ({definitions})",
+            f"INSERT INTO {rebuilt} ({names}) SELECT {names} FROM {destination}",
+            f"DROP TABLE {destination}",
+            f"ALTER TABLE {rebuilt} RENAME TO {destination}",
+        )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def widen_target_nullability(
         self,

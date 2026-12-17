@@ -45,6 +45,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_RIGHT_SIDE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
@@ -120,6 +121,7 @@ from sqlbuild.adapters.clickhouse._helpers.table_layout import render_table_layo
 from sqlbuild.adapters.clickhouse._helpers.type_text import (
     canonical_type,
     is_nullable_type,
+    non_nullable_type,
     nullable_type,
     quote_string,
 )
@@ -2199,6 +2201,68 @@ class ClickHouseAdapter(
         for statement in statements:
             self.execute(connection=connection, sql=statement)
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Retype declared non-key columns to ``T`` if nullable false, else ``Nullable(T)``."""
+
+        declared: frozenset[str] = frozenset(column_name_key(name) for name in columns)
+        retyped: list[tuple[str, str]] = []
+        column: ColumnInfo
+        for column in self.describe_relation(connection=connection, relation=destination):
+            if column_name_key(column.name) not in declared:
+                continue
+            wanted: str = (
+                non_nullable_type(column.type)
+                if column_name_key(column.name) in not_null
+                else nullable_type(column.type)
+            )
+            if wanted != column.type:
+                retyped.append((column.name, wanted))
+        keys: frozenset[str] = (
+            self._key_columns(connection=connection, destination=destination)[0]
+            if retyped
+            else frozenset()
+        )
+        statements: list[str] = []
+        column_name: str
+        new_type: str
+        for column_name, new_type in retyped:
+            if column_name in keys:
+                continue
+            modify: str = (
+                f"ALTER TABLE {destination} MODIFY COLUMN {self.render_identifier(column_name)}"
+            )
+            if is_nullable_type(new_type):
+                statements.append(f"{modify} {new_type}")
+                continue
+            statements.extend(
+                (
+                    f"{modify} {new_type} DEFAULT defaultValueOfTypeName("
+                    f"'{new_type.replace("'", "''")}')",
+                    f"{modify} REMOVE DEFAULT",
+                )
+            )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
+    def types_equal_apart_from_nullability(self, *, left: str, right: str) -> bool:
+        """``Nullable(T)`` and ``T`` hold the same values apart from NULL."""
+
+        return types_equal(
+            left=non_nullable_type(left),
+            right=non_nullable_type(right),
+            dialect=self.sql_analysis_dialect_name,
+        )
+
     def widen_target_nullability(
         self,
         *,
@@ -2236,10 +2300,8 @@ class ClickHouseAdapter(
         by_name: dict[str, ColumnInfo] = {column.name: column for column in widened}
         return tuple(by_name.get(column.name, column) for column in target_columns)
 
-    def _refuse_nullable_key_columns(
-        self, *, connection: Any, destination: str, columns: tuple[str, ...]
-    ) -> None:
-        """Explain a key column that cannot become ``Nullable`` before ClickHouse refuses it."""
+    def _key_columns(self, *, connection: Any, destination: str) -> tuple[frozenset[str], bool]:
+        """The table's key columns, and whether its settings allow them to be ``Nullable``."""
 
         schema, name = _split_relation(destination)
         row: Any = self.execute(
@@ -2247,11 +2309,19 @@ class ClickHouseAdapter(
             sql="SELECT sorting_key, partition_key, primary_key, create_table_query "
             f"FROM system.tables WHERE {_database_filter(schema)} AND name = {quote_string(name)}",
         ).fetchone()
-        if row is None or NULLABLE_KEY_SETTING in str(row[3]):
+        if row is None:
+            return frozenset(), False
+        return key_identifiers(tuple(map(str, row[:3]))), NULLABLE_KEY_SETTING in str(row[3])
+
+    def _refuse_nullable_key_columns(
+        self, *, connection: Any, destination: str, columns: tuple[str, ...]
+    ) -> None:
+        """Explain a key column that cannot become ``Nullable`` before ClickHouse refuses it."""
+
+        keys, nullable_keys = self._key_columns(connection=connection, destination=destination)
+        if nullable_keys:
             return
-        keyed: tuple[str, ...] = tuple(
-            column for column in columns if column in key_identifiers(tuple(map(str, row[:3])))
-        )
+        keyed: tuple[str, ...] = tuple(column for column in columns if column in keys)
         if not keyed:
             return
         raise AdapterUserError(

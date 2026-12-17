@@ -930,6 +930,19 @@ class BigQueryAdapter(
         del connection, destination
         return None
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Keep the columns NULLABLE: BigQuery can't make an existing column REQUIRED."""
+
+        del connection, destination, columns, not_null, statement_recorder
+
     def widen_target_nullability(
         self,
         *,
