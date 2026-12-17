@@ -1779,16 +1779,26 @@ def test_given_local_scenario_when_running_then_writes_local_runtime_artifacts(
         ),
         LocalContractTypesTestCase(
             description="every column whose type differs and cannot be cast locally is reported",
-            columns='k (type BINARY), n (type NUMBER(18,0)), "order" (type GEOGRAPHY)',
+            columns='k (type GEOMETRY), n (type NUMBER(18,0)), "order" (type GEOGRAPHY)',
             select='k, n, CAST(n AS NUMBER(18, 0)) AS "order" FROM s',
             extra_column='"order"',
             project_toml=build_offline_snowflake_project_toml(),
             materialized="table",
             expected_returncode=1,
             expected_fragments=(
-                "column 'k' has type VARCHAR but contract declares BINARY",
+                "column 'k' has type VARCHAR but contract declares GEOMETRY",
                 "column '\"order\"' has type DECIMAL(18,0) but contract declares GEOGRAPHY",
             ),
+        ),
+        LocalContractTypesTestCase(
+            description="a BINARY declaration rejects a key with an odd number of hex digits",
+            columns='k (type BINARY), n (type NUMBER(18,0)), "order" (type INT)',
+            select='k, n, 2 AS "order" FROM s',
+            extra_column='"order"',
+            project_toml=build_offline_snowflake_project_toml(),
+            materialized="table",
+            expected_returncode=1,
+            expected_fragments=("100115", "not a legal hex-encoded value"),
         ),
         LocalContractTypesTestCase(
             description="a table's uncast literals are cast to their declared types",

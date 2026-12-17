@@ -15,6 +15,7 @@ from sqlbuild.adapter.relations.main.cached_relation_type import cached_relation
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
+from sqlbuild.executor.run._helpers.execution.promotion import carry_table_grants
 from sqlbuild.executor.run.models import BoundViewGuard, FullRefreshRelations
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationAttributes,
@@ -106,6 +107,14 @@ def promote_full_refresh_rebuild(
             target_kind="relation",
         ),
     ) as lifecycle:
+        if target_exists:
+            carry_table_grants(
+                adapter=adapter,
+                connection=connection,
+                live=(relations.database, relations.schema, relations.target_name),
+                replacement=relations.rebuild_qualified,
+                statement_recorder=statement_recorder,
+            )
         with guard.transaction():
             if target_exists:
                 adapter.drop(

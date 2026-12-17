@@ -564,6 +564,7 @@ def write_migration_project(
     raw_schema_name: str,
     config: dict[str, object],
     models: dict[str, str],
+    extra_config: str = "",
 ) -> Path:
     """Write a Postgres project whose sources live outside the managed schema."""
 
@@ -571,7 +572,8 @@ def write_migration_project(
         "sqlbuild_project.toml": build_postgres_project_toml(
             project_name="postgres_model_migrations", schema_name=schema_name, config=config
         )
-        + _JANITOR_CONFIG,
+        + _JANITOR_CONFIG
+        + extra_config,
         "sql/sources/raw.yml": (
             "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
             f"    schema: {raw_schema_name}\n"
@@ -1232,3 +1234,36 @@ def postgres_relation_comments(*, schema_name: str, config: dict[str, object]) -
         config=config,
     )
     return {str(row[0]): row[1] for row in rows}
+
+
+def postgres_table_access(
+    *, schema_name: str, name: str, config: dict[str, object]
+) -> tuple[str, tuple[tuple[object, ...], ...]]:
+    """A table's owner and its other grants as (privilege, grantee, column) rows."""
+
+    relation: str = (
+        "FROM pg_class AS relation "
+        "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+    )
+    grantee: str = "CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(acl.grantee) END"
+    where: str = (
+        f"WHERE namespace.nspname = '{schema_name}' AND relation.relname = '{name}' "
+        "AND acl.grantee <> relation.relowner"
+    )
+    owner: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=f"SELECT tableowner FROM pg_tables WHERE schemaname = '{schema_name}' "
+        f"AND tablename = '{name}'",
+        config=config,
+    )
+    grants: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=(
+            f"SELECT acl.privilege_type, {grantee}, '' {relation}"
+            f"CROSS JOIN LATERAL aclexplode(relation.relacl) AS acl {where} "
+            f"UNION ALL SELECT acl.privilege_type, {grantee}, attribute.attname {relation}"
+            "JOIN pg_attribute AS attribute ON attribute.attrelid = relation.oid "
+            f"CROSS JOIN LATERAL aclexplode(attribute.attacl) AS acl {where} "
+            "ORDER BY 1, 2, 3"
+        ),
+        config=config,
+    )
+    return str(owner[0][0]), grants

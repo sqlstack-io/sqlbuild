@@ -62,6 +62,19 @@ class SqlServerLoaderRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SqlServerKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, amount_cents, status"
+    extra_config: str = ""
+
+
+@dataclass(frozen=True)
 class SqlServerTargetDatabaseE2ETestCase:
     description: str
     builds: tuple[tuple[int, str, str, str, str], ...]
