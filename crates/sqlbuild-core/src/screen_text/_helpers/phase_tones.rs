@@ -1,8 +1,7 @@
 //! The glyph and colours of each phase state.
 
-use crate::screen_text::constants::{
-    FAIL_GLYPH, OK_GLYPH, PENDING_GLYPH, SPINNER_FRAMES, WARN_GLYPH,
-};
+use crate::constants::SPINNER_FRAMES;
+use crate::screen_text::constants::{FAIL_GLYPH, OK_GLYPH, PENDING_GLYPH, WARN_GLYPH};
 use crate::screen_text::models::{PhaseState, Tone};
 
 /// How one phase line paints its glyph, label, detail and time.

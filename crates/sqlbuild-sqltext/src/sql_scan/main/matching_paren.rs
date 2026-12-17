@@ -1,6 +1,6 @@
 //! Quote- and comment-aware parenthesis matching.
 
-use crate::sql_scan::_helpers::parens::matching_paren_with;
+use crate::sql_scan::main::matching_paren_with::matching_paren_with;
 use crate::sql_scan::main::non_code_end::non_code_end;
 use crate::sql_scan::models::{QuotePolicy, Unclosed};
 
