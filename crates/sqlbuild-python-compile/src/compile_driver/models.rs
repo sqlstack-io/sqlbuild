@@ -394,18 +394,3 @@ impl CompiledProjectRequest {
         })
     }
 }
-
-/// The compile command's options, read by keyword as Python's signature named them.
-pub struct AnalysisOptions<'py> {
-    pub project_dir: Bound<'py, PyAny>,
-    pub no_sql_validation: Bound<'py, PyAny>,
-    pub selected_target: Bound<'py, PyAny>,
-    pub lineage_mode: Bound<'py, PyAny>,
-    pub cli_vars: Bound<'py, PyAny>,
-    pub profile_flags: Bound<'py, PyAny>,
-    pub analysis_selection: Bound<'py, PyAny>,
-    pub status: Bound<'py, PyAny>,
-    pub prepared_artifacts: Bound<'py, PyAny>,
-    /// Whether `--verbose` asked for the slowest rules and the built-in stages.
-    pub verbose: bool,
-}

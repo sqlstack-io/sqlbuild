@@ -3,7 +3,6 @@
 use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::compiled_project_graph;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
-use crate::compile_driver::models::AnalysisOptions;
 use crate::compile_driver::models::CompiledProjectRequest;
 use crate::compile_driver::models::DiscoveryRequest;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
@@ -102,6 +101,21 @@ fn compile_lineage<'py>(
 /// Milliseconds since `start`, truncated as Python's `int((monotonic() - start) * 1000)`.
 fn elapsed_ms(start: Instant) -> u64 {
     (start.elapsed().as_secs_f64() * 1000.0) as u64
+}
+
+/// The compile command's options, read by keyword as Python's signature named them.
+pub(crate) struct AnalysisOptions<'py> {
+    pub(crate) project_dir: Bound<'py, PyAny>,
+    pub(crate) no_sql_validation: Bound<'py, PyAny>,
+    pub(crate) selected_target: Bound<'py, PyAny>,
+    pub(crate) lineage_mode: Bound<'py, PyAny>,
+    pub(crate) cli_vars: Bound<'py, PyAny>,
+    pub(crate) profile_flags: Bound<'py, PyAny>,
+    pub(crate) analysis_selection: Bound<'py, PyAny>,
+    pub(crate) status: Bound<'py, PyAny>,
+    pub(crate) prepared_artifacts: Bound<'py, PyAny>,
+    /// Whether `--verbose` asked for the slowest rules and the built-in stages.
+    pub(crate) verbose: bool,
 }
 
 impl<'py> AnalysisOptions<'py> {

@@ -1,8 +1,8 @@
 //! The `sqb compile` command: analysis, output phases, reuse recording and printed output.
 
+use crate::compile_driver::_helpers::stages::analysis::AnalysisOptions;
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::store_and_print::store_and_print;
-use crate::compile_driver::models::AnalysisOptions;
 use crate::compile_driver::models::CommandOutcome;
 use crate::compile_driver::types::PhasesOutcome;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
