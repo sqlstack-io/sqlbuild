@@ -853,8 +853,12 @@ class SqlServerAdapter(
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (
-            self._in_database(destination, lambda name: f"DROP VIEW IF EXISTS {name}"),
-            self._in_database(destination, lambda name: f"CREATE VIEW {name} AS {sql}"),
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW IF EXISTS {name}"
+            ),
+            self._in_database(
+                relation=destination, statement=lambda name: f"CREATE VIEW {name} AS {sql}"
+            ),
         )
 
     def render_create_function(
@@ -883,8 +887,8 @@ class SqlServerAdapter(
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
             return (
                 self._in_database(
-                    destination,
-                    lambda name: (
+                    relation=destination,
+                    statement=lambda name: (
                         f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
                         "RETURNS TABLE\n"
                         "AS\n"
@@ -899,8 +903,8 @@ class SqlServerAdapter(
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
         return (
             self._in_database(
-                destination,
-                lambda name: (
+                relation=destination,
+                statement=lambda name: (
                     f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
                     f"RETURNS {returns}\n"
                     "AS\nBEGIN\n"
@@ -916,7 +920,11 @@ class SqlServerAdapter(
 
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
-        return (self._in_database(destination, lambda name: f"DROP VIEW{exists_clause} {name}"),)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW{exists_clause} {name}"
+            ),
+        )
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
@@ -2146,7 +2154,11 @@ class SqlServerAdapter(
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
     ) -> tuple[str, ...] | None:
-        return (self._in_database(destination, lambda name: f"ALTER VIEW {name} AS {sql}"),)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"ALTER VIEW {name} AS {sql}"
+            ),
+        )
 
     def read_view_definition(
         self, *, connection: Any, database: str | None, schema: str, name: str
@@ -2689,7 +2701,7 @@ class SqlServerAdapter(
             return ".".join(parts[-2:])
         return relation
 
-    def _in_database(self, relation: str, statement: Callable[[str], str]) -> str:
+    def _in_database(self, *, relation: str, statement: Callable[[str], str]) -> str:
         """Run DDL that refuses a database prefix inside the relation's own database."""
 
         parts: list[str] = relation.split(".")

@@ -38,5 +38,4 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
     "there is already an object named",
     "an index or statistics with name",
 )
-# Schema and name: the parts a view or function may name in its own database.
 SCHEMA_AND_NAME_PARTS: int = 2

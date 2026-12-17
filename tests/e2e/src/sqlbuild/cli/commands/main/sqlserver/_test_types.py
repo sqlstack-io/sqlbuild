@@ -58,3 +58,11 @@ class SqlServerSnapshotApplyE2ETestCase:
 class SqlServerLoaderRefusalE2ETestCase:
     description: str
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class SqlServerTargetDatabaseE2ETestCase:
+    description: str
+    builds: tuple[tuple[int, str, str, str, str], ...]
+    expected_old_name_rows: tuple[tuple[object, ...], ...]
+    expected_views: tuple[tuple[object, ...], ...]

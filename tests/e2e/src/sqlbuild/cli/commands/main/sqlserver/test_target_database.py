@@ -5,6 +5,11 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver._test_types import (
+    SqlServerTargetDatabaseE2ETestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     build_sqlserver_config,
     build_sqlserver_project_toml,
@@ -27,19 +32,36 @@ _TABLE: str = (
     'SELECT order_id, __udf("half_amount")(amount) AS {columns} FROM __ref("stg_orders")\n'
 )
 _RENAMED: str = ", migrate_from fct_orders, columns (half (migrate_from half_amount))"
-# Each build: the function's divisor, the view's extra column, then the table's name, header and
-# columns. The second replaces the view and function; the third renames the table and a column,
-# leaving a view at the old names; the fourth adds a column, so that view is altered.
-_BUILDS: tuple[tuple[int, str, str, str, str], ...] = (
-    (2, "", "fct_orders", "", "half_amount"),
-    (5, ", amount AS amount_again", "fct_orders", "", "half_amount"),
-    (5, ", amount AS amount_again", "fact_orders", _RENAMED, "half"),
-    (5, ", amount AS amount_again", "fact_orders", _RENAMED, "half, order_id AS order_key"),
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerTargetDatabaseE2ETestCase(
+            description=(
+                "views and functions build, are replaced, and the old-name view of a renamed "
+                "table and column is altered when the table gains a column"
+            ),
+            builds=(
+                (2, "", "fct_orders", "", "half_amount"),
+                (5, ", amount AS amount_again", "fct_orders", "", "half_amount"),
+                (5, ", amount AS amount_again", "fact_orders", _RENAMED, "half"),
+                (
+                    5,
+                    ", amount AS amount_again",
+                    "fact_orders",
+                    _RENAMED,
+                    "half, order_id AS order_key",
+                ),
+            ),
+            expected_old_name_rows=((1, 2), (2, 6)),
+            expected_views=(("fct_orders",), ("stg_orders",)),
+        ),
+    ],
+    ids=lambda case: case.description,
 )
-
-
 def test_given_a_target_naming_a_database_when_building_views_and_functions_then_they_build(
-    tmp_path: Path,
+    test_case: SqlServerTargetDatabaseE2ETestCase, tmp_path: Path
 ) -> None:
     config: dict[str, object] = build_sqlserver_config()
     database: str = build_unique_schema_name(prefix="sqb_target_db")
@@ -69,7 +91,7 @@ def test_given_a_target_naming_a_database_when_building_views_and_functions_then
         table: str
         migration: str
         columns: str
-        for divisor, view_extra, table, migration, columns in _BUILDS:
+        for divisor, view_extra, table, migration, columns in test_case.builds:
             (project_dir / "sql" / "models" / "fct_orders.sql").unlink(missing_ok=True)
             prepare_inline_project(
                 tmp_path=tmp_path,
@@ -88,14 +110,20 @@ def test_given_a_target_naming_a_database_when_building_views_and_functions_then
         build: subprocess.CompletedProcess[str]
         for build in builds:
             assert build.returncode == 0, build.stdout + build.stderr
-        assert fetch_sqlserver_rows(
-            sql=f"SELECT order_id, half_amount FROM [{database}].[{schema}].[fct_orders] "
-            "ORDER BY order_id",
-            config=config,
-        ) == ((1, 2), (2, 6))
-        assert fetch_sqlserver_rows(
-            sql=f"SELECT name FROM [{database}].sys.views ORDER BY name", config=config
-        ) == (("fct_orders",), ("stg_orders",))
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"SELECT order_id, half_amount FROM [{database}].[{schema}].[fct_orders] "
+                "ORDER BY order_id",
+                config=config,
+            )
+            == test_case.expected_old_name_rows
+        )
+        assert (
+            fetch_sqlserver_rows(
+                sql=f"SELECT name FROM [{database}].sys.views ORDER BY name", config=config
+            )
+            == test_case.expected_views
+        )
     finally:
         execute_sqlserver_sql(
             sql=f"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
