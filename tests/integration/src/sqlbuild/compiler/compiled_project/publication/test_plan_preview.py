@@ -157,6 +157,7 @@ _UNKNOWN: list[str] = [
     "recorded migrations",
 ]
 _HELD: str = "Planning from the published compiled project."
+_SCOPE_EDGE_PROJECTIONS: str = "scope_edge_projections"
 _HELD_TESTS: str = "Planned the publication's 1 SQL tests once for previews."
 _REFUNDS_TEST: str = (
     "TEST ();\n\nWITH\n"
@@ -283,6 +284,9 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
     timings: dict[str, Any] = preview.pop("timings")
     assert "timings" not in live
     assert timings["planned_from"] == "synced_state"
+    assert timings["work"][_SCOPE_EDGE_PROJECTIONS] == 2, (
+        "a plan builds its scope's upstream and downstream edges once each, however many steps read them"
+    )
     step_names: list[str] = [step["name"] for step in timings["steps"]]
     assert step_names[-1] == "Other"
     assert "Other" not in step_names[:-1]
