@@ -303,10 +303,11 @@ function transformLabel(edge: Wire['ColumnLineageEdge']): string | undefined {
 }
 
 /**
- * Column lineage around one node, named and coloured from the catalog listing. The read carries no
- * SQL or expressions, so those stay empty; null before a snapshot publishes lineage for the node.
+ * Column lineage around one node, named and coloured from the catalog listing, with the compiled SQL
+ * of each model whose SQL was read (`sqls`) and each column's defining expression in it; null before
+ * a snapshot publishes lineage for the node.
  */
-export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[]): ColumnLineage | null {
+export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[], sqls: Wire['NodeSql'][] = []): ColumnLineage | null {
 	if (!read.edges.length) return null;
 	const listed = new Map(nodes.map((n) => [n.key, n]));
 	return {
@@ -316,7 +317,14 @@ export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogN
 			return node ? [{ id: n.node_key, name: shortName(n.node_key), kind: node.kind, status: cardStatus(node), columns }] : [];
 		}),
 		edges: read.edges.map((e) => [`${e.source_key}.${e.source_column}`, `${e.target_key}.${e.target_column}`, lensOf(e), transformLabel(e)]),
-		sql: {},
-		expressions: {}
+		sql: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, q.compiled_sql]] : []))),
+		expressions: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, expressionsOf(q.compiled_sql, q.expression_ranges ?? {})]] : [])))
 	};
+}
+
+/** Each column's defining expression, cut from the compiled SQL by the server's `[start, end)` UTF-8 byte ranges. */
+function expressionsOf(sql: string, ranges: Record<string, number[]>): Record<string, string> {
+	const bytes = new TextEncoder().encode(sql);
+	const text = new TextDecoder();
+	return Object.fromEntries(Object.entries(ranges).flatMap(([column, [start, end]]) => (end > start && end <= bytes.length ? [[column, text.decode(bytes.subarray(start, end))]] : [])));
 }

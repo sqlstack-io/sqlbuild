@@ -335,6 +335,17 @@ describe('column lineage mapping', () => {
 		expect([lineage?.sql, lineage?.expressions]).toEqual([{}, {}]);
 	});
 
+	it("shows each read model's compiled SQL, and each column's expression cut from it by byte range", () => {
+		// The comment before the expressions holds a two-byte character, so a cut by characters would land a character late.
+		const compiled = "select /* café */ amount * 100 as amount_cents, id from raw_orders";
+		const bytes = (text: string) => new TextEncoder().encode(text).length;
+		const start = bytes(compiled.slice(0, compiled.indexOf('amount *')));
+		const sql: W['NodeSql'] = { node_key: 'model:orders', snapshot_id: 's', raw_sql: '{{ x }}', compiled_sql: compiled, expression_ranges: { amount_cents: [start, start + bytes('amount * 100')], id: [9999, 10_000] } };
+		const read = { snapshot_id: 's', nodes: [{ node_key: 'model:orders', kind: 'model', columns: [] }], edges: [edge('amount', 'amount_cents', 'arithmetic')] };
+		const lineage = toColumnLineage(read, nodes, [sql, { node_key: 'model:raw_orders', snapshot_id: 's', compiled_sql: null }]);
+		expect([lineage?.sql, lineage?.expressions]).toEqual([{ 'model:orders': compiled }, { 'model:orders': { amount_cents: 'amount * 100' } }]);
+	});
+
 	it('has nothing to show when no lineage reaches the node', () => {
 		expect(toColumnLineage({ snapshot_id: 's', nodes: [], edges: [] }, nodes)).toBeNull();
 	});

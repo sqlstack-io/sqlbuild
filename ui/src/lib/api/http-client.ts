@@ -1178,7 +1178,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return toColumnLineage(data, nodes);
+			// The node's own compiled SQL for the pane that shows a column's expression. Each SQL read is audited, so the
+			// neighbours' SQL isn't read for a pane the person may never open; a refused or failed read leaves the pane out.
+			const refusal = `${scope.locationId}|${node.key}`;
+			const read =
+				node.kind !== 'source' && sqlLocations.has(scope.locationId) && !sqlRefused.has(refusal)
+					? await http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { location_id: locationId, target, node_key: node.key } } }).catch(() => null)
+					: null;
+			if (read?.response.status === 401) onUnauthorized();
+			if (read?.response.status === 403) sqlRefused.add(refusal);
+			return toColumnLineage(data, nodes, read?.data ? [read.data] : []);
 		},
 		async getCatalogNode(scope: Scope, ref: string, listing?: CatalogNode[], checkList?: Check[]): Promise<CatalogNodeDetail | null> {
 			const nodes = listing ?? (await listingWithStates(scope));
