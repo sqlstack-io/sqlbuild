@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 6
+reason = "SQL Server debug output shows the default TLS settings without changing the connection configuration."
