@@ -553,7 +553,6 @@ export class MockBuild {
 			id: spec.id,
 			name: spec.name,
 			definition: spec.definition,
-			kind: spec.kind,
 			attachment: spec.attachment,
 			node: spec.node,
 			column: spec.column,
@@ -575,13 +574,12 @@ export class MockBuild {
 		const warnLevel = spec.thresholds.find((t) => t.level === 'warn');
 		const breach = warnLevel && typeof warnLevel.value === 'number' ? round(warnLevel.value * (warnLevel.operator === 'below' ? 0.9 : 1.4), 3) : null;
 		const isViolations = spec.evaluationMode === 'violations';
-		type Extra = { runId?: string | null; evaluatedAt: string; violations?: number; measured?: number };
+		type Extra = { evaluatedAt: string; violations?: number; measured?: number };
 		const at = (seed: string, index: number, outcome: CheckOutcome, extra: Extra): CheckEvaluation => {
 			const counted = outcome === 'pass' || outcome === 'warn' || outcome === 'fail';
 			const violations = !isViolations || !counted ? null : outcome === 'pass' ? 0 : (extra.violations ?? 1 + (hash(seed) % 5));
 			return {
 				id: `ar-${hash(`${spec.id}/${seed}`).toString(16)}`,
-				runId: extra.runId ?? null,
 				fingerprintRunId: seed,
 				evaluatedAt: extra.evaluatedAt,
 				outcome,
@@ -595,7 +593,7 @@ export class MockBuild {
 		// Audits run inside the build, so the node's outcome bounds the check's.
 		const out: CheckEvaluation[] = entries.map((e, i) => {
 			const seed = e.fingerprintRunId ?? invocationIdLike(e.runId ?? spec.id);
-			const base = { runId: e.runId, evaluatedAt: e.startedAt };
+			const base = { evaluatedAt: e.startedAt };
 			if (e.outcome === 'failed') return spec.errorOnFailure ? at(seed, i, 'error', base) : at(seed, i, 'skipped', base);
 			const latest = i === 0 ? { violations: spec.latest.violations, measured: spec.latest.measured } : {};
 			if (e.outcome === 'warn' && spec.latest.outcome === 'warn') return at(seed, i, 'warn', { ...base, ...latest, violations: i === 0 ? spec.latest.violations : undefined });
@@ -612,7 +610,7 @@ export class MockBuild {
 		}
 		// The latest result of an audit a build let fail: from that run, failed, and marked ignored.
 		if (spec.ignoredIn && out.length) {
-			out[0] = { ...at(spec.ignoredIn, 0, 'fail', { runId: spec.ignoredIn, evaluatedAt: out[0].evaluatedAt, violations: spec.latest.violations }), ignored: true };
+			out[0] = { ...at(spec.ignoredIn, 0, 'fail', { evaluatedAt: out[0].evaluatedAt, violations: spec.latest.violations }), ignored: true };
 		}
 		return out.slice(0, limit);
 	}

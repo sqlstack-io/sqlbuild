@@ -280,7 +280,6 @@ export type CheckOutcome = 'pass' | 'warn' | 'fail' | 'error' | 'insufficient' |
 export type CheckSeverity = 'warn' | 'error';
 export type RunScopePhase = 'delta_and_final' | 'final';
 export type EvaluationMode = 'violations' | 'measurement';
-export type CheckKind = 'audit' | 'python_check' | 'sql_test';
 /** What the check is attached to; `end` checks run at the end of a run. */
 export type CheckAttachment = 'model' | 'source' | 'seed' | 'end';
 
@@ -293,7 +292,6 @@ export type CheckThreshold = {
 export type CheckEvaluation = {
 	/** Audit result event ID. */
 	id: string;
-	runId: string | null;
 	fingerprintRunId: string;
 	evaluatedAt: Iso;
 	outcome: CheckOutcome;
@@ -311,8 +309,6 @@ export type Check = {
 	name: string;
 	/** The audit definition, e.g. `not_null`; null for custom checks. */
 	definition: string | null;
-	/** Null where the server does not report it. */
-	kind: CheckKind | null;
 	attachment: CheckAttachment;
 	node: string | null;
 	column: string | null;
