@@ -197,20 +197,11 @@ pub(crate) fn planner_relations_context<'py>(
         &known_source_columns,
     )?;
     let semantic_columns = semantic_source_columns(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", project.clone()),
-                (
-                    "reads",
-                    reads.map_or_else(|| py.None().into_bound(py), Bound::into_any),
-                ),
-                ("source_read_map", source_read_map.clone()),
-                ("selected_keys", selected_keys),
-                ("columns", columns),
-            ],
-        )?),
+        &project,
+        reads.map_or_else(|| py.None().into_bound(py), Bound::into_any),
+        &source_read_map,
+        &columns,
+        &selected_keys,
     )?
     .into_any();
     Ok(Bound::new(

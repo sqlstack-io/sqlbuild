@@ -130,33 +130,22 @@ fn called_function_keys<'py>(
 }
 
 /// Project selected SQL tests from canonical static state.
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
 pub(crate) fn build_test_command_plan<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    project: &Bound<'py, PyAny>,
+    dialect: &Bound<'py, PyAny>,
+    scope: &Bound<'py, PyAny>,
+    relations: &Bound<'py, PyAny>,
+    case_name: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_test_command_plan",
-        kwargs,
-        (
-            &["project", "dialect", "scope", "relations"],
-            &["case_name"],
-        ),
-    )?;
-    let project = args.value("project")?;
-    let dialect = Dialect::passed(args.value("dialect")?)?;
-    let scope = args.value("scope")?;
-    let relations = args.value("relations")?;
+    let py: Python<'py> = project.py();
+    let project = project.clone();
+    let dialect = Dialect::passed(dialect.clone())?;
+    let scope = scope.clone();
+    let relations = relations.clone();
     let selected_keys = native_field(&scope, "selected_keys")?;
     let selection = native_field(&scope, "sql_test_selection")?;
-    let selected = selected_test_entries(
-        (&project, &dialect),
-        &selected_keys,
-        &selection,
-        &args.value("case_name")?,
-    )?;
+    let selected =
+        selected_test_entries((&project, &dialect), &selected_keys, &selection, case_name)?;
     let (entries, warnings) = (selected.entries, selected.warnings);
     let mut case_names: BTreeSet<String> = BTreeSet::new();
     for test in sql_tests(&project)?.try_iter()? {

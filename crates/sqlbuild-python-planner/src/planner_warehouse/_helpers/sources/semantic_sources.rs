@@ -144,9 +144,8 @@ pub(crate) fn list_source_candidates<'py>(
 
 /// Reuse collected columns and inspect only selected, unresolved table sources.
 #[pyfunction]
-#[pyo3(name = "get_semantic_source_columns")]
-#[pyo3(signature = (**options))]
-pub(crate) fn semantic_source_columns<'py>(
+#[pyo3(name = "get_semantic_source_columns", signature = (**options))]
+pub(crate) fn semantic_source_columns_keywords<'py>(
     py: pyo3::Python<'py>,
     options: Option<Bound<'py, KeywordDict>>,
 ) -> PyResult<Bound<'py, PyDict>> {
@@ -165,12 +164,25 @@ pub(crate) fn semantic_source_columns<'py>(
             &[],
         ),
     )?;
-    let project = &args.value("project")?;
-    let reads = args.value("reads")?;
-    let source_read_map = &args.value("source_read_map")?;
-    let columns = args.value("columns")?.cast_into::<PyDict>()?;
+    semantic_source_columns(
+        &args.value("project")?,
+        args.value("reads")?,
+        &args.value("source_read_map")?,
+        &args.value("columns")?,
+        &args.value("selected_keys")?,
+    )
+}
+
+/// Reuse collected `columns` and inspect only selected, unresolved table sources through `reads`.
+pub(crate) fn semantic_source_columns<'py>(
+    project: &Bound<'py, PyAny>,
+    reads: Bound<'py, PyAny>,
+    source_read_map: &Bound<'py, PyAny>,
+    columns: &Bound<'py, PyAny>,
+    selected_keys: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let columns = columns.clone().cast_into::<PyDict>()?;
     let columns = &columns;
-    let selected_keys = &args.value("selected_keys")?;
 
     let py = project.py();
     if !native_field(&native_field(project, "settings")?, "sql_analysis")?.is_truthy()?

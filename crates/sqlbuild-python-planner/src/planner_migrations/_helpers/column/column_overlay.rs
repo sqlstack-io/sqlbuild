@@ -12,7 +12,6 @@ use crate::planner_migrations::models::MigrationPhase;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
@@ -80,16 +79,10 @@ pub(crate) fn overlay<'py>(
             && object(
                 py,
                 renames_explain_change(
-                    py,
-                    Some(keywords(
-                        py,
-                        &[
-                            ("previous", candidate.previous.clone()),
-                            ("current", candidate.current.clone()),
-                            ("renames", renames.into_any()),
-                            ("input_columns", inputs.clone()),
-                        ],
-                    )?),
+                    &candidate.previous,
+                    &candidate.current,
+                    &renames.into_any(),
+                    &inputs,
                 )?,
             )?
             .is_truthy()?

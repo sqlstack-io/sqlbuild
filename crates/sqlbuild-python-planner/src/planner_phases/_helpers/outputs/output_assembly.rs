@@ -2,6 +2,7 @@
 
 use crate::planner_entries::main::plans::plan_output_fields::plan_output_fields;
 use crate::planner_entries::models::PlanOutputInputs;
+use crate::planner_identity::_helpers::staleness::StalenessInputs;
 use crate::planner_identity::main::build_stale_out_of_selection_warnings::build_stale_out_of_selection_warnings;
 use crate::planner_migrations::main::with_migration_fingerprints::with_migration_fingerprints;
 use crate::planner_phases::_helpers::inputs::contexts::class_field;
@@ -20,7 +21,6 @@ use crate::planner_phases::models::{
 use crate::planner_warehouse::main::sources::source_freshness_unknown_warnings::source_freshness_unknown_warnings;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyTuple};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -252,40 +252,20 @@ pub(crate) fn add_plan_warnings<'py>(
     let stale = object(
         py,
         build_stale_out_of_selection_warnings(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    (
-                        "original_scope",
-                        class_field(scopes, |s: &PlannerScopeResolution| &s.stale_warning_scope)?,
-                    ),
-                    (
-                        "execution_scope",
-                        class_field(scopes, |s: &PlannerScopeResolution| &s.inspection_scope)?,
-                    ),
-                    ("changes", stale_warning_changes.clone()),
-                    (
-                        "snapshot",
-                        warehouse_field(warehouse, |warehouse| &warehouse.snapshot)?,
-                    ),
-                    (
-                        "version_identities",
-                        class_field(identities, |i: &PlannerIdentityContext| {
-                            &i.stale_warning_identities
-                        })?,
-                    ),
-                    ("source_freshness", source_freshness.clone()),
-                    (
-                        "include_sources",
-                        PyBool::new(py, false).to_owned().into_any(),
-                    ),
-                    (
-                        "model_changes_complete",
-                        PyBool::new(py, true).to_owned().into_any(),
-                    ),
-                ],
-            )?),
+            &StalenessInputs {
+                original_scope: class_field(scopes, |s: &PlannerScopeResolution| {
+                    &s.stale_warning_scope
+                })?,
+                changes: stale_warning_changes.clone(),
+                snapshot: warehouse_field(warehouse, |warehouse| &warehouse.snapshot)?,
+                identities: class_field(identities, |i: &PlannerIdentityContext| {
+                    &i.stale_warning_identities
+                })?,
+                model_changes_complete: true,
+            },
+            &class_field(scopes, |s: &PlannerScopeResolution| &s.inspection_scope)?,
+            source_freshness,
+            false,
         )?,
     )?;
     if stale.is_truthy()? {

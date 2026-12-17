@@ -24,13 +24,12 @@ use crate::planner_scenario::constants::SCENARIO_EXPECTED_COLUMNS_HELP;
 use crate::planner_scenario::constants::SCENARIO_PLAN_EXPECTED_COLUMNS;
 use crate::planner_scenario::constants::SCENARIO_PLAN_INVALID_FIXTURE;
 use crate::planner_scenario::models::SqlContext;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python, pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::compiler::main::scenario_expected_column_message::scenario_expected_column_message;
 use sqlbuild_analysis::compiler::main::scenario_expected_columns::scenario_expected_columns;
 use sqlbuild_analysis::compiler::main::scenario_reader_sql::scenario_reader_sql;
 use sqlbuild_discovery::constants::{SCENARIO_EXPECTED_COLUMNS_ALL, SCENARIO_EXPECTED_COLUMNS_KEY};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -58,54 +57,40 @@ use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
 pub(crate) fn build_scenario_execution_plan<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    scenario: &Bound<'py, PyAny>,
+    project: &Bound<'py, PyAny>,
+    dialect: &Bound<'py, PyAny>,
+    graph_plan: &Bound<'py, PyAny>,
+    relation_plan: &Bound<'py, PyAny>,
+    source_lexical_syntax: &Bound<'py, PyAny>,
+    snapshot: &Bound<'py, PyAny>,
+    source_warehouse_columns: &Bound<'py, PyAny>,
+    sql_analysis_enabled: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_scenario_execution_plan",
-        kwargs,
-        (
-            &[
-                "scenario",
-                "project",
-                "dialect",
-                "graph_plan",
-                "relation_plan",
-                "source_lexical_syntax",
-            ],
-            &[
-                "snapshot",
-                "source_warehouse_columns",
-                "sql_analysis_enabled",
-            ],
-        ),
-    )?;
-    let scenario = args.value("scenario")?;
-    let project = args.value("project")?;
-    let graph = args.value("graph_plan")?;
+    let py: Python<'py> = scenario.py();
+    let scenario = scenario.clone();
+    let project = project.clone();
+    let graph = graph_plan.clone();
     let context = SqlContext {
-        dialect: Dialect::passed(args.value("dialect")?)?,
-        relations: args.value("relation_plan")?,
-        syntax: args.value("source_lexical_syntax")?,
+        dialect: Dialect::passed(dialect.clone())?,
+        relations: relation_plan.clone(),
+        syntax: source_lexical_syntax.clone(),
         label: source_label(&scenario)?,
     };
-    let snapshot = args.value("snapshot")?;
+    let snapshot = snapshot.clone();
     let snapshot = if snapshot.is_truthy()? {
         snapshot
     } else {
         new_record(py, RecordId::WarehouseSnapshot, (), None)?
     };
-    let columns = args.value("source_warehouse_columns")?;
+    let columns = source_warehouse_columns.clone();
     let columns = if columns.is_truthy()? {
         columns
     } else {
         PyDict::new(py).into_any()
     };
-    let analysis = args.value("sql_analysis_enabled")?;
+    let analysis = sql_analysis_enabled.clone();
     let analysis = if analysis.is_none() {
         true
     } else {

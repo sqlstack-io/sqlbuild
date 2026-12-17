@@ -3,11 +3,10 @@
 use crate::planner_migrations::errors::ProofError;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyFrozenSet, PyTuple};
+use pyo3::types::{PyFrozenSet, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::planner_migrations::main::{query_shape, renames_explain_change as proof};
 use sqlbuild_analysis::planner_migrations::models::{QueryProjection, QueryShape};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
@@ -127,22 +126,11 @@ pub(crate) fn explain(
 }
 
 /// Whether output renaming explains the whole query change.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn renames_explain_change(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
+pub(crate) fn renames_explain_change<'py>(
+    previous: &Bound<'py, PyAny>,
+    current: &Bound<'py, PyAny>,
+    renames: &Bound<'py, PyAny>,
+    input_columns: &Bound<'py, PyAny>,
 ) -> PyResult<bool> {
-    let arguments = KeywordArguments::read(
-        py,
-        "renames_explain_change",
-        options,
-        (&["previous", "current", "renames", "input_columns"], &[]),
-    )?;
-    explain(
-        &arguments.value("previous")?,
-        &arguments.value("current")?,
-        &arguments.value("renames")?,
-        &arguments.value("input_columns")?,
-    )
+    explain(previous, current, renames, input_columns)
 }

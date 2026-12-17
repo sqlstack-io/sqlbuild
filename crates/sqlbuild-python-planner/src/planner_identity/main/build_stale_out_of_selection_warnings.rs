@@ -19,8 +19,8 @@ use std::collections::HashSet;
 
 /// Warn for selected models stale through changed upstreams outside the run set.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn build_stale_out_of_selection_warnings<'py>(
+#[pyo3(name = "build_stale_out_of_selection_warnings", signature = (**options))]
+pub(crate) fn build_stale_out_of_selection_warnings_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -49,7 +49,23 @@ pub fn build_stale_out_of_selection_warnings<'py>(
         identities: arguments.value("version_identities")?,
         model_changes_complete: arguments.flag("model_changes_complete")?,
     };
-    let run = scope_data(&arguments.value("execution_scope")?)?;
+    build_stale_out_of_selection_warnings(
+        &inputs,
+        &arguments.value("execution_scope")?,
+        &arguments.value("source_freshness")?,
+        include_sources,
+    )
+}
+
+/// The stale warnings of `inputs` for `execution_scope`, counting changed sources when `include_sources`.
+pub(crate) fn build_stale_out_of_selection_warnings<'py>(
+    inputs: &StalenessInputs<'py>,
+    execution_scope: &Bound<'py, PyAny>,
+    source_freshness: &Bound<'py, PyAny>,
+    include_sources: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = execution_scope.py();
+    let run = scope_data(execution_scope)?;
     let original = scope_data(&inputs.original_scope)?;
     let names = |kind: &str| -> HashSet<String> {
         run.selected
@@ -58,7 +74,6 @@ pub fn build_stale_out_of_selection_warnings<'py>(
             .map(|key| key.1.clone())
             .collect()
     };
-    let source_freshness: Bound<'py, PyAny> = arguments.value("source_freshness")?;
     let mut changed_sources: HashSet<String> = HashSet::new();
     if include_sources && !source_freshness.is_none() {
         for identity in native_field(&source_freshness, "changed_identities")?.try_iter()? {
@@ -88,8 +103,8 @@ pub fn build_stale_out_of_selection_warnings<'py>(
             sources: names(SOURCE_RESOURCE),
         },
         changed: StalenessNames {
-            models: changed_model_names(&inputs)?,
-            seeds: changed_seed_names(&inputs)?,
+            models: changed_model_names(inputs)?,
+            seeds: changed_seed_names(inputs)?,
             sources: changed_sources,
         },
     };
