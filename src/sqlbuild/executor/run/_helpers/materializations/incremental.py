@@ -693,6 +693,9 @@ def _prepare_incremental_delta_types(
         column_name_key(column.name): column for column in inputs.delta_columns
     }
     effective_policy: OnSchemaChange = entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE
+    declared_names: frozenset[str] = frozenset(
+        column_name_key(column.name) for column in entry.contract_columns
+    )
     preserved_columns: list[tuple[ColumnInfo, ColumnInfo]] = []
     desired_columns: list[ColumnInfo] = list(authoritative_columns)
     if effective_policy in (OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.IGNORE):
@@ -706,6 +709,12 @@ def _prepare_incremental_delta_types(
                     left=target_column.type,
                     right=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
+                )
+                and not (
+                    column_name_key(target_column.name) in declared_names
+                    and adapter.types_equal_apart_from_nullability(
+                        left=target_column.type, right=incoming_column.type
+                    )
                 )
             ):
                 desired_columns.append(target_column)

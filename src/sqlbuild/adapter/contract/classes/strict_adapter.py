@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.compiler.compile.types import FunctionLanguage
 
 
@@ -209,6 +210,11 @@ class StrictAdapter(
         """Optional: columns of a relation the build knows exists, read as cheaply as it can."""
 
         return self.get_columns(connection=connection, database=database, schema=schema, name=name)
+
+    def types_equal_apart_from_nullability(self, *, left: str, right: str) -> bool:
+        """Optional: whether two stored types differ at most in admitting NULL."""
+
+        return types_equal(left=left, right=right, dialect=self.sql_analysis_dialect_name)
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
