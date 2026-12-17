@@ -12,7 +12,7 @@ use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_e
 use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_cursor_override;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::duration;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
-    CursorBoundsRequest, ReplayInputs, compute_cursor_bounds,
+    ReplayInputs, compute_cursor_bounds,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
@@ -325,20 +325,18 @@ pub(crate) fn snapshot_bounds<'py>(
         ],
     )?;
     let bounds = compute_cursor_bounds(
-        py,
-        CursorBoundsRequest {
-            snapshot: request.cursor_snapshot.clone(),
-            replay: ReplayInputs {
-                cursor_start: config_bound(model, "cursor_start")?,
-                cursor_type: request.typing.0.clone(),
-                lookback: request.lookback,
-                backfill_duration: backfill_duration(&inputs.backfill)?,
-            },
-            cursor_grain: request.typing.1.clone(),
-            overrides: (inputs.overrides.0.clone(), inputs.overrides.1.clone()),
-            is_microbatch: request.is_microbatch,
-            maximum_start_policy: policy,
-        },
+        (request.cursor_snapshot.clone(), policy),
+        (
+            &config_bound(model, "cursor_start")?,
+            &ReplayInputs::new(
+                &request.typing.0,
+                &request.lookback,
+                &backfill_duration(&inputs.backfill)?,
+            )?,
+            &request.typing.1,
+        ),
+        (inputs.overrides.0.clone(), inputs.overrides.1.clone()),
+        request.is_microbatch,
     )?;
     let bounds = apply_future_safety(
         bounds,

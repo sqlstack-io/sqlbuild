@@ -6,7 +6,7 @@ use crate::plan_output::main::resolve_bounded_cursor_override::resolve_bounded_c
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::{
-    CursorBoundsRequest, ReplayInputs, compute_cursor_bounds,
+    ReplayInputs, compute_cursor_bounds,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_policies::future_cursor_config;
 use crate::planner_resolution::_helpers::cursor::cursor_policies::start_cursor_config;
@@ -222,20 +222,14 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
         ],
     )?;
     let bounds = compute_cursor_bounds(
-        py,
-        CursorBoundsRequest {
-            snapshot: cursor_snapshot.clone(),
-            replay: ReplayInputs {
-                cursor_start: config(&model, "cursor_start")?,
-                cursor_type: cursor_type.clone(),
-                lookback: config(&model, "lookback")?,
-                backfill_duration: duration,
-            },
-            cursor_grain: cursor_grain.clone(),
-            overrides: (start_override.clone(), end_override.clone()),
-            is_microbatch: false,
-            maximum_start_policy: policy,
-        },
+        (cursor_snapshot.clone(), policy),
+        (
+            &config(&model, "cursor_start")?,
+            &ReplayInputs::new(&cursor_type, &config(&model, "lookback")?, &duration)?,
+            &cursor_grain,
+        ),
+        (start_override.clone(), end_override.clone()),
+        false,
     )?;
     if bounds.is_none() {
         return Ok(bounds);
