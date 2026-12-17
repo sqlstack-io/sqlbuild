@@ -1,4 +1,4 @@
-//! Whether each connection a target writes, loads or reads its catalog through can hold models.
+//! Whether each connection a target writes, loads or reads its catalog through can hold models, and takes its `load_method`.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyString, PyStringMethods};
@@ -6,6 +6,7 @@ use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_config::effective::main::effective_connection::effective_connection;
 use sqlbuild_config::effective::main::warehouse_connection_problem::warehouse_connection_problem;
 use sqlbuild_config::effective::models::WarehouseConnection;
+use sqlbuild_load::session_options::main::load_method_problem::load_method_problem;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::contracts::_helpers::connection_layers::connection_layers;
@@ -50,6 +51,12 @@ pub fn target_connection_problem(
         });
         if problem.is_some() {
             return Ok(problem);
+        }
+        if let Some(problem) = load_method_problem(&adapter, &keys) {
+            return Ok(Some(match name {
+                Some(name) => format!("connections.{name}: {problem}"),
+                None => format!("the connection of target '{target}': {problem}"),
+            }));
         }
     }
     Ok(None)
