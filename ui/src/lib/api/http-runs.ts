@@ -119,6 +119,7 @@ function planOf(document: Partial<PlanDocument>): { plan: PlanDocument; error: n
 			sections: document.sections,
 			migration_steps: document.migration_steps,
 			...(document.warning_groups ? { warning_groups: document.warning_groups } : {}),
+			...(document.note_groups ? { note_groups: document.note_groups } : {}),
 			...(document.timings ? { timings: document.timings } : {})
 		},
 		error: null
