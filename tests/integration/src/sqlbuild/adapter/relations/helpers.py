@@ -33,7 +33,7 @@ _KINDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r""), _OTHER),
 )
 _RELATION_NAME: re.Pattern[str] = re.compile(
-    r"table_name = '([^']*)'|`([^`]*)`$|'(?:[^'.]*\.)?([^'.]*)'::regclass"
+    r"table_name = '([^']*)'|`([^`]*)`$|'(?:[^'.]*\.)?([^'.]*)'::regclass", re.I
 )
 _STRICT_COLUMN_READ: re.Pattern[str] = re.compile(r"::regclass|^DESCRIBE TABLE")
 ADAPTERS: dict[str, Callable[[], BaseAdapter]] = {
