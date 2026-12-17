@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
 import { applyItem, assist, dayItem, refusedRange, type AssistData } from './assist';
-import { dateRows } from './dates';
+import { dateRows, numberText } from './dates';
 
 const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
 const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
@@ -214,6 +214,11 @@ describe('the days for a date range', () => {
 		expect(counted.items[0]).toMatchObject({ label: '-7d', insert: '2026-12-09T00:00:00Z --end-cursor-ts', next: true });
 		const plain = days('sqb build --select job:core_build --start-cursor -7')!;
 		expect(applyItem('sqb build --select job:core_build --start-cursor -7', plain, plain.items[0]).text).toBe('sqb build --select job:core_build --start-cursor 2026-12-09T00:00:00Z --end-cursor ');
+	});
+
+	it('says a whole-number cursor range in words, and nothing for a value that isn\'t one', () => {
+		expect([numberText('1200', 1300), numberText(1200, undefined), numberText(undefined, '1300')]).toEqual(['1200 – 1300', 'from 1200', 'up to 1300']);
+		expect([numberText('12x', '1300'), numberText(undefined, undefined), numberText('2026-12-01T00:00:00Z', null)]).toEqual([null, null, null]);
 	});
 
 	it('counts days from the other end, and back from today for a first day', () => {

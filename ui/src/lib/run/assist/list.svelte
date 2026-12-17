@@ -67,9 +67,11 @@
 		max-height: var(--assist-room, none);
 		flex-direction: column;
 	}
+	/* Hung from the right, it stops short of the sidebar. */
 	.ac.right {
 		right: -1px;
 		left: auto;
+		max-width: calc(100vw - 264px);
 	}
 	.rows {
 		min-height: 0;
@@ -89,10 +91,9 @@
 	button {
 		display: flex;
 		width: 100%;
-		align-items: center;
+		align-items: baseline;
 		gap: 10px;
 		padding: 5px 12px;
-		font-size: 11.5px;
 		text-align: left;
 	}
 	button.on {
@@ -102,6 +103,13 @@
 	.name {
 		flex: none;
 		font-family: var(--font-mono);
+		font-size: 11.5px;
+	}
+	button > :global(.sel-text) {
+		font-size: 11.5px;
+	}
+	button > :global(.selector-icon) {
+		align-self: center;
 	}
 	mark {
 		border-radius: 2px;

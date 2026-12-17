@@ -62,6 +62,13 @@ export function windowText(start: unknown, end: unknown, today: string): string 
 	return first ? `from ${shortDay(first, today)}` : `up to ${shortDay(last!, today)}`;
 }
 
+/** A whole-number cursor range in words: `1200 – 1300`, `from 1200` or `up to 1300`. Null unless each value given is a whole number. */
+export function numberText(start: unknown, end: unknown): string | null {
+	const whole = (value: unknown) => (typeof value === 'number' && Number.isInteger(value)) || (typeof value === 'string' && /^-?\d+$/.test(value));
+	if ((start != null && !whole(start)) || (end != null && !whole(end)) || (start == null && end == null)) return null;
+	return start != null && end != null ? `${start} – ${end}` : start != null ? `from ${start}` : `up to ${end}`;
+}
+
 /** One suggested day: the word that means it, and a few words about it. */
 export type DateRow = { label: string; day: string; about?: string };
 
