@@ -14,6 +14,8 @@ test.beforeAll(async () => {
 	test.setTimeout(300_000);
 	server = new RealServer();
 	held = `${server.gate}.discovery`;
+	// The harness's payments loader fails until a test fixes it; here the run has to succeed.
+	server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
 	server.write(
 		'python/nodes/held_discovery/asset.py',
 		`import os
@@ -53,6 +55,11 @@ test('a run still discovering its project says so on its Preparing line, then go
 	rmSync(held);
 	// Discovery done, the line moves on to the steps after it and ends once the first node starts.
 	await expect(label).not.toHaveText('Preparing · discovering…', { timeout: 120_000 });
-	await expect.poll(() => server.status(runId), { timeout: 180_000 }).toBe('success');
+	// The run's status with its reason, so a run that fails says why.
+	const outcome = async () => {
+		const run = (await server.runs()).find((r) => r.run_id === runId);
+		return `${run?.status} (${run?.status_reason})`;
+	};
+	await expect.poll(outcome, { timeout: 180_000 }).toMatch(/^success /);
 	await expect(label).toHaveText(/^Preparing · \d+ steps$/);
 });
