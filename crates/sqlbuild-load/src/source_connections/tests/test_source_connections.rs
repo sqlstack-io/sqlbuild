@@ -6,6 +6,13 @@ fn given_source_connection_settings_when_reading_them_then_sqlload_checks_them_a
  {
     let test_cases = [
         SourceConnectionsTestCase {
+            description: "ODBC sources cannot run in SQLBuild",
+            toml: "[shop]\nkind = 'odbc'\ndsn = 'inventory'\n",
+            expected_result: Err(
+                "SQLBuild does not support ODBC source connection 'shop'. Use a supported source kind.",
+            ),
+        },
+        SourceConnectionsTestCase {
             description: "an http connection with a templated token and a rate limit",
             toml: "[shop]\nkind = \"http\"\nbase_url = \"https://shop.example\"\n\
                    auth = { kind = \"bearer\" }\ntoken = \"${env:SHOP_TOKEN}\"\nrate_limit = \"10/s\"\n\

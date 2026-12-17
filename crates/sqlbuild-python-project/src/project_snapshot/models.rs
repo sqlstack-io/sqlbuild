@@ -79,6 +79,7 @@ use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;
 use sqlbuild_python_base::invocation_phases::constants::MATCHED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -1815,7 +1816,7 @@ impl NativeOrchestrationWorker {
             Uuid::parse_str(&run_id).map_err(|error| PyValueError::new_err(error.to_string()))?,
             Uuid::parse_str(&claim_id).map_err(|error| PyValueError::new_err(error.to_string()))?,
         );
-        let started: Instant = Instant::now();
+        let started: Instant = start_phase(py, MATCHED_PHASE)?;
         let worker: NativeOrchestrationWorker = py.detach(|| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

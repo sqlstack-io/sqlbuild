@@ -56,6 +56,16 @@ class MaximumStartCapTestCase:
 
 
 @dataclass(frozen=True)
+class MaximumStartWarnAfterTestCase:
+    """A capped automatic start, and whether its `warn_after` keeps it a note."""
+
+    description: str
+    target_max: str
+    warn_after: str | None
+    expected_warns: bool
+
+
+@dataclass(frozen=True)
 class MaximumStartGrainTestCase:
     """A planner cursor snapshot, as read, against the automatic-start horizon at its grain."""
 

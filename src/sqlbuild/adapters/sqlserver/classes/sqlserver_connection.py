@@ -12,12 +12,12 @@ from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 
 
 class _SqlServerConnection:
-    """Thin wrapper exposing a cursor-based execute interface over pymssql."""
+    """Expose cursor-based execution and cancellation for SQL Server."""
 
     def __init__(self, raw_connection: Any, *, table_index: str) -> None:
         self.raw_connection: Any = raw_connection
         self.table_index: str = table_index
-        self._running: int = 0
+        self._running: set[ObservedCursor] = set()
         self._running_lock: threading.Lock = threading.Lock()
 
     def execute(self, sql: str) -> Any:
@@ -26,24 +26,26 @@ class _SqlServerConnection:
             deadline.enforce()
         cursor: ObservedCursor = self.cursor()
         with self._running_lock:
-            self._running += 1
+            self._running.add(cursor)
         try:
             cursor.execute(sql)
+            while cursor.description is None and cursor.nextset():
+                pass
         finally:
             with self._running_lock:
-                self._running -= 1
+                self._running.remove(cursor)
         return cursor
 
     def cursor(self) -> ObservedCursor:
         return ObservedCursor(raw_cursor=self.raw_connection.cursor(), adapter="sqlserver")
 
     def cancel_active_statements(self) -> None:
-        """Cancel the running statement through the driver's DB-Library cancel."""
+        """Cancel only cursors that are executing a statement."""
 
         with self._running_lock:
-            running: bool = self._running > 0
-        if running:
-            self.raw_connection._conn.cancel()
+            running: tuple[ObservedCursor, ...] = tuple(self._running)
+        for cursor in running:
+            cursor.cancel()
 
     def close(self) -> None:
         self.raw_connection.close()

@@ -358,6 +358,8 @@ export const RECALL_EVENT_TYPES = [
 	'invocation_started',
 	// A finished step of the worker's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
 	'invocation_phase',
+	// A step of the worker's command starting, named as it will finish: the Preparing line names it while it runs.
+	'invocation_phase_started',
 	'invocation_completed',
 	'invocation_failed',
 	'resource_attempt_started',

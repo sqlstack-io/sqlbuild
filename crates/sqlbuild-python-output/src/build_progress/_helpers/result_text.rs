@@ -32,6 +32,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
 use sqlbuild_python_planner::plan_output::main::cursor_bound_display::cursor_bound_display;
 use sqlbuild_python_planner::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
+use sqlbuild_python_planner::planner_resolution::main::cursor::cursor_cap_notes::cursor_cap_notes;
 
 const DECIMAL_KIND: &str = "decimal";
 
@@ -165,6 +166,10 @@ pub(crate) fn model_result_text(
         replay_requirement_state: model.microbatch_replay_requirement_state.clone(),
         audits: audits(&model.audit_results),
         warnings: model.warning_messages.clone(),
+        cap_notes: cursor_cap_notes(
+            model.future_cursor_safety.as_ref(),
+            model.maximum_start_safety.as_ref(),
+        )?,
         events: events(&model.lifecycle_events),
         hooks: model.hook_results.iter().map(hook_text).collect(),
         skip: SkipText {

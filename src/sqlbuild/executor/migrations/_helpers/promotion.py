@@ -45,7 +45,7 @@ def promote_and_record(
     if not adapter.supports_transactional_ddl():
         if requirement is not None:
             record_old_name_fact(adapter=adapter, connection=connection, event=requirement)
-        _promote(adapter=adapter, connection=connection, names=names)
+        _promote(adapter=adapter, connection=connection, entry=entry, names=names)
         record_event(adapter=adapter, connection=connection, event=event)
         return
     _ = adapter.execute(
@@ -70,7 +70,7 @@ def promote_and_record(
             if names.destination_exists
             else ()
         )
-        _promote(adapter=adapter, connection=connection, names=names)
+        _promote(adapter=adapter, connection=connection, entry=entry, names=names)
         statement: str
         for statement in rebinds:
             _ = adapter.execute(connection=connection, sql=statement)
@@ -114,10 +114,17 @@ def record_event(
     )
 
 
-def _promote(*, adapter: BaseAdapter, connection: Any, names: MigrationArtifactNames) -> None:
+def _promote(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    entry: ModelMigrationPlanEntry,
+    names: MigrationArtifactNames,
+) -> None:
     promote_staged_relation(
         adapter=adapter,
         connection=connection,
+        target=(entry.destination.database, entry.destination.schema, entry.destination.name),
         target_qualified=names.destination_qualified,
         staged_qualified=names.stage_qualified,
         displaced_qualified=names.displaced_qualified,

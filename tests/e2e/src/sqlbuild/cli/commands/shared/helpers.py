@@ -181,20 +181,25 @@ def assert_dbt_profile_lifecycle(
         env=env,
     )
     assert plain_result.returncode == 0, plain_result.stdout + plain_result.stderr
-    assert "added for SQLBuild dependencies: 1 dbt resources" in plain_result.stdout, (
+    assert "dbt (0 selected, 1 required)" in plain_result.stdout, (
+        plain_result.stdout + plain_result.stderr
+    )
+    assert "model.analytics.dbt_orders" in plain_result.stdout, (
         plain_result.stdout + plain_result.stderr
     )
     assert fetch_rows(dbt_orders_sql) == ((1,),)
     assert fetch_rows(downstream_orders_sql) == ((1,),)
 
-    noop_result: subprocess.CompletedProcess[str] = run_sqb(
+    repeat_result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "dbt", "build", "--select", "+downstream_orders"),
         project_dir=sqlbuild_project_dir,
         env=env,
     )
-    assert noop_result.returncode == 0, noop_result.stdout + noop_result.stderr
-    assert "Skipping dbt" in noop_result.stdout, noop_result.stdout + noop_result.stderr
-    assert "Skipping SQLBuild" in noop_result.stdout, noop_result.stdout + noop_result.stderr
+    assert repeat_result.returncode == 0, repeat_result.stdout + repeat_result.stderr
+    assert "dbt execution" in repeat_result.stdout, repeat_result.stdout + repeat_result.stderr
+    assert "SQLBuild execution" in repeat_result.stdout, repeat_result.stdout + repeat_result.stderr
+    assert fetch_rows(dbt_orders_sql) == ((1,),)
+    assert fetch_rows(downstream_orders_sql) == ((1,),)
 
     write_dbt_profile_orders_model(workspace=workspace, order_id=2)
     changed_result: subprocess.CompletedProcess[str] = run_sqb(

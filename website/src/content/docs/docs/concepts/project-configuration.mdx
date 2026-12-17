@@ -91,7 +91,7 @@ A connection's use decides whether it is a warehouse connection or a SQLLoad sou
 | Connection | Role | Settings |
 | --- | --- | --- |
 | Referenced by a target (`connection`/`catalog_connection`/`loader_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](/docs/concepts/adapters)); optional `kind` must match `adapter` |
-| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked with SQLLoad's own rules when the project compiles |
+| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`). SQLBuild checks these settings at compile time and rejects `kind = "odbc"`. |
 
 ```toml
 [connections.shop_db]
@@ -293,7 +293,7 @@ or `MODEL()`. Unknown keys fail compilation (`D001`):
 - **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`,
   `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
 - **Cursors:** `cursor_start`, `cursor_end`, `cursor_watermark_mode`, `cursor_future_action`,
-  `cursor_future_max_distance`, `cursor_start_max_action`, `cursor_start_max_ahead`
+  `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`, `cursor_start_max_ahead`, `cursor_start_warn_after`
 - **Microbatch:** `microbatch_strategy`, `batch_size`, `batch_concurrency`, `max_microbatches`
 - **Row diff:** `row_diff_exclude_columns`, `row_diff_tolerances`, `row_diff_sample_rows`,
   `row_diff_sample_seed`

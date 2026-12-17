@@ -58,6 +58,10 @@ each preparation step finishes:
 
 Consumers should ignore unknown `phase` values.
 
+As each timed step starts, the command also emits an `invocation_phase_started` event (kind
+`invocation`), whose only field, `phase`, names the step as it will finish, such as `inspected`.
+`discovered_set` and `started_execution` are moments, so they have no start event.
+
 ## Command-output event sink
 
 ```python

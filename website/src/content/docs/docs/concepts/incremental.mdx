@@ -227,6 +227,27 @@ MODEL (
 );
 ```
 
+### Expected cursor caps
+
+With the `cap` action, `cursor_future_max_distance` and `cursor_start_max_ahead` clamp a watermark
+or start that runs too far ahead, and each cap is a warning. When a source routinely stamps rows a
+little ahead, `cursor_future_warn_after` or `cursor_start_warn_after` keeps caps within that distance
+as notes:
+
+```sql
+MODEL (
+  materialized incremental,
+  cursor event_at,
+  cursor_type timestamp,
+  cursor_future_max_distance 1d,
+  cursor_future_action cap,
+  cursor_future_warn_after 7d,
+);
+```
+
+A watermark three days ahead is still capped to one day, and `sqb plan` lists it under Cursor caps
+as a note. One nine days ahead is capped and warns.
+
 ## Microbatch execution
 
 For large replay ranges, `incremental_mode microbatch` splits the window into fixed `batch_size`

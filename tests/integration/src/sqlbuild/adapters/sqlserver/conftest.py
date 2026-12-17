@@ -28,6 +28,7 @@ def sqlserver_container_config() -> dict[str, object]:
         "database": os.environ.get("SQLBUILD_SQLSERVER_DATABASE", "tempdb"),
         "user": os.environ.get("SQLBUILD_SQLSERVER_USER", "sa"),
         "password": os.environ.get("SQLBUILD_SQLSERVER_PASSWORD", "Sqlbuild!2026"),
+        "trust_server_certificate": True,
     }
 
 
@@ -50,6 +51,8 @@ def connection(
     try:
         conn: Any = adapter.connect(sqlserver_container_config)
     except Exception as exc:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise
         pytest.skip(f"SQL Server unavailable for integration tests: {exc}")
     adapter.execute(
         connection=conn, sql=f"CREATE SCHEMA {adapter.render_identifier(sqlserver_schema)}"

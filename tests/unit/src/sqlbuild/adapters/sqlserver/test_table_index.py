@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mssql_python
 import pytest
 
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
@@ -15,10 +16,10 @@ _COLUMNSTORE_SQL: str = (
     "BEGIN TRY CREATE CLUSTERED COLUMNSTORE INDEX sqb_columnstore ON [sales].[orders] END TRY "
     "BEGIN CATCH DROP TABLE [sales].[orders]; THROW; END CATCH"
 )
-_TIER_MESSAGE: bytes = (
-    b"'COLUMNSTORE' is not supported in this service tier of the database. See Books Online "
-    b"for more details on feature support in different service tiers of Windows Azure SQL "
-    b"Database.DB-Lib error message 20018, severity 16"
+_TIER_MESSAGE: str = (
+    "'COLUMNSTORE' is not supported in this service tier of the database. See Books Online "
+    "for more details on feature support in different service tiers of Windows Azure SQL "
+    "Database."
 )
 
 
@@ -46,7 +47,7 @@ _TIER_MESSAGE: bytes = (
         SqlServerColumnstoreRefusalTestCase(
             description="another failure of SQLBuild's index keeps its message",
             sql=_COLUMNSTORE_SQL,
-            error_args=(1105, b"Could not allocate space for object 'sales.orders'."),
+            error_args=(1105, "Could not allocate space for object 'sales.orders'."),
             expected_code=None,
             expected_message=None,
         ),
@@ -57,7 +58,10 @@ def test_given_a_failed_statement_when_classifying_then_columnstore_refusals_nam
     test_case: SqlServerColumnstoreRefusalTestCase,
 ) -> None:
     refusal: AdapterUserError | None = columnstore_refusal(
-        error=RuntimeError(*test_case.error_args), sql=test_case.sql
+        error=mssql_python.ProgrammingError(
+            "Statement failed", test_case.error_args[1], native_error=test_case.error_args[0]
+        ),
+        sql=test_case.sql,
     )
 
     assert getattr(refusal, "code", None) == test_case.expected_code

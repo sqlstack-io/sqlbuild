@@ -3,6 +3,8 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
+use crate::platform::_helpers::health::first_record::query_first_record;
+use crate::platform::_helpers::health::sync_completions::sync_completed_at;
 use crate::platform::constants::SYNC_STALL_SECONDS;
 use crate::platform::models::{
     FailingSync, LocationFact, LocationHealth, LocationHealthObservation, RunningSync, StalledSync,
@@ -10,7 +12,6 @@ use crate::platform::models::{
     WarehouseSyncState,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// The sync of `target` from its newest report, with the newest request for one the location hasn't started.
@@ -22,6 +23,8 @@ pub(crate) async fn target_sync(
     let mut sync = sync_state(observations, (target, transaction.now));
     let (transaction, requested) = pending_sync(transaction, (location_id, target)).await?;
     sync.requested = requested;
+    let (transaction, completed_at) = sync_completed_at(transaction, (location_id, target)).await?;
+    sync.completed_at = completed_at;
     Ok((transaction, sync))
 }
 
@@ -31,7 +34,7 @@ async fn pending_sync(
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, Option<SyncRequest>), ControlError> {
     let now = transaction.now;
-    let (transaction, requests) = query_records::<SyncRequest>(
+    query_first_record::<SyncRequest>(
         transaction,
         "SELECT w.requested_at, COALESCE(p.name, w.requested_by) AS requested_by FROM sqb_location_work w \
          LEFT JOIN sqb_principals p ON 'principal:' || p.principal_id = w.requested_by \
@@ -43,8 +46,7 @@ async fn pending_sync(
             Parameter::Time(now),
         ],
     )
-    .await?;
-    Ok((transaction, requests.into_iter().next()))
+    .await
 }
 
 /// The sync of `target` at `now` from its newest report: running since when and stalled, or failing; not the request.
@@ -85,6 +87,7 @@ pub(crate) fn sync_state(
         requested: None,
         running,
         failing,
+        completed_at: None,
     }
 }
 

@@ -395,6 +395,8 @@ def test_given_future_cursor_cap_when_formatting_execution_json_then_structured_
     assert asset["future_cursor_safety"] == {
         "action": test_case.expected_action,
         "max_distance": "2d",
+        "warn_after": None,
+        "warns": True,
         "invocation_time": "2026-09-01T12:00:00+00:00",
         "discovered_bounds": {
             "start": "2500-01-01T00:00:00",
@@ -456,6 +458,8 @@ def test_given_maximum_start_cap_when_formatting_execution_json_then_evidence_is
     assert maximum_start == {
         "action": test_case.expected_action,
         "max_ahead": "0d",
+        "warn_after": None,
+        "warns": True,
         "invocation_time": "2026-09-01T12:00:00+00:00",
         "physical_target_max": "2026-09-03",
         "highest_eligible_target_max": "2026-09-01",

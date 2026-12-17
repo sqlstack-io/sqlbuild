@@ -40,6 +40,7 @@ schema = "analytics_dev"
 | `user` | Database user |
 | `password` | Database password |
 | `dbname` | Database name |
+| `sslmode` | Use `require` to require TLS or `verify-full` to also verify the certificate chain and server hostname. |
 | `connect_timeout` | Seconds a connection attempt waits before it fails (default: `30`, unless `conninfo`, `PGCONNECT_TIMEOUT` or a `service` file sets it) |
 | `temporary_test_functions` | `false` stops `sqb test` from creating session-temporary (`pg_temp`) copies of project SQL functions, so tests call the built functions. Use it behind a transaction-mode pooler such as PgBouncer, where later statements can run in a session without the copies (default: `true`) |
 

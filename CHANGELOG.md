@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.380.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.379.0...v0.380.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlserver:** verify encrypted connections by default with mssql-python ([#2483](https://github.com/sqlstack-io/sqlbuild/issues/2483))
+
+### Features
+
+* keep a target's last full warehouse sync after its health reports age out ([#2485](https://github.com/sqlstack-io/sqlbuild/issues/2485)) ([4254c84](https://github.com/sqlstack-io/sqlbuild/commit/4254c8402e7ad52fb776d8d421467ef4d2500573))
+* name the preparation step under way on a run's timeline ([#2481](https://github.com/sqlstack-io/sqlbuild/issues/2481)) ([655af76](https://github.com/sqlstack-io/sqlbuild/commit/655af76b9724699838671bbb0e86fd7c581ea4fe))
+* report cursor caps within warn_after as notes ([#2476](https://github.com/sqlstack-io/sqlbuild/issues/2476)) ([345cd92](https://github.com/sqlstack-io/sqlbuild/commit/345cd928ee38e96468d160c4f853a35e1b7c29de))
+
+
+### Bug Fixes
+
+* keep a table's grants and owner when a model migration replaces it ([#2484](https://github.com/sqlstack-io/sqlbuild/issues/2484)) ([884bd82](https://github.com/sqlstack-io/sqlbuild/commit/884bd827cdfe900fda0793838d9ff2465c973111))
+* **sqlserver:** verify encrypted connections by default with mssql-python ([#2483](https://github.com/sqlstack-io/sqlbuild/issues/2483)) ([6d81fe1](https://github.com/sqlstack-io/sqlbuild/commit/6d81fe1b221b475a4498618b35e94d43105123a5))
+
+
+### Performance Improvements
+
+* build a plan's scope edges once ([#2486](https://github.com/sqlstack-io/sqlbuild/issues/2486)) ([1d75f51](https://github.com/sqlstack-io/sqlbuild/commit/1d75f511b3f2e27ba93b9e5f94d37ff9ed731f70))
+* share a project's scope graph across a group plan's members ([#2488](https://github.com/sqlstack-io/sqlbuild/issues/2488)) ([43883ea](https://github.com/sqlstack-io/sqlbuild/commit/43883ea93ec7842cd9fa50b797a5dd5ffe3efdcc))
+
+## [0.379.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.378.0...v0.379.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sqlserver:** build SQL Server tables as clustered columnstore, with a per-model index ([#2460](https://github.com/sqlstack-io/sqlbuild/issues/2460))
+
+### Features
+
+* build on SQLBabel 0.100.0 and sqlclean 0.23.0 ([#2478](https://github.com/sqlstack-io/sqlbuild/issues/2478)) ([0d12d61](https://github.com/sqlstack-io/sqlbuild/commit/0d12d6141a9f8104fc5403a5adbb8b5d11ef69d6))
+* **sqlserver:** build SQL Server tables as clustered columnstore, with a per-model index ([#2460](https://github.com/sqlstack-io/sqlbuild/issues/2460)) ([90edb76](https://github.com/sqlstack-io/sqlbuild/commit/90edb7628e4fb2c0f94bf0e5d623d010e783b964))
+* **ui:** list variables after --vars on the Plan page ([#2469](https://github.com/sqlstack-io/sqlbuild/issues/2469)) ([ccf812e](https://github.com/sqlstack-io/sqlbuild/commit/ccf812e1fba006b2f749580f506607f72991a137))
+* **ui:** plain text in the selection bar selects the names containing it ([#2474](https://github.com/sqlstack-io/sqlbuild/issues/2474)) ([ecede27](https://github.com/sqlstack-io/sqlbuild/commit/ecede27954661bc4a86300a7e1e60bb2953b9701))
+
+
+### Bug Fixes
+
+* list info plan warnings as notes, not warnings ([#2479](https://github.com/sqlstack-io/sqlbuild/issues/2479)) ([f3ff955](https://github.com/sqlstack-io/sqlbuild/commit/f3ff955d64ae585fd20cc7505404f8a6c7e35ff8))
+* plan job groups across the plan runtimes other slots give back ([#2480](https://github.com/sqlstack-io/sqlbuild/issues/2480)) ([62b3a4c](https://github.com/sqlstack-io/sqlbuild/commit/62b3a4c3f9ae4d40bc2debc85ab4f7f3ea30c29d))
+* widen incremental decimal columns instead of failing on new values ([#2477](https://github.com/sqlstack-io/sqlbuild/issues/2477)) ([d9d4017](https://github.com/sqlstack-io/sqlbuild/commit/d9d4017110a85f5d72443074db7c6b6fbc0807fb))
+
 ## [0.378.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.377.0...v0.378.0) (2026-12-17)
 
 

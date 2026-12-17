@@ -452,6 +452,16 @@ def fail_clone(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def refuse_grant_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make reading a live table's grants fail, as for a role that cannot see them."""
+
+    def refuse(self: DuckDbAdapter, **_: object) -> tuple[()]:
+        del self
+        raise PermissionError("insufficient privileges to read grants on the table")
+
+    monkeypatch.setattr(DuckDbAdapter, "read_kept_table_grants", refuse)
+
+
 def refuse_clone_then_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     """Plan a clone with a copy fallback, as BigQuery does, and refuse the clone."""
 

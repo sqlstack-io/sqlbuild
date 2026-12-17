@@ -77,8 +77,9 @@ def test_given_scenario_compile_when_running_then_presentation_has_one_owner(
     operations: list[object] = [event.payload.get("operation_name") for event in events]
     compile_start: int = operations.index("project_compile")
     assert operations.count("project_compile") == 2
-    assert tuple(event.event_type for event in events[compile_start : compile_start + 3]) == (
+    assert tuple(event.event_type for event in events[compile_start : compile_start + 4]) == (
         "operation_started",
+        "invocation_phase_started",
         "invocation_phase",
         test_case.expected_terminal,
     )
@@ -132,8 +133,9 @@ def test_given_scenario_compile_failure_when_running_then_lifecycle_fails_and_pr
 
     assert test_case.expected_fragment in stream.getvalue()
     assert test_case.unexpected_fragment not in stream.getvalue()
-    assert tuple(event.event_type for event in events[-2:]) == (
+    assert tuple(event.event_type for event in events[-3:]) == (
         "operation_started",
+        "invocation_phase_started",
         test_case.expected_terminal,
     )
 

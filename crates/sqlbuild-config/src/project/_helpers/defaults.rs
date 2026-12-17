@@ -103,6 +103,8 @@ fn cursor_fields(mapping: &Entries) -> Loaded<Fields> {
             "cursor_start_max_action",
             "cursor_future_max_distance",
             "cursor_future_action",
+            "cursor_start_warn_after",
+            "cursor_future_warn_after",
             "lookback",
         ],
     )?);
