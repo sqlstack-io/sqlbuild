@@ -152,8 +152,8 @@ pub(crate) fn connection_config<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = request.py();
     project_connection_config(
-        &discovered,
-        (&project_dir, &text(py, &settings.target)),
+        discovered,
+        (project_dir, &text(py, &settings.target)),
         (&native_field(request, "cli_vars")?, true),
         ConnectionRole::Writer,
     )

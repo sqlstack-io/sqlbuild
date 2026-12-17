@@ -300,7 +300,7 @@ fn model_build<'py>(
         ],
     )?;
     let inputs: Bound<'py, PyAny> = build_model_inputs(
-        (&discovered, &model_context, &native_project),
+        (discovered, &model_context, &native_project),
         (
             &PyBool::new(py, request.no_sql_validation)
                 .to_owned()
@@ -310,8 +310,8 @@ fn model_build<'py>(
                 .into_any(),
         ),
         (
-            &request.external_sql_reference_resolver.bind(py),
-            &compile_cache_dir,
+            request.external_sql_reference_resolver.bind(py),
+            compile_cache_dir,
         ),
     )?
     .into_any();
@@ -343,7 +343,7 @@ fn attached_resources<'py>(
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
     let resources: Bound<'py, PyAny> = attach_resources(
         (
-            &discovered,
+            discovered,
             &models.native_project,
             &PyTuple::new(
                 py,
@@ -377,7 +377,7 @@ fn attached_resources<'py>(
     let sources: Bound<'py, PyAny> = resources.get_item(2)?;
     let checks: Bound<'py, PyAny> = attach_checks(
         (
-            &discovered,
+            discovered,
             &models.native_project,
             &PyTuple::new(
                 py,

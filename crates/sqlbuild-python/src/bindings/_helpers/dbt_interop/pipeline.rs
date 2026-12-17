@@ -219,11 +219,11 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
         return Ok(code);
     }
     let connection = connection_config(&plan_environment(
-        native_field(&request, "project_dir")?,
+        native_field(request, "project_dir")?,
         native_field(&invocation, "discovered_inputs")?,
         &compiled,
     )?)?;
-    let result = run_dbt_sqlbuild_work((&request, &invocation), (&compiled, &connection), &output)?;
+    let result = run_dbt_sqlbuild_work((request, &invocation), (&compiled, &connection), &output)?;
     Ok(code.max(result.extract()?))
 }
 
@@ -329,7 +329,7 @@ pub(crate) fn debug_dbt_from_project(
         .collect::<PyResult<_>>()?;
     let overrides = config_overrides(py, &dbt_args)?;
     let resolved = resolve_dbt_config(
-        &project_dir,
+        project_dir,
         (
             &native_field(&discovered, "project_config")?.getattr("dbt")?,
             &native_field(&discovered, "local_config")?.getattr("dbt")?,

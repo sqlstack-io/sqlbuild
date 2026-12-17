@@ -2,6 +2,7 @@
 
 use crate::result_output::_helpers::results::documents::build_json;
 use crate::result_output::models::BuildJsonOptions;
+use crate::result_output::types::BuildJsonInputs;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_host::models::BuildExecutionResult;
 
@@ -9,11 +10,7 @@ use sqlbuild_host::models::BuildExecutionResult;
 pub fn format_build_execution_json<'py>(
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
     options: &BuildJsonOptions,
-    inputs: (
-        Bound<'py, PyAny>,
-        (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
-        (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
-    ),
+    inputs: BuildJsonInputs<'py>,
 ) -> PyResult<String> {
     build_json(options, &inputs, result, Vec::new())
 }

@@ -94,7 +94,7 @@ fn select_resources<'py>(
             cli_vars: native_field(request, "cli_vars")?.unbind(),
             resolved_connection: native_field(context, "connection_config")?.unbind(),
             analysis_selection: analysis.unbind(),
-            ..CompiledProjectRequest::of(&discovered, &native_field(context, "adapter")?)?
+            ..CompiledProjectRequest::of(discovered, &native_field(context, "adapter")?)?
         },
     )?;
     let graph: Bound<'py, PyAny> = project_graph(&project)?;

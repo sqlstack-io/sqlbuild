@@ -201,13 +201,13 @@ fn plan_sections<'py>(
                 )?
                 .into_any(),
             ),
-            ("audits_not_run", audits_not_run_json(py, &plan)?),
-            ("audit_gates", audit_gates_json(py, &plan)?),
+            ("audits_not_run", audits_not_run_json(py, plan)?),
+            ("audit_gates", audit_gates_json(py, plan)?),
             (
                 "connection_functions",
                 PyList::new(py, connection_function_names(plan)?)?.into_any(),
             ),
-            ("providers", providers_json(plan, &python_entries)?),
+            ("providers", providers_json(plan, python_entries)?),
             ("warnings", mapped(&plan_findings(plan)?, warning_json)?),
             ("has_errors", any(py, plan_has_errors(plan)?)?),
             ("retention", retention_json(plan)?),

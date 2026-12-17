@@ -505,7 +505,7 @@ fn record_output<'py>(
             .filter_map(Result::transpose)
             .collect::<PyResult<_>>()?;
         format_compile_text(
-            (&graph, &written, &native_field(analysis, "lineage")?),
+            (&graph, written, &native_field(analysis, "lineage")?),
             (
                 diagnostics.as_any(),
                 &selected_keys,

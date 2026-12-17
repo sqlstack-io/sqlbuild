@@ -47,8 +47,8 @@ pub(crate) fn resolve_adapter_connection_context<'py>(
     )?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
     let connection_config: Bound<'py, PyAny> = project_connection_config(
-        &discovered,
-        (&project_dir, &selected_target),
+        discovered,
+        (project_dir, &selected_target),
         (&cli_vars, require_connection),
         ConnectionRole::Writer,
     )?;

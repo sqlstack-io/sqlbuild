@@ -146,7 +146,7 @@ pub(crate) fn pipeline_result<'py>(
     if !native_field(&sql_test_selection, "models_selected")?.is_truthy()? {
         selected_sql_keys = empty()?;
     } else if native_field(options, "resolve_python_run_selectors")?.is_truthy()? {
-        let graph: Bound<'py, PyAny> = project_graph(&project)?;
+        let graph: Bound<'py, PyAny> = project_graph(project)?;
         run_selection =
             run_selection_from_inputs((select.extract()?, exclude.extract()?), &graph, discovered)?;
         (selected_python_node_names, selected_sql_keys) = without_loaders(
@@ -160,7 +160,7 @@ pub(crate) fn pipeline_result<'py>(
             refuse_publish_only_placeholders(discovered, &selected_python_node_names, project)?;
         }
         python_read_source_names =
-            python_read_source_names_for(&discovered, &selected_python_node_names)?;
+            python_read_source_names_for(discovered, &selected_python_node_names)?;
     }
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
@@ -231,13 +231,10 @@ pub(crate) fn pipeline_result<'py>(
     let plan_output: Bound<'py, PyAny> = build_execution_plan(
         (project, &Dialect::of(inputs.adapter)?, inputs.reads),
         (&selection, &overrides, &policies),
+        (&deferral, on_progress),
         (
-            &deferral,
-            on_progress,
-            (
-                &native_field(discovered, "project_config")?,
-                &native_field(discovered, "local_config")?,
-            ),
+            &native_field(discovered, "project_config")?,
+            &native_field(discovered, "local_config")?,
         ),
         (
             Some(inputs.node_results_locations.clone()),
@@ -258,7 +255,7 @@ pub(crate) fn pipeline_result<'py>(
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
     let python_outputs: Bound<'py, PyAny> = build_python_run_plan_outputs(
-        (&discovered, &plan_output),
+        (discovered, &plan_output),
         (&run_selection, &selected_python_node_names),
         &native_field(project, "effective_target_name")?,
     )?;
@@ -303,14 +300,14 @@ fn deferral<'py>(
     }
     let adapter: &Bound<'py, PyAny> = inputs.adapter;
     let target_config: Bound<'py, PyAny> = resolve_deferred_target_config(
-        &inputs.discovered_inputs,
-        &defer_to,
+        inputs.discovered_inputs,
+        defer_to,
         &native_field(project, "effective_target_name")?,
     )?;
     let locations: Bound<'py, PyAny> = object(
         py,
         build_deferred_locations(
-            &project,
+            project,
             (&target_config, &native_field(project, "effective_vars")?),
             (
                 &adapter.call_method0("default_schema")?,
@@ -321,7 +318,7 @@ fn deferral<'py>(
     )?;
     let relations: Bound<'py, PyAny> = object(
         py,
-        gather_deferred_relations(&adapter, &inputs.connection, &locations)?,
+        gather_deferred_relations(adapter, inputs.connection, &locations)?,
     )?;
     Ok((locations, relations))
 }

@@ -78,7 +78,7 @@ impl FixtureColumnInferences {
         inference_profile: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = query_sql.py();
-        let compute = || infer_fixture_column_facts(&query_sql, &inference_profile);
+        let compute = || infer_fixture_column_facts(query_sql, inference_profile);
         if !native_field(inference_profile, "binding_catalog")?.is_none() {
             return compute();
         }

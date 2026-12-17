@@ -385,7 +385,7 @@ pub(crate) fn function_entry<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = function.py();
     let body_sql = resolve_function_sql(
-        (&dialect.clone().into_any(), &function),
+        (&dialect.clone().into_any(), function),
         (
             &native_field(relations, "model_locations")?,
             &native_field(relations, "seed_locations")?,

@@ -269,12 +269,12 @@ fn check_binding_diagnostics<'py>(
     let bound = object(
         py,
         source_binding_diagnostics(
-            &project,
+            project,
             &class_field(relations, |context: &PlannerRelationsContext| {
                 &context.source_warehouse_columns
             })?,
             &dialect.syntax("expression_inference_profile")?.call0()?,
-            &selected_keys,
+            selected_keys,
         )?,
     )?;
     for diagnostic in bound.try_iter()? {

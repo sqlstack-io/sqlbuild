@@ -174,7 +174,7 @@ pub(crate) fn build_check_relation_targets<'py>(
     object(
         py,
         build_python_relation_targets(
-            &adapter,
+            adapter,
             &native_field(pipeline_result, "project")?,
             &native_field(pipeline_result, "plan_output")?,
             &required,
@@ -191,7 +191,7 @@ fn excluded_python_nodes<'py>(
     if !names_audits_or_runs(&exclude) {
         return object(py, resolve_python_check_excludes(python_graph, exclude)?);
     }
-    let project_graph: Bound<'py, PyAny> = project_graph(&project)?;
+    let project_graph: Bound<'py, PyAny> = project_graph(project)?;
     let names: Vec<String> =
         python_sql_nodes(&project_graph, python_graph, (&exclude, &[]))?.python_node_names;
     object(py, PyFrozenSet::new(py, names)?)

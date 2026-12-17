@@ -28,12 +28,12 @@ fn deferred_locations<'py>(
         return Ok(py.None().into_bound(py));
     }
     let deferred_target: Bound<'py, PyAny> = resolve_deferred_target_config(
-        &discovered,
+        discovered,
         &defer_to,
         &native_field(project, "effective_target_name")?,
     )?;
     Ok(build_deferred_locations(
-        &project,
+        project,
         (&deferred_target, &native_field(project, "effective_vars")?),
         (
             &adapter.call_method0("default_schema")?,

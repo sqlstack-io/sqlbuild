@@ -554,17 +554,17 @@ pub(crate) fn report(
         Some(entries) => items(entries)?,
         None => Vec::new(),
     };
-    let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
-    let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
+    let metadata: Bound<'_, PyAny> = native_field(plan, "metadata")?;
+    let unbounded: BTreeSet<String> = window_use(plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
-    for entry in items(&native_field(&plan, "model_entries")?)? {
+    for entry in items(&native_field(plan, "model_entries")?)? {
         let planning_error: Bound<'_, PyAny> = native_field(&entry, "planning_error")?;
         if !planning_error.is_none() {
             planning_errors.push(planning_error);
         }
     }
-    for warning in items(&native_field(&plan, "warnings")?)? {
+    for warning in items(&native_field(plan, "warnings")?)? {
         if planning_errors.iter().any(|error| error.is(&warning)) {
             warnings.push(planning_error_text(&warning)?);
             continue;
@@ -580,7 +580,7 @@ pub(crate) fn report(
         });
     }
     for entries in ["source_load_entries", "load_entries"] {
-        for entry in items(&native_field(&plan, entries)?)? {
+        for entry in items(&native_field(plan, entries)?)? {
             let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
             if !refusal.is_none() {
                 warnings.push(planning_error_text(&refusal)?);
@@ -588,13 +588,13 @@ pub(crate) fn report(
         }
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
-    for seed in items(&native_field(&plan, "seed_entries")?)? {
+    for seed in items(&native_field(plan, "seed_entries")?)? {
         seeds.push(SeedPlanText {
             name: text(&native_field(&seed, "name")?)?,
             reason: text(&native_field(&seed, "reason")?)?,
         });
     }
-    let pre_build: Vec<String> = pre_build_lines(Vec::new(), &plan, &display_options)?;
+    let pre_build: Vec<String> = pre_build_lines(Vec::new(), plan, &display_options)?;
     Ok(PlanTextReport {
         use_color: options.use_color,
         include_header: options.include_header,
@@ -602,24 +602,24 @@ pub(crate) fn report(
         display: display_limit(&display_options)?,
         include_freshness_diagnostics: options.include_direct_freshness_diagnostics,
         selection_diagnostics: selection_diagnostics(&metadata)?,
-        models: items(&native_field(&plan, "model_entries")?)?
+        models: items(&native_field(plan, "model_entries")?)?
             .iter()
             .map(model_text)
             .collect::<PyResult<_>>()?,
-        functions: items(&native_field(&plan, "function_entries")?)?
+        functions: items(&native_field(plan, "function_entries")?)?
             .iter()
             .map(function_text)
             .collect::<PyResult<_>>()?,
         seeds,
-        source_loads: items(&native_field(&plan, "source_load_entries")?)?
+        source_loads: items(&native_field(plan, "source_load_entries")?)?
             .iter()
             .map(|entry| source_load_text(entry, &unbounded))
             .collect::<PyResult<_>>()?,
-        loads: items(&native_field(&plan, "load_entries")?)?
+        loads: items(&native_field(plan, "load_entries")?)?
             .iter()
             .map(load_text)
             .collect::<PyResult<_>>()?,
-        provider_usages: provider_usages(&plan, &python_entries)?,
+        provider_usages: provider_usages(plan, &python_entries)?,
         python_entries: python_entries
             .iter()
             .map(python_text)
@@ -632,7 +632,7 @@ pub(crate) fn report(
         )?))?,
         pruned_models: pruned_models(&metadata)?,
         pre_build_lines: pre_build,
-        ignore_audit_failures: native_field(&plan, "ignore_audit_failures")?.is_truthy()?,
+        ignore_audit_failures: native_field(plan, "ignore_audit_failures")?.is_truthy()?,
         ignore_audit_failure_jobs: metadata_names(Some(mapping_get(
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
@@ -641,10 +641,10 @@ pub(crate) fn report(
         build_functions_sources: switch_sources(&metadata, BUILD_FUNCTIONS_SOURCES_KEY)?,
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
-        audits: native_field(&plan, "selected_audit_names")?.extract()?,
-        audits_not_run: audits_not_run(&plan)?,
-        audit_gates: audit_gates(&plan)?,
-        connection_functions: connection_function_names(&plan)?,
+        audits: native_field(plan, "selected_audit_names")?.extract()?,
+        audits_not_run: audits_not_run(plan)?,
+        audit_gates: audit_gates(plan)?,
+        connection_functions: connection_function_names(plan)?,
     })
 }
 

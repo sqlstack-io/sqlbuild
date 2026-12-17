@@ -294,7 +294,7 @@ pub(crate) fn compile<'py>(
     )?;
     within(&lifecycle, |_| {
         run_compile_only_pipeline(
-            (&project.discovered, &adapter),
+            (&project.discovered, adapter),
             &options,
             &native_field(planning, "on_progress")?,
         )

@@ -46,7 +46,7 @@ pub(crate) fn decide<'py>(
             identical_renames(
                 (&candidate.previous, &candidate.current),
                 (&declared_names(candidate)?.into_any(), &declared.into_any()),
-                &inputs,
+                inputs,
             )?,
         )?;
         for pair in detected.try_iter()? {

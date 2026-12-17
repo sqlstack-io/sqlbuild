@@ -135,8 +135,8 @@ fn read_policy<'py>(
     };
     Ok(ReplayPolicy {
         floor,
-        lookback: replay.lookback.clone(),
-        backfill: replay.backfill.clone(),
+        lookback: replay.lookback,
+        backfill: replay.backfill,
         has_backfill: replay.has_backfill,
         has_start_override,
     })
@@ -231,9 +231,10 @@ pub(crate) fn required_scalar<'py>(
 #[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
 pub(crate) fn compute_cursor_bounds<'py>(
     (cursor_snapshot, maximum_start_policy): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    (cursor_start, (cursor_type, lookback, backfill_duration), cursor_grain): (
+    (cursor_start, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (cursor_type, lookback, backfill_duration): (
         &Bound<'py, PyAny>,
-        (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        &Bound<'py, PyAny>,
         &Bound<'py, PyAny>,
     ),
     (start_cursor_override, end_cursor_override): (Bound<'py, PyAny>, Bound<'py, PyAny>),
@@ -254,12 +255,14 @@ pub(crate) fn compute_cursor_bounds<'py>(
     if !native_field(&cursor_snapshot, "watermarks_available")?.is_truthy()? {
         return Ok(py.None().into_bound(py));
     }
-    let replay_values = (cursor_type, lookback, backfill_duration);
     let replay = &ReplayInputs::new(cursor_type, lookback, backfill_duration)?;
     let session = CursorSession::new(py)?;
-    let cursor_type: Option<&str> = replay.cursor_type.as_deref();
+    let type_name: Option<&str> = replay.cursor_type.as_deref();
     let grain = session.grain(cursor_grain)?;
-    let kind = CursorKind { cursor_type, grain };
+    let kind = CursorKind {
+        cursor_type: type_name,
+        grain,
+    };
     let Some((mut start, mut end)) = session.checked(raw_bounds(
         &read_snapshot(&session, &cursor_snapshot)?,
         &kind,
@@ -268,7 +271,7 @@ pub(crate) fn compute_cursor_bounds<'py>(
     else {
         return Ok(py.None().into_bound(py));
     };
-    let parse_type = string(py, cursor_type.unwrap_or("timestamp"));
+    let parse_type = string(py, type_name.unwrap_or("timestamp"));
     if !start_cursor_override.is_none() {
         start = required_scalar(&session, &start_cursor_override, &parse_type)?;
     }
@@ -297,7 +300,8 @@ pub(crate) fn compute_cursor_bounds<'py>(
     apply_maximum_start_policy(
         (bounds, cursor_snapshot),
         policy,
-        (cursor_start, replay_values, cursor_grain),
+        (cursor_start, cursor_grain),
+        (cursor_type, lookback, backfill_duration),
         !start_cursor_override.is_none(),
     )
 }

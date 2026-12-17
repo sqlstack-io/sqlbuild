@@ -125,7 +125,7 @@ fn resolve_inputs<'py>(
         }
     }
     if fix {
-        match discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?) {
+        match discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?) {
             Ok(discovered) => resolved.discovered = Some(discovered),
             Err(error) if error.is_instance_of::<PyException>(py) => {
                 resolved.discovered = None;

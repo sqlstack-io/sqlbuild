@@ -3,6 +3,7 @@
 use crate::result_output::main::results::audit_execution_json::audit_execution_json;
 use crate::result_output::main::results::audit_projection::audit_projection;
 use crate::result_output::main::results::test_execution_json::test_execution_json;
+use crate::result_output::types::BuildJsonInputs;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
@@ -209,13 +210,6 @@ pub(crate) fn passed<'py>(
     Ok((!value.is_none()).then_some(value))
 }
 
-/// What the build JSON document renders beside the executor result: the plan, the Python node and check results, and the run ID and cost.
-pub(crate) type BuildJsonInputs<'py> = (
-    Bound<'py, PyAny>,
-    (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
-    (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
-);
-
 /// The build JSON options and inputs a keyword entry was passed; absent and `None` values read as not given.
 pub(crate) fn read_build_json<'py>(
     arguments: &KeywordArguments<'py>,
@@ -339,12 +333,12 @@ pub(crate) fn build_json<'py>(
     }
     checks.extend(python_checks(&projection, &checks_run)?);
     let mut assets: Vec<Bound<'py, PyDict>> =
-        model_assets(&projection, &retained.models, Some(&plan))?;
-    assets.extend(seed_assets(&projection, &retained.seeds, Some(&plan))?);
+        model_assets(&projection, &retained.models, Some(plan))?;
+    assets.extend(seed_assets(&projection, &retained.seeds, Some(plan))?);
     assets.extend(function_assets(
         &projection,
         &retained.functions,
-        Some(&plan),
+        Some(plan),
     )?);
     assets.extend(load_assets(&projection, &retained.loads)?);
     assets.extend(python_node_assets(&projection, &nodes)?);

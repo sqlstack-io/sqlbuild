@@ -82,7 +82,7 @@ pub(crate) fn overlay<'py>(
                     &candidate.previous,
                     &candidate.current,
                     &renames.into_any(),
-                    &inputs,
+                    inputs,
                 )?,
             )?
             .is_truthy()?

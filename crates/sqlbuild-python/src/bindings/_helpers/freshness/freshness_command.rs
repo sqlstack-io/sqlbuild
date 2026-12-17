@@ -214,8 +214,8 @@ fn observe(
 ) -> PyResult<Vec<FreshnessSourceResult>> {
     let py: Python<'_> = adapter.py();
     let connection_config: Bound<'_, PyAny> = project_connection_config(
-        &discovered,
-        (&project_dir, &native_field(request, "selected_target")?),
+        discovered,
+        (project_dir, &native_field(request, "selected_target")?),
         (&native_field(request, "cli_vars")?, true),
         ConnectionRole::Writer,
     )?;
@@ -297,7 +297,7 @@ pub(crate) fn run_freshness_command<'py>(
     };
     let discovered: Bound<'_, PyAny> = match verified_inputs {
         Some(discovered) => discovered.clone(),
-        None => discover_project_inputs(py, &DiscoveryRequest::of(&&project_dir)?)?,
+        None => discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?,
     };
     let select: Bound<'_, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'_, PyAny> = native_field(request, "exclude")?;

@@ -109,7 +109,7 @@ pub(crate) fn execute_dbt_json_event_stream<'py>(
     let enable_status: bool = enable_status;
     let output: Output<'py> = Output {
         stream: stream.clone(),
-        use_color: use_color,
+        use_color,
         enable_status,
     };
     let events: Bound<'py, PyAny> = {

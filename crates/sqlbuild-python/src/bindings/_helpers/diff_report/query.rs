@@ -176,8 +176,8 @@ pub(crate) fn prepare_query_diff<'py>(
     let selected_target: Bound<'py, PyAny> = native_field(request, "selected_target")?;
     let cli_vars: Bound<'py, PyAny> = native_field(request, "cli_vars")?;
     let config: Bound<'py, PyAny> = project_connection_config(
-        &discovered,
-        (&project_dir, &selected_target),
+        discovered,
+        (project_dir, &selected_target),
         (&cli_vars, true),
         ConnectionRole::Writer,
     )?;

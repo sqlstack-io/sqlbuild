@@ -221,11 +221,8 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
     )?;
     let bounds = compute_cursor_bounds(
         (cursor_snapshot.clone(), policy),
-        (
-            &config(&model, "cursor_start")?,
-            (&cursor_type, &config(&model, "lookback")?, &duration),
-            &cursor_grain,
-        ),
+        (&config(&model, "cursor_start")?, &cursor_grain),
+        (&cursor_type, &config(&model, "lookback")?, &duration),
         (start_override.clone(), end_override.clone()),
         false,
     )?;

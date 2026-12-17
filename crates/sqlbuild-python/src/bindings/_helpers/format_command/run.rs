@@ -208,9 +208,9 @@ impl<'py> Run<'_, '_, 'py> {
         let result: Bound<'py, PyAny> =
             sqlbuild_python_compile::rules::main::fix::plan_rule_fixes::plan_rule_fixes(
                 (
-                    &request.project_dir,
+                    request.project_dir,
                     &self.safe_dictionary(&Rewrites::default())?.into_any(),
-                    &request.config,
+                    request.config,
                 ),
                 (
                     &request.adapter.map_or_else(none, Clone::clone),

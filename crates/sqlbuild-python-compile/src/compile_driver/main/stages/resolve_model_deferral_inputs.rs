@@ -27,21 +27,21 @@ pub fn resolve_model_deferral_inputs<'py>(
     }
     let target_config: Bound<'py, PyAny> = deferred_target_config(
         discovered_inputs,
-        &defer_to,
-        &native_field(&project, "effective_target_name")?,
+        defer_to,
+        &native_field(project, "effective_target_name")?,
     )?;
     let locations: Bound<'py, PyDict> = deferred_locations(
-        &project,
+        project,
         &DeferredNaming {
             target_config,
-            effective_vars: native_field(&project, "effective_vars")?,
+            effective_vars: native_field(project, "effective_vars")?,
             default_schema: adapter.call_method0("default_schema")?,
             default_database: adapter.call_method0("default_database")?,
-            render_qualified_name: native_field(&adapter, "render_qualified_name")?,
+            render_qualified_name: native_field(adapter, "render_qualified_name")?,
         },
     )?;
     let relations: Bound<'py, PyDict> =
-        deferred_relations(&adapter, connection, locations.as_any())?;
+        deferred_relations(adapter, connection, locations.as_any())?;
     new_record_with(
         py,
         RecordId::DeferralInputs,

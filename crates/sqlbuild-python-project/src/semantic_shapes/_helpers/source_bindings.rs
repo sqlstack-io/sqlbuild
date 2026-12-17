@@ -304,7 +304,7 @@ fn rebound_models<'py>(
         count_stage(py, SOURCE_REBINDING_ANALYSES, 1)?;
         let analysis: Object<'py> = infer_native_query_columns(
             PyTuple::new(py, [query])?.as_any(),
-            &profile,
+            profile,
             (inputs.as_any(), nullability.as_any()),
         )?
         .get_item(0)?;

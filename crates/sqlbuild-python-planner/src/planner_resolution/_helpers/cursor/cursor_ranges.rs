@@ -261,7 +261,7 @@ fn apply_future_safety<'py>(
     }
     resolve_future_cursor_safety(
         &bounds,
-        (&typing.0, &typing.1),
+        (typing.0, typing.1),
         (&inputs.policies.0, &inputs.invocation_time),
         (
             &boolean(
@@ -324,14 +324,11 @@ pub(crate) fn snapshot_bounds<'py>(
     )?;
     let bounds = compute_cursor_bounds(
         (request.cursor_snapshot.clone(), policy),
+        (&config_bound(model, "cursor_start")?, &request.typing.1),
         (
-            &config_bound(model, "cursor_start")?,
-            (
-                &request.typing.0,
-                &request.lookback,
-                &backfill_duration(&inputs.backfill)?,
-            ),
-            &request.typing.1,
+            &request.typing.0,
+            &request.lookback,
+            &backfill_duration(&inputs.backfill)?,
         ),
         (inputs.overrides.0.clone(), inputs.overrides.1.clone()),
         request.is_microbatch,

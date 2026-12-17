@@ -433,7 +433,7 @@ fn text_report<'py>(
 ) -> PyResult<Bound<'py, PyString>> {
     let py: Python<'py> = inputs.py();
     let reader: SurrogateText = SurrogateText::default();
-    let failed: Bound<'py, PySet> = error_models(&inputs)?;
+    let failed: Bound<'py, PySet> = error_models(inputs)?;
     let mut models: Vec<ModelLine> = Vec::new();
     for model in inputs.selected_models()? {
         let name: Bound<'py, PyAny> = native_field(&model, "name")?;
@@ -465,7 +465,7 @@ fn text_report<'py>(
         models,
         semantic_notice: inputs.semantic_notice(&reader, verbose)?,
         default_rules_notice: options.default_rules_notice.clone(),
-        diagnostics: shown_diagnostics(&inputs, &reader)?,
+        diagnostics: shown_diagnostics(inputs, &reader)?,
         seed_count: inputs.selected_count(&[SEED_TYPE])?,
         function_count: inputs.selected_count(&FUNCTION_TYPES)?,
         error_count: inputs.severity_count(ERROR_SEVERITY)?,

@@ -157,10 +157,10 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
     let planned = (|| {
         let args = native_field(&request, "sqlbuild_args")?;
         let deferral = resolve_model_deferral_inputs(
-            &native_field(&environment, "project")?,
+            &native_field(environment, "project")?,
             (
-                &native_field(&environment, "discovered_inputs")?,
-                &native_field(&environment, "adapter")?,
+                &native_field(environment, "discovered_inputs")?,
+                &native_field(environment, "adapter")?,
                 &connection,
             ),
             &flag_value(&args, "--defer-to")?,
@@ -193,11 +193,11 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
                 ),
             ],
         )?;
-        let discovered = native_field(&environment, "discovered_inputs")?;
-        let adapter = native_field(&environment, "adapter")?;
+        let discovered = native_field(environment, "discovered_inputs")?;
+        let adapter = native_field(environment, "adapter")?;
         let result = build_execution_plan(
             (
-                &native_field(&environment, "project")?,
+                &native_field(environment, "project")?,
                 &Dialect::of(&adapter)?,
                 &LiveReads::new(&adapter, &connection, None).handle(adapter.py())?,
             ),
@@ -206,20 +206,17 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
                 &overrides,
                 &new_record(py, RecordId::PlannerPolicies, (), None)?,
             ),
+            (&deferral, &native_field(hooks, "on_progress")?),
             (
-                &deferral,
-                &native_field(&hooks, "on_progress")?,
-                (
-                    &native_field(&discovered, "project_config")?,
-                    &native_field(&discovered, "local_config")?,
-                ),
+                &native_field(&discovered, "project_config")?,
+                &native_field(&discovered, "local_config")?,
             ),
             (None, None),
         );
         match result {
             Err(error) if error.is_instance(py, &error_class(py, ErrorId::PlannerInput)?) => {
                 build_display_only_sqlbuild_plan(
-                    &native_field(&environment, "project")?,
+                    &native_field(environment, "project")?,
                     &selected,
                     full_refresh.extract::<bool>()?,
                 )
@@ -227,7 +224,7 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
             result => result,
         }
     })();
-    native_field(&environment, "adapter")?.call_method1("close", (connection,))?;
+    native_field(environment, "adapter")?.call_method1("close", (connection,))?;
     let planned: Bound<'py, PyAny> = planned?;
     publish_plan_summary(&planned, pyo3::types::PyTuple::empty(planned.py()).as_any())?;
     Ok(planned)

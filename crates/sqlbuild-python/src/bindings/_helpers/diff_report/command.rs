@@ -370,15 +370,16 @@ fn run_model_diff(
     let (_, adapter) = project_adapter(discovered, project_dir)?;
     let cli_vars: Bound<'_, PyAny> = native_field(request, "cli_vars")?;
     let connection_config: Bound<'_, PyAny> = project_connection_config(
-        &discovered,
-        (&project_dir, &to_target),
+        discovered,
+        (project_dir, &to_target),
         (&cli_vars, true),
         ConnectionRole::Writer,
     )?;
     let resolver: Bound<'_, PyAny> =
         resolve_external_sql_reference_resolver(project_dir.clone(), discovered.clone())?;
     let pipeline: Bound<'_, PyTuple> = run_diff_pipeline(
-        ((&discovered, &adapter), (&from_target, &to_target)),
+        (discovered, &adapter),
+        (&from_target, &to_target),
         (
             &connection_config,
             native_field(request, "no_sql_validation")?.is_truthy()?,

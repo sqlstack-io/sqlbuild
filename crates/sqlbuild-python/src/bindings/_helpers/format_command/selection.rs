@@ -159,7 +159,7 @@ fn model_paths(
     }
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
-        CompiledProjectRequest::of(&scope.discovered, &scope.adapter)?,
+        CompiledProjectRequest::of(scope.discovered, scope.adapter)?,
     )?;
     let keys: Bound<'_, PyAny> = select_project_graph(
         &graph.clone(),

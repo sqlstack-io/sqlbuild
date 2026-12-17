@@ -45,7 +45,7 @@ pub(crate) fn run_dbt_debug(
     let sqlbuild_code: i64 =
         with_status(py, ("Running SQLBuild diagnostics...", use_color), || {
             debug_command(
-                &project_dir,
+                project_dir,
                 &py.None().into_bound(py),
                 DebugFlags {
                     no_color,

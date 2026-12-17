@@ -56,9 +56,10 @@ const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
 pub(crate) fn apply_maximum_start_policy<'py>(
     (bounds, snapshot): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     policy: Bound<'py, PyAny>,
-    (cursor_start, (cursor_type, lookback, backfill_duration), cursor_grain): (
+    (cursor_start, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (cursor_type, lookback, backfill_duration): (
         &Bound<'py, PyAny>,
-        (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        &Bound<'py, PyAny>,
         &Bound<'py, PyAny>,
     ),
     has_start_override: bool,
@@ -116,16 +117,14 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         &horizon,
         &session,
     ))?;
-    if eligible.is_none() {
-        if !cursor_start.is_none() {
-            let cursor_start = if timestamp_bound(cursor_start)? {
-                session.scalar(cursor_start)?
-            } else {
-                required_scalar(&session, cursor_start, &string(py, "timestamp"))?
-            };
-            if session.checked(compare(&cursor_start, &horizon, &session))? != Ordering::Greater {
-                eligible = Some(cursor_start);
-            }
+    if eligible.is_none() && !cursor_start.is_none() {
+        let cursor_start = if timestamp_bound(cursor_start)? {
+            session.scalar(cursor_start)?
+        } else {
+            required_scalar(&session, cursor_start, &string(py, "timestamp"))?
+        };
+        if session.checked(compare(&cursor_start, &horizon, &session))? != Ordering::Greater {
+            eligible = Some(cursor_start);
         }
     }
     let effective = if let Some(eligible) = &eligible {

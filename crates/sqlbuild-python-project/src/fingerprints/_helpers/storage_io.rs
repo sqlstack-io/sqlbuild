@@ -18,6 +18,7 @@ use crate::fingerprints::_helpers::latest_rows::fingerprint_set_from_rows;
 use crate::fingerprints::_helpers::storage_sql::fingerprint_insert_batches;
 use crate::fingerprints::_helpers::storage_sql::fingerprint_insert_sql;
 use crate::fingerprints::models::LatestFingerprintRead;
+use crate::fingerprints::types::FingerprintAccess;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 
@@ -420,11 +421,7 @@ fn read_latest_fingerprints_keywords<'py>(
 pub(crate) fn read_latest_fingerprints<'py>(
     read: &LatestFingerprintRead,
     render_qualified_name: &Bound<'py, PyAny>,
-    (render_read_latest_sql, connection, execute): (
-        Option<Bound<'py, PyAny>>,
-        Option<Bound<'py, PyAny>>,
-        Option<Bound<'py, PyAny>>,
-    ),
+    (render_read_latest_sql, connection, execute): FingerprintAccess<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = render_qualified_name.py();
     let database: Option<&str> = read.database.as_deref();
@@ -465,7 +462,7 @@ pub(crate) fn read_latest_fingerprints<'py>(
         Err(error) => return Err(error),
     };
     let rows: Bound<'_, PyAny> = result.call_method0("fetchall")?;
-    fingerprint_set_from_rows(py, &schema, &qualified_name, &rows)
+    fingerprint_set_from_rows(py, schema, &qualified_name, &rows)
 }
 
 /// `value`, or the missing-argument error `read_latest_fingerprints` raised for `name`.

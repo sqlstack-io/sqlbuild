@@ -799,7 +799,7 @@ fn eligible_target_maxes<'py>(
             &maximum_allowed_start(
                 &render(target_max)?,
                 &info.effective_grain,
-                &invocation_time,
+                invocation_time,
                 &native_field(config, "max_ahead")?,
             )?,
         );

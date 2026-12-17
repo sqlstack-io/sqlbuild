@@ -288,11 +288,8 @@ fn build_execution_plan_keywords<'py>(args: KeywordArguments<'py>) -> PyResult<B
             &args.value("overrides")?,
             &args.value("policies")?,
         ),
-        (
-            &args.value("deferral")?,
-            &args.value("on_progress")?,
-            (&args.value("project_config")?, &args.value("local_config")?),
-        ),
+        (&args.value("deferral")?, &args.value("on_progress")?),
+        (&args.value("project_config")?, &args.value("local_config")?),
         (
             args.value("node_results_locations")?.extract()?,
             args.value("own_tables_location")?.extract()?,
